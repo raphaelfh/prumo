@@ -35,9 +35,6 @@ MATCH_RULE: MatchRule = "overall"
 
 MIN_QUOTE_CHARS = 4
 
-#: Between the parts of a record in ``input_hash``: a character no record text uses.
-_SEPARATOR = "\x1f"
-
 
 class InvalidFindingsError(Exception):
     """The reply does not hold every criterion exactly once: a failed reading, not a low match."""
@@ -228,10 +225,11 @@ def reading_identity(
 
 
 def input_hash(record: MatchRecord) -> str:
-    """The hash of what is sent of ``record``; all five parts always stand in it, in order."""
+    """The hash of what is sent of ``record``; all five parts always stand in it, in order.
+    ``screening_ai_repository`` forms the same one in SQL."""
     year = "" if record.publication_year is None else str(record.publication_year)
     return _sha256(
-        _SEPARATOR.join(
+        prompt.SEPARATOR.join(
             [
                 record.title[: prompt.MAX_TITLE_CHARS],
                 (record.abstract or "")[: prompt.MAX_ABSTRACT_CHARS],

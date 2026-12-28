@@ -126,7 +126,6 @@ def _phase_facts(
     loaded: LoadedAssignments, policy: ProjectPolicy, phase: ScreeningPhase, selected: set[UUID]
 ) -> MethodsPhaseFacts:
     """Recount one phase. A phase nobody screens now has no records, only its past changes."""
-    history = policy.phase(phase).history
     screened = policy.has_full_text if phase == FULL_TEXT else policy.configured
     counted: Counter[str] = Counter()
     for snapshot in loaded.states(phase, policy).values() if screened else ():
@@ -154,7 +153,7 @@ def _phase_facts(
         settled_by_pair=counted["settled_by_pair"],
         settled_by_other=counted["settled_by_other"],
         settled_after_merge=counted["settled_after_merge"],
-        choice_changes=[choice.created_at for choice in history[1:]],
+        choice_changes=list(policy.phase(phase).decided_anew),
     )
 
 

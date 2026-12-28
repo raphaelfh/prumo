@@ -6,7 +6,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.screening_ai import ScreeningAiSuggestionRead
+from app.schemas.screening_ai import (
+    ScreeningAiChoiceWrite,
+    ScreeningAiConfigRead,
+    ScreeningAiSuggestionRead,
+)
 
 ScreeningDecisionValue = Literal["include", "exclude", "maybe", "not_retrieved"]
 ScreeningOutcomeKind = Literal["solo", "consensus", "arbitrated"]
@@ -42,6 +46,7 @@ class ScreeningConfigRead(BaseModel):
     exclusion_reasons: list[str]
     title_abstract_decides: Decides | None = None  # None = no choice yet
     full_text_decides: Decides | None = None
+    ai: ScreeningAiConfigRead | None = None
 
 
 class ScreeningPolicyChange(BaseModel):
@@ -69,11 +74,16 @@ class ScreeningPolicyWrite(ScreeningPolicyChange):
         default=False,
         description="First save only: also select the affected articles outside prumo.",
     )
+    title_abstract_ai: ScreeningAiChoiceWrite | None = Field(
+        default=None, description="Left out: what is stored about the AI stays."
+    )
 
 
 class ScreeningPhaseChoice(BaseModel):
     id: UUID
     decides: Decides
+    ai_match: bool = False
+    line: int | None = Field(default=None, description="Set by hand; null: the suggested one.")
 
 
 class ScreeningPolicyRead(BaseModel):

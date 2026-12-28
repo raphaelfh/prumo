@@ -46,8 +46,8 @@ const NONE_STORED: ScreeningPolicyRead = {
 function stored(overrides: Partial<ScreeningPolicyRead> = {}): ScreeningPolicyRead {
   return {
     ...NONE_STORED,
-    title_abstract: {id: 'ta-1', decides: 'two_people'},
-    full_text: {id: 'ft-1', decides: 'two_people'},
+    title_abstract: {id: 'ta-1', decides: 'two_people', ai_match: false},
+    full_text: {id: 'ft-1', decides: 'two_people', ai_match: false},
     ...overrides,
   };
 }
@@ -525,7 +525,7 @@ describe('WhoDecides', () => {
   });
 
   it('reloads the choices on a stale save and keeps the selection', async () => {
-    const newer = stored({full_text: {id: 'ft-2', decides: 'one_person'}});
+    const newer = stored({full_text: {id: 'ft-2', decides: 'one_person', ai_match: false}});
     const seen = serve({reads: [stored(), newer]});
     server.use(
       http.put(POLICY_URL, async ({request}) => {

@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 
-from app.api.deps.scope import load_assignment_for_member
+from app.api.deps.scope import assert_ai_kickoff, load_assignment_for_member
 from app.api.deps.security import (
     ensure_project_reviewer,
     get_current_user_sub,
@@ -90,7 +90,10 @@ async def get_screening_policy(
                 "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already "
                 "has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with "
                 "extraction or quality data may move and confirmed_affected differs "
-                "(SCREENING_CONFIRM_NEEDED, with the count in details)"
+                "(SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: "
+                "no key of the person or the project, no criterion to ask "
+                "(SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now "
+                "(SCREENING_AI_OFFER_CHANGED, with the new offer in details)"
             )
         },
     },
@@ -103,7 +106,16 @@ async def put_screening_policy(
     db: DbSession,
     user_sub: UUID = Depends(require_project_manager),
 ) -> ApiResponse[ScreeningPolicyRead]:
-    policy = await ScreeningPolicyService(db).set(project_id, user_sub, body)
+    engine = None
+    if body.title_abstract_ai is not None and body.title_abstract_ai.consent is not None:
+        engine = await assert_ai_kickoff(
+            db,
+            project_id=project_id,
+            current_user_sub=user_sub,
+            role="manager",
+            allow_global=False,
+        )
+    policy = await ScreeningPolicyService(db).set(project_id, user_sub, body, engine)
     await db.commit()
     return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
 

@@ -7,9 +7,10 @@ then kicks the worker, so the first step finds the run.
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps.scope import assert_ai_kickoff
@@ -17,12 +18,15 @@ from app.api.deps.security import is_project_manager, require_project_manager, r
 from app.api.responses import queue_unavailable_response
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
+from app.schemas.screening import ScreeningPhase
 from app.schemas.screening_ai import (
+    ScreeningAiOfferRead,
     ScreeningAiStateRead,
     ScreeningAiVisibilityUpdate,
     ScreeningCalibrationRead,
 )
 from app.services.screening_ai_calibration import ScreeningCalibrationService
+from app.services.screening_ai_reading import read_offer
 from app.services.screening_ai_run_service import ScreeningAiRunService
 from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
 from app.utils.rate_limiter import limiter
@@ -74,6 +78,35 @@ async def start_screening_ai_prescreen(
     await db.commit()
     await screening_ai_tasks.kick_screening_ai_run(started.run_id)
     return ApiResponse.success(await service.state(project_id), trace_id=trace_id)
+
+
+@router.get(
+    "/projects/{project_id}/screening/ai/offer",
+    responses={
+        403: {"description": "Only project managers see the offer"},
+        409: {
+            "description": "No key of the person or the project (the deployment's is not used), "
+            "no criterion the AI may read (SCREENING_AI_NO_PROTOCOL), or a phase the AI does "
+            "not read (SCREENING_AI_NOT_IN_PHASE)"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def get_screening_ai_offer(
+    request: Request,
+    project_id: UUID,
+    db: DbSession,
+    phase: Annotated[ScreeningPhase, Query()],
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningAiOfferRead]:
+    """What a consent of the caller would say now, and what the readings there are leave open."""
+    engine = await assert_ai_kickoff(
+        db, project_id=project_id, current_user_sub=user_sub, role="manager", allow_global=False
+    )
+    offer = await read_offer(
+        db, project_id=project_id, phase=phase, person_id=user_sub, engine=engine
+    )
+    return ApiResponse.success(offer, trace_id=_trace_id(request))
 
 
 @router.get(

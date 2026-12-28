@@ -12,6 +12,7 @@ CriterionKind = Literal["inclusion", "exclusion"]
 CriterionVerdict = Literal["met", "not_met", "unclear"]
 AiSuggestionValue = Literal["include", "exclude", "maybe"]
 AiOutcome = Literal["ok", "no_abstract", "failed"]
+KeyOwner = Literal["user", "project"]
 
 
 class CriterionSnapshot(BaseModel):
@@ -150,6 +151,60 @@ class ScreeningAiVisibilityUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ai_visible: bool
+
+
+class ScreeningAiOffer(BaseModel):
+    """What a manager agrees to when the AI reads a phase. The save sends it back as it was
+    shown, and it is refused when anything but the tokens has changed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str
+    key_owner: KeyOwner = Field(description="Whose key pays: the manager's or the project's.")
+    price_level: Literal["$", "$$", "$$$"] | None = Field(
+        description="Null for a model of a person's own host."
+    )
+    records: int = Field(ge=0, description="Records to read now.")
+    no_abstract: int = Field(ge=0, description="Records without an abstract, which are not read.")
+    record_limit: int = Field(
+        gt=0, description="The most records that may be sent under this consent, failed ones too."
+    )
+    tokens_in: int = Field(ge=0, description="An estimate for the records to read now.")
+    tokens_out: int = Field(ge=0, description="An estimate for the records to read now.")
+    identity: str = Field(description="Names the model and what it is asked, without telling them.")
+
+
+class ScreeningAiOfferRead(BaseModel):
+    """The offer of a new consent, and what the readings there are leave open."""
+
+    offer: ScreeningAiOffer
+    outdated: int = Field(description="Records read with earlier criteria, text or model only.")
+    not_read: int = Field(
+        description="What Read them would read now under the open consent, failed ones included."
+    )
+
+
+class ScreeningAiChoiceWrite(BaseModel):
+    """Whether the AI also reads every record. Turning it on needs the consent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    match: bool
+    consent: ScreeningAiOffer | None = None
+
+    @model_validator(mode="after")
+    def _consent_is_for_on(self) -> Self:
+        if self.consent is not None and not self.match:
+            raise ValueError("a consent goes with match only")
+        return self
+
+
+class ScreeningAiPhaseConfigRead(BaseModel):
+    match: bool = Field(description="The AI also reads every record of the phase.")
+
+
+class ScreeningAiConfigRead(BaseModel):
+    title_abstract: ScreeningAiPhaseConfigRead
 
 
 class ScreeningAiCriterionRead(BaseModel):

@@ -1852,6 +1852,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Ai Offer
+         * @description What a consent of the caller would say now, and what the readings there are leave open.
+         */
+        get: operations["get_screening_ai_offer_api_v1_projects__project_id__screening_ai_offer_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/calibration": {
         parameters: {
             query?: never;
@@ -5495,6 +5515,23 @@ export interface components {
         ApiResponse_RunViewResponse_: {
             /** @description Response data */
             data?: components["schemas"]["RunViewResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningAiOfferRead] */
+        ApiResponse_ScreeningAiOfferRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningAiOfferRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -13524,6 +13561,19 @@ export interface components {
             integration_id: string;
         };
         /**
+         * ScreeningAiChoiceWrite
+         * @description Whether the AI also reads every record. Turning it on needs the consent.
+         */
+        ScreeningAiChoiceWrite: {
+            consent?: components["schemas"]["ScreeningAiOffer"] | null;
+            /** Match */
+            match: boolean;
+        };
+        /** ScreeningAiConfigRead */
+        ScreeningAiConfigRead: {
+            title_abstract: components["schemas"]["ScreeningAiPhaseConfigRead"];
+        };
+        /**
          * ScreeningAiCountsRead
          * @description Progress over the run's live assignments: ``unprocessed`` is what is still to do.
          */
@@ -13572,6 +13622,81 @@ export interface components {
             model: string;
             /** Provider */
             provider: string;
+        };
+        /**
+         * ScreeningAiOffer
+         * @description What a manager agrees to when the AI reads a phase. The save sends it back as it was
+         *     shown, and it is refused when anything but the tokens has changed.
+         */
+        ScreeningAiOffer: {
+            /**
+             * Identity
+             * @description Names the model and what it is asked, without telling them.
+             */
+            identity: string;
+            /**
+             * Key Owner
+             * @description Whose key pays: the manager's or the project's.
+             * @enum {string}
+             */
+            key_owner: "user" | "project";
+            /** Model */
+            model: string;
+            /**
+             * No Abstract
+             * @description Records without an abstract, which are not read.
+             */
+            no_abstract: number;
+            /**
+             * Price Level
+             * @description Null for a model of a person's own host.
+             */
+            price_level: ("$" | "$$" | "$$$") | null;
+            /**
+             * Record Limit
+             * @description The most records that may be sent under this consent, failed ones too.
+             */
+            record_limit: number;
+            /**
+             * Records
+             * @description Records to read now.
+             */
+            records: number;
+            /**
+             * Tokens In
+             * @description An estimate for the records to read now.
+             */
+            tokens_in: number;
+            /**
+             * Tokens Out
+             * @description An estimate for the records to read now.
+             */
+            tokens_out: number;
+        };
+        /**
+         * ScreeningAiOfferRead
+         * @description The offer of a new consent, and what the readings there are leave open.
+         */
+        ScreeningAiOfferRead: {
+            /**
+             * Not Read
+             * @description What Read them would read now under the open consent, failed ones included.
+             */
+            not_read: number;
+            offer: components["schemas"]["ScreeningAiOffer"];
+            /**
+             * Outdated
+             * @description Records read with earlier criteria, text or model only.
+             */
+            outdated: number;
+        };
+        /** ScreeningAiPhaseConfigRead */
+        ScreeningAiPhaseConfigRead: {
+            /**
+             * Match
+             * @description The AI also reads every record of the phase.
+             */
+            match: boolean;
         };
         /** ScreeningAiPromptRead */
         ScreeningAiPromptRead: {
@@ -13784,6 +13909,7 @@ export interface components {
          * @description Screening setup of a project plus the caller's roles in it.
          */
         ScreeningConfigRead: {
+            ai?: components["schemas"]["ScreeningAiConfigRead"] | null;
             /** Can Arbitrate */
             can_arbitrate: boolean;
             /** Can Manage */
@@ -13909,6 +14035,11 @@ export interface components {
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {
             /**
+             * Ai Match
+             * @default false
+             */
+            ai_match: boolean;
+            /**
              * Decides
              * @enum {string}
              */
@@ -13918,6 +14049,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Line
+             * @description Set by hand; null: the suggested one.
+             */
+            line?: number | null;
         };
         /**
          * ScreeningPhasePreview
@@ -13995,6 +14131,8 @@ export interface components {
              * @enum {string}
              */
             title_abstract: "one_person" | "two_people" | "none";
+            /** @description Left out: what is stored about the AI stays. */
+            title_abstract_ai?: components["schemas"]["ScreeningAiChoiceWrite"] | null;
         };
         /**
          * ScreeningRecordRow
@@ -20595,6 +20733,53 @@ export interface operations {
             };
         };
     };
+    get_screening_ai_offer_api_v1_projects__project_id__screening_ai_offer_get: {
+        parameters: {
+            query: {
+                phase: "title_abstract" | "full_text";
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiOfferRead_"];
+                };
+            };
+            /** @description Only project managers see the offer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No key of the person or the project (the deployment's is not used), no criterion the AI may read (SCREENING_AI_NO_PROTOCOL), or a phase the AI does not read (SCREENING_AI_NOT_IN_PHASE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_screening_calibration_api_v1_projects__project_id__screening_calibration_get: {
         parameters: {
             query?: never;
@@ -20806,7 +20991,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
                 };
             };
-            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details) */
+            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: no key of the person or the project, no criterion to ask (SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now (SCREENING_AI_OFFER_CHANGED, with the new offer in details) */
             409: {
                 headers: {
                     [name: string]: unknown;

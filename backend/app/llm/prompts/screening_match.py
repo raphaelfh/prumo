@@ -21,6 +21,8 @@ NAME = "screening_match"
 #: A longer text is cut, never refused. Quotes are looked for in the cut text.
 MAX_TITLE_CHARS = 1_000
 MAX_ABSTRACT_CHARS = 12_000
+#: Between the parts of a record in its hash (``input_hash``): no record text uses it.
+SEPARATOR = "\x1f"
 
 RECORD_LINE = "=== RECORD ==="
 

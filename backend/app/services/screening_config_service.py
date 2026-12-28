@@ -16,6 +16,7 @@ from app.repositories.project_repository import ProjectMemberRepository, Project
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.screening import ScreeningConfigRead
+from app.schemas.screening_ai import ScreeningAiConfigRead, ScreeningAiPhaseConfigRead
 from app.services.project_ai_context import load_exclusion_reasons
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_errors import ScreeningStateError
@@ -57,6 +58,9 @@ class ScreeningConfigService:
             exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
             title_abstract_decides=policy.title_abstract.current,
             full_text_decides=policy.full_text.current,
+            ai=ScreeningAiConfigRead(
+                title_abstract=ScreeningAiPhaseConfigRead(match=policy.title_abstract.ai_match)
+            ),
         )
 
     async def set_ai_visible(self, project_id: UUID, value: bool) -> None:

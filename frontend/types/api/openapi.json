@@ -5264,6 +5264,54 @@
         "title": "ApiResponse[RunViewResponse]",
         "type": "object"
       },
+      "ApiResponse_ScreeningAiOfferRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiOfferRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningAiOfferRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningAiStateRead_": {
         "properties": {
           "data": {
@@ -23214,6 +23262,43 @@
         "title": "SaveCredentialsResponse",
         "type": "object"
       },
+      "ScreeningAiChoiceWrite": {
+        "additionalProperties": false,
+        "description": "Whether the AI also reads every record. Turning it on needs the consent.",
+        "properties": {
+          "consent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match": {
+            "title": "Match",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "match"
+        ],
+        "title": "ScreeningAiChoiceWrite",
+        "type": "object"
+      },
+      "ScreeningAiConfigRead": {
+        "properties": {
+          "title_abstract": {
+            "$ref": "#/components/schemas/ScreeningAiPhaseConfigRead"
+          }
+        },
+        "required": [
+          "title_abstract"
+        ],
+        "title": "ScreeningAiConfigRead",
+        "type": "object"
+      },
       "ScreeningAiCountsRead": {
         "description": "Progress over the run's live assignments: ``unprocessed`` is what is still to do.",
         "properties": {
@@ -23320,6 +23405,129 @@
           "model"
         ],
         "title": "ScreeningAiEngineRead",
+        "type": "object"
+      },
+      "ScreeningAiOffer": {
+        "additionalProperties": false,
+        "description": "What a manager agrees to when the AI reads a phase. The save sends it back as it was\nshown, and it is refused when anything but the tokens has changed.",
+        "properties": {
+          "identity": {
+            "description": "Names the model and what it is asked, without telling them.",
+            "title": "Identity",
+            "type": "string"
+          },
+          "key_owner": {
+            "description": "Whose key pays: the manager's or the project's.",
+            "enum": [
+              "user",
+              "project"
+            ],
+            "title": "Key Owner",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "no_abstract": {
+            "description": "Records without an abstract, which are not read.",
+            "minimum": 0.0,
+            "title": "No Abstract",
+            "type": "integer"
+          },
+          "price_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "$",
+                  "$$",
+                  "$$$"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a model of a person's own host.",
+            "title": "Price Level"
+          },
+          "record_limit": {
+            "description": "The most records that may be sent under this consent, failed ones too.",
+            "exclusiveMinimum": 0.0,
+            "title": "Record Limit",
+            "type": "integer"
+          },
+          "records": {
+            "description": "Records to read now.",
+            "minimum": 0.0,
+            "title": "Records",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "description": "An estimate for the records to read now.",
+            "minimum": 0.0,
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "description": "An estimate for the records to read now.",
+            "minimum": 0.0,
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "key_owner",
+          "price_level",
+          "records",
+          "no_abstract",
+          "record_limit",
+          "tokens_in",
+          "tokens_out",
+          "identity"
+        ],
+        "title": "ScreeningAiOffer",
+        "type": "object"
+      },
+      "ScreeningAiOfferRead": {
+        "description": "The offer of a new consent, and what the readings there are leave open.",
+        "properties": {
+          "not_read": {
+            "description": "What Read them would read now under the open consent, failed ones included.",
+            "title": "Not Read",
+            "type": "integer"
+          },
+          "offer": {
+            "$ref": "#/components/schemas/ScreeningAiOffer"
+          },
+          "outdated": {
+            "description": "Records read with earlier criteria, text or model only.",
+            "title": "Outdated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offer",
+          "outdated",
+          "not_read"
+        ],
+        "title": "ScreeningAiOfferRead",
+        "type": "object"
+      },
+      "ScreeningAiPhaseConfigRead": {
+        "properties": {
+          "match": {
+            "description": "The AI also reads every record of the phase.",
+            "title": "Match",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "match"
+        ],
+        "title": "ScreeningAiPhaseConfigRead",
         "type": "object"
       },
       "ScreeningAiPromptRead": {
@@ -23904,6 +24112,16 @@
       "ScreeningConfigRead": {
         "description": "Screening setup of a project plus the caller's roles in it.",
         "properties": {
+          "ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiConfigRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "can_arbitrate": {
             "title": "Can Arbitrate",
             "type": "boolean"
@@ -24241,6 +24459,11 @@
       },
       "ScreeningPhaseChoice": {
         "properties": {
+          "ai_match": {
+            "default": false,
+            "title": "Ai Match",
+            "type": "boolean"
+          },
           "decides": {
             "enum": [
               "one_person",
@@ -24254,6 +24477,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set by hand; null: the suggested one.",
+            "title": "Line"
           }
         },
         "required": [
@@ -24449,6 +24684,17 @@
             ],
             "title": "Title Abstract",
             "type": "string"
+          },
+          "title_abstract_ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiChoiceWrite"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: what is stored about the AI stays."
           }
         },
         "required": [
@@ -36253,6 +36499,74 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/screening/ai/offer": {
+      "get": {
+        "description": "What a consent of the caller would say now, and what the readings there are leave open.",
+        "operationId": "get_screening_ai_offer_api_v1_projects__project_id__screening_ai_offer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "phase",
+            "required": true,
+            "schema": {
+              "enum": [
+                "title_abstract",
+                "full_text"
+              ],
+              "title": "Phase",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiOfferRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers see the offer"
+          },
+          "409": {
+            "description": "No key of the person or the project (the deployment's is not used), no criterion the AI may read (SCREENING_AI_NO_PROTOCOL), or a phase the AI does not read (SCREENING_AI_NOT_IN_PHASE)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Ai Offer",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/screening/calibration": {
       "get": {
         "description": "How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.",
@@ -36551,7 +36865,7 @@
             "description": "Successful Response"
           },
           "409": {
-            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details)"
+            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: no key of the person or the project, no criterion to ask (SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now (SCREENING_AI_OFFER_CHANGED, with the new offer in details)"
           },
           "422": {
             "content": {

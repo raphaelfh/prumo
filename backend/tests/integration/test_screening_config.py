@@ -51,6 +51,7 @@ async def test_config_read_unconfigured(db_session: AsyncSession) -> None:
     as_manager = await _get_as(db_session, MANAGER, _config_path(project_id))
     assert as_manager.status_code == 200
     assert as_manager.json()["data"] == {
+        "ai": {"title_abstract": {"match": False}},
         "reviewer_count": None,
         "full_text_reviewer_count": None,
         "full_text_enrolled": 0,

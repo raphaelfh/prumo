@@ -10,25 +10,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import Integer, func, select, true, update
+from sqlalchemy import ColumnElement, Integer, Text, cast, func, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.llm.prompts.screening_match import MAX_ABSTRACT_CHARS, MAX_TITLE_CHARS, SEPARATOR
 from app.models.article import Article
 from app.models.project import Project
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
-from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening_ai import ScreeningAiConsent, ScreeningAiRun, ScreeningAiSuggestion
 from app.repositories.row_lookup import rows_of
 from app.repositories.screening_repository import (
     LIVE_ARTICLE,
     QUEUE_ORDER,
+    answered,
     live_assignments,
     selected_elsewhere,
 )
+from app.schemas.screening import ScreeningPhase
 from app.schemas.screening_ai import RunKey
+
+ConsentEnd = Literal["turned_off", "not_manager", "key_lost", "replaced"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +48,27 @@ class RunCounts:
     @property
     def unprocessed(self) -> int:
         return self.total - self.ok - self.failed - self.no_abstract
+
+
+@dataclass(frozen=True, slots=True)
+class PhaseText:
+    """One live record of a phase, and which text it has now."""
+
+    assignment_id: UUID
+    article_id: UUID
+    has_abstract: bool
+    input_hash: str
+    answered: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StoredReading:
+    """What one row says of a record, without its result."""
+
+    assignment_id: UUID
+    identity: str
+    input_hash: str | None
+    outcome: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +101,21 @@ class KeyedSuggestion:
     id: UUID
 
 
+def _input_hash(article: type[Article]) -> ColumnElement[str]:
+    """``screening_ai_checks.input_hash`` in SQL: the same parts, cuts and separator."""
+    parts = (
+        func.left(article.title, MAX_TITLE_CHARS),
+        func.left(func.coalesce(article.abstract, ""), MAX_ABSTRACT_CHARS),
+        func.coalesce(cast(article.publication_year, Text), ""),
+        func.coalesce(article.language, ""),
+        func.coalesce(article.article_type, ""),
+    )
+    joined: ColumnElement[str] = parts[0]
+    for part in parts[1:]:
+        joined = joined.op("||")(func.chr(ord(SEPARATOR))).op("||")(part)
+    return func.encode(func.sha256(func.convert_to(joined, "UTF8")), "hex")
+
+
 def is_active(run: ScreeningAiRun, counts: RunCounts) -> bool:
     """THE definition of an active run: not cancelled and something is left to do."""
     return run.cancelled_at is None and counts.unprocessed > 0
@@ -95,6 +136,84 @@ class ScreeningAiRepository:
         """``projects.settings`` straight from the database (never an identity-map copy)."""
         stmt = select(Project.settings).where(Project.id == project_id)
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def newest_consent(
+        self, project_id: UUID, phase: ScreeningPhase
+    ) -> ScreeningAiConsent | None:
+        """The newest consent of the phase, open or ended, as committed now. An open one is
+        always the newest: a new consent ends the one before."""
+        stmt = (
+            select(ScreeningAiConsent)
+            .where(ScreeningAiConsent.project_id == project_id, ScreeningAiConsent.phase == phase)
+            .order_by(ScreeningAiConsent.created_at.desc(), ScreeningAiConsent.id.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def add_consent(self, **values: Any) -> ScreeningAiConsent:
+        """Flush only. The phase must have no open consent: ``end_consent`` first."""
+        consent = ScreeningAiConsent(**values)
+        self.db.add(consent)
+        await self.db.flush()
+        return consent
+
+    async def end_consent(
+        self, *, project_id: UUID, phase: ScreeningPhase, why: ConsentEnd
+    ) -> None:
+        """End the open consent of the phase, if there is one, and stop its runs."""
+        ended = await self.db.execute(
+            update(ScreeningAiConsent)
+            .where(
+                ScreeningAiConsent.project_id == project_id,
+                ScreeningAiConsent.phase == phase,
+                ScreeningAiConsent.ended_at.is_(None),
+            )
+            .values(ended_at=func.clock_timestamp(), ended_why=why)
+            .returning(ScreeningAiConsent.id)
+        )
+        consent_id = ended.scalar_one_or_none()
+        if consent_id is not None:
+            await self.db.execute(
+                update(ScreeningAiRun)
+                .where(
+                    ScreeningAiRun.consent_id == consent_id, ScreeningAiRun.cancelled_at.is_(None)
+                )
+                .values(cancelled_at=func.now())
+            )
+
+    async def phase_texts(self, project_id: UUID, phase: ScreeningPhase) -> list[PhaseText]:
+        """Every live record of the phase in queue order. It hashes each text: never for a
+        request that is polled."""
+        stmt = (
+            live_assignments(project_id, phase)
+            .with_only_columns(
+                ScreeningAssignment.id,
+                LIVE_ARTICLE.id,
+                func.coalesce(LIVE_ARTICLE.abstract, "").op("~")("[^[:space:]]"),
+                _input_hash(LIVE_ARTICLE),
+                answered(),
+            )
+            .order_by(*QUEUE_ORDER)
+        )
+        return [PhaseText(*row) for row in (await self.db.execute(stmt)).all()]
+
+    async def stored_readings(self, project_id: UUID, phase: ScreeningPhase) -> list[StoredReading]:
+        """Every row of the AI match in the phase, under any identity; no old suggestion."""
+        reading = rows_of(ScreeningAiSuggestion, "run_id", ScreeningAiRun.id)
+        stmt = (
+            select(
+                reading.assignment_id, ScreeningAiRun.identity, reading.input_hash, reading.outcome
+            )
+            .select_from(ScreeningAiRun)
+            .join(reading, true())
+            .where(
+                ScreeningAiRun.project_id == project_id,
+                ScreeningAiRun.phase == phase,
+                ScreeningAiRun.consent_id.is_not(None),
+            )
+        )
+        return [StoredReading(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def current_suggestion(
         self, *, project_id: UUID, assignment_id: UUID
