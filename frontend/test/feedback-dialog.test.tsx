@@ -111,3 +111,22 @@ describe('FeedbackDialog attachment', () => {
     expect(submitFeedback.mock.calls[0][1]).toEqual([]);
   });
 });
+
+describe('FeedbackDialog type', () => {
+  const checked = (value: string) => screen.getByRole('dialog').querySelector(`[value="${value}"]`);
+
+  it('starts on "bug"', () => {
+    render(<FeedbackDialog open onOpenChange={() => {}} />);
+    expect(checked('bug')).toBeChecked();
+  });
+
+  it('starts on the type asked for, and returns to it after a reset', () => {
+    render(<FeedbackDialog open onOpenChange={() => {}} initialType="suggestion" />);
+    expect(checked('suggestion')).toBeChecked();
+
+    fireEvent.click(screen.getByRole('radio', {name: /question/i}));
+    fireEvent.click(screen.getByRole('button', {name: /cancel/i}));
+
+    expect(checked('suggestion')).toBeChecked();
+  });
+});

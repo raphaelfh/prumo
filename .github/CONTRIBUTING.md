@@ -3,6 +3,15 @@
 Thank you for your interest in contributing to Prumo.
 This guide explains how to contribute effectively and consistently.
 
+## You do not need to code to help
+
+GitHub is public. Never post patient data, article text or unpublished results here.
+
+- **Report a problem or suggest an idea.** In the app, open the user menu. No GitHub account needed.
+- **Suggest an extraction template.** Tell us which one your field uses: in the app, open Settings, then About.
+- **Fix wording.** If a text in the app or the documentation is unclear or wrong, report it and propose better words.
+- **Cite prumo.** The app's About section and GitHub's "Cite this repository" give the citation.
+
 ## Submitting issues
 
 Before opening a new issue, search existing issues and discussions to avoid duplicates.
@@ -17,7 +26,7 @@ When reporting a bug, include:
 
 ### Requirements
 
-- Node.js 18+
+- Node.js 24+
 - Python 3.11+
 - Docker Desktop
 - Supabase CLI
