@@ -5,6 +5,7 @@
 import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
 import {t} from '@/lib/copy';
 import type {HomeCounts} from '@/lib/screening/home';
+import type {ScreeningPhase} from '@/services/screeningService';
 import {OpenIncludedReportsLink} from '../ScreeningToolbarActions';
 
 const COUNT = new Intl.NumberFormat('en-US');
@@ -18,20 +19,34 @@ function useColleague(projectId: string, userId: string, asked: boolean): string
   return screeners.find((member) => member.user_id !== userId)?.user_full_name || null;
 }
 
+/** The records kept out of my queue as possible duplicates, and who compares them; nothing at zero. */
+export function HeldCopies({count, canManage}: {count: number; canManage: boolean}) {
+  if (count === 0) return null;
+  return (
+    <>
+      <p>
+        {count === 1 ? t('screeningHome', 'heldOne') : t('screeningHome', 'heldMany').replace('{{n}}', COUNT.format(count))}
+      </p>
+      {!canManage && <p>{t('screeningHome', 'managerCompares')}</p>}
+    </>
+  );
+}
+
 interface NothingLeftProps {
   projectId: string;
   userId: string;
   numbers: HomeCounts;
+  phase: ScreeningPhase;
   toResolve: number;
-  forFullText: number;
+  /** Waiting for me in the other phase. */
+  otherLeft: number;
   /** Nothing at all waits for this person, as far as is read: only then does it say so. */
   done: boolean;
   canManage: boolean;
 }
 
-export function NothingLeft({projectId, userId, numbers, toResolve, forFullText, done, canManage}: NothingLeftProps) {
+export function NothingLeft({projectId, userId, numbers, phase, toResolve, otherLeft, done, canManage}: NothingLeftProps) {
   const {answered, waiting} = numbers;
-  const held = numbers.held.length;
   const name = useColleague(projectId, userId, waiting > 0);
 
   let waits: string | null = null;
@@ -56,15 +71,12 @@ export function NothingLeft({projectId, userId, numbers, toResolve, forFullText,
       <h1 className="text-2xl font-semibold text-foreground">{headline}</h1>
       <div className="flex flex-col text-sm text-muted-foreground">
         {toResolve > 0 && <p>{t('screeningHome', 'toResolve').replace('{{n}}', COUNT.format(toResolve))}</p>}
-        {forFullText > 0 && <p>{t('screeningHome', 'forFullText').replace('{{n}}', COUNT.format(forFullText))}</p>}
-        {held > 0 && (
+        {otherLeft > 0 && (
           <p>
-            {held === 1
-              ? t('screeningHome', 'heldOne')
-              : t('screeningHome', 'heldMany').replace('{{n}}', COUNT.format(held))}
+            {t('screeningHome', phase === 'full_text' ? 'forTitle' : 'forFullText').replace('{{n}}', COUNT.format(otherLeft))}
           </p>
         )}
-        {held > 0 && !canManage && <p>{t('screeningHome', 'managerCompares')}</p>}
+        <HeldCopies count={numbers.held.length} canManage={canManage} />
       </div>
       <div className="mt-1 empty:hidden">
         <OpenIncludedReportsLink projectId={projectId} />

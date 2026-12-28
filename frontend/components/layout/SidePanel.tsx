@@ -51,6 +51,8 @@ export interface SidePanelView {
   shortcut?: KbdKey[];
   /** Where the panel would cover the page, the page draws this view itself: the panel neither shows nor blocks. */
   inPage?: boolean;
+  /** The heading while the view asks something: in the place of the view menu, and it takes the focus itself. */
+  heading?: ReactNode;
   content: ReactNode;
 }
 
@@ -147,8 +149,14 @@ function PagePanel({panel, views}: SidePanelProps) {
   // Closing, or ending a visit, with the focus inside hands it to who had it, else to the toggle.
   const toggle = useRef<HTMLSpanElement>(null);
   const ended = !shown || atStart;
+  const asks = view?.heading !== undefined;
   useLayoutEffect(() => {
     if (!ended) return;
+    // The view that is back asks: the focus is on its question.
+    if (shown && asks) {
+      opener.current = null;
+      return;
+    }
     const element = document.getElementById(panel.id);
     const from = opener.current;
     opener.current = null;
@@ -159,7 +167,7 @@ function PagePanel({panel, views}: SidePanelProps) {
     // Chosen from the panel's own menu, it goes with the panel.
     const usable = from?.isConnected && !from.matches(':disabled') && (shown || !element?.contains(from));
     (usable ? from : toggle.current?.querySelector('button'))?.focus();
-  }, [ended, shown, panel.id]);
+  }, [ended, shown, asks, panel.id]);
 
   useSetPanelToggle(
     <span ref={toggle} role="presentation" className="flex" onMouseDown={keepFocus}>
@@ -230,7 +238,8 @@ function PagePanel({panel, views}: SidePanelProps) {
             cover ? 'pr-2' : PIN_ROOM.panelRow,
           )}
         >
-          {view ? (
+          {view?.heading}
+          {view && !view.heading && (
             <h2 ref={heading} tabIndex={-1} className="min-w-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -264,7 +273,8 @@ function PagePanel({panel, views}: SidePanelProps) {
                 </DropdownMenuContent>
               </DropdownMenu>
             </h2>
-          ) : (
+          )}
+          {!view && (
             <h2
               ref={heading}
               tabIndex={-1}

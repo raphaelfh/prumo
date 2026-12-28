@@ -10,12 +10,12 @@
  * on Beta); reviewer B, one of the pair, opens Second look and settles Beta with `E`, reviewer
  * C's answer. Alpha, Beta and Gamma are released by their authors' later answer;
  * Delta still reads waiting. Then the owner turns full text on (one person) in
- * Setup, and the two title/abstract includes are already there; reviewer B opens the
- * first report with its PDF and excludes it with a reason, rules the report without
- * a PDF "not retrieved"; the same reviewer opens the Missing PDFs deep link and
- * attaches a PDF to the not-retrieved report from its Abstract view (the outcome
- * stays); the PRISMA tab counts the outcomes of both phases. The Title & abstract tests
- * (`screening.title.ts`) make their own projects. The AI test seeds an AI
+ * Setup, and the two title/abstract includes are already there; reviewer B reads the
+ * report with its PDF and excludes it with a criterion of the protocol, and answers Not
+ * retrieved for the one without; the same reviewer opens the old Missing PDFs address and
+ * adds a PDF to that report (the outcome stays); the PRISMA tab counts the outcomes of
+ * both phases. The Title & abstract tests (`screening.title.ts`) and the full-text ones
+ * (`screening.fulltext.ts`) make their own projects. The AI test seeds an AI
  * pre-screen by service role and covers the owner's Calibration sub-view and the
  * one-way visibility switch. The Duplicates tests cover a rule's removal with Restore on a
  * phone, a group of three, a confirmation, a copy held out of the queue and the layout. Another types
@@ -29,10 +29,9 @@
  * second test proves `resetScreeningProject` returns the project to a clean
  * state after the full flow, so a persisted database can run it again.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { authHeaders } from "../_fixtures/api";
-import { pdfBytes } from "../_fixtures/article-pdf";
 import { loginViaUiAs } from "../_fixtures/auth";
 import { login } from "../_fixtures/ensure-fixtures";
 import { createTraceId, loadE2EEnv } from "../_fixtures/env";
@@ -59,19 +58,24 @@ import {
   SCREENING_URL,
 } from "../_fixtures/screening-page";
 import {
+  addPdfInDialog,
+  answers,
   answerSaved,
   answerWith,
+  fullTextTitle,
   headline,
   onePersonDecides,
   openHome,
   openSetup,
   panelView,
   queueOf,
+  recordsOf,
   recordTitle,
   saveWhoDecides,
   whoDecides,
 } from "../_fixtures/screening-title";
 import { duplicatesTests } from "./screening.duplicates";
+import { fullTextTests } from "./screening.fulltext";
 import { titleTests } from "./screening.title";
 
 const [ALPHA, BETA, GAMMA, , DELTA] = SCREENING_ARTICLES;
@@ -89,15 +93,6 @@ interface PrismaResponse {
   not_yet_screened: number;
   other_removed: number;
   screening_began: boolean;
-}
-
-/** The title of the report open in the full-text panel (its `h2`). */
-async function openReportTitle(page: Page, after?: string): Promise<string> {
-  const heading = page.getByRole("heading", { name: RECORD_TITLE });
-  await expect(heading).toBeVisible();
-  // The decision is saved before the panel shows the next report.
-  if (after !== undefined) await expect(heading).not.toHaveText(after);
-  return (await heading.textContent()) ?? "";
 }
 
 test.describe.configure({ mode: "serial" });
@@ -222,41 +217,43 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await owner.getByRole("button", { name: "Toggle side panel" }).click();
   await owner.getByRole("tab", { name: "Full text 2", exact: true }).click();
   await expect(owner).toHaveURL(/[?&]screeningTab=full_text\b/);
-  await expect(owner.getByRole("tab", { name: "All 2", exact: true })).toBeVisible();
+  await expect(headline(owner)).toHaveText("2 full texts left");
+  await expect(owner.getByText("1 to read, 1 without a PDF.")).toBeVisible();
 
-  // 6. Reviewer B at full text: the first report opens maximized. The one
-  //    with a PDF shows the viewer and is excluded with a reason by key "2";
-  //    the one without says so and is ruled "not retrieved".
+  // 6. Reviewer B at full text: Start opens the first report. The one with a PDF shows it and is
+  //    excluded with a criterion by key; the one without says so and is answered Not retrieved.
   const ftContext = await browser.newContext();
   const ftReviewer = await ftContext.newPage();
   await loginViaUiAs(ftReviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
   await ftReviewer.goto(FULL_TEXT_URL);
-  await ftReviewer.getByRole("button", { name: "Start screening" }).click();
-  let answered: string | undefined;
-  for (let report = 0; report < 2; report++) {
-    const title = await openReportTitle(ftReviewer, answered);
-    answered = title;
-    expect([ALPHA.title, GAMMA.title]).toContain(title);
+  await ftReviewer.getByRole("button", { name: /^Start screening/ }).click({ timeout: 30_000 });
+  const reports = await recordsOf(reviewerToken, SCREENING_PROJECT_ID, "full_text");
+  expect(reports.map(({ title }) => title).sort()).toEqual([ALPHA.title, GAMMA.title]);
+  for (const { title } of reports) {
+    await expect(fullTextTitle(ftReviewer, title)).toBeFocused();
     if (title === ALPHA.title) {
       await expect(ftReviewer.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
-      await expect(ftReviewer.getByRole("button", { name: "Include", exact: true })).toBeEnabled();
       await pastKeyGuard(ftReviewer);
-      await ftReviewer.keyboard.press("2");
+      await ftReviewer.keyboard.press("e");
+      const question = ftReviewer.getByRole("group", { name: "Which criterion rules it out?" });
+      await expect(question.getByRole("button")).toHaveText([/Adults/, /Wrong population/, /Wrong outcome/, /Other/]);
+      await pastKeyGuard(ftReviewer);
       const saved = answerSaved(ftReviewer);
-      await ftReviewer.getByRole("button", { name: "Wrong outcome" }).click();
+      await ftReviewer.keyboard.press("3");
       expect((await saved).status()).toBe(200);
     } else {
-      await expect(ftReviewer.getByText("No PDF attached")).toBeVisible();
+      await expect(ftReviewer.getByText("There is no PDF for this record yet.")).toBeVisible();
+      await pastKeyGuard(ftReviewer);
       const saved = answerSaved(ftReviewer);
-      await ftReviewer.getByRole("button", { name: "Report not retrieved" }).click();
+      await answers(ftReviewer).getByRole("button", { name: "Not retrieved" }).click();
       expect((await saved).status()).toBe(200);
     }
   }
+  await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (1)", exact: true })).toBeVisible();
 
-  // 6b. Missing PDFs: Gamma has no PDF and was ruled "not retrieved". The deep link
-  //     lists every status (the count covers every row); attaching from the
-  //     Abstract view leaves the outcome alone. Nothing is asserted on the page
-  //     while the attach dialog is open (Radix hides it from role queries).
+  // 6b. The old Missing PDFs address lists Gamma alone, though it is answered; a PDF added from
+  //     its page leaves the outcome alone. Nothing is asserted on the page while the upload
+  //     dialog is open (Radix hides it from role queries).
   await ftReviewer.goto(`${FULL_TEXT_URL}&pdf=missing&status=all`);
   await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (1)", exact: true })).toHaveAttribute(
     "aria-pressed",
@@ -265,26 +262,10 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
   await expect(ftReviewer.getByRole("button", { name: ALPHA.title, exact: true })).toHaveCount(0);
   await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
-  await ftReviewer.getByRole("button", { name: "Attach PDF", exact: true }).click();
-  await ftReviewer.getByLabel("Select Files").setInputFiles({
-    name: "gamma.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from(pdfBytes()),
-  });
-  // The CI stack has no Celery worker: the API registers the file, cannot schedule the
-  // parse, and answers 201 with the row saved as parse_failed. The dialog says so (a
-  // warning, not a success) and stays open; the panel is read back from the server after
-  // a reload, not from the dialog's close.
-  const registered = ftReviewer.waitForResponse(
-    (r) => r.request().method() === "POST" && /\/articles\/[^/]+\/files$/.test(r.url()),
-    { timeout: 90_000 },
-  );
-  await ftReviewer.getByRole("button", { name: /Upload 1 file/ }).click();
-  expect((await registered).status()).toBe(201);
-  await ftReviewer.goto(`${FULL_TEXT_URL}&status=all`);
-  await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
-  // A MAIN exists now, whatever its parse state: the report still says the outcome is unchanged.
+  await ftReviewer.getByRole("button", { name: "Add PDF", exact: true }).click();
+  await addPdfInDialog(ftReviewer, "gamma.pdf");
   await expect(ftReviewer.getByText(/The outcome stays Not retrieved/)).toBeVisible();
+  await ftReviewer.goto(`${FULL_TEXT_URL}&list=1`);
   await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (0)", exact: true })).toBeVisible();
   await ftContext.close();
 
@@ -325,6 +306,8 @@ test("a reset after the full flow starts clean", async () => {
 });
 
 titleTests();
+
+fullTextTests();
 
 duplicatesTests();
 

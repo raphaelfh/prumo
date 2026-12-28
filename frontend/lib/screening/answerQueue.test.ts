@@ -221,7 +221,7 @@ describe('what the reading screen shows meanwhile', () => {
   it('names the answer on its way, the one Undo would take back', async () => {
     expect(queue.snapshot().given).toBeNull();
     press('exclude');
-    expect(queue.snapshot().given).toEqual({record: expect.objectContaining({id: 'r1'}), decision: 'exclude'});
+    expect(queue.snapshot().given).toEqual({record: expect.objectContaining({id: 'r1'}), decision: 'exclude', exclusionReason: null});
     press('include');
     expect(queue.snapshot().given).toMatchObject({record: {id: 'r2'}, decision: 'include'});
     await pass(700);
