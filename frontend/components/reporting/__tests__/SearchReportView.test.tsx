@@ -115,6 +115,19 @@ describe('SearchReportView states', () => {
     expect(await screen.findByText(FULL_REPORT.title)).toBeInTheDocument();
     expect(screen.queryByText('Old title')).toBeNull();
   });
+
+  it('a failed read on focus takes the old report and its Copy away; Try again brings the new one', async () => {
+    show();
+    expect(await screen.findByText(FULL_REPORT.title)).toBeInTheDocument();
+    server.use(http.get(URL_, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 403})));
+    comeBack();
+    expect(await screen.findByText('Could not load the search report')).toBeInTheDocument();
+    expect(screen.queryByText(FULL_REPORT.title)).toBeNull();
+    expect(copyButton()).toBeNull();
+    serve({...FULL_REPORT, title: 'New title'});
+    await userEvent.setup().click(screen.getByRole('button', {name: t('patterns', 'errorTryAgain')}));
+    expect(await screen.findByText('New title')).toBeInTheDocument();
+  });
 });
 
 describe('SearchReportView rows', () => {

@@ -12,9 +12,10 @@ interface Drawing {
   title: (level: number, text: string) => string;
   line: (text: string) => string;
   query: (label: string, text: string) => string[];
-  /** Before what stands after the last entry, so that it does not read as a part of it. */
-  end: string[];
 }
+
+/** Before what stands after the last entry or section, so that it does not read as a part of it. */
+const RULE = '---';
 
 /** The line under the title: what the copy is, and of when. */
 export const generatedLine = (date: string): string => fill(t('searchReport', 'generated'), {date});
@@ -30,7 +31,7 @@ function blocksOf(items: ReportItem[], level: number, draw: Drawing): string[] {
     } else if (previous === 'line') {
       blocks.push(`${blocks.pop()}\n${draw.line(item.text)}`);
     } else {
-      if (previous === 'entry') blocks.push(...draw.end);
+      if (previous === 'entry') blocks.push(RULE);
       blocks.push(draw.line(item.text));
     }
     previous = item.kind;
@@ -43,7 +44,7 @@ function drawReport(head: ReportHead, report: SearchReport, draw: Drawing): stri
     const noted: ReportItem[] = id === 'sources' ? [...items, {kind: 'line', text: report.note}] : items;
     return [draw.title(2, title), ...blocksOf(noted, 3, draw)];
   });
-  const blocks = [draw.title(1, head.title), generatedLine(head.date), ...sections, ...draw.end, report.closing];
+  const blocks = [draw.title(1, head.title), generatedLine(head.date), ...sections, RULE, report.closing];
   return `${blocks.join('\n\n')}\n`;
 }
 
@@ -52,7 +53,6 @@ export function reportAsText(head: ReportHead, report: SearchReport): string {
     title: (_level, text) => text,
     line: (text) => text,
     query: (label, text) => [`${label}:`, text],
-    end: [],
   });
 }
 
@@ -78,6 +78,5 @@ export function reportAsMarkdown(head: ReportHead, report: SearchReport): string
     title: (level, text) => `${'#'.repeat(level)} ${escaped(text)}`,
     line: (text) => `- ${escaped(text)}`,
     query: (label, text) => [`${label}:`, fenced(text)],
-    end: ['---'],
   });
 }

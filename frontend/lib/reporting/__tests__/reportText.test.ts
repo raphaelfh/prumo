@@ -72,6 +72,12 @@ describe('reportAsText', () => {
     }
   });
 
+  it('a rule stands before the total and before the closing line, so neither reads as a part of what is above', () => {
+    expect(text).toContain(`\n\n---\n\nRecords identified: 877.\n${REPORT.note}\n\n`);
+    expect(text.endsWith(`\n\n---\n\n${REPORT.closing}\n`)).toBe(true);
+    expect(text.split('\n---\n')).toHaveLength(3);
+  });
+
   it('starts with what it is, and escapes nothing', () => {
     expect(text.startsWith(`${HEAD.title}\n\nGenerated from prumo on `)).toBe(true);
     expect(text).toContain('Peer reviewed by A*B_[x](y) on');
