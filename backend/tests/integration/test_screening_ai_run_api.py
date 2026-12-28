@@ -103,6 +103,13 @@ async def test_progress_says_how_far_the_ai_is(db_session: AsyncSession, kicks: 
         "no_abstract": 0,
         "failed": 0,
         "last_read_at": None,
+        "line": {
+            "value": None,
+            "by_hand": False,
+            "suggested": None,
+            "kept": 0,
+            "kept_above": None,
+        },
     }
     assert after["last_read_at"] is not None
     assert (after["state"], after["read"], after["no_abstract"], after["failed"]) == (
