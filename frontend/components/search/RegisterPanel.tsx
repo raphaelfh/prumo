@@ -8,6 +8,7 @@ import {ChevronRight} from 'lucide-react';
 import {useEffect, useEffectEvent, useId, useRef, useState, type RefObject} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {MayGo} from '@/components/search/MayGo';
 import type {Unread} from '@/components/search/PubmedPlan';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
@@ -15,6 +16,7 @@ import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {Label} from '@/components/ui/label';
+import {TOUCH_LABEL} from '@/components/ui/touch';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useRegisterCheck, useRegisterWords, type useRunRegister} from '@/hooks/search/useRegisterSearch';
@@ -110,7 +112,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
       ) : (
         <div className="max-w-[36em]">
           <p>{t('register', 'noStrategy')}</p>
-          <Button variant="link" size="xs" className="-ml-2" onClick={onBuild}>
+          <Button variant="link" size="xs" className={LINE_LINK} onClick={onBuild}>
             {t('strategy', 'build')}
           </Button>
         </div>
@@ -260,19 +262,19 @@ function ConceptSearch(props: ConceptSearchProps) {
         <p>{t('register', 'limitsNotSent')}</p>
       </div>
 
-      <fieldset aria-describedby={`${id}-help`} className="space-y-1.5">
+      <fieldset aria-describedby={`${id}-help`} className="space-y-1.5 [@media(pointer:coarse)]:space-y-0">
         <legend className="font-medium text-foreground">{t('register', 'pick')}</legend>
         <p id={`${id}-help`} className="text-muted-foreground">
           {t('register', 'pickHelp')}
         </p>
         {strategy.concepts.map((concept) => (
-          <div key={concept.id} className="flex items-center gap-2">
+          <div key={concept.id} className="flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
             <Checkbox
               id={`${id}-${concept.id}`}
               checked={picked.includes(concept.id)}
               onCheckedChange={(on) => toggle(concept.id, on === true)}
             />
-            <Label htmlFor={`${id}-${concept.id}`} className="min-w-0 font-normal leading-normal">
+            <Label htmlFor={`${id}-${concept.id}`} className={cn(TOUCH_LABEL, 'min-w-0 font-normal leading-normal')}>
               {concept.name}
             </Label>
           </div>
@@ -403,7 +405,7 @@ function CheckResult({result, outdated, tooMany, limitId, regionRef, words, onBu
               <li key={`${word.concept_id}:${word.text}`}>{word.text}</li>
             ))}
           </ul>
-          <Button variant="link" size="xs" className="-ml-2" onClick={onBuild}>
+          <Button variant="link" size="xs" className={LINE_LINK} onClick={onBuild}>
             {t('register', 'writeWords')}
           </Button>
         </div>
@@ -420,7 +422,7 @@ function CheckResult({result, outdated, tooMany, limitId, regionRef, words, onBu
       )}
       <Collapsible>
         <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+          <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground data-[state=open]:text-foreground">
             <ChevronRight
               className="transition-transform group-data-[state=open]:rotate-90"
               strokeWidth={1.5}
