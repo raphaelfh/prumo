@@ -52,7 +52,9 @@ async function resolveSupabaseToken(
 
 /**
  * The dev server compiles a page when it is first asked for, which takes longer than the 10 s many
- * flows allow. Open the sign-in, the home and a project once, so that no test pays for it.
+ * flows allow. Open the sign-in, the home and a project once, so that no test pays for it. The
+ * extraction run page is loaded and not opened, since opening it starts a run: the app keeps the old
+ * page on screen until the new one's code is there, so the first test to go there would wait.
  */
 async function warmDevServer(config: FullConfig, baseURL: string, projectId: string): Promise<void> {
   const browser = await chromium.launch(config.projects[0]?.use.launchOptions);
@@ -62,6 +64,9 @@ async function warmDevServer(config: FullConfig, baseURL: string, projectId: str
     await loginViaUi(page);
     await page.goto(`/projects/${projectId}?tab=protocol`);
     await page.getByRole("main").waitFor();
+    await page.evaluate(async (runPage) => {
+      await import(runPage);
+    }, "/frontend/pages/ExtractionFullScreen.tsx");
   } finally {
     await browser.close();
   }
