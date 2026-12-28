@@ -3,7 +3,8 @@
 The page marks, this module counts, and ``tests/fixtures/screening_term_cases.json`` holds
 both to the same rule: change one side only and the other one's test fails. No language is
 known, so the rules are small and closed: whole words, folded, with one spelling and a light
-plural on the last word. They give two forms one key; the key need not be a word.
+plural on the last word, and between them the punctuation of the term, no more and no less.
+They give two forms one key; the key need not be a word.
 """
 
 from __future__ import annotations
@@ -18,15 +19,14 @@ MAX_TERM_CHARS = 80
 MAX_TERM_WORDS = 8
 
 _LIGATURES = {"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st"}
-#: The soft hyphen and the zero-width characters: unseen in the text, never part of a word.
-_UNSEEN = frozenset("\u00ad\u200b\u200c\u200d\u2060\ufeff")
 #: What JavaScript's ``\s`` matches, less the byte-order mark, which is unseen.
 _SPACES = frozenset(
     "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
     "\u2028\u2029\u202f\u205f\u3000"
 )
 _NEW_PARAGRAPH = frozenset("\n\r\u2028\u2029")
-#: The apostrophes and the minus sign; every dash (``Pd``) and space joins a phrase too.
+#: The apostrophes and the minus sign; every dash (``Pd``), space and control character
+#: joins a phrase too.
 _JOINS = frozenset("'\u2018\u2019\uff07\u2212")
 #: Scripts written without spaces, where each letter is one word.
 _NO_SPACES = (
@@ -61,14 +61,15 @@ _IRREGULAR = {
 }
 
 _Kind = Literal["run", "solo", "mark", "join", "other"]
-_Gap = Literal["none", "join", "break"]
 
 
 @dataclass(frozen=True, slots=True)
 class _Word:
     cased: str
     solo: bool  # a letter of a script without spaces
-    gap: _Gap  # what stands between it and the word before
+    # Between it and the word before, without what only joins: "" for a space or a dash.
+    punctuation: str
+    touches: bool  # nothing at all stands before it
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +78,7 @@ class Words:
 
     cased: tuple[str, ...]
     lower: tuple[str, ...]
-    joined: tuple[bool, ...]  # with the word before: nothing else stands between them
+    punctuation: tuple[str, ...]  # before each word
     forms: frozenset[str]
 
 
@@ -91,6 +92,8 @@ class TermShape:
 @dataclass(frozen=True, slots=True)
 class _Term:
     lower: tuple[str, ...]
+    punctuation: tuple[str, ...]  # before each word; that of the first counts for nothing
+    one_text: bool  # no new paragraph between its words
     capitals: str | None  # an abbreviation, which only capitals match
     exact: bool  # too short for a plural
 
@@ -102,10 +105,13 @@ def _is_combining(char: str) -> bool:
 @lru_cache(maxsize=4096)
 def _read_char(char: str) -> tuple[tuple[str, _Kind], ...]:
     """The folded characters of ``char`` with what each is; empty when it is dropped."""
-    if char in _UNSEEN or _is_combining(char):
+    # Zero-width and direction characters (``Cf``) are unseen in the text.
+    if unicodedata.category(char) == "Cf" or _is_combining(char):
         return ()
+    if char in _NEW_PARAGRAPH:
+        return (("\n", "other"),)
     if char in _SPACES:
-        return ((" ", "other" if char in _NEW_PARAGRAPH else "join"),)
+        return ((" ", "join"),)
     folded = _LIGATURES.get(char) or "".join(
         c for c in unicodedata.normalize("NFD", char) if not _is_combining(c)
     )
@@ -121,26 +127,44 @@ def _kind_of(char: str) -> _Kind:
         return "solo" if any(low <= code <= high for low, high in _NO_SPACES) else "run"
     if category[0] == "N":
         return "run"
-    return "join" if category == "Pd" or char in _JOINS else "other"
+    return "join" if category in ("Pd", "Cc") or char in _JOINS else "other"
 
 
 def _split(text: str) -> list[_Word]:
-    # The letters are joined once at the end: a pasted file can be one word of 100,000.
-    words: list[tuple[list[str], bool, _Gap]] = []
-    gap: _Gap = "none"
+    # Each string is joined once at the end: a pasted file can be one word of 100,000.
+    words: list[tuple[list[str], bool, list[str], bool]] = []
+    punctuation: list[str] = []
+    joined = False  # a space or a dash stands there too
     inside = False  # the character before belongs to the last word
+    before = " "  # the last character of the last word
     for char in text:
         for folded, kind in _read_char(char):
-            if kind == "join" or kind == "other":
-                gap = "break" if kind == "other" else ("join" if gap == "none" else gap)
+            # A mark without its letter, as the one that colours a sign, is no word.
+            if kind == "join" or kind == "other" or (kind == "mark" and not inside):
+                if kind == "join":
+                    joined = True
+                else:
+                    punctuation.append(folded)
                 inside = False
                 continue
             if inside and (kind == "mark" or (kind == "run" and not words[-1][1])):
                 words[-1][0].append(folded)
+                before = folded
                 continue
-            words.append(([folded], kind == "solo", gap))
-            gap, inside = "none", True
-    return [_Word("".join(letters), solo, gap) for letters, solo, gap in words]
+            touches = not joined and not punctuation
+            # "2.5" is one number and "2. 5" two: only between numbers the space counts.
+            if joined and punctuation and _is_number(before) and _is_number(folded):
+                punctuation.append(" ")
+            words.append(([folded], kind == "solo", punctuation, touches))
+            punctuation, joined, inside, before = [], False, True, folded
+    return [
+        _Word("".join(letters), solo, "".join(between), touches)
+        for letters, solo, between, touches in words
+    ]
+
+
+def _is_number(char: str) -> bool:
+    return unicodedata.category(char)[0] == "N"
 
 
 @lru_cache(maxsize=4096)
@@ -197,32 +221,45 @@ def _parsed(term: str) -> _Term:
     words = _split(term)
     return _Term(
         lower=tuple(word.cased.lower() for word in words),
+        punctuation=tuple(word.punctuation for word in words),
+        one_text=not any("\n" in word.punctuation for word in words[1:]),
         capitals=_capitals(words),
         exact=sum(len(word.cased) for word in words) <= 3,
     )
 
 
 def term_key(term: str) -> str:
-    """What makes two typed terms the same term; an abbreviation keeps its capitals."""
+    """What makes two typed terms the same term: its words, with a space where no punctuation
+    stands between two. An abbreviation keeps its capitals."""
     parsed = _parsed(term)
-    return parsed.capitals or " ".join(parsed.lower)
+    if parsed.capitals is not None:
+        return parsed.capitals
+    between = (mark or " " for mark in parsed.punctuation[1:])
+    return "".join(parsed.lower[:1]) + "".join(
+        mark + word for mark, word in zip(between, parsed.lower[1:], strict=True)
+    )
 
 
 def shape_of(term: str) -> TermShape:
     words = _split(term)
     return TermShape(
         words=sum(
-            not (word.solo and word.gap == "none" and at > 0 and words[at - 1].solo)
+            not (word.solo and word.touches and at > 0 and words[at - 1].solo)
             for at, word in enumerate(words)
         ),
         letters=sum(word.solo for word in words),
-        whole=all(word.gap != "break" for word in words[1:]),
+        whole=not any(word.punctuation for word in words[1:]),
     )
 
 
 def fits_limits(term: str) -> bool:
-    """2 to 80 characters and at most 8 words."""
-    return 2 <= len(term) <= MAX_TERM_CHARS and 1 <= shape_of(term).words <= MAX_TERM_WORDS
+    """2 to 80 characters, 1 to 8 words and one paragraph: what is outside can never be
+    marked, or is no term."""
+    return (
+        2 <= len(term) <= MAX_TERM_CHARS
+        and 1 <= shape_of(term).words <= MAX_TERM_WORDS
+        and _parsed(term).one_text
+    )
 
 
 def read_words(text: str) -> Words:
@@ -231,7 +268,7 @@ def read_words(text: str) -> Words:
     return Words(
         cased=tuple(word.cased for word in words),
         lower=lower,
-        joined=tuple(word.gap != "break" for word in words),
+        punctuation=tuple(word.punctuation for word in words),
         forms=frozenset(form for word in set(lower) for form in _forms(word)),
     )
 
@@ -241,14 +278,14 @@ def holds_term(words: Words, term: str) -> bool:
     wanted = _parsed(term)
     if wanted.capitals is not None:
         return not {wanted.capitals, wanted.capitals + "s"}.isdisjoint(words.cased)
-    if not wanted.lower or _forms(wanted.lower[0]).isdisjoint(words.forms):
+    if not (wanted.lower and wanted.one_text) or _forms(wanted.lower[0]).isdisjoint(words.forms):
         return False
     return any(_matches_at(words, at, wanted) for at in range(len(words.lower)))
 
 
 def _matches_at(words: Words, at: int, wanted: _Term) -> bool:
     size = len(wanted.lower)
-    if at + size > len(words.lower) or not all(words.joined[at + 1 : at + size]):
+    if words.punctuation[at + 1 : at + size] != wanted.punctuation[1:]:
         return False
     if wanted.exact:
         return words.lower[at : at + size] == wanted.lower

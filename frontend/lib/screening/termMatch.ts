@@ -4,7 +4,8 @@
  * This side marks, that side counts, and `backend/tests/fixtures/screening_term_cases.json`
  * holds both to the same rule: change one side only and the other one's test fails. No
  * language is known, so the rules are small and closed: whole words, folded, with one
- * spelling and a light plural on the last word.
+ * spelling and a light plural on the last word, and between them the punctuation of the
+ * term, no more and no less.
  */
 import {foldChar} from '@/lib/text/fold';
 
@@ -28,8 +29,10 @@ interface Word {
   cased: string;
   /** A letter of a script written without spaces. */
   solo: boolean;
-  /** What stands between it and the word before. */
-  gap: 'none' | 'join' | 'break';
+  /** Between it and the word before, without what only joins: "" for a space or a dash. */
+  punctuation: string;
+  /** Nothing at all stands before it. */
+  touches: boolean;
   start: number;
   end: number;
 }
@@ -37,18 +40,23 @@ interface Word {
 interface Term {
   term: string;
   lower: string[];
+  /** Before each word; that of the first counts for nothing. */
+  punctuation: string[];
+  /** No new paragraph between its words. */
+  isOneText: boolean;
   /** An abbreviation, which only capitals match. */
   capitals: string | null;
   /** Too short for a plural. */
   exact: boolean;
 }
 
-/** The zero-width characters: unseen in the text, never part of a word. */
-const UNSEEN = /[\u200b-\u200d\u2060\ufeff]/;
+/** Zero-width and direction characters: unseen in the text, never part of a word. */
+const UNSEEN = /\p{Cf}/u;
 const COMBINING = /[\u0300-\u036f]/;
 const NEW_PARAGRAPH = /[\n\r\u2028\u2029]/;
-/** Spaces, dashes, the minus sign and the apostrophes. */
-const JOIN = /[ \p{Pd}\u2212'\u2018\u2019\uff07]/u;
+/** Spaces and control characters, dashes, the minus sign and the apostrophes. */
+const JOIN = /[ \p{Cc}\p{Pd}\u2212'\u2018\u2019\uff07]/u;
+const NUMBER = /\p{N}/u;
 /**
  * Scripts where each letter is one word: Thai, Lao, Burmese, Khmer, Han, Hiragana and
  * Katakana. The ranges are those of the server, which has no table of scripts.
@@ -79,15 +87,17 @@ function kindOf(ch: string): Kind {
 /** The folded characters of `ch` with what each is; empty when it is dropped. */
 function readChar(ch: string): [string, Kind][] {
   if (UNSEEN.test(ch) || COMBINING.test(ch)) return [];
-  if (NEW_PARAGRAPH.test(ch)) return [[' ', 'other']];
+  if (NEW_PARAGRAPH.test(ch)) return [['\n', 'other']];
   return [...foldChar(ch)].map((folded) => [folded, kindOf(folded)]);
 }
 
 function split(text: string): Word[] {
   const read = new Map<string, [string, Kind][]>();
   const words: Word[] = [];
-  let gap: Word['gap'] = 'none';
+  let punctuation = '';
+  let isJoined = false; // a space or a dash stands there too
   let inside = false; // the character before belongs to the last word
+  let before = ''; // the last character of the last word
   let at = 0;
   for (const ch of text) {
     const start = at;
@@ -99,9 +109,10 @@ function split(text: string): Word[] {
     let folds = read.get(ch);
     if (!folds) read.set(ch, (folds = readChar(ch)));
     for (const [folded, kind] of folds) {
-      if (kind === 'join' || kind === 'other') {
-        if (kind === 'other') gap = 'break';
-        else if (gap === 'none') gap = 'join';
+      // A mark without its letter, as the one that colours a sign, is no word.
+      if (kind === 'join' || kind === 'other' || (kind === 'mark' && !inside)) {
+        if (kind === 'join') isJoined = true;
+        else punctuation += folded;
         inside = false;
         continue;
       }
@@ -109,11 +120,16 @@ function split(text: string): Word[] {
       if (inside && (kind === 'mark' || (kind === 'run' && !last.solo))) {
         last.cased += folded;
         last.end = at;
-        continue;
+      } else {
+        const touches = !isJoined && punctuation === '';
+        // "2.5" is one number and "2. 5" two: only between numbers the space counts.
+        if (isJoined && punctuation !== '' && NUMBER.test(before) && NUMBER.test(folded)) punctuation += ' ';
+        words.push({cased: folded, solo: kind === 'solo', punctuation, touches, start, end: at});
+        punctuation = '';
+        isJoined = false;
+        inside = true;
       }
-      words.push({cased: folded, solo: kind === 'solo', gap, start, end: at});
-      gap = 'none';
-      inside = true;
+      before = folded;
     }
   }
   return words;
@@ -163,26 +179,30 @@ function parse(term: string): Term {
   return {
     term,
     lower: words.map((word) => word.cased.toLowerCase()),
+    punctuation: words.map((word) => word.punctuation),
+    isOneText: !words.slice(1).some(({punctuation}) => NEW_PARAGRAPH.test(punctuation)),
     // 2 to 5 capitals or digits, one capital at least.
     capitals: /^[\p{Lu}\p{N}]{2,5}$/u.test(only) && /\p{Lu}/u.test(only) ? only : null,
     exact: sizeOf(words.map((word) => word.cased).join('')) <= 3,
   };
 }
 
-/** What makes two typed terms the same term; an abbreviation keeps its capitals. */
+/** What makes two typed terms the same term: its words, with a space where no punctuation
+ * stands between two. An abbreviation keeps its capitals. */
 export function termKey(term: string): string {
-  const {capitals, lower} = parse(term);
-  return capitals ?? lower.join(' ');
+  const {capitals, lower, punctuation} = parse(term);
+  return capitals ?? lower.map((word, at) => (at === 0 ? word : (punctuation[at] || ' ') + word)).join('');
 }
 
-/** 2 to 80 characters and at most 8 words; a run of letters without spaces is one word. */
+/** 2 to 80 characters, 1 to 8 words and one paragraph: what is outside can never be marked, or
+ * is no term. A run of letters without spaces is one word. */
 export function fitsLimits(term: string): boolean {
   const words = split(term);
   const count = words.filter(
-    (word, at) => !(word.solo && word.gap === 'none' && at > 0 && words[at - 1].solo),
+    (word, at) => !(word.solo && word.touches && at > 0 && words[at - 1].solo),
   ).length;
   const size = sizeOf(term);
-  return size >= 2 && size <= MAX_TERM_CHARS && count >= 1 && count <= MAX_TERM_WORDS;
+  return size >= 2 && size <= MAX_TERM_CHARS && count >= 1 && count <= MAX_TERM_WORDS && parse(term).isOneText;
 }
 
 /** The part of `text` from `start` to `end`, wider where it cuts a word: a part of one marks nothing. */
@@ -209,9 +229,9 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
   const byForm = new Map<string, Set<number>>();
   const byCapitals = new Map<string, number>();
   const parsed = [...new Set(terms)].map(parse);
-  parsed.forEach(({capitals, lower}, at) => {
+  parsed.forEach(({capitals, lower, isOneText}, at) => {
     if (capitals !== null) byCapitals.set(capitals, at);
-    else if (lower.length > 0) {
+    else if (lower.length > 0 && isOneText) {
       const {own, singular} = forms(lower[0]);
       for (const form of [own, ...singular]) {
         const there = byForm.get(form);
@@ -222,11 +242,11 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
   });
 
   const lower = words.map((word) => word.cased.toLowerCase());
-  const holds = ({lower: wanted, exact}: Term, from: number) =>
+  const holds = ({lower: wanted, punctuation, exact}: Term, from: number) =>
     from + wanted.length <= words.length &&
     wanted.every((word, place) => {
       const at = from + place;
-      if (place > 0 && words[at].gap === 'break') return false;
+      if (place > 0 && words[at].punctuation !== punctuation[place]) return false;
       if (exact) return lower[at] === word;
       return same(forms(lower[at]), forms(word), place === wanted.length - 1);
     });

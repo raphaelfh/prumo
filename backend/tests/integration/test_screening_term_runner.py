@@ -199,6 +199,7 @@ async def test_a_run_stores_each_word_with_its_criterion_and_the_apps_count(runs
         _term("aphasia " * 11),
         _term("a a a a a a a a a"),
         _term("a"),
+        _term("+/-"),
         _term("aphasia", 0),
         _term("aphasia", 3),
         _term("aphasia", -1),
@@ -212,6 +213,16 @@ async def test_what_may_not_be_offered_is_dropped(runs: _Runs, dropped: dict[str
     run = await runs.suggest(_term("speech therapy"), dropped)
 
     assert _words(run) == [("speech therapy", 2)]
+
+
+async def test_a_word_is_counted_with_the_punctuation_it_has(runs: _Runs) -> None:
+    await runs.scene.sql(
+        "UPDATE public.articles SET abstract = 'Took 2.5 mg/day, not 2 5 mg.' WHERE project_id = :pid"
+    )
+
+    run = await runs.suggest(_term("2.5 mg/day"), _term("2,5 mg"), _term("took, 2.5 mg"))
+
+    assert _words(run) == [("2.5 mg/day", 3)]
 
 
 async def test_a_word_in_use_is_dropped_but_not_one_only_a_colleague_has(runs: _Runs) -> None:
