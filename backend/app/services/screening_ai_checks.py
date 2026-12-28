@@ -146,6 +146,8 @@ def _checked(
             id=criterion.id, verdict=verdict, quotes=list(quotes), lost=lost, said=said
         )
 
+    if finding.verdict == "not_mentioned" and criterion.kind == "inclusion":
+        return result("unclear")  # silence about an inclusion: it stays in the mean, as half
     if finding.verdict in ("unclear", "not_mentioned"):
         return result(finding.verdict)
     given = [quote for quote in finding.quotes if quote.strip()]

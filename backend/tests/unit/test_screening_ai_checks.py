@@ -189,6 +189,18 @@ def test_unclear_and_not_mentioned_carry_no_quote(verdict: str) -> None:
     assert (finding.verdict, finding.quotes, finding.lost) == (verdict, [], False)
 
 
+def test_silence_about_an_inclusion_reads_unclear() -> None:
+    """Not mentioned is only for an exclusion: here it would leave the criterion out of the mean."""
+    findings = checked_findings(
+        _reply((1, "met", ["An abstract"]), (2, "not_mentioned", [])),
+        criteria=[INCLUDE, INCLUDE],
+        record=_record(),
+    )
+
+    assert (findings[1].verdict, findings[1].lost) == ("unclear", False)
+    assert mean_of_criteria(findings, [INCLUDE, INCLUDE]) == 75
+
+
 @pytest.mark.parametrize("numbers", [[1], [1, 1, 2], [1, 3], [1, 2, 3], []])
 def test_a_missing_double_or_unknown_criterion_is_invalid_output(numbers: list[int]) -> None:
     reply = _reply(*((n, "unclear", []) for n in numbers))
