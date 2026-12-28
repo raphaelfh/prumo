@@ -42,10 +42,8 @@ export function useCheckPubmedQuery(projectId: string) {
 interface SearchWriteEnds<TInput> {
   /** Told at once; the error itself shows once the list is read again. */
   onRefused?: (error: Error, input: TInput) => void;
-  /** Says how it ended once the component that sent it is gone, or not on screen. `why` names no word of the search. */
+  /** Says how it ended once the component that sent it is gone, or its view hidden (`ViewActive`). `why` names no word of the search. */
   whenGone?: {source: RunSource; why: (error: Error) => string};
-  /** False while the component is kept, hidden by its page: nobody reads there how the write ends. A hidden `ViewActive` counts the same. */
-  visible?: boolean;
 }
 
 /** What lands after the person changed is dropped: it was the earlier one's. */
@@ -55,7 +53,7 @@ const isStillTheirs = (signIn: unknown) => signIn === usePubmedImportRuns.getSta
 export function useSearchWrite<TInput>(
   projectId: string,
   write: (input: TInput) => Promise<ErrorResult<SearchStarted>>,
-  {onRefused, whenGone, visible = true}: SearchWriteEnds<TInput> = {},
+  {onRefused, whenGone}: SearchWriteEnds<TInput> = {},
 ) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
@@ -66,8 +64,7 @@ export function useSearchWrite<TInput>(
       gone.current = true;
     };
   }, []);
-  const active = useViewActive();
-  const seen = visible && active;
+  const seen = useViewActive();
   const onScreen = useRef(seen);
   useEffect(() => {
     onScreen.current = seen;
@@ -139,14 +136,12 @@ export function useRunPubmedQuery(
   {
     why = searchErrorMessage,
     onRefused,
-    visible,
-  }: {why?: (error: Error) => string} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused' | 'visible'> = {},
+  }: {why?: (error: Error) => string} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused'> = {},
 ) {
   const client = useQueryClient();
   return useSearchWrite(projectId, (run: RowRun) => sendRun(client, projectId, run), {
     onRefused,
     whenGone: {source: 'pubmed', why},
-    visible,
   });
 }
 

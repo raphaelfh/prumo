@@ -18,6 +18,7 @@ import {
   DOCUMENT_PATH,
   refusal,
   renderSearch,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -198,7 +199,7 @@ describe('the state line', () => {
     expect(protocol.query.gets).toBe(1);
     await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'wheeze{Enter}');
     await waitFor(() => expect(api.puts).toHaveLength(1));
-    expect(await screen.findByRole('button', {name: /^Run and import/})).toBeInTheDocument();
+    expect(await screen.findByText(sentence(/^812 records on/))).toBeInTheDocument();
   });
 
   it('after a restore it is read again', async () => {

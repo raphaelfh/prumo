@@ -21,10 +21,10 @@ import {
   serveSearches as serve,
   serveStrategy,
   SEARCHES_URL as URL,
-  STRATEGY_PATH,
   strategyRead,
   textStrategy,
 } from '@/test/helpers/searchHarness';
+import {runReady} from '@/test/helpers/pubmedRow';
 import {server} from '@/test/mocks/server';
 
 /** The runs on screen: the newest of each source, and those of an open fold. */
@@ -390,7 +390,7 @@ describe('the strategy a search ran', () => {
         return HttpResponse.json({ok: true, data}, {status: 202});
       }),
     );
-    renderSearch(STRATEGY_PATH);
+    renderSearch();
     return {api, ran};
   }
 
@@ -399,11 +399,10 @@ describe('the strategy a search ran', () => {
   const EARLIER = 'Query differs from the strategy in Search';
 
   it('a run, an edit and a save: Sources says its query differs', async () => {
-    const {api} = serveBoth();
-    await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
-    await screen.findByText('Search saved');
-    await press('Sources view');
-    await screen.findByRole('region', {name: 'Databases'});
+    const {api, ran} = serveBoth();
+    await userEvent.click(await runReady());
+    await waitFor(() => expect(rows('Databases')).toHaveLength(1));
+    expect(ran).toEqual(['asthma']);
     expect(screen.queryByText(EARLIER)).toBeNull();
     await press('Strategy view');
     await userEvent.type(await box(), ' more');
@@ -414,10 +413,8 @@ describe('the strategy a search ran', () => {
 
   it('after Use the other version with another query, Sources says so too', async () => {
     const {api, ran} = serveBoth();
-    await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
-    await screen.findByText('Search saved');
-    await press('Sources view');
-    await screen.findByRole('region', {name: 'Databases'});
+    await userEvent.click(await runReady());
+    await waitFor(() => expect(rows('Databases')).toHaveLength(1));
     expect(ran).toEqual(['asthma']);
     await press('Strategy view');
     await userEvent.type(await box(), ' mine');

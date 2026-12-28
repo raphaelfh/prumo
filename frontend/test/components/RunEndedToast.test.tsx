@@ -26,15 +26,14 @@ import {
   serveRegister,
   serveSearches,
   serveStrategy,
-  STRATEGY_PATH,
   strategyRead,
   word,
 } from '@/test/helpers/searchHarness';
 import {runReady} from '@/test/helpers/pubmedRow';
 import {server} from '@/test/mocks/server';
 
-type Kind = 'paste' | 'register' | 'strategy' | 'row';
-const KINDS: Kind[] = ['paste', 'register', 'strategy', 'row'];
+type Kind = 'paste' | 'register' | 'row';
+const KINDS: Kind[] = ['paste', 'register', 'row'];
 
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 const leave = async () => {
@@ -56,12 +55,9 @@ let page: {reads: () => number; hold: () => () => void};
 async function runOf(kind: Kind, answer: () => Response) {
   servePubmed();
   serveRegister();
-  const strategy = serveStrategy(strategyRead(blocksStrategy(word('asthma'))));
+  serveStrategy(strategyRead(blocksStrategy(word('asthma'))));
   const list = serveSearches(() => [searchRow()]);
-  page =
-    kind === 'strategy'
-      ? {reads: () => strategy.gets, hold: () => strategy.hold()}
-      : {reads: () => list.count, hold: () => list.hold()};
+  page = {reads: () => list.count, hold: () => list.hold()};
   const sent = {count: 0};
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -82,14 +78,11 @@ async function runOf(kind: Kind, answer: () => Response) {
     renderSearch(LIST_PATH);
     await userEvent.click(await runReady());
   } else {
-    renderSearch(kind === 'paste' ? `${LIST_PATH}&searchPanel=paste` : STRATEGY_PATH);
-    if (kind === 'paste') {
-      await userEvent.type(await box(), 'asthma');
-      await press('Check on PubMed');
-    }
+    renderSearch(`${LIST_PATH}&searchPanel=paste`);
+    await userEvent.type(await box(), 'asthma');
+    await press('Check on PubMed');
     // PubMed's row has a Run of its own.
-    const place = kind === 'paste' ? within(screen.getByRole('region', {name: 'Paste a PubMed query'})) : screen;
-    const run = await place.findByRole('button', {name: /Run and import/});
+    const run = await within(screen.getByRole('region', {name: 'Paste a PubMed query'})).findByRole('button', {name: /Run and import/});
     await waitFor(() => expect(run).toBeEnabled());
     await userEvent.click(run);
   }
@@ -109,7 +102,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAME = {paste: 'PubMed', register: 'ClinicalTrials.gov', strategy: 'PubMed', row: 'PubMed'};
+const NAME = {paste: 'PubMed', register: 'ClinicalTrials.gov', row: 'PubMed'};
 
 describe.each(KINDS)('a %s run that ends after the person left', (kind) => {
   it.each([
@@ -171,7 +164,7 @@ describe.each(KINDS)('a %s run that ends after the person left', (kind) => {
   });
 });
 
-describe.each(['paste', 'register', 'row'] as const)('a %s run that ends while Articles is shown', (kind) => {
+describe.each(KINDS)('a %s run that ends while Articles is shown', (kind) => {
   const ENDS: [string, () => Response, string][] = [
     ['refused', refused, 'did not answer. Nothing was saved.'],
     ['lost', lostAnswer, 'The search may have been saved'],
@@ -275,14 +268,5 @@ describe('the pasted text after its run was refused', () => {
     expect(await box()).toHaveValue('');
     release();
     await waitFor(async () => expect(await box()).toHaveValue('asthma'));
-  });
-
-  it('of the Strategy view is never put in the paste box', async () => {
-    const release = await runOf('strategy', () => refused());
-    await leave();
-    release();
-    await waitFor(() => expect(said).toHaveBeenCalled());
-    await comeBack();
-    expect(await box()).toHaveValue('');
   });
 });

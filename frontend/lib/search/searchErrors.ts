@@ -3,7 +3,6 @@ import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
 import type {PubmedCheckRead} from '@/services/searchService';
 
 /** The press read the protocol and the searches again, and for this reason sent nothing. */
@@ -22,14 +21,6 @@ export type RunSource = 'pubmed' | 'clinicaltrials';
 export function runEndedMessage(source: RunSource, reason: string): string {
   // A function, so a `$` of a concept's name is not read as a pattern.
   return t(source === 'pubmed' ? 'search' : 'register', 'runEnded').replace('{{message}}', () => reason);
-}
-
-/** What to do about a strategy that finds too much. */
-export function splitAdvice(document: StrategyDocument | null): string {
-  if (document?.mode !== 'blocks') return t('search', 'tooManySplit');
-  // A limit is how the block editor writes a range of dates: it takes no `[dp]`. One of dates
-  // already there is not offered again, so it is replaced.
-  return t('strategy', document.limits?.dates ? 'tooManySplitDated' : 'tooManySplitBlocks');
 }
 
 /** The strategy is no longer the version the request was about, whoever saved the newer one. */
@@ -71,8 +62,7 @@ export function isRouteMissing(error: unknown): boolean {
   return error.status === 405 || (error.status === 404 && error.code !== 'NOT_FOUND');
 }
 
-/** `split`: what to do about a search above the limit. */
-export function searchErrorMessage(error: unknown, split = t('search', 'tooManySplit')): string {
+export function searchErrorMessage(error: unknown): string {
   if (error instanceof RunNotSent) return t('search', NOT_SENT_COPY[error.reason]);
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
@@ -87,7 +77,7 @@ export function searchErrorMessage(error: unknown, split = t('search', 'tooManyS
       return t('strategy', 'changedBeforeRun');
     case 'SEARCH_TOO_LARGE': {
       const {count, limit} = error.details ?? {};
-      return `${tooLargeMessage(Number(count), Number(limit))} ${split}`;
+      return `${tooLargeMessage(Number(count), Number(limit))} ${t('search', 'tooManySplit')}`;
     }
   }
   // A conflict says what is happening to the search.
@@ -108,12 +98,6 @@ export function plannedRunMessage(error: unknown): string {
   if (isStrategyChanged(error)) return t('search', 'protocolChanged');
   const over = refusedCount(error);
   return over ? tooLargeMessage(over.count, over.limit) : searchErrorMessage(error);
-}
-
-/** A run refused to this person, or for a project not found, says why in the server's own words. */
-export function runErrorMessage(error: unknown, split: string): string {
-  const refused = error instanceof ApiError && [403, 404].includes(error.status);
-  return refused ? error.message : searchErrorMessage(error, split);
 }
 
 /** A check saves nothing: an unanswered one is only not checked. */

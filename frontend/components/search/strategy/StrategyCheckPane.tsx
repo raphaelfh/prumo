@@ -1,26 +1,22 @@
-/** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
+/** What PubMed says of the saved query, all concepts together. It checks, counts and shows records; Sources imports. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
+import {useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
 import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
-import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
-import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {isOutdated, type StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
-import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
-import {sourcesLink} from '@/lib/protocol/view';
-import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
-import {runLabel} from '@/lib/search/sources';
+import {fill} from '@/lib/reporting/fill';
+import {checkFailureMessage} from '@/lib/search/searchErrors';
 import {hasQuery} from '@/lib/search/strategyDocument';
 
 interface StrategyCheckPaneProps {
@@ -34,13 +30,9 @@ interface StrategyCheckPaneProps {
   canReview: boolean;
   /** The Search view is on screen: hidden, no records are asked for. */
   visible: boolean;
-  /** Held by the view: a run must not go with the pane. */
-  run: ReturnType<typeof useRunPubmedQuery>;
   onUnfinished: OnUnfinished;
-  /** Drawn under the total, above the run. */
+  /** Drawn under the total. */
   protocolSlot?: ReactNode;
-  /** The slot holds the filled button: the run is the second one. */
-  primaryInSlot?: boolean;
   paneRef: RefObject<HTMLElement | null>;
 }
 
@@ -62,53 +54,18 @@ function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | nu
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
-    props;
+  const {projectId, draft, check, queryText, counts, canReview, visible, onUnfinished, protocolSlot, paneRef} = props;
   const titleId = useId();
-  const reasonId = useId();
-  const limitId = useId();
   const countsId = useId();
   const outdatedId = useId();
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
-  const split = splitAdvice(document);
-  const guardedNavigate = useGuardedNavigate();
-
-  // What was said of a run is over once the person starts to edit again. Never while it is
-  // in flight: `reset` would drop its outcome.
-  const dropAnswer = useEffectEvent(() => {
-    if (!run.isBusy) run.reset();
-  });
-  const editing = draft.state !== 'saved';
-  useEffect(() => {
-    if (editing) dropAnswer();
-  }, [editing]);
-
   const outdated = isOutdated(check, queryText, draft.unsaved);
-  const reason = draft.unsaved
-    ? 'runClosedUnsaved'
-    : outdated || checking
-      ? 'runClosedUnchecked'
-      : null;
-  // Said with the count, once: *Run* only points at it.
-  const tooMany = reason === null && result !== undefined && result.count > result.limit;
   /** These buttons go as they are pressed: the pane takes the focus first. */
   const askAgain = (ask: () => void) => {
     focusableUntilBlur(paneRef.current)?.focus();
     ask();
-  };
-
-  const send = () => {
-    if (!saved) return;
-    run.mutate(
-      {query: saved.query_text, strategyVersion: saved.row_version},
-      {
-        onError: (error) => {
-          if (isStrategyChanged(error)) draft.reload();
-        },
-      },
-    );
   };
 
   return (
@@ -139,8 +96,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             askedAt={check.askedAt}
             outdated={outdated ? t('strategy', 'resultOutdated') : null}
             outdatedId={outdatedId}
-            limitId={limitId}
-            split={split}
+            overLimit={fill(t('strategy', 'overLimit'), {limit: result.limit.toLocaleString('en-US')})}
           />
         )}
         {failed && (
@@ -191,41 +147,6 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
               <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
             </CollapsibleContent>
           </Collapsible>
-        )}
-        {canReview && run.error && (
-          <p role="alert" className="text-destructive">
-            {runErrorMessage(run.error, split)}
-          </p>
-        )}
-        {canReview && queryText !== null && result && !failed && (
-          <div className="space-y-1">
-            <Button
-              size="sm"
-              variant={primaryInSlot ? 'outline' : 'default'}
-              disabled={reason !== null || tooMany}
-              // aria-disabled while busy: a disabled button would drop the focus it holds.
-              aria-disabled={run.isBusy}
-              aria-describedby={reason ? reasonId : tooMany ? limitId : undefined}
-              onClick={send}
-            >
-              {runLabel(result.count, run.isBusy)}
-            </Button>
-            {reason && (
-              <p id={reasonId} className="text-muted-foreground">
-                {t('strategy', reason)}
-              </p>
-            )}
-          </div>
-        )}
-        {canReview && run.data && !(run.told && run.data.import_status === 'failed') && (
-          <div className="flex flex-wrap items-center gap-x-2">
-            <p role="status" className="text-foreground">
-              {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
-            </p>
-            <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(sourcesLink(projectId))}>
-              {t('protocolSearch', 'goToSources')}
-            </Button>
-          </div>
         )}
       </div>
       <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
