@@ -1,3 +1,9 @@
+---
+status: approved
+last_reviewed: 2026-12-28
+owner: '@raphaelfh'
+---
+
 # Overview: one thing first
 
 **Status:** approved by the owner from a before/after image on 2026-12-27. Frontend only.

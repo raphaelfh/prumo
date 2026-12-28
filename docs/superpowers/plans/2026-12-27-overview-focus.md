@@ -1,3 +1,9 @@
+---
+status: shipped
+last_reviewed: 2026-12-28
+owner: '@raphaelfh'
+---
+
 # Overview focus Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development. Steps use checkbox syntax.
