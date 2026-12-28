@@ -46,12 +46,9 @@ export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle
           {t('articles', 'emptyAddManually')}
         </Button>
       </div>
-      <Link
-        to={{search: '?tab=protocol&section=eligibility'}}
-        className="text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-      >
-        {t('articles', 'emptyPlanEligibility')}
-      </Link>
+      <Button asChild variant="link" size="sm" className="text-muted-foreground hover:text-foreground">
+        <Link to={{search: '?tab=protocol&section=eligibility'}}>{t('articles', 'emptyPlanEligibility')}</Link>
+      </Button>
     </div>
   );
 }
