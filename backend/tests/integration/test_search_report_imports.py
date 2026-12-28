@@ -165,6 +165,25 @@ async def test_a_later_import_completes_an_earlier_one(
     assert (await _only(db_session, pid)).unfinished is unfinished
 
 
+async def test_a_run_from_before_its_repeats_were_kept_counts_those_it_answered(
+    db_session: AsyncSession,
+) -> None:
+    """Three entries, one of them a repeat, are fewer records than the three it stopped short of."""
+    pid = await make_project(db_session)
+    embase = await add_search(db_session, pid, "embase")
+    await _run(db_session, pid, embase, channel="pubmed", **_STOPPED)
+    repeated = await add_run(db_session, pid, "pubmed", search=embase)
+    for one, outcome in (("1", "updated"), ("1", "duplicate_in_request"), ("2", "success")):
+        await add_event(db_session, repeated, None, outcome, rid=one, pmid=one)
+    await db_session.execute(
+        update(ArticleSyncRun)
+        .where(ArticleSyncRun.id == repeated)
+        .values(total_received=3, started_at=_NOW + timedelta(minutes=1))
+    )
+
+    assert (await _only(db_session, pid)).unfinished is True
+
+
 _THREE = {"1": "success", "2": "success", "3": "success"}
 _AGAIN = {"1": "updated", "2": "updated", "3": "updated"}
 

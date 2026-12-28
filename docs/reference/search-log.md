@@ -51,8 +51,19 @@ file from its last import, and for records from Zotero or a list of PMIDs from w
 
 A worker can be given the same import twice. A list of PMIDs goes on where it was, so its events are what it answered. A
 Zotero import begins again and writes its events again: how far it came is read from the run's counters, which are those
-of the last delivery, and never from the number of events. An import that says it was cut short (`ZOTERO_PAGE_FAILED`,
-`IMPORT_TIME_LIMIT`, `truncated_at`) is not complete. One record with several events came in if any of them found it.
+of the last delivery, and never from the number of events. One record with several events came in if any of them found it.
+
+A run says in `failure_summary` what its counters cannot:
+
+| Key | Means |
+|---|---|
+| `error_code` `ZOTERO_PAGE_FAILED` or `IMPORT_TIME_LIMIT`, `truncated_at` | it was cut short: not complete |
+| `changed_while_read` | the collection's total changed between two pages, so an item can have been missed: not complete |
+| `retry_of` | it brought the failed items of that run and did not read the collection: it completes no other run |
+| `repeated` | how many entries of its list of ids were repeats |
+
+A Zotero run stores what it did not read before its first item, and a task that is given up keeps it. A later whole import
+of the same channel and collection, with no fewer records (repeats left out), completes one that stopped.
 
 ## Who counts
 

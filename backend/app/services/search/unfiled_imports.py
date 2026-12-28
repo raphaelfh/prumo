@@ -29,8 +29,10 @@ from app.models.search_run import SearchRun
 from app.repositories.article_repository import found_id
 from app.services.search.identified import PROOF_STATUSES
 
-#: What a run says of itself when it stopped before the end of what there was to read.
+#: What a run says of itself when it did not read all there was: an error code, or a key. A
+#: collection edited between two pages can have had an item jump over the page border.
 _CUT_SHORT = ("ZOTERO_PAGE_FAILED", "IMPORT_TIME_LIMIT")
+_NOT_ALL_READ = ("truncated_at", "changed_while_read")
 
 #: How many of the records it received a run answered. An item that is gone from the Zotero
 #: collection was not received: ``removed_at_source`` stays out.
@@ -65,6 +67,8 @@ class _Run:
     started_at: datetime
     summary: dict[str, Any] | None
     answered: int
+    #: Events of an entry that the list had before.
+    repeats_answered: int
 
     @property
     def whole(self) -> bool:
@@ -74,10 +78,24 @@ class _Run:
         says itself that it was cut short.
         """
         summary = self.summary or {}
-        if summary.get("error_code") in _CUT_SHORT or "truncated_at" in summary:
+        if summary.get("error_code") in _CUT_SHORT or any(key in summary for key in _NOT_ALL_READ):
             return False
         began = self.status == "completed" or self.received > 0
         return began and self.answered >= self.received
+
+    @property
+    def records(self) -> int:
+        """How many it received, without the repeats of a list of PMIDs.
+
+        A run from before ``repeated`` was kept tells only those it answered: if it stopped,
+        this is too many, never too few.
+        """
+        repeated: int = (self.summary or {}).get("repeated", self.repeats_answered)
+        return self.received - repeated
+
+    @property
+    def is_retry(self) -> bool:
+        return "retry_of" in (self.summary or {})
 
     def covers(self, stopped: _Run) -> bool:
         """A later whole import of the same place, with no fewer records."""
@@ -85,12 +103,18 @@ class _Run:
             self.whole
             and self.started_at > stopped.started_at
             and (self.channel, self.collection) == (stopped.channel, stopped.collection)
-            and self.received >= stopped.received
+            and self.records >= stopped.records
         )
 
 
 def _stopped(runs: Sequence[_Run]) -> bool:
-    return any(not run.whole and not any(later.covers(run) for later in runs) for run in runs)
+    """Whether a read stopped short and no later one made up for it.
+
+    A retry of failed items is no read of the collection: it makes up for none, and what it
+    did not bring is told by the items that failed.
+    """
+    reads = [run for run in runs if not run.is_retry]
+    return any(not run.whole and not any(later.covers(run) for later in reads) for run in reads)
 
 
 async def unfiled_imports(db: AsyncSession, project_id: UUID) -> dict[UUID, UnfiledImport]:
@@ -112,6 +136,9 @@ async def unfiled_imports(db: AsyncSession, project_id: UUID) -> dict[UUID, Unfi
             ArticleSyncRun.started_at,
             ArticleSyncRun.failure_summary,
             _ANSWERED,
+            func.count(ArticleSyncEvent.id).filter(
+                ArticleSyncEvent.status == "duplicate_in_request"
+            ),
         )
         .join(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
         .outerjoin(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)

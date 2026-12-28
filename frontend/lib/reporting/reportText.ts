@@ -75,8 +75,8 @@ const addressIn = (found: string): string =>
 const escapedWords = (text: string): string =>
   text
     .replace(/[\\`*_{}[\]<>|#~&]/g, '\\$&')
-    // Else it becomes a link that holds the escapes.
-    .replace(/\bwww\./gi, (www) => www.replace('.', '\\.'));
+    // Else it becomes a link that holds the escapes. One can begin after `_`, which is no word's end.
+    .replace(/(?:\b|_)www\./gi, (www) => www.replace('.', '\\.'));
 
 /** A web address stands in `<>`, where nothing is escaped: an escape in it would break the link. */
 function escapedText(text: string): string {

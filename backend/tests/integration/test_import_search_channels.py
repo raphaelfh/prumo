@@ -337,6 +337,244 @@ async def test_two_deliveries_cut_at_the_same_item_are_not_a_whole_import(
     assert (search.unfinished, search.imported) == (False, 5)
 
 
+def _pages(service: ZoteroImportService, *pages: tuple[list[str], int] | Exception) -> None:
+    """The collection answers page by page: the keys of its articles, and its total then."""
+
+    async def fetch(*, start: int, **_: Any) -> dict[str, Any]:
+        page = pages[start // 100]
+        if isinstance(page, Exception):
+            raise page
+        keys, total = page
+        return {
+            "items": [_item(key) for key in keys],
+            "total_results": total,
+            "has_more": start + 100 < total,
+        }
+
+    service._zotero.fetch_items = fetch  # type: ignore[method-assign]
+
+
+async def _read_pages(
+    db: AsyncSession,
+    project_id: UUID,
+    tasks: dict[str, MagicMock],
+    *pages: tuple[list[str], int] | Exception,
+    fails: str = "",
+    error: BaseException | None = None,
+    max_items: int = 1000,
+) -> UUID:
+    """The task of the last Zotero request, over ``pages``; returns the run's id."""
+    run_id = UUID(tasks["zotero"].call_args.kwargs["sync_run_id"])
+    service = _zotero(db, [], fails, error)
+    _pages(service, *pages)
+    await service.import_collection(
+        project_id=project_id,
+        collection_key="ABC",
+        max_items=max_items,
+        import_pdfs=False,
+        sync_run_id=run_id,
+    )
+    return run_id
+
+
+async def _reported(db: AsyncSession, project_id: UUID) -> tuple[bool, int]:
+    [search] = (await search_report(db, project_id=project_id, user_id=USER)).searches
+    return search.unfinished, search.imported
+
+
+async def _post_under(db: AsyncSession, project_id: UUID, channel: str, **extra: Any) -> None:
+    """A request under the project's one search, an Embase one made on the first call."""
+    searches = await _all(db, SearchRun, project_id)
+    search = {"id": str(searches[0].id)} if searches else _search("embase")
+    response = await _post(db, project_id, channel, search=search, **extra)
+    assert response.status_code == 202, response.text
+
+
+async def test_a_collection_edited_while_it_was_read_is_not_a_complete_import(
+    db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock]
+) -> None:
+    """An item of page 1 was deleted: the one that moved from page 2 to page 1 is never read."""
+    await _post_under(db_session, pid, "zotero")
+    await _read_pages(db_session, pid, tasks, (["A", "B"], 102), (["D"], 101))
+
+    [run] = await _all(db_session, ArticleSyncRun, pid)
+    assert (run.status, run.failure_summary) == ("completed", {"changed_while_read": True})
+    assert await _reported(db_session, pid) == (True, 3)
+
+    await _post_under(db_session, pid, "zotero")
+    await _read_pages(db_session, pid, tasks, (["B", "C"], 101), (["D"], 101))
+
+    assert await _reported(db_session, pid) == (False, 4)
+
+
+@pytest.mark.parametrize(
+    ("pages", "max_items"),
+    [
+        ([(["A", "B"], 102), (["D"], 101)], 1000),
+        ([(["A", "B", "D"], 250), RuntimeError("503")], 1000),
+        ([(["A", "B", "D"], 250)], 3),
+    ],
+    ids=["edited", "a-page-failed", "cut-by-the-limit"],
+)
+async def test_what_was_not_read_is_kept_when_the_worker_dies_after_the_last_item(
+    db_session: AsyncSession,
+    pid: UUID,
+    tasks: dict[str, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+    pages: list[Any],
+    max_items: int,
+) -> None:
+    """Every item it read is answered, so only the run's own word tells that some were not."""
+    await _post_under(db_session, pid, "zotero")
+    parses, lost_at = ZoteroImportService._queue_parses, 3
+    calls = 0
+
+    async def lost_after_the_last(self: ZoteroImportService, project_id: UUID) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == lost_at:
+            raise _WorkerLost()
+        await parses(self, project_id)
+
+    monkeypatch.setattr(ZoteroImportService, "_queue_parses", lost_after_the_last)
+    with pytest.raises(_WorkerLost):
+        await _read_pages(db_session, pid, tasks, *pages, max_items=max_items)
+
+    [run] = await _all(db_session, ArticleSyncRun, pid)
+    assert (run.status, run.total_received, run.persisted) == ("running", 3, 3)
+    assert await _reported(db_session, pid) == (True, 3)
+
+    await PubmedImportService(db_session).mark_failed(
+        project_id=pid, sync_run_id=run.id, error_code="IMPORT_STALE"
+    )
+
+    assert await _reported(db_session, pid) == (True, 3)
+
+
+async def test_a_second_delivery_that_reads_all_forgets_what_the_first_did_not(
+    db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock]
+) -> None:
+    await _post_under(db_session, pid, "zotero")
+    with pytest.raises(_WorkerLost):
+        await _read_pages(
+            db_session, pid, tasks, (["A", "B"], 102), (["D"], 101), fails="D", error=_WorkerLost()
+        )
+    await _read_pages(db_session, pid, tasks, (["B", "C"], 101), (["D"], 101))
+
+    [run] = await _all(db_session, ArticleSyncRun, pid)
+    assert (run.status, run.failure_summary or None) == ("completed", None)
+    assert await _reported(db_session, pid) == (False, 4)
+
+
+@pytest.mark.parametrize("retried_by", ["endpoint", "service"])
+async def test_a_retry_of_failed_items_is_no_read_of_the_collection(
+    db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock], retried_by: str
+) -> None:
+    await _post_under(db_session, pid, "zotero")
+    source_run = await _read_pages(
+        db_session, pid, tasks, (["A"], 250), RuntimeError("503"), fails="A"
+    )
+    assert await _reported(db_session, pid) == (True, 0)
+
+    target: UUID | None = None
+    if retried_by == "endpoint":
+        async with _client(db_session) as ac:
+            response = await ac.post(
+                "/api/v1/zotero/sync-retry-failed", json={"syncRunId": str(source_run)}
+            )
+        assert response.status_code == 202, response.text
+        target = UUID(tasks["retry"].call_args.kwargs["sync_run_id"])
+    retry, _ = await _zotero(db_session, []).retry_failed_items(
+        project_id=pid, source_run_id=source_run, target_run_id=target
+    )
+
+    assert (retry.status, retry.failure_summary) == ("completed", {"retry_of": str(source_run)})
+    assert await _reported(db_session, pid) == (True, 1)
+
+
+async def test_a_retry_that_never_ran_leaves_nothing_of_its_own(
+    db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock]
+) -> None:
+    """What it was to bring is told by the failed items, which a second retry brings."""
+    await _post_under(db_session, pid, "zotero")
+    source_run = await _work(db_session, pid, "zotero", tasks, fails=KEYS[1])
+    source = await db_session.get(ArticleSyncRun, source_run)
+    assert source is not None
+    service = _zotero(db_session, [])
+    lost = await service.create_sync_run(project_id=pid, collection_key="ABC", retry_of=source)
+    await PubmedImportService(db_session).mark_failed(
+        project_id=pid, sync_run_id=lost.id, error_code="IMPORT_STALE"
+    )
+    assert await _reported(db_session, pid) == (True, 1)
+
+    await service.retry_failed_items(project_id=pid, source_run_id=source_run)
+
+    assert await _reported(db_session, pid) == (False, 2)
+
+
+async def test_a_list_without_its_repeats_completes_the_one_that_had_them(
+    db_session: AsyncSession,
+    pid: UUID,
+    tasks: dict[str, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first, second, third = PMIDS
+    await _post_under(db_session, pid, "pubmed", pmids=[first, second, third, first, first])
+    queued = tasks["pubmed"].call_args.kwargs
+    run_id = UUID(queued["sync_run_id"])
+    service = PubmedImportService(db_session)
+    write_one = service.write_one
+
+    async def lost_at_the_second(*args: Any, **kwargs: Any) -> None:
+        if args[2] == second:
+            raise _WorkerLost()
+        await write_one(*args, **kwargs)
+
+    monkeypatch.setattr(service, "write_one", lost_at_the_second)
+    with pytest.raises(_WorkerLost):
+        await service.run_import(
+            project_id=pid,
+            sync_run_id=run_id,
+            pmids=queued["pmids"],
+            client=fixture_client(),
+            batch_size=1,
+        )
+    await service.mark_failed(project_id=pid, sync_run_id=run_id, error_code="IMPORT_STALE")
+    assert await _reported(db_session, pid) == (True, 1)
+
+    await _post_under(db_session, pid, "pubmed", pmids=[first, second])
+    await _work(db_session, pid, "pubmed", tasks)
+    assert await _reported(db_session, pid) == (True, 2)
+
+    await _post_under(db_session, pid, "pubmed", pmids=PMIDS)
+    await _work(db_session, pid, "pubmed", tasks)
+    assert await _reported(db_session, pid) == (False, 3)
+
+
+async def test_a_shorter_list_does_not_complete_one_that_brought_nothing(
+    db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock]
+) -> None:
+    """The worker was lost before its first answer: the run still says how many it was given."""
+    await _post_under(db_session, pid, "pubmed")
+    queued = tasks["pubmed"].call_args.kwargs
+    run_id = UUID(queued["sync_run_id"])
+    client = SimpleNamespace(efetch=AsyncMock(side_effect=_WorkerLost()))
+    service = PubmedImportService(db_session)
+    with pytest.raises(_WorkerLost):
+        await service.run_import(
+            project_id=pid,
+            sync_run_id=run_id,
+            pmids=queued["pmids"],
+            client=client,  # type: ignore[arg-type]
+        )
+    await service.mark_failed(project_id=pid, sync_run_id=run_id, error_code="IMPORT_STALE")
+
+    await _post_under(db_session, pid, "pubmed", pmids=PMIDS[:1])
+    await _work(db_session, pid, "pubmed", tasks)
+
+    assert await _reported(db_session, pid) == (True, 1)
+
+
 async def test_zotero_does_not_match_by_doi(
     db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock]
 ) -> None:

@@ -400,6 +400,7 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         file_name: str | None = None,
         file_sha256: str | None = None,
         search_run_id: UUID | None = None,
+        failure_summary: dict[str, Any] | None = None,
     ) -> ArticleSyncRun:
         run = ArticleSyncRun(
             project_id=project_id,
@@ -412,6 +413,8 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
             file_sha256=file_sha256,
             search_run_id=search_run_id,
         )
+        if failure_summary is not None:  # else SQL NULL, not a JSON null
+            run.failure_summary = failure_summary
         return await self.create(run)
 
     async def get_owned_run(self, sync_run_id: UUID, user_id: UUID) -> ArticleSyncRun | None:

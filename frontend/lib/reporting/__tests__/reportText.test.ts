@@ -63,6 +63,7 @@ describe('a web address in Markdown', () => {
     ['https://x.org/10.1?a[0]=1&b={c}', '- <https://x.org/10.1?a[0]=1&b={c}>'],
     // Without a scheme it stays text: a link made of it would hold the escapes.
     ['www.who.int/a_b', '- www\\.who.int/a\\_b'],
+    ['_www.who.int/a_b_', '- \\_www\\.who.int/a\\_b\\_'],
   ])('%s', (text, line) => {
     expect(written(text)).toBe(line);
   });

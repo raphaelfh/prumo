@@ -12,7 +12,7 @@ A run stops as ``failed`` with an error code in ``failure_summary``: after
 ``unavailable_code``), at the task's soft time limit (``IMPORT_TIME_LIMIT``),
 or when it is still live ``IMPORT_RUN_STALE_AFTER`` after its creation
 (``IMPORT_STALE``: written when the task starts on it or its search is retried,
-derived on poll).
+derived on poll). A run given repeats says how many there, as ``repeated``.
 
 Lock order, everywhere: the per-project advisory lock, then the run row.
 :meth:`QueuedImportService.mark_failed` takes only the run row, so the two
@@ -201,7 +201,11 @@ class QueuedImportService(ABC, Generic[ClientT, RecordT, MatchT]):
         if run is None:
             return None
         if run.status == "pending" or (run.status in LIVE_RUN_STATUSES and not unstarted):
-            summary = {"error_code": error_code} if error_code else None
+            # What the run said of itself stays, a first reason to stop included: a Zotero run
+            # tells so that a page failed before its task was given up.
+            summary = (
+                {"error_code": error_code, **(run.failure_summary or {})} if error_code else None
+            )
             await self._runs.update_counts(run, {}, "failed", failure_summary=summary)
         return run.status
 
@@ -257,16 +261,23 @@ class QueuedImportService(ABC, Generic[ClientT, RecordT, MatchT]):
         if run.status not in LIVE_RUN_STATUSES:
             return run.status
         if is_stale(run, datetime.now(UTC)):
-            await self._runs.update_counts(
-                run, {}, "failed", failure_summary={"error_code": "IMPORT_STALE"}
+            await self.mark_failed(
+                project_id=project_id, sync_run_id=sync_run_id, error_code="IMPORT_STALE"
             )
             await self.db.commit()
             return "failed"
-        await self._runs.update_counts(run, {}, "running")
-        await self.db.commit()
-
         distinct = list(dict.fromkeys(ids))
         repeats = Counter(ids)
+        # Told before the first answer: a run that stops has events only for what it reached.
+        repeated = len(ids) - len(distinct)
+        await self._runs.update_counts(
+            run,
+            {"total_received": len(ids)},
+            "running",
+            failure_summary={"repeated": repeated} if repeated else None,
+        )
+        await self.db.commit()
+
         failed_in_a_row = 0
         for start in range(0, len(distinct), batch_size):
             chunk = distinct[start : start + batch_size]
