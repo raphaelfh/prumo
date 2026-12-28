@@ -1,12 +1,17 @@
 ---
-status: approved
-last_reviewed: 2026-12-27
+status: in_progress
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
 # Screening rethink: likely relevant first — implementation plan (slice `sorting`)
 
 > **For agentic workers:** use superpowers:subagent-driven-development, one task at a time.
+
+**Status 2026-12-28:** Tasks 1 to 9 are built on `feat/screening-sorting-final`, not merged. Two details differ from the text below:
+
+- Decision 13: `passed` keeps the records as they were open, not only their ids, so `K` brings one back with its true mark.
+- The home has the next record ready before "Continue" is pressed. Turned off there, sorting ends with the record after that one.
 
 **Goal:** after a person has kept 5 and excluded 5 records at title and abstract, their own list is sorted: likely relevant first, sorted again every 25 answers. No key, no cost, no AI model. Done when a fixture shows that relevant records come earlier than at random, and a colleague's answers never change my order.
 
