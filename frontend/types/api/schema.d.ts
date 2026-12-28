@@ -1772,6 +1772,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/reporting/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Search Report */
+        get: operations["get_search_report_api_v1_projects__project_id__reporting_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/ai-prescreen": {
         parameters: {
             query?: never;
@@ -5678,6 +5695,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[SearchReportRead] */
+        ApiResponse_SearchReportRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["SearchReportRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[SearchRunRead] */
         ApiResponse_SearchRunRead_: {
             /** @description Response data */
@@ -9375,6 +9409,11 @@ export interface components {
             duplicates_by_rule: number;
             /** @description Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded. */
             eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
+            /**
+             * Every Search Has Query
+             * @description Whether every search that was not withdrawn holds its query; false when there is no search.
+             */
+            every_search_has_query?: boolean;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
             full_text: components["schemas"]["MethodsPhaseFacts"];
@@ -9387,6 +9426,11 @@ export interface components {
             full_text_reviewers?: null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
+            /**
+             * Search Term Suggestions
+             * @description The search terms that AI offered, per model; empty when none was asked.
+             */
+            search_term_suggestions?: components["schemas"]["SearchAiUse"][];
             /**
              * Searches Without Records
              * @description Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.
@@ -10468,6 +10512,11 @@ export interface components {
             /** First Searched On */
             first_searched_on?: string | null;
             /**
+             * First Unsearched Import
+             * @description Earliest import of an article of this source with no search recorded. Null when there is none, also with `unsearched_count` above 0: the record is then one more of an article that counts under another source or that a search of this one found.
+             */
+            first_unsearched_import?: string | null;
+            /**
              * Kind
              * @description Null when no logged search names this source.
              */
@@ -10484,8 +10533,18 @@ export interface components {
             last_imported?: string | null;
             /** Last Searched On */
             last_searched_on?: string | null;
+            /**
+             * Last Unsearched Import
+             * @description Latest import of such an article; null as above.
+             */
+            last_unsearched_import?: string | null;
             /** Source */
             source: string;
+            /**
+             * Unsearched Count
+             * @description Of `count`, the records that no logged search of this source found.
+             */
+            unsearched_count?: number;
         };
         /**
          * ProjectArchiveRead
@@ -14185,6 +14244,36 @@ export interface components {
             decision_id: string;
         };
         /**
+         * SearchAiUse
+         * @description The search terms that one model offered, over all its runs in the project.
+         */
+        SearchAiUse: {
+            /**
+             * Accepted
+             * @description Terms that somebody accepted.
+             */
+            accepted: number;
+            /**
+             * Dismissed
+             * @description Terms that somebody dismissed and nobody accepted.
+             */
+            dismissed: number;
+            /** Model */
+            model: string;
+            /**
+             * Offered
+             * @description Terms left after prumo's checks, not all that the model wrote.
+             */
+            offered: number;
+            /**
+             * Question Sent
+             * @description Whether the review question went with the request.
+             */
+            question_sent: boolean;
+            /** Undecided */
+            undecided: number;
+        };
+        /**
          * SearchCorrection
          * @description What to change in a logged search: only the fields sent change.
          */
@@ -14349,6 +14438,190 @@ export interface components {
              * @description The source's name; only and always with ``other``.
              */
             source_label?: string | null;
+        };
+        /**
+         * SearchReportPeerReview
+         * @description Who reviewed the PubMed query, and when.
+         */
+        SearchReportPeerReview: {
+            /** Name */
+            name: string;
+            /**
+             * Ran In
+             * @description The live PubMed searches that ran exactly the reviewed query.
+             */
+            ran_in: string[];
+            /**
+             * Reviewed On
+             * Format: date
+             */
+            reviewed_on: string;
+        };
+        /**
+         * SearchReportRead
+         * @description The facts of the search report.
+         */
+        SearchReportRead: {
+            /** Ai Use */
+            ai_use: components["schemas"]["SearchAiUse"][];
+            /**
+             * Databases
+             * @description The databases the protocol names, as written.
+             */
+            databases: string[];
+            /**
+             * Identified
+             * @description The rows of the PRISMA diagram, by the same count.
+             */
+            identified: components["schemas"]["PrismaSourceCount"][];
+            /** Identified Total */
+            identified_total: number;
+            /**
+             * Other Methods
+             * @description The protocol's Other sources, as written.
+             */
+            other_methods: string | null;
+            /**
+             * Searches
+             * @description Without the withdrawn, oldest first.
+             */
+            searches: components["schemas"]["SearchReportRun"][];
+            /** @description Null without a strategy, and when it cannot be read. */
+            strategy: components["schemas"]["SearchReportStrategy"] | null;
+            /**
+             * Strategy Unreadable
+             * @description A newer prumo saved the strategy.
+             */
+            strategy_unreadable: boolean;
+            /**
+             * Title
+             * @description The review title, else the project's name.
+             */
+            title: string;
+            /**
+             * Unpublished Studies
+             * @description The protocol's Unpublished studies, as written.
+             */
+            unpublished_studies: string | null;
+        };
+        /**
+         * SearchReportRun
+         * @description One live search, with the limits it kept: never those of today's strategy.
+         */
+        SearchReportRun: {
+            /**
+             * Found
+             * @description What the source reported; null when not recorded.
+             */
+            found: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Imported */
+            imported: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "database" | "register";
+            /** @description Only with `listed`. */
+            limits: components["schemas"]["Limits"] | null;
+            /**
+             * Limits Note
+             * @description Only with `note`.
+             */
+            limits_note: string | null;
+            /**
+             * Limits State
+             * @description `listed`: in `limits`; `none`: its strategy had none; `note`: in `limits_note`; `not_sent`: the source got no limit; `in_query`: any limits are part of the query; `not_recorded`: made outside prumo, without a note; `unreadable`: kept by a newer prumo.
+             * @enum {string}
+             */
+            limits_state: "listed" | "none" | "note" | "not_sent" | "in_query" | "not_recorded" | "unreadable";
+            /**
+             * Not Found
+             * @description Records asked for that the source did not return.
+             */
+            not_found: number;
+            /** Not Imported Reason */
+            not_imported_reason: string | null;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Protocol Version
+             * @description The protocol version whose query it ran. A ClinicalTrials.gov search sends an expression of its own: there, the version whose strategy its concepts were taken from. Null when it is another query or strategy.
+             */
+            protocol_version: number | null;
+            /**
+             * Query Origin
+             * @enum {string}
+             */
+            query_origin: "run_here" | "as_copied" | "changed" | "pasted" | "not_recorded";
+            /** Query Text */
+            query_text: string | null;
+            /**
+             * Reading
+             * @description How PubMed read the query.
+             */
+            reading: string | null;
+            /**
+             * Refused
+             * @description Records of its files that could not be imported.
+             */
+            refused: number;
+            /** @description Only for a search run on ClinicalTrials.gov. */
+            register_run: components["schemas"]["RegisterRunRead"] | null;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Skipped
+             * @description Parts of the query that PubMed left out.
+             */
+            skipped: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /**
+             * Source Label
+             * @description The name of an `other` source; else null.
+             */
+            source_label: string | null;
+            /**
+             * Unfinished
+             * @description Whether records of it may still come in.
+             */
+            unfinished: boolean;
+            /**
+             * Unreadable
+             * @description Records that came back and could not be read; no retry brings them.
+             */
+            unreadable: number;
+        };
+        /**
+         * SearchReportStrategy
+         * @description What is kept about the strategy beside its query.
+         */
+        SearchReportStrategy: {
+            /**
+             * Known Articles
+             * @description Articles listed to test the search.
+             */
+            known_articles: number;
+            peer_review: components["schemas"]["SearchReportPeerReview"] | null;
+            /** Reused */
+            reused: components["schemas"]["ReusedSource"][];
+            /**
+             * Reused From
+             * @description Whose strategy `reused` is of: the protocol's or the working one.
+             * @enum {string}
+             */
+            reused_from: "protocol" | "working";
         };
         /**
          * SearchRow
@@ -20381,6 +20654,44 @@ export interface operations {
             };
             /** @description Project not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_search_report_api_v1_projects__project_id__reporting_search_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchReportRead_"];
+                };
+            };
+            /** @description Not a member of this project */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

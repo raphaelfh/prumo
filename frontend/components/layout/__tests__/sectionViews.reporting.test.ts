@@ -11,6 +11,12 @@ describe('Reporting section registry', () => {
     expect(defaultSectionView(views).value).toBe('counts');
   });
 
+  it('puts the supplement after the text it goes with', () => {
+    expect(getSectionViews('prisma').map(({label}) => label)).toEqual([
+      'Counts', 'Diagram', 'Methods', 'Search report', 'Audit log',
+    ]);
+  });
+
   it('describes the section in the breadcrumb', () => {
     expect(sectionDescriptionKey.prisma).toBe('sectionDescriptionReporting');
   });

@@ -8,13 +8,11 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { authHeaders } from "../_fixtures/api";
 import { loginViaUi } from "../_fixtures/auth";
 import { watchConsoleErrors } from "../_fixtures/console-errors";
-import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { VIEWER_EMAIL } from "../_fixtures/fixture-ids";
 import { createProject, removeMade, uniqueName } from "../_fixtures/new-project";
-import { beginScreening, savedProject, windowOf, type Seat } from "../_fixtures/protocol-final";
+import { beginScreening, savedProject, windowOf } from "../_fixtures/protocol-final";
 import { pubmedRoute } from "../_fixtures/pubmed-route";
 import {
   CONCEPT,
@@ -23,6 +21,7 @@ import {
   expectNothingLeaked,
   expectSources,
   line,
+  logTwoEmbase,
   saveStrategy,
   saveToProtocol,
   source,
@@ -34,17 +33,6 @@ test.use({ actionTimeout: 10_000, viewport: { width: 1440, height: 900 } });
 // A cold dev server compiles the project route on its first visit.
 test.beforeEach(() => test.slow());
 test.afterEach(removeMade);
-
-/** Two searches of Embase that brought no record, logged through the real API. */
-async function logTwoEmbase({ page, token, projectId }: Seat): Promise<void> {
-  for (const searched_on of ["2026-01-10", "2026-02-10"]) {
-    const response = await page.request.post(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/searches`, {
-      headers: authHeaders(token, createTraceId("e2e-search")),
-      data: { source: "embase", searched_on, reported_count: 0 },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-  }
-}
 
 test("two logged searches fold, and PRISMA counts the same", async ({ page }) => {
   const watcher = watchConsoleErrors(page);

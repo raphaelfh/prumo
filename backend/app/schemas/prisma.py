@@ -34,6 +34,20 @@ class PrismaSourceCount(BaseModel):
     last_imported: datetime | None = Field(
         default=None, description="Latest import of a record of this source; null as above."
     )
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    unsearched_count: int = Field(
+        default_factory=lambda: 0,
+        description="Of `count`, the records that no logged search of this source found.",
+    )
+    first_unsearched_import: datetime | None = Field(
+        default=None,
+        description="Earliest import of an article of this source with no search recorded. Null "
+        "when there is none, also with `unsearched_count` above 0: the record is then one more "
+        "of an article that counts under another source or that a search of this one found.",
+    )
+    last_unsearched_import: datetime | None = Field(
+        default=None, description="Latest import of such an article; null as above."
+    )
 
 
 class PrismaReasonCount(BaseModel):

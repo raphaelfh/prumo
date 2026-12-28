@@ -202,7 +202,8 @@ guard that drifted or was never made.
   the columns or call `snapshot_of`; its list only shrinks. The first general criteria are
   written by `protocol_facts_service.set_criteria`, which refuses a protocol that has any.
   `search.protocol_query` and `search.protocol_save` read `search_strategy`, the three
-  limit fields and `protocol_metadata.databases` from `live_state`, not from `protocol_facts`, because they need the exact
+  limit fields, `protocol_metadata.databases` and, for the search report, `review_title`,
+  `other_id_methods` and `unpublished_studies` from `live_state`, not from `protocol_facts`, because they need the exact
   stored text, the base version and the history; `check_protocol_boundary.py` cannot see a
   `.snapshot`, so this sentence is the record.
 - **Counting a query in a source** → `search.preview.preview_search`

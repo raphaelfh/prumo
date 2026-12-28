@@ -1,4 +1,6 @@
-/** Replaces each `{{name}}` in a copy template with its value, put in by a function: a `$` in it is no pattern. */
+/** Replaces each `{{name}}` in a copy template with its value, in one pass: what a value holds is never filled. */
 export function fill(template: string, vars: Record<string, string | number>): string {
-  return Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{{${k}}}`, () => String(v)), template);
+  return template.replace(/\{\{(\w+)\}\}/g, (whole, name: string) =>
+    Object.hasOwn(vars, name) ? String(vars[name]) : whole,
+  );
 }

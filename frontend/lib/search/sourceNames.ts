@@ -24,6 +24,18 @@ const NAMES: readonly (readonly [SearchSource, readonly string[]])[] = [
 
 const SOURCE_OF = new Map(NAMES.flatMap(([source, names]) => names.map((name) => [name, source] as const)));
 
+/**
+ * The known sources that some words of a name stand for, in their order: `Embase (Ovid)` holds Embase.
+ * A hint for a person to check, never what the name stands for.
+ */
+export function namesHeldIn(name: string): SearchSource[] {
+  const words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const held = words.flatMap((_word, from) =>
+    words.slice(from).flatMap((_last, more) => SOURCE_OF.get(words.slice(from, from + more + 1).join('')) ?? []),
+  );
+  return [...new Set(held)];
+}
+
 /** Platforms that sell the same databases with their own query language: never the source itself. */
 const VENDOR = /ovid|ebsco|proquest/;
 
