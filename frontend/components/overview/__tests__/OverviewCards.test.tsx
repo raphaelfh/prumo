@@ -3,15 +3,27 @@
  * groups and no figure is a sum of the two; a conflict shows only to a caller who may resolve it.
  */
 import {render, screen, within} from '@testing-library/react';
+import type {ReactElement} from 'react';
+import {MemoryRouter} from 'react-router';
 import {describe, expect, it} from 'vitest';
 
 import {OverviewCards} from '@/components/overview/OverviewCards';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 import {overviewFixture, phaseFixture} from '@/test/helpers/overviewFixtures';
 
+const withRouter = ({children}: {children: ReactElement}) => <MemoryRouter>{children}</MemoryRouter>;
+
 function renderCards(over: Partial<ProjectOverviewRead> = {}) {
-  return render(<OverviewCards data={overviewFixture(over)}/>);
+  return render(<OverviewCards data={overviewFixture(over)}/>, {wrapper: withRouter as never});
 }
+
+const card = (name: string) => screen.getByRole('region', {name});
+const bar = (name: string) => within(card(name)).queryByRole('progressbar', {hidden: true});
+/** How far the bar is filled, from the indicator's offset. */
+const filled = (name: string) => {
+  const indicator = bar(name)?.firstElementChild as HTMLElement;
+  return 100 - Number(/translateX\(-([\d.]+)%\)/.exec(indicator.style.transform)?.[1]);
+};
 
 const numbers = (element: HTMLElement) => (element.textContent ?? '').match(/\d+/g) ?? [];
 
@@ -54,7 +66,7 @@ describe('OverviewCards screening', () => {
   });
 
   it('shows conflicts only when there are some', () => {
-    const {rerender} = render(<OverviewCards data={overviewFixture(screeningWith({to_screen: 0, conflicts_for_you: 2}))}/>);
+    const {rerender} = renderCards(screeningWith({to_screen: 0, conflicts_for_you: 2}));
     expect(
       within(screen.getByRole('group', {name: 'Title and abstract: your work'})).getByText('2 for a second look'),
     ).toBeInTheDocument();
@@ -117,48 +129,46 @@ describe('OverviewCards protocol, references and review stages', () => {
   it('summarises the protocol and the references', () => {
     renderCards();
 
-    expect(screen.getByText('2 inclusion criteria')).toBeInTheDocument();
-    expect(screen.getByText('2 exclusion reasons')).toBeInTheDocument();
-    expect(screen.getByText('3 of 16 needed fields missing')).toBeInTheDocument();
+    expect(screen.getByText('2 inclusion criteria · 2 exclusion reasons · 7 to register')).toBeInTheDocument();
+    expect(screen.getByText('3 fields left')).toBeInTheDocument();
     expect(screen.getByText('40 references')).toBeInTheDocument();
     expect(screen.getByText('4 removed as duplicates')).toBeInTheDocument();
   });
 
-  it('counts what is left to register apart, on a line of its own', () => {
+  it('counts what is left to register apart from the fields left', () => {
     renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 3, needed_total: 16, to_register: 7}});
 
-    expect(screen.getByText('3 of 16 needed fields missing')).toBeInTheDocument();
-    expect(screen.getByText('7 to register')).toBeInTheDocument();
+    expect(screen.getByText('3 fields left')).toBeInTheDocument();
+    expect(screen.getByText(/· 7 to register$/)).toBeInTheDocument();
   });
 
   it.each([0, undefined])('has no register line when to_register is %s', (toRegister) => {
     // The previous API sends no key, although the generated type says it does.
     renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 3, needed_total: 16, to_register: toRegister as number}});
 
-    expect(screen.getByText('3 of 16 needed fields missing')).toBeInTheDocument();
-    expect(screen.queryByText(/to register/)).toBeNull();
+    expect(screen.getByText('3 fields left')).toBeInTheDocument();
+    expect(screen.queryByText(/to register|undefined/)).toBeNull();
   });
 
   it('asks for eligibility criteria when the protocol has none', () => {
     renderCards({protocol: {inclusion_criteria: 0, exclusion_reasons: 0, needed_missing: 16, needed_total: 16, to_register: 7}});
 
-    expect(screen.getByText('No eligibility criteria yet')).toBeInTheDocument();
+    expect(screen.getByText('No eligibility criteria yet · 7 to register')).toBeInTheDocument();
   });
 
-  it('says nothing needed is missing when the protocol is complete', () => {
+  it('says all needed fields are filled when the protocol is complete', () => {
     renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 0, needed_total: 16, to_register: 0}});
 
-    expect(screen.getByText('Nothing needed is missing')).toBeInTheDocument();
+    expect(screen.getByText('All needed fields filled')).toBeInTheDocument();
   });
 
-  it('shows the included reports and the published ones for extraction and quality', () => {
+  it('leads extraction with published of included, and says when there is no template', () => {
     renderCards();
 
-    const extraction = screen.getByRole('region', {name: 'Data extraction'});
-    expect(within(extraction).getByText('12 included reports')).toBeInTheDocument();
-    expect(within(extraction).getByText('4 published')).toBeInTheDocument();
-    const quality = screen.getByRole('region', {name: 'Quality assessment'});
-    expect(within(quality).getByText('No template yet')).toBeInTheDocument();
+    expect(within(card('Data extraction')).getByText('4 of 12 published')).toBeInTheDocument();
+    expect(within(card('Data extraction')).queryByText(/included report/)).toBeNull();
+    expect(within(card('Quality assessment')).getByText('No template yet')).toBeInTheDocument();
+    expect(within(card('Quality assessment')).getByText('12 included reports')).toBeInTheDocument();
   });
 
   it('says no report is included yet', () => {
@@ -167,26 +177,134 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(within(screen.getByRole('region', {name: 'Data extraction'})).getByText('No included reports yet')).toBeInTheDocument();
   });
 
-  it('has no link or button: the cards are read-only', () => {
+  it('each card title links to its section, and no card has a button', () => {
     renderCards();
 
-    expect(screen.queryByRole('link')).toBeNull();
+    const links: Array<[string, string]> = [
+      ['Protocol', '?tab=protocol'],
+      ['References', '?tab=articles'],
+      ['Screening', '?tab=screening&screeningTab=title_abstract'],
+      ['Full text', '?tab=screening&screeningTab=full_text'],
+      ['Data extraction', '?tab=extraction'],
+      ['Quality assessment', '?tab=quality'],
+    ];
+    for (const [name, search] of links) {
+      expect(within(card(name)).getByRole('link', {name})).toHaveAttribute('href', `/${search}`);
+    }
+    expect(screen.getAllByRole('link')).toHaveLength(links.length);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('OverviewCards lead figure', () => {
+  const personal = (to_screen: number, conflicts_for_you: number) => screeningWith({to_screen, conflicts_for_you});
+  const mine = () => screen.getByRole('group', {name: 'Title and abstract: your work'});
+
+  it('leads with what is to screen, then the second look', () => {
+    renderCards(personal(9, 3));
+
+    expect(within(mine()).getByText('9 to screen')).toHaveClass('text-xl');
+    expect(within(mine()).getByText('3 for a second look')).not.toHaveClass('text-xl');
+  });
+
+  it('leads with the second look when nothing is left to screen', () => {
+    renderCards(personal(0, 3));
+
+    expect(within(mine()).getByText('3 for a second look')).toHaveClass('text-xl');
+    expect(screen.queryByText('0 to screen')).toBeNull();
+  });
+
+  it('says there is nothing to screen, in small text', () => {
+    renderCards(personal(0, 0));
+
+    expect(within(mine()).getByText('Nothing to screen')).not.toHaveClass('text-xl');
+  });
+
+  it('leads with the team progress for a viewer', () => {
+    renderCards(screeningWith(null));
+
+    expect(within(card('Screening')).getByText('5 of 9 decided')).toHaveClass('text-xl');
+  });
+
+  it('keeps a state sentence small', () => {
+    renderCards({screening: {configured: false, title_abstract: null}});
+
+    expect(screen.getByText('Screening has not started.')).not.toHaveClass('text-xl');
+  });
+});
+
+describe('OverviewCards waiting on you', () => {
+  it.each([
+    ['records to screen', 2, 0],
+    ['records to settle', 0, 2],
+  ])('marks a phase with %s', (_name, to_screen, conflicts_for_you) => {
+    renderCards(screeningWith({to_screen, conflicts_for_you}));
+
+    expect(within(card('Screening')).getByText('Waiting on you')).toBeInTheDocument();
+  });
+
+  it('marks full text too, and no other card', () => {
+    renderCards();
+
+    expect(within(card('Full text')).getByText('Waiting on you')).toBeInTheDocument();
+    expect(screen.getAllByText('Waiting on you')).toHaveLength(2);
+  });
+
+  it('marks nothing with no work, or for a viewer', () => {
+    renderCards({
+      ...screeningWith({to_screen: 0, conflicts_for_you: 0}),
+      full_text: {enabled: true, missing_pdfs: 0, progress: phaseFixture({personal: null})},
+    });
+
+    expect(screen.queryByText('Waiting on you')).toBeNull();
+  });
+});
+
+describe('OverviewCards bars', () => {
+  it('fills each bar from the part and the whole the server gives', () => {
+    renderCards();
+
+    expect(filled('Protocol')).toBeCloseTo(81.25);
+    expect(filled('Screening')).toBeCloseTo((5 / 9) * 100);
+    expect(filled('Full text')).toBeCloseTo((3 / 7) * 100);
+    expect(filled('Data extraction')).toBeCloseTo((4 / 12) * 100);
+    expect(bar('References')).toBeNull();
+    expect(bar('Quality assessment')).toBeNull();
+  });
+
+  it('has no bar and no NaN when the whole is 0', () => {
+    renderCards({
+      protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 0, needed_total: 0, to_register: 0},
+      screening: {configured: true, title_abstract: phaseFixture({team: {enrolled: 0, decided: 0}})},
+      extraction: {active_templates: 1, in_scope: 0, published: 0},
+    });
+
+    expect(bar('Protocol')).toBeNull();
+    expect(bar('Screening')).toBeNull();
+    expect(bar('Data extraction')).toBeNull();
+    expect(document.body.textContent).not.toContain('NaN');
+  });
+
+  it('never fills past 100%', () => {
+    renderCards({extraction: {active_templates: 1, in_scope: 2, published: 5}});
+
+    expect(filled('Data extraction')).toBe(100);
   });
 });
 
 describe('OverviewCards singular and plural counts', () => {
   const cases: Array<[string, (n: number) => Partial<ProjectOverviewRead>, string, string]> = [
-    ['inclusion criteria', (n) => ({protocol: {inclusion_criteria: n, exclusion_reasons: 5, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 inclusion criterion', '2 inclusion criteria'],
-    ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 exclusion reason', '2 exclusion reasons'],
+    ['inclusion criteria', (n) => ({protocol: {inclusion_criteria: n, exclusion_reasons: 5, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 inclusion criterion · 5 exclusion reasons', '2 inclusion criteria · 5 exclusion reasons'],
+    ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 16, to_register: 0}}), '5 inclusion criteria · 1 exclusion reason', '5 inclusion criteria · 2 exclusion reasons'],
+    ['fields left', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: 5, needed_missing: n, needed_total: 16, to_register: 0}}), '1 field left', '2 fields left'],
     ['references', (n) => ({references: {total: n, removed_duplicates: 0}}), '1 reference', '2 references'],
     ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 for a second look', '2 for a second look'],
     ['missing PDFs', (n) => ({full_text: {enabled: true, missing_pdfs: n, progress: phaseFixture()}}), '1 missing PDF', '2 missing PDFs'],
-    ['included reports', (n) => ({extraction: {active_templates: 1, in_scope: n, published: 0}}), '1 included report', '2 included reports'],
+    ['included reports', (n) => ({extraction: {active_templates: 0, in_scope: n, published: 0}, quality: {active_templates: 1, in_scope: n, published: 0}}), '1 included report', '2 included reports'],
   ];
 
   it.each(cases)('uses the singular form for one and the plural for two: %s', (_name, build, one, two) => {
-    const {rerender} = render(<OverviewCards data={overviewFixture(build(1))}/>);
+    const {rerender} = renderCards(build(1));
     expect(screen.getByText(one)).toBeInTheDocument();
 
     rerender(<OverviewCards data={overviewFixture(build(2))}/>);
