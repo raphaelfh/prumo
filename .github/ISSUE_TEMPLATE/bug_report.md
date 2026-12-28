@@ -6,6 +6,8 @@ labels: bug
 assignees: ''
 ---
 
+> This page is public. Do not paste patient data, article text or unpublished results.
+
 ## Bug description
 
 A clear and concise description of what the bug is.

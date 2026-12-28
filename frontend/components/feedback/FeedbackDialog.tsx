@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useFeedback } from '@/hooks/useFeedback';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
+import { focusedOpener, returnFocus } from '@/lib/dialogOpener';
 import { checkFeedbackMedia, FEEDBACK_MEDIA_ACCEPT, type FeedbackMediaSpec } from '@/lib/feedback-media';
 import { FeedbackService } from '@/services/feedbackService';
 import { t } from '@/lib/copy';
@@ -25,6 +26,8 @@ import type { FeedbackAttachmentInput, FeedbackSeverity, FeedbackType } from '@/
 interface FeedbackDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The type the form starts on, and returns to after it closes. */
+  initialType?: FeedbackType;
 }
 
 interface PendingAttachment {
@@ -33,8 +36,8 @@ interface PendingAttachment {
   previewUrl: string;
 }
 
-export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
-  const [type, setType] = useState<FeedbackType>('bug');
+export function FeedbackDialog({ open, onOpenChange, initialType = 'bug' }: FeedbackDialogProps) {
+  const [type, setType] = useState<FeedbackType>(initialType);
   const [summary, setSummary] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<FeedbackSeverity | undefined>();
@@ -46,6 +49,8 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
   // failed submit then retries the API call instead of re-sending up to 50 MB.
   const [uploaded, setUploaded] = useState<{file: File; input: FeedbackAttachmentInput} | null>(null);
   const fileInputId = useId();
+  // Every caller mounts the dialog to open it.
+  const [opener] = useState(focusedOpener);
 
   // Revoke the preview object URL when the attachment is replaced, cleared,
   // or the dialog unmounts, so blob URLs don't leak.
@@ -79,7 +84,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
   };
 
   const resetAndClose = () => {
-    setType('bug'); setSummary(''); setDescription(''); setSeverity(undefined);
+    setType(initialType); setSummary(''); setDescription(''); setSeverity(undefined);
     setAttachment(null); setAttachmentError(null); setUploaded(null);
     onOpenChange(false);
   };
@@ -114,7 +119,10 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : resetAndClose())}>
-      <DialogContent size="md">
+      <DialogContent
+        size="md"
+        onCloseAutoFocus={(event) => returnFocus(event, opener)}
+      >
         <form onSubmit={handleSubmit} className="contents">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">

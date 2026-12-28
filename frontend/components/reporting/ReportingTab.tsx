@@ -11,12 +11,14 @@ import {getSectionViews, viewFromUrl} from '@/components/layout/sectionViews';
 import {AuditGate} from '@/components/reporting/AuditGate';
 import {MethodsView} from '@/components/reporting/MethodsView';
 import {PrismaDiagramView} from '@/components/reporting/PrismaDiagramView';
+import {SearchReportView} from '@/components/reporting/SearchReportView';
 import {PrismaCountsPanel} from '@/components/prisma/PrismaCountsPanel';
 
 const VIEWS: Record<string, ComponentType<{projectId: string}>> = {
   counts: PrismaCountsPanel,
   diagram: PrismaDiagramView,
   methods: MethodsView,
+  search: SearchReportView,
   audit: AuditGate,
 };
 

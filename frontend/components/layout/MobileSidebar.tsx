@@ -103,7 +103,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
             ))}
           </nav>
 
-          <SidebarFooter />
+          <SidebarFooter onNavigate={() => onOpenChange(false)} />
         </div>
       </SheetContent>
     </Sheet>

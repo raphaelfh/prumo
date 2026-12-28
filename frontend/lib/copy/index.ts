@@ -46,6 +46,7 @@ import {overview} from './overview';
 import {analysis} from './analysis';
 import {reviewTypes} from './reviewTypes';
 import {search} from './search';
+import {searchReport} from './searchReport';
 import {register} from './register';
 import {searchGuide} from './searchGuide';
 import {protocolFrames} from './protocolFrames';
@@ -57,6 +58,7 @@ import {protocolFinal} from './protocolFinal';
 import {suggest} from './suggest';
 import {protocolExport} from './protocolExport';
 import {protocolSearch} from './protocolSearch';
+import {about} from './about';
 
 export {
     common,
@@ -113,6 +115,7 @@ const copy = {
     analysis,
     reviewTypes,
     search,
+    searchReport,
     register,
     searchGuide,
     protocolFrames,
@@ -124,6 +127,7 @@ const copy = {
     suggest,
     protocolExport,
     protocolSearch,
+    about,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

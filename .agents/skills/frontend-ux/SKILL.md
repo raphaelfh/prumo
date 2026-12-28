@@ -298,6 +298,8 @@ anything under 24×24.
 - [ ] Configuration lives in a view; a popup is a confirm, a short form or a sheet (§ 8).
 - [ ] Overlays use a `size` and header/body/footer — no size or padding class on the content.
 
+**Reading pages** (Settings → About only): because it is read, not operated, it takes one column up to 640px, headings at 24px and 18px, 14px text (16px citation), bordered boxes and a `default`-size primary (`READING_PAGES` in `check_ui_primitives.py`).
+
 ## 8. Overlays (popups, confirmations, sheets)
 
 **Prefer a view.** Anything with tabs, sections, a list, or its own save and
