@@ -37,6 +37,7 @@ from app.services.pubmed_client import MAX_ATTEMPTS
 from app.services.pubmed_import_service import PubmedImportService
 from app.services.queued_import_service import IMPORT_RUN_STALE_AFTER
 from app.worker import queue_health
+from tests.fakes.queue import published
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.shared_fixtures import (
@@ -369,6 +370,24 @@ async def test_mark_failed_only_moves_live_runs(db_session: AsyncSession) -> Non
     assert (await _run_row(db_session, running)).status == "failed"
     assert (await _run_row(db_session, completed)).status == "completed"
     assert (await _run_row(db_session, foreign)).status == "pending"
+
+
+async def test_a_run_a_task_already_took_is_not_failed_as_unqueued(
+    db_session: AsyncSession,
+) -> None:
+    """The message was given up, and it arrived: the import goes on."""
+    service = PubmedImportService(db_session)
+    pending = await _new_run(db_session)
+    running = await _new_run(db_session, status="running")
+
+    answers = [
+        await service.mark_failed(project_id=P, sync_run_id=run_id, unstarted=True)
+        for run_id in (pending, running)
+    ]
+
+    assert answers == ["failed", "running"]
+    assert (await _run_row(db_session, pending)).status == "failed"
+    assert (await _run_row(db_session, running)).status == "running"
 
 
 @pytest.mark.parametrize("source", ["zotero", "RIS"], ids=["zotero", "ris"])
@@ -710,7 +729,7 @@ def delay(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
     fake = MagicMock()
-    monkeypatch.setattr(pubmed_import.import_pubmed_task, "delay", fake)
+    monkeypatch.setattr(pubmed_import.import_pubmed_task, "apply_async", published(fake))
     return fake
 
 

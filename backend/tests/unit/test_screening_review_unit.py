@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, call
 from uuid import uuid4
 
 import pytest
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from pydantic import ValidationError
 
 from app.api.v1.endpoints import screening as endpoint
@@ -30,6 +30,7 @@ PROJECT = uuid4()
 CALLER = uuid4()
 ASSIGNMENT = uuid4()
 ARTICLE = uuid4()
+AFTER = BackgroundTasks()
 
 _assignment = endpoint.get_screening_assignment.__wrapped__
 _decide = endpoint.post_screening_decision.__wrapped__
@@ -158,7 +159,7 @@ async def test_decision_handler_commits_and_returns(
     db = AsyncMock()
     body = ScreeningDecisionCreate(decision="include")
 
-    result = await _decide(_request(), ASSIGNMENT, body, db, CALLER)
+    result = await _decide(_request(), ASSIGNMENT, body, db, AFTER, CALLER)
 
     assert result.data == _read()
     guards.reviewer.assert_awaited_once_with(db, PROJECT, CALLER)
@@ -175,10 +176,10 @@ async def test_the_sorting_is_asked_for_after_the_commit_at_title_abstract_only(
     monkeypatch.setattr(endpoint, "sort_if_due", calls.sort)
     body = ScreeningDecisionCreate(decision="include")
 
-    await _decide(_request(), ASSIGNMENT, body, calls, CALLER)
+    await _decide(_request(), ASSIGNMENT, body, calls, AFTER, CALLER)
 
     service.decide.assert_awaited_once()
-    asked = [call.sort(calls, PROJECT, CALLER)] if phase == "title_abstract" else []
+    asked = [call.sort(calls, AFTER, PROJECT, CALLER)] if phase == "title_abstract" else []
     assert calls.mock_calls == [call.commit(), *asked]
 
 
@@ -188,7 +189,9 @@ async def test_decision_handler_missing_article_is_404(service: MagicMock) -> No
     db = AsyncMock()
 
     with pytest.raises(HTTPException) as exc:
-        await _decide(_request(), ASSIGNMENT, ScreeningDecisionCreate(decision="maybe"), db, CALLER)
+        await _decide(
+            _request(), ASSIGNMENT, ScreeningDecisionCreate(decision="maybe"), db, AFTER, CALLER
+        )
 
     assert exc.value.status_code == 404
     db.commit.assert_not_awaited()

@@ -5,6 +5,7 @@ the engine-level stop."""
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -74,7 +75,7 @@ def _runner(
         llm=llm,
         sink=sink,
         model_for=model_for,
-        enqueue=enqueued.append,
+        enqueue=AsyncMock(side_effect=enqueued.append),
         lock_timeout_ms=lock_timeout_ms,
     )
 
@@ -248,7 +249,7 @@ async def test_an_answer_claude_did_not_finish_is_a_failed_row(
         return build_model(target.provider, target.model, api_key="test-key"), "user_byok"
 
     result = await ScreeningAiRunner(
-        db_session, llm=extract_structured, sink=sink, model_for=model_for, enqueue=lambda _: None
+        db_session, llm=extract_structured, sink=sink, model_for=model_for, enqueue=AsyncMock()
     ).advance(run_id)
 
     assert result is StepResult.PROCESSED

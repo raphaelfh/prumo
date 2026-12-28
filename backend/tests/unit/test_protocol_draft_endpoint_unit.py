@@ -60,14 +60,14 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         order=[],
         gate=AsyncMock(return_value=_ENGINE),
         start=AsyncMock(return_value=uuid4()),
-        close=AsyncMock(),
+        close=AsyncMock(return_value=True),
         state=AsyncMock(return_value=_STATE),
         db=AsyncMock(spec=AsyncSession),
         kicks=[],
         queued=True,
     )
 
-    def kick(draft_id: UUID) -> bool:
+    async def kick(draft_id: UUID) -> bool:
         ns.order.append("kick")
         ns.kicks.append(draft_id)
         return ns.queued
@@ -168,6 +168,17 @@ async def test_a_repeated_start_commits_and_kicks_nothing(collaborators: SimpleN
     answer = await _start(uuid4(), _BODY, _request(), collaborators.db, uuid4())
 
     assert collaborators.order == ["gate", "start"]
+    assert answer.data == _STATE
+
+
+async def test_a_draft_a_worker_took_after_all_is_answered(collaborators: SimpleNamespace) -> None:
+    """The message was given up, and it arrived: a 503 would deny a draft that runs."""
+    collaborators.queued = False
+    collaborators.close.return_value = False
+
+    answer = await _start(uuid4(), _BODY, _request(), collaborators.db, uuid4())
+
+    assert collaborators.order == ["gate", "start", "commit", "kick", "close", "commit"]
     assert answer.data == _STATE
 
 

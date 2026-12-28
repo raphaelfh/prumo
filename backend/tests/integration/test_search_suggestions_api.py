@@ -10,6 +10,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -189,7 +190,7 @@ async def api(session_factory: Factory, monkeypatch: pytest.MonkeyPatch) -> Asyn
                 made = _Api(session_factory, client, pid, person)
                 await made.give_key(person)
 
-                def kick(run_id: UUID) -> bool:
+                async def kick(run_id: UUID) -> bool:
                     made.kicked.append(run_id)
                     return True
 
@@ -430,7 +431,7 @@ async def test_no_worker_is_503_and_stores_nothing(
 
 
 async def test_a_refused_enqueue_closes_the_run(api: _Api, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(endpoint, "kick_search_suggestion", lambda _run_id: False)
+    monkeypatch.setattr(endpoint, "kick_search_suggestion", AsyncMock(return_value=False))
 
     response = await api.start()
 
@@ -446,7 +447,7 @@ async def test_a_refused_second_enqueue_leaves_a_queued_run_open(
     request_id = str(uuid4())
     run_id = await api.started(request_id=request_id)
     other = await api.member()
-    monkeypatch.setattr(endpoint, "kick_search_suggestion", lambda _run_id: False)
+    monkeypatch.setattr(endpoint, "kick_search_suggestion", AsyncMock(return_value=False))
 
     if by == "another_person":
         response = await api.start(other)
@@ -467,7 +468,7 @@ async def test_a_refused_enqueue_leaves_a_claimed_run_alone(
         await api.claim(refused)
         return await close_unqueued(db, project_id, refused)
 
-    monkeypatch.setattr(endpoint, "kick_search_suggestion", lambda _run_id: False)
+    monkeypatch.setattr(endpoint, "kick_search_suggestion", AsyncMock(return_value=False))
     monkeypatch.setattr(endpoint, "close_unqueued", claimed_meanwhile)
 
     response = await api.start()
