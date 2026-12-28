@@ -130,7 +130,7 @@ describe('SearchSection', () => {
   it('dates the last search of a source on its newest live row only', async () => {
     serve(() => [
       row({id: 'withdrawn', searched_on: '2026-12-20', withdrawn_at: '2026-12-21T12:00:00Z'}),
-      row({id: 'newest', searched_on: '2026-12-01'}),
+      row({id: 'newest', searched_on: '2026-10-01'}),
       row({id: 'older', searched_on: '2026-09-01'}),
       row({id: 'other', source: 'other', source_label: 'PsycINFO', searched_on: '2026-08-01'}),
     ]);
@@ -295,6 +295,10 @@ describe('a row and the files of its search', () => {
   });
 });
 
+/** The rows of the skeleton, under the heading of each of its two groups. */
+const placeholders = (skeleton: HTMLElement) =>
+  [...skeleton.children].flatMap((group) => [...group.lastElementChild!.children]);
+
 describe('SearchSection on a phone', () => {
   const matchMedia = window.matchMedia;
   beforeEach(() => {
@@ -315,8 +319,8 @@ describe('SearchSection on a phone', () => {
     const open = reads.hold();
     renderSearch();
     const skeleton = screen.getByTestId('search-list-skeleton');
-    expect(skeleton.children).toHaveLength(4);
-    for (const card of skeleton.children) expect(card).toHaveClass(...CARD);
+    expect(placeholders(skeleton)).toHaveLength(5);
+    for (const card of placeholders(skeleton)) expect(card).toHaveClass(...CARD);
 
     open();
     await screen.findByRole('region', {name: 'Databases'});
@@ -332,7 +336,7 @@ describe('SearchSection skeleton on a wide screen', () => {
     const reads = serve(() => []);
     reads.hold();
     renderSearch();
-    for (const item of screen.getByTestId('search-list-skeleton').children) {
+    for (const item of placeholders(screen.getByTestId('search-list-skeleton'))) {
       expect(item).not.toHaveClass('rounded-lg');
     }
   });

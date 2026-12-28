@@ -4,6 +4,7 @@ import {useEffect, useId, type ReactNode} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {ChoiceMenu, type Choice} from '@/components/search/ChoiceMenu';
+import {SourceName} from '@/components/search/SourceName';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useIsNarrow} from '@/hooks/use-mobile';
@@ -25,7 +26,7 @@ const Detail = ({label, children}: {label: string; children: ReactNode}) => (
 );
 
 const Text = ({children}: {children: string}) => (
-  <p className="max-h-64 max-w-[36em] overflow-y-auto whitespace-pre-wrap break-words">{children}</p>
+  <p className="max-w-[36em] whitespace-pre-wrap break-words">{children}</p>
 );
 
 /** What a run on the register was built from, and the data it read. */
@@ -225,9 +226,11 @@ interface SearchListRowProps {
   isLatest: boolean;
   comparedWith: SearchListRead['compared_with'];
   actions: RowActions;
+  /** What starts the next search of the source: beside the row, on a phone under it. */
+  next?: ReactNode;
 }
 
-export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, actions}: SearchListRowProps) {
+export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, actions, next}: SearchListRowProps) {
   const ownId = useId();
   const nameId = givenId ?? `${ownId}-name`;
   const dateId = `${ownId}-date`;
@@ -238,6 +241,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
   const withdrawn = row.withdrawn_at !== null;
   const name = sourceRowName(row.source, row.source_label);
   const date = formatCalendarDate(row.searched_on);
+  const searchedAgo = isLatest ? lastSearched(row.searched_on, localToday()) : null;
   const Identity = withdrawn ? 's' : 'div';
 
   return (
@@ -250,9 +254,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
       <div className="flex items-start gap-2">
         <div className={cn('flex min-w-0 flex-1 gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
           <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
-            <span id={nameId} className={cn('truncate font-medium', !isNarrow && 'w-40')}>
-              {name}
-            </span>
+            <SourceName id={nameId} name={name} />
             <span id={dateId} className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>
               {date}
             </span>
@@ -273,19 +275,20 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
                 {comparedWith === 'protocol' ? t('search', 'differsFromProtocol') : t('search', 'differsFromWorking')}
               </p>
             )}
-            {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
+            {searchedAgo && <p className="text-muted-foreground">{searchedAgo}</p>}
           </div>
         </div>
+        {!isNarrow && next}
         <RowMenu row={row} isLatest={isLatest} describedBy={describedBy} actions={actions} />
       </div>
       <Collapsible>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 [@media(pointer:coarse)]:gap-y-3">
           <CollapsibleTrigger asChild>
             <Button
               variant="ghost"
               size="xs"
               aria-describedby={describedBy}
-              className="group -ml-2 text-muted-foreground"
+              className="group -ml-2 text-muted-foreground data-[state=open]:text-foreground"
             >
               <ChevronRight
                 className="transition-transform group-data-[state=open]:rotate-90"
@@ -301,6 +304,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
           <Details row={row} />
         </CollapsibleContent>
       </Collapsible>
+      {isNarrow && next && <div className="mt-1 [@media(pointer:coarse)]:mt-3">{next}</div>}
     </div>
   );
 }

@@ -13,15 +13,20 @@ import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useCheckPubmedQuery, type useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import {isAnswerLost, runErrorMessage, RunNotSent, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, runErrorMessage, RunNotSent, searchErrorMessage, tooLargeMessage} from '@/lib/search/searchErrors';
 import {MAX_QUERY_LENGTH, runLabel} from '@/lib/search/sources';
 
 /** Why the unedited query of *Update search* cannot run now. */
 export type UpdateHold = 'stale' | 'asking' | 'unread';
 
+/** The box is named by the action that opened it. */
+export type BoxTitle = 'pasteOpen' | 'updateSearch' | 'repeatExact' | 'splitAndRun';
+
 interface PastePubmedPanelProps {
   projectId: string;
   text: string;
+  /** What opened the box. */
+  title: BoxTitle;
   /** Said above the box: why this text is in it. */
   notes: string[];
   /** The box was opened by *Update search*: what holds its run back. */
@@ -38,7 +43,7 @@ interface PastePubmedPanelProps {
 }
 
 export function PastePubmedPanel(props: PastePubmedPanelProps) {
-  const {projectId, text, notes, update, unread, rowBusy, onTextChange, run, onRun, onClose} = props;
+  const {projectId, text, title, notes, update, unread, rowBusy, onTextChange, run, onRun, onClose} = props;
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const check = useCheckPubmedQuery(projectId);
@@ -54,7 +59,10 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
   const hold = run.isBusy ? null : (update?.hold ?? (rowBusy ? 'running' : null));
   const holdId = hold === 'unread' ? unread?.id : `${id}-hold`;
   // That the two could not be read is said by the line on what holds the run back, for as long as it is true.
-  const heldSays = run.error instanceof RunNotSent && (hold === 'unread' || run.error.reason === 'unread');
+  // So is that the query changed, by the line on the box itself.
+  const heldSays =
+    run.error instanceof RunNotSent &&
+    (hold === 'unread' || run.error.reason === 'unread' || (hold === 'stale' && run.error.reason === 'query'));
   const runError = heldSays ? null : run.error;
   // A check saves nothing, so a lost answer to it has nothing to look for in the list.
   const error = runError
@@ -65,7 +73,7 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
     <section aria-labelledby={`${id}-title`} className="space-y-3 border-b border-border/40 pb-3">
       <div className="flex max-w-[36em] items-center justify-between gap-3">
         <h2 id={`${id}-title`} className={SECTION_HEADING}>
-          {t('search', 'pasteOpen')}
+          {t('search', title)}
         </h2>
         <Button variant="ghost" size="sm" onClick={onClose}>
           {t('common', 'close')}
@@ -109,6 +117,8 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
           result={result}
           askedAt={check.submittedAt}
           outdated={outdated ? t('search', 'resultOutdated') : null}
+          // How to split it is said above the box already.
+          overLimit={title === 'splitAndRun' ? tooLargeMessage(result.count, result.limit) : undefined}
         />
       )}
       {error && (

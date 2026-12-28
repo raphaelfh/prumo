@@ -29,7 +29,8 @@ import {
 
 const FROM_PROTOCOL = 'Concepts of the strategy saved in the protocol.';
 const FROM_WORKING = 'Concepts of the strategy in Search, which is not in the protocol yet.';
-const UNREAD = 'Could not read the protocol and the searches. Nothing runs until both are read.';
+const UNREAD = 'Could not read the protocol. Nothing runs until it is read.';
+const LIST_UNREAD = 'Could not read the searches. Nothing runs until they are read.';
 
 const blocks = (...names: string[]) =>
   ({
@@ -183,13 +184,13 @@ describe('while the protocol is read', () => {
     await checkBoth();
     list.fail = lostAnswer;
     await lookAgain();
-    expect(await (await panel()).findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
+    expect(await (await panel()).findByText(LIST_UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
     expect(screen.queryByText('Could not load the searches')).toBeNull();
-    for (const name of ['Check', 'Run']) expect(await button(name)).toHaveAccessibleDescription(UNREAD);
+    for (const name of ['Check', 'Run']) expect(await button(name)).toHaveAccessibleDescription(LIST_UNREAD);
     list.fail = null;
     await press('Try again');
     await ready();
-    expect(screen.queryByText(UNREAD)).toBeNull();
+    expect(screen.queryByText(LIST_UNREAD)).toBeNull();
   }, 10_000);
 
   it('a viewer at the address of the panel is still told that the protocol was not read', async () => {

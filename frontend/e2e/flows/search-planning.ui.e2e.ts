@@ -270,6 +270,8 @@ test("Go to Sources asks about a title edit", async ({ page }) => {
   await expectSources(page);
   await expect(page).toHaveURL(/tab=articles&articlesTab=sources$/);
   await expect(ask).toHaveCount(0);
+  // The button that was pressed is gone: the view it opened has the focus.
+  await expect(page.locator("main div:focus")).toContainText("Databases");
   await expect(page.getByRole("button", { name: "Run and import 1,234 records", exact: true })).toBeVisible();
   expect(runs).toHaveLength(0);
   await expectNothingLeaked(page);

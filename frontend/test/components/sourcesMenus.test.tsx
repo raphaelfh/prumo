@@ -67,7 +67,7 @@ const REPEAT = 'Repeat the exact query';
 const STALE = 'The query changed after this box was opened. Close it and choose Update search again.';
 const DIFFERS = 'This query differs from the one of the last run.';
 const NOT_SAVED = 'Not in the protocol yet. A manager saves it in Search.';
-const UNREAD = 'Could not read the protocol and the searches. Nothing runs until both are read.';
+const UNREAD = 'Could not read the searches. Nothing runs until they are read.';
 
 const ran = (over: Partial<SearchRow> = {}) =>
   searchRow({id: 'ran', source: 'pubmed', query_origin: 'run_here', query_text: 'old[tiab]', can_change: true, ...over});
@@ -91,7 +91,7 @@ async function start({protocol = protocolHolding(), working = null, rows = [ran(
   return {protocol, pubmed, runs, served, list};
 }
 
-const panel = () => within(screen.getByRole('region', {name: PASTE}));
+const panel = () => within(screen.getByRole('region', {name: /^(Update search|Repeat the exact query)$/}));
 const box = () => screen.findByRole('textbox', {name: 'PubMed query'});
 const run = () => panel().getByRole('button', {name: /^Run/});
 async function check() {
@@ -136,7 +136,7 @@ describe('Update search', () => {
     await userEvent.click(run());
     await waitFor(() => expect(shownRun('new')).toHaveFocus());
     expect(runs.bodies).toEqual([{query_text: QUERY, strategy_version: 4, searched_on: localToday()}]);
-    await waitFor(() => expect(screen.queryByRole('region', {name: PASTE})).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', {name: UPDATE})).toBeNull());
   });
 
   it('with nothing in the protocol opens the working strategy, and says first that it is not there', async () => {
@@ -200,8 +200,9 @@ describe('Update search', () => {
     await isOn();
     protocol.query.read = {...protocol.query.read, query_text: 'new[tiab]', strategy_version: 5};
     await userEvent.click(run());
-    expect(await panel().findByRole('alert')).toHaveTextContent(/^The query changed before this run/);
     expect(await panel().findByText(STALE)).toBeInTheDocument();
+    // Said once, not again as an error.
+    expect(panel().queryByRole('alert')).toBeNull();
     expect(runs.bodies).toEqual([]);
   });
 
@@ -513,6 +514,9 @@ describe('an empty Articles list', () => {
     expect(await screen.findByRole('region', {name: 'Databases'})).toBeVisible();
     expect(new URLSearchParams(window.location.search).get('articlesTab')).toBe('sources');
     await settle();
+    // The button that was pressed is hidden: the view it opened has the focus.
+    expect(document.activeElement).toContainElement(screen.getByRole('region', {name: 'Databases'}));
+    expect(document.body).not.toHaveFocus();
     expect(runs.bodies).toEqual([]);
   });
 

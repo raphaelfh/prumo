@@ -2,7 +2,7 @@
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import {useForm, useFormState} from 'react-hook-form';
-import {useSearchParams} from 'react-router';
+import {useLocation, useNavigationType, useSearchParams} from 'react-router';
 
 import {RISImportDialog} from '@/components/articles/RISImportDialog';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
@@ -11,7 +11,7 @@ import {AddSearchMenu} from '@/components/search/AddSearchMenu';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
 import {MayGo} from '@/components/search/MayGo';
-import {PastePubmedPanel, type UpdateHold} from '@/components/search/PastePubmedPanel';
+import {PastePubmedPanel, type BoxTitle, type UpdateHold} from '@/components/search/PastePubmedPanel';
 import {RegisterPanel} from '@/components/search/RegisterPanel';
 import {RunEndedAlert} from '@/components/search/RunEndedAlert';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
@@ -31,7 +31,7 @@ import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {sameQuery, searchState} from '@/lib/protocol/searchState';
-import {searchViewLink} from '@/lib/protocol/view';
+import {searchViewLink, type FOCUS_SOURCES} from '@/lib/protocol/view';
 import {isLivePubmed, queryOnOffer, type QueryOnOffer} from '@/lib/search/queryOnOffer';
 import {registerReading} from '@/lib/search/registerReading';
 import {importUnderWay} from '@/lib/search/rowStatus';
@@ -58,12 +58,13 @@ interface Box {
   text: string;
   seed: string;
   load: number;
+  title: BoxTitle;
   notes: string[];
   version: number | null;
   /** The PubMed runs known as an update was opened: one more since then stops it once. `null`: those shown. */
   seen: string[] | null;
 }
-const EMPTY_BOX: Box = {text: '', seed: '', load: 0, notes: [], version: null, seen: null};
+const EMPTY_BOX: Box = {text: '', seed: '', load: 0, title: 'pasteOpen', notes: [], version: null, seen: null};
 
 /** The log panel besides its form. `session` remounts it; `saved` is the search its first file made. */
 const EMPTY_LOG = {session: 0, saved: null as LoggedSearch | null, lostAt: null as number | null};
@@ -102,6 +103,11 @@ export function SearchSection({projectId}: {projectId: string}) {
   const [searchParams] = useSearchParams();
   // False while Articles is shown: this view is kept under it.
   const active = useViewActive();
+  // A link that leads here asks for the focus once; a reload and Back keep its state, and do not.
+  const location = useLocation();
+  const isNewVisit = useNavigationType() !== 'POP';
+  const arrivedBy =
+    isNewVisit && (location.state as Partial<typeof FOCUS_SOURCES> | null)?.focusSources ? location.key : null;
   const panel = searchParams.get('searchPanel');
   // The strategy in Search: one gives PubMed a row, and the register panel its concepts when the protocol holds none.
   const reading = useStrategyRead(projectId, true);
@@ -194,7 +200,8 @@ export function SearchSection({projectId}: {projectId: string}) {
       // The query of an update stays one: unedited, it is not the person's own text.
       const version = sent?.strategyVersion ?? null;
       const seed = version === null ? box.seed : queryBack;
-      setBox((current) => ({...current, text: queryBack, seed, version, seen: sent?.checked?.seen ?? null}));
+      const title = version === null ? 'pasteOpen' : 'updateSearch';
+      setBox((current) => ({...current, text: queryBack, title, seed, version, seen: sent?.checked?.seen ?? null}));
     }
   }
   // From then on the text is the box's own. Not before the refusal shows: until then nothing asks about it.
@@ -280,10 +287,10 @@ export function SearchSection({projectId}: {projectId: string}) {
     forgetEndedRuns('plan');
     guard.open('paste');
   };
-  const openBox = (text: string, filled: Partial<Pick<Box, 'notes' | 'version' | 'seen'>> = {}) => {
+  const openBox = (text: string, title: BoxTitle, filled: Partial<Pick<Box, 'notes' | 'version' | 'seen'>> = {}) => {
     setSaved(null);
     forgetEndedRuns('plan');
-    guard.open('paste', () => setBox(({load}) => ({...EMPTY_BOX, text, seed: text, load: load + 1, ...filled})));
+    guard.open('paste', () => setBox(({load}) => ({...EMPTY_BOX, text, seed: text, load: load + 1, title, ...filled})));
   };
 
   /** What a run of the query on offer stands on: its press reads both again before it sends. */
@@ -304,7 +311,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     id: unreadId,
     text:
       failure === 'sources'
-        ? t('search', 'sourcesUnread')
+        ? t('search', sources.error === null ? 'searchesUnread' : isError ? 'sourcesUnread' : 'protocolUnread')
         : `${t('strategy', 'loadErrorTitle')}. ${strategyReadMessage(reading.loadError)}`,
     onRetry: () => {
       // First: it asks for the list too, and the last to ask is the one waited for.
@@ -362,7 +369,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     if (!offer) return;
     const strategy = offer.from === 'protocol' ? sources.read?.document : working?.document;
     const notes = updateNotes(offer, strategy ?? null, row, localToday(), reading.unsaved);
-    openBox(offer.query, {notes, version: offer.version, seen: shownRuns()});
+    openBox(offer.query, 'updateSearch', {notes, version: offer.version, seen: shownRuns()});
   };
 
   const openLogPanel = (prepare?: () => void) => {
@@ -444,17 +451,29 @@ export function SearchSection({projectId}: {projectId: string}) {
     const row = root.current?.querySelector<HTMLElement>(`[data-search-id="${toFocus.id}"]`);
     if (!row) return;
     // On return to this view, the control that brought the person here keeps the focus.
-    if (!toFocus.away || document.activeElement === document.body) row.focus();
+    if (!toFocus.away || arrivedBy !== null || document.activeElement === document.body) row.focus();
     setToFocus(null);
-  }, [toFocus, data, active]);
+  }, [toFocus, data, active, arrivedBy]);
+  // A row that takes the focus, or a panel with a field of its own, goes first.
+  const focusArrival = useEffectEvent(() => {
+    if (!toFocus && !root.current?.contains(document.activeElement)) focusSection();
+  });
+  useEffect(() => {
+    if (arrivedBy !== null && active) focusArrival();
+  }, [arrivedBy, active]);
 
   return (
-    <div ref={root} className="space-y-3 p-2 text-[13px]">
+    <div
+      ref={root}
+      // On a phone the room under the last card keeps it clear of a toast.
+      className="space-y-3 p-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-sm:pb-24"
+    >
       {canReview && shown === 'paste' && (
         <PastePubmedPanel
           key={box.load}
           projectId={projectId}
           text={box.text}
+          title={box.title}
           notes={box.notes}
           update={box.version === null ? null : {hold: updateHold}}
           unread={unread}
@@ -631,17 +650,18 @@ export function SearchSection({projectId}: {projectId: string}) {
               offer,
               run: planRun,
               pasteBusy: pasteRun.isBusy,
-              panelOpen: shown === 'paste' || shown === 'register' || shown === 'log',
+              panel: shown === 'paste' || shown === 'register' || shown === 'log' ? shown : null,
               onRun: runOffer,
               onSearch,
-              onOpenBox: (text, note) => openBox(text, note === null ? {} : {notes: [note]}),
+              onOpenBox: (text, title) =>
+                openBox(text, title, title === 'splitAndRun' ? {notes: [t('search', 'tooManySplit')]} : {}),
             }}
             onSearchRegister={openRegister}
             onLog={logSource}
             actions={{
               projectId,
               onUpdate: data.can_review ? updateSearch : undefined,
-              onRunAgain: data.can_review ? (query) => openBox(query) : undefined,
+              onRunAgain: data.can_review ? (query) => openBox(query, 'repeatExact') : undefined,
               onAddFile: data.can_review ? addFile : undefined,
               onLogAgain: data.can_review ? logAgain : undefined,
               onCorrect: (row) => openChange(row, 'correct'),

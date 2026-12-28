@@ -200,7 +200,7 @@ describe('the one filled button', () => {
     expect(filled()).toEqual([run.textContent]);
     await addSearch(entry);
     await waitFor(() => expect(filled()).toEqual([primary]));
-    expect(run).toBeVisible();
+    if (!entry.startsWith('Paste')) expect(run).toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Close'}));
     await waitFor(() => expect(filled()).toEqual([run.textContent]));
   });
@@ -268,22 +268,21 @@ describe('when it is not run', () => {
     expect(await box()).toHaveValue(QUERY);
     await settle();
     expect(row.getByRole('alert')).toHaveTextContent('PubMed found 10,500 records. One search can bring in 9,999.');
-    const off = row.getByRole('button', {name: /^Run and import/});
-    expect(off).toHaveAttribute('aria-disabled', 'true');
-    await userEvent.click(off);
-    await settle();
+    // The box runs it from here on.
+    expect(row.queryByRole('button', {name: /^Run and import/})).toBeNull();
     expect(runs.bodies).toHaveLength(1);
   });
 
-  it("while a pasted run is busy the row's is off", async () => {
+  it("while a pasted run is busy, its panel closed, the row's is off", async () => {
     const {runs} = start({path: `${LIST_PATH}&searchPanel=paste`});
-    const run = await runReady();
     const release = runs.hold();
     await userEvent.type(await box(), 'wheeze');
     await userEvent.click(screen.getByRole('button', {name: 'Check on PubMed'}));
     const panel = within(await screen.findByRole('region', {name: 'Paste a PubMed query'}));
     await userEvent.click(await panel.findByRole('button', {name: /Run and import/}));
     await waitFor(() => expect(runs.bodies).toHaveLength(1));
+    await userEvent.click(panel.getByRole('button', {name: 'Close'}));
+    const run = await (await inPubmed()).findByRole('button', {name: /^Run and import/});
     expect(run).toHaveAttribute('aria-disabled', 'true');
     expect(run).toHaveAccessibleDescription(/Running/);
     await userEvent.click(run);

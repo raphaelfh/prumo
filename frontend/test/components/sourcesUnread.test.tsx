@@ -120,7 +120,7 @@ it('an update whose press could not read the two, its box closed by then: said o
   await screen.findByRole('region', {name: 'Databases'});
   await settle();
   await rowAction('Update search', 'ran');
-  const panel = within(await screen.findByRole('region', {name: 'Paste a PubMed query'}));
+  const panel = within(await screen.findByRole('region', {name: 'Update search'}));
   await userEvent.click(panel.getByRole('button', {name: 'Check on PubMed'}));
   const run = await panel.findByRole('button', {name: /^Run and import/});
   await waitFor(() => expect(run).toHaveAttribute('aria-disabled', 'false'));

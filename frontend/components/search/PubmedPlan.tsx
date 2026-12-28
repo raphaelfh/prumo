@@ -11,6 +11,7 @@ import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
+import {fill} from '@/lib/reporting/fill';
 import type {QueryOnOffer} from '@/lib/search/queryOnOffer';
 import {recordsText} from '@/lib/search/recordsText';
 import {
@@ -44,26 +45,28 @@ export interface PubmedPlanSource extends Pick<FreshSources, 'sources' | 'state'
   run: Pick<ReturnType<typeof useRunPubmedQuery>, 'isBusy' | 'error' | 'variables'>;
   /** A pasted query is running. */
   pasteBusy: boolean;
-  /** A panel is open: the one filled button is its own. */
-  panelOpen: boolean;
+  /** The panel that is open: the one filled button is its own, and the one that takes a query runs in place of the row. */
+  panel: 'paste' | 'register' | 'log' | null;
   onRun: (offer: QueryOnOffer) => void;
   /** Opens the Search view. */
   onSearch: () => void;
-  /** Puts a text in the paste box, unchecked, with a line on why it is there. */
-  onOpenBox: (text: string, note: string | null) => void;
+  /** Puts a text in the paste box, unchecked; `title` is what was pressed. */
+  onOpenBox: (text: string, title: 'pasteOpen' | 'splitAndRun') => void;
 }
 
 interface PubmedPlanProps extends PubmedPlanSource {
   /** PubMed has no live run. */
   waiting: boolean;
+  /** What is said of a source that waits, once it is known. */
+  words: string | null;
   canReview: boolean;
   /** The id of the source's name. */
   nameId: string;
 }
 
 export function PubmedPlan(props: PubmedPlanProps) {
-  const {projectId, sources, state, unread, saysUnread, reading, offer, run, pasteBusy, panelOpen, onRun, onSearch, onOpenBox} = props;
-  const {waiting, canReview, nameId} = props;
+  const {projectId, sources, state, unread, saysUnread, reading, offer, run, pasteBusy, panel, onRun, onSearch, onOpenBox} = props;
+  const {waiting, words, canReview, nameId} = props;
   const {read} = sources;
   const id = useId();
   const isNarrow = useIsNarrow();
@@ -113,8 +116,10 @@ export function PubmedPlan(props: PubmedPlanProps) {
           : state === 'asking' || pasteBusy
             ? waitId
             : null;
+  // The box that is open runs the queries of PubMed; a run already sent is still shown here.
+  const inBox = panel === 'paste' && !run.isBusy;
   const hasRun =
-    offers && (run.isBusy || (offer !== null && (counted !== undefined || (offer.from === 'working' && !notCounted))));
+    offers && !inBox && (run.isBusy || (offer !== null && (counted !== undefined || (offer.from === 'working' && !notCounted))));
 
   const root = useRef<HTMLDivElement>(null);
   const lostFocus = useRef(false);
@@ -130,97 +135,137 @@ export function PubmedPlan(props: PubmedPlanProps) {
     (newest ?? focusableUntilBlur(row))?.focus();
   });
 
+  const primary = panel === null ? 'default' : 'outline';
+  // Run says the number itself: beside it the status is for who hears the page.
+  const onRunItself = hasRun && !over && !run.isBusy;
+  const line = cn('flex gap-y-1', isNarrow ? 'flex-col' : 'items-baseline gap-x-3');
+  const said = 'min-w-0 max-w-[36em] flex-1 [&>:not(:empty)+:not(:empty)]:mt-1';
+  const buttons = cn(
+    'flex flex-wrap items-center gap-2 empty:hidden [@media(pointer:coarse)]:gap-y-3',
+    !isNarrow && 'ml-auto max-w-[50%] justify-end',
+  );
+
   return (
-    <div ref={root} className={cn('max-w-[36em] [&>:not(:empty)]:mt-1', !isNarrow && 'ml-43')}>
-      {/* There from the start: a status that arrives with its words is not read out. */}
-      <div role="status" id={statusId} className="text-muted-foreground">
-        {notSent && notSent.reason !== 'unread' && <p className="text-foreground">{searchErrorMessage(notSent)}</p>}
-        {unread && saysUnread && (
-          <p id={unread.id} className="text-foreground">
-            {unread.text}
-          </p>
-        )}
-        {checking && !unread && <p>{t('search', 'checking')}</p>}
-        {offers && counted && !refused && (
-          <p className={cn('tabular-nums', over && 'text-foreground')}>
-            {over ? tooLargeMessage(counted.count, counted.limit) : recordsText(counted.count, false)}
-          </p>
-        )}
-        {notCounted && check.error && <p className="text-foreground">{checkFailureMessage(check.error)}</p>}
+    <div
+      ref={root}
+      className={cn('min-w-0 [&>:not(:empty)]:mt-1', !isNarrow && (waiting ? 'flex-1' : 'ml-43'))}
+    >
+      <div className={line}>
+        <div className={said}>
+          {waiting && words && <p className="text-muted-foreground">{words}</p>}
+          {/* There from the start: a status that arrives with its words is not read out. */}
+          <div role="status" id={statusId} className="text-muted-foreground">
+            {notSent && notSent.reason !== 'unread' && <p className="text-foreground">{searchErrorMessage(notSent)}</p>}
+            {unread && saysUnread && (
+              <p id={unread.id} className="text-foreground">
+                {unread.text}
+              </p>
+            )}
+            {checking && !unread && <p>{t('search', 'checking')}</p>}
+            {offers && counted && !refused && (
+              <p
+                className={cn(
+                  'tabular-nums',
+                  over && 'text-foreground',
+                  onRunItself && offer?.from === 'protocol' && 'sr-only',
+                )}
+              >
+                {over
+                  ? tooLargeMessage(counted.count, counted.limit)
+                  : offer?.from === 'working'
+                    ? fill(t('search', 'workingCount'), {records: recordsText(counted.count, false)})
+                    : recordsText(counted.count, false)}
+              </p>
+            )}
+            {notCounted && check.error && <p className="text-foreground">{checkFailureMessage(check.error)}</p>}
+          </div>
+          {run.error && !notSent && (
+            <p role="alert" id={alertId} className="wrap-anywhere text-destructive">
+              {plannedRunMessage(run.error)}
+            </p>
+          )}
+          {offers && offer?.from === 'working' && (
+            <p className="text-muted-foreground">{t('search', 'workingNotSaved')}</p>
+          )}
+          {unsaved && <p id={unsavedId}>{t('search', 'workingUnsaved')}</p>}
+        </div>
+        <div className={buttons}>
+          {hasRun && !run.isBusy && off === waitId && (
+            <p id={waitId} className="text-muted-foreground">
+              {t('search', state === 'asking' ? 'checking' : 'running')}
+            </p>
+          )}
+          {hasRun && (
+            <MayGo onGone={onGone}>
+              <Button
+                variant={over ? 'outline' : primary}
+                size="sm"
+                // Never `disabled`: it would drop the focus it holds.
+                aria-disabled={off !== null || run.isBusy}
+                aria-describedby={off && !run.isBusy ? `${nameId} ${off}` : nameId}
+                onClick={() => {
+                  if (off === null && !run.isBusy && offer) onRun(offer);
+                }}
+              >
+                {run.isBusy || counted ? runLabel(counted?.count ?? 0, run.isBusy) : t('search', 'runWorking')}
+              </Button>
+            </MayGo>
+          )}
+          {offers && offer && over && (
+            <MayGo onGone={onGone}>
+              <Button
+                variant={primary}
+                size="sm"
+                aria-describedby={nameId}
+                onClick={() => onOpenBox(offer.query, 'splitAndRun')}
+              >
+                {t('search', 'splitAndRun')}
+              </Button>
+            </MayGo>
+          )}
+          {unsaved && (
+            <Button variant="outline" size="sm" aria-describedby={nameId} onClick={onSearch}>
+              {t('protocolSearch', 'openSearch')}
+            </Button>
+          )}
+          {nothingToRun && (
+            <Button variant="outline" size="sm" aria-describedby={nameId} onClick={onSearch}>
+              {t('strategy', 'build')}
+            </Button>
+          )}
+          {unread && saysUnread && (
+            <MayGo onGone={onGone}>
+              <Button variant="outline" size="sm" aria-describedby={nameId} onClick={unread.onRetry}>
+                {t('search', 'retry')}
+              </Button>
+            </MayGo>
+          )}
+          {notCounted && (
+            <MayGo onGone={onGone}>
+              <Button variant="outline" size="sm" aria-describedby={nameId} onClick={check.checkAgain}>
+                {t('strategy', 'checkAgain')}
+              </Button>
+            </MayGo>
+          )}
+        </div>
       </div>
-      {run.error && !notSent && (
-        <p role="alert" id={alertId} className="wrap-anywhere text-destructive">
-          {plannedRunMessage(run.error)}
-        </p>
+      {offers && offer && !inBox && (
+        <p className="max-w-[36em] text-muted-foreground">{t('search', 'sentToPubmed')}</p>
       )}
-      {typed !== null && <p>{t('search', 'typedByHand')}</p>}
-      {offers && offer?.from === 'working' && <p className="text-muted-foreground">{t('search', 'workingNotSaved')}</p>}
-      {unsaved && <p id={unsavedId}>{t('search', 'workingUnsaved')}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        {hasRun && (
-          <MayGo onGone={onGone}>
-            <Button
-              variant={panelOpen ? 'outline' : 'default'}
-              size="sm"
-              // Never `disabled`: it would drop the focus it holds.
-              aria-disabled={off !== null || run.isBusy}
-              aria-describedby={off && !run.isBusy ? `${nameId} ${off}` : nameId}
-              onClick={() => {
-                if (off === null && !run.isBusy && offer) onRun(offer);
-              }}
-            >
-              {run.isBusy || counted ? runLabel(counted?.count ?? 0, run.isBusy) : t('search', 'runWorking')}
-            </Button>
-          </MayGo>
-        )}
-        {hasRun && !run.isBusy && off === waitId && (
-          <p id={waitId} className="text-muted-foreground">
-            {t('search', state === 'asking' ? 'checking' : 'running')}
-          </p>
-        )}
-        {offers && offer && over && (
-          <MayGo onGone={onGone}>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-describedby={nameId}
-              onClick={() => onOpenBox(offer.query, t('search', 'tooManySplit'))}
-            >
-              {t('search', 'splitAndRun')}
-            </Button>
-          </MayGo>
-        )}
-        {typed !== null && (
-          <Button variant="outline" size="sm" aria-describedby={nameId} onClick={() => onOpenBox(typed, null)}>
+      {typed !== null && (
+        <div className={line}>
+          <p className={said}>{t('search', 'typedByHand')}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(isNarrow ? 'self-start' : 'ml-auto')}
+            aria-describedby={nameId}
+            onClick={() => onOpenBox(typed, 'pasteOpen')}
+          >
             {t('search', 'checkTyped')}
           </Button>
-        )}
-        {unsaved && (
-          <Button variant="outline" size="sm" aria-describedby={nameId} onClick={onSearch}>
-            {t('protocolSearch', 'openSearch')}
-          </Button>
-        )}
-        {nothingToRun && (
-          <Button variant="outline" size="sm" aria-describedby={nameId} onClick={onSearch}>
-            {t('strategy', 'build')}
-          </Button>
-        )}
-        {unread && saysUnread && (
-          <MayGo onGone={onGone}>
-            <Button variant="outline" size="sm" aria-describedby={nameId} onClick={unread.onRetry}>
-              {t('search', 'retry')}
-            </Button>
-          </MayGo>
-        )}
-        {notCounted && (
-          <MayGo onGone={onGone}>
-            <Button variant="outline" size="sm" aria-describedby={nameId} onClick={check.checkAgain}>
-              {t('strategy', 'checkAgain')}
-            </Button>
-          </MayGo>
-        )}
-      </div>
-      {offers && offer && <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>}
+        </div>
+      )}
     </div>
   );
 }

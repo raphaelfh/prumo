@@ -225,6 +225,8 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   strategy** with "Not in the protocol yet. A manager saves it in Search."; `none`: **Run the working strategy** when there is
   one, else **Build a search**. Above 9,999 the run is off, says why, and offers **Split and run in parts**: the paste box with
   the protocol's query and the existing advice. No text tells the person to change the strategy's own dates to split it.
+- A count names its strategy when it is not the protocol's ("Strategy in Search: 812 records"); the protocol's is on Run. While the
+  paste box is open it alone has Run and the line on what is sent; the box is titled by the action that opened it.
 - PubMed also has a row when it is not planned but the protocol holds a query or a working strategy exists, because the workspace runs nothing.
 - For reviewers and managers, opening Sources asks PubMed for the count by itself, once per version, and only for the protocol's query
   (`saved`) or a stored working strategy, never for a typed text. The line on what is sent to PubMed stands under the row.
@@ -233,7 +235,7 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   changed, PubMed was searched meanwhile, or the two could not be read, with **Try again**, which reads and never runs.
 - One run of a source at a time in a project: a person who leaves Articles during a run and comes back finds it under way, in the row, the
   paste box and the ClinicalTrials.gov panel, and nothing sends a second one.
-- What could not be read is said once on the page, with one **Try again**: by the open panel that needs it, else by PubMed's row while it
+- What could not be read is named alone (the protocol, the searches, or both) and said once on the page, with one **Try again**: by the open panel that needs it, else by PubMed's row while it
   waits, else above the rows. A strategy that could not be read is not "no strategy": neither **Build a search** nor "No search yet".
 - Other databases: "Planned · needs its own query", **Log a search** with the source chosen. ClinicalTrials.gov and WHO
   ICTRP always have a row; the ClinicalTrials.gov panel offers the concepts of the protocol's document when `origin` is
@@ -245,7 +247,7 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
 - Row menu: **Update search** (the protocol's query; says when it differs from the last run and when an end date leaves out
   recent records), **Repeat the exact query**, add file, correct, withdraw.
 - **Add files or log a search**: import files, paste a PubMed query, log a search, search ClinicalTrials.gov.
-- Empty Articles list: adds **Run planned searches** when databases are planned.
+- Empty Articles list: adds **Run planned searches** when databases are planned. It and **Go to Sources** give Sources the focus.
 
 ### 4.4 Old links and leaving
 - Before the section is resolved, with replace: `tab=search&searchTab=strategy` → the Search view; any other `tab=search` →

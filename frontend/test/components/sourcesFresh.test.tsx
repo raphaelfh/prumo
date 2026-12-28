@@ -30,7 +30,10 @@ import {
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
-const UNREAD = 'Could not read the protocol and the searches. Nothing runs until both are read.';
+const UNREAD = {
+  protocol: 'Could not read the protocol. Nothing runs until it is read.',
+  searches: 'Could not read the searches. Nothing runs until they are read.',
+};
 const theirs = searchRow({id: 'theirs', source: 'pubmed', query_origin: 'run_here', query_text: QUERY});
 
 function start(rows: SearchRow[] = []) {
@@ -158,7 +161,7 @@ describe('when both are read again', () => {
     served.list.fail = lostAnswer;
     release();
     const row = await inPubmed();
-    expect(await row.findByText(UNREAD)).toBeInTheDocument();
+    expect(await row.findByText(UNREAD.searches)).toBeInTheDocument();
     await settle();
     for (const button of row.queryAllByRole('button', {name: /^Run/})) {
       expect(button).toHaveAttribute('aria-disabled', 'true');
@@ -251,15 +254,15 @@ describe('the press', () => {
       FAILS[which](served, lostAnswer);
       await userEvent.click(run);
       const row = await inPubmed();
-      expect(await row.findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
-      expect(row.getByRole('status')).toHaveTextContent(UNREAD);
+      expect(await row.findByText(UNREAD[which], {}, {timeout: 4000})).toBeInTheDocument();
+      expect(row.getByRole('status')).toHaveTextContent(UNREAD[which]);
       expect(row.getByRole('button', {name: RUN})).toHaveAttribute('aria-disabled', 'true');
-      expect(row.getByRole('button', {name: RUN})).toHaveAccessibleDescription(new RegExp(UNREAD.slice(0, 30)));
+      expect(row.getByRole('button', {name: RUN})).toHaveAccessibleDescription(new RegExp(UNREAD[which].slice(0, 30)));
       FAILS[which](served, null);
       const [reads, lists] = [served.protocol.query.gets, served.list.count];
       await userEvent.click(row.getByRole('button', {name: 'Try again'}));
       await runReady();
-      expect(row.queryByText(UNREAD)).toBeNull();
+      expect(row.queryByText(UNREAD[which])).toBeNull();
       expect(served.protocol.query.gets).toBeGreaterThan(reads);
       expect(served.list.count).toBeGreaterThan(lists);
       expect(document.activeElement).not.toBe(document.body);
@@ -315,7 +318,7 @@ it('the protocol cannot be read at all: the rows stay, nothing runs, no line on 
   serveSearches(() => [searchRow()]);
   const stored = serveStrategy(strategyRead(textStrategy('asthma[tiab]')));
   renderSearch(undefined, {protocol});
-  const alert = await screen.findByText(UNREAD, {}, {timeout: 4000});
+  const alert = await screen.findByText(UNREAD.protocol, {}, {timeout: 4000});
   expect(within(await screen.findByRole('region', {name: 'Databases'})).getByText('Embase')).toBeInTheDocument();
   expect(stored.gets).toBeGreaterThan(0);
   // The strategy was read: it gives PubMed its row.
