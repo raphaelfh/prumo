@@ -45,8 +45,6 @@ export interface SourcesRead {
   read: ProtocolQueryRead | null;
   /** It answered at least once, a missing route included; never false again. */
   answered: boolean;
-  /** The API has no such route: no error. */
-  missing: boolean;
   /** Why the last read failed. */
   error: Error | null;
   reload(): Promise<unknown>;
@@ -72,7 +70,6 @@ export function useSourcesQuery(projectId: string, enabled: boolean): SourcesRea
   return {
     read: data ?? null,
     answered: data !== undefined,
-    missing: data === null,
     error,
     reload: () => refetch(),
   };
