@@ -10,6 +10,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {
+  useAiDifferences,
   useAiFindings,
   useAiOffer,
   useAiReading,
@@ -138,6 +139,20 @@ describe('useAiResults', () => {
     await waitFor(() => expect(result.current.size).toBe(1));
     rerender({records: [{id: 'a1', answer: 'x'}], isOn: false});
     expect(result.current.size).toBe(0);
+  });
+});
+
+describe('useAiDifferences', () => {
+  it('asks nothing while off, and then holds nothing', async () => {
+    let asked = 0;
+    server.use(http.post(`${API}/differences`, () => ((asked += 1), ok([{assignment_id: 'a1', unclear: [], settle: null}]))));
+    const {result, rerender} = renderHook(({isOn}) => useAiDifferences('p1', isOn), {wrapper, initialProps: {isOn: false}});
+    await settle();
+    expect(asked).toBe(0);
+    rerender({isOn: true});
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    rerender({isOn: false});
+    expect(result.current.data).toBeUndefined();
   });
 });
 

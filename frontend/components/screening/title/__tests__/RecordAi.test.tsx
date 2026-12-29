@@ -311,6 +311,20 @@ describe('Keep through the door of the findings', () => {
     expect(state.decisions).toHaveLength(1);
   });
 
+  it('is shut once the AI is turned off: Keep goes back and stores nothing', async () => {
+    const {state} = backend({1: withText(1, CHANGEABLE)}, CRITERIA);
+    const ai = serveAi();
+    ai.findings.a1 = {...FOUND, settle: {by: 'answer', confirms_decision_id: 'd1'}};
+    const {choose} = mount(AI_ONE, 'all_records&article=art1');
+    await reading('Barros');
+    await screen.findByText('71');
+    choose(config({...ONE, exclusion_reasons: ['Animal study']}));
+    expect(screen.queryByText('71')).toBeNull();
+    key('Enter');
+    await waitFor(() => expect(address()).toBe('all_records'));
+    expect(state.decisions).toEqual([]);
+  });
+
   it('with the ruling door Keep sends a ruling', async () => {
     const agreed = {
       status: 'decided', my_decision: mine('d1', 'exclude'), peer_decisions: [peer('d2', 'exclude')], outcome: outcome('consensus', 'exclude'),

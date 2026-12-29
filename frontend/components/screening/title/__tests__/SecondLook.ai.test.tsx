@@ -69,6 +69,18 @@ describe('Second look from the AI', () => {
     expect(screen.queryByText(WHY)).toBeNull();
   });
 
+  it('gives nothing more once the AI is turned off', async () => {
+    backend({1: CHANGEABLE});
+    serveAi().differences = [byAnswer(1)];
+    const {choose} = mount(AI_ONE, 'second_look');
+    const count = counted();
+    await screen.findByText(WHY);
+    await waitFor(() => expect(count.current.second_look).toBe(1));
+    choose(config({...AI_ONE, ai: {title_abstract: {match: false}}} as Partial<ScreeningConfigRead>));
+    expect(screen.queryByText(WHY)).toBeNull();
+    await waitFor(() => expect(count.current.second_look).toBe(0));
+  });
+
   it('that did not load says so, beside the others', async () => {
     backend({1: CHANGEABLE, 2: DIFFER});
     const ai = serveAi();

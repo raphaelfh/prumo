@@ -299,22 +299,30 @@ export function mount(cfg: ScreeningConfigRead, path: string, before?: (cache: A
   // The full-text queue reads its list only once the config says that there is that step.
   client.setQueryData(screeningKeys.config('p1'), cfg);
   before?.(client);
-  return render(
+  const page = (now: ScreeningConfigRead) => (
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${path}`]}>
           <SidebarProvider>
             <HeaderActionsProvider>
               <Header />
-              <Screens cfg={cfg} />
+              <Screens cfg={now} />
               <SidePanelSlot />
               <LeaveGuardDialog />
             </HeaderActionsProvider>
           </SidebarProvider>
         </MemoryRouter>
       </TooltipProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(page(cfg));
+  /** Another choice arrives while the screen is open. */
+  const choose = (now: ScreeningConfigRead) =>
+    act(() => {
+      client.setQueryData(screeningKeys.config('p1'), now);
+      view.rerender(page(now));
+    });
+  return {...view, choose};
 }
 
 export const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));

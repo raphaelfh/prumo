@@ -163,7 +163,7 @@ export function useAiResults(
 /** The excluded records in which the AI found nothing against: for Second look, and for its number in the header. */
 export function useAiDifferences(projectId: string, isShown: boolean) {
   const isActive = useViewActive();
-  return useQuery({
+  const {data, isError, isLoading, refetch} = useQuery({
     queryKey: screeningKeys.aiDifferences(projectId),
     enabled: isShown && isActive,
     refetchOnWindowFocus: false,
@@ -175,6 +175,8 @@ export function useAiDifferences(projectId: string, isShown: boolean) {
       return result.data;
     },
   });
+  // A read that is off still holds what it last gave.
+  return {data: isShown ? data : undefined, isError: isShown && isError, isLoading, refetch};
 }
 
 interface AiFindingsPlace {
