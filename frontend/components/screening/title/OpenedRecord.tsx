@@ -22,6 +22,7 @@ import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningAssignment} from '@/hooks/screening/useScreeningAssignment';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {unfitText} from '@/lib/screening/aiView';
@@ -131,16 +132,11 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
 
   const refused = record.error instanceof ApiError && (record.error.status === 403 || record.error.status === 404);
   const gone = refused || (records.data !== undefined && !row && !records.isFetching);
-  const leaveGone = useRef(() => {});
-  useEffect(() => {
+  useOwnRedirect(gone, () => {
     // Refused because it left: that says why it is not there.
     const isLeft = tried?.error instanceof ApiError && tried.error.code === LEFT_FULL_TEXT;
-    leaveGone.current = () =>
-      back({replace: true, state: {...RECORD_GONE, why: isLeft && refusal ? refusal : undefined}});
+    back({replace: true, state: {...RECORD_GONE, why: isLeft && refusal ? refusal : undefined}});
   });
-  useEffect(() => {
-    if (gone) leaveGone.current();
-  }, [gone]);
 
   const {hasPdf, titleAnswer, onAddPdf, addPdfRef, dialog} = useFullText({
     projectId,

@@ -6,7 +6,7 @@
  * At full text an Exclude takes its reason with it, a record without a PDF takes only Not retrieved,
  * and `J` skips: at the end the first one skipped is back.
  */
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
@@ -15,6 +15,7 @@ import {useRecordAi} from '@/hooks/screening/useRecordAi';
 import {useAiCheck} from '@/hooks/screening/useAiCheck';
 import {useAiOrder} from '@/hooks/screening/useScreeningAi';
 import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {t} from '@/lib/copy';
 import {noticeText} from '@/lib/screening/notices';
 import type {ScreeningPlace} from '@/lib/screening/place';
@@ -75,13 +76,7 @@ function QueueRecord(props: RecordScreenProps) {
   const hadRecord = arrived.open !== null || turn !== arrived.turn;
   const isListRead = records.isSuccess && records.fetchStatus === 'idle';
   const leaves = state.loaded && open === null && (hadRecord || isListRead);
-  const leaveDone = useRef(goHome);
-  useEffect(() => {
-    leaveDone.current = () => go(phase, {}, {replace: true, state: gone});
-  });
-  useEffect(() => {
-    if (leaves) leaveDone.current();
-  }, [leaves]);
+  useOwnRedirect(leaves, () => go(phase, {}, {replace: true, state: gone}));
 
   // A record that was not there led here: said until the next step.
   let refusal = notice?.kind === 'refused' || notice?.kind === 'gone' ? noticeText(notice) : null;
