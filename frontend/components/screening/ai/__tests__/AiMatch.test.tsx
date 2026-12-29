@@ -42,7 +42,7 @@ function show(
       }),
     ),
   );
-  const cfg = config({...role, title_abstract_decides: decides, ai: {title_abstract: {match: true}}});
+  const cfg = config({...role, title_abstract_decides: decides, ai: {title_abstract: {match: true, shows: 'after'}}});
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const at = (open: boolean, lineAsked = 0) => (
     <QueryClientProvider client={client}>

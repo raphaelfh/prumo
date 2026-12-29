@@ -117,9 +117,9 @@ describe('OpenedRecord: look again', () => {
     expect(state.decisions[0]).not.toHaveProperty('from_sorted_list');
   });
 
-  it('a change carries its note, and no suggestion id', async () => {
+  it('a change carries its note', async () => {
     const {state} = backend({
-      1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose'), ai_suggestion: {id: 's1', suggestion: 'include', confidence: 0.8, reason: 'x', criteria: [], created_at: '2026-01-01T00:00:00Z', prompt_version: '1', engine: {}} as never},
+      1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose')},
     });
     mount(ONE, 'all_records&article=art1');
     await reading('Barros');
@@ -129,7 +129,6 @@ describe('OpenedRecord: look again', () => {
     await userEvent.click(button('Include'));
     await waitFor(() => expect(state.decisions).toHaveLength(1));
     expect(state.decisions[0]).toMatchObject({decision: 'include', rationale: 'Wrong dose after all'});
-    expect(state.decisions[0]).not.toHaveProperty('ai_suggestion_id');
   });
 
   it.each(['Enter', 'the button'])('Keep with the note corrected stores the note, given with %s', async (by) => {
@@ -259,7 +258,7 @@ describe('OpenedRecord: a record that takes no answer', () => {
 describe('OpenedRecord: settling', () => {
   it('shows the answers and their notes, sends the ids shown, then opens the next', async () => {
     const {state} = backend({
-      1: {...DIFFER, ai_suggestion: {id: 's1', suggestion: 'include', confidence: 0.8, reason: 'x', criteria: [], created_at: '2026-01-01T00:00:00Z', prompt_version: '1', engine: {}} as never},
+      1: DIFFER,
       2: DIFFER,
     });
     mount(TWO, 'second_look&article=art1');
@@ -278,7 +277,6 @@ describe('OpenedRecord: settling', () => {
     expect(state.rulings).toMatchObject([
       {id: 'a1', decision: 'include', rationale: 'We talked', ruled_on_decision_ids: ['d1', 'd2']},
     ]);
-    expect(state.rulings[0]).not.toHaveProperty('ai_suggestion_id');
     expect(state.decisions).toEqual([]);
     expect(await reading('Costa')).toHaveFocus();
 
