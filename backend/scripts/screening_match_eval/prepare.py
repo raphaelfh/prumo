@@ -1,8 +1,8 @@
 """Turns the two downloads into ``reviews.json``: nine reviews, sampled. No model, no key.
 
 The page of the Cochrane set does not say how its files look inside. So this reads tables
-(csv, tsv, xlsx) and json, knows the usual names of a column, and stops with the names it
-found when it cannot tell. It never guesses a label.
+(csv, tsv, xlsx) and json (``tables.py``), knows the usual names of a column, and stops with
+the names it found when it cannot tell. It never guesses a label.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import random
 import re
 import sys
 import zipfile
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
@@ -28,6 +29,7 @@ from typing import Any, Literal
 from app.schemas.screening_match import CriterionKind, MatchCriterion, MatchRecord
 from screening_match_eval.manifest import (
     COCHRANE_REVIEWS,
+    HOME,
     KEPT_PER_REVIEW,
     OTHERS_PER_REVIEW,
     SEED,
@@ -39,6 +41,15 @@ from screening_match_eval.manifest import (
     SynergyReview,
     outside_the_code,
     save_set,
+)
+from screening_match_eval.tables import (
+    KINDS,
+    Part,
+    UnreadableError,
+    columns,
+    is_blank,
+    plain_name,
+    read,
 )
 
 #: A review with fewer cannot say anything about ranking.
@@ -68,33 +79,49 @@ NAMES: dict[str, tuple[str, ...]] = {
     "language": ("language",),
     "type": ("publication_type", "article_type"),
 }
+_KNOWN = frozenset(name for names in NAMES.values() for name in names)
+#: Facts of which a row can hold one only. Of the others the first name wins.
+_ONE_ONLY = ("title", "abstract")
+#: What stands in an empty cell when a program filled it.
+_GAPS = frozenset(
+    ("na", "n_a", "nan", "none", "null", "not_available", "no_abstract", "no_abstract_available")
+    + ("abstract_not_available", "no_abstract_text_available")
+)
+_SPREADSHEET_ERRORS = ("#NAME?", "#VALUE!", "#REF!", "#N/A", "#NULL!", "#NUM!", "#DIV/0!")
 _FILES_ABOUT_NOTHING = {"metadata", "meta", "review", "reviews", "studies", "data", "info"}
 
 Step = Literal["included", "full_text", "title_abstract", "excluded"]
 
 
-def _name(text: object) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", str(text).lower()).strip("_")
-
-
 def step_of(value: object) -> Step | None:
     """The step a label names. ``excluded`` alone does not say which, and stays so."""
-    text = _name(value)
-    if text in ("1", "1_0", "true", "yes"):
+    try:
+        number = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        pass
+    else:
+        steps: dict[float, Step] = {1.0: "included", 0.5: "full_text", 0.0: "title_abstract"}
+        return steps.get(number)
+    text = plain_name(value)
+    if str(value).strip().endswith("?"):
+        return None
+    if text in ("true", "yes"):
         return "included"
-    if text == "0_5":
-        return "full_text"
-    if text in ("0", "0_0", "false", "no"):
+    if text in ("false", "no"):
         return "title_abstract"
     if text.startswith("includ"):
         return "included"
-    if text.startswith("exclu") and "full" in text:
-        return "full_text"
-    if text.startswith("additional") or (
-        text.startswith("exclu") and ("title" in text or "abstract" in text)
-    ):
-        return "title_abstract"
-    return "excluded" if text in ("excluded", "excluded_studies") else None
+    if text.startswith("exclu"):
+        full, first = "full" in text, "title" in text or "abstract" in text
+        if full != first:
+            return "full_text" if full else "title_abstract"
+        return "excluded" if text in ("excluded", "excluded_studies") else None
+    return "title_abstract" if text.startswith("additional") else None
+
+
+def _names_a_step(text: str) -> bool:
+    """Of a file, a sheet or a key. A number there counts files, it is no label."""
+    return any(letter.isalpha() for letter in text) and step_of(text) is not None
 
 
 class _Found:
@@ -104,43 +131,52 @@ class _Found:
         self.title = ""
         self.question: str | None = None
         self.criteria: list[MatchCriterion] = []
+        self.criteria_texts: set[str] = set()
         self.studies: list[tuple[MatchRecord, Step]] = []
-        self.labels: set[tuple[str, Step]] = set()  # as written, and as read
+        self.labels: Counter[tuple[str, Step | None]] = Counter()  # as written, and as read
 
 
 # --- reading the Cochrane files -----------------------------------------------------------
 
 
-def _rows(path: Path) -> Any:
-    """The content of one file: a list of rows, or whatever a json file holds."""
-    kind = path.suffix.lower()
-    if kind in (".csv", ".tsv"):
-        csv.field_size_limit(sys.maxsize)
-        with path.open(encoding="utf-8-sig", errors="replace", newline="") as held:
-            return list(csv.DictReader(held, delimiter="\t" if kind == ".tsv" else ","))
-    if kind == ".xlsx":
-        from openpyxl import load_workbook
-
-        rows: list[dict[str, Any]] = []
-        for sheet in load_workbook(path, read_only=True).worksheets:
-            lines = sheet.iter_rows(values_only=True)
-            head = [str(cell) for cell in next(lines, ())]
-            rows += [dict(zip(head, line, strict=False)) for line in lines]
-        return rows
-    text = path.read_text(encoding="utf-8-sig", errors="replace")
-    if kind == ".jsonl":
-        return [json.loads(line) for line in text.splitlines() if line.strip()]
-    return json.loads(text)
+def _is_gap(value: object) -> bool:
+    if is_blank(value) or value != value:  # not a number, as json and spreadsheets write it
+        return True
+    return isinstance(value, str) and (
+        value.strip() in _SPREADSHEET_ERRORS or (len(value) < 40 and plain_name(value) in _GAPS)
+    )
 
 
 def _facts(row: Mapping[str, Any]) -> dict[str, Any]:
     """What ``row`` holds, under the names of ``NAMES``; empty values left out."""
-    given = {_name(key): value for key, value in row.items()}
-    return {
-        fact: next(given[n] for n in names if given.get(n) not in (None, ""))
-        for fact, names in NAMES.items()
-        if any(given.get(n) not in (None, "") for n in names)
-    }
+    given = {plain_name(key): (str(key), value) for key, value in row.items() if not _is_gap(value)}
+    facts: dict[str, Any] = {}
+    for fact, names in NAMES.items():
+        held = [given[name] for name in names if name in given]
+        if not held:
+            continue
+        facts[fact] = held[0][1]
+        if fact in _ONE_ONLY and any(value != held[0][1] for _, value in held):
+            raise UnreadableError(_which(fact, [key for key, _ in held]))
+        if fact == "label":
+            understood = [(key, value) for key, value in held if step_of(value) is not None]
+            if len({step_of(value) for _, value in understood}) > 1:
+                raise UnreadableError(_which(fact, [key for key, _ in understood]))
+            facts[fact] = (understood or held)[0][1]
+    return facts
+
+
+def _which(fact: str, keys: Sequence[str]) -> str:
+    return (
+        f"the columns {' and '.join(keys)} could each be the {fact} and do not say the same. "
+        "Give the wrong one another name in a copy of the file, or send this text to whoever "
+        "helps you with prumo."
+    )
+
+
+def _review_name(value: object) -> str:
+    """A spreadsheet makes 4501 of what a table calls 4501.0."""
+    return re.sub(r"^(\d+)\.0+$", r"\1", str(value).strip())
 
 
 def _collect(node: Any, review: str, label: object, into: dict[str, _Found]) -> None:
@@ -152,23 +188,39 @@ def _collect(node: Any, review: str, label: object, into: dict[str, _Found]) -> 
     if not isinstance(node, Mapping):
         return
     facts = _facts(node)
-    review = str(facts["review"]) if "review" in facts else review
+    review = _review_name(facts["review"]) if "review" in facts else review
     label = facts.get("label", label)
     own = step_of(label)
-    if "abstract" in facts and "title" in facts and own is not None:
-        into[review].studies.append((_record(facts), own))
-        into[review].labels.add((str(label), own))
-    if "criteria" in facts and not into[review].criteria:
+    if "abstract" in facts or ("title" in facts and ("label" in facts or "criteria" not in facts)):
+        if own is not None:
+            into[review].studies.append((_record(facts), own))
+        if own is not None or "label" in facts:
+            into[review].labels[str(label), own] += 1
+    if "criteria" in facts:
         found = into[review]
-        found.criteria = _criteria(facts["criteria"], facts.get("exclusion"))
-        found.question = str(facts["question"]).strip() if "question" in facts else None
-        title = facts.get("review_title") or (facts.get("title") if own is None else None)
-        found.title = str(title or review)
+        found.criteria_texts.add(str([facts["criteria"], facts.get("exclusion")]))
+        if not found.criteria:
+            found.criteria = _criteria(facts["criteria"], facts.get("exclusion"))
+            found.question = str(facts["question"]).strip() if "question" in facts else None
+            title = facts.get("review_title") or (facts.get("title") if own is None else None)
+            found.title = str(title or review)
     for key, value in node.items():
         if isinstance(value, list | dict):
-            named = not str(key).replace(".", "").isdigit() and step_of(key) is not None
+            named = _names_a_step(str(key))
             inner = str(key) if isinstance(value, dict) and not named else review
             _collect(value, inner, key if named else label, into)
+
+
+def _text(value: Any) -> str:
+    """A text as it may be sent. Half of a two-part letter, which json can hold, is replaced."""
+    if isinstance(value, list) and all(isinstance(part, str) for part in value):
+        value = " ".join(value)
+    if isinstance(value, list | dict):
+        raise UnreadableError(
+            "a title or an abstract is no plain text there. Send this text to whoever helps you "
+            "with prumo."
+        )
+    return str(value).encode("utf-16", "surrogatepass").decode("utf-16", "replace").strip()
 
 
 def _year(value: object) -> int | None:
@@ -178,8 +230,8 @@ def _year(value: object) -> int | None:
 
 def _record(facts: Mapping[str, Any]) -> MatchRecord:
     return MatchRecord(
-        title=str(facts["title"]).strip(),
-        abstract=str(facts["abstract"]).strip(),
+        title=_text(facts.get("title", "")),
+        abstract=_text(facts.get("abstract", "")),
         publication_year=_year(facts.get("year")),
         language=str(facts["language"]) if "language" in facts else None,
         article_type=str(facts["type"]) if "type" in facts else None,
@@ -215,63 +267,148 @@ def _criteria(text: Any, exclusion: Any) -> list[MatchCriterion]:
 
 def _named_by_file(path: Path) -> tuple[str, str | None]:
     """A file for one review names it; ``CD01/included.csv`` names the step, its folder the review."""
-    if step_of(path.stem) is not None or _name(path.stem) in _FILES_ABOUT_NOTHING:
+    if _names_a_step(path.stem):
         return path.parent.name, path.stem
+    if plain_name(path.stem) in _FILES_ABOUT_NOTHING:
+        return path.parent.name, None
     return path.stem, None
 
 
-def _columns(node: Any) -> list[str]:
-    while isinstance(node, list) and node:
-        node = node[0]
-    return [str(key) for key in node][:20] if isinstance(node, Mapping) else []
+def _studies_without_review(part: Part) -> bool:
+    """Whether the records of this table do not say of which review they are.
+
+    A name merged over many lines is held by the first one only: the others would be counted
+    to another review.
+    """
+    if part.lines is None:
+        return False
+    lacking, named = 0, False
+    for row, line in zip(part.rows, part.lines, strict=True):
+        facts = _facts(row)
+        if "review" in facts:
+            named = True
+        elif not lacking and ("abstract" in facts or "title" in facts):
+            lacking = line
+        if named and lacking:
+            raise UnreadableError(
+                f"{part.place}, line {lacking}: the record names no review, and other lines do. "
+                "If the name is merged over several lines, undo that in a copy of the file and "
+                "fill the name in on each line."
+            )
+    return bool(lacking)
+
+
+def _collect_file(path: Path, into: dict[str, _Found], notes: list[str]) -> list[str]:
+    """Read one file into ``into``; gives the columns of each of its parts."""
+    parts = read(path, _KNOWN, notes)
+    review, label = _named_by_file(path)
+    steps = {part.sheet for part in parts if part.sheet and _names_a_step(part.sheet)}
+    nameless = {p.sheet for p in parts if _studies_without_review(p) and p.sheet not in steps}
+    for part in parts:
+        # Several sheets with records and no name of a review: each sheet is one.
+        own = str(part.sheet) if len(nameless) > 1 and part.sheet in nameless else review
+        try:
+            _collect(part.rows, own, part.sheet if part.sheet in steps else label, into)
+        except UnreadableError as reason:
+            raise UnreadableError(f"{part.place}: {reason}") from None
+    return [columns(part) for part in parts]
+
+
+def _what_to_do(folder: Path, files: Sequence[Path], readable: Sequence[Path]) -> str:
+    """The step the person left out, when the files show one."""
+    if not files:
+        return f"There are no files in {folder}. Do step 1 of the README first."
+    ends = Counter(path.suffix.lower() for path in files if path not in readable)
+    steps = []
+    if ends[".zip"]:
+        steps.append(f"{ends['.zip']} zip files there are not unzipped: double click each.")
+    if ends[".xls"] + ends[".ods"] + ends[".numbers"]:
+        steps.append("Save a copy of the old spreadsheet as .xlsx in the same folder.")
+    return " ".join([*steps, "Then try again."]) if steps else ""
+
+
+def _reviews_by_part(found: Mapping[str, _Found]) -> str:
+    def some(names: list[str]) -> str:
+        return ", ".join(name[:40] for name in sorted(names)[:5]) or "none"
+
+    return (
+        f"Reviews with records: {some([n for n, r in found.items() if r.studies])}\n"
+        f"Reviews with criteria: {some([n for n, r in found.items() if r.criteria])}"
+    )
+
+
+def _label_lines(found: Sequence[_Found]) -> list[str]:
+    labels: Counter[tuple[str, Step | None]] = Counter()
+    for review in found:
+        labels.update(review.labels)
+    shown = sorted(labels.most_common(20), key=lambda pair: pair[0][0])
+    lines = []
+    for (written, step), n in shown:
+        how = {None: "not understood, left out", "title_abstract": "not kept"}.get(step, "kept")
+        lines.append(f"  {written[:60]} = {how} ({n} records)")
+    if len(labels) > len(shown):
+        lines.append(f"  and {len(labels) - len(shown)} more")
+    return lines
 
 
 def _cochrane(folder: Path) -> tuple[list[EvalReview], list[str]]:
-    kinds = (".csv", ".tsv", ".xlsx", ".json", ".jsonl")
-    files = sorted(p for p in folder.rglob("*") if p.is_file() and not p.name.startswith("."))
-    readable = [p for p in files if p.suffix.lower() in kinds and "__MACOSX" not in p.parts]
+    hidden = (".", "~$")  # the second: a workbook that is open in Excel
+    files = sorted(p for p in folder.rglob("*") if p.is_file() and not p.name.startswith(hidden))
+    files = [p for p in files if "__MACOSX" not in p.parts]
+    readable = [p for p in files if p.suffix.lower() in KINDS]
     simulated = [p for p in readable if "manual" in str(p.relative_to(folder.parent)).lower()]
     notes = [] if simulated else ["No simulated searches in the download: taken from the main set."]
 
     found: dict[str, _Found] = defaultdict(_Found)
     seen: list[str] = []
-    for path in simulated or readable:
-        node = _rows(path)
-        seen.append(f"{path.name}: {', '.join(_columns(node)) or 'no names'}")
-        _collect(node, *_named_by_file(path), found)
-    if simulated:  # the criteria may stand only in the main set
-        lacking = {name for name, review in found.items() if not review.criteria}
-        for path in [p for p in readable if p not in simulated] if lacking else []:
-            other: dict[str, _Found] = defaultdict(_Found)
-            _collect(_rows(path), *_named_by_file(path), other)
-            for name in lacking & {n for n, review in other.items() if review.criteria}:
-                other[name].studies = found[name].studies
-                other[name].labels = found[name].labels
-                found[name] = other[name]
+    try:
+        for path in simulated or readable:
+            seen += _collect_file(path, found, notes)
+        if simulated:  # the criteria may stand only in the main set
+            lacking = {name for name, review in found.items() if not review.criteria}
+            for path in [p for p in readable if p not in simulated] if lacking else []:
+                other: dict[str, _Found] = defaultdict(_Found)
+                _collect_file(path, other, notes)
+                for name in lacking & {n for n, review in other.items() if review.criteria}:
+                    other[name].studies = found[name].studies
+                    other[name].labels = found[name].labels
+                    found[name] = other[name]
+    except UnreadableError as reason:
+        raise SystemExit(f"{reason}\nNothing was written, nothing was sent.") from None
 
     usable: list[EvalReview] = []
     why: Counter[str] = Counter()
+    held: set[frozenset[tuple[MatchRecord, Step]]] = set()
     for name in sorted(found):
         try:
-            usable.append(_cochrane_review(name, found[name]))
+            review = _cochrane_review(name, found[name])
+            records = frozenset(found[name].studies)
+            if records in held:
+                raise ValueError("have the same records as another one")
         except ValueError as reason:
             why[str(reason)] += 1
+        else:
+            held.add(records)
+            usable.append(review)
     if len(usable) < COCHRANE_REVIEWS:
+        ask = "Copy this whole text to whoever helps you with prumo."
         reasons = "".join(f"\n  {n} reviews {reason}" for reason, n in why.most_common())
         others = Counter(p.suffix or p.name for p in files if p not in readable)
         listed = "".join(f"\n  {line}" for line in seen[:20])
+        labels = "".join(f"\n{line}" for line in _label_lines(list(found.values())))
         raise SystemExit(
             f"Only {len(usable)} usable Cochrane reviews were found in {folder}; "
             f"{COCHRANE_REVIEWS} are needed. Nothing was written, nothing was sent.\n"
-            f"Copy this whole text to whoever helps you with prumo.\nWhy:{reasons or ' none'}\n"
+            f"{_what_to_do(folder, files, readable) or ask}\n"
+            f"Why:{reasons or ' none'}\n{_reviews_by_part(found)}\nLabels:{labels or ' none'}\n"
             f"Files and their columns:{listed or ' none'}\nFiles not read: {dict(others)}"
         )
     chosen = random.Random(SEED).sample(usable, COCHRANE_REVIEWS)
     chosen[0].role = "trial"
-    labels = {pair for review in chosen for pair in found[review.id].labels}
     print("The labels of the Cochrane files, and how they were read:")
-    for written, step in sorted(labels):
-        print(f"  {written} = {'not kept' if step == 'title_abstract' else 'kept'}")
+    print("\n".join(_label_lines([found[review.id] for review in chosen])))
+    for reason, n in why.most_common():
+        print(f"Not used: {n} reviews {reason}.")
     return chosen, notes
 
 
@@ -280,6 +417,10 @@ def _cochrane_review(name: str, found: _Found) -> EvalReview:
         raise ValueError("have no records with a label")
     if not found.criteria:
         raise ValueError("have no selection criteria")
+    if len(found.criteria_texts) > 1:
+        raise ValueError("have more than one text of criteria")
+    if not any(record.title for record, _ in found.studies):
+        raise ValueError("have no title for any record: that column is not known")
     steps = {step for _, step in found.studies}
     if "excluded" in steps and "title_abstract" not in steps:
         raise ValueError("do not say at which step a record was excluded")
@@ -294,11 +435,14 @@ def _cochrane_review(name: str, found: _Found) -> EvalReview:
 
 def _works(folder: Path) -> Iterator[Mapping[str, Any]]:
     for path in sorted(folder.glob("works_*.zip")):
-        with zipfile.ZipFile(path) as held:
-            for name in held.namelist():
-                if name.endswith(".json"):
-                    node = json.loads(held.read(name))
-                    yield from node if isinstance(node, list) else [node]
+        try:
+            with zipfile.ZipFile(path) as held:
+                for name in held.namelist():
+                    if name.endswith(".json"):
+                        node = json.loads(held.read(name))
+                        yield from node if isinstance(node, list) else [node]
+        except (zipfile.BadZipFile, zlib.error, EOFError, json.JSONDecodeError):
+            raise SystemExit(f"{path} is damaged. Unzip the SYNERGY download again.") from None
 
 
 def _abstract(work: Mapping[str, Any]) -> str:
@@ -310,14 +454,18 @@ def _synergy(folder: Path, source: SynergyReview) -> EvalReview:
     homes = [p.parent for p in folder.resolve().rglob("labels.csv") if p.parent.name == source.name]
     if not homes:
         raise SystemExit(f"{source.name} is not in {folder}. Is the SYNERGY download unzipped?")
-    if "synergy-dataset-v1.0" not in homes[0].parts:
+    home = next((h for h in homes if "synergy-dataset-v1.0" in h.parts), None)
+    if home is None:
         raise SystemExit("This is not version 1.0 of SYNERGY: get it from doi.org/10.34894/HE6NAQ")
-    kept: dict[str, bool] = {}
-    for row in _rows(homes[0] / "labels.csv"):
-        if row.get("openalex_id") and row.get("label_included") in ("0", "1"):
-            kept[row["openalex_id"]] = row["label_included"] == "1"
-    records = [
-        (
+    with (home / "labels.csv").open(encoding="utf-8-sig", newline="") as held:
+        rows = list(csv.DictReader(held))
+    kept = {
+        row["openalex_id"]: row["label_included"] == "1"
+        for row in rows
+        if row.get("openalex_id") and row.get("label_included") in ("0", "1")
+    }
+    records = {
+        work["id"]: (
             MatchRecord(
                 title=str(work.get("title") or work.get("display_name") or ""),
                 abstract=_abstract(work),
@@ -327,17 +475,41 @@ def _synergy(folder: Path, source: SynergyReview) -> EvalReview:
             ),
             kept[work["id"]],
         )
-        for work in _works(homes[0])
+        for work in _works(home)
         if work.get("id") in kept
-    ]
+    }
+    _whole(source.name, home, lines=len(rows), kept=kept, texts=len(records))
     criteria = [
         MatchCriterion(id=f"c{n}", kind=kind, text=text)
         for n, (kind, text) in enumerate(source.criteria, start=1)
     ]
     try:
-        return _sampled(source.name, source.paper, "reported", source.question, criteria, records)
+        return _sampled(
+            source.name,
+            source.paper,
+            "reported",
+            source.question,
+            criteria,
+            list(records.values()),
+        )
     except ValueError as reason:
         raise SystemExit(f"The records of {source.name} {reason}.") from None
+
+
+def _whole(name: str, home: Path, *, lines: int, kept: Mapping[str, bool], texts: int) -> None:
+    """Refuse a download of which a part is missing: its figures would look like any other."""
+    again = "Unzip the SYNERGY download again."
+    if not (home / "metadata.json").is_file():
+        raise SystemExit(f"{name} has no metadata.json. {again}")
+    stated = json.loads((home / "metadata.json").read_text(encoding="utf-8"))["data"]
+    if texts != lines:
+        raise SystemExit(f"{name} has the text of {texts} of {lines} records. {again}")
+    counted = (lines, sum(kept.values()))
+    if counted != (stated["n_records"], stated["n_records_included"]):
+        raise SystemExit(
+            f"{name} has {counted[0]} records, {counted[1]} of them included; its own file says "
+            f"{stated['n_records']} and {stated['n_records_included']}. {again}"
+        )
 
 
 # --- the sample ---------------------------------------------------------------------------
@@ -389,8 +561,8 @@ def _sampled(
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="screening_match_eval.prepare")
-    for name in ("--cochrane", "--synergy", "--out"):
-        parser.add_argument(name, required=True)
+    for name, folder in (("--cochrane", "cochrane"), ("--synergy", "synergy"), ("--out", "data")):
+        parser.add_argument(name, default=f"{HOME}/{folder}")
     args = parser.parse_args(argv)
     out = outside_the_code(args.out)
     if (out / "frozen.json").exists():

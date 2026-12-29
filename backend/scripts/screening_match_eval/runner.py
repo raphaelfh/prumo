@@ -49,6 +49,7 @@ from app.services.screening_ai_checks import (
 )
 from screening_match_eval.manifest import (
     FIRST_LOOK,
+    HOME,
     PRICES,
     READ_TWICE,
     SEED,
@@ -436,10 +437,10 @@ def _report(
 
 def _parse(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="screening_match_eval.runner")
-    parser.add_argument("--data", required=True)
+    parser.add_argument("--data", default=f"{HOME}/data")
     parser.add_argument("--provider", required=True)
     parser.add_argument("--model", required=True)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out", default=f"{HOME}/report")
     parser.add_argument("--budget-tokens", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
