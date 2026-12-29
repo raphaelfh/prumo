@@ -46,6 +46,7 @@ import {
   checkRead,
   client,
   CONFIG_URL,
+  drawing,
   FULL_TEXT,
   navigate,
   NO_CHOICE,
@@ -56,6 +57,7 @@ import {
   setupPanel,
 } from '@/test/helpers/screeningTab';
 import {group} from '@/test/helpers/duplicateGroups';
+import {held} from '@/test/helpers/held';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
@@ -155,16 +157,43 @@ describe('ScreeningTab: addresses', () => {
   });
 });
 
+describe('ScreeningTab: left for another section that is still being drawn', () => {
+  afterEach(() => {
+    drawing.held = null;
+  });
+
+  // Each address is one that Screening replaces by itself once the server has answered.
+  it.each([
+    ['where it opens', 'holdCheck', ''],
+    ['a record that is gone', 'holdRecords', 'screeningTab=title_abstract&article=gone'],
+    ['a queue with nothing left', 'holdRecords', 'screeningTab=title_abstract&read=1'],
+  ] as const)('%s: the answer does not undo the press', async (_, read, place) => {
+    const state = backend(config({...MANAGER, ...FULL_TEXT}));
+    if (place.endsWith('read=1')) state.title = [];
+    const answer = held();
+    const drawn = held();
+    state[read] = answer.promise;
+    open(place);
+    await waitFor(() => expect(read === 'holdCheck' ? state.checkReads : state.recordReads.length).toBeGreaterThan(0));
+    drawing.held = drawn.promise;
+    await act(async () => navigate('/projects/p1?tab=extraction'));
+    expect(screen.queryByText('Another section')).toBeNull();
+    answer.release();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => drawn.release());
+    expect(await screen.findByText('Another section')).toBeInTheDocument();
+    expect(address()).toBe('?tab=extraction');
+  });
+});
+
 describe('ScreeningTab: opened with no view named', () => {
   const BARE = '?tab=screening';
   const manager = () => backend(config({...MANAGER, ...FULL_TEXT}));
   const selectedTab = () => screen.getAllByRole('tab').find((tab) => tab.getAttribute('aria-selected') === 'true');
   function hold(state: ReturnType<typeof backend>) {
-    let release = () => {};
-    state.holdCheck = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    return () => release();
+    const check = held();
+    state.holdCheck = check.promise;
+    return check.release;
   }
 
   it('a manager lands on Duplicates while groups wait, and Back does not come here again', async () => {

@@ -26,6 +26,7 @@ import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {screeningRecordsQueryOptions} from '@/hooks/screening/useScreeningRecords';
 import {useHomePanel} from '@/hooks/screening/useTermPanel';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
@@ -131,16 +132,10 @@ function CurrentView({projectId, config, check}: ViewProps) {
     (place.phase === 'full_text' && (whoDecides(config).title_abstract === null || !hasFullTextStep(config))) ||
     (place.view === 'queue' && place.record === null && isReadOnly(config));
   const replaceWith = place.replaceWith?.toString() ?? null;
-  const replaceRef = useRef(() => {});
-  useEffect(() => {
-    replaceRef.current = () => {
-      // What the entry says about a record that is gone stays with it.
-      if (replaceWith !== null) setSearchParams(replaceWith, {replace: true, state: historyState});
-    };
+  useOwnRedirect(replaceWith, () => {
+    // What the entry says about a record that is gone stays with it.
+    if (replaceWith !== null) setSearchParams(replaceWith, {replace: true, state: historyState});
   });
-  useEffect(() => {
-    if (replaceWith !== null) replaceRef.current();
-  }, [replaceWith]);
 
   // A list comes back as it was left only from a record of its own.
   let list: string | null = null;
@@ -204,15 +199,9 @@ function Landing({check}: {check: DuplicateCheck}) {
   if (check.isFresh) view = check.status && check.status.groups > 0 ? 'duplicates' : 'title_abstract';
   else if (check.stopped || isLate) view = 'title_abstract';
 
-  const land = useRef(() => {});
-  useEffect(() => {
-    land.current = () => {
-      if (view !== null) go(view, {}, {replace: true});
-    };
+  useOwnRedirect(view, () => {
+    if (view !== null) go(view, {}, {replace: true});
   });
-  useEffect(() => {
-    if (view !== null) land.current();
-  }, [view]);
   return (
     <>
       <GoToSetup />
