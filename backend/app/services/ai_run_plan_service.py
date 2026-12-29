@@ -110,6 +110,11 @@ class PlanCore:
     blockers: list[Blocker] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
+    @property
+    def scope_said(self) -> str | int:
+        """What the confirmation says about screening: a change voids the approval."""
+        return self.basis if self.selection == "remaining" else self.outside_scope
+
 
 def will_run_digest(ids: Sequence[UUID]) -> str:
     """sha256 hex of the sorted will-run ids: what the token binds."""

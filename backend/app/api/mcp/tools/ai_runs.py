@@ -34,6 +34,7 @@ from app.schemas.extraction_batch import (
 )
 from app.schemas.llm_target import EngineIdentity
 from app.schemas.mcp_ai_runs import (
+    BlockerCode,
     McpAiRunPlan,
     McpAiRunStarted,
     McpPlanArticle,
@@ -143,8 +144,16 @@ def _scope_text(plan: PlanCore) -> str:
         return ""
     return (
         f" {plan.outside_scope} of them would not be chosen by default: "
-        "left out by screening, or a removed duplicate."
+        f"{'' if plan.basis == 'all' else 'not included in screening, or '}"
+        "removed as a duplicate."
     )
+
+
+def _blocker_message(plan: PlanCore, code: BlockerCode) -> str:
+    message = _BLOCKER_TEXT[code][0]
+    if code == "NOTHING_TO_RUN" and plan.selection == "remaining":
+        return message + _BASIS_TEXT[plan.basis]
+    return message
 
 
 def _confirmation(plan: PlanCore, payer: str) -> str:
@@ -239,6 +248,7 @@ async def plan_ai_run(
                 "template_id": str(plan.template.id),
                 "template_version_id": str(plan.template.version_id),
                 "selection": _selection_claim(plan),
+                "scope": plan.scope_said,
                 "rerun": plan.rerun,
                 "will_run_digest": will_run_digest(plan.will_run_ids),
                 "will_run_count": len(plan.will_run_ids),
@@ -306,7 +316,7 @@ async def plan_ai_run(
             McpPlanBlocker(
                 code=b.code,
                 reason_code=b.reason_code,
-                message=_BLOCKER_TEXT[b.code][0],
+                message=_blocker_message(plan, b.code),
                 fix=_BLOCKER_TEXT[b.code][1],
                 batch_id=b.batch_id,
             )

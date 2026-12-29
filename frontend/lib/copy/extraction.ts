@@ -569,7 +569,6 @@ export const extraction = {
       'Saved to this template draft — reaches reviewers when the template is published.',
     instructionCustomizeWarning:
       '{{n}} unfilled [customize:] slot(s) — the AI receives the placeholder text as written.',
-    // QualityAssessmentInterface / dashboard
     // AddSectionDialog – auto-generated technical name toggle
     autoNameLabel: 'Auto',
     autoNameAriaLabel: 'Auto-generate the technical name',

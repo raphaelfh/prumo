@@ -124,10 +124,36 @@ async def test_default_run_follows_screening_and_the_confirmation_says_so(
     named = await plan(_args(included, excluded))
     assert named["counts"]["will_run"] == 2
     assert "1 of them would not be chosen by default" in named["confirmation"]
+    both = await plan(_args(included, waiting))
     assert "chosen" not in (await plan(_args(included)))["confirmation"].lower()
 
     stale = await call_tool(mcp_client, pat_primary_rw_ai_run, "start_ai_run", start_args(before))
     assert error_payload(stale)["code"] == "PLAN_STALE"
+
+    # Named and approved, then screening moves one of them: the approval said another count.
+    (late,) = await enroll_articles(
+        db_session, SEED.primary_project, [waiting], by=SEED.primary_profile
+    )
+    await add_decision(db_session, late, SEED.primary_profile, "include")
+    moved = await call_tool(mcp_client, pat_primary_rw_ai_run, "start_ai_run", start_args(both))
+    assert error_payload(moved)["changes"] == ["articles"]
+
+    # Nothing left in the included set: the blocker says that screening narrowed it.
+    for assignment in (yes, late):
+        await add_decision(db_session, assignment, SEED.primary_profile, "exclude", reason="Not ML")
+    await db_session.execute(
+        text(
+            "UPDATE public.articles SET project_id = :other WHERE project_id = :p AND id <> :keep"
+        ),
+        {
+            "other": str(SEED.secondary_project),
+            "p": str(SEED.primary_project),
+            "keep": str(excluded),
+        },
+    )
+    empty = await plan(default)
+    assert [b["code"] for b in empty["blockers"]] == ["NOTHING_TO_RUN"]
+    assert "No article is included in screening yet" in empty["blockers"][0]["message"]
 
 
 async def test_no_active_extraction_template_lists_the_templates(

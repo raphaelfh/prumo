@@ -256,9 +256,11 @@ export function HITLExportDialog({
             : null,
     );
     // The preview counts the first tool only: with several, another may have reports.
+    // A failed or running refetch keeps the old figure, which must not block.
     const nothingToExport =
         shape !== "dictionary" &&
         selectedTemplateIds.length === 1 &&
+        !scopePreview.isError && !scopePreview.isFetching &&
         scopePreview.data?.exportable_count === 0;
     // A Codebook carries no article data, so it needs no articles in scope (§3).
     const canSubmit =

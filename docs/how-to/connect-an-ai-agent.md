@@ -524,7 +524,8 @@ your key or a shared key, the plan reports that the AI engine is not ready.
    template and, among the articles included in screening, those without AI
    suggestions yet. While no article is included, it takes those not excluded;
    without screening, every article except removed duplicates. The confirmation
-   says which, and counts any article you named outside that set. A custom host's
+   says which, and counts any article you named outside that set. Articles of an
+   external selection are not added by default: name them. A custom host's
    model id is text its owner typed, so `engine.model` is listed in
    `untrusted_fields` and cut to 200 characters.
 3. Say yes. The agent then calls `start_ai_run` with the plan's token and

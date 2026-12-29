@@ -85,5 +85,5 @@ tutorial lives here.*
   - **Reference / how-to** (`docs/reference`, `docs/how-to`, `docs/README.md`, `docs/ROADMAP.md`, root `AGENTS.md`): `stable` · `draft` · `deprecated`.
   - **ADRs** (`docs/adr`, MADR lifecycle — see [ADR-0001](./adr/0001-use-madr.md)): `proposed` · `accepted` · `rejected` · `deprecated` · `superseded` · `template`.
   - **Specs / plans** (`docs/superpowers/{specs,plans}`): `draft` · `approved` · `in_progress` · `shipped` · `superseded` · `frozen`. Shipped work is archived under `*/archive/**` (exempt from the gate).
-- CI (`.github/workflows/docs-ci.yml`) enforces markdownlint, cspell, link check, and frontmatter presence on every PR that touches `**/*.md`.
+- CI (`.github/workflows/docs-ci.yml`) runs markdownlint, cspell and a link check on every PR that touches `**/*.md`; the required `Architectural Fitness` job checks the frontmatter.
 - Docs older than 180 days trigger a `staleness` warning (set `STALENESS_FAIL=1` in CI to harden later).
