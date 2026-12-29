@@ -220,7 +220,7 @@ function retrievalLines(facts: MethodsFacts): string[] {
     n === null
       ? t('reporting', 'mRetrievalUnrecorded')
       : n === 0
-        ? t('reporting', 'mRetrievalAll')
+        ? t('reporting', facts.full_text_in_progress ? 'mRetrievalNoneSoFar' : 'mRetrievalAll')
         : fill(t('reporting', n === 1 ? 'mRetrievalOne' : 'mRetrieval'), {n});
   return facts.full_text_in_progress ? [line, t('reporting', 'mInProgress')] : [line];
 }

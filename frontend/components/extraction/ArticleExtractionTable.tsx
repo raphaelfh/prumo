@@ -676,7 +676,7 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
                                           <TooltipContent className="text-xs">
                                               <ul className="space-y-1">
                                                   <li className="flex items-center gap-1.5">
-                                                      <Circle className="h-3 w-3 text-info" />
+                                                      <Circle className="h-3 w-3 text-muted-foreground/40" />
                                                       {t('extraction', 'listStatusNotStarted')}
                                                   </li>
                                                   <li className="flex items-center gap-1.5">

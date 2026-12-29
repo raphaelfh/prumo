@@ -28,6 +28,7 @@ from app.schemas.mcp_ai_runs import BlockerCode, BlockerReason, Payer, SkipReaso
 from app.services import ai_policy_service, engine_credentials
 from app.services.ai_run_plan_estimate import Estimate, estimate, warnings_for
 from app.services.article_read_service import owned_articles
+from app.services.article_scope_service import AiRunBasis, ai_run_scope
 from app.services.current_run import CurrentRunResolver
 from app.services.engine_identity import engine_identity
 from app.services.extraction_batch_dispatcher import ExtractionBatchDispatcher
@@ -103,9 +104,16 @@ class PlanCore:
     estimate: Estimate
     daily_remaining: int
     selection: Literal["remaining"] | list[UUID]
+    basis: AiRunBasis  # which articles a run covers when nobody names them
+    outside_scope: int  # articles that will run although ``basis`` leaves them out
     rerun: bool
     blockers: list[Blocker] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+
+    @property
+    def scope_said(self) -> str | int:
+        """What the confirmation says about screening: a change voids the approval."""
+        return self.basis if self.selection == "remaining" else self.outside_scope
 
 
 def will_run_digest(ids: Sequence[UUID]) -> str:
@@ -181,14 +189,19 @@ async def _titles(db: AsyncSession, project_id: UUID, ids: Sequence[UUID]) -> di
 
 
 async def _remaining(
-    db: AsyncSession, *, project_id: UUID, template_id: UUID, rerun: bool
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    template_id: UUID,
+    scope: frozenset[UUID],
+    rerun: bool,
 ) -> list[tuple[UUID, str]]:
-    """Project articles by (title, id) whose run is not finalized and (rerun
+    """The scope's articles by (title, id) whose run is not finalized and (rerun
     or no AI suggestion yet)."""
     rows = (
         await db.execute(
             select(Article.id, Article.title)
-            .where(Article.project_id == project_id)
+            .where(Article.project_id == project_id, Article.id.in_(scope))
             .order_by(Article.title, Article.id)
         )
     ).all()
@@ -298,6 +311,7 @@ async def build_plan(
     )
 
     cap = policy.max_articles_per_run
+    basis, scope = await ai_run_scope(db, project_id)
     selection: Literal["remaining"] | list[UUID]
     if article_ids is not None:
         selected = await owned_articles(db, project_id=project_id, article_ids=article_ids)
@@ -309,7 +323,7 @@ async def build_plan(
             blockers.append(Blocker("AI_RUN_LIMIT", "MAX_ARTICLES_PER_RUN"))
     else:
         remaining = await _remaining(
-            db, project_id=project_id, template_id=template.id, rerun=rerun
+            db, project_id=project_id, template_id=template.id, scope=scope, rerun=rerun
         )
         selection = "remaining"
         selected = [article_id for article_id, _ in remaining[:cap]]
@@ -373,6 +387,8 @@ async def build_plan(
         ),
         daily_remaining=daily_remaining,
         selection=selection,
+        basis=basis,
+        outside_scope=sum(1 for a in will_run if a not in scope),
         rerun=rerun,
         blockers=blockers,
         warnings=await warnings_for(
