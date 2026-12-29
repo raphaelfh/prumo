@@ -76,6 +76,7 @@ export const screeningAi = {
   order: 'Records come by AI match.',
   orderCut: '{{above}} above the line, {{below}} below, {{without}} not scored.',
   orderScored: '{{n}} scored, {{without}} not scored.',
+  orderLoading: 'Loading the order by AI match…',
   orderFailed: 'Could not load the order by AI match. Records come in the usual order.',
   sortByMatch: 'Sort by AI match',
   group: '{{name}}, {{n}}',

@@ -348,14 +348,28 @@ describe('All records', () => {
     expect(button('Dias title')).toHaveFocus();
   });
 
-  it('an order that fails leaves the usual one and says so', async () => {
+  it('says that the order is on its way; one that fails leaves the usual one, says so and can be asked for again', async () => {
     const {ai: held} = serveFirst();
+    const order = held.order;
     held.order = null;
+    let release = () => {};
+    held.holdOrder = new Promise<void>((done) => {
+      release = done;
+    });
     mount(FIRST, 'all_records');
     await screen.findByText('Barros title');
     await userEvent.click(button('Sort by AI match'));
+    expect(await screen.findByText('Loading the order by AI match…')).toBeVisible();
+    release();
     expect(await screen.findByText('Could not load the order by AI match. Records come in the usual order.')).toBeVisible();
+    expect(screen.queryByText('Loading the order by AI match…')).toBeNull();
     expect(rows()).toEqual(['Barros title', 'Costa title', 'Dias title']);
+    held.order = order;
+    await userEvent.click(button('Retry'));
+    // The button goes.
+    expect(button('Sort by AI match')).toHaveFocus();
+    await screen.findByText('Above the line, 1');
+    expect(screen.queryByText(/order by AI match/)).toBeNull();
   });
 
   it.each([

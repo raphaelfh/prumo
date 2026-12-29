@@ -97,6 +97,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
   }, [memory]);
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(() => new Set());
   const searchRef = useRef<HTMLInputElement>(null);
+  const sortRef = useRef<HTMLButtonElement>(null);
   const openRecord = useOpenRecord(projectId, list);
   const open = (row: ScreeningRecordRow) => {
     leftAs.set(memory, {search, isByMatch: wantsMatch});
@@ -255,6 +256,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
             )}
             {canSort && (
               <Button
+                ref={sortRef}
                 type="button"
                 variant={wantsMatch ? 'secondary' : 'outline'}
                 size="sm"
@@ -266,10 +268,27 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
               </Button>
             )}
           </div>
-          {order.isMissing && (
-            <p role="status" className="shrink-0 text-[13px] text-foreground">
-              {t('screeningAi', 'orderFailed')}
-            </p>
+          {canSort && (
+            <div role="status" className="flex shrink-0 items-center gap-2 text-[13px] text-foreground empty:hidden">
+              {order.isLoading && <p>{t('screeningAi', 'orderLoading')}</p>}
+              {order.isMissing && (
+                <>
+                  <p>{t('screeningAi', 'orderFailed')}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      void order.refetch();
+                      // The button goes.
+                      sortRef.current?.focus();
+                    }}
+                  >
+                    {t('screeningRead', 'retry')}
+                  </Button>
+                </>
+              )}
+            </div>
           )}
           {shown.length === 0 ? (
             <EmptyListState
