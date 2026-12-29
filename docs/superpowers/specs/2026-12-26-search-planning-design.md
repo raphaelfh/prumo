@@ -173,7 +173,7 @@ off and says which.
 - Records always show with the PubMed credit, and the privacy line says that showing records sends the query too.
 - **Best match** and **Random 10** are buttons that show which one is pressed, not radios: a press asks PubMed, and a second press goes
   back to the first ten. Once one is pressed, its first ten follow each new checked query. While the view is hidden no records are asked.
-- The line that compares also stands under the start screen when the protocol holds text and there is no strategy yet.
+- Without a strategy there is nothing to compare: the line stands under the start screen only to say that the protocol could not be read.
 - "Different from the protocol" has **Compare** beside it, and a menu with **Use the protocol's strategy** (`saved` only): after a
   confirmation the frozen document becomes the working strategy by the normal autosave, known articles and peer review kept.
 - `question_changed`: one line, "The research question changed after this strategy was saved."
@@ -204,9 +204,16 @@ off and says which.
   replace by another, and that is not the one in `written`. The same rows stand beside a typed text.
 - After a save: "Saved to the protocol.", **Go to Sources**, and when the protocol is final: "This change is not yet an
   amendment." with **Record amendment**, the existing dialog.
-- Start screen (no strategy): **Build from your question** when the saved protocol has elements to start from, else **Build a search**,
-  with one line under it when a question is typed and not saved; **Paste a PubMed query**,
-  and as a link **Write the strategy in the protocol** (the document's field, for people who search elsewhere).
+- Start screen (no strategy; approved 2026-12-28, replaces the first one): a centered column, "Build your PubMed search", and in this order:
+  1. What the protocol holds, when it holds text. Typed by hand: **Check it as a PubMed query**, which opens a box with that text, neither
+     saved nor sent before **Use this query**. A saved strategy: **Use the protocol's strategy**, which asks first only after Start over.
+     Three lines of the text, the rest on demand; for managers **Edit it in the protocol**.
+  2. The parts of the question, each with a tick, its number, color and text; those suggested start ticked. **Build with these N concepts**.
+     Without parts it says what is missing (no question, a question without parts, a question not saved), with the way to write it and
+     **Start with an empty concept**.
+  3. Other ways: **Paste a PubMed query** (the same box, empty) and, when 1 does not offer the field, **Write the strategy in the protocol**.
+  The first of these that applies has the only filled button. A text in the box that was changed asks before leaving, and over a newer
+  version it is a conflict. A viewer reads the text and the parts, without buttons.
 - The header, the draft notices and the "left" count behave on this view as on a started protocol; the sidebar's Search never
   leaves the start box for good.
 

@@ -105,7 +105,7 @@ describe('the Search view: how it is reached', () => {
 
   it('an empty protocol opens Search, not the start box, and the header behaves as on a started one', async () => {
     open({read: empty, strategy: null});
-    expect(await screen.findByRole('heading', {name: 'Start a search strategy'})).toBeVisible();
+    expect(await screen.findByRole('heading', {name: 'Build your PubMed search'})).toBeVisible();
     expect(screen.queryByRole('heading', START_BOX)).toBeNull();
     expect(screen.getByRole('button', {name: 'Export'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /^Versions/})).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe('the Search view: how it is reached', () => {
     await screen.findByRole('heading', START_BOX);
     expect(screen.queryByRole('button', {name: 'Export'})).toBeNull();
     await press('Strategy view');
-    await screen.findByRole('heading', {name: 'Start a search strategy'});
+    await screen.findByRole('heading', {name: 'Build your PubMed search'});
     await back();
     expect(await screen.findByRole('heading', START_BOX)).toBeVisible();
     expect(screen.queryByRole('button', {name: 'Export'})).toBeNull();
@@ -279,21 +279,24 @@ describe('the Search view, hidden', () => {
 
 describe('the Search view: its start screen and its pane', () => {
   const QUESTION = 'protocol_metadata.review_question';
-  const SAVE_FIRST = 'To build the search from your question and its elements, save the protocol first.';
   const POPULATION: SetUp['concepts'] = [{element: 'population', name: 'Population', description: '', suggested: true}];
+  const NO_QUESTION = 'Your protocol has no question yet';
+  const NO_PARTS = 'Your question has no parts yet';
+  const NOT_SAVED = 'Your question is not saved yet';
   it.each([
-    ['saved elements', {[QUESTION]: 'Do statins help?'}, POPULATION, null, 'Build from your question', false],
-    ['saved elements and an unsaved question', {}, POPULATION, 'Do statins help?', 'Build from your question', false],
-    ['a saved question without elements', {[QUESTION]: 'Do statins help?'}, [], null, 'Build a search', false],
-    ['only an unsaved question', {}, [], 'Do statins help?', 'Build a search', true],
-    ['no question', {}, [], null, 'Build a search', false],
-    ['a question emptied and not saved', {[QUESTION]: 'Do statins help?'}, [], '  ', 'Build a search', false],
-  ])('the start screen offers Build from your question only for the concepts the server read: %s', async (_, values, concepts, typed, name, saveFirst) => {
+    ['saved elements', {[QUESTION]: 'Do statins help?'}, POPULATION, null, 'Start from your question'],
+    ['saved elements and an unsaved question', {}, POPULATION, 'Do statins help?', 'Start from your question'],
+    ['a saved question without elements', {[QUESTION]: 'Do statins help?'}, [], null, NO_PARTS],
+    ['only an unsaved question', {}, [], 'Do statins help?', NOT_SAVED],
+    ['no question', {}, [], null, NO_QUESTION],
+    ['a question emptied and not saved', {[QUESTION]: 'Do statins help?'}, [], '  ', NO_PARTS],
+  ])('the start screen builds only from the parts the server read, else says what is missing: %s', async (_, values, concepts, typed, title) => {
     open({path: DOCUMENT_PATH, strategy: null, concepts, protocol: createProtocolServer(values)});
     if (typed !== null) fireEvent.change(await screen.findByLabelText('Review question'), {target: {value: typed}});
     await press('Strategy view');
-    expect(await screen.findByRole('button', {name: /^Build/})).toHaveAccessibleName(name);
-    expect(screen.queryAllByText(SAVE_FIRST)).toHaveLength(saveFirst ? 1 : 0);
+    expect(await screen.findByRole('region', {name: title})).toBeVisible();
+    expect(screen.queryAllByRole('button', {name: /^Build with/})).toHaveLength(concepts?.length ? 1 : 0);
+    expect(screen.queryAllByRole('button', {name: 'Start with an empty concept'})).toHaveLength(concepts?.length ? 0 : 1);
     // Logging a search stays in Sources.
     expect(screen.queryByRole('button', {name: 'Log a search I already ran'})).toBeNull();
   });
@@ -303,8 +306,36 @@ describe('the Search view: its start screen and its pane', () => {
     ['a manager has', true],
   ])('%s Write the strategy in the protocol', async (_, can_edit) => {
     open({strategy: null, read: (stored) => ({...stored, can_edit})});
-    await screen.findByRole('button', {name: 'Build a search'});
+    await screen.findByRole('button', {name: 'Start with an empty concept'});
     expect(screen.queryAllByRole('button', {name: 'Write the strategy in the protocol'})).toHaveLength(can_edit ? 1 : 0);
+  });
+
+  it.each([
+    ['no question', {}, 'Write your question', QUESTION],
+    ['a question without parts', {[QUESTION]: 'Do statins help?'}, 'Fill in the parts', 'picots.population.description'],
+  ] as const)('leads to where it is written: %s', async (_, values, name, key) => {
+    open({strategy: null, protocol: createProtocolServer(values)});
+    await press(name);
+    await waitFor(() => expect(document.getElementById(fieldId(key))).toHaveFocus());
+  });
+
+  it.each([
+    ['edited and not saved', 'asthma', 1],
+    ['untouched', null, 0],
+  ])('the search text of the protocol, %s: said only when it has edits', async (_, typed, times) => {
+    open({path: DOCUMENT_PATH, strategy: null, protocol: createProtocolServer({})});
+    const field = await screen.findByLabelText('Search strategy');
+    if (typed) fireEvent.change(field, {target: {value: typed}});
+    await press('Strategy view');
+    await screen.findByRole('region', {name: NO_QUESTION});
+    expect(screen.queryAllByText(/^The search text in the protocol has changes that are not saved/)).toHaveLength(times);
+  });
+
+  it('a reviewer is not sent to a protocol they cannot edit', async () => {
+    open({strategy: null, read: (stored) => ({...stored, can_edit: false})});
+    const block = within(await screen.findByRole('region', {name: NO_QUESTION}));
+    expect(block.getAllByRole('button').map((one) => one.textContent)).toEqual(['Start with an empty concept']);
+    expect(block.getByText('Start with an empty concept and name it yourself.')).toBeVisible();
   });
 
   it('the results pane is measured from the view', async () => {

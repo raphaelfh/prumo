@@ -206,20 +206,19 @@ describe('the peer review of a document', () => {
 });
 
 describe('newBlocksStrategy', () => {
-  const proposal = (element: 'population' | 'outcomes', suggested: boolean) => ({
-    element,
-    name: element === 'population' ? 'Population' : 'Outcomes',
-    description: '',
-    suggested,
-  });
-
-  it('starts the suggested concepts with no term', () => {
-    const document = newBlocksStrategy([proposal('population', true), proposal('outcomes', false)]);
-    expect(document.concepts).toMatchObject([{name: 'Population', element: 'population', terms: []}]);
+  it('starts each part it is given with no term, whether it was suggested or not', () => {
+    const document = newBlocksStrategy([
+      {element: 'population', name: 'Population'},
+      {element: 'outcomes', name: 'Outcomes'},
+    ]);
+    expect(document.concepts).toMatchObject([
+      {name: 'Population', element: 'population', terms: []},
+      {name: 'Outcomes', element: 'outcomes', terms: []},
+    ]);
     expect(document.concepts[0].id).toMatch(/^[a-z0-9-]{1,36}$/);
   });
 
-  it('starts Concept 1 with an empty protocol', () => {
+  it('starts Concept 1 without any', () => {
     expect(newBlocksStrategy([]).concepts).toMatchObject([{name: 'Concept 1', element: null, terms: []}]);
   });
 });

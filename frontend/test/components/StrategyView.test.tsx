@@ -27,7 +27,13 @@ import type {StrategyDocument} from '@/lib/search/strategyDocument';
 
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const note = () => screen.getByRole('textbox', {name: 'Limits in this query, and why (optional)'});
-const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
+const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
+/** Pastes a query on the start screen and uses it. */
+const pasteAndUse = async (query: string) => {
+  await press('Paste a PubMed query');
+  await userEvent.type(box(), query);
+  await press('Use this query');
+};
 const findBox = () => screen.findByRole('textbox', {name: 'PubMed query'});
 /** Past the save delay. */
 const afterDelay = () => act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
@@ -59,25 +65,27 @@ describe('StrategyView', () => {
     expect((await findBox()).closest('.wrap-anywhere')).toContainElement(screen.getByRole('complementary'));
   });
 
-  it('nothing yet: Build from your question starts blocks', async () => {
+  it('nothing yet: the parts of the question start blocks', async () => {
     const api = start(STRATEGY_PATH, null as never, {
       concepts: [{element: 'population', name: 'Population', description: '', suggested: true}],
     });
-    await screen.findByText('Start a search strategy');
-    await press('Build from your question');
+    await screen.findByText('Build your PubMed search');
+    await press('Build with this concept');
     expect(screen.getByRole('textbox', {name: 'Concept name'})).toHaveValue('Population');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0]).toMatchObject({row_version: null, document: {mode: 'blocks', concepts: [{terms: []}]}});
   });
 
-  it('nothing yet: Paste a PubMed query opens the text editor, which saves what is written', async () => {
+  it('nothing yet: a pasted query is saved once it is used', async () => {
     const api = start(STRATEGY_PATH, null as never);
-    await screen.findByText('Start a search strategy');
+    await screen.findByText('Build your PubMed search');
     await press('Paste a PubMed query');
     expect(box()).toHaveFocus();
-    expect(screen.getByText('No strategy yet')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     await userEvent.type(box(), 'asthma');
+    await afterDelay();
+    expect(api.puts).toHaveLength(0);
+    await press('Use this query');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0]).toMatchObject({row_version: null, document: {mode: 'text', query_text: 'asthma'}});
     expect(await screen.findByText('Saved')).toBeInTheDocument();
@@ -105,7 +113,7 @@ describe('StrategyView', () => {
     await afterDelay();
     expect(api.puts).toHaveLength(0);
     answer();
-    expect(await screen.findByText('Start a search strategy')).toBeInTheDocument();
+    expect(await screen.findByText('Build your PubMed search')).toBeInTheDocument();
     expect(api.puts).toHaveLength(0);
   });
 
@@ -230,9 +238,10 @@ describe('StrategyView', () => {
 
   it('a first strategy pasted and saved, then cleared over a newer version, says why, and the next text is a conflict', async () => {
     const api = start(STRATEGY_PATH, null as never);
-    await screen.findByText('Start a search strategy');
-    await press('Paste a PubMed query');
-    await userEvent.paste('asthma');
+    await screen.findByText('Build your PubMed search');
+    await pasteAndUse('asthma');
+    // In the box: a newer version does not replace what is being written.
+    await userEvent.click(box());
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     const reads = api.gets;
@@ -277,8 +286,9 @@ describe('StrategyView', () => {
     await waitFor(() => expect(screen.getByRole('button', {name: 'Start over'})).toHaveFocus());
     await press('Start over');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: 'Start over'}));
-    expect(await screen.findByText('Start a search strategy')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', {name: 'Build a search'})).toHaveFocus());
+    expect(await screen.findByText('Build your PubMed search')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Start with an empty concept'})).toHaveFocus());
+    expect(screen.getByText('Your previous strategy is kept until you start a new one.')).toBeInTheDocument();
     await afterDelay();
     expect(api.puts).toHaveLength(0);
     await press('Paste a PubMed query');
@@ -384,13 +394,10 @@ describe('StrategyView', () => {
     const api = start(STRATEGY_PATH, null as never, {
       concepts: [{element: 'population', name: 'Population', description: '', suggested: true}],
     });
-    await screen.findByText('Start a search strategy');
+    await screen.findByText('Build your PubMed search');
     api.next = {response: lostAnswer};
-    if (mode === 'blocks') await press('Build from your question');
-    else {
-      await press('Paste a PubMed query');
-      await userEvent.type(box(), 'mine');
-    }
+    if (mode === 'blocks') await press('Build with this concept');
+    else await pasteAndUse('mine');
     await press('Go to PRISMA');
     await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
     const action = said.mock.calls[0][1]?.action as unknown as {label: string; onClick: (event: object) => void};
@@ -413,13 +420,16 @@ describe('StrategyView', () => {
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     await press('Start over');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: 'Start over'}));
-    expect(await screen.findByRole('button', {name: 'Build a search'})).toBeEnabled();
+    expect(await screen.findByRole('button', {name: 'Start with an empty concept'})).toBeEnabled();
     answer();
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByRole('button', {name: 'Build a search'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Start with an empty concept'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Paste a PubMed query'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Paste a PubMed query'})).toHaveAccessibleDescription(
+      'Not saved: this strategy was changed elsewhere.',
+    );
   });
 
   it.each([
@@ -454,7 +464,7 @@ describe('StrategyView', () => {
     await findBox();
     await userEvent.type(box(), ' more');
     await press('Go to another project');
-    expect(await screen.findByText('Start a search strategy')).toBeInTheDocument();
+    expect(await screen.findByText('Build your PubMed search')).toBeInTheDocument();
     await waitFor(() => expect(old.puts).toHaveLength(1), {timeout: 500});
     expect(old.puts[0].document).toMatchObject({query_text: 'asthma more'});
     await afterDelay();

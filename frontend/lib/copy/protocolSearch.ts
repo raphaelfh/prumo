@@ -2,8 +2,6 @@
 export const protocolSearch = {
     onlyReviewers: 'Only reviewers and managers can check PubMed.',
     write: 'Write the strategy in the protocol',
-    buildFromQuestion: 'Build from your question',
-    saveToBuild: 'To build the search from your question and its elements, save the protocol first.',
     goToSources: 'Go to Sources',
     databases: 'Databases',
     dates: 'Dates',

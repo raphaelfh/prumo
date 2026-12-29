@@ -92,7 +92,7 @@ describe('the line', () => {
         'protocol_metadata.language_restrictions': 'English only',
       },
     });
-    await screen.findByRole('heading', {name: 'Start a search strategy'});
+    await screen.findByRole('heading', {name: 'Build your PubMed search'});
     await says('DatabasesPubMed, EmbaseDates2010-01-01 to 2020-12-31LanguagesEnglish only');
   });
 
