@@ -30,7 +30,7 @@ import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
-import {isAiMatchOn, lastRecord, whoDecides} from '@/lib/screening/home';
+import {isAiFirst, isAiMatchOn, lastRecord, whoDecides} from '@/lib/screening/home';
 import {PLACE_PARAMS} from '@/lib/screening/place';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
@@ -45,6 +45,7 @@ import type {
 } from '@/services/screeningService';
 
 import {AboutMatch} from '../ai/Findings';
+import {AboutFirst} from '../ai/AboutFirst';
 import {MatchTop} from '../ai/MatchTop';
 import {NoteField, useDecisionNoteForm} from '../NoteField';
 import {FullTextBody} from '../fulltext/FullTextBody';
@@ -126,6 +127,10 @@ export function useRecordScreen(
   const hasLine = phase === 'title_abstract' && isAiMatchOn(config);
   /** What the AI found may be for this person. */
   const hasMatch = hasLine && config.can_review;
+  /** AI first: what the AI found comes with the record. */
+  const isFirst = hasMatch && isAiFirst(config);
+  /** Where the panel would cover the text, Criteria stands under it then, on the page. */
+  const isUnderText = isFirst && cover;
   /** As the list first had it: an answer given here leaves the record. */
   const [wasAnswered, setWasAnswered] = useState<boolean | null>(null);
   const openedRow = opened === null ? undefined : records.data?.rows.find((row) => row.article_id === opened);
@@ -135,7 +140,7 @@ export function useRecordScreen(
   const panel = useSidePanel('screening-record', {
     start: CRITERIA_VIEW,
     openFirst: true,
-    needsStart: hasMatch && wasAnswered === true,
+    needsStart: isFirst ? !cover : hasMatch && wasAnswered === true,
   });
   const setup = useSetupPanel(panel);
 
@@ -156,7 +161,7 @@ export function useRecordScreen(
       label: t('screeningRead', 'keysView'),
       icon: Keyboard,
       shortcut: ['?'],
-      content: <KeysView phase={phase} hasLine={hasLine} hasShowNow={hasMatch && whoDecides(config).title_abstract !== 'two_people'} />,
+      content: <KeysView phase={phase} hasLine={hasLine} hasShowNow={hasMatch && !isFirst && whoDecides(config).title_abstract !== 'two_people'} />,
     },
   ];
   const openView = panel.open ? otherViews.find(({id}) => id === panel.view) : undefined;
@@ -175,6 +180,7 @@ export function useRecordScreen(
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const criteriaRef = useRef<HTMLHeadingElement>(null);
   /** The menu over selected words, where there is one. */
   const openMenuRef = useRef<() => boolean>(null);
   /** What the scroll keys move: the PDF or its text, while the focus is on the title or nowhere. */
@@ -211,8 +217,11 @@ export function useRecordScreen(
     go,
     lastShown,
     hasMatch,
+    isFirst,
+    isUnderText,
+    criteriaRef,
     /** Criteria, for what the AI found there. */
-    criteriaPlace: {lists: criteria, isOpen: isOpen(CRITERIA_VIEW), open: panel.toggle},
+    criteriaPlace: {lists: criteria, isOpen: isUnderText || isOpen(CRITERIA_VIEW), open: panel.toggle},
     headingRef,
     bodyRef,
     scrollBox,
@@ -228,6 +237,8 @@ interface RecordFrameProps {
    * list, so no line over the text says it too.
    */
   unread?: {text: string; focus?: boolean; isList?: boolean; onRetry: () => void};
+  /** Records could not be put in order by AI match: said over the text. */
+  onOrderAgain?: () => Promise<{isSuccess: boolean}>;
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
   terms: RecordTerms;
@@ -275,6 +286,7 @@ function Frame({
   screen,
   read,
   unread,
+  onOrderAgain,
   turn,
   terms,
   ai,
@@ -287,7 +299,7 @@ function Frame({
   decidesOn,
   line,
 }: RecordFrameProps) {
-  const {phase, projectId, config, queue, state, records, criteria, cover, panel, setupPlace, otherViews, isOpen, toggleView, headingRef, bodyRef, openMenuRef} =
+  const {phase, projectId, config, queue, state, records, criteria, cover, panel, setupPlace, otherViews, isOpen, toggleView, headingRef, bodyRef, openMenuRef, isFirst, isUnderText, criteriaRef} =
     screen;
   const retryRef = useRef<HTMLButtonElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
@@ -333,6 +345,7 @@ function Frame({
   // As `useAnswerKeys` holds its digits: no number changes under the person.
   const listed = useHeldWhile(asked, {criteria, reasons: read?.exclusion_reasons ?? [], given: fullText?.given});
   const questionId = useId();
+  const underTextId = useId();
   const isInPanel = !cover && isOpen(CRITERIA_VIEW);
   const heading = asked && listed.criteria ? <QuestionHeading id={questionId} criteria={listed.criteria} /> : undefined;
   const titleAnswer = fullText?.titleAnswer ? <TitleAnswer answer={fullText.titleAnswer} /> : null;
@@ -353,6 +366,7 @@ function Frame({
           <MatchTop key={read?.id} top={ai.top} showNow={ai.showNow} retry={ai.retry} buttonRef={ai.buttonRef} />
           <CriteriaView criteria={criteria} terms={{...terms, onCriterion: ai.onCriterion}} findings={ai.findings} />
           {ai.found && <AboutMatch found={ai.found} result={ai.result} />}
+          {isFirst && <AboutFirst />}
           {openTerms}
         </div>
       );
@@ -401,6 +415,11 @@ function Frame({
     </KeyTermsView>
   );
 
+  const openCriteria = () => {
+    if (isUnderText) criteriaRef.current?.focus();
+    else toggleView(CRITERIA_VIEW);
+  };
+
   let body: ReactNode = <LoadingState />;
   if (read && fullText) {
     body = (
@@ -424,6 +443,14 @@ function Frame({
     body = (
       <Reading read={read} headingRef={headingRef}>
         {children}
+        {isUnderText && (
+          <section aria-labelledby={underTextId} className="flex flex-col gap-2 border-t border-border/40 pt-4">
+            <h2 id={underTextId} ref={criteriaRef} tabIndex={-1} className="px-2 text-sm font-semibold outline-hidden">
+              {t('screeningRead', 'criteria')}
+            </h2>
+            {criteriaIn(false)}
+          </section>
+        )}
       </Reading>
     );
   } else if (unread) body = <NotRead ref={reloadRef} text={unread.text} onRetry={unread.onRetry} />;
@@ -444,6 +471,18 @@ function Frame({
           />
         </div>
       )}
+      {onOrderAgain && !unread && (
+        <div className="shrink-0 border-b border-border/40">
+          <NotRead
+            text={t('screeningAi', 'orderFailed')}
+            onRetry={() =>
+              void onOrderAgain().then(({isSuccess}) => {
+                if (isSuccess) headingRef.current?.focus();
+              })
+            }
+          />
+        </div>
+      )}
       <UnsavedLine
         projectId={projectId}
         only={phase === 'full_text' ? 'title_abstract' : 'full_text'}
@@ -454,7 +493,7 @@ function Frame({
         <div key={read?.id} className={cn('min-h-0 flex-1', !(read && fullText?.hasPdf) && 'overflow-y-auto')}>
           {body}
         </div>
-        {terms.line && !asked && !isOpen(terms.isInCriteria ? CRITERIA_VIEW : TERMS_VIEW) && (
+        {terms.line && !asked && !(terms.isInCriteria ? isUnderText || isOpen(CRITERIA_VIEW) : isOpen(TERMS_VIEW)) && (
           <TermLine
             note={terms.line}
             onGone={terms.dismiss}
@@ -466,7 +505,7 @@ function Frame({
       {read && !asked && terms.targets.length > 0 && (
         <SelectionMenu key={`menu-${read.id}`} targets={terms.targets} onPick={terms.onAdd} bodyRef={bodyRef} openRef={openMenuRef} />
       )}
-      {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
+      {((cover && isOpen(CRITERIA_VIEW) && !isUnderText) || (asked && !isInPanel)) && (
         <CriteriaSheet
           ref={sheetRef}
           question={heading && {id: questionId, heading}}
@@ -492,7 +531,7 @@ function Frame({
         hasReasons={phase === 'full_text'}
         asking={question?.asked ? {above: !isInPanel, isRefused: question.isRefused, onCancel: question.onCancel} : undefined}
         note={note && {open: noteOpen, disabled: note.closed, onToggle: toggleNote}}
-        onCriteria={cover ? () => toggleView(CRITERIA_VIEW) : undefined}
+        onCriteria={cover ? openCriteria : undefined}
         notSaved={
           notSaved && {
             record: notSaved.record,

@@ -32,6 +32,7 @@ export const screeningHome = {
   addCriteria: 'Add include and exclude criteria',
   rowWho: 'Who decides',
   decidesOne: 'One person decides.',
+  decidesFirst: 'One person decides, AI first.',
   decidesTwo: 'Two people decide.',
   decidesUnchosen: 'Not chosen yet. The first answer sets one person.',
   rowOrder: 'Reading order',

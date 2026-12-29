@@ -3,7 +3,8 @@
  * changed choice asks the server what it would move, and Save waits for that;
  * with extraction or quality data on the line the change is confirmed first,
  * and the first save also offers to mark those articles as selected outside prumo.
- * The tick that lets the AI also read every record shows its offer, which the save agrees to.
+ * The tick that lets the AI also read every record shows its offer, which the save agrees to. "One person,
+ * AI first" is one person with the AI, whose match and suggestion come before the answer: the tick goes.
  * A refused save refetches, and what the person picked stays picked.
  * Who cannot manage reads the same sentences from the config (`WhoDecidesRead`):
  * the policy endpoints are a manager's.
@@ -28,7 +29,7 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {isAiMatchOn, whoDecides} from '@/lib/screening/home';
+import {isAiFirst, isAiMatchOn, whoDecides} from '@/lib/screening/home';
 import {cn} from '@/lib/utils';
 import type {
   ScreeningConfigRead,
@@ -45,13 +46,23 @@ import {useSetupPlace} from './title/setupPlace';
 
 type Decides = ScreeningPolicyChange['title_abstract'];
 type Phase = keyof ScreeningPolicyChange;
+/** What a line stands for: with AI first, who decides and what the AI shows are one choice. */
+type Line = Decides | 'ai_first';
 
 const PHASES = {
-  title_abstract: {title: 'whoTaTitle', onePerson: 'whoOnePersonTa', options: ['one_person', 'two_people']},
+  title_abstract: {title: 'whoTaTitle', onePerson: 'whoOnePersonTa', options: ['one_person', 'ai_first', 'two_people']},
   full_text: {title: 'whoFtTitle', onePerson: 'whoOnePersonFt', options: ['one_person', 'two_people', 'none']},
 } as const;
 
 const OPTION_KEY = {one_person: 'whoOnePerson', two_people: 'whoTwoPeople', none: 'whoNoFullText'} as const;
+const lineText = (line: Line) => (line === 'ai_first' ? t('screeningAi', 'first') : t('screening', OPTION_KEY[line]));
+
+/** What stands under the line that is taken. */
+function lineAbout(phase: Phase, line: Line): string | null {
+  if (line === 'none') return null;
+  if (line === 'ai_first') return t('screeningAi', 'firstAbout');
+  return t('screening', line === 'one_person' ? PHASES[phase].onePerson : 'whoTwoPeopleHint');
+}
 
 function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
@@ -59,31 +70,32 @@ function isForbidden(error: unknown): boolean {
 
 interface PhaseChoiceProps {
   phase: Phase;
-  value: Decides;
+  value: Line;
+  /** The line that is stored; none before the first choice. */
+  stored: Line | undefined;
   read: ScreeningPolicyRead;
   disabled: boolean;
-  onChange: (value: Decides) => void;
+  /** Left out where the server has no AI first. */
+  aiFirst?: {isWithoutCriteria: boolean};
+  onChange: (value: Line) => void;
   /** Under the list. */
   children?: ReactNode;
 }
 
 /** One phase's radio list; guidance shows under the chosen line, a reason under one that is off. */
-function PhaseChoice({phase, value, read, disabled, onChange, children}: PhaseChoiceProps) {
+function PhaseChoice({phase, value, stored, read, disabled, aiFirst, onChange, children}: PhaseChoiceProps) {
   const idPrefix = useId();
-  const {title, onePerson, options} = PHASES[phase];
-  const stored = read[phase]?.decides;
+  const {title} = PHASES[phase];
+  const options = PHASES[phase].options.filter((option) => option !== 'ai_first' || aiFirst !== undefined);
   const tooFew = read.reviewer_capable < 2;
 
   /** Why the option cannot be taken; a stored one can always be gone back to. */
-  const blocked = (option: Decides) => {
+  const blocked = (option: Line) => {
     if (option === stored) return null;
     if (option === 'two_people' && tooFew) return t('screening', 'whoNeedsTwoMembers');
+    if (option === 'ai_first' && aiFirst?.isWithoutCriteria) return t('screeningAi', 'noCriteria');
     if (option === 'none' && !read.can_remove_full_text) return t('screening', 'whoStepStays');
     return null;
-  };
-  const guidance = (option: Decides) => {
-    if (option !== value || option === 'none') return null;
-    return t('screening', option === 'one_person' ? onePerson : 'whoTwoPeopleHint');
   };
 
   return (
@@ -91,14 +103,14 @@ function PhaseChoice({phase, value, read, disabled, onChange, children}: PhaseCh
       <RadioGroup
         aria-label={t('screening', title)}
         value={value}
-        onValueChange={(next) => onChange(next as Decides)}
+        onValueChange={(next) => onChange(next as Line)}
         disabled={disabled}
         className="gap-1.5"
       >
         {options.map((option) => {
           const itemId = `${idPrefix}-${option}`;
           const reason = blocked(option);
-          const note = reason ?? guidance(option);
+          const note = reason ?? (option === value ? lineAbout(phase, option) : null);
           return (
             <div key={option} className="flex items-start gap-2 [@media(pointer:coarse)]:min-h-11">
               <RadioGroupItem
@@ -111,12 +123,17 @@ function PhaseChoice({phase, value, read, disabled, onChange, children}: PhaseCh
               />
               <div className="min-w-0">
                 <label htmlFor={itemId} className={cn('block text-[13px]', reason && 'text-muted-foreground')}>
-                  {t('screening', OPTION_KEY[option])}
+                  {lineText(option)}
                 </label>
                 {note && (
                   <p id={`${itemId}-note`} className="text-xs text-muted-foreground">
                     {note}
                   </p>
+                )}
+                {option === 'ai_first' && reason !== null && (
+                  <div className="text-[13px]">
+                    <CriteriaLink />
+                  </div>
                 )}
                 {phase === 'full_text' && option === 'one_person' && value === 'one_person' && !tooFew && (
                   <Button
@@ -151,18 +168,16 @@ export function WhoDecidesRead({config}: {config: ScreeningConfigRead}) {
     return <p className="text-[13px] text-muted-foreground">{t('screeningHome', 'nobodyChose')}</p>;
   }
   return (['title_abstract', 'full_text'] as const).map((phase) => {
-    const {title, onePerson} = PHASES[phase];
-    const value = decides[phase] ?? 'none';
+    const {title} = PHASES[phase];
+    const isFirst = phase === 'title_abstract' && isAiFirst(config);
+    const value: Line = isFirst ? 'ai_first' : (decides[phase] ?? 'none');
+    const about = lineAbout(phase, value);
     return (
       <section key={phase} aria-label={t('screening', title)} className="mt-4 first:mt-0">
         <SettingsGroup title={t('screening', title)}>
-          <p className="text-[13px] text-foreground">{t('screening', OPTION_KEY[value])}</p>
-          {value !== 'none' && (
-            <p className="text-xs text-muted-foreground">
-              {t('screening', value === 'one_person' ? onePerson : 'whoTwoPeopleHint')}
-            </p>
-          )}
-          {phase === 'title_abstract' && isAiMatchOn(config) && (
+          <p className="text-[13px] text-foreground">{lineText(value)}</p>
+          {about && <p className="text-xs text-muted-foreground">{about}</p>}
+          {phase === 'title_abstract' && !isFirst && isAiMatchOn(config) && (
             <p className="text-[13px] text-foreground">{t('screeningAi', 'tick')}</p>
           )}
         </SettingsGroup>
@@ -263,21 +278,19 @@ function AffectedDialog({
 }
 
 interface AiTickProps {
-  projectId: string;
-  config: ScreeningConfigRead;
   isOn: boolean;
+  /** There is nothing to read the records with. */
+  isWithoutCriteria: boolean;
   disabled: boolean;
   onChange: (isOn: boolean) => void;
   /** What turning it on lets the AI read. */
   children: ReactNode;
 }
 
-/** Whether the AI also reads every record. Without a criterion there is nothing to read them with. */
-function AiTick({projectId, config, isOn, disabled, onChange, children}: AiTickProps) {
+/** Whether the AI also reads every record. */
+function AiTick({isOn, isWithoutCriteria, disabled, onChange, children}: AiTickProps) {
   const id = useId();
-  const {data: records} = useScreeningRecords(projectId, 'title_abstract', true);
-  const isWithout =
-    !isOn && records !== undefined && records.inclusion_criteria.length + config.exclusion_reasons.length === 0;
+  const isWithout = !isOn && isWithoutCriteria;
   return (
     <div className="mt-3 flex items-start gap-2 [@media(pointer:coarse)]:min-h-11">
       <Checkbox
@@ -314,6 +327,7 @@ function AiTick({projectId, config, isOn, disabled, onChange, children}: AiTickP
 function PolicyForm({projectId, config, read}: {projectId: string; config: ScreeningConfigRead; read: ScreeningPolicyRead}) {
   const [picked, setPicked] = useState<Partial<ScreeningPolicyChange>>({});
   const [pickedAi, setPickedAi] = useState<boolean | null>(null);
+  const [pickedFirst, setPickedFirst] = useState<boolean | null>(null);
   const [confirming, setConfirming] = useState(false);
   // Held here, not in the dialog: it outlives the preview that a refused save refetches.
   const [mark, setMark] = useState(true);
@@ -330,13 +344,19 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
 
   const {isOpen} = useSetupPlace();
   const storedAi = read.title_abstract?.ai_match ?? false;
-  const isAi = pickedAi ?? storedAi;
+  const storedFirst = storedAi && read.title_abstract?.match_shows === 'before';
+  const isFirst = pickedFirst ?? storedFirst;
+  const isAi = isFirst || (pickedAi ?? storedAi);
   // An older server sends no such field, and takes none.
   const aiChange = config.ai && isAi !== storedAi ? isAi : null;
+  const showsChange = isFirst !== storedFirst;
+  const {data: records} = useScreeningRecords(projectId, 'title_abstract', Boolean(config.ai));
+  const isWithoutCriteria =
+    records !== undefined && records.inclusion_criteria.length + config.exclusion_reasons.length === 0;
   const offer = useAiOffer(projectId, isOpen && aiChange === true);
   const consent = aiChange && !offer.isFetching && !offer.isError ? offer.data?.offer : undefined;
   const isReady =
-    (changed || aiChange !== null) &&
+    (changed || aiChange !== null || showsChange) &&
     (!changed || current !== undefined) &&
     (aiChange !== true || consent !== undefined) &&
     !save.isPending;
@@ -350,13 +370,22 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
         expected_full_text_id: read.full_text?.id ?? null,
         confirmed_affected: confirmedAffected,
         mark_selected: starting && confirmedAffected !== null && mark,
-        ...(aiChange === null ? {} : {title_abstract_ai: {match: aiChange, ...(consent ? {consent} : {})}}),
+        ...(aiChange === null && !showsChange
+          ? {}
+          : {
+              title_abstract_ai: {
+                match: isAi,
+                ...(showsChange && {shows: isFirst ? ('before' as const) : ('after' as const)}),
+                ...(consent && {consent}),
+              },
+            }),
       },
       {
         onSuccess: () => {
           toast.success(t('screening', 'configSavedToast'));
           setPicked({});
           setPickedAi(null);
+          setPickedFirst(null);
         },
         onError: (error) => {
           if (!isForbidden(error)) toast.error(screeningErrorMessage(error));
@@ -376,40 +405,53 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
     return <ErrorState title={t('screening', 'managerOnlyError')} message={screeningErrorMessage(save.error)} />;
   }
 
+  /** What the AI would read, once it is let. */
+  const offered = aiChange && (
+    <div role="status">
+      {consent && <ConsentOffer offer={consent} />}
+      {!consent && !offer.isFetching && offer.isError && (
+        <OfferProblem projectId={projectId} error={offer.error} onRetry={() => void offer.refetch()} />
+      )}
+      {offer.isFetching && <p className="text-[13px] text-muted-foreground">{t('screeningAi', 'offerLoading')}</p>}
+    </div>
+  );
+  const pick = (phase: Phase, line: Line) => {
+    if (phase === 'title_abstract') setPickedFirst(line === 'ai_first');
+    setPicked((previous) => ({...previous, [phase]: line === 'ai_first' ? 'one_person' : line}));
+  };
+  // The server that has it says what the match shows.
+  const hasFirst = config.ai?.title_abstract.shows !== undefined;
+
   return (
     <form onSubmit={onSubmit}>
-      {(['title_abstract', 'full_text'] as const).map((phase) => (
-        <PhaseChoice
-          key={phase}
-          phase={phase}
-          value={change[phase]}
-          read={read}
-          disabled={save.isPending}
-          onChange={(value) => setPicked((previous) => ({...previous, [phase]: value}))}
-        >
-          {phase === 'title_abstract' && config.ai && (
-            <AiTick
-              projectId={projectId}
-              config={config}
-              isOn={isAi}
-              disabled={save.isPending}
-              onChange={setPickedAi}
-            >
-              {aiChange && (
-                <div role="status">
-                  {consent && <ConsentOffer offer={consent} />}
-                  {!consent && !offer.isFetching && offer.isError && (
-                    <OfferProblem projectId={projectId} error={offer.error} onRetry={() => void offer.refetch()} />
-                  )}
-                  {offer.isFetching && (
-                    <p className="text-[13px] text-muted-foreground">{t('screeningAi', 'offerLoading')}</p>
-                  )}
-                </div>
-              )}
-            </AiTick>
-          )}
-        </PhaseChoice>
-      ))}
+      <PhaseChoice
+        phase="title_abstract"
+        value={isFirst ? 'ai_first' : change.title_abstract}
+        stored={storedFirst ? 'ai_first' : read.title_abstract?.decides}
+        read={read}
+        disabled={save.isPending}
+        aiFirst={hasFirst ? {isWithoutCriteria} : undefined}
+        onChange={(line) => pick('title_abstract', line)}
+      >
+        {config.ai && !isFirst && (
+          <AiTick isOn={isAi} isWithoutCriteria={isWithoutCriteria} disabled={save.isPending} onChange={setPickedAi}>
+            {offered}
+          </AiTick>
+        )}
+        {isFirst && (offered || showsChange) && (
+          <div className="mt-3 pl-6">
+            {offered || <p className="text-[13px] text-foreground">{t('screeningAi', 'firstReads')}</p>}
+          </div>
+        )}
+      </PhaseChoice>
+      <PhaseChoice
+        phase="full_text"
+        value={change.full_text}
+        stored={read.full_text?.decides}
+        read={read}
+        disabled={save.isPending}
+        onChange={(line) => pick('full_text', line)}
+      />
       <div role="status" className="mt-3 flex flex-col gap-0.5 text-[13px] text-muted-foreground empty:mt-0">
         {changed && preview.isFetching && <p>{t('screening', 'previewLoading')}</p>}
         {changed && !preview.isFetching && preview.isError && (

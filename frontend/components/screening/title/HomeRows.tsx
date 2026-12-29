@@ -38,8 +38,10 @@ export interface HomeTerms {
 interface HomeRowsProps {
   /** Who decides in the phase of the home; null while nothing is chosen. */
   decides: Decides | null;
-  /** The person's own sorting; left out where nobody reads by it. */
-  order?: ScreeningOrderRead;
+  /** One person, who sees what the AI found first. */
+  isAiFirst: boolean;
+  /** The person's own sorting, or the sentence on the order by AI match; left out where nobody reads by either. */
+  order?: ScreeningOrderRead | string;
   /** Left out while the AI reads nothing here. */
   ai?: HomeAi;
   answered: number;
@@ -51,11 +53,13 @@ interface HomeRowsProps {
   onMethods: () => void;
 }
 
-export function HomeRows({decides, order, ai, answered, total, onSetup, onAllRecords, terms, onMethods}: HomeRowsProps) {
-  const who = decides === null || decides === 'none' ? 'decidesUnchosen' : DECIDES[decides];
+export function HomeRows({decides, isAiFirst, order, ai, answered, total, onSetup, onAllRecords, terms, onMethods}: HomeRowsProps) {
+  let who: 'decidesUnchosen' | 'decidesFirst' | (typeof DECIDES)[keyof typeof DECIDES] = 'decidesUnchosen';
+  if (isAiFirst) who = 'decidesFirst';
+  else if (decides !== null && decides !== 'none') who = DECIDES[decides];
   const rows = [
     {label: t('screeningHome', 'rowWho'), text: t('screeningHome', who), onClick: onSetup},
-    ...(order ? [{label: t('screeningHome', 'rowOrder'), text: orderText(order), onClick: onSetup}] : []),
+    ...(order ? [{label: t('screeningHome', 'rowOrder'), text: typeof order === 'string' ? order : orderText(order), onClick: onSetup}] : []),
     ...(ai ? [{label: t('screeningAi', 'title'), text: ai.text, onClick: ai.onOpen}] : []),
     {
       label: t('screeningHome', 'rowAll'),

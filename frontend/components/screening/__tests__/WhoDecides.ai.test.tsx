@@ -1,6 +1,6 @@
 /** Who decides: the tick that lets the AI read every record, and the consent Save gives with it. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
@@ -28,10 +28,10 @@ const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 const withAi = (match: boolean) =>
   config({can_manage: true, exclusion_reasons: ['Animal study'], ai: {title_abstract: {match}}} as Partial<ScreeningConfigRead>);
 
-function show({cfg = withAi(false), match = false, inclusion = ['Adults']} = {}) {
+function show({cfg = withAi(false), match = false, shows = 'after', inclusion = ['Adults']} = {}) {
   const seen = {previews: [] as unknown[], saves: [] as unknown[], refuse: null as (() => Response) | null};
   const read = {
-    title_abstract: {id: 'ta-1', decides: 'one_person', ai_match: match, line: null},
+    title_abstract: {id: 'ta-1', decides: 'one_person', ai_match: match, match_shows: shows, line: null},
     full_text: {id: 'ft-1', decides: 'one_person', ai_match: false, line: null},
     reviewer_capable: 2,
     can_remove_full_text: true,
@@ -187,6 +187,102 @@ describe('the AI in Who decides', () => {
     expect(screen.getByText(TICK)).toBeVisible();
     expect(screen.queryByRole('checkbox')).toBeNull();
     rerender(<WhoDecidesRead config={{...withAi(false), can_manage: false}} />);
+    expect(screen.queryByText(TICK)).toBeNull();
+  });
+});
+
+describe('one person, AI first', () => {
+  const FIRST = 'One person, AI first';
+  const chosen = (match: boolean, shows: 'before' | 'after') =>
+    ({...withAi(match), ai: {title_abstract: {match, shows}}, title_abstract_decides: 'one_person'}) as ScreeningConfigRead;
+  const line = (name: string) => within(screen.getByRole('radiogroup', {name: 'Who decides: title and abstract'})).getByRole('radio', {name});
+  const first = async () => {
+    await screen.findByRole('radio', {name: FIRST});
+    return line(FIRST);
+  };
+  const ONE_PERSON = 'One person decides';
+
+  it('stands between one person and two, at title and abstract only', async () => {
+    serveAi();
+    show({cfg: chosen(false, 'after')});
+    await first();
+    const names = screen.getAllByRole('radio').map((one) => document.querySelector(`label[for="${one.id}"]`)!.textContent);
+    expect(names).toEqual([
+      ONE_PERSON, FIRST, "Two people decide, without seeing each other's answers",
+      ONE_PERSON, "Two people decide, without seeing each other's answers", 'No full-text step',
+    ]);
+  });
+
+  it('choice and consent are saved together', async () => {
+    serveAi();
+    const seen = show({cfg: chosen(false, 'after')});
+    const user = userEvent.setup();
+    await user.click(await first());
+    expect(screen.getByText(/^The AI reads each record first\. You then read it and answer every one\./)).toBeVisible();
+    await screen.findByText(/^The AI will read 1,648 records/);
+    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(seen.saves[0]).toMatchObject({
+      title_abstract: 'one_person',
+      title_abstract_ai: {match: true, shows: 'before', consent: OFFER},
+    });
+    // Nobody's answers move.
+    expect(seen.previews).toEqual([]);
+  });
+
+  it('the tick is hidden under AI first', async () => {
+    serveAi();
+    show({cfg: chosen(true, 'before'), match: true, shows: 'before'});
+    expect(await first()).toBeChecked();
+    expect(screen.queryByRole('checkbox', {name: TICK})).toBeNull();
+    await userEvent.click(line(ONE_PERSON));
+    expect(await tick()).toBeChecked();
+  });
+
+  it('with the AI already reading, there is nothing to agree to again', async () => {
+    const ai = serveAi();
+    const seen = show({cfg: chosen(true, 'after'), match: true, shows: 'after'});
+    const user = userEvent.setup();
+    await user.click(await first());
+    expect(screen.getByText('The AI already reads these records. This starts no new reading.')).toBeVisible();
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(seen.saves[0]).toMatchObject({title_abstract_ai: {match: true, shows: 'before'}});
+    expect((seen.saves[0] as {title_abstract_ai: object}).title_abstract_ai).not.toHaveProperty('consent');
+    expect(ai.asked).toEqual([]);
+  });
+
+  it('given up for two people, the match comes after the answer', async () => {
+    serveAi();
+    const seen = show({cfg: chosen(true, 'before'), match: true, shows: 'before'});
+    const user = userEvent.setup();
+    await first();
+    await user.click(line("Two people decide, without seeing each other's answers"));
+    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(seen.saves[0]).toMatchObject({title_abstract: 'two_people', title_abstract_ai: {match: true, shows: 'after'}});
+  });
+
+  it('without a criterion it is off and says why', async () => {
+    serveAi();
+    show({cfg: {...chosen(false, 'after'), exclusion_reasons: []}, inclusion: []});
+    await waitFor(async () => expect(await first()).toBeDisabled());
+    expect(await first()).toHaveAccessibleDescription('Write at least one criterion first.');
+  });
+
+  it('a server that does not know it is not offered it', async () => {
+    serveAi();
+    show();
+    await tick();
+    expect(screen.queryByRole('radio', {name: FIRST})).toBeNull();
+  });
+
+  it('a member reads the same words', () => {
+    render(<WhoDecidesRead config={chosen(true, 'before')} />);
+    expect(screen.getByText(FIRST)).toBeVisible();
+    expect(screen.getByText(/This counts as one person, not two\./)).toBeVisible();
     expect(screen.queryByText(TICK)).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Every record of a phase: search, the person's own answer (a viewer reads the outcome), row
- * checks and CSV export. Where the AI reads too, its match stands beside an answered record, and nothing here
- * sorts, filters or counts by it: that would place an unanswered one. A record opens with a history step. Full text also has the reason, whether
+ * checks and CSV export. Where the AI reads too, its match stands beside an answered record. Only under AI first
+ * may the list go by match, in groups with their counts: elsewhere that would place an unanswered record. A record opens with a history step. Full text also has the reason, whether
  * there is a PDF, the filter on that (`pdf` in the address), Add PDFs and the export of excluded reports.
  */
 import {Search} from 'lucide-react';
@@ -11,13 +11,14 @@ import {useSearchParams} from 'react-router';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {EmptyListState, ListCount, ListToolbarSearch} from '@/components/shared/list';
 import {Button} from '@/components/ui/button';
-import {useAiResults} from '@/hooks/screening/useScreeningAi';
+import {useAiOrder, useAiResults} from '@/hooks/screening/useScreeningAi';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import {t} from '@/lib/copy';
-import {resultState} from '@/lib/screening/aiView';
+import {count, groupsByMatch, resultState} from '@/lib/screening/aiView';
+import {fill} from '@/lib/reporting/fill';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {isAiMatchOn} from '@/lib/screening/home';
+import {isAiFirst, isAiMatchOn} from '@/lib/screening/home';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {PLACE_PARAMS} from '@/lib/screening/place';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
@@ -63,8 +64,8 @@ function Answered({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
 const source = (row: ScreeningRecordRow) =>
   row.ingestion_source ? prismaSourceLabel(row.ingestion_source) : null;
 
-/** The search text a record was opened with, by list, until the list shows again. */
-const searchedFor = new Map<string, string>();
+/** The search text and order a record was opened with, by list, until the list shows again. */
+const leftAs = new Map<string, {search: string; isByMatch: boolean}>();
 
 /** What one request takes. */
 const MOST_RESULTS = 100;
@@ -89,21 +90,34 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
       return next;
     }, options);
   const setPdf = (value: PdfFilter | null) => goTo((params) => writePdfFilter(params, value), {replace: true});
-  const [search, setSearch] = useState(() => searchedFor.get(memory) ?? '');
+  const [search, setSearch] = useState(() => leftAs.get(memory)?.search ?? '');
+  const [wantsMatch, setWantsMatch] = useState(() => leftAs.get(memory)?.isByMatch ?? false);
   useEffect(() => {
-    searchedFor.delete(memory);
+    leftAs.delete(memory);
   }, [memory]);
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(() => new Set());
   const searchRef = useRef<HTMLInputElement>(null);
   const openRecord = useOpenRecord(projectId, list);
   const open = (row: ScreeningRecordRow) => {
-    searchedFor.set(memory, search);
+    leftAs.set(memory, {search, isByMatch: wantsMatch});
     openRecord(row);
   };
   const viewer = isReadOnly(config);
 
   const rows = records.data?.rows ?? [];
-  const shown = inQueueOrder(filterRecords(rows, {search, pdf}));
+  const canSort = !isFullText && isAiFirst(config) && config.can_review;
+  const order = useAiOrder(projectId, canSort && wantsMatch);
+  const inOrder = inQueueOrder(filterRecords(rows, {search, pdf}));
+  const groups = order.data && canSort && wantsMatch ? groupsByMatch(inOrder, order.data) : null;
+  const shown = groups ? groups.flatMap((group) => group.rows) : inOrder;
+  const headings = groups
+    ? new Map(
+        groups.map(({name, rows: of}) => [
+          of[0].assignment_id,
+          fill(t('screeningAi', 'group'), {name, n: count(of.length)}),
+        ]),
+      )
+    : undefined;
   /** Asked for what has no PDF, and everything has one. */
   const isComplete = pdf === 'missing' && missingPdfCount(rows) === 0;
   const selectShown = () => setCheckedIds(new Set(shown.map((row) => row.article_id)));
@@ -239,7 +253,24 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
             ) : (
               <RecordBulkBar rows={rows} checkedIds={checkedIds} />
             )}
+            {canSort && (
+              <Button
+                type="button"
+                variant={wantsMatch ? 'secondary' : 'outline'}
+                size="sm"
+                className="ml-auto shrink-0"
+                aria-pressed={wantsMatch}
+                onClick={() => setWantsMatch(!wantsMatch)}
+              >
+                {t('screeningAi', 'sortByMatch')}
+              </Button>
+            )}
           </div>
+          {order.isMissing && (
+            <p role="status" className="shrink-0 text-[13px] text-foreground">
+              {t('screeningAi', 'orderFailed')}
+            </p>
+          )}
           {shown.length === 0 ? (
             <EmptyListState
               icon={Search}
@@ -255,6 +286,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
             <RecordRows
               memory={memory}
               rows={shown}
+              headings={headings}
               subtitle={(row) =>
                 isFullText ? (
                   <span className="flex gap-2">

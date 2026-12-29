@@ -12,6 +12,7 @@ import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
 import {useQueueRecord} from '@/hooks/screening/useAnswerQueue';
 import {useRecordAi} from '@/hooks/screening/useRecordAi';
+import {useAiOrder} from '@/hooks/screening/useScreeningAi';
 import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {t} from '@/lib/copy';
 import {noticeText} from '@/lib/screening/notices';
@@ -43,7 +44,15 @@ function QueueRecord(props: RecordScreenProps) {
   const {open, turn, failed, notice, notes} = state;
   const note = (open && notes[open.id]) ?? '';
   const record = useQueueRecord(state);
-  const read = open && record.data?.id === open.id ? record.data : null;
+  const order = useAiOrder(projectId, screen.isFirst);
+  // Under AI first the first record is the one by match. From then on nothing here waits for an order.
+  const [isInOrder, setIsInOrder] = useState(!order.isLoading);
+  if (!isInOrder && !order.isLoading) setIsInOrder(true);
+  const read = isInOrder && open && record.data?.id === open.id ? record.data : null;
+  const isRead = read !== null;
+  useEffect(() => {
+    if (isRead) queue.shown();
+  }, [isRead, turn, queue]);
   const terms = useRecordTerms({projectId, criteria: screen.criteria, read, ahead: state.ahead});
   const ai = useRecordAi({projectId, config, hasMatch: screen.hasMatch, read, terms, criteria: screen.criteriaPlace, headingRef});
 
@@ -130,7 +139,7 @@ function QueueRecord(props: RecordScreenProps) {
   });
 
   let unread;
-  if (open !== null && record.isError) {
+  if (isInOrder && open !== null && record.isError) {
     unread = {text: t('screeningRead', 'recordNotLoaded'), focus: true, onRetry: () => void record.refetch()};
   } else if (open === null && !leaves && (records.isError || records.isPaused)) {
     // Offline the read is paused, and goes on by itself.
@@ -143,6 +152,7 @@ function QueueRecord(props: RecordScreenProps) {
         screen={screen}
         read={read}
         unread={unread}
+        onOrderAgain={order.isMissing ? order.refetch : undefined}
         turn={turn}
         terms={terms}
         ai={ai}

@@ -1,7 +1,8 @@
 /**
  * The rows of All records and Second look: a table, and a card per record on a phone. The list is
  * one tab stop: arrows and J / K move, Enter opens, Space or `x` checks. Coming back from a record gives
- * its row the focus. Above 100 rows only a window of them mounts. Also the line both lists show
+ * its row the focus. Above 100 rows only a window of them mounts. A list in groups has a heading over the
+ * first row of each. Also the line both lists show
  * while an answer is not saved, or when one was refused.
  */
 import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
@@ -120,6 +121,8 @@ interface RecordRowsProps {
   /** Which list of which project: what Back returns to. */
   memory: string;
   rows: ScreeningRecordRow[];
+  /** What stands over a row, by its assignment id: the name of the group it begins. */
+  headings?: ReadonlyMap<string, string>;
   /** Under the title in the table. */
   subtitle: (row: ScreeningRecordRow) => ReactNode;
   /** The columns after Record. */
@@ -132,7 +135,13 @@ interface RecordRowsProps {
   onSeen?: (ids: readonly string[]) => void;
 }
 
-export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpen, onSeen}: RecordRowsProps) {
+/** What the list draws, one under the other: the headings, and the rows with their place among the rows. */
+type Item = {is: 'heading'; text: string} | {is: 'row'; row: ScreeningRecordRow; index: number};
+
+const NO_HEADINGS: ReadonlyMap<string, string> = new Map();
+const HEADING_CLASS = 'text-[13px] font-semibold text-foreground';
+
+export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, columns, card, checks, onOpen, onSeen}: RecordRowsProps) {
   const isNarrow = useIsNarrow();
   // State, not a ref: the row window reads the scroller during render.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -142,16 +151,28 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
   /** The row that takes the focus once it is mounted. */
   const toFocus = useRef(returned);
   const cursorIndex = rows.findIndex((row) => row.assignment_id === cursor);
+  const items: Item[] = rows.flatMap((row, index) => {
+    const text = headings.get(row.assignment_id);
+    const item: Item = {is: 'row', row, index};
+    return text === undefined ? [item] : [{is: 'heading', text}, item];
+  });
   const rowWindow = useRecordWindow({
-    count: rows.length,
+    count: items.length,
     scroller,
     rowHeight: isNarrow ? CARD_HEIGHT : ROW_HEIGHT,
     headerHeight: isNarrow ? 0 : HEADER_HEIGHT,
-    itemKey: (index) => rows[index].assignment_id,
-    cursorIndex: scroller ? cursorIndex : -1,
+    itemKey: (at) => {
+      const item = items[at];
+      return item.is === 'row' ? item.row.assignment_id : `heading:${item.text}`;
+    },
+    cursorIndex: scroller ? items.findIndex((item) => item.is === 'row' && item.index === cursorIndex) : -1,
     cursorKey: cursor,
   });
-  const mounted = rowWindow.indexes ?? rows.map((_, index) => index);
+  const mountedItems = rowWindow.indexes ?? items.map((_, at) => at);
+  const mounted = mountedItems.flatMap((at) => {
+    const item = items[at];
+    return item.is === 'row' ? [item.index] : [];
+  });
   // The one tab stop: the cursor row, or the first mounted one while that is not there.
   const stop = mounted.includes(cursorIndex) ? cursorIndex : mounted[0];
 
@@ -282,9 +303,9 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
     </button>
   );
 
-  const rowProps = (row: ScreeningRecordRow, index: number) => ({
+  const rowProps = (row: ScreeningRecordRow, at: number) => ({
     ref: rowWindow.measureElement,
-    'data-index': index,
+    'data-index': at,
     'data-record-row': row.assignment_id,
     'data-cursor': row.assignment_id === cursor || undefined,
   });
@@ -311,14 +332,29 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
       {isNarrow ? (
         <div role="list">
           <WindowSpacer height={rowWindow.before} as="div" />
-          {mounted.map((index) => {
-            const row = rows[index];
+          {mountedItems.map((at) => {
+            const item = items[at];
+            if (item.is === 'heading') {
+              return (
+                <div
+                  key={item.text}
+                  role="listitem"
+                  ref={rowWindow.measureElement}
+                  data-index={at}
+                  data-row-group=""
+                  className="border-b border-border/40 bg-muted/40 px-2 py-1.5"
+                >
+                  <h2 className={HEADING_CLASS}>{item.text}</h2>
+                </div>
+              );
+            }
+            const {row, index} = item;
             const {body, aside} = card(row);
             return (
               <div
                 key={row.assignment_id}
                 role="listitem"
-                {...rowProps(row, index)}
+                {...rowProps(row, at)}
                 className={cn(
                   'relative flex items-start gap-3 border-b border-border/40 p-2 hover:bg-muted/50',
                   row.assignment_id === cursor && 'ring-1 ring-inset ring-ring/60',
@@ -336,7 +372,7 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
           <WindowSpacer height={rowWindow.after} as="div" />
         </div>
       ) : (
-        <Table containerClassName="overflow-visible" className="w-full table-fixed" aria-rowcount={rows.length + 1}>
+        <Table containerClassName="overflow-visible" className="w-full table-fixed" aria-rowcount={items.length + 1}>
           <TableHeader className="sticky top-0 z-10 bg-background">
             <TableRow aria-rowindex={1} className="h-8 border-b border-border/40 hover:bg-transparent">
               {checks && (
@@ -359,13 +395,34 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
           </TableHeader>
           <TableBody>
             <WindowSpacer height={rowWindow.before} as="tr" />
-            {mounted.map((index) => {
-              const row = rows[index];
+            {mountedItems.map((at) => {
+              const item = items[at];
+              if (item.is === 'heading') {
+                return (
+                  <TableRow
+                    key={item.text}
+                    aria-rowindex={at + 2}
+                    ref={rowWindow.measureElement}
+                    data-index={at}
+                    data-row-group=""
+                    className="border-b border-border/30 bg-muted/40 hover:bg-muted/40"
+                  >
+                    <TableHead
+                      scope="rowgroup"
+                      colSpan={columns.length + (checks ? 2 : 1)}
+                      className={cn(TABLE_CELL_CLASS, 'h-8 py-1.5', HEADING_CLASS)}
+                    >
+                      {item.text}
+                    </TableHead>
+                  </TableRow>
+                );
+              }
+              const {row, index} = item;
               return (
                 <TableRow
                   key={row.assignment_id}
-                  aria-rowindex={index + 2}
-                  {...rowProps(row, index)}
+                  aria-rowindex={at + 2}
+                  {...rowProps(row, at)}
                   className={cn(
                     'relative border-b border-border/30 transition-colors duration-75 hover:bg-muted/40',
                     row.assignment_id === cursor && 'ring-1 ring-inset ring-ring/60',

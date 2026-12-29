@@ -7,13 +7,16 @@
 import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
 
 import {useViewActive} from '@/contexts/ViewActiveContext';
+import {screeningConfigQueryOptions} from '@/hooks/screening/useScreeningConfig';
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import {ApiError} from '@/integrations/api/client';
 import {screeningKeys} from '@/lib/query-keys/screening';
+import {aiChoice} from '@/lib/screening/home';
 import {
   fetchAiDifferences,
   fetchAiFindings,
   fetchAiOffer,
+  fetchAiOrder,
   fetchAiProgress,
   fetchAiResults,
   setAiLine,
@@ -24,11 +27,16 @@ import {
   type ScreeningAiFindingsRead,
   type ScreeningAiOffer,
   type ScreeningAiOfferRead,
+  type ScreeningAiOrderRead,
   type ScreeningAiProgressRead,
   type ScreeningAiResultRead,
 } from '@/services/screeningAiService';
+import type {ScreeningConfigRead} from '@/services/screeningService';
 
 const POLL_MS = 5000;
+/** The server serves the order 30 times a minute to one person. */
+const ORDER_FRESH_MS = 30_000;
+const ORDER_POLL_MS = 60_000;
 
 const isRefused = (error: Error | null) => error instanceof ApiError && error.status >= 400 && error.status < 500;
 const retryOnce = (failures: number, error: Error) => !isRefused(error) && failures < 1;
@@ -118,8 +126,62 @@ export function useSetAiLine(projectId: string) {
     },
     onSuccess: (progress) => putProgress(queryClient, projectId, progress),
     // The line is part of the stored choice of who decides, which has a new id now.
-    onSettled: () => void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)}),
+    onSettled: () => {
+      void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)});
+      // It cuts the list by AI match.
+      void queryClient.invalidateQueries({queryKey: screeningKeys.aiOrder(projectId)});
+    },
   });
+}
+
+/** The choice in force, as the tab has read it. */
+function useAiChoice(projectId: string): string {
+  const {data} = useQuery({...screeningConfigQueryOptions(projectId), enabled: false});
+  return aiChoice(data);
+}
+
+/** The server refused what the choice, as read here, allows: it is another one now. */
+function readChoiceAgain(queryClient: QueryClient, projectId: string) {
+  void queryClient.invalidateQueries({queryKey: screeningKeys.config(projectId)});
+}
+
+/**
+ * The list by AI match. `isFirst`: AI first is the choice, and the list is used here. The answer queue
+ * takes it from the cache, and drops it there with the choice. While the AI reads it is read again.
+ */
+export function useAiOrder(projectId: string, isFirst: boolean) {
+  const queryClient = useQueryClient();
+  const isActive = useViewActive();
+  const {data, isError, isLoading, refetch} = useQuery({
+    queryKey: screeningKeys.aiOrder(projectId),
+    // The cache has another choice before the screens have drawn it.
+    enabled: () => {
+      const config = queryClient.getQueryData<ScreeningConfigRead>(screeningKeys.config(projectId));
+      return isFirst && isActive && (config === undefined || aiChoice(config) === 'first');
+    },
+    staleTime: ORDER_FRESH_MS,
+    gcTime: Infinity,
+    retry: retryOnce,
+    refetchInterval: ({state: {error}}) => {
+      const progress = queryClient.getQueryData<ScreeningAiProgressRead>(screeningKeys.aiProgress(projectId));
+      return progress?.state === 'reading' && !isRefused(error) ? ORDER_POLL_MS : false;
+    },
+    queryFn: async (): Promise<ScreeningAiOrderRead> => {
+      const result = await fetchAiOrder(projectId);
+      if (result.ok) return result.data;
+      const {error} = result;
+      if (error instanceof ApiError && error.code === 'SCREENING_AI_NOT_IN_PHASE') readChoiceAgain(queryClient, projectId);
+      throw error;
+    },
+  });
+  return {
+    data: isFirst ? data : undefined,
+    /** The first one is on its way. */
+    isLoading: isFirst && isLoading,
+    /** There is none: records come in the usual order. */
+    isMissing: isFirst && isError && data === undefined,
+    refetch,
+  };
 }
 
 /** One record of a list. `answer` says where its answer stands: with another one its result is another. */
@@ -137,15 +199,16 @@ export function useAiResults(
   isShown: boolean,
 ): ReadonlyMap<string, ScreeningAiResultRead> {
   const tags = records.map(tagOf);
+  const choice = useAiChoice(projectId);
   const isActive = useViewActive();
   const {data} = useQuery({
-    queryKey: screeningKeys.aiResults(projectId, tags),
+    queryKey: screeningKeys.aiResults(projectId, choice, tags),
     enabled: isShown && isActive && records.length > 0,
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
     // The rows that stay keep their result while the others are read; the tag drops what is no longer true.
-    placeholderData: (previous) => previous,
+    placeholderData: (previous, query) => (query?.queryKey.includes(choice) ? previous : undefined),
     queryFn: async () => {
       const result = await fetchAiResults(projectId, records.map(({id}) => id));
       if (!result.ok) throw result.error;
@@ -180,6 +243,7 @@ export function useAiDifferences(projectId: string, isShown: boolean) {
 }
 
 interface AiFindingsPlace {
+  projectId: string;
   /** The open record; null while there is none. */
   assignmentId: string | null;
   /** Where the person's answer on it stands; null before they answered. */
@@ -188,24 +252,29 @@ interface AiFindingsPlace {
   isOpen: boolean;
   /** The person asked for them before answering, on this record. */
   showNow: boolean;
+  /** AI first: they come before the answer, without being asked for. */
+  isFirst: boolean;
 }
 
-/** What the AI found in the open record. Nothing is asked for before an answer, unless the person asks. */
-export function useAiFindings({assignmentId, answer, isOpen, showNow}: AiFindingsPlace) {
+/** What the AI found in the open record. Nothing is asked for before an answer, unless the person asks or AI first is the choice. */
+export function useAiFindings({projectId, assignmentId, answer, isOpen, showNow, isFirst}: AiFindingsPlace) {
+  const queryClient = useQueryClient();
+  const choice = useAiChoice(projectId);
   const isActive = useViewActive();
   const isEarly = answer === null;
-  const mayAsk = !isEarly || showNow;
+  const mayAsk = !isEarly || showNow || isFirst;
   const record = assignmentId !== null && isOpen && isActive && mayAsk ? {id: assignmentId, answer: answer ?? ''} : null;
   return useQuery({
     // Without a place it names no record, so nothing of the last one is there.
-    queryKey: screeningKeys.aiFindings(record && tagOf(record)),
+    queryKey: screeningKeys.aiFindings(choice, record && tagOf(record)),
     enabled: record !== null,
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
     queryFn: async (): Promise<ScreeningAiFindingsRead> => {
-      const result = await fetchAiFindings(record!.id, isEarly);
+      const result = await fetchAiFindings(record!.id, isEarly && !isFirst);
       if (!result.ok) throw result.error;
+      if (isEarly && isFirst && result.data.state === 'hidden') readChoiceAgain(queryClient, projectId);
       return result.data;
     },
   });

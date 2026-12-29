@@ -16,9 +16,10 @@
  * A ruling names the one its author saw, and the server refuses it when a colleague has made another
  * since: theirs is said, and stands until the person, who now sees it, decides again.
  *
- * At title and abstract the list may be the person's own sorted one, and a new one can come with any
- * read (`queueList`). It changes what comes next, never the open record. An answer says whether a
- * sorted list brought its record, as it was when that record opened.
+ * At title and abstract the list may be the person's own sorted one, or by AI match, and a new one can
+ * come at any time (`queueList`). It changes what comes next, never the open record; only one that no
+ * screen has `shown` yet gives way as the records start or stop to go by AI match. An answer says
+ * whether the person's own sorted list brought its record, as it was when that record opened.
  *
  * An undo, a change and a ruling run alone: from the press no answer is taken, what is pending ends,
  * then they are sent. The first answer of a project keeps its record open until it is stored,
@@ -176,16 +177,19 @@ export interface AnswerQueue {
   /** Opens the next record, from the first one skipped again at the end. Stores nothing; the only one left stays. */
   skip(): void;
   keepNote(assignmentId: string, note: string): void;
+  /** The open record is on the reading screen. */
+  shown(): void;
   /** While a note is typed the open record is not replaced. */
   hold(typing: boolean): void;
   /** The last Screening screen is gone. */
   leave(): void;
   /** A point in time, for `begun`. `ofList`: a read of the list begins. */
   mark(ofList?: boolean): number;
-  /** The list, true to every write so far; `begun` is the mark of when its read began, `order` that of its records. */
+  /** The list, true to every write so far; `begun` is the mark of when its read began, `order` that of its records, `isByAi` as theirs. */
   list(read: {
     records: ListedRecord[];
     order: string | null;
+    isByAi?: boolean;
     undoable: Undoable | null;
     started: boolean;
     begun: number;
@@ -208,6 +212,10 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   let open: RecordRef | null = null;
   let turn = 0;
+  /** The open record was on the reading screen. */
+  let isShown = false;
+  /** The list, as last read, goes by AI match. */
+  let isByAi = false;
   /** Where the person was at each undo, to go on from there. */
   let resume: RecordRef[] = [];
 
@@ -292,6 +300,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   const go = (record: RecordRef | null) => {
     open = record;
+    isShown = false;
     listed.opened(record?.id);
     turn += 1;
   };
@@ -627,7 +636,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         return false;
       }
       const write = decisionWrite('answer', open, given);
-      if (open.order !== null) write.body.from_sorted_list = true;
+      if (open.order !== null && !open.isByAi) write.body.from_sorted_list = true;
       if (failed) {
         if (failed.write.kind !== 'answer' || failed.write.record.id !== assignmentId) return false;
         void resend(write);
@@ -710,6 +719,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       notes = {...notes, [assignmentId]: note};
       emit();
     },
+    shown() {
+      isShown = open !== null;
+    },
     hold(next) {
       if (typing === next) return;
       typing = next;
@@ -728,6 +740,10 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     list(read) {
       if (closed) return;
+      const goesByAi = read.isByAi ?? false;
+      // Nobody has seen it: the first of the new list takes its place.
+      if (goesByAi !== isByAi && !isShown && !failed && !alone && !sending) open = null;
+      isByAi = goesByAi;
       listed.read(read.records, read.order);
       loaded = true;
       listStale = false;

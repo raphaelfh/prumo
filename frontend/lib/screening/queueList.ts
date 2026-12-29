@@ -1,6 +1,6 @@
 /**
  * The list the answer queue reads by, in its order: at title and abstract it may be the person's own
- * sorted one, and a new one can come with any read. A place in another list means nothing, so after a
+ * sorted one, or by AI match, and a new one can come at any time. A place in another list means nothing, so after a
  * new order the next record is the first of the new list, and the way back is through the records
  * passed. What is open is the queue's own: nothing here moves it.
  */
@@ -14,6 +14,8 @@ export interface RecordRef {
   rank: number;
   /** When that list was sorted for this person; null for the starting order, and for a record from another screen. */
   order: string | null;
+  /** That list goes by AI match (AI first), not by the person's own answers. */
+  isByAi?: boolean;
 }
 
 export interface ListedRecord extends RecordRef {

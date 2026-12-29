@@ -1,10 +1,10 @@
 /**
  * Setup, a view of the right panel: who decides, the AI match while it is on, and for a manager the way to the protocol's
- * criteria. Whoever can review has the switch of their own sorting. It says when the usual reasons stand in for
+ * criteria. Whoever can review has the switch of their own sorting, but under AI first. It says when the usual reasons stand in for
  * exclusion criteria.
  */
 import {t} from '@/lib/copy';
-import {hasFullTextStep, isAiMatchOn} from '@/lib/screening/home';
+import {hasFullTextStep, isAiFirst, isAiMatchOn} from '@/lib/screening/home';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {AiMatch} from '../ai/AiMatch';
@@ -23,7 +23,8 @@ export function SetupView({projectId, config}: {projectId: string; config: Scree
       </div>
       {!config.can_manage && usual}
       {isAiMatchOn(config) && <AiMatch projectId={projectId} config={config} />}
-      {config.can_review && <SortingSwitch projectId={projectId} />}
+      {/* Nobody reads by it while records come by AI match. What it holds stays. */}
+      {config.can_review && !isAiFirst(config) && <SortingSwitch projectId={projectId} />}
       {config.can_manage && (
         <div className="flex flex-col items-start gap-1 border-t border-border/40 pt-3 text-[13px]">
           {usual}
