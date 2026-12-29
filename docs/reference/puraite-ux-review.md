@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -100,7 +100,7 @@ Use the same menu in the empty state and toolbar. Extend the existing RIS/Zotero
 
 ### 3. Offer one relevant action at each transition
 
-1. From a successful import with usable references, offer a text link to the existing Screening workspace and keep close/stay available. Reuse the counts shown by [`PubMedImportDialog`](../../frontend/components/articles/PubMedImportDialog.tsx). A preview, a queued run, or an error with no confirmed writes must keep its own state. For a partial success, show the confirmed results and the remaining problem separately. Limit the first implementation to sources whose real result can drive the action. RIS currently writes rows one by one and closes on partial success, so a common persistent receipt needs its own work.
+1. From a successful import with usable references, offer a text link to the existing Screening workspace and keep close/stay available. Reuse the counts shown by [`PubMedImportDialog`](../../frontend/components/articles/PubMedImportDialog.tsx). A preview, a queued run, or an error with no confirmed writes must keep its own state. For a partial success, show the confirmed results and the remaining problem separately. Limit the first implementation to sources whose real result can drive the action. RIS now imports in batches and its counts stay in Articles > Sources, which is the receipt to reuse.
 2. For a manager entering Screening without setup, use the existing `/projects/:id?tab=screening&screeningTab=settings` destination. With setup complete and articles awaiting enrollment, route to the existing manager enrollment action and retain deduplication notices. A collaborator waiting for setup or enrollment gets readable status. A reviewer with work uses the existing `Start screening` behavior, which resolves the first actionable record at click time. The explicit queue URL is `/projects/:id?tab=screening&screeningTab=title_abstract&status=to_screen`. [`ScreeningTab`](../../frontend/components/screening/ScreeningTab.tsx) · `ScreeningWorkspace`
 3. Add one visible link beside the existing full-text blocker when a manager can act. Full text off points to Screening settings. Missing exclusion reasons point to `/projects/:id?tab=protocol&section=eligibility`. No ready records is explanatory status. Re-read the existing configuration after saves or enrollment. Keep eligibility and PROSPERO administrative completeness separate. [`ScreeningToolbarActions`](../../frontend/components/screening/ScreeningToolbarActions.tsx)
 

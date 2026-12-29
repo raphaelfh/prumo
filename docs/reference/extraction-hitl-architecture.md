@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -150,7 +150,8 @@ creation race by re-reading the winner.
 
 **AI usage ledger (0091).** `ai_usage_ledger` holds one append-only row per
 model call: provider, model, key scope (NULL before credentials resolve),
-pass kind (`extract` / `identify` / `verify` / `entailment`), prompt version,
+pass kind (`extract` / `identify` / `verify` / `entailment` / `screen` /
+`draft` / `suggest`), prompt version,
 prompt and completion tokens (`total_tokens` is a stored generated column),
 outcome (`ok` / `failed`) and the provider request id. A project delete
 cascades; owner, run, attempt and batch links are `ON DELETE SET NULL`, so
