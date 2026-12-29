@@ -96,6 +96,10 @@ const REFUSED: Record<string, Key> = {
 export const whyNotText = (why: WhyNot): string =>
   why === 'check_open' ? t('screening', 'errAiCheckOpen') : say(WHY[why]);
 
+/** Somebody else ended the check first. */
+export const isEndedElsewhere = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'SCREENING_AI_CHECK_NOT_READY' && error.details?.why === 'ended';
+
 /** Why the start, the end or the giving up was refused. */
 export function checkErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError) || error.code !== 'SCREENING_AI_CHECK_NOT_READY') return screeningErrorMessage(error);

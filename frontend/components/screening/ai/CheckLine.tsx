@@ -7,7 +7,7 @@ import {useAiCheck, useWriteAiCheck} from '@/hooks/screening/useAiCheck';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {t} from '@/lib/copy';
-import {checkErrorMessage, checkLine, saidAfterAnswer} from '@/lib/screening/aiOnly';
+import {checkErrorMessage, checkLine, isEndedElsewhere, saidAfterAnswer} from '@/lib/screening/aiOnly';
 import {isCheckOpen} from '@/lib/screening/home';
 import {cn} from '@/lib/utils';
 import type {ScreeningConfigRead} from '@/services/screeningService';
@@ -41,8 +41,13 @@ export function CheckLine({projectId, config, isShort = false}: CheckLineProps) 
   const {text, step} = checkLine(check, config.can_manage);
   const passed = check.waiting_for_me ?? [];
   const first = rows?.find((row) => row.assignment_id === passed[0]);
-  // The result is a page of its own, which says also that there is none.
-  const end = () => write.mutate({action: 'finish', checkId: check.check_id ?? undefined}, {onSuccess: () => go('ai_check')});
+  // The result is a page of its own, which says also that there is none: this line goes with the check.
+  const toResult = () => go('ai_check');
+  const end = () =>
+    write.mutate(
+      {action: 'finish', checkId: check.check_id ?? undefined},
+      {onSuccess: toResult, onError: (error) => isEndedElsewhere(error) && toResult()},
+    );
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <p className={cn('tabular-nums', isShort && 'text-muted-foreground')}>

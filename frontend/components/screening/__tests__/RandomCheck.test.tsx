@@ -235,6 +235,20 @@ describe('the end', () => {
     expect(ai.writes).toEqual([]);
   });
 
+  it('given up by somebody else meanwhile, it leads to the page that says so', async () => {
+    const {ai, follow} = serve(chosen(MANAGER), checkRead({state: 'ready', kept: 10, answered: 187}));
+    open(LIST);
+    await SCREENS.list();
+    await screen.findByText('Random check: 10 kept.');
+    ai.refuseWrite = () => {
+      ai.check = checkRead({state: 'closed', ended_how: 'given_up'});
+      follow(false);
+      return refused('SCREENING_AI_CHECK_NOT_READY', {why: 'ended'});
+    };
+    await user.click(button('See the result'));
+    expect(await screen.findByText('The last check was given up, so there is no result.')).toBeInTheDocument();
+  });
+
   it('giving up says that it is final, and leads back to the page', async () => {
     const {ai, follow} = serve(chosen(MANAGER), checkRead({state: 'paused', pool: 1664}));
     ai.afterWrite.give_up = checkRead({state: 'closed', ended_how: 'given_up', can_start: false, why_not: 'too_few', pool: 0});
