@@ -58,7 +58,7 @@ async function start(document: StrategyDocument, concepts: StrategyPageRead['con
   return {strategy, pubmed, view};
 }
 
-const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 const removeConcept = async (name: string) => {
   await openConcept(name);
   await userEvent.click(within(screen.getByRole('group', {name})).getByRole('button', {name: 'Remove concept'}));
@@ -141,7 +141,7 @@ describe('the colour of a concept', () => {
     expect(fillOf('Extra')).toBe('bg-pico-outcomes-soft');
     await press('Start over');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: 'Start over'}));
-    await press('Build from your question');
+    await press(/^Build with/);
     await press('Add a concept');
     expect(fillOf('Population')).toBe('bg-pico-population-soft');
     expect(fillOf('Concept 2')).toBe('bg-pico-outcomes-soft');

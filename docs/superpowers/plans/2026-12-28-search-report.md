@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: shipped
 last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
@@ -405,7 +405,7 @@ States: a skeleton with `role="status"`; `ErrorState` with *Try again*, also aft
 - [x] **Step 4: The bar, a condition of done.** Five tabs now. In the browser of Step 2, at 600 to 760 px of bar width with the sidebar open and closed, no tab is cut. If one is, `hasWideViews` also answers true for `prisma`, and `frontend/components/layout/__tests__/sectionViews.wide.test.ts`, which pins false for it, changes with it.
 - [x] **Step 5: Browser check** with the `design-review` skill, a screenshot of each: 1440, 1024 with the sidebar open, 390 (no sideways scroll, targets of 44 px); light and dark; empty, error, everything closed, one search, 30 searches of one source, a query of 50,000 characters, an `other` name of 200; the diagram with groups, on screen and as exported SVG and PNG; a reader hears the state of a row and of the Copy menu. The Markdown pasted in a viewer shows no broken block.
 - [x] **Step 6: Whole slice.** `pg uv run pytest -q` in `backend`; `npm run test:run`; both gates; `npm run generate:api-types && git diff --exit-code frontend/types/api`; `git diff --stat origin/dev -- backend/alembic` prints nothing. No private database was made: the shared one is at the head of `dev` and this slice has no migration, so `pytest` ran on it. Commit `docs(search): the search log, its counting rule and the report`.
-- [ ] **Step 7: PR text.** No migration. Either order of deploy: a new page on an old server shows the error state with *Try again* in this one view and leaves the other views as they are; an old page ignores the new fields. Roll back by the usual way; nothing is stored. It names R7, R9, R11, R12, R20 and R22, and that no real source or model was called.
+- [x] **Step 7: PR text.** No migration. Either order of deploy: a new page on an old server shows the error state with *Try again* in this one view and leaves the other views as they are; an old page ignores the new fields. Roll back by the usual way; nothing is stored. It names R7, R9, R11, R12, R20 and R22, and that no real source or model was called.
 - [ ] **Step 8: Production list**, for whoever promotes with the `deploy-release` skill. **Read only:** no run, save, edit, account or project is made there. It is checked in a project that the owner names, opened as it is. What that project does not hold is written down as not seen.
   1. `/health` answers; web and worker run the promoted commit; the Vercel build is that commit.
   2. Reporting > Search report opens. Its count of each source equals Counts and the diagram.
@@ -417,6 +417,12 @@ States: a skeleton with `role="status"`; `ErrorState` with *Try again*, also aft
   8. After an hour: no new error or slow request for `/reporting/search`, `/reporting/methods` and `/prisma`, and no query text in the logs.
 
   A failure of 1, 2, 5 or 6 → the skill's rollback, then a fix through `dev`.
+
+  **Record, 2026-12-28** (main 171bd5fc). `shipped` says that the code is in production; this step stays open for what was not seen.
+  - 1: done. Web on the promoted commit, worker ready, Vercel deployment of that commit complete, published API equal to the repository's.
+  - 2 to 6: not seen. They need the owner's sign-in and a project that the owner names.
+  - 7: only that a request with no sign-in gets 401. Viewer and stranger were not tried there; the tests cover both.
+  - 8: an hour later, no error in Vercel or in the database logs, and no query text in the database logs. Nobody had used the page yet, and the server's own logs were not read, so speed and errors in real use are not proven.
 
 ## Self-review
 

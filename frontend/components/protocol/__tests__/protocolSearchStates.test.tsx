@@ -52,8 +52,8 @@ describe('Search view', () => {
   it('Search view, empty: the start screen', async () => {
     serve(null);
     renderSearch(STRATEGY_PATH);
-    expect(await screen.findByRole('heading', {name: 'Start a search strategy'})).toBeVisible();
-    expect(screen.getByRole('button', {name: 'Build a search'})).toBeEnabled();
+    expect(await screen.findByRole('heading', {name: 'Build your PubMed search'})).toBeVisible();
+    expect(await screen.findByRole('button', {name: 'Start with an empty concept'})).toBeEnabled();
     expect(screen.getByRole('button', {name: 'Paste a PubMed query'})).toBeEnabled();
   });
 

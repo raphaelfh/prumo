@@ -30,13 +30,14 @@ interface StoredReading {
   side?: "include" | "exclude" | "unsure";
 }
 
-async function send(token: string, method: "POST" | "PUT", path: string, body: unknown): Promise<void> {
+async function send(token: string, method: "POST" | "PUT", path: string, body: unknown): Promise<Response> {
   const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1${path}`, {
     method,
     headers: authHeaders(token, createTraceId("e2e-screening-ai")),
     body: JSON.stringify(body),
   });
   expect(res.ok, `${method} ${path}: ${await res.clone().text()}`).toBe(true);
+  return res;
 }
 
 /** A project of its own with criteria and a key, where nobody has let the AI read yet. */
@@ -145,6 +146,24 @@ export async function storeReadings(token: string, projectId: string, readings: 
       };
     }),
   );
+}
+
+/**
+ * What the server tells of a record when it is asked past the page, which does not ask while the choice
+ * hides it: the match and the findings, without the id.
+ */
+export async function toldByServer(token: string, projectId: string, assignmentId: string): Promise<unknown[]> {
+  const [{ assignment_id, ...result }] = await ask<{ assignment_id: string }[]>(
+    token,
+    `/projects/${projectId}/screening/ai/results`,
+    { phase: "title_abstract", assignment_ids: [assignmentId] },
+  );
+  expect(assignment_id).toBe(assignmentId);
+  return [result, await ask(token, `/screening/assignments/${assignmentId}/ai-findings`, { show_now: false })];
+}
+
+async function ask<T>(token: string, path: string, body: unknown): Promise<T> {
+  return ((await (await send(token, "POST", path, body)).json()) as { data: T }).data;
 }
 
 /** How many readings the project holds, whoever may see them. */

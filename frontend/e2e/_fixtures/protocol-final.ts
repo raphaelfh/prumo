@@ -45,7 +45,7 @@ export async function goToSearchView(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.getByTestId("app-shell").getByRole("complementary").getByRole("button", { name: /^Search/ }).click();
   await expect(page).toHaveURL(/protocolTab=search/);
-  await expect(page.getByRole("heading", { name: "Start a search strategy" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Build your PubMed search" })).toBeVisible();
 }
 
 /** The first choice of who decides: from here on, screening has begun. */

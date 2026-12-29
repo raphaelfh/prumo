@@ -18,8 +18,8 @@ describe('foundCriteria', () => {
     });
   });
 
-  it('counts a character outside the first plane as the server does', () => {
-    expect(placeIn('𝛽 adults.', {source: 'abstract', text: 'adults', start: 2, end: 8})).toEqual({
+  it('takes the places as the server counts them, in UTF-16, after a character outside the first plane', () => {
+    expect(placeIn('𝛽 adults.', {source: 'abstract', text: 'adults', start: 3, end: 9})).toEqual({
       source: 'abstract', start: 3, end: 9,
     });
   });

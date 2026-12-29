@@ -161,22 +161,19 @@ describe('the state line', () => {
     silent();
   });
 
-  it('typed text without a strategy: the start screen says Different and offers Compare', async () => {
-    open({document: null, read: typedText});
-    expect(await screen.findByRole('heading', {name: 'Start a search strategy'})).toBeVisible();
-    expect(await line(DIFFERENT)).toBeVisible();
-    expect(await compareLink()).toBeVisible();
-  });
-
-  it('so does a viewer read it under No strategy yet', async () => {
-    open({document: null, read: typedText, canReview: false});
-    expect(await screen.findByText('No strategy yet')).toBeVisible();
-    expect(await line(DIFFERENT)).toBeVisible();
+  it.each([
+    ['typed text', typedText],
+    ['a saved strategy', savedQuery(WHEEZE)],
+  ])('without a strategy there is nothing to compare: %s', async (_, read) => {
+    open({document: null, read});
+    await screen.findByRole('region', {name: /^Your protocol (already )?has a/});
+    silent();
+    expect(screen.queryByRole('button', COMPARE)).toBeNull();
   });
 
   it('the start screen says nothing when the protocol has nothing', async () => {
     const {protocol} = open({document: null});
-    await screen.findByRole('heading', {name: 'Start a search strategy'});
+    await screen.findByRole('heading', {name: 'Build your PubMed search'});
     await waitFor(() => expect(protocol.query.gets).toBe(1));
     await wait(50);
     silent();
@@ -325,16 +322,6 @@ describe("Use the protocol's strategy", () => {
     await confirm();
     await waitFor(() => expect(api.puts).toHaveLength(1));
     expect(api.puts[0].document).toMatchObject({version: 2, peer_review: review('Current')});
-  });
-
-  it('with no strategy in Search it goes in as it is, and the view keeps the focus', async () => {
-    const frozen = {...WHEEZE, known_articles: known} as StrategyDocument;
-    const {api} = open({read: savedQuery(frozen), document: null});
-    await choose(USE);
-    await confirm();
-    await waitFor(() => expect(api.puts).toHaveLength(1));
-    expect(api.puts[0]).toEqual({row_version: null, document: frozen});
-    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   it('is off while a conflict waits', async () => {

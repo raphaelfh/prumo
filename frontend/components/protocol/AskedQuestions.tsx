@@ -1,6 +1,7 @@
 import {ChevronRight} from 'lucide-react';
-import {useId, useLayoutEffect, useRef, useState} from 'react';
+import {useId, useRef} from 'react';
 
+import {ClampedText} from '@/components/patterns/ClampedText';
 import {endedSentence, isEngineCode, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
 import {ReviewLinkList} from '@/components/protocol/ExistingReviews';
 import {NoEngine} from '@/components/protocol/NoEngine';
@@ -15,34 +16,12 @@ import type {ProtocolDraft, ProtocolDraftCandidate, ProtocolDraftState} from '@/
 import {useUnsettled} from '@/stores/protocolStartText';
 import {REVIEW_TYPES} from '@/types/project';
 
-/** The idea as it was sent: three lines of it, and the rest on demand where that cuts it. */
+/** The idea as it was sent. */
 function Idea({text}: {text: string}) {
-  const id = useId();
-  const paragraph = useRef<HTMLParagraphElement>(null);
-  const [open, setOpen] = useState(false);
-  const [cut, setCut] = useState(false);
-  // Measured while clamped, and again when the width changes: an open text is not cut, and says nothing.
-  useLayoutEffect(() => {
-    const node = paragraph.current;
-    if (!node || open) return;
-    const measure = () => setCut(node.scrollHeight > node.clientHeight);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [text, open]);
   return (
     <div className="min-w-0 rounded-lg bg-muted/50 px-3 py-2">
       <p className="text-muted-foreground">{t('protocolAsk', 'yourIdea')}</p>
-      <p ref={paragraph} id={id} className={`whitespace-pre-wrap break-words text-foreground ${open ? '' : 'line-clamp-3'}`}>
-        {text}
-      </p>
-      {cut && (
-        <Button type="button" variant="ghost" size="xs" className="mt-0.5" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-          {t('protocol', open ? 'showLess' : 'showMore')}
-        </Button>
-      )}
+      <ClampedText text={text} />
     </div>
   );
 }

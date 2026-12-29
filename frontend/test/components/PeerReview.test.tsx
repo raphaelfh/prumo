@@ -391,7 +391,7 @@ describe('the form', () => {
     const api = serveStrategy(null);
     servePubmed();
     renderSearch(STRATEGY_PATH);
-    const build = await screen.findByRole('button', {name: 'Build a search'});
+    const build = await screen.findByRole('button', {name: 'Start with an empty concept'});
     const answer = api.hold();
     await userEvent.click(build);
     await section();

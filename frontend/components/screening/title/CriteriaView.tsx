@@ -53,7 +53,7 @@ export function CriteriaView({criteria, terms, findings}: CriteriaViewProps) {
   }
   const of = ({side, text}: Pick<CriterionRow, 'side' | 'text'>) =>
     findings?.criteria.find((found) => found.side === side && found.text === text);
-  // Read with earlier criteria: what it found on them is still what it found.
+  // Read before the protocol changed: what it found on them is still what it found.
   const gone = findings?.criteria.filter((found) => !rows.some((row) => of(row) === found)) ?? [];
   return (
     <div className="flex flex-col gap-3 text-[13px]">

@@ -103,7 +103,7 @@ Those of `2026-12-24-screening-rethink-fulltext_screen.md`, except "No migration
    - **Whose engine.** A read never resolves an engine. Today's identity is made from the engine pinned on the newest consent of the phase, open or ended, with today's question, criteria, prompt and rule. So a reviewer with another model, a person who left and a retired engine change nothing. Only the offer resolves the engine of the manager who asks (`resolve_engine`); a new model in the AI settings takes effect with the next consent. The connection counts because two hosts can serve different things under one model name; the address behind one connection does not (accepted limit).
    - **Whose text.** `criteria_hash` alone would miss an edited description. The record hash is compared in SQL with the same cuts; a test holds Python and SQL together, accents and line ends included. It is computed only for the records asked about (at most 100), and for a whole phase only in requests nobody polls: choosing what to read, the offer, the order of AI first, Methods.
    - **Line and place use the identity alone.** Hashing 20,000 abstracts at each read costs too much, and one edited abstract moves them by one record at most. A changed text still marks that record where it is served.
-   - An outdated result keeps its place in history, shows as "Read before the protocol or the AI changed", or "Read with an earlier text", and gives no label and no order.
+   - An outdated result keeps its place in history, shows as "Protocol or AI changed since", or "Read with an earlier text", and gives no label and no order.
 
 ### Consent, run and money
 

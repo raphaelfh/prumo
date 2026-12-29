@@ -3,7 +3,8 @@ import {classesOf, type ConceptSign} from '@/lib/search/conceptSigns';
 import {cn} from '@/lib/utils';
 
 interface ConceptChipProps {
-  sign: Pick<ConceptSign, 'number' | 'hue'>;
+  /** Without a number it is not in the strategy. */
+  sign: Pick<ConceptSign, 'hue'> & {number: number | null};
   /** What it stands on: the page, or the fill of its own concept. */
   on: 'page' | 'fill';
 }
@@ -20,7 +21,7 @@ export function ConceptChip({sign, on}: ConceptChipProps) {
         ink,
       )}
     >
-      {sign.number}
+      {sign.number ?? '–'}
     </span>
   );
 }

@@ -139,7 +139,7 @@ describe('the strategy in one column', () => {
     servePubmed();
     serveStrategy(strategy, {canReview});
     renderSearch(STRATEGY_PATH);
-    await (strategy ? screen.findByRole('complementary') : screen.findByText('Start a search strategy'));
+    await (strategy ? screen.findByRole('complementary') : screen.findByText('Build your PubMed search'));
     expect(screen.queryByRole('button', {...SEE, hidden: true})).toBeNull();
   });
 

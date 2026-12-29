@@ -94,8 +94,8 @@ const afterDelay = () => act(() => new Promise((resolve) => setTimeout(resolve, 
 describe('ConceptList', () => {
   it('the suggested concepts are blocks, the others are one press away', async () => {
     const api = start(null, {concepts: PROPOSALS});
-    await screen.findByText('Start a search strategy');
-    await press('Build from your question');
+    await screen.findByText('Build your PubMed search');
+    await userEvent.click(await screen.findByRole('button', {name: 'Build with this concept'}));
     expect(concept('Population').getByText(/Adults with heart failure/)).toBeInTheDocument();
     expect(termBox(concept('Population'))).toHaveValue('');
     expect(screen.queryByRole('group', {name: 'Outcomes'})).toBeNull();
@@ -109,8 +109,8 @@ describe('ConceptList', () => {
 
   it('an empty protocol lets the person name the concepts', async () => {
     const api = start(null);
-    await screen.findByText('Start a search strategy');
-    await press('Build a search');
+    await screen.findByText('Build your PubMed search');
+    await userEvent.click(await screen.findByRole('button', {name: 'Start with an empty concept'}));
     const box = nameBox(concept('Concept 1'));
     await userEvent.clear(box);
     expect(screen.getByText('Write a name. Until then the last one is kept.')).toBeInTheDocument();

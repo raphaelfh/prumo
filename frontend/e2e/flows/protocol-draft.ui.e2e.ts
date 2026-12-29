@@ -356,7 +356,7 @@ test.describe("Protocol draft", () => {
     await entry(/^Search/).click();
     await expect(page).toHaveURL(/protocolTab=search/);
     await expect(entry(/^Search/)).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { name: "Start a search strategy" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Build your PubMed search" })).toBeVisible();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
     await entry(/^Research question/).click();

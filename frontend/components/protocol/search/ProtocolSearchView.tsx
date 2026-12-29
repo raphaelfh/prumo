@@ -8,6 +8,7 @@ import {ProtocolState} from '@/components/protocol/search/ProtocolState';
 import {ReplaceDialog} from '@/components/protocol/search/ReplaceDialog';
 import {SaveToProtocol} from '@/components/protocol/search/SaveToProtocol';
 import {heldOver, limitProblems, NO_PROBLEM, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
+import type {QuestionState} from '@/components/search/strategy/StrategyStart';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import {useKeepWritingInSight} from '@/hooks/protocol/useKeepWritingInSight';
@@ -20,9 +21,12 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
-import {isFieldKey, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {isFieldKey, PROTOCOL_FIELDS, readValue, type Edits, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import type {Ledger} from '@/lib/protocol/ledger';
+import {cn} from '@/lib/utils';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
+const FIRST_PART: ProtocolFieldKey = 'picots.population.description';
 
 /** The field that a history entry asks for (`useGoToField`). */
 function fieldAskedIn(state: unknown): ProtocolFieldKey | null {
@@ -34,6 +38,15 @@ function fieldAskedIn(state: unknown): ProtocolFieldKey | null {
 function askedIn(state: unknown): ProtocolFieldKey | null {
   const key = fieldAskedIn(state);
   return key && PROTOCOL_FIELDS[key].section === 'searches' ? key : null;
+}
+
+/** Typed and not saved comes first: the parts of a question are read from the saved protocol. */
+function questionState(edits: Edits, {read}: Ledger): QuestionState {
+  const isTyped = Object.entries(edits).some(
+    ([key, value]) => (key === QUESTION || key.startsWith('picots.')) && typeof value !== 'boolean' && String(value ?? '').trim() !== '',
+  );
+  if (isTyped) return 'unsaved';
+  return String(readValue(read.document, QUESTION) ?? '').trim() === '' ? 'none' : 'saved';
 }
 
 interface ProtocolSearchViewProps {
@@ -55,10 +68,12 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const editButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const canEdit = doc.ledger.read.can_edit;
-  const questionUnsaved = useProtocolFact(doc, (edits) => String(edits[QUESTION] ?? '').trim() !== '');
+  const question = useProtocolFact(doc, questionState);
+  const textUnsaved = useProtocolFact(doc, (edits) => 'search_strategy' in edits);
 
   const concepts = draft.document?.mode === 'blocks' ? draft.document : null;
   const loading = !draft.page && !draft.loadError;
+  const starting = draft.page !== undefined && draft.document === null;
   // Held here, not by the panel: hidden with the view, it comes back as it was.
   const [panelOpen, setPanelOpen] = useState(false);
   const [more, setMore] = useState(false);
@@ -132,43 +147,49 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
     <div hidden={!visible} className="@container/strategy flex min-h-0 flex-1 flex-col">
       {/* It scrolls by itself, and the results pane measures its own height from it. On paper both are as high as what they hold. */}
       <div ref={container} className="min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size] print:overflow-visible print:[container-type:normal]">
-        <PlanLine
-          doc={doc}
-          concepts={concepts}
-          loading={loading}
-          onEdit={mayEdit ? () => setPanelOpen(true) : undefined}
-          editRef={editButton}
-        />
-        <div role="status" className="px-2 text-[13px] text-muted-foreground">
-          {notKept.dates && <p className="pt-1">{t('protocolSearch', 'datesNotKept')}</p>}
-          {notKept.languages && <p className="pt-1">{t('protocolSearch', 'languagesNotKept')}</p>}
+        {/* Without a strategy, a column to read; with one, the whole width. */}
+        <div className={cn(starting && 'mx-auto max-w-4xl space-y-1.5 py-4 @[40rem]/strategy:px-4 @[40rem]/strategy:py-8')}>
+          <PlanLine
+            doc={doc}
+            concepts={concepts}
+            loading={loading}
+            onEdit={mayEdit ? () => setPanelOpen(true) : undefined}
+            editRef={editButton}
+          />
+          <div role="status" className="px-2 text-[13px] text-muted-foreground">
+            {notKept.dates && <p className="pt-1">{t('protocolSearch', 'datesNotKept')}</p>}
+            {notKept.languages && <p className="pt-1">{t('protocolSearch', 'languagesNotKept')}</p>}
+          </div>
+          <StrategyView
+            projectId={doc.projectId}
+            draft={draft}
+            visible={visible}
+            question={question}
+            textUnsaved={textUnsaved}
+            protocolQuery={query}
+            onWrite={canEdit ? () => goTo('search_strategy') : undefined}
+            onWriteQuestion={canEdit ? () => goTo(question === 'saved' ? FIRST_PART : QUESTION) : undefined}
+            onUnfinished={onUnfinished}
+            protocolSlot={
+              <>
+                <ProtocolState id={stateId} draft={draft} query={query} visible={visible} region={region} />
+                {draft.document && (
+                  <SaveToProtocol
+                    doc={doc}
+                    draft={draft}
+                    off={off}
+                    saving={saving}
+                    stateId={stateId}
+                    buttonRef={saveButton}
+                    goTo={goTo}
+                    onAmend={onAmend}
+                  />
+                )}
+              </>
+            }
+            barSlot={barSlot}
+          />
         </div>
-        <StrategyView
-          projectId={doc.projectId}
-          draft={draft}
-          visible={visible}
-          questionUnsaved={questionUnsaved}
-          onWrite={canEdit ? () => goTo('search_strategy') : undefined}
-          onUnfinished={onUnfinished}
-          protocolSlot={
-            <>
-              <ProtocolState id={stateId} draft={draft} query={query} visible={visible} region={region} />
-              {draft.document && (
-                <SaveToProtocol
-                  doc={doc}
-                  draft={draft}
-                  off={off}
-                  saving={saving}
-                  stateId={stateId}
-                  buttonRef={saveButton}
-                  goTo={goTo}
-                  onAmend={onAmend}
-                />
-              )}
-            </>
-          }
-          barSlot={barSlot}
-        />
         <ReplaceDialog
           doc={doc}
           question={saving.question}

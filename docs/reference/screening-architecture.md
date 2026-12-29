@@ -64,10 +64,11 @@ shown. `ai_suggestion_id` and `ai_visible_at_decision` on `screening_decisions` 
 
 **Identity** (`reading_identity`) is what the AI was asked: the engine, the prompt, the match rule,
 the question and the criteria. `input_hash` is the text of the record that was sent. A reading is
-today's when both are the same as now; otherwise it is outdated, and its match and its findings are
-no longer shown (`screening_ai_results.standing`). Changed criteria also stop the reading until a
-manager consents again. Criteria put back as they were bring the old readings back, and a line set
-by hand with them.
+today's when both are the same as now; otherwise it is outdated (`screening_ai_results.standing`).
+The lists then give no match for it. The opened record still gives its match, quotes and sentence,
+said to be from before the change and without a place among the other records. Changed criteria also
+stop the reading until a manager consents again. Criteria put back as they were bring the old
+readings back, and a line set by hand with them.
 
 ## Who may see a result
 

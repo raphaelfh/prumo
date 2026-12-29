@@ -29,13 +29,10 @@ export interface FoundCriterion {
   quotes: FoundQuote[];
 }
 
-/** The server counts characters, and this text is counted in halves of some of them. */
+/** The server counts in UTF-16, as a string here does. */
 function placeOf({source, text, start, end}: Quote, article: ScreeningAssignmentRead['article']): QuotePlace | null {
   if (start === null || end === null || (source !== 'title' && source !== 'abstract')) return null;
-  const characters = [...(article[source] ?? '')];
-  if (text === '' || characters.slice(start, end).join('') !== text) return null;
-  const before = characters.slice(0, start).join('').length;
-  return {source, start: before, end: before + text.length};
+  return text !== '' && article[source]?.slice(start, end) === text ? {source, start, end} : null;
 }
 
 export function foundCriteria(

@@ -23,7 +23,7 @@ Leave the many small `works_1.zip` files inside SYNERGY as they are.
 
 ## 2. Open the Terminal in the right place
 
-Open the app Terminal. Type `cd `, with a space after it, drag the folder `backend` of this
+Open the app Terminal. Type `cd` and then a space, drag the folder `backend` of this
 branch onto the window, and press Enter. Then paste this and press Enter:
 
 ```bash
