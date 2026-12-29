@@ -26,6 +26,7 @@ export const runs = {
   stageExplainConsensus: 'The manager reconciles differences and approves.',
   stageExplainConsensusArbiter: 'Resolve divergences, then approve and publish.',
   stageExplainFinalized: 'Published values, read-only — reopen to edit.',
+  stageExplainFinalizedViewer: 'Published values, read-only.',
   // RunStatus chip + popover chrome
   runStatusLabel: 'Run status',
   runStatusChipLabel: 'Run status: {{stage}}',
@@ -110,6 +111,7 @@ export const runs = {
   // Published / read-only state (shared HITLStatusBadges + sub-header banner)
   published: 'Published',
   publishedReadOnlyNotice: 'Published values — read-only. Reopen to edit.',
+  publishedReadOnlyNoticeViewer: 'Published values — read-only.',
   reopenForRevision: 'Reopen for revision',
   reopening: 'Reopening…',
   revisionDerivedFrom: 'Derived from a previous version',

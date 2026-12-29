@@ -362,6 +362,61 @@ describe("RunScreenShell — the status chip", () => {
   });
 });
 
+describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the server refuses (%s)", (kind) => {
+  const VIEWER = { ...BLIND_PERMISSIONS, userRole: "viewer" as const };
+  const CONSENSUS = { ...ARBITRATOR, userRole: "consensus" as const };
+  const finish = () => screen.queryByRole("button", { name: /^finish (extraction|assessment)/i });
+  const finalized = () => makeRunView({ run: { stage: "finalized" } });
+
+  it.each([
+    ["a viewer", VIEWER],
+    ["a caller whose role is still loading", LOADING_PERMISSIONS],
+  ])("%s gets no primary action in extract", (_who, permissions) => {
+    renderShell(kind, { permissions });
+    expect(finish()).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /start consensus/i })).not.toBeInTheDocument();
+  });
+
+  it("a failed permissions read leaves Finish: the server decides", () => {
+    renderShell(kind, { permissions: FAILED_PERMISSIONS });
+    expect(finish()).toBeInTheDocument();
+  });
+
+  it("a viewer reads a published run and is offered no Reopen, in banner, menu or palette", async () => {
+    renderShell(kind, { view: finalized(), permissions: VIEWER });
+    expect(screen.getByTestId(`${kind}-finalized-badge`)).toBeInTheDocument();
+    expect(screen.getByText("Published values — read-only.")).toBeInTheDocument();
+    expect(screen.queryByTestId(`${kind}-reopen-button`)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("run-stage-current"));
+    const popover = await screen.findByTestId("run-status-popover");
+    expect(popover).toHaveTextContent("Published values, read-only.");
+    expect(popover).not.toHaveTextContent(/reopen/i);
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByRole("menuitem", { name: "Help and shortcuts" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /reopen/i })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await screen.findByText("View run status");
+    expect(screen.queryByText(/reopen/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["reviewer", BLIND_PERMISSIONS],
+    ["manager", ARBITRATOR],
+    ["consensus", CONSENSUS],
+  ])("a %s keeps Reopen in the banner and the menu", async (_role, permissions) => {
+    renderShell(kind, { view: finalized(), permissions });
+    expect(screen.getByTestId(`${kind}-reopen-button`)).toBeInTheDocument();
+    expect(screen.getByText("Published values — read-only. Reopen to edit.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByRole("menuitem", { name: /reopen/i })).toBeInTheDocument();
+  });
+});
+
 describe("RunScreenShell — the kind-specific palette", () => {
   it.each([
     ["extraction", true],

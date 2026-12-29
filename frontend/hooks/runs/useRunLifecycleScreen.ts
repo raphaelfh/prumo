@@ -304,9 +304,16 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
           // Nothing filled and nothing resolved: approve-finalize would 400.
           nothingRecorded: reviewerSummary.filledCoords.size === 0 && resolvedCoordKeys.size === 0,
         };
+  // POST /ready and /reopen need the reviewer capability, which every role but
+  // viewer has. Nothing is offered before the first permissions read settles;
+  // after a failed one the server decides, so a reviewer can still finish.
+  const canReview = permissions.roleKnown
+    ? permissions.userRole !== 'viewer'
+    : permissions.error !== null;
   const transition: StageTransition | null = buildTransition({
     stage,
     canResolveConflicts: permissions.canResolveConflicts,
+    canReview,
     divergencesResolved,
     isReady,
     gate,
@@ -322,6 +329,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // finalized one, so the button never silently no-ops while a separate
   // finalized-run lookup is in flight or failed.
   const reopenTargetId = args.finalizedRunId ?? (finalized ? runId : null);
+  const published = finalized || (!runId && !!args.finalizedRunId);
   const [reopening, setReopening] = useState(false);
   const reopenRevision = async () => {
     if (!reopenTargetId) return;
@@ -427,7 +435,9 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     },
     reveal: { canReveal, onReveal },
     reopen: {
-      canReopen: finalized || (!runId && !!args.finalizedRunId),
+      /** The screen shows a published run, whoever is looking. */
+      published,
+      canReopen: published && canReview,
       reopening,
       reopenRevision,
       canReopenToExtract: deriveCanReopenExtraction(permissions.canResolveConflicts, stage),

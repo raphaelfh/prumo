@@ -295,7 +295,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
         // Published/revision banner between header and panels (spec 2026-07-02 D4).
         <HITLPublishedBanner
           kind={kind}
-          finalized={reopen.canReopen}
+          finalized={reopen.published}
+          canReopen={reopen.canReopen}
           parentRunId={lifecycle.parentRunId}
           onReopen={() => void reopen.reopenRevision()}
           reopening={reopen.reopening}

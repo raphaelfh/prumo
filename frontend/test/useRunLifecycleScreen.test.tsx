@@ -457,8 +457,17 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
 
   it("extraction: a separately-found finalized run is the reopen target when no run is open", async () => {
     const { result } = renderLifecycle("extraction", { view: undefined, finalizedRunId: "run-0" });
-    expect(result.current.reopen.canReopen).toBe(true);
+    expect(result.current.reopen).toMatchObject({ canReopen: true, published: true });
     await act(() => result.current.reopen.reopenRevision());
     expect(api).toHaveBeenCalledWith("/api/v1/runs/run-0/reopen", { method: "POST" });
+  });
+
+  it("extraction: a viewer sees that separately-found run as published, with no reopen", () => {
+    const { result } = renderLifecycle("extraction", {
+      view: undefined,
+      finalizedRunId: "run-0",
+      permissions: { ...BLIND_PERMISSIONS, userRole: "viewer" },
+    });
+    expect(result.current.reopen).toMatchObject({ canReopen: false, published: true });
   });
 });

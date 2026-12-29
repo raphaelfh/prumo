@@ -129,7 +129,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
   const showDivergent = isArbiter && reviewers.unresolved > 0;
   const figure = chipFigure({ stage, role, progress, reviewers });
   const explainFor = (key: StageKey): string => {
-    if (key === 'finalized') return t('runs', 'stageExplainFinalized');
+    if (key === 'finalized') return t('runs', role === 'viewer' ? 'stageExplainFinalizedViewer' : 'stageExplainFinalized');
     if (key === 'consensus') return t('runs', isArbiter ? 'stageExplainConsensusArbiter' : 'stageExplainConsensus');
     return t('runs', isArbiter ? 'stageExplainExtractArbiter' : 'stageExplainExtract');
   };
