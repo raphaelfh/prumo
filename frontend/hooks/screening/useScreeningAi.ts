@@ -33,12 +33,12 @@ import {
 } from '@/services/screeningAiService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
-const POLL_MS = 5000;
+export const POLL_MS = 5000;
 /** The server serves the order 30 times a minute to one person. */
 const ORDER_FRESH_MS = 30_000;
 const ORDER_POLL_MS = 60_000;
 
-const isRefused = (error: Error | null) => error instanceof ApiError && error.status >= 400 && error.status < 500;
+export const isRefused = (error: Error | null) => error instanceof ApiError && error.status >= 400 && error.status < 500;
 const isMoved = (error: unknown) =>
   error instanceof ApiError && ['SCREENING_AI_NOT_IN_PHASE', 'SCREENING_AI_CHECK_OPEN'].includes(error.code);
 export const retryOnce = (failures: number, error: Error) => !isRefused(error) && failures < 1;

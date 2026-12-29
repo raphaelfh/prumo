@@ -27,7 +27,7 @@ export const screeningCheck = {
 
   // Start
   about: 'Check the AI on random records',
-  what: 'You answer records drawn at random, without seeing the AI match. Then you see how many of the ones you keep the AI would have dropped. The AI decides nothing.',
+  what: 'You answer records drawn at random, without seeing the AI match. Then you see how many of the ones you keep the AI would have dropped. The AI decides nothing by itself: afterwards a manager can let it decide the other records.',
   howMany:
     'Answer until you keep 10. That is about 200 answers when 5 in 100 records are kept, about 1,000 when 1 in 100 is.',
   once: 'You get one check of these {{n}} records with these criteria and this model. If you give it up, they cannot be checked again.',
@@ -86,4 +86,7 @@ export const screeningCheck = {
   whyWaiting: 'Some records of this check still wait for an outcome.',
   whyEnded: 'This check has already ended.',
   whyNoResult: 'This check has no result yet.',
+  whyCriteriaChanged:
+    'The criteria or the AI model changed since this check. Put the earlier ones back, or start a new check.',
+  whyStopped: 'The AI no longer decides by this check.',
 } as const;

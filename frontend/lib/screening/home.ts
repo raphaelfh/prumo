@@ -108,6 +108,9 @@ export const isAiMatchChosen = (config: ScreeningConfigRead): boolean => config.
 export const isAiFirstChosen = (config: ScreeningConfigRead): boolean =>
   isAiMatchChosen(config) && config.ai?.title_abstract.shows === 'before' && whoDecides(config).title_abstract === 'one_person';
 
+/** A manager let the AI decide alone. */
+export const isAiOnly = (config: ScreeningConfigRead): boolean => whoDecides(config).title_abstract === 'ai_only';
+
 /** The AI match may show. */
 export const isAiMatchOn = (config: ScreeningConfigRead): boolean => isAiMatchChosen(config) && !isCheckOpen(config);
 

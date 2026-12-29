@@ -6,7 +6,7 @@ import {formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {count} from '@/lib/screening/aiView';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import type {ScreeningAiCheckRead} from '@/services/screeningAiService';
+import type {ScreeningAiAcceptance, ScreeningAiCheckRead} from '@/services/screeningAiService';
 
 type Key = keyof typeof screeningCheck;
 
@@ -58,19 +58,31 @@ export function saidAfterAnswer(check: ScreeningAiCheckRead, canManage: boolean)
   return `${say('tenKept')} ${say(canManage ? 'youSee' : 'managerSees')}`;
 }
 
-/** What a finished check found, and what stands beside it only when it is so. Empty without a result. */
-export function resultLines({result, number, left_the_review: left}: ScreeningAiCheckRead): string[] {
-  if (!result) return [];
-  const {answered, kept, dropped, shown_percent: percent, placed_before: placed, seen_before: seen, at} = result;
+interface Found {
+  answered: number;
+  kept: number;
+  dropped: number;
+  shown_percent: number;
+}
+
+/** The result itself, with its bound. */
+export function foundText({answered, kept, dropped, shown_percent: percent}: Found): string {
   let droppedKey: Key = 'dropped';
   if (dropped === 0) droppedKey = 'droppedNone';
   else if (dropped === kept) droppedKey = 'droppedAll';
   return [
-    [
-      say('kept', {kept: count(kept), answered: count(answered)}),
-      say(droppedKey, {n: count(dropped)}),
-      say(dropped === 0 ? 'boundNone' : 'bound', {percent}),
-    ].join(' '),
+    say('kept', {kept: count(kept), answered: count(answered)}),
+    say(droppedKey, {n: count(dropped)}),
+    say(dropped === 0 ? 'boundNone' : 'bound', {percent}),
+  ].join(' ');
+}
+
+/** What a finished check found, and what stands beside it only when it is so. Empty without a result. */
+export function resultLines({result, number, left_the_review: left}: ScreeningAiCheckRead): string[] {
+  if (!result) return [];
+  const {placed_before: placed, seen_before: seen, at} = result;
+  return [
+    foundText(result),
     say('holdsFor', {date: formatLocalDate(at)}),
     ...(placed > 0 ? [counted(placed, 'placedOne', 'placedMany')] : []),
     ...(seen > 0 ? [counted(seen, 'seenOne', 'seenMany')] : []),
@@ -79,7 +91,8 @@ export function resultLines({result, number, left_the_review: left}: ScreeningAi
   ];
 }
 
-type WhyNot = NonNullable<ScreeningAiCheckRead['why_not']>;
+/** Of a start, and of letting the AI decide. */
+type WhyNot = NonNullable<ScreeningAiCheckRead['why_not'] | ScreeningAiAcceptance['why_not']>;
 
 const WHY: Record<Exclude<WhyNot, 'check_open'>, Key> = {
   ai_off: 'whyAiOff',
@@ -88,6 +101,7 @@ const WHY: Record<Exclude<WhyNot, 'check_open'>, Key> = {
   deciding: 'whyDeciding',
   not_read: 'whyNotRead',
   too_few: 'whyTooFew',
+  criteria_changed: 'whyCriteriaChanged',
 };
 /** Those of a write alone. */
 const REFUSED: Record<string, Key> = {
@@ -96,9 +110,10 @@ const REFUSED: Record<string, Key> = {
   waiting: 'whyWaiting',
   ended: 'whyEnded',
   no_result: 'whyNoResult',
+  stopped: 'whyStopped',
 };
 
-/** Why a check cannot start. */
+/** Why a check cannot start, or the AI cannot decide by it. */
 export const whyNotText = (why: WhyNot): string =>
   why === 'check_open' ? t('screening', 'errAiCheckOpen') : say(WHY[why]);
 
@@ -106,7 +121,7 @@ export const whyNotText = (why: WhyNot): string =>
 export const isEndedElsewhere = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'SCREENING_AI_CHECK_NOT_READY' && error.details?.why === 'ended';
 
-/** Why the start, the end or the giving up was refused. */
+/** Why a write of the check, or of what the AI decides by it, was refused. */
 export function checkErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError) || error.code !== 'SCREENING_AI_CHECK_NOT_READY') return screeningErrorMessage(error);
   const why = error.details?.why;

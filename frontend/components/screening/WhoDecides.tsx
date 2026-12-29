@@ -5,6 +5,7 @@
  * and the first save also offers to mark those articles as selected outside prumo.
  * The tick that lets the AI also read every record shows its offer, which the save agrees to. "One person,
  * AI first" is one person with the AI, whose match and suggestion come before the answer: the tick goes.
+ * "AI only" is a choice here only once it is stored: a manager takes it on the page of a random check.
  * A refused save refetches, and what the person picked stays picked.
  * Who cannot manage, and everybody while a random check is open, reads the same sentences from the config (`WhoDecidesRead`):
  * the policy endpoints are a manager's.
@@ -23,11 +24,13 @@ import {
   useScreeningPolicyPreview,
   useSetScreeningPolicy,
 } from '@/hooks/screening/useScreeningPolicy';
+import {useAiCheck} from '@/hooks/screening/useAiCheck';
 import {useAiOffer} from '@/hooks/screening/useScreeningAi';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {acceptedLines} from '@/lib/screening/aiDecides';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {isAiFirstChosen, isAiMatchChosen, whoDecides} from '@/lib/screening/home';
 import {cn} from '@/lib/utils';
@@ -50,7 +53,7 @@ type Phase = keyof ScreeningPolicyChange;
 type Line = Decides | 'ai_first';
 
 const PHASES = {
-  title_abstract: {title: 'whoTaTitle', onePerson: 'whoOnePersonTa', options: ['one_person', 'ai_first', 'two_people']},
+  title_abstract: {title: 'whoTaTitle', onePerson: 'whoOnePersonTa', options: ['one_person', 'ai_first', 'two_people', 'ai_only']},
   full_text: {title: 'whoFtTitle', onePerson: 'whoOnePersonFt', options: ['one_person', 'two_people', 'none']},
 } as const;
 
@@ -64,7 +67,8 @@ const lineText = (line: Line) => (line === 'ai_first' ? t('screeningAi', 'first'
 
 /** What stands under the line that is taken. */
 function lineAbout(phase: Phase, line: Line): string | null {
-  if (line === 'none' || line === 'ai_only') return null;
+  if (line === 'none') return null;
+  if (line === 'ai_only') return t('screeningAiOnly', 'about');
   if (line === 'ai_first') return t('screeningAi', 'firstAbout');
   return t('screening', line === 'one_person' ? PHASES[phase].onePerson : 'whoTwoPeopleHint');
 }
@@ -82,16 +86,22 @@ interface PhaseChoiceProps {
   disabled: boolean;
   /** Left out where the server has no AI first. */
   aiFirst?: {isWithoutCriteria: boolean; about: ReactNode};
+  /** Under AI only. */
+  aiOnlyAbout?: ReactNode;
+  /** The AI decides alone at title and abstract. */
+  isAfterAiOnly?: boolean;
   onChange: (value: Line) => void;
   /** Under the list. */
   children?: ReactNode;
 }
 
 /** One phase's radio list; guidance shows under the chosen line, a reason under one that is off. */
-function PhaseChoice({phase, value, stored, read, disabled, aiFirst, onChange, children}: PhaseChoiceProps) {
+function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout, isAfterAiOnly, onChange, children}: PhaseChoiceProps) {
   const idPrefix = useId();
   const {title} = PHASES[phase];
-  const options = PHASES[phase].options.filter((option) => option !== 'ai_first' || aiFirst !== undefined);
+  const options = PHASES[phase].options.filter(
+    (option) => (option !== 'ai_first' || aiFirst !== undefined) && (option !== 'ai_only' || stored === 'ai_only'),
+  );
   const tooFew = read.reviewer_capable < 2;
 
   /** Why the option cannot be taken; a stored one can always be gone back to. */
@@ -99,7 +109,9 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, onChange, c
     if (option === stored) return null;
     if (option === 'two_people' && tooFew) return t('screening', 'whoNeedsTwoMembers');
     if (option === 'ai_first' && aiFirst?.isWithoutCriteria) return t('screeningAi', 'noCriteria');
-    if (option === 'none' && !read.can_remove_full_text) return t('screening', 'whoStepStays');
+    if (option === 'none' && !read.can_remove_full_text) {
+      return isAfterAiOnly ? t('screeningAiOnly', 'stepStays') : t('screening', 'whoStepStays');
+    }
     return null;
   };
 
@@ -140,6 +152,7 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, onChange, c
                     <CriteriaLink />
                   </div>
                 )}
+                {option === 'ai_only' && value === 'ai_only' && aiOnlyAbout}
                 {option === 'ai_first' && aiFirst?.about && <div className="mt-1.5">{aiFirst.about}</div>}
                 {phase === 'full_text' && option === 'one_person' && value === 'one_person' && !tooFew && (
                   <Button
@@ -167,8 +180,20 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, onChange, c
   );
 }
 
+/** Who let the AI decide alone, and when. */
+function LetBy({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
+  const {isOpen} = useSetupPlace();
+  const {data: check} = useAiCheck(projectId, config, isOpen);
+  if (!check?.accepted) return null;
+  return acceptedLines(check.accepted).map((line) => (
+    <p key={line} className="text-xs text-muted-foreground">
+      {line}
+    </p>
+  ));
+}
+
 /** The choices in the form's own words, with no control. */
-export function WhoDecidesRead({config}: {config: ScreeningConfigRead}) {
+export function WhoDecidesRead({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const decides = whoDecides(config);
   if (decides.title_abstract === null) {
     return <p className="text-[13px] text-muted-foreground">{t('screeningHome', 'nobodyChose')}</p>;
@@ -183,7 +208,8 @@ export function WhoDecidesRead({config}: {config: ScreeningConfigRead}) {
         <SettingsGroup title={t('screening', title)}>
           <p className="text-[13px] text-foreground">{lineText(value)}</p>
           {about && <p className="text-xs text-muted-foreground">{about}</p>}
-          {phase === 'title_abstract' && !isFirst && isAiMatchChosen(config) && (
+          {value === 'ai_only' && <LetBy projectId={projectId} config={config} />}
+          {phase === 'title_abstract' && !isFirst && value !== 'ai_only' && isAiMatchChosen(config) && (
             <p className="text-[13px] text-foreground">{t('screeningAi', 'tick')}</p>
           )}
         </SettingsGroup>
@@ -352,7 +378,8 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
   const storedAi = read.title_abstract?.ai_match ?? false;
   const storedFirst = storedAi && read.title_abstract?.match_shows === 'before';
   const isFirst = pickedFirst ?? storedFirst;
-  const isAi = isFirst || (pickedAi ?? storedAi);
+  const isOnly = change.title_abstract === 'ai_only';
+  const isAi = isFirst || isOnly || (pickedAi ?? storedAi);
   // An older server sends no such field, and takes none.
   const aiChange = config.ai && isAi !== storedAi ? isAi : null;
   const showsChange = isFirst !== storedFirst;
@@ -439,9 +466,10 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
         read={read}
         disabled={save.isPending}
         aiFirst={hasFirst ? {isWithoutCriteria, about: isFirst ? firstAbout : null} : undefined}
+        aiOnlyAbout={<LetBy projectId={projectId} config={config} />}
         onChange={(line) => pick('title_abstract', line)}
       >
-        {config.ai && !isFirst && (
+        {config.ai && !isFirst && !isOnly && (
           <AiTick isOn={isAi} isWithoutCriteria={isWithoutCriteria} disabled={save.isPending} onChange={setPickedAi}>
             {offered}
           </AiTick>
@@ -453,9 +481,11 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
         stored={read.full_text?.decides}
         read={read}
         disabled={save.isPending}
+        isAfterAiOnly={read.title_abstract?.decides === 'ai_only'}
         onChange={(line) => pick('full_text', line)}
       />
       <div role="status" className="mt-3 flex flex-col gap-0.5 text-[13px] text-muted-foreground empty:mt-0">
+        {read.title_abstract?.decides === 'ai_only' && !isOnly && <p>{t('screeningAiOnly', 'endsForGood')}</p>}
         {changed && preview.isFetching && <p>{t('screening', 'previewLoading')}</p>}
         {changed && !preview.isFetching && preview.isError && (
           <div className="flex flex-wrap items-center gap-2">

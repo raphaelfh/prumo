@@ -37,6 +37,7 @@ import {
   homeCounts,
   isAiFirst,
   isAiMatchOn,
+  isAiOnly,
   isCheckOpen,
   isNewRecords,
   rememberDone,
@@ -53,6 +54,7 @@ import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow, ScreeningR
 
 import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
 import {CheckLine} from '../ai/CheckLine';
+import {DecidingLine} from '../ai/DecidingLine';
 import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
 import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
 import {ExportExcludedReportsButton, OpenIncludedReportsLink} from '../ScreeningToolbarActions';
@@ -397,6 +399,7 @@ function Page({
         </p>
       )}
       {isChecking && <CheckLine projectId={projectId} config={config} />}
+      {!isFullText && isAiOnly(config) && <DecidingLine projectId={projectId} config={config} />}
       {!isFullText && isAiMatchOn(config) && (
         <AiReadingLines projectId={projectId} onOpen={config.can_manage ? onAiMatch : undefined} />
       )}

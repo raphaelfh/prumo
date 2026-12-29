@@ -662,6 +662,7 @@ describe('WhoDecidesRead', () => {
   const renderRead = (overrides: Partial<ScreeningConfigRead>) =>
     render(
       <WhoDecidesRead
+        projectId="p1"
         config={{reviewer_count: null, full_text_reviewer_count: null, ...overrides} as ScreeningConfigRead}
       />,
     );

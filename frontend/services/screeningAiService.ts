@@ -18,6 +18,8 @@ export type ScreeningAiResultRead = Schemas['ScreeningAiResultRead'];
 export type ScreeningAiFindingsRead = Schemas['ScreeningAiFindingsRead'];
 export type ScreeningAiDifferenceRead = Schemas['ScreeningAiDifferenceRead'];
 export type ScreeningAiCheckRead = Schemas['ScreeningAiCheckRead'];
+export type ScreeningAiAcceptance = Schemas['ScreeningAiAcceptance'];
+export type ScreeningAiDecisionsRead = Schemas['ScreeningAiDecisionsRead'];
 export type ScreeningAiMissedRead = Schemas['ScreeningAiMissedRead'];
 export type ScreeningAiOrderRead = Schemas['ScreeningAiOrderRead'];
 /** How a record that the AI put in To resolve is settled: by the answer named, or by a ruling. */
@@ -153,6 +155,50 @@ export function writeAiCheck(
         body: {phase: PHASE, action, check_id: checkId},
       }),
     'screeningAiService.writeAiCheck',
+  );
+}
+
+export interface AiCheckAcceptance {
+  checkId: string;
+  /** The figures the person read. */
+  expected: Schemas['ScreeningAiExpected'];
+}
+
+/** Manager only: the AI decides the rest alone. 409 SCREENING_AI_CHECK_CHANGED with other figures now. */
+export function acceptAiCheck(
+  projectId: string,
+  {checkId, expected}: AiCheckAcceptance,
+): Promise<ErrorResult<ScreeningAiCheckRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiCheckRead>(path(projectId, '/check/accept'), {
+        method: 'POST',
+        body: {check_id: checkId, expected},
+      }),
+    'screeningAiService.acceptAiCheck',
+  );
+}
+
+/** Manager only: how far the AI is with deciding alone, and what taking it back would do. */
+export function fetchAiDecisions(projectId: string): Promise<ErrorResult<ScreeningAiDecisionsRead>> {
+  return toResult(
+    () => apiClient<ScreeningAiDecisionsRead>(path(projectId, '/decisions')),
+    'screeningAiService.fetchAiDecisions',
+  );
+}
+
+export type AiDecisionsChange =
+  | {action: 'continue'}
+  | {action: 'take_back'; expected: ScreeningAiDecisionsRead['take_back']};
+
+/** Manager only: go on after a stop, or take every decision back. 409 as the acceptance. */
+export function writeAiDecisions(
+  projectId: string,
+  change: AiDecisionsChange,
+): Promise<ErrorResult<ScreeningAiDecisionsRead>> {
+  return toResult(
+    () => apiClient<ScreeningAiDecisionsRead>(path(projectId, '/decisions'), {method: 'POST', body: change}),
+    'screeningAiService.writeAiDecisions',
   );
 }
 
