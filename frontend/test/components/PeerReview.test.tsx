@@ -15,7 +15,9 @@ import type {StrategyDocument} from '@/lib/search/strategyDocument';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {
   blocksStrategy,
+  openNote,
   renderSearch,
+  REVIEW_NOTE,
   sentence,
   servePubmed,
   serveSearches,
@@ -51,7 +53,7 @@ function start(document: StrategyDocument = ASTHMA, options: Parameters<typeof s
 }
 
 const settle = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
-const section = () => screen.findByRole('region', {name: 'Peer review'});
+const section = () => openNote(REVIEW_NOTE);
 const button = (name: string) => screen.getByRole('button', {name});
 const press = async (name: string) => userEvent.click(within(await section()).getByRole('button', {name}));
 const reviewer = () => screen.getByRole('textbox', {name: 'Reviewer'});
@@ -191,9 +193,9 @@ describe('a peer review', () => {
     const last = await section();
     const inOrder = [
       button('Add a concept'),
-      screen.getByRole('heading', {level: 2, name: 'More limits'}),
-      screen.getByRole('heading', {level: 2, name: 'Reused strategy or published filter'}),
-      within(last).getByRole('heading', {level: 2, name: 'Peer review'}),
+      screen.getByRole('heading', {level: 3, name: 'More limits'}),
+      screen.getByRole('heading', {level: 3, name: 'Reused search or published filter'}),
+      within(last).getByRole('heading', {level: 3, name: REVIEW_NOTE}),
     ];
     for (const [i, node] of inOrder.slice(1).entries()) {
       expect(inOrder[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -479,12 +481,11 @@ describe('Copy for review', () => {
     await waitFor(() => expect(write).toHaveBeenCalledWith(reviewText(ASTHMA, QUERY)));
   });
 
-  it('a viewer copies a strategy that nobody reviewed, from the line of the title', async () => {
+  it('a viewer copies a strategy that nobody reviewed', async () => {
     const write = clipboard();
     start(ASTHMA, {canReview: false});
     const row = await section();
     expect(within(row).getByText('None')).toBeVisible();
-    expect(within(row).queryByText(/^Optional\./)).toBeNull();
     noForm();
     await press('Copy for review');
     await waitFor(() => expect(write).toHaveBeenCalledWith(reviewText(ASTHMA, QUERY)));

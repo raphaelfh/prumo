@@ -52,7 +52,7 @@ from app.models.screening_ai import (
     ScreeningAiSuggestion,
     ScreeningAiView,
 )
-from app.repositories.row_lookup import looked_up, rows_of
+from app.repositories.row_lookup import by_index, looked_up, rows_of
 from app.repositories.screening_repository import (
     ANSWER,
     LIVE_ARTICLE,
@@ -333,7 +333,8 @@ class ScreeningAiRepository:
                 func.max(newest.c.created_at).filter(outcome == "read"),
             )
         )
-        return PhaseProgress(*(await self.db.execute(stmt)).one())
+        async with by_index(self.db):
+            return PhaseProgress(*(await self.db.execute(stmt)).one())
 
     async def phase_texts(self, project_id: UUID, phase: ScreeningPhase) -> list[PhaseText]:
         """Every live record of the phase in queue order. It hashes each text: never for a
@@ -350,7 +351,8 @@ class ScreeningAiRepository:
             )
             .order_by(*QUEUE_ORDER)
         )
-        return [PhaseText(*row) for row in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db):
+            return [PhaseText(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def stored_readings(self, project_id: UUID, phase: ScreeningPhase) -> list[StoredReading]:
         """Every row of the AI match in the phase, under any identity; no old suggestion."""
@@ -396,7 +398,8 @@ class ScreeningAiRepository:
             )
             .order_by(row.created_at, row.id)
         )
-        return [ResultRow(*found) for found in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=assignment_ids):
+            return [ResultRow(*found) for found in (await self.db.execute(stmt)).all()]
 
     async def runs_of_phase(self, project_id: UUID, phase: ScreeningPhase) -> list[RunRow]:
         """Every run of the AI match in the phase, oldest first."""
@@ -434,7 +437,8 @@ class ScreeningAiRepository:
             .with_only_columns(ScreeningAssignment.id, _input_hash(LIVE_ARTICLE))
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
-        return dict((await self.db.execute(stmt)).tuples().all())
+        async with by_index(self.db, among=assignment_ids):
+            return dict((await self.db.execute(stmt)).tuples().all())
 
     async def place(
         self, project_id: UUID, phase: ScreeningPhase, identity: str | None, match: int
@@ -448,7 +452,8 @@ class ScreeningAiRepository:
             .where(newest.c.outcome == "read")
             .with_only_columns(func.count(), func.count().filter(newest.c.match < match))
         )
-        read, lower = (await self.db.execute(stmt)).one()
+        async with by_index(self.db):
+            read, lower = (await self.db.execute(stmt)).one()
         return read, lower
 
     async def kept_candidates(
@@ -473,7 +478,8 @@ class ScreeningAiRepository:
             )
             .with_only_columns(ScreeningAssignment.id, newest.c.match)
         )
-        return dict((await self.db.execute(stmt)).tuples().all())
+        async with by_index(self.db):
+            return dict((await self.db.execute(stmt)).tuples().all())
 
     async def store_views(
         self,
@@ -529,7 +535,8 @@ class ScreeningAiRepository:
             )
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
-        return [ViewRow(*found) for found in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=assignment_ids):
+            return [ViewRow(*found) for found in (await self.db.execute(stmt)).all()]
 
     async def given_answers(
         self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
@@ -549,15 +556,16 @@ class ScreeningAiRepository:
         rulings = records.join(ruling, true()).with_only_columns(
             ruling.assignment_id, ruling.decided_by, ruling.decision, ruling.created_at
         )
+        async with by_index(self.db, among=assignment_ids):
+            answered = await self.db.execute(answers.where(ANSWER.decision != "withdrawn"))
+            ruled = await self.db.execute(rulings)
         given = [
             GivenAnswer(record, person, decision, at, withdrawn=withdrawn)
-            for record, person, decision, at, withdrawn in (
-                await self.db.execute(answers.where(ANSWER.decision != "withdrawn"))
-            ).tuples()
+            for record, person, decision, at, withdrawn in answered.tuples()
         ]
         given += [
             GivenAnswer(record, person, decision, at, ruling=True)
-            for record, person, decision, at in (await self.db.execute(rulings)).tuples()
+            for record, person, decision, at in ruled.tuples()
         ]
         return sorted(given, key=lambda g: g.at)
 
@@ -596,7 +604,8 @@ class ScreeningAiRepository:
             .with_only_columns(ScreeningAssignment.id)
             .where(any_of(ScreeningAssignment.id, run.assignment_ids), ~done)
         )
-        left = set((await self.db.execute(stmt)).scalars())
+        async with by_index(self.db, among=run.assignment_ids):
+            left = set((await self.db.execute(stmt)).scalars())
         return next((i for i in run.assignment_ids if i in left), None)
 
     async def record(self, *, project_id: UUID, assignment_id: UUID) -> MatchRecord | None:

@@ -1,6 +1,10 @@
 """THE removal predicate (spec §8.3), in its own module so that both
 ``duplicate_repository`` and ``screening_repository`` import it without a cycle.
 
+All of it is lookups, one or more for each row that is asked. Which rows are found never depends
+on the statistics, but how fast does: a read of many rows runs inside ``row_lookup.by_index``,
+or a table that the statistics expect a few rows in is read whole for each of them.
+
 Imports models and ``row_lookup`` only; never import a repository here.
 """
 
@@ -25,7 +29,7 @@ def in_project(
 
     A scalar subquery on purpose, never a join or an EXISTS: Postgres turns those into joins of
     the project's articles, and with statistics that know nothing of a new project it pairs every
-    article with every other. This is one primary key lookup per row, whatever the estimate.
+    article with every other. This is one lookup per row, by the primary key inside ``by_index``.
 
     Use it where a read lists many rows of a project that point at articles; one that also needs
     the article itself joins :func:`article_of` instead.
@@ -42,7 +46,8 @@ def article_of(article_id: ColumnElement[UUID] | InstrumentedAttribute[UUID]) ->
     LATERAL with OFFSET 0 on purpose, never a join on the id: with statistics that expect one
     article in the whole table, Postgres reads the whole index once per row, and asks
     ``removed_duplicate`` of every article it finds there, before it compares the ids. This is
-    one primary key lookup per row, and what the WHERE asks is asked of that article only.
+    one lookup per row, by the primary key inside ``by_index``, and what the WHERE asks is asked
+    of that article only.
 
     The project stays out of the lookup: with it Postgres could take the project's index.
     """

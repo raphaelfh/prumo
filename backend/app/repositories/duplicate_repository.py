@@ -303,7 +303,8 @@ class DuplicateRepository:
 
     async def latest_verdicts(self, *, project_id: UUID) -> list[LatestVerdict]:
         """The latest verdict of each unordered pair whose two articles are in the project."""
-        rows = (await self.db.execute(_latest_stmt(project_id))).all()
+        async with by_index(self.db):
+            rows = (await self.db.execute(_latest_stmt(project_id))).all()
         return [LatestVerdict(*row) for row in rows]
 
     async def latest_pair_verdict(
@@ -372,7 +373,9 @@ class DuplicateRepository:
             )
             .order_by(verdict.created_at, verdict.id)
         )
-        return {row.article_id: row.kept_article_id for row in (await self.db.execute(stmt)).all()}
+        async with by_index(self.db):
+            rows = (await self.db.execute(stmt)).all()
+        return {row.article_id: row.kept_article_id for row in rows}
 
     async def removed_by_person(self, *, project_id: UUID) -> set[UUID]:
         """The removed project articles that a person removed."""
@@ -383,7 +386,8 @@ class DuplicateRepository:
             in_project(verdict.article_id, project_id),
             current_duplicate_verdict(verdict),
         )
-        return set((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars().all())
 
     async def pair_history(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
@@ -399,7 +403,8 @@ class DuplicateRepository:
             )
             .order_by(verdict.created_at, verdict.id)
         )
-        return [PairVerdict(*row) for row in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=article_ids):
+            return [PairVerdict(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def removed_page(
         self, *, project_id: UUID, offset: int, limit: int
@@ -437,7 +442,8 @@ class DuplicateRepository:
             .offset(offset)
             .limit(limit)
         )
-        return (await self.db.execute(stmt)).all()
+        async with by_index(self.db):
+            return (await self.db.execute(stmt)).all()
 
     async def ruled_apart(self, *, project_id: UUID) -> set[frozenset[UUID]]:
         """The pairs on which a person ever wrote ``distinct`` or ``cleared`` (a rule never does)."""
@@ -562,7 +568,8 @@ class DuplicateRepository:
             in_project(pair.article_id, project_id),
             in_project(pair.kept_article_id, project_id),
         )
-        return list((await self.db.execute(stmt)).scalars())
+        async with by_index(self.db):
+            return list((await self.db.execute(stmt)).scalars())
 
     async def add_waiting(self, pair: ArticleDuplicatePair) -> None:
         """Store one more waiting pair (the project row is locked meanwhile)."""

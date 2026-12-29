@@ -1,5 +1,5 @@
 /** What the look of the strategy asks of it: room between targets, and what a press opens or refuses is in sight. */
-import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {toast} from 'sonner';
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -15,8 +15,10 @@ import {ThemeProvider} from '@/contexts/ThemeContext';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 import {
   blocksStrategy,
+  openNote,
   refusal,
   renderSearch,
+  REVIEW_NOTE,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -42,6 +44,11 @@ function start(
 }
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 
+const record = async () => {
+  await openNote(REVIEW_NOTE);
+  await press('Record a review');
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -53,16 +60,16 @@ describe('the form of a peer review', () => {
 
   it('says in each box what goes in it', async () => {
     start();
-    await press('Record a review');
+    await record();
     expect(box('Reviewer')).toHaveAttribute('placeholder', 'Name of the person who read it');
-    expect(box('Note (optional)')).toHaveAttribute('placeholder', 'What they asked to change');
+    expect(box('Note (optional)')).toHaveAttribute('placeholder', 'What they asked to change, and the checklist used');
   });
 
   it('a refused Save takes the focus to the first box to put right', async () => {
     start();
-    await press('Record a review');
+    await record();
     await userEvent.clear(screen.getByLabelText('Reviewed on'));
-    const form = screen.getByRole('form', {name: 'Peer review'});
+    const form = screen.getByRole('form', {name: REVIEW_NOTE});
     await userEvent.click(within(form).getByRole('button', {name: 'Save'}));
     expect(box('Reviewer')).toHaveFocus();
     await userEvent.type(box('Reviewer'), 'Ana');
@@ -72,10 +79,11 @@ describe('the form of a peer review', () => {
 
   it('opens whole inside the pane', async () => {
     start();
-    await screen.findByRole('button', {name: 'Record a review'});
+    await openNote(REVIEW_NOTE);
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
-    await press('Record a review');
-    expect(scrolled.mock.contexts).toEqual([screen.getByRole('region', {name: 'Peer review'})]);
+    await record();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(scrolled.mock.contexts[0]).toContainElement(screen.getByRole('form', {name: REVIEW_NOTE}));
     expect(scrolled).toHaveBeenCalledWith({block: 'nearest'});
   });
 });
@@ -83,7 +91,7 @@ describe('the form of a peer review', () => {
 it('a record that is opened is brought into the pane, and one that is closed moves nothing', async () => {
   start();
   await press('Best match');
-  const [row] = await within(screen.getByRole('region', {name: 'Records'})).findAllByRole('button', {name: /^Record 1\b/});
+  const [row] = await within(screen.getByRole('region', {name: 'Look at some records'})).findAllByRole('button', {name: /^Record 1\b/});
   const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
   await userEvent.click(row);
   expect(scrolled.mock.contexts).toEqual([row.closest('li')]);
@@ -162,46 +170,19 @@ it('the touch box of Close begins at the corner of the message, and does not rea
   expect(close).not.toHaveClass(coarse('-translate-x-1/2'));
 });
 
-describe('a section with nothing in it', () => {
-  const LIMITS_HELP = 'A limit can lose studies, so each one needs a reason.';
-  const REVIEW_HELP = 'Optional. Somebody else reads the query before it is run.';
-  const region = (name: string) => screen.findByRole('region', {name}, LATER);
-
-  it.each([
-    ['More limits', 'Add a limit'],
-    ['Reused strategy or published filter', 'Add a source'],
-    ['Peer review', 'Record a review'],
-  ])('is one line, its name, None and what can be done: %s', async (name, action) => {
-    start();
-    const section = await region(name);
-    await screen.findByText('Saved');
-    expect(section).toHaveClass('flex');
-    expect(section).toHaveTextContent(`${name}None${action}`);
-    expect(within(section).getAllByRole('button')).toHaveLength(1);
-  });
-
-  it('a source is written under that line', async () => {
-    start();
-    await press('Add a source');
-    const section = await region('Reused strategy or published filter');
-    expect(within(section).getByRole('textbox', {name: 'Reference'})).toBeVisible();
-    expect(within(section).queryByText('None')).toBeNull();
-    await waitFor(() => expect(section.querySelector('form')).toHaveClass('basis-full'));
-  });
-
-  it('says what it is for once it is open or has something', async () => {
-    start(undefined, {
-      ...blocksStrategy(word('asthma')),
-      limits: {dates: null, languages: null, types: null, humans: {reason: 'Clinical question'}},
-    } as StrategyDocument);
-    expect(within(await region('More limits')).getByText(LIMITS_HELP)).toBeVisible();
-    const review = within(await region('Peer review'));
-    expect(review.queryByText(REVIEW_HELP)).toBeNull();
-    await press('Record a review');
-    expect(review.getByText(REVIEW_HELP)).toBeVisible();
-    expect(review.getByRole('button', {name: 'Copy for review'})).toBeVisible();
-    expect(review.queryByText('None')).toBeNull();
-  });
+it('a section with no limit is one line, and says what it is for once it has one', async () => {
+  start();
+  const section = await screen.findByRole('region', {name: 'More limits'}, LATER);
+  await screen.findByText('Saved');
+  expect(section).toHaveClass('flex');
+  expect(section).toHaveTextContent('More limitsNoneAdd a limit');
+  cleanup();
+  start(undefined, {
+    ...blocksStrategy(word('asthma')),
+    limits: {dates: null, languages: null, types: null, humans: {reason: 'Clinical question'}},
+  } as StrategyDocument);
+  const filled = within(await screen.findByRole('region', {name: 'More limits'}, LATER));
+  expect(filled.getByText('A limit can lose studies, so each one needs a reason.')).toBeVisible();
 });
 
 describe('what is sent', () => {

@@ -245,6 +245,9 @@ Three rules follow, and they are the ones that actually get broken:
    regions need only a background, one hairline, and intentional spacing —
    *not* a card. Nested cards are the single most common source of the "why is
    there a 2px gutter of nothing here" look.
+   One screen is made of blocks by the owner's ruling (2026-12-29): Planning >
+   Search with a strategy, on a quiet ground, never one block inside another.
+   Do not copy it to other screens without a new ruling.
 2. **Do not double padding.** A padded child inside a padded parent adds its
    inset to the parent's. Decide which one owns the space and zero the other.
 3. **A resizable pane needs three limits, not one.** Its own `min` and `max`,

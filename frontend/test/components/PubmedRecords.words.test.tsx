@@ -32,7 +32,7 @@ const SLOW = {timeout: 3000};
 const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
 const pressBest = async () => userEvent.click(await screen.findByRole('button', {name: 'Best match'}));
 /** The section of the heading "Records". */
-const list = () => within(screen.getByRole('region', {name: 'Records'}));
+const list = () => within(screen.getByRole('region', {name: 'Look at some records'}));
 
 /** The strategy routes of the test. */
 let strategyServer: ReturnType<typeof serveStrategy>;
@@ -68,7 +68,7 @@ describe('the words of the concepts', () => {
     await waitFor(() => expect(titleButton()).toBeInTheDocument());
     return pubmed;
   }
-  const region = () => screen.getByRole('region', {name: 'Records'});
+  const region = () => screen.getByRole('region', {name: 'Look at some records'});
   const titleButton = () => region().querySelector<HTMLElement>('li > button[aria-expanded]')!;
   const abstractOf = () => document.getElementById(titleButton().getAttribute('aria-controls')!)!;
   const marksIn = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('mark')];

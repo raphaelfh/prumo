@@ -5,8 +5,10 @@
 import {X} from 'lucide-react';
 import {Fragment, useId, useRef, useState, type ReactNode} from 'react';
 
+import {FieldHint} from '@/components/patterns/FieldHint';
 import {IconButton} from '@/components/patterns/IconButton';
 import {ConceptChip} from '@/components/search/strategy/ConceptChip';
+import {BLOCK} from '@/components/search/strategy/block';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -19,6 +21,7 @@ import type {ConceptSign} from '@/lib/search/conceptSigns';
 import {parseKnownArticle, type KnownArticle} from '@/lib/search/knownArticle';
 import {changeErrorMessage, checkFailureMessage, isStrategyChanged} from '@/lib/search/searchErrors';
 import {oneLine} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 import type {KnownArticlesRead} from '@/services/strategyService';
 
 /** The bound of `known_articles` on the server. */
@@ -120,11 +123,13 @@ export function KnownArticles({projectId, draft, signs, canReview, onUnfinished}
   };
 
   return (
-    <section aria-labelledby={`${id}-title`} className="space-y-2">
-      <h3 id={`${id}-title`} className={SECTION_HEADING}>
-        {t('strategy', 'known')}
-      </h3>
-      {canReview && <p className="text-muted-foreground">{t('strategy', 'knownHelp')}</p>}
+    <section aria-labelledby={`${id}-title`} className={cn(BLOCK, 'space-y-2')}>
+      <div className="flex items-center gap-1">
+        <h3 id={`${id}-title`} className={SECTION_HEADING}>
+          {t('strategy', 'known')}
+        </h3>
+        {canReview && <FieldHint label={t('strategy', 'known')} hint={t('strategy', 'knownHelp')} />}
+      </div>
       {check.isBusy ? (
         <p role="status" className="text-muted-foreground">
           {t('search', 'checking')}

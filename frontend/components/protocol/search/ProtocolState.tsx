@@ -15,7 +15,10 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {searchState} from '@/lib/protocol/searchState';
 import {inPlaceOf, type StrategyDocument} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 
+/** The tint of its words, which stay in ink. */
+const TINTS = {notYet: 'bg-muted', same: 'bg-success/10', different: 'bg-warning/15', unread: ''} as const;
 const WORDS = {none: 'notYet', same: 'same', typed: 'different', different: 'different'} as const;
 
 interface ProtocolStateProps {
@@ -51,7 +54,9 @@ export function ProtocolState({draft, query: held, id, visible, region}: Protoco
       <div ref={status} id={id} role="status" className="min-w-0 py-0.5 text-muted-foreground">
         {words && (
           // On touch as high as the buttons beside it.
-          <p className={words === 'different' ? '[@media(pointer:coarse)]:leading-8' : undefined}>{t('protocolSearch', words)}</p>
+          <p className={words === 'different' ? '[@media(pointer:coarse)]:leading-8' : undefined}>
+            <span className={cn(TINTS[words] && 'rounded-md px-1.5 py-0.5 text-foreground', TINTS[words])}>{t('protocolSearch', words)}</span>
+          </p>
         )}
         {words && read?.question_changed && !isError && <p>{t('protocolSearch', 'questionChanged')}</p>}
       </div>

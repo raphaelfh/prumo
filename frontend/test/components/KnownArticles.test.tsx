@@ -152,7 +152,7 @@ describe('KnownArticles', () => {
   it('without known articles it says not tested', async () => {
     start(blocksStrategy(word('asthma')));
     expect(await screen.findByText('Not tested')).toBeInTheDocument();
-    expect(screen.getByText('Add a few articles this search must find.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'About Does it find your key articles?'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Check these articles'})).toBeNull();
   });
 
