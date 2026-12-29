@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -56,7 +57,10 @@ class EvalReview(_Shape):
     criteria: list[MatchCriterion]
     kept_total: int  # with an abstract, before the sample
     others_total: int
-    without_abstract: int
+    without_abstract: int  # left out before the sample, as are the next three
+    short_abstract: int
+    same_trial: int  # others with the registration number of a kept record
+    merged: int  # copies: the same title and year
     records: list[EvalRecord]
 
 
@@ -377,6 +381,16 @@ def load_set(folder: Path) -> EvalSet:
             f"The reviews.json in {folder} was made by an earlier version of this tool. Run the "
             "prepare command again. Nothing was sent."
         ) from None
+
+
+def left_out_words(reviews: Sequence[EvalReview]) -> str:
+    return (
+        f"{sum(r.without_abstract for r in reviews)} without an abstract, "
+        f"{sum(r.short_abstract for r in reviews)} with an abstract under 100 characters, "
+        f"{sum(r.same_trial for r in reviews)} others with the trial registration number of a "
+        f"kept record; {sum(r.merged for r in reviews)} copies (same title and year) read as one "
+        "with another"
+    )
 
 
 def reviews_hash(data: EvalSet) -> str:

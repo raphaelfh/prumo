@@ -20,18 +20,21 @@ import json
 import random
 import re
 import sys
+import unicodedata
 import zipfile
 import zlib
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple, TypeVar
 
-from app.schemas.screening_match import CriterionKind, MatchCriterion, MatchRecord
+from app.schemas.screening_match import MatchCriterion, MatchRecord
 from screening_match_eval.manifest import (
+    COCHRANE,
     COCHRANE_REVIEWS,
     HOME,
     KEPT_PER_REVIEW,
+    MOST_NAMING_EXCLUDED,
     OTHERS_PER_REVIEW,
     SEED,
     SYNERGY,
@@ -41,6 +44,7 @@ from screening_match_eval.manifest import (
     KeptMeans,
     Role,
     SynergyReview,
+    left_out_words,
     outside_the_code,
     save_set,
 )
@@ -57,6 +61,20 @@ from screening_match_eval.tables import (
 #: A review with fewer cannot say anything about ranking.
 MIN_KEPT = 10
 MIN_OTHERS = 50
+#: A shorter one is a stub, such as "This corrects the article".
+MIN_ABSTRACT = 100
+
+#: The numbers under which registries hold a trial. A dash comes in several forms.
+_DASH = "[-\u2010\u2011\u2013]"
+_TRIAL_NUMBERS = re.compile(
+    r"(?<![A-Z0-9])(?:"
+    r"NCT\W{0,3}\d{8}|ISRCTN\W{0,3}\d{8}|ACTRN\W{0,3}\d{14}|DRKS\W{0,3}\d{8}|NTR\W{0,3}\d{3,4}"
+    r"|UMIN\W{0,3}\d{9}|KCT\W{0,3}\d{7}|PACTR\W{0,3}\d{15,16}|TCTR\W{0,3}\d{11}|jRCT\w?\d{9,10}"
+    r"|IRCT\W{0,3}\d{8,}(?:N\d+)?|CTRI/\d{4}/\d{2,3}/\d{6}"
+    rf"|[Cc][Hh][Ii]CTR(?:{_DASH}?[A-Z]+{_DASH}?)?\d{{8,10}}|RBR{_DASH}\w{{6,7}}"
+    rf"|\d{{4}}{_DASH}\d{{6}}{_DASH}\d{{2}}"  # EudraCT
+    r")(?!\d)"
+)
 
 #: What each fact may be called in the Cochrane files. If a download uses another name, add
 #: it here: nothing else has to change.
@@ -80,6 +98,8 @@ NAMES: dict[str, tuple[str, ...]] = {
     "year": ("publication_year", "year"),
     "language": ("language",),
     "type": ("publication_type", "article_type"),
+    # Read for a trial's number only: a registry's own record holds it there. Never stored.
+    "author": ("author", "authors"),
 }
 _KNOWN = frozenset(name for names in NAMES.values() for name in names)
 #: Facts of which a row can hold one only. Of the others the first name wins.
@@ -104,6 +124,7 @@ _MARKS = {
 _MARKED = {"review_data": "[RTI]", "title_abstract": "[TIT]"}  # the columns, and how they begin
 _SIMULATED_FILE = "_data_cleaned"  # the end of each file's name
 
+T = TypeVar("T")
 Step = Literal["included", "full_text", "title_abstract", "excluded", "not_included"]
 
 
@@ -138,15 +159,20 @@ def _names_a_step(text: str) -> bool:
     return any(letter.isalpha() for letter in text) and step_of(text) is not None
 
 
+class Study(NamedTuple):
+    sent: MatchRecord
+    step: Step
+    numbers: frozenset[str]  # under which registries hold its trial
+
+
 class _Found:
     """One Cochrane review while its parts are being collected."""
 
     def __init__(self) -> None:
         self.title = ""
         self.question: str | None = None
-        self.criteria: list[MatchCriterion] = []
         self.criteria_texts: set[str] = set()
-        self.studies: list[tuple[MatchRecord, Step]] = []
+        self.studies: list[Study] = []
         self.labels: Counter[tuple[str, Step | None]] = Counter()  # as written, and as read
         self.only_included = False  # the labels say no more than "in the review" or not
 
@@ -232,15 +258,17 @@ def _collect(node: Any, review: str, label: object, into: dict[str, _Found]) -> 
         own = "not_included"
     if "abstract" in facts or ("title" in facts and ("label" in facts or "criteria" not in facts)):
         if own is not None:
-            into[review].studies.append((_record(facts), own))
+            sent = _record(facts)
+            numbers = trial_numbers(sent.title, sent.abstract, facts.get("author"))
+            into[review].studies.append(Study(sent, own, numbers))
         if own is not None or "label" in facts:
             into[review].labels[str(label), own] += 1
         into[review].only_included |= marked is not None
     if "criteria" in facts:
         found = into[review]
+        first = not found.criteria_texts
         found.criteria_texts.add(str([facts["criteria"], facts.get("exclusion")]))
-        if not found.criteria:
-            found.criteria = _criteria(facts["criteria"], facts.get("exclusion"))
+        if first:
             found.question = str(facts["question"]).strip() if "question" in facts else None
             title = facts.get("review_title") or (facts.get("title") if own is None else None)
             found.title = str(title or review)
@@ -278,30 +306,10 @@ def _record(facts: Mapping[str, Any]) -> MatchRecord:
     )
 
 
-def _criteria(text: Any, exclusion: Any) -> list[MatchCriterion]:
-    """The published paragraph, one criterion for each sentence, in its own words.
-
-    A sentence that only excludes is an exclusion criterion. One that says both stays whole,
-    as an inclusion: cutting it could turn its meaning around.
-    """
-
-    def sentences(value: Any) -> list[str]:
-        parts = (
-            value if isinstance(value, list) else re.split(r"(?<=[.;])\s+(?=[A-Z])|\n+", str(value))
-        )
-        return [str(part).strip() for part in parts if str(part).strip()]
-
-    def kind(sentence: str) -> CriterionKind:
-        excludes = re.search(r"\bexclu|\bineligible|\bnot eligible", sentence, re.IGNORECASE)
-        return (
-            "exclusion" if excludes and not re.search(r"\binclu", sentence, re.I) else "inclusion"
-        )
-
-    pairs = [(kind(s), s) for s in sentences(text)]
-    pairs += [("exclusion", s) for s in sentences(exclusion or [])]
+def _typed(lines: Sequence[tuple[Any, str]]) -> list[MatchCriterion]:
     return [
-        MatchCriterion(id=f"c{n}", kind=side, text=sentence)
-        for n, (side, sentence) in enumerate(pairs, start=1)
+        MatchCriterion(id=f"c{n}", kind=kind, text=text)
+        for n, (kind, text) in enumerate(lines, start=1)
     ]
 
 
@@ -373,7 +381,7 @@ def _reviews_by_part(found: Mapping[str, _Found]) -> str:
 
     return (
         f"Reviews with records: {some([n for n, r in found.items() if r.studies])}\n"
-        f"Reviews with criteria: {some([n for n, r in found.items() if r.criteria])}"
+        f"Reviews with criteria: {some([n for n, r in found.items() if r.criteria_texts])}"
     )
 
 
@@ -411,11 +419,11 @@ def _cochrane(folder: Path) -> tuple[list[EvalReview], KeptMeans, list[str]]:
         for path in simulated or readable:
             seen += _collect_file(path, found, notes)
         if simulated:  # the criteria may stand only in the main set
-            lacking = {name for name, review in found.items() if not review.criteria}
+            lacking = {name for name, review in found.items() if not review.criteria_texts}
             for path in [p for p in readable if p not in simulated] if lacking else []:
                 other: dict[str, _Found] = defaultdict(_Found)
                 _collect_file(path, other, notes)
-                for name in lacking & {n for n, review in other.items() if review.criteria}:
+                for name in lacking & {n for n, review in other.items() if review.criteria_texts}:
                     other[name].studies = found[name].studies
                     other[name].labels = found[name].labels
                     found[name] = other[name]
@@ -424,7 +432,7 @@ def _cochrane(folder: Path) -> tuple[list[EvalReview], KeptMeans, list[str]]:
 
     usable: list[EvalReview] = []
     why: Counter[str] = Counter()
-    held: set[frozenset[tuple[MatchRecord, Step]]] = set()
+    held: set[frozenset[Study]] = set()
     for name in sorted(found):
         try:
             review = _cochrane_review(name, found[name])
@@ -449,8 +457,8 @@ def _cochrane(folder: Path) -> tuple[list[EvalReview], KeptMeans, list[str]]:
             f"Why:{reasons or ' none'}\n{_reviews_by_part(found)}\nLabels:{labels or ' none'}\n"
             f"Files and their columns:{listed or ' none'}\nFiles not read: {dict(others)}"
         )
-    chosen = random.Random(SEED).sample(usable, COCHRANE_REVIEWS)
-    chosen[0].role = "trial"
+    chosen, left_out = _chosen(usable)
+    notes += left_out
     print("The labels of the Cochrane files, and how they were read:")
     print("\n".join(_label_lines([found[review.id] for review in chosen])))
     for reason, n in why.most_common():
@@ -466,24 +474,71 @@ def _cochrane(folder: Path) -> tuple[list[EvalReview], KeptMeans, list[str]]:
     return chosen, means, notes
 
 
+def seeded_order(usable: Sequence[T]) -> list[T]:
+    """All of them in one drawn order: a review that leaves gives its place to the next."""
+    return random.Random(SEED).sample(usable, len(usable))
+
+
+def _chosen(usable: Sequence[EvalReview]) -> tuple[list[EvalReview], list[str]]:
+    """The first seven that pass the check of ``CochraneReview``, with their typed criteria."""
+    chosen: list[EvalReview] = []
+    left_out = []
+    nothing = "Nothing was written, nothing was sent."
+    for review in seeded_order(usable):
+        try:
+            typed = COCHRANE[review.id]
+        except KeyError:
+            raise SystemExit(
+                f"{review.id} has no typed criteria in manifest.py. They are never made from the "
+                f"published paragraph. Send this text to whoever helps you with prumo. {nothing}"
+            ) from None
+        kept = [record.sent for record in review.records if record.kept]
+        naming = sum(
+            bool(typed.excluded_words)
+            and re.search(typed.excluded_words or "", f"{r.title}\n{r.abstract}", re.I) is not None
+            for r in kept
+        )
+        said = f"{naming} of {len(kept)} kept records name what its published text excludes"
+        if not typed.excluded_words:
+            said = "its published text excludes nothing"
+        if (naming > MOST_NAMING_EXCLUDED * len(kept)) is not bool(typed.left_out):
+            raise SystemExit(
+                f"{review.id}: {said}. That and manifest.py do not agree on whether it may be "
+                f"used. Send this text to whoever helps you with prumo. {nothing}"
+            )
+        if typed.left_out:
+            left_out.append(
+                f"{review.id} ({review.title}) was left out: {typed.left_out} ({said})."
+            )
+            continue
+        print(f"Check of {review.id}: {said}.")
+        review.criteria = _typed(typed.criteria)
+        review.role = "deciding" if chosen else "trial"
+        chosen.append(review)
+        if len(chosen) == COCHRANE_REVIEWS:
+            return chosen, left_out
+    raise SystemExit(f"Only {len(chosen)} Cochrane reviews passed the check. {nothing}")
+
+
 def _cochrane_review(name: str, found: _Found) -> EvalReview:
     if not found.studies:
         raise ValueError("have no records with a label")
-    if not found.criteria:
+    if not found.criteria_texts:
         raise ValueError("have no selection criteria")
     if len(found.criteria_texts) > 1:
         raise ValueError("have more than one text of criteria")
-    if not any(record.title for record, _ in found.studies):
+    if not any(study.sent.title for study in found.studies):
         raise ValueError("have no title for any record: that column is not known")
-    steps = {step for _, step in found.studies}
+    steps = {study.step for study in found.studies}
     if "excluded" in steps and "title_abstract" not in steps:
         raise ValueError("do not say at which step a record was excluded")
     if not found.only_included and not steps & {"full_text", "excluded"}:
         raise ValueError("name no record excluded at full text, so which step is not known")
     records = [
-        (record, step not in ("title_abstract", "not_included")) for record, step in found.studies
+        (study.sent, study.step not in ("title_abstract", "not_included"), study.numbers)
+        for study in found.studies
     ]
-    return _sampled(name, found.title, "deciding", found.question, found.criteria, records)
+    return _sampled(name, found.title, "deciding", found.question, [], records)
 
 
 # --- SYNERGY ------------------------------------------------------------------------------
@@ -535,18 +590,14 @@ def _synergy(folder: Path, source: SynergyReview) -> EvalReview:
         if work.get("id") in kept
     }
     _whole(source.name, home, lines=len(rows), kept=kept, texts=len(records))
-    criteria = [
-        MatchCriterion(id=f"c{n}", kind=kind, text=text)
-        for n, (kind, text) in enumerate(source.criteria, start=1)
-    ]
     try:
         return _sampled(
             source.name,
             source.paper,
             "reported",
             source.question,
-            criteria,
-            list(records.values()),
+            _typed(source.criteria),
+            [(r, kept, trial_numbers(r.title, r.abstract)) for r, kept in records.values()],
         )
     except ValueError as reason:
         raise SystemExit(f"The records of {source.name} {reason}.") from None
@@ -571,25 +622,51 @@ def _whole(name: str, home: Path, *, lines: int, kept: Mapping[str, bool], texts
 # --- the sample ---------------------------------------------------------------------------
 
 
+def trial_numbers(*texts: object) -> frozenset[str]:
+    found = _TRIAL_NUMBERS.findall("\n".join(str(text) for text in texts if text))
+    return frozenset(re.sub(r"[\W_]", "", number).upper() for number in found)
+
+
+def _plain_title(title: str) -> str:
+    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", title).casefold()).strip()
+
+
 def _sampled(
     name: str,
     title: str,
     role: Role,
     question: str | None,
     criteria: list[MatchCriterion],
-    records: Sequence[tuple[MatchRecord, bool]],
+    records: Sequence[tuple[MatchRecord, bool, frozenset[str]]],
 ) -> EvalReview:
     """Up to 50 kept and 150 others with an abstract, by a fixed seed; the totals stay known."""
-    unique: dict[str, EvalRecord] = {}
-    without = 0
-    for sent, kept in records:
-        if not (sent.abstract or "").strip():
-            without += 1
+    kept_numbers = {n for _, kept, numbers in records if kept for n in numbers}
+    numbered: dict[tuple[str, int | None], set[str]] = defaultdict(set)
+    without = short = 0
+    copies: dict[tuple[str, int | None], list[EvalRecord]] = defaultdict(list)
+    for sent, kept, numbers in records:
+        length = len((sent.abstract or "").strip())
+        if length < MIN_ABSTRACT:
+            without += not length
+            short += length > 0
             continue
         text = f"{sent.title}\n{sent.abstract}"
         key = f"{name}:{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}"
-        kept = kept or (key in unique and unique[key].kept)
-        unique[key] = EvalRecord(id=key, kept=kept, sent=sent)
+        same = (_plain_title(sent.title) or key, sent.publication_year)
+        copies[same].append(EvalRecord(id=key, kept=kept, sent=sent))
+        numbered[same] |= numbers
+    unique: dict[str, EvalRecord] = {}
+    same_trial = set()
+    for same, group in copies.items():  # a kept copy stands for the others, then the longest one
+        best = max(group, key=lambda r: (r.kept, len(r.sent.abstract or ""), r.id))
+        if best.kept or best.id not in unique:
+            unique[best.id] = best
+        if numbered[same] & kept_numbers:
+            same_trial.add(best.id)
+    merged = sum(map(len, copies.values())) - len(unique)
+    same_trial = {key for key in same_trial if not unique[key].kept}
+    for key in same_trial:
+        del unique[key]
     sides = [
         [unique[k] for k in sorted(unique) if unique[k].kept is side] for side in (True, False)
     ]
@@ -611,6 +688,9 @@ def _sampled(
         kept_total=len(sides[0]),
         others_total=len(sides[1]),
         without_abstract=without,
+        short_abstract=short,
+        same_trial=len(same_trial),
+        merged=merged,
         records=sample,
     )
 
@@ -635,9 +715,12 @@ def main(argv: Sequence[str]) -> int:
         print(
             f"{kept} kept of {review.kept_total}, {len(review.records) - kept} others of ", end=""
         )
-        print(f"{review.others_total}; {review.without_abstract} without an abstract left out")
-        for criterion in review.criteria:
-            print(f"  [{criterion.kind}] {criterion.text}")
+        print(f"{review.others_total}")
+        print(f"Left out before the sample: {left_out_words([review])}")
+        for n, criterion in enumerate(review.criteria, start=1):
+            print(f"  {n} [{criterion.kind}] {criterion.text}")
+        for change in COCHRANE[review.id].changes if review.role != "reported" else ():
+            print(f"  Changed: {change}")
     print("\n" + "\n".join([*notes, f"Ready: {out / 'reviews.json'}. Nothing was sent."]))
     return 0
 

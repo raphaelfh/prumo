@@ -57,6 +57,7 @@ from screening_match_eval.manifest import (
     EvalRecord,
     EvalReview,
     EvalSet,
+    left_out_words,
     load_set,
     outside_the_code,
     reviews_hash,
@@ -391,6 +392,7 @@ def _reading(task: Task, output: MatchOutput, read: Mapping[tuple[str, bool], in
     total = review.kept_total if record.kept else review.others_total
     return Reading(
         review=review.id,
+        record=record.id,
         role=review.role,
         kept=record.kept,
         weight=total / read[review.id, record.kept],
@@ -424,13 +426,22 @@ def _report(
             "provider": args.provider,
             "model": args.model,
             "prompt_version": prompt.VERSION,
-            "records without an abstract": f"{sum(r.without_abstract for r in data.reviews)} in "
-            "these reviews, left out before the sample and in no figure",
+            "left out before the sample": f"{left_out_words(data.reviews)}. They are in no figure",
             "sources": SOURCES,
             "kept_means": data.kept_means,
             "note": " ".join(data.notes) or "none",
         },
     )
+
+
+def _titles_to_judge(data: EvalSet, report: Mapping[str, Any]) -> str:
+    """For the person alone: the report that is kept in the repository names only the ids."""
+    titles = {record.id: record.sent.title for r in data.reviews for record in r.records}
+    lines = ["# Others that stand above the median kept record", "", "Do not share this file."]
+    for one in report["others_above"]:
+        lines += ["", f"## {one['review']}, above {one['median']:g}", ""]
+        lines += [f"- {name}: {titles[name]}" for name in one["records"]] or ["None."]
+    return "\n".join(lines) + "\n"
 
 
 # --- the command --------------------------------------------------------------------------
@@ -548,7 +559,9 @@ def _go(
     report = _report(args, data, tasks, replies)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (out / "report.md").write_text(report_markdown(report), encoding="utf-8")
-    print(f"Done. The report is {out / 'report.md'}")
+    judge = out / "others-to-judge.md"
+    judge.write_text(_titles_to_judge(data, report), encoding="utf-8")
+    print(f"Done. The report is {out / 'report.md'}. Titles for you to judge: {judge}")
     return 0
 
 

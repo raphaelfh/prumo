@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import os
+import random
 import re
 import signal
 import subprocess
@@ -29,7 +30,11 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from screening_match_eval import prepare, runner, scoring
 from screening_match_eval.manifest import (
+    COCHRANE,
+    COCHRANE_REVIEWS,
+    SEED,
     SYNERGY,
+    CochraneReview,
     EvalRecord,
     EvalReview,
     EvalSet,
@@ -44,6 +49,7 @@ from screening_match_eval.scoring import (
     kept_above_line,
     share,
     unread_at_95,
+    upper_limit,
 )
 
 from app.llm.extractor import CallOptions, LlmUsage, attach_failed_usage, extract_structured
@@ -129,6 +135,7 @@ def _readings(role: Role, matches: list[tuple[int, bool, str]], review: str) -> 
     return [
         Reading(
             review=review,
+            record=f"{review}:{n}",
             role=role,
             kept=kept,
             weight=1.0,
@@ -137,7 +144,7 @@ def _readings(role: Role, matches: list[tuple[int, bool, str]], review: str) -> 
             findings=2,
             lost=0,
         )
-        for m, kept, side in matches
+        for n, (m, kept, side) in enumerate(matches)
     ]
 
 
@@ -156,11 +163,19 @@ def test_the_two_stop_figures_worked_by_hand() -> None:
 
     # 4 of 120 kept records under 30, and the same 4 suggested Exclude
     assert report["rule"] == "overall"
-    assert report["stops"]["kept_under_30"] == {"share": pytest.approx(4 / 120), "stop": False}
-    assert report["stops"]["kept_suggested_exclude"] == {
-        "share": pytest.approx(4 / 120),
-        "stop": False,
-    }
+    for figure in report["stops"].values():
+        assert (figure["count"], figure["kept"], figure["stop"]) == (4, 120, False)
+        assert figure["share"] == pytest.approx(4 / 120)
+        assert figure["upper"] == pytest.approx(upper_limit(4, 120))
+        # The review that causes a figure is seen.
+        assert [(r["review"], r["count"], r["kept"]) for r in figure["reviews"]] == [
+            *((f"r{i}", 1, 20) for i in range(4)),
+            *((f"r{i}", 0, 20) for i in (4, 5)),
+        ]
+    text = scoring.report_markdown(report)
+    assert "4 of 120, 3.3% (limit 10%; one-sided 95% upper limit 7.5%)" in text
+    assert "  - r0: 1 of 20, 5.0% (upper limit 21.6%)" in text
+    assert "included in the end" in text and "no clear reason to change" in text
 
     worse = [r for r in rows if r.role != "deciding"]
     for i in range(6):
@@ -171,6 +186,35 @@ def test_the_two_stop_figures_worked_by_hand() -> None:
         ) + _readings("deciding", [(10, False, "exclude")], f"r{i}")
     stops = scoring.build_report(worse, repeats=[], failed=[], about=ABOUT)["stops"]
     assert (stops["kept_under_30"]["stop"], stops["kept_suggested_exclude"]["stop"]) == (True, True)
+
+
+@pytest.mark.parametrize(
+    ("count", "of", "percent"),
+    # The exact limits of the method report; none of n is 1 - 0.05 ** (1 / n).
+    [(0, 197, 1.5), (5, 197, 5.3), (9, 197, 7.8), (10, 197, 8.5), (19, 197, 13.8), (20, 197, 14.4)],
+)
+def test_the_upper_limit_is_exact(count: int, of: int, percent: float) -> None:
+    assert round(100 * upper_limit(count, of), 1) == percent
+
+
+def test_the_upper_limit_at_its_ends() -> None:
+    assert upper_limit(0, 10) == pytest.approx(1 - 0.05**0.1)
+    assert upper_limit(10, 10) == 1.0
+
+
+def test_the_others_above_the_median_kept_record_are_named_by_id_only() -> None:
+    rows = _readings(
+        "deciding",
+        [(60, True, "include"), (70, True, "include"), (80, True, "include")]
+        + [(70, False, "include"), (71, False, "include"), (90, False, "include")],
+        "r",
+    )
+    rows += _readings("trial", [(10, True, "include"), (99, False, "include")], "t")
+
+    report = scoring.build_report(rows, repeats=[], failed=[], about=ABOUT)
+
+    assert report["others_above"] == [{"review": "r", "median": 70, "records": ["r:5", "r:4"]}]
+    assert "- r, above 70: r:5, r:4" in scoring.report_markdown(report)
 
 
 def test_a_figure_without_a_record_is_not_called_fine() -> None:
@@ -220,6 +264,9 @@ def _review(name: str, role: Role, kept: int, others: int) -> EvalReview:
         kept_total=kept * 2,
         others_total=others * 30,
         without_abstract=1,
+        short_abstract=0,
+        same_trial=0,
+        merged=0,
         records=records,
     )
 
@@ -370,10 +417,37 @@ def test_a_whole_run_reads_each_record_once_and_writes_the_report(
     )
     assert "a-test-key" not in everything
     assert "We studied" not in text  # no text of a record in what may be committed
+    assert not re.search(r"(one|two) \d", text)  # no title either
 
     again = Stub()
     assert _start(folders, again) == 0
     assert again.sent == []  # everything is stored: nothing is paid twice
+
+
+def test_the_titles_to_judge_stand_in_a_file_of_their_own(folders: tuple[Path, Path]) -> None:
+    class OneHigh(Stub):
+        async def call(self, **given: Any) -> Any:
+            reply, usage = await super().call(**given)
+            high = "one 4" in given["user_prompt"]  # an other record of a deciding review
+            return reply.model_copy(update={"rating": 95 if high else 80}), usage
+
+    assert _start(folders, OneHigh()) == 0
+
+    titles = (folders[1] / "others-to-judge.md").read_text(encoding="utf-8")
+    assert "one-4: one 4" in titles and "one 3" not in titles and "We studied" not in titles
+    for name in ("report.md", "report.json"):
+        text = (folders[1] / name).read_text(encoding="utf-8")
+        assert "one-4" in text and "one 4" not in text
+
+
+def test_reviews_of_an_earlier_version_are_refused_in_words(folders: tuple[Path, Path]) -> None:
+    held = folders[0] / "reviews.json"
+    old = json.loads(held.read_text(encoding="utf-8"))
+    del old["reviews"][0]["merged"]
+    held.write_text(json.dumps(old), encoding="utf-8")
+
+    with pytest.raises(SystemExit, match="prepare command again"):
+        _start(folders, Stub(), "--dry-run")
 
 
 def test_no_text_of_a_call_goes_to_a_trace(folders: tuple[Path, Path]) -> None:
@@ -811,6 +885,25 @@ def _csv(rows: list[dict[str, Any]]) -> str:
     return held.getvalue()
 
 
+#: Long enough to be read.
+FILL = "and what was seen in the people who took part" + " in as many words as it takes" * 2
+
+
+class _AnyReview(dict[str, CochraneReview]):
+    def __missing__(self, name: str) -> CochraneReview:
+        return CochraneReview(
+            criteria=(("inclusion", f"Trials for {name}"), ("exclusion", "Children"))
+        )
+
+
+@pytest.fixture(autouse=True)
+def typed(monkeypatch: pytest.MonkeyPatch) -> dict[str, CochraneReview]:
+    """The made-up reviews have typed criteria too."""
+    made = _AnyReview()
+    monkeypatch.setattr(prepare, "COCHRANE", made)
+    return made
+
+
 def _studies(review: str, kept: int, others: int) -> list[dict[str, Any]]:
     labels = ["included", "excluded after full-text screening"] * kept
     labels = labels[:kept] + ["excluded during title and abstract screening"] * others
@@ -818,7 +911,7 @@ def _studies(review: str, kept: int, others: int) -> list[dict[str, Any]]:
         {
             "review_id": review,
             "title": f"{review} study {i}",
-            "abstract": f"Text {i}",
+            "abstract": f"Text {i} {FILL}",
             "label": label,
         }
         for i, label in enumerate(labels)
@@ -863,7 +956,7 @@ def _synergy(folder: Path, version: str = "synergy-dataset-v1.0") -> Path:
             {
                 "id": i,
                 "title": f"Work {n}",
-                "abstract_inverted_index": {"trial": [1], "A": [0], str(n): [2]},
+                "abstract_inverted_index": {"trial": [1], "A": [0], f"{n} {FILL}": [2]},
                 "publication_year": 2001,
                 "type": "article",
             }
@@ -892,10 +985,9 @@ def test_prepare_makes_nine_reviews_with_their_roles_and_real_totals(tmp_path: P
         if review.role != "reported":
             assert (kept, len(review.records) - kept) == (50, 150)
             assert (review.kept_total, review.others_total) == (60, 200)
-            assert [(c.kind, c.text[:14]) for c in review.criteria] == [
-                ("inclusion", "We included ra"),
-                ("inclusion", "Trials that in"),
-                ("exclusion", "We excluded cr"),
+            assert [(c.id, c.kind, c.text) for c in review.criteria] == [
+                ("c1", "inclusion", f"Trials for {review.id}"),
+                ("c2", "exclusion", "Children"),
             ]
         else:
             assert (kept, len(review.records) - kept) == (12, 68)
@@ -1035,7 +1127,7 @@ def _simulated(folder: Path, reviews: int = 8, kept: int = 12, others: int = 60)
                 "Publication Year": "2021",
                 "Author": "Doe, J",
                 "Review_data": about,
-                "Title_Abstract": f"[TIT] R{i} study {n} [ABS] Text {n} with [ABS] in it",
+                "Title_Abstract": f"[TIT] R{i} study {n} [ABS] Text {n} {FILL} with [ABS] in it",
                 "included": n < kept,
             }
             for n in range(kept + others)
@@ -1057,10 +1149,8 @@ def test_prepare_reads_the_simulated_searches_and_says_what_kept_means(
     review = next(r for r in data.reviews if r.role == "deciding")
     assert re.fullmatch(r"CD01000\d", review.id)
     assert review.title == f"Review {review.id[-1]}" and review.question == "To assess."
-    assert [(c.kind, c.text) for c in review.criteria] == [
-        ("inclusion", "We included randomised trials [RCTs]."),
-        ("exclusion", "We excluded children."),
-    ]
+    # Never the published paragraph cut into sentences: what was typed.
+    assert [c.text for c in review.criteria] == [f"Trials for {review.id}", "Children"]
     assert (review.kept_total, review.others_total, review.without_abstract) == (12, 60, 1)
     sent = review.records[0].sent
     assert sent.title.startswith(f"R{review.id[-1]} study") and sent.publication_year == 2021
@@ -1094,3 +1184,158 @@ def test_the_report_says_what_kept_means(means: str, said: str, not_said: str) -
     )
     assert f"Kept means {means}." in text
     assert said in text and not_said not in text
+
+
+# --- which reviews, and which records ------------------------------------------------------
+
+
+def _seven(tmp_path: Path) -> list[EvalReview]:
+    assert _prepare(tmp_path / "c", tmp_path / "s", tmp_path / "data") == 0
+    return [r for r in load_set(tmp_path / "data").reviews if r.role != "reported"]
+
+
+@pytest.mark.parametrize("usable", [7, 18, 22])
+def test_the_order_begins_with_the_seven_that_were_drawn_before(usable: int) -> None:
+    names = [f"CD{i}" for i in range(usable)]
+
+    order = prepare.seeded_order(names)
+
+    assert order[:COCHRANE_REVIEWS] == random.Random(SEED).sample(names, COCHRANE_REVIEWS)
+    assert sorted(order) == sorted(names)
+
+
+def test_a_review_that_was_left_out_gives_its_place_to_the_next(
+    tmp_path: Path, typed: dict[str, CochraneReview]
+) -> None:
+    _cochrane(tmp_path / "c")
+    _synergy(tmp_path / "s")
+    order = prepare.seeded_order([f"CD{i:03}" for i in range(9)])
+    out = order[6]
+    typed[out] = CochraneReview((), excluded_words="study [0-9]", left_out="it says two things")
+
+    reviews = _seven(tmp_path)
+
+    assert [r.id for r in reviews] == [*order[:6], order[7]]
+    assert [r.role for r in reviews] == ["trial"] + ["deciding"] * 6
+    (note,) = load_set(tmp_path / "data").notes
+    assert out in note and "it says two things" in note and "50 of 50" in note
+
+
+def test_a_chosen_review_without_typed_criteria_stops_prepare(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = prepare.seeded_order([f"CD{i:03}" for i in range(9)])
+    monkeypatch.setattr(
+        prepare, "COCHRANE", {n: CochraneReview((("inclusion", "Adults"),)) for n in names[:6]}
+    )
+    with pytest.raises(SystemExit, match=f"{names[6]} has no typed criteria"):
+        _prepare(_cochrane(tmp_path / "c"), _synergy(tmp_path / "s"), tmp_path / "data")
+    assert not (tmp_path / "data").exists()
+
+
+@pytest.mark.parametrize(("words", "left_out"), [("study [0-9]", ""), ("no such words", "x")])
+def test_the_check_and_what_was_typed_must_agree(
+    tmp_path: Path, typed: dict[str, CochraneReview], words: str, left_out: str
+) -> None:
+    first = prepare.seeded_order([f"CD{i:03}" for i in range(9)])[0]
+    typed[first] = CochraneReview((("inclusion", "Adults"),), (), words, left_out)
+
+    with pytest.raises(SystemExit, match=f"{first}.*do not agree"):
+        _prepare(_cochrane(tmp_path / "c"), _synergy(tmp_path / "s"), tmp_path / "data")
+    assert not (tmp_path / "data").exists()
+
+
+def test_every_typed_review_can_be_asked_about() -> None:
+    for name, review in COCHRANE.items():
+        assert bool(review.criteria) is not bool(review.left_out), name
+        texts = " ".join(text for _, text in review.criteria)
+        assert "Primary outcomes" not in texts and "\u2010" not in texts
+
+
+def _some(records: list[tuple[str, str, int | None, bool]]) -> EvalReview:
+    """A review of these records and enough plain ones."""
+    plain = [(f"Plain {i}", f"Text {i} {FILL}", 2000, i < 12) for i in range(72)]
+    return prepare._sampled(
+        "R",
+        "T",
+        "deciding",
+        None,
+        [MatchCriterion(id="c1", kind="inclusion", text="Adults")],
+        [
+            (
+                MatchRecord(title=title, abstract=abstract, publication_year=year),
+                kept,
+                prepare.trial_numbers(title, abstract),
+            )
+            for title, abstract, year, kept in [*plain, *records]
+        ],
+    )
+
+
+def test_an_other_with_the_registration_number_of_a_kept_record_is_left_out() -> None:
+    review = _some(
+        [
+            ("Main paper", f"{FILL} Registered: NCT01234567.", 2010, True),
+            ("Its registration, NCT 01234567", FILL + " more words here", 2009, False),
+            ("No text ISRCTN12345678", "", 2011, True),
+            ("Design", f"{FILL} (ISRCTN 12345678)", 2008, False),
+            ("Another trial", f"{FILL} NCT07654321", 2010, False),
+            ("A second kept paper", f"{FILL} NCT01234567 again", 2012, True),
+        ]
+    )
+    assert review.same_trial == 2
+    assert (review.kept_total, review.others_total) == (14, 61)
+    assert not {"Design", "Its registration, NCT 01234567"} & {r.sent.title for r in review.records}
+
+
+@pytest.mark.parametrize(
+    ("one", "same"),
+    [
+        ("ACTRN12605000123456", "ACTRN 12605000123456"),
+        ("EudraCT 2005-001234-12", "2005\u2010001234\u201012"),
+        ("ChiCTR-TRC-10001234", "ChiCTR-TRC-10001234"),
+        ("UMIN000012345", "UMIN 000012345"),
+    ],
+)
+def test_a_registration_number_is_known_however_it_is_written(one: str, same: str) -> None:
+    def numbers(text: str) -> set[str]:
+        return prepare.trial_numbers(text)
+
+    assert numbers(f"see {one}.") == numbers(f"({same})") != set()
+
+
+def test_a_registration_number_in_the_author_cell_counts_and_is_not_stored(tmp_path: Path) -> None:
+    """A registry's own record stands in the simulated searches with its number as the author."""
+    folder = _simulated(tmp_path / "c", reviews=7)
+    for path in folder.iterdir():
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        for at in (1, 20, 21):  # one kept, two others
+            lines[at] = lines[at].replace('"Doe, J"', "NCT01234567")
+        path.write_text("".join(lines), encoding="utf-8")
+    _synergy(tmp_path / "s")
+
+    reviews = _seven(tmp_path)
+
+    assert {(r.kept_total, r.others_total, r.same_trial) for r in reviews} == {(12, 58, 2)}
+    assert "NCT01234567" not in (tmp_path / "data" / "reviews.json").read_text(encoding="utf-8")
+
+
+def test_an_abstract_under_100_characters_is_left_out_and_counted() -> None:
+    review = _some([("Stub", "x" * 99, 2010, True), ("Whole", "x" * 100, 2010, True)])
+    assert (review.short_abstract, review.without_abstract, review.kept_total) == (1, 0, 13)
+
+
+def test_one_title_in_one_year_is_one_record_kept_if_a_copy_with_an_abstract_is() -> None:
+    review = _some(
+        [
+            ("Calcium and weight.", f"{FILL} long, and longer", 2010, False),
+            ("CALCIUM  and Weight", f"{FILL} short", 2010, True),
+            ("Calcium and weight", f"{FILL} short", 2011, False),  # another year
+            ("Only a kept title", "", 2010, True),
+            ("Only a kept title", f"{FILL} full", 2010, False),  # so it stays an other
+        ]
+    )
+    assert review.merged == 1
+    assert (review.kept_total, review.others_total, review.without_abstract) == (13, 62, 1)
+    (kept,) = [r for r in review.records if r.sent.title == "CALCIUM  and Weight"]
+    assert kept.kept
