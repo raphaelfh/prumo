@@ -10,6 +10,7 @@ from app.core.error_handler import ValidationError
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
+from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -115,10 +116,7 @@ class ScreeningPolicyService:
         for phase in _PHASES:
             decided = {a for a, s in states_before[phase].items() if s.state.outcome}
             still = {a for a, s in states_after[phase].items() if s.state.outcome}
-            two_to_one = (policy.phase(phase).current, after.phase(phase).current) == (
-                "two_people",
-                "one_person",
-            )
+            two_to_one = (policy.phase(phase).required, after.phase(phase).required) == (2, 1)
             stop_waiting[phase] = {
                 s.article_id
                 for s in states_before[phase].values()
@@ -153,7 +151,16 @@ class ScreeningPolicyService:
             title_abstract=_choice(policy.title_abstract),
             full_text=_choice(policy.full_text),
             reviewer_capable=await self.members.count_reviewer_capable(project_id),
-            can_remove_full_text=not await self.policies.has_full_text_work(project_id=project_id),
+            can_remove_full_text=not (
+                await self._ai_needs_full_text(project_id, policy)
+                or await self.policies.has_full_text_work(project_id=project_id)
+            ),
+        )
+
+    async def _ai_needs_full_text(self, project_id: UUID, policy: ProjectPolicy) -> bool:
+        """The AI decides alone, or something it kept is not taken back: people read the reports."""
+        return policy.title_abstract.current == "ai_only" or (
+            await ScreeningAiOnlyRepository(self.db).keeps_any(project_id)
         )
 
     async def set(
@@ -181,6 +188,18 @@ class ScreeningPolicyService:
                 field="mark_selected",
             )
         ai_match, shows = _ai_choice(policy, body)
+        if body.title_abstract == "ai_only":
+            if policy.title_abstract.current != "ai_only":
+                raise ScreeningStateError(
+                    ApiErrorCode.SCREENING_AI_CHECK_NOT_READY,
+                    "The AI decides alone only after a manager accepts a random check.",
+                    details={"why": "not_accepted"},
+                )
+            if not ai_match:
+                raise ScreeningStateError(
+                    ApiErrorCode.SCREENING_CONFIG_FROZEN,
+                    "The AI decides alone here, so it goes on reading. Choose people first.",
+                )
         wanted: dict[ScreeningPhase, Decides] = {
             TITLE_ABSTRACT: body.title_abstract,
             FULL_TEXT: body.full_text,
@@ -218,6 +237,11 @@ class ScreeningPolicyService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_TOO_FEW_REVIEWERS,
                 "Two people need two members who can screen.",
+            )
+        if changes.get(FULL_TEXT) == "none" and await self._ai_needs_full_text(project_id, policy):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_CONFIG_FROZEN,
+                "People read at full text what the AI kept. Take back the AI's decisions first.",
             )
         if changes.get(FULL_TEXT) == "none" and await self.policies.has_full_text_work(
             project_id=project_id

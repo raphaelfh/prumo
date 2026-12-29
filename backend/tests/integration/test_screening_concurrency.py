@@ -81,6 +81,7 @@ from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ai_check import check_project
 from tests.integration.helpers.ai_match import ABSTRACT, ready_to_read, save_choice, store_reading
+from tests.integration.helpers.ai_only import ai_decides, ai_only_project
 from tests.integration.helpers.screening_ai_fixtures import add_reading, make_consent
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -2370,3 +2371,43 @@ async def test_the_missed_records_asked_while_another_check_starts_are_hidden(
 
         async with asyncio.timeout(20):
             await asyncio.gather(start(), ask())
+
+
+# --- what the AI decided alone -------------------------------------------------------------
+
+
+@contextlib.asynccontextmanager
+async def _ai_only(
+    factory: Factory, monkeypatch: pytest.MonkeyPatch, records: int = 3
+) -> AsyncIterator[tuple[UUID, list[UUID], UUID]]:
+    """A committed project where the AI decides alone: (project, assignments, accepted check)."""
+    ready_to_read(monkeypatch)
+    monkeypatch.setattr(screening_ai_tasks, "kick_ai_reading", AsyncMock())
+    project = None
+    try:
+        async with factory() as s:
+            project, assignments, check = await ai_only_project(s, records)
+        yield project, assignments, check
+    finally:
+        async with factory() as s:
+            await s.execute(text("DELETE FROM public.projects WHERE id = :p"), {"p": project})
+            await s.commit()
+
+
+async def test_two_people_answer_over_it_at_once_and_one_is_refused(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with (
+        _screening(session_factory, reviewers=2) as (_, people, _),
+        _ai_only(session_factory, monkeypatch) as (_, (record, *_), check),
+    ):
+        async with session_factory() as s:
+            await ai_decides(s, check, record, "include")
+        done = await asyncio.gather(
+            *(_decide(session_factory, record, person) for person in people),
+            return_exceptions=True,
+        )
+        (refused,) = [e for e in done if isinstance(e, BaseException)]
+        assert isinstance(refused, ScreeningStateError)
+        assert refused.code == "SCREENING_REVIEWER_CAP"
+        assert await _decision_rows(session_factory, record) == 1

@@ -144,10 +144,9 @@ def _protocol_words(facts: ProtocolFacts) -> list[Word]:
 
 
 def one_person_decides(policy: ProjectPolicy) -> bool:
-    """One person in every phase in use; ``False`` while nobody has chosen."""
-    chosen = [policy.phase(phase).current for phase in _PHASES]
-    in_use = [decides for decides in chosen if decides not in (None, "none")]
-    return bool(in_use) and all(decides == "one_person" for decides in in_use)
+    """One answer is enough in every phase in use; ``False`` while nobody has chosen."""
+    in_use = [n for phase in _PHASES if (n := policy.phase(phase).required) is not None]
+    return bool(in_use) and all(needed == 1 for needed in in_use)
 
 
 @dataclass(frozen=True, slots=True)

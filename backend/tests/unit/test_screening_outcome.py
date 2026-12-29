@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.services.screening_outcome import (
+    AiDecision,
     AssignmentState,
     CurrentDecision,
     CurrentRuling,
@@ -342,3 +343,83 @@ def test_record_status(
         record_status(state, seated=seated, is_arbitrator=is_arbitrator, can_review=can_review)
         == expected
     )
+
+
+# --- what the AI decided alone ----------------------------------------------------------------
+
+
+def _ai(decision: str, day: float = 0.25, *, withdrawn: float | None = None) -> AiDecision:
+    return AiDecision(
+        id=uuid4(),
+        check_id=uuid4(),
+        decision=decision,  # type: ignore[arg-type]
+        criterion="Adults" if decision == "exclude" else None,
+        created_at=_AT + timedelta(days=day),
+        withdrawn_at=None if withdrawn is None else _AT + timedelta(days=withdrawn),
+    )
+
+
+_INCLUDED, _EXCLUDED = _ai("include"), _ai("exclude")
+
+
+@pytest.mark.parametrize(
+    ("answers", "ruling", "ai", "step", "read", "kind"),
+    [
+        ([], None, _INCLUDED, True, "include", "ai"),
+        ([], None, _EXCLUDED, True, "exclude", "ai"),
+        ([], None, _INCLUDED, False, "pending", None),
+        ([], None, _EXCLUDED, False, "exclude", "ai"),
+        ([], None, None, True, "pending", None),
+        ([_d(A, "include")], None, _EXCLUDED, True, "include", "solo"),
+        ([_d(A, "exclude:A")], None, _INCLUDED, True, "exclude", "solo"),
+        ([_d(A, "include"), _d(B, "exclude:A")], None, _INCLUDED, True, "conflict", None),
+        ([_d(A, "include"), _d(B, "exclude:A")], _ruling("include"), _EXCLUDED, True, "include",
+         "arbitrated"),
+    ],
+)  # fmt: skip
+@pytest.mark.parametrize("choice", ["ai_only", "one_person"])
+def test_derive_state_with_an_ai_decision(
+    choice: str,
+    answers: list[CurrentDecision],
+    ruling: CurrentRuling | None,
+    ai: AiDecision | None,
+    step: bool,
+    read: str,
+    kind: str | None,
+) -> None:
+    """It speaks only while no person has: an answer or a ruling is all that counts then."""
+    state = derive_state(
+        _policy(choice), answers, ruling, is_full_text=False, has_full_text=step, ai=ai
+    )
+    assert _read(state) == read
+    assert (state.outcome.kind if state.outcome else None) == kind
+
+
+@pytest.mark.parametrize("choices", [("ai_only", "two_people"), ("two_people",)])
+def test_one_answer_is_enough_over_an_ai_decision_whatever_the_choice(
+    choices: tuple[str, ...],
+) -> None:
+    later = [_d(A, "exclude:A", day=1.5)]
+    alone = derive_state(_policy(*choices), later, None, is_full_text=False, has_full_text=True)
+    over = derive_state(
+        _policy(*choices), later, None, is_full_text=False, has_full_text=True, one_is_enough=True
+    )
+    assert (_read(alone), _read(over)) == ("pending", "exclude")
+
+
+@pytest.mark.parametrize(
+    ("decided", "withdrawn", "stood"),
+    [(0.25, None, True), (0.5, None, True), (0.75, None, False), (0.25, 0.4, False),
+     (0.25, 0.75, True)],
+)  # fmt: skip
+def test_an_ai_decision_stood_between_its_two_moments(
+    decided: float, withdrawn: float | None, stood: bool
+) -> None:
+    ai = _ai("exclude", decided, withdrawn=withdrawn)
+    assert ai.stood_at(_d(A, "include").created_at) is stood
+
+
+def test_ai_only_needs_one_answer() -> None:
+    policy = _policy("two_people", "ai_only")
+    assert policy.required == 1
+    assert _read(_derive(policy, [_d(A, "include")])) == "include"

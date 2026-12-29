@@ -21,6 +21,8 @@ from app.models.screening import (
     ScreeningArbitration,
     ScreeningDecision,
 )
+from app.models.screening_ai import ScreeningAiDecision
+from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.screening import ScreeningPhase
 from app.services.screening_merged_answers import (
@@ -33,6 +35,7 @@ from app.services.screening_merged_answers import (
 from app.services.screening_outcome import (
     CONFLICT,
     HOLD,
+    AiDecision,
     AssignmentState,
     CurrentDecision,
     CurrentRuling,
@@ -55,6 +58,8 @@ class AssignmentSnapshot:
     settled_after_merge: bool = False
     """The answers alone decide the record, a removed copy differed from that, and the ruling
     was made with the copy merged in."""
+    ai: AiDecision | None = None
+    """The decision of the AI alone that gives the record its outcome."""
 
     def seats(self, reviewer_id: UUID) -> bool:
         """THE seat rule: ``reviewer_id`` has a decision on this record."""
@@ -62,23 +67,29 @@ class AssignmentSnapshot:
 
     @property
     def reached_at(self) -> datetime:
-        """When the record got the outcome it has: by its ruling, else by its last answer."""
+        """When the record got the outcome it has: by its ruling, else by its last answer, else
+        by the AI."""
         if self.ruling is not None:
             return self.ruling.created_at
+        if self.ai is not None:
+            return self.ai.created_at
         return max(d.created_at for d in self.decisions)
 
 
 def may_join(snapshot: AssignmentSnapshot, reviewer_id: UUID) -> bool:
-    """Someone without a counted answer may add one only while the record is pending."""
-    return not snapshot.seats(reviewer_id) and snapshot.state.phase == "pending"
+    """Someone without a counted answer may add one only while the record is pending, or only
+    the AI decided it."""
+    return not snapshot.seats(reviewer_id) and (
+        snapshot.state.phase == "pending" or snapshot.ai is not None
+    )
 
 
 def may_redecide(snapshot: AssignmentSnapshot, policy: PhasePolicy, reviewer_id: UUID) -> bool:
-    """A reviewer may replace their answer: one person decides now, it is the record's only
+    """A reviewer may replace their answer: one answer is needed now, it is the record's only
     answer, and there is no ruling. Not while a removed copy differs: the same answer again
     would settle nothing (``may_rule`` does)."""
     return (
-        policy.current == "one_person"
+        policy.required == 1
         and snapshot.ruling is None
         and not snapshot.copies_differ
         and [d.reviewer_id for d in snapshot.decisions] == [reviewer_id]
@@ -124,6 +135,25 @@ def _current_decision(row: ScreeningDecision, settled: bool) -> CurrentDecision:
     )
 
 
+def _ai_decisions(rows: Sequence[ScreeningAiDecision]) -> dict[UUID, tuple[AiDecision, ...]]:
+    """What the AI decided about each record, taken back or not."""
+    withdrawn = {row.withdraws_id: row.created_at for row in rows if row.decision == "withdrawn"}
+    made: dict[UUID, list[AiDecision]] = defaultdict(list)
+    for row in rows:
+        if row.decision != "withdrawn":
+            made[row.assignment_id].append(
+                AiDecision(
+                    id=row.id,
+                    check_id=row.check_id,
+                    decision=row.decision,  # type: ignore[arg-type]  # CHECK-constrained text
+                    criterion=row.criterion,
+                    created_at=row.created_at,
+                    withdrawn_at=withdrawn.get(row.id),
+                )
+            )
+    return {assignment_id: tuple(found) for assignment_id, found in made.items()}
+
+
 def _current_ruling(row: ScreeningArbitration) -> CurrentRuling:
     return CurrentRuling(
         id=row.id,
@@ -147,6 +177,18 @@ class LoadedAssignments:
     # Both the same whatever phase or subset was loaded, so a record has one state everywhere.
     merged: MergedAnswers = field(default_factory=dict)
     answered_at_full_text: frozenset[UUID] = frozenset()  # of the records in ``merged``
+    ai: dict[UUID, tuple[AiDecision, ...]] = field(default_factory=dict)  # by assignment id
+    selected: frozenset[UUID] = frozenset()  # articles; read only where the AI excluded some
+
+    def _ai_speaks(self, article_id: UUID, assignment_id: UUID) -> AiDecision | None:
+        """The standing decision of the AI, where nothing a person did for this report wins: an
+        answer to a removed copy, or, over an exclusion, a selection outside prumo."""
+        standing = next((d for d in self.ai.get(assignment_id, ()) if d.withdrawn_at is None), None)
+        if standing is None or (article_id, TITLE_ABSTRACT) in self.merged:
+            return None
+        if standing.decision == "exclude" and article_id in self.selected:
+            return None
+        return standing
 
     def states(
         self, phase: ScreeningPhase, policy: ProjectPolicy
@@ -160,6 +202,12 @@ class LoadedAssignments:
         ) -> AssignmentSnapshot:
             current = self.decisions.get(assignment_id, ())
             ruling = self.rulings.get(assignment_id)
+            ai = self._ai_speaks(article_id, assignment_id)
+            one_is_enough = any(
+                made.stood_at(answer.created_at)
+                for made in self.ai.get(assignment_id, ())
+                for answer in current
+            )
 
             def derived(ruling: CurrentRuling | None) -> AssignmentState:
                 return derive_state(
@@ -168,12 +216,22 @@ class LoadedAssignments:
                     ruling,
                     is_full_text=of == FULL_TEXT,
                     has_full_text=policy.has_full_text,
+                    ai=ai,
+                    one_is_enough=one_is_enough,
                 )
 
             state = derived(ruling)
             merged = self.merged.get((article_id, of), ())
             if not merged or state.outcome is None:
-                return AssignmentSnapshot(assignment_id, article_id, current, ruling, state)
+                decided_by_ai = state.outcome is not None and state.outcome.kind == "ai"
+                return AssignmentSnapshot(
+                    assignment_id,
+                    article_id,
+                    current,
+                    ruling,
+                    state,
+                    ai=ai if decided_by_ai else None,
+                )
             if copies_need_second_look(
                 state.outcome,
                 ruling,
@@ -251,6 +309,14 @@ async def load_assignments(
         project_id=project_id, assignment_ids=read_ids, hold=HOLD
     )
     rulings = await repo.latest_rulings(project_id=project_id, assignment_ids=read_ids)
+    ai = _ai_decisions(
+        await ScreeningAiOnlyRepository(db).decisions(project_id, assignment_ids=read_ids)
+    )
+    selected: frozenset[UUID] = frozenset()
+    if any(
+        d.decision == "exclude" and d.withdrawn_at is None for made in ai.values() for d in made
+    ):
+        selected = frozenset(await repo.selected_elsewhere_ids(project_id=project_id))
     grouped: dict[UUID, list[CurrentDecision]] = defaultdict(list)
     for row, settled in decisions:
         grouped[row.assignment_id].append(_current_decision(row, settled))
@@ -261,6 +327,8 @@ async def load_assignments(
         {a: _current_ruling(row) for a, row in rulings.items()},
         merged,
         answered_at_full_text,
+        ai,
+        selected,
     )
 
 

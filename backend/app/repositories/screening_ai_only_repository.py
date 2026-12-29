@@ -9,6 +9,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.screening import (
     TITLE_ABSTRACT,
@@ -16,7 +17,7 @@ from app.models.screening import (
     ScreeningAssignment,
     ScreeningDecision,
 )
-from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord
+from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord, ScreeningAiDecision
 from app.repositories.duplicate_repository import extraction_work
 from app.repositories.row_lookup import by_index, looked_up
 from app.repositories.screening_ai_repository import shown_a_result
@@ -64,6 +65,37 @@ class ScreeningAiOnlyRepository:
             .execution_options(populate_existing=True)
         )
         return list((await self.db.execute(stmt)).scalars())
+
+    async def decisions(
+        self, project_id: UUID, *, assignment_ids: Sequence[UUID] | None = None
+    ) -> list[ScreeningAiDecision]:
+        """Every decision the AI made alone in the project, and every one taken back, oldest
+        first; of these records only when they are given."""
+        row = ScreeningAiDecision
+        stmt = (
+            select(row)
+            .join(ScreeningAiCheck, ScreeningAiCheck.id == row.check_id)
+            .where(ScreeningAiCheck.project_id == project_id)
+            .order_by(row.created_at, row.id)
+        )
+        if assignment_ids is not None:
+            stmt = stmt.where(any_of(row.assignment_id, assignment_ids))
+        return list((await self.db.execute(stmt)).scalars())
+
+    async def keeps_any(self, project_id: UUID) -> bool:
+        """An include of the AI alone that nobody took back, answered by a person since or not."""
+        made, withdrawal = ScreeningAiDecision, aliased(ScreeningAiDecision)
+        stmt = (
+            select(made.id)
+            .join(ScreeningAiCheck, ScreeningAiCheck.id == made.check_id)
+            .where(
+                ScreeningAiCheck.project_id == project_id,
+                made.decision == "include",
+                ~looked_up(withdrawal.withdraws_id == made.id),
+            )
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).first() is not None
 
     async def by_id(self, project_id: UUID, check_id: UUID) -> ScreeningAiCheck | None:
         """The one predicate of ``screening_ai_only.owned_ai_check``."""

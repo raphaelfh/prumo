@@ -10,6 +10,7 @@ from uuid import UUID
 
 from app.repositories.screening_repository import RecordSource
 from app.schemas.screening import (
+    ScreeningAiDecisionRead,
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordStatus,
@@ -69,6 +70,7 @@ def record_row(
     names: dict[UUID, str | None],
     ta: tuple[Outcome, int] | None = None,
     my_place: int | None = None,
+    checking: bool = False,
 ) -> ScreeningRecordRow:
     """One records-list row; of another reviewer only the outcome leaves here, and their
     answer and name on a row the caller reads as ``conflict``.
@@ -76,7 +78,8 @@ def record_row(
     ``ta`` is a full-text row's title/abstract outcome and the number of answers that
     decided it, else ``None``. ``held`` are the copies that wait outside the queue,
     ``selected`` the records an external selection keeps out of it. ``my_place`` comes from the
-    caller's own order, never from another person's.
+    caller's own order, never from another person's. ``checking``: a random check is open, so
+    the row says that the AI decided the record and not why.
     """
     mine = next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
     outcome = snapshot.state.outcome
@@ -109,6 +112,14 @@ def record_row(
         selected_elsewhere=source.article_id in selected,
         my_answered_at=mine.created_at if mine is not None else None,
         second_look=_second_look(snapshot, viewer_id, names) if status == "conflict" else None,
+        ai_decision=(
+            ScreeningAiDecisionRead(
+                decision=snapshot.ai.decision,
+                criterion=None if checking else snapshot.ai.criterion,
+            )
+            if snapshot.ai is not None
+            else None
+        ),
     )
 
 

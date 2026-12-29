@@ -1,7 +1,8 @@
 """Screening outcome derivation: pure rules over each reviewer's current decision.
 
-Nothing here touches the database. ``derive_state`` turns the current decisions,
-the latest ruling and the history of who decides into a phase and an outcome; ``caller_status`` and
+Nothing here touches the database. ``derive_state`` turns the current decisions, the latest
+ruling, what the AI decided alone and the history of who decides into a phase and an outcome;
+``caller_status`` and
 ``reveals_peers`` decide what one caller is told about it; ``record_status``
 is the records list's reading of ``caller_status``. ``reveals_peers`` is
 THE blind-review rule: every read that could show another reviewer's decision
@@ -67,6 +68,24 @@ class CurrentRuling:
 
 
 @dataclass(frozen=True, slots=True)
+class AiDecision:
+    """What the AI decided alone about one record, after a random check was accepted."""
+
+    id: UUID
+    check_id: UUID
+    decision: Literal["include", "exclude"]
+    criterion: str | None  # of an exclusion
+    created_at: datetime
+    withdrawn_at: datetime | None = None
+
+    def stood_at(self, moment: datetime) -> bool:
+        """Whether it was made by then and not taken back yet."""
+        return self.created_at <= moment and (
+            self.withdrawn_at is None or moment < self.withdrawn_at
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Outcome:
     kind: ScreeningOutcomeKind
     decision: ScreeningDecisionValue
@@ -99,6 +118,12 @@ def is_exclude(state: AssignmentState) -> bool:
     return state.outcome is not None and state.outcome.decision == "exclude"
 
 
+def by_people(state: AssignmentState) -> bool:
+    """THE test of an outcome that people reached. What compares the AI with people, or learns
+    from them, asks it: an AI outcome says nothing of the AI."""
+    return state.outcome is not None and state.outcome.kind != "ai"
+
+
 def is_kept(state: AssignmentState) -> bool:
     """THE title/abstract outcome that goes on to full text: include or maybe."""
     return state.outcome is not None and state.outcome.decision in ("include", "maybe")
@@ -111,6 +136,8 @@ def derive_state(
     *,
     is_full_text: bool,
     has_full_text: bool,
+    ai: AiDecision | None = None,
+    one_is_enough: bool = False,
 ) -> AssignmentState:
     """The assignment's phase and outcome; ``decisions`` holds each reviewer's counted answer.
 
@@ -118,6 +145,10 @@ def derive_state(
     the fewest asked since the newest one (``needed_since``), so a later choice reopens
     nothing. A ruling wins, except a Maybe with no full-text step, which is a conflict.
     Without one, a pair's answers are held until all are settled (``HOLD``).
+
+    ``ai`` is the standing decision of the AI where it may speak (``LoadedAssignments.states``).
+    It counts only without an answer or a ruling, and an include only with a full-text step,
+    where people read the report. ``one_is_enough``: one stood when an answer here was given.
     """
     if phase.current in (None, "none"):
         return _PENDING
@@ -129,7 +160,13 @@ def derive_state(
         )
     if len(decisions) > 1 and not all(d.settled for d in decisions):
         return _HELD
-    if not decisions or len(decisions) < phase.needed_since(max(d.created_at for d in decisions)):
+    if not decisions:
+        if ai is None or (ai.decision == "include" and not has_full_text):
+            return _PENDING
+        return AssignmentState("decided", Outcome("ai", ai.decision, None, False))
+    if not one_is_enough and len(decisions) < phase.needed_since(
+        max(d.created_at for d in decisions)
+    ):
         return _PENDING
     values = {d.decision for d in decisions}
     reasons = {d.exclusion_reason for d in decisions}

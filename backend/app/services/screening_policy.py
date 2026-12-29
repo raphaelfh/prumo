@@ -15,7 +15,8 @@ from app.schemas.screening import Decides, ScreeningPhase, ScreeningPolicyChange
 from app.schemas.screening_ai import MatchShows
 
 # Answers a record needs under each choice; ``none`` asks for no answer.
-REQUIRED: dict[Decides, int] = {"one_person": 1, "two_people": 2}
+# Under ``ai_only``: the records that the AI leaves to people, or whose decision they change.
+REQUIRED: dict[Decides, int] = {"one_person": 1, "two_people": 2, "ai_only": 1}
 
 
 @dataclass(frozen=True, slots=True)
