@@ -316,43 +316,41 @@ describe('after a change to the choice', () => {
   });
 });
 
-describe('All records', () => {
+describe('the list of what is left', () => {
   const rows = () =>
     [...document.querySelectorAll('[data-record-row], [data-row-group]')].map((one) =>
       one.hasAttribute('data-row-group') ? one.textContent : one.querySelector('[data-row-open]')!.textContent,
     );
+  const LIST = 'title_abstract';
 
-  it('by match has Above the line, Below the line and Not scored with their counts, and one scored group while there is no line', async () => {
-    const {ai: held} = serveFirst({1: CHANGEABLE, 2: WAITS, 3: WAITS});
-    held.results.a1 = {state: 'shown', match: 18, above_line: false};
-    const {unmount} = mount(FIRST, 'all_records');
-    await screen.findByText('Barros title');
-    // The usual order asks for nothing by match.
-    await pause(200);
-    expect(held.asked).not.toContain('order');
-    expect(rows()).toEqual(['Barros title', 'Costa title', 'Dias title']);
-    await userEvent.click(button('Sort by AI match'));
+  it('comes by match, with Above the line, Below the line and Not scored and their counts, and one scored group while there is no line', async () => {
+    const {ai: held} = serveFirst();
+    const {unmount} = mount(FIRST, LIST);
     await waitFor(() =>
       expect(rows()).toEqual(['Above the line, 1', 'Costa title', 'Below the line, 1', 'Barros title', 'Not scored, 1', 'Dias title']),
     );
-    expect(button('Sort by AI match')).toHaveAttribute('aria-pressed', 'true');
-    // Beside an unanswered record stands no match.
-    expect(screen.getByText('Costa title').closest('[data-record-row]')).not.toHaveTextContent(/match|\d\d$/);
+    // Beside an unanswered record stands no match, and none is asked for.
+    expect(screen.getByText('Costa title').closest('[data-record-row]')).not.toHaveTextContent(/match|line|scored/i);
+    expect(held.askedResults).toEqual([]);
     unmount();
     clearAnswerQueues();
 
     held.order = {line: null, above: ['a2', 'a1'], below: [], not_scored: ['a3']};
-    mount(FIRST, 'all_records');
-    await screen.findByText('Barros title');
-    await userEvent.click(button('Sort by AI match'));
+    mount(FIRST, LIST);
     await waitFor(() => expect(rows()).toEqual(['Scored, 2', 'Costa title', 'Barros title', 'Not scored, 1', 'Dias title']));
+  });
+
+  it('All has the usual order, with no group', async () => {
+    serveFirst({1: CHANGEABLE, 2: WAITS, 3: WAITS});
+    mount(FIRST, 'title_abstract&show=all');
+    await screen.findByText('Barros title');
+    await pause(200);
+    expect(rows()).toEqual(['Barros title', 'Costa title', 'Dias title']);
   });
 
   it('arrows go from record to record over the headings', async () => {
     serveFirst();
-    mount(FIRST, 'all_records');
-    await screen.findByText('Barros title');
-    await userEvent.click(button('Sort by AI match'));
+    mount(FIRST, LIST);
     await screen.findByText('Below the line, 1');
     act(() => button('Costa title').focus());
     key('ArrowDown');
@@ -361,38 +359,29 @@ describe('All records', () => {
     expect(button('Dias title')).toHaveFocus();
   });
 
-  it('says that the order is on its way; one that fails leaves the usual one, says so and can be asked for again', async () => {
+  it('while the order is on its way no other order shows, and Start works', async () => {
     const {ai: held} = serveFirst();
-    const order = held.order;
-    held.order = null;
     let release = () => {};
     held.holdOrder = new Promise<void>((done) => {
       release = done;
     });
-    mount(FIRST, 'all_records');
-    await screen.findByText('Barros title');
-    await userEvent.click(button('Sort by AI match'));
-    expect(await screen.findByText('Loading the order by AI match…')).toBeVisible();
+    mount(FIRST, LIST);
+    expect(await screen.findByRole('button', {name: 'Start'})).toBeEnabled();
+    expect(rows()).toEqual([]);
     release();
-    expect(await screen.findByText('Could not load the order by AI match. Records come in the usual order.')).toBeVisible();
-    expect(screen.queryByText('Loading the order by AI match…')).toBeNull();
-    expect(rows()).toEqual(['Barros title', 'Costa title', 'Dias title']);
-    held.order = order;
-    await userEvent.click(button('Retry'));
-    // The button goes.
-    expect(button('Sort by AI match')).toHaveFocus();
     await screen.findByText('Above the line, 1');
-    expect(screen.queryByText(/order by AI match/)).toBeNull();
   });
 
   it.each([
     ['after the answer', AFTER],
     ['with two people', config({...TWO, ...ai('after')})],
-    ['who does not review', {...FIRST, can_review: false}],
-  ])('has no such sort %s', async (_, cfg) => {
-    serveFirst();
-    mount(cfg, 'all_records');
+    ['for who does not review', {...FIRST, can_review: false}],
+  ])('has no such order %s', async (_, cfg) => {
+    const {ai: held} = serveFirst();
+    mount(cfg, LIST);
     await screen.findByText('Barros title');
-    expect(screen.queryByRole('button', {name: 'Sort by AI match'})).toBeNull();
+    await pause(200);
+    expect(rows()).toEqual(['Barros title', 'Costa title', 'Dias title']);
+    expect(held.asked).not.toContain('order');
   });
 });

@@ -22,7 +22,7 @@ const terms = (overrides: Partial<CriteriaTerms> = {}): CriteriaTerms => ({
 const rows = () => screen.getAllByRole('listitem').map((item) => item.textContent!.replace(/\s+/g, ' ').trim());
 
 describe('CriteriaView', () => {
-  it('without terms is a plain numbered list, on the home', () => {
+  it('without terms is a plain numbered list, on the list', () => {
     render(<CriteriaView criteria={CRITERIA} />);
     expect(rows()).toEqual(['1 Adults', '2 Home care', '3 Animal study']);
     expect(screen.queryByRole('button')).toBeNull();

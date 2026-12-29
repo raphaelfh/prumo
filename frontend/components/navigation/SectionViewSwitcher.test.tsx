@@ -22,7 +22,7 @@ import { server } from '@/test/mocks/server';
 
 /** What the duplicate status read answers, and how often it was asked. */
 const status = { groups: 0, reads: 0, failing: false };
-/** How many records wait for the caller's own answer, or for a second look, by phase. */
+/** How many records wait for the caller's own answer, or are to resolve, by phase. */
 const waiting = { title_abstract: 0, full_text: 0, conflict: 0 };
 const caller = { can_manage: false, can_review: true, can_arbitrate: false };
 
@@ -154,14 +154,14 @@ describe('SectionViewSwitcher', () => {
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     const { unmount } = renderWith('screening');
     const names = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
-    expect(names()).toEqual(['tabTitleAbstract', 'tabFullText', 'tabDuplicates', 'tabSecondLook']);
+    expect(names()).toEqual(['tabDuplicates', 'tabTitleAbstract', 'tabFullText', 'tabSecondLook']);
     unmount();
     roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
     renderWith('screening');
     expect(names()).toEqual(['tabTitleAbstract', 'tabFullText', 'tabSecondLook']);
   });
 
-  it.each(['', '&screeningTab=all_records', '&screeningTab=calibration', '&screeningTab=all_records&article=a1', '&screeningTab=settings'])(
+  it.each(['&screeningTab=title_abstract', '&screeningTab=all_records', '&screeningTab=calibration', '&screeningTab=all_records&article=a1', '&screeningTab=settings'])(
     "Title & abstract is active on '%s', also as the name of the phone's menu",
     (query) => {
       roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
@@ -171,7 +171,27 @@ describe('SectionViewSwitcher', () => {
     },
   );
 
-  it('a record opened from Second look keeps Second look active', () => {
+  it('for a manager no tab is active until it is known where Screening opens; the first takes the keyboard', () => {
+    roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
+    renderAt('/projects/p1?tab=screening');
+    expect(screen.queryByRole('tab', { selected: true })).toBeNull();
+    expect(screen.getAllByRole('tab').map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(screen.getByRole('button')).toHaveAccessibleName('navScreening');
+  });
+
+  it('for anybody else it is Title & abstract at once', () => {
+    roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
+    renderAt('/projects/p1?tab=screening');
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('tabTitleAbstract');
+  });
+
+  it('its tabs wait for the role, so that none moves', () => {
+    roleMock.mockReturnValue({ isManager: false, role: null, loading: true });
+    renderAt('/projects/p1?tab=screening');
+    expect(screen.getByRole('tablist', { hidden: true }).parentElement).toHaveClass('invisible');
+  });
+
+  it('a record opened from To resolve keeps To resolve active', () => {
     roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
     renderAt('/projects/p1?tab=screening&screeningTab=second_look&article=a1');
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('tabSecondLook');
@@ -194,12 +214,12 @@ describe('SectionViewSwitcher', () => {
     status.groups = 12;
     Object.assign(waiting, { title_abstract: 1976, full_text: 3, conflict: 2 });
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
-    renderWith('screening');
+    renderAt('/projects/p1?tab=screening&screeningTab=title_abstract');
     await waitFor(() =>
       expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+        'tabDuplicates 12',
         'tabTitleAbstract 1,976',
         'tabFullText 3',
-        'tabDuplicates 12',
         'tabSecondLook 2',
       ]),
     );
@@ -216,7 +236,7 @@ describe('SectionViewSwitcher', () => {
   it('beside a way back the button reads its count out sooner', async () => {
     Object.assign(waiting, { title_abstract: 1976 });
     roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
-    const back = { label: 'All records', onBack: vi.fn() };
+    const back = { label: 'Title & abstract', onBack: vi.fn() };
     const Page = () => {
       useSetHeaderBack(back);
       return <SectionViewSwitcher />;

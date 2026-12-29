@@ -1,6 +1,6 @@
 /**
- * Buttons of the full-text home and list: "Export excluded reports" (every member) and "Missing PDFs (n)".
- * Which ones render is the caller's call.
+ * What a phase's page offers beside its records: the way to the included reports, and "Export excluded reports"
+ * (every member). Which ones render is the caller's call.
  */
 import {Link} from 'react-router';
 
@@ -33,21 +33,6 @@ export function ExportExcludedReportsButton({rows}: {rows: ScreeningRecordRow[]}
       onClick={() => downloadCsv(excludedReportsCsv(rows), 'excluded-reports.csv')}
     >
       {t('screening', 'exportExcludedReports')}
-    </Button>
-  );
-}
-
-/** Leads to the full texts without a PDF, or filters the list to them (`active`); the count is over every row. */
-export function MissingPdfsShortcut({count, active, onToggle}: {count: number; active?: boolean; onToggle: () => void}) {
-  return (
-    <Button
-      variant={active ? 'secondary' : 'outline'}
-      size="sm"
-      className="shrink-0"
-      aria-pressed={active}
-      onClick={onToggle}
-    >
-      {t('screening', 'missingPdfsShortcut').replace('{{n}}', String(count))}
     </Button>
   );
 }

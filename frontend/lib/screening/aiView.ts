@@ -84,16 +84,14 @@ export function countLine(n: number, key: 'noAbstract' | 'notRead'): string | nu
   return say(key, {n: count(n)});
 }
 
-/** What the home's row says. `isShared`: two people decide, so there is no line. */
-export function homeLine(progress: ScreeningAiProgressRead, isShared: boolean): string {
-  const {state, read, total, line} = progress;
+/** What the page says of the reading; nothing once it is done. */
+export function readingLine(progress: ScreeningAiProgressRead): string | null {
+  const {state, read, total} = progress;
   if (state === 'reading') return readLine(progress);
-  if (state === 'stopped') return say('homeStopped', {n: count(read), total: count(total)});
-  if (isShared || line === null) return say('homeBoth');
-  return line.value === null ? say('lineNone') : say('homeLine', {n: line.value});
+  return state === 'stopped' ? say('readingStopped', {n: count(read), total: count(total)}) : null;
 }
 
-/** What the home says of the order while records come by match. */
+/** What Setup says of the order while records come by match. */
 export function orderLine(order: ScreeningAiOrderRead | undefined, isMissing: boolean): string {
   if (isMissing) return say('orderFailed');
   if (!order) return say('order');

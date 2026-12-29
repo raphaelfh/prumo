@@ -1,5 +1,5 @@
 /**
- * Copy for the AI match at title and abstract: Setup, the home, a record, and what Methods says of it.
+ * Copy for the AI match at title and abstract: Setup, the list, a record, and what Methods says of it.
  * Only `place` may hold a percent sign: it places the record among the ones read, and never says how
  * good the match is.
  */
@@ -67,18 +67,14 @@ export const screeningAi = {
   lineRemove: 'Remove the line',
   whenBoth: 'The AI match shows when both of you have answered.',
 
-  // The home row
-  homeLine: 'Line at {{n}}.',
-  homeStopped: 'Stopped. {{n}} of {{total}} read.',
-  homeBoth: 'Shows when both of you have answered.',
+  // Over the list
+  readingStopped: 'The AI has stopped reading. {{n}} of {{total}} read.',
 
   // The order by match
   order: 'Records come by AI match.',
   orderCut: '{{above}} above the line, {{below}} below, {{without}} not scored.',
   orderScored: '{{n}} scored, {{without}} not scored.',
-  orderLoading: 'Loading the order by AI match…',
   orderFailed: 'Could not load the order by AI match. Records come in the usual order.',
-  sortByMatch: 'Sort by AI match',
   group: '{{name}}, {{n}}',
   groupScored: 'Scored',
   groupNotScored: 'Not scored',
@@ -142,9 +138,9 @@ export const screeningAi = {
   mRulings: '{{records}} were settled by somebody who had seen the AI result.',
   mRulingsOne: '1 record was settled by somebody who had seen the AI result.',
   mSecondLook: 'The AI found nothing against {{records}} that had been excluded: {{list}}.',
-  mSecondLookKept: '{{n}} stayed excluded after a second look',
-  mSecondLookChanged: '{{n}} changed after a second look',
-  mSecondLookWaiting: '{{n}} not looked at again',
+  mSecondLookKept: '{{n}} stayed excluded when checked again',
+  mSecondLookChanged: '{{n}} changed when checked again',
+  mSecondLookWaiting: '{{n}} not checked again',
   mAgreement:
     'Of {{records}} decided before anybody saw the AI result, its findings fitted the decision in {{fitted}} and did not fit in {{not}}.',
   mLost: '{{records}} were left out of this comparison, as a quote of the AI was not in the text.',

@@ -1,5 +1,5 @@
 /**
- * The rows of All records and Second look: a table, and a card per record on a phone. The list is
+ * The rows of the list of a phase and of To resolve: a table, and a card per record on a phone. The list is
  * one tab stop: arrows and J / K move, Enter opens, Space or `x` checks. Coming back from a record gives
  * its row the focus. Above 100 rows only a window of them mounts. A list in groups has a heading over the
  * first row of each. Also the line both lists show
@@ -13,18 +13,20 @@ import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {useIsNarrow} from '@/hooks/use-mobile';
+import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useRecordWindow} from '@/hooks/useRecordWindow';
 import {t} from '@/lib/copy';
-import {PLACE_PARAMS} from '@/lib/screening/place';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
 import type {ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
-const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground');
-const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px]');
-const BOX_CLASS = 'relative z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-4';
+const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground first:pl-4 last:pr-4');
+const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px] first:pl-4 last:pr-4');
+// A box shows where one may want it: under the pointer, with the focus in its row, and on all once one is checked.
+const BOX_CLASS =
+  'relative z-10 h-3.5 w-3.5 rounded-sm opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:after:-inset-4';
 const OPEN_CLASS =
   'block w-full min-w-0 rounded-sm text-left text-foreground after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring';
 // What the window estimates with; a mounted row is measured.
@@ -37,24 +39,24 @@ const SCROLL_REST_MS = 150;
 const opened = new Map<string, string>();
 
 /**
- * Opens a record with a history step, so that the browser's Back returns to the list. Second look holds
- * both phases, so its address says which one the row is of. `full_text` is All records of that phase.
+ * Opens a record with a history step, so that the browser's Back returns to the list. To resolve holds both phases,
+ * so its address says which one the row is of. The list of a phase keeps what it shows, so that Back returns to it.
  */
-export function useOpenRecord(projectId: string, list: 'all_records' | 'full_text' | 'second_look') {
-  const [, setSearchParams] = useSearchParams();
+export function useOpenRecord(projectId: string, list: ScreeningPhase | 'second_look') {
+  const [searchParams] = useSearchParams();
+  const go = useScreeningGo();
   return (row: ScreeningRecordRow, options?: {replace: boolean}) => {
     opened.set(`${projectId}:${list}`, row.assignment_id);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      // All records keeps which list it is, so that Back returns to the same one.
-      const stays: readonly string[] = list === 'second_look' ? [] : ['list', 'pdf'];
-      PLACE_PARAMS.filter((name) => !stays.includes(name)).forEach((name) => next.delete(name));
-      next.set('screeningTab', list);
-      if (list === 'full_text') next.set('list', '1');
-      next.set('article', row.article_id);
-      if (list === 'second_look' && row.phase === 'full_text') next.set('phase', row.phase);
-      return next;
-    }, options);
+    const place: Record<string, string> = {article: row.article_id};
+    if (list === 'second_look') {
+      if (row.phase === 'full_text') place.phase = row.phase;
+    } else {
+      for (const name of ['show', 'pdf']) {
+        const value = searchParams.get(name);
+        if (value) place[name] = value;
+      }
+    }
+    go(list, place, options);
   };
 }
 
@@ -79,19 +81,11 @@ export function UnsavedLine({only, ...props}: UnsavedLineProps) {
 function PhaseLine({projectId, phase, className}: Omit<UnsavedLineProps, 'only'> & {phase: ScreeningPhase}) {
   const {state} = useAnswerQueue(projectId, phase);
   const refusal = useNewRefusal(state);
-  const [, setSearchParams] = useSearchParams();
+  const go = useScreeningGo();
   const {failed} = state;
   if (!failed) return refusal && <p className={cn('shrink-0 text-[13px] text-foreground', className)}>{refusal}</p>;
-  const open = () =>
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('screeningTab', phase);
-      // A queue answer comes back in the queue; a change or a ruling on its own record.
-      PLACE_PARAMS.forEach((name) => next.delete(name));
-      if (failed.kind === 'answer') next.set('read', '1');
-      else next.set('article', failed.record.articleId);
-      return next;
-    });
+  // A queue answer comes back in the queue; a change or a ruling on its own record.
+  const open = () => go(phase, failed.kind === 'answer' ? {read: '1'} : {article: failed.record.articleId});
   return (
     <p className={cn('flex shrink-0 items-center gap-2 text-[13px] text-foreground', className)}>
       {t('screeningLists', 'notSaved')
@@ -111,7 +105,7 @@ export interface RecordColumn {
   cell: (row: ScreeningRecordRow) => ReactNode;
 }
 
-interface Checks {
+export interface Checks {
   /** Article ids. */
   ids: ReadonlySet<string>;
   onChange: (ids: ReadonlySet<string>) => void;
@@ -129,6 +123,7 @@ interface RecordRowsProps {
   columns: RecordColumn[];
   /** A phone's card: under the title, and at its right. */
   card: (row: ScreeningRecordRow) => {body: ReactNode; aside?: ReactNode};
+  /** Not on a phone, whose cards have no boxes. */
   checks?: Checks;
   onOpen: (row: ScreeningRecordRow) => void;
   /** Told the assignment ids in sight, once a scroll rests. Keep it stable. */
@@ -141,8 +136,9 @@ type Item = {is: 'heading'; text: string} | {is: 'row'; row: ScreeningRecordRow;
 const NO_HEADINGS: ReadonlyMap<string, string> = new Map();
 const HEADING_CLASS = 'text-[13px] font-semibold text-foreground';
 
-export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, columns, card, checks, onOpen, onSeen}: RecordRowsProps) {
+export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, columns, card, checks: given, onOpen, onSeen}: RecordRowsProps) {
   const isNarrow = useIsNarrow();
+  const checks = isNarrow ? undefined : given;
   // State, not a ref: the row window reads the scroller during render.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [returned] = useState(() => opened.get(memory) ?? null);
@@ -282,7 +278,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
         check(row, event.shiftKey);
       }}
       aria-label={t('screening', 'selectRecord').replace('{{title}}', () => row.title)}
-      className={BOX_CLASS}
+      className={cn(BOX_CLASS, checks && checks.ids.size > 0 && 'opacity-100')}
     />
   );
 
@@ -327,7 +323,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
     <div
       ref={setScroller}
       data-record-scroller=""
-      className="@container flex min-h-0 flex-1 flex-col overflow-auto rounded-md border border-border/40"
+      className="@container flex min-h-0 flex-1 flex-col overflow-auto border-t border-border/40"
     >
       {isNarrow ? (
         <div role="list">
@@ -342,7 +338,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                   ref={rowWindow.measureElement}
                   data-index={at}
                   data-row-group=""
-                  className="border-b border-border/40 bg-muted/40 px-2 py-1.5"
+                  className="border-b border-border/40 bg-muted/40 px-4 py-1.5"
                 >
                   <h2 className={HEADING_CLASS}>{item.text}</h2>
                 </div>
@@ -356,13 +352,12 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                 role="listitem"
                 {...rowProps(row, at)}
                 className={cn(
-                  'relative flex items-start gap-3 border-b border-border/40 p-2 hover:bg-muted/50',
+                  'relative flex items-start gap-3 border-b border-border/40 px-4 py-2 hover:bg-muted/50',
                   row.assignment_id === cursor && 'ring-1 ring-inset ring-ring/60',
                 )}
               >
-                {checks && <div className="flex h-5 items-center">{box(row)}</div>}
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  {opener(row, index, 'text-[13px] font-medium')}
+                  {opener(row, index, 'line-clamp-3 text-[13px] font-medium')}
                   {body}
                 </div>
                 {aside}
@@ -374,14 +369,14 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
       ) : (
         <Table containerClassName="overflow-visible" className="w-full table-fixed" aria-rowcount={items.length + 1}>
           <TableHeader className="sticky top-0 z-10 bg-background">
-            <TableRow aria-rowindex={1} className="h-8 border-b border-border/40 hover:bg-transparent">
+            <TableRow aria-rowindex={1} className="group/row h-8 border-b border-border/40 hover:bg-transparent">
               {checks && (
-                <TableHead className={cn(HEAD_CLASS, 'w-[36px]')}>
+                <TableHead className={cn(HEAD_CLASS, 'w-[38px]')}>
                   <Checkbox
                     checked={allChecked ? true : checkedShown > 0 ? 'indeterminate' : false}
                     onCheckedChange={checkAll}
                     aria-label={t('screening', 'selectAllRecords')}
-                    className={BOX_CLASS}
+                    className={cn(BOX_CLASS, checks.ids.size > 0 && 'opacity-100')}
                   />
                 </TableHead>
               )}
@@ -410,7 +405,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                     <TableHead
                       scope="rowgroup"
                       colSpan={columns.length + (checks ? 2 : 1)}
-                      className={cn(TABLE_CELL_CLASS, 'h-8 py-1.5', HEADING_CLASS)}
+                      className={cn(TABLE_CELL_CLASS, 'h-8 px-4 py-1.5', HEADING_CLASS)}
                     >
                       {item.text}
                     </TableHead>
@@ -424,7 +419,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                   aria-rowindex={at + 2}
                   {...rowProps(row, at)}
                   className={cn(
-                    'relative border-b border-border/30 transition-colors duration-75 hover:bg-muted/40',
+                    'group/row relative border-b border-border/30 transition-colors duration-75 hover:bg-muted/40',
                     row.assignment_id === cursor && 'ring-1 ring-inset ring-ring/60',
                   )}
                 >

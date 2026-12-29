@@ -1,5 +1,6 @@
 import {cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -10,7 +11,8 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 import {config, row, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {SecondLook} from '@/components/screening/title/SecondLook';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
-import type {ScreeningRecordRow} from '@/services/screeningService';
+import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
+import {server} from '@/test/mocks/server';
 
 import {address, fakeScrolling, renderList, serveLists, windowWidth} from './listHarness';
 
@@ -60,7 +62,7 @@ describe('SecondLook', () => {
   it('says how many and lists record, why and answers', async () => {
     serveLists([conflict(1, differ), row({article_id: 'art9', assignment_id: 'a9', title: 'Decided', status: 'included'})]);
     show();
-    expect(await screen.findByText('1 record needs a second look.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: '1 to resolve'})).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Record',
@@ -84,7 +86,7 @@ describe('SecondLook', () => {
       conflict(6, {why: 'copies_differ', answers: [mine('include')]}),
     ]);
     show();
-    await screen.findByText('6 records need a second look.');
+    await screen.findByRole('heading', {name: '6 to resolve'});
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     const sentences = [
       'You and Ana differ',
@@ -101,7 +103,7 @@ describe('SecondLook', () => {
     const user = userEvent.setup();
     serveLists([conflict(1, null)]);
     show();
-    await screen.findByText('1 record needs a second look.');
+    await screen.findByRole('heading', {name: '1 to resolve'});
     const line = within(screen.getByRole('table')).getAllByRole('row')[1];
     expect(line).not.toHaveTextContent(/differ|maybe/i);
     await user.click(screen.getByRole('button', {name: 'Record 1'}));
@@ -117,7 +119,7 @@ describe('SecondLook', () => {
       conflict(3, {why: 'people_differ', answers: [mine('not_retrieved'), because(theirs('exclude'), 'Wrong dose')]}, {phase: 'full_text'}),
     ]);
     show({full_text_reviewer_count: 2});
-    await screen.findByText('3 records need a second look.');
+    await screen.findByRole('heading', {name: '3 to resolve'});
     const [first, second, third] = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(first).toHaveTextContent('You and Ana chose different reasons');
     expect(first).toHaveTextContent('You: Exclude, Animal study');
@@ -142,7 +144,7 @@ describe('SecondLook', () => {
     expect(address().get('phase')).toBe('full_text');
   });
 
-  it('a full-text row opens in Second look, with its phase in the address', async () => {
+  it('a full-text row opens in To resolve, with its phase in the address', async () => {
     const user = userEvent.setup();
     serveLists([], [conflict(2, differ, {phase: 'full_text'})]);
     show({full_text_reviewer_count: 2});
@@ -157,7 +159,7 @@ describe('SecondLook', () => {
   it('reads no full text without a full-text step', async () => {
     const reads = serveLists([conflict(1, differ)]);
     show();
-    await screen.findByText('1 record needs a second look.');
+    await screen.findByRole('heading', {name: '1 to resolve'});
     expect(reads).not.toContain('full_text');
   });
 
@@ -165,7 +167,7 @@ describe('SecondLook', () => {
     const user = userEvent.setup();
     serveLists([conflict(5, differ), conflict(3, differ)], [conflict(1, differ, {phase: 'full_text'})]);
     show({full_text_reviewer_count: 2});
-    await screen.findByText('3 records need a second look.');
+    await screen.findByRole('heading', {name: '3 to resolve'});
     await user.click(screen.getByRole('button', {name: 'Start'}));
     expect(address().get('article')).toBe('art3');
     await user.click(screen.getByRole('button', {name: 'Back to the list'}));
@@ -197,16 +199,39 @@ describe('SecondLook', () => {
     expect(card).toHaveTextContent(/Record 1.*You and Ana differ.*You: Exclude.*Ana: Include/);
   });
 
-  it('says that nothing needs a second look', async () => {
+  it('says that nothing is to resolve, and still what would come here', async () => {
     serveLists([row()]);
     show();
-    expect(await screen.findByText('Nothing needs a second look.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Nothing to resolve'})).toBeInTheDocument();
+    expect(screen.getByText(/^A record comes here when /)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start'})).toBeNull();
+  });
+
+  const COPIES = 'a removed copy was answered differently';
+  const MAYBE = 'an answer is Maybe with no full text to follow';
+  const DIFFERENT = 'two people answer differently';
+  const TWO = {title_abstract_decides: 'two_people', reviewer_count: 2} as const;
+  const ONE = {title_abstract_decides: 'one_person', reviewer_count: 1} as const;
+  const AI = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+  const NOT_FOUND = 'the AI finds no reason for an exclusion';
+  it.each<[string, Partial<ScreeningConfigRead>, string]>([
+    ['one person, no full text', ONE, `${MAYBE} or ${COPIES}`],
+    ['one person, full text', {...ONE, full_text_reviewer_count: 1}, COPIES],
+    ['two people, no full text', TWO, `${DIFFERENT}, ${MAYBE} or ${COPIES}`],
+    ['two at full text only', {...ONE, full_text_reviewer_count: 2, full_text_decides: 'two_people'}, `${DIFFERENT} or ${COPIES}`],
+    ['the AI match on', {...ONE, ...AI, full_text_reviewer_count: 1}, `${COPIES} or ${NOT_FOUND}`],
+    ['the AI match on, for who does not review', {...ONE, ...AI, can_review: false, can_arbitrate: true, full_text_reviewer_count: 1}, COPIES],
+  ])('names what comes here with %s, from the choice alone', async (_, overrides, causes) => {
+    server.use(http.get('*/api/v1/projects/:projectId/screening/ai/differences', () => HttpResponse.error()));
+    serveLists([conflict(1, differ)]);
+    show(overrides);
+    expect(await screen.findByText(`A record comes here when ${causes}.`)).toBeInTheDocument();
   });
 
   it('tells a viewer who sees it here', async () => {
     serveLists([row({status: 'in_review'})]);
     show(VIEWER);
-    expect(await screen.findByText('People who screen see here what needs a second look.')).toBeInTheDocument();
+    expect(screen.queryByText(/comes here when/)).toBeNull();
+    expect(await screen.findByText('People who screen see here what needs one more decision.')).toBeInTheDocument();
   });
 });

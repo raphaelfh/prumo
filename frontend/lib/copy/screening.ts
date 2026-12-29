@@ -30,8 +30,8 @@ export const screening = {
   previewStayOne: '1 decided record stays.',
   previewStopWaiting: '{{n}} no longer wait for a second person.',
   previewStopWaitingOne: '1 no longer waits for a second person.',
-  previewReopen: '{{n}} go to Second look.',
-  previewReopenOne: '1 goes to Second look.',
+  previewReopen: '{{n}} will wait under To resolve.',
+  previewReopenOne: '1 will wait under To resolve.',
   confirmChangeTitle: 'Change who decides?',
   affectedNotice:
     '{{n}} articles with extraction or quality data may enter or leave the included list. Their data stays.',
@@ -67,7 +67,7 @@ export const screening = {
   meshLabel: 'MeSH',
   keywordsLabel: 'Keywords',
 
-  // The home and the lists
+  // The lists
   noArticlesTitle: 'No records yet',
   noArticlesBody: 'Records you import in Articles or Search appear here.',
   noArticlesViewerBody: 'Records appear here once a team member imports them.',
@@ -79,7 +79,6 @@ export const screening = {
   notRetrievedAttached: 'This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.',
 
   // Missing PDFs
-  missingPdfsShortcut: 'Missing PDFs ({{n}})',
   missingPdfsNone: 'Every full text has a PDF.',
   showAllReports: 'Show all reports',
 
@@ -116,7 +115,7 @@ export const screening = {
   batchColumnAttach: 'Add',
   batchColumnResult: 'Result',
 
-  // Second look
+  // To resolve
   copiesDiffer: 'A removed copy of this record was answered differently.',
 
   // PRISMA counts (numbers only; the flow diagram comes later)
@@ -156,7 +155,7 @@ export const screening = {
 
   // Record lists
   statusToScreen: 'To screen',
-  statusConflict: 'Second look',
+  statusConflict: 'To resolve',
   statusPossibleDuplicate: 'Possible duplicate',
   statusSelectedElsewhere: 'Selected elsewhere',
   statusWaiting: 'Waiting for others',
@@ -173,9 +172,7 @@ export const screening = {
   columnScreening: 'Screening',
   stageDuplicate: 'Duplicate',
   columnPdf: 'PDF',
-  listRecordsLabel: 'records',
   noRecordsMatch: 'No records match',
-  clearFilters: 'Clear filters',
   selectedCount: '{{n}} selected',
   exportSelected: 'Export selected',
   selectRecord: 'Select {{title}}',
@@ -201,7 +198,7 @@ export const screening = {
   errReasonsChanged: "The protocol's exclusion reasons changed. Pick again.",
   errNotConfigured: 'Screening is not set up for this project.',
   errStaleDecisions: 'The answers changed since you opened this record. It has been reloaded.',
-  errNotInConflict: 'This record is no longer under Second look.',
+  errNotInConflict: 'This record is no longer under To resolve.',
   errNotLastAnswer: 'Your last answer changed while this was open. It has been reloaded.',
   errUndoClosed: 'This answer can no longer be undone.',
   errDecisionFinal: 'You already decided on this record. Decisions are final.',

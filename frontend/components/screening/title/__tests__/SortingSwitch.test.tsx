@@ -1,5 +1,5 @@
 /**
- * The person's own sorting as they meet it: what the home says of it, the switch in Setup, and what
+ * The person's own sorting as they meet it: the switch in Setup with what it says of the order, and what
  * the switch does to the records that follow. The real tab, queue and panel; only the API is mocked.
  */
 import {cleanup, screen, waitFor, within} from '@testing-library/react';
@@ -30,7 +30,7 @@ import {screeningHome} from '@/lib/copy/screeningHome';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningOrderRead} from '@/services/screeningService';
-import {backend, client, FULL_TEXT, open, ORDER_URL, press, SCREENS, setupButton, setupPanel} from '@/test/helpers/screeningTab';
+import {backend, client, FULL_TEXT, open, ORDER_URL, press, setupButton, setupPanel} from '@/test/helpers/screeningTab';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
@@ -48,7 +48,12 @@ const sorting = (over: Partial<ScreeningOrderRead> = {}): ScreeningOrderRead => 
 });
 const SORTED = sorting({learned_at: '2026-12-28T10:00:00Z', learned_from: 1085, kept: 600, excluded: 500});
 
-const orderRow = () => screen.queryByRole('button', {name: /^Reading order/});
+const page = () => screen.findByRole('heading', {name: '1 left'});
+const openSetup = async () => {
+  await page();
+  await userEvent.click(setupButton());
+  return within(await setupPanel()).findByRole('region', {name: SECTION});
+};
 const theSwitch = () => screen.findByRole('switch', {name: NAME});
 const four = () =>
   Array.from({length: 4}, (_, n) =>
@@ -61,7 +66,7 @@ afterEach(() => {
   clearAnswerQueues();
 });
 
-describe('the home', () => {
+describe('the order in Setup', () => {
   it.each([
     [sorting({kept: 3, excluded: 5}), 'Random. Sorted after you keep 5 and exclude 5. So far: 3 kept, 5 excluded.'],
     [sorting({kept: 5, excluded: 1200}), 'Random for now. Sorted after one of your next answers.'],
@@ -72,47 +77,14 @@ describe('the home', () => {
   ])('says in which order this person reads: %j', async (order, text) => {
     backend().order = order;
     open();
-    expect(await screen.findByRole('button', {name: `Reading order ${text}`})).toBeInTheDocument();
+    expect(within(await openSetup()).getByText(text)).toBeInTheDocument();
   });
 
-  it('opens Setup from the row', async () => {
+  it('the page itself says nothing of the order', async () => {
     backend().order = SORTED;
     open();
-    await userEvent.click(await screen.findByRole('button', {name: /^Reading order/}));
-    expect(await setupPanel()).toBeInTheDocument();
-    expect(await theSwitch()).toBeChecked();
-  });
-
-  it('says so when an order was learned while the person was on another screen', async () => {
-    const state = backend();
-    state.order = sorting({kept: 5, excluded: 5});
-    open();
-    await screen.findByRole('button', {name: /^Reading order Random for now/});
-    await userEvent.click(screen.getByRole('button', {name: /^All records/}));
-    await SCREENS['all records']();
-    state.order = SORTED;
-    await userEvent.click(screen.getByRole('button', {name: /^Back/}));
-    expect(await screen.findByRole('button', {name: /^Reading order Likely relevant first/})).toBeInTheDocument();
-  });
-
-  it('has no row with nothing left', async () => {
-    const state = backend();
-    state.order = SORTED;
-    state.title = [row({status: 'included', my_decision: 'include'})];
-    open();
-    await screen.findByRole('button', {name: /^All records/});
-    await waitFor(() => expect(state.orderReads).toBe(1));
-    expect(orderRow()).toBeNull();
-  });
-
-  it('of full text has no row, and does not ask', async () => {
-    const state = backend(config(FULL_TEXT));
-    state.order = SORTED;
-    open('screeningTab=full_text');
-    await SCREENS['full text']();
-    expect(screen.getByRole('button', {name: /^All records/})).toBeInTheDocument();
-    expect(orderRow()).toBeNull();
-    expect(state.orderReads).toBe(0);
+    await page();
+    expect(within(screen.getByRole('main')).queryByText(/Random|relevant/)).toBeNull();
   });
 });
 
@@ -128,41 +100,37 @@ describe('Setup', () => {
     expect(within(section).getByRole('switch')).toHaveAccessibleDescription(screeningHome.sortingAbout);
   });
 
-  it('a viewer has no row and no section, and does not ask', async () => {
+  it('a viewer has no section, and does not ask', async () => {
     const state = backend(config({...VIEWER, ...FULL_TEXT}));
     state.order = SORTED;
     open('screeningTab=settings');
     await setupPanel();
-    await screen.findByRole('button', {name: /^All records/});
+    await screen.findByRole('table');
     expect(screen.queryByRole('region', {name: SECTION})).toBeNull();
-    expect(orderRow()).toBeNull();
     expect(state.orderReads).toBe(0);
   });
 
-  it('with an API that does not sort there is no row, no section and no error', async () => {
+  it('with an API that does not sort there is no section and no error', async () => {
     const state = backend();
     open('screeningTab=settings');
     await setupPanel();
     await waitFor(() => expect(state.orderReads).toBeGreaterThan(0));
-    await screen.findByRole('button', {name: /^All records/});
+    await screen.findByRole('table');
     expect(screen.queryByRole('region', {name: SECTION})).toBeNull();
     expect(screen.queryByText('Could not load the sorting')).toBeNull();
-    expect(orderRow()).toBeNull();
   });
 
-  it('a read that fails has no row, and one line with Retry in Setup', async () => {
+  it('a read that fails is one line with Retry', async () => {
     const state = backend();
     let isDown = true;
     server.use(http.get(ORDER_URL, () => (isDown ? fail(500, 'INTERNAL_ERROR') : ok(SORTED))));
     open('screeningTab=settings');
     const setup = await setupPanel();
     expect(await within(setup).findByText('Could not load the sorting')).toBeInTheDocument();
-    expect(orderRow()).toBeNull();
     expect(state.orderReads).toBe(0);
     isDown = false;
     await userEvent.click(within(setup).getByRole('button', {name: 'Retry'}));
     expect(await theSwitch()).toBeChecked();
-    expect(orderRow()).toBeInTheDocument();
   });
 });
 

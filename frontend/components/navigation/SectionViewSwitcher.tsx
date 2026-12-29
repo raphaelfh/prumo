@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/lib/copy';
-import {PLACE_PARAMS as SCREENING_PLACE} from '@/lib/screening/place';
+import {isLanding, PLACE_PARAMS as SCREENING_PLACE} from '@/lib/screening/place';
 import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
@@ -95,7 +95,7 @@ export function SectionViewSwitcher() {
   const {projectId, activeSection} = useShellLocation();
   const section = activeSection ?? '';
   const hasViews = getSectionViews(section).length > 0;
-  const { isManager } = useProjectMemberRole(hasViews ? (projectId ?? '') : '');
+  const { isManager, loading: isRoleLoading } = useProjectMemberRole(hasViews ? (projectId ?? '') : '');
   const groups = useDuplicateGroupCount(projectId ?? '', section === 'screening' && isManager);
   const waiting = useScreeningCounts(projectId ?? '', section === 'screening');
   const hasBack = useHeaderBack() !== null;
@@ -107,7 +107,12 @@ export function SectionViewSwitcher() {
 
   const fold = FOLD[hasWideViews(section) ? 'wide' : 'usual'];
   const urlParam = views[0].urlParam;
-  const { value: active, label: activeLabel, shortLabel } = viewFromUrl(views, searchParams);
+  // Where Screening opens for a manager is not known yet: no view is the active one.
+  const isOpening = section === 'screening' && isManager && isLanding(searchParams);
+  const current = viewFromUrl(views, searchParams);
+  const active = isOpening ? null : current.value;
+  const activeLabel = isOpening ? t('layout', 'navScreening') : current.label;
+  const shortLabel = isOpening ? undefined : current.shortLabel;
 
   const select = (value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -128,20 +133,21 @@ export function SectionViewSwitcher() {
             : t('navigation', 'viewsExtractionAria');
 
   return (
-    <div className={cn('flex min-w-0 items-center', fold.wrapper)}>
+    // Screening's first tab is a manager's: until the role is known the tabs would move once it came.
+    <div className={cn('flex min-w-0 items-center', fold.wrapper, section === 'screening' && isRoleLoading && 'invisible')}>
       <div
         role="tablist"
         aria-label={ariaLabel}
         onKeyDown={moveAmongTabs}
         className={cn('hidden items-center gap-1', fold.tabs)}
       >
-        {views.map(({ value, label }) => (
+        {views.map(({ value, label }, index) => (
           <button
             key={value}
             type="button"
             role="tab"
             aria-selected={active === value}
-            tabIndex={active === value ? 0 : -1}
+            tabIndex={active === value || (active === null && index === 0) ? 0 : -1}
             data-testid={section === 'quality' ? `hitl-quality_assessment-tab-${value}` : undefined}
             onClick={() => select(value)}
             className={PILL}
@@ -162,7 +168,7 @@ export function SectionViewSwitcher() {
               )}
               <ViewLabel
                 label={activeLabel}
-                count={countOf(active)}
+                count={active === null ? 0 : countOf(active)}
                 labelClassName={cn('truncate', hasBack && shortLabel && NAME_FOLD.label)}
                 countClassName={hasBack ? COUNT_FOLD.buttonBesideBack : COUNT_FOLD.button}
               />

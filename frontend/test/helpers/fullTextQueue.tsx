@@ -1,4 +1,4 @@
-/** The full-text queue on its real reading screen and home, and a server that holds what was stored. */
+/** The full-text queue on its real reading screen and list, and a server that holds what was stored. */
 import {QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import {SlidersHorizontal} from 'lucide-react';
@@ -19,7 +19,7 @@ import {
   row,
 } from '@/components/screening/__tests__/screening.fixtures';
 import {Announcer} from '@/components/screening/title/Announcer';
-import {TitleHome} from '@/components/screening/title/TitleHome';
+import {RecordsPage} from '@/components/screening/title/RecordsPage';
 import {TitleRecord} from '@/components/screening/title/TitleRecord';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
@@ -191,11 +191,11 @@ function Screens() {
       <output data-testid="address">{address}</output>
       <Announcer projectId="p1" />
       {article ? (
-        <TitleRecord phase={phase} projectId="p1" config={CFG} view="home" record={article} views={[SETUP]} />
+        <TitleRecord phase={phase} projectId="p1" config={CFG} view="list" show={null} record={article} views={[SETUP]} />
       ) : params.get('read') === '1' ? (
-        <TitleRecord phase={phase} projectId="p1" config={CFG} view="queue" record={null} views={[SETUP]} />
+        <TitleRecord phase={phase} projectId="p1" config={CFG} view="queue" show={null} record={null} views={[SETUP]} />
       ) : address === '?tab=screening&screeningTab=full_text' ? (
-        <TitleHome
+        <RecordsPage
           phase="full_text"
           projectId="p1"
           config={CFG}
@@ -203,7 +203,7 @@ function Screens() {
           request={{requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()}}
           onSetup={vi.fn()}
           onAiMatch={vi.fn()}
-          onMethods={vi.fn()}
+          show={null}
         />
       ) : (
         <p>Another screen</p>

@@ -34,7 +34,7 @@ export interface TermNote {
 
 /** Where the person is: a record as they may see it now, or no record. */
 export interface TermsPlace {
-  /** Null on the home and the lists. */
+  /** Null on the lists. */
   assignmentId: string | null;
   /** Another one for another record, and for another answer on this one. */
   key: string;

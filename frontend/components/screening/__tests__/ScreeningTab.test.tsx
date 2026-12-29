@@ -18,7 +18,6 @@ vi.mock('@/hooks/useCurrentUser', () => ({useCurrentUser: () => ({userId: 'u1', 
 vi.mock('@/hooks/hitl/useProjectMembers', () => ({useProjectMembers: () => ({data: []})}));
 vi.mock('@/hooks/useProjectMemberRole', async () => (await import('@/test/helpers/memberRole')).memberRoleMock);
 vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
-vi.mock('@/components/reporting/MethodsView', () => ({MethodsView: () => <p>Draft methods</p>}));
 vi.mock('@/services/articlesService', () => ({
   uploadArticleFile: vi.fn(),
   fetchMainFileInfo: vi.fn(async () => ({ok: true, data: null})),
@@ -77,31 +76,27 @@ afterEach(() => {
 describe('ScreeningTab: addresses', () => {
   const HOME = 'screeningTab=title_abstract';
   it.each<[string, Screen, string]>([
-    ['', 'home', ''],
-    [HOME, 'home', HOME],
-    ['screeningTab=nonsense', 'home', HOME],
-    [`${HOME}&status=to_screen`, 'home', HOME],
-    [`${HOME}&status=conflict`, 'second look', 'screeningTab=second_look'],
-    [`${HOME}&status=all`, 'all records', 'screeningTab=all_records'],
+    [HOME, 'list', HOME],
+    ['screeningTab=nonsense', 'list', HOME],
+    [`${HOME}&status=to_screen`, 'list', `${HOME}&show=to_screen`],
+    [`${HOME}&status=conflict`, 'to resolve', 'screeningTab=second_look'],
+    [`${HOME}&status=all`, 'every record', `${HOME}&show=all`],
+    [`${HOME}&show=all`, 'every record', `${HOME}&show=all`],
+    [`${HOME}&show=answered`, 'every record', `${HOME}&show=answered`],
     [`${HOME}&read=1`, 'queue', `${HOME}&read=1`],
     [`${HOME}&article=art2&status=all`, 'record', `${HOME}&article=art2`],
     ['screeningTab=second_look&article=art2', 'record', 'screeningTab=second_look&article=art2'],
-    ['screeningTab=all_records&article=art2', 'record', 'screeningTab=all_records&article=art2'],
-    ['screeningTab=second_look', 'second look', 'screeningTab=second_look'],
-    ['screeningTab=all_records', 'all records', 'screeningTab=all_records'],
+    ['screeningTab=all_records&article=art2', 'record', `${HOME}&article=art2&show=all`],
+    ['screeningTab=second_look', 'to resolve', 'screeningTab=second_look'],
+    ['screeningTab=all_records', 'every record', `${HOME}&show=all`],
     ['screeningTab=full_text&read=1', 'full-text queue', 'screeningTab=full_text&read=1'],
     ['screeningTab=full_text', 'full text', 'screeningTab=full_text'],
-    ['screeningTab=full_text&status=to_screen&pdf=missing', 'full text', 'screeningTab=full_text'],
-    ['screeningTab=full_text&list=1&pdf=missing', 'full-text list', 'screeningTab=full_text&list=1&pdf=missing'],
-    ['screeningTab=full_text&status=excluded', 'full-text list', 'screeningTab=full_text&list=1'],
-    ['screeningTab=full_text&pdf=missing', 'full-text list', 'screeningTab=full_text&pdf=missing&list=1'],
-    ['screeningTab=full_text&status=conflict', 'second look', 'screeningTab=second_look'],
-    ['screeningTab=full_text&status=all&article=art3', 'full-text record', 'screeningTab=full_text&article=art3'],
-    ...[
-      'full_text&article=art3&read=1',
-      'full_text&article=art3&list=1&pdf=missing',
-      'second_look&article=art3&phase=full_text',
-    ].map((rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full-text record', `screeningTab=${rest}`]),
+    ['screeningTab=full_text&list=1&pdf=missing', 'every full text', 'screeningTab=full_text&pdf=missing&show=all'],
+    ['screeningTab=full_text&pdf=missing', 'every full text', 'screeningTab=full_text&pdf=missing&show=all'],
+    ['screeningTab=full_text&status=conflict', 'to resolve', 'screeningTab=second_look'],
+    ...['full_text&article=art3&read=1', 'full_text&article=art3&show=all&pdf=missing', 'second_look&article=art3&phase=full_text'].map(
+      (rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full-text record', `screeningTab=${rest}`],
+    ),
     ['screeningTab=duplicates', 'duplicates', 'screeningTab=duplicates'],
   ])('%s opens %s for a manager', async (place, shown, kept) => {
     backend(config({...MANAGER, ...FULL_TEXT}));
@@ -112,10 +107,10 @@ describe('ScreeningTab: addresses', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('duplicates opens the home for a reviewer', async () => {
+  it('duplicates opens the list for a reviewer', async () => {
     backend();
     open('screeningTab=duplicates');
-    await SCREENS.home();
+    await SCREENS.list();
     await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
   });
 
@@ -123,7 +118,7 @@ describe('ScreeningTab: addresses', () => {
     backend(config({...MANAGER, ...FULL_TEXT}));
     open('screeningTab=calibration');
     expect(await setupPanel()).toBeInTheDocument();
-    await SCREENS.home();
+    await SCREENS.list();
     await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
   });
 
@@ -131,34 +126,122 @@ describe('ScreeningTab: addresses', () => {
     ['manager', MANAGER],
     ['reviewer', REVIEWER],
     ['viewer', VIEWER],
-  ])('settings opens the home with Setup for a %s, once', async (_who, rights) => {
+  ])('settings opens the list with Setup for a %s, once', async (_who, rights) => {
     backend(config({...rights, ...FULL_TEXT}));
     open('screeningTab=settings');
     expect(await setupPanel()).toBeInTheDocument();
     await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
-    expect(await screen.findByRole('button', {name: /^Who decides/})).toBeInTheDocument();
 
     await userEvent.click(setupButton());
     await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull());
   });
 
-  it('nothing chosen and no records: the home says so, and sends nobody to Setup', async () => {
-    backend(config({...MANAGER, ...NO_CHOICE, enrolled: 0})).title = [];
+  it('nothing chosen and no records: the page says so, and sends nobody to Setup', async () => {
+    Object.assign(backend(config({...MANAGER, ...NO_CHOICE, enrolled: 0})), {title: [], groups: []});
     open();
     expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Import records'})).toBeInTheDocument();
     expect(screen.queryByRole('complementary')).toBeNull();
-    expect(address()).toBe('?tab=screening');
+    expect(address()).toBe(`?tab=screening&${HOME}`);
   });
 
   it('a record that is gone is said where the page went back to', async () => {
     backend();
     open('screeningTab=second_look&article=gone&status=all');
-    expect(await SCREENS['second look']()).toBeInTheDocument();
+    expect(await SCREENS['to resolve']()).toBeInTheDocument();
     await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=second_look'));
     const said = screen.getAllByText('That record is no longer here, or you may not open it.');
     expect(said.filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
     expect(said).toHaveLength(2);
+  });
+});
+
+describe('ScreeningTab: opened with no view named', () => {
+  const BARE = '?tab=screening';
+  const manager = () => backend(config({...MANAGER, ...FULL_TEXT}));
+  const selectedTab = () => screen.getAllByRole('tab').find((tab) => tab.getAttribute('aria-selected') === 'true');
+  function hold(state: ReturnType<typeof backend>) {
+    let release = () => {};
+    state.holdCheck = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => release();
+  }
+
+  it('a manager lands on Duplicates while groups wait, and Back does not come here again', async () => {
+    manager();
+    open();
+    expect(await SCREENS.duplicates()).toBeInTheDocument();
+    expect(address()).toBe(`${BARE}&screeningTab=duplicates`);
+    expect(selectedTab()).toHaveAccessibleName(/^Duplicates/);
+  });
+
+  it('a manager lands on Title & abstract with no group', async () => {
+    manager().groups = [];
+    open();
+    expect(await SCREENS.list()).toBeInTheDocument();
+    expect(address()).toBe(`${BARE}&screeningTab=title_abstract`);
+  });
+
+  it('until it is known no list flickers, no tab is marked, and Setup is there', async () => {
+    const release = hold(manager());
+    open();
+    expect(await screen.findByRole('region', {name: 'Loading screening…'})).toBeInTheDocument();
+    expect(address()).toBe(BARE);
+    expect(selectedTab()).toBeUndefined();
+    expect(screen.getAllByRole('tab')[0]).toHaveAttribute('tabindex', '0');
+    expect(setupButton()).toBeEnabled();
+    release();
+    expect(await SCREENS.duplicates()).toBeInTheDocument();
+  });
+
+  it('a check that cannot be read leads to Title & abstract', async () => {
+    manager();
+    server.use(http.get(CHECK_URL, () => fail(400, 'BROKE')));
+    open();
+    expect(await SCREENS.list()).toBeInTheDocument();
+    expect(address()).toBe(`${BARE}&screeningTab=title_abstract`);
+  });
+
+  it('an answer that comes too late moves nobody', async () => {
+    const release = hold(manager());
+    open();
+    await waitFor(() => expect(address()).toBe(`${BARE}&screeningTab=title_abstract`), {timeout: 4000});
+    await SCREENS.list();
+    release();
+    expect(await screen.findByRole('tab', {name: /^Duplicates.*1/})).toBeInTheDocument();
+    expect(address()).toBe(`${BARE}&screeningTab=title_abstract`);
+  });
+
+  it('nor when the person chose a view meanwhile', async () => {
+    const release = hold(manager());
+    open();
+    await screen.findByRole('region', {name: 'Loading screening…'});
+    await userEvent.click(screen.getByRole('tab', {name: /^Full text/}));
+    await SCREENS['full text']();
+    release();
+    expect(await screen.findByRole('tab', {name: /^Duplicates.*1/})).toBeInTheDocument();
+    expect(address()).toBe(`${BARE}&screeningTab=full_text`);
+  });
+
+  it.each([
+    ['reviewer', REVIEWER],
+    ['viewer', VIEWER],
+  ])('a %s has the list at once', async (_who, rights) => {
+    backend(config({...rights, ...FULL_TEXT}));
+    open();
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(address()).toBe(BARE);
+    expect(selectedTab()).toHaveAccessibleName(/^Title & abstract/);
+    expect(screen.queryByRole('tab', {name: /^Duplicates/})).toBeNull();
+  });
+
+  it('a link that names a view opens it, whatever waits', async () => {
+    manager();
+    open('screeningTab=title_abstract');
+    expect(await SCREENS.list()).toBeInTheDocument();
+    await screen.findByRole('tab', {name: /^Duplicates.*1/});
+    expect(address()).toBe(`${BARE}&screeningTab=title_abstract`);
   });
 });
 
@@ -214,16 +297,16 @@ describe('ScreeningTab: the config read', () => {
   it('going to another view reads it again', async () => {
     const state = backend();
     open();
-    await SCREENS.home();
+    await SCREENS.list();
     expect(state.configReads).toBe(1);
     await userEvent.click(secondLookTab());
-    await SCREENS['second look']();
+    await SCREENS['to resolve']();
     await waitFor(() => expect(state.configReads).toBe(2));
   });
 });
 
 describe('ScreeningTab: going from view to view', () => {
-  it('Second look, a full-text row: that report is open', async () => {
+  it('To resolve, a full-text row: that report is open', async () => {
     backend();
     open('screeningTab=second_look');
     await userEvent.click(await screen.findByRole('button', {name: 'Report in question'}));
@@ -231,72 +314,79 @@ describe('ScreeningTab: going from view to view', () => {
       expect(address()).toBe('?tab=screening&screeningTab=second_look&article=art4&phase=full_text'),
     );
     expect(await screen.findByRole('heading', {name: 'Report in question'})).toBeInTheDocument();
-    await userEvent.click(button('Back: Second look'));
-    await SCREENS['second look']();
+    await userEvent.click(button('Back: To resolve'));
+    await SCREENS['to resolve']();
   });
 
   it.each([
     'screeningTab=title_abstract&read=1',
     'screeningTab=title_abstract&article=art2&read=1',
-    'screeningTab=all_records&article=art2',
+    'screeningTab=title_abstract&show=all&article=art2',
     'screeningTab=full_text&article=art3&status=all',
   ])('header switch from %s: no record, status or queue is left in the address', async (place) => {
     backend();
     open(place);
     await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
     await userEvent.click(secondLookTab());
-    await SCREENS['second look']();
+    await SCREENS['to resolve']();
     expect(address()).toBe('?tab=screening&screeningTab=second_look');
   });
 
-  it('All records of full text has the way back to its home, and its record the way back to it', async () => {
+  it('a record of the full-text list has the way back to it, with its filters', async () => {
     backend();
-    open('screeningTab=full_text&list=1&pdf=missing');
+    open('screeningTab=full_text&show=all&pdf=missing');
     await userEvent.click(await screen.findByRole('button', {name: 'First report'}));
     await SCREENS['full-text record']();
-    await userEvent.click(button('Back: All records'));
-    await SCREENS['full-text list']();
-    expect(address()).toBe('?tab=screening&screeningTab=full_text&list=1&pdf=missing');
     await userEvent.click(button('Back: Full text'));
-    await SCREENS['full text']();
-    expect(address()).toBe('?tab=screening&screeningTab=full_text');
-  });
-
-  it('all records has the way back to the home', async () => {
-    backend(config({...MANAGER, ...FULL_TEXT}));
-    open('screeningTab=all_records');
-    await userEvent.click(await screen.findByRole('button', {name: 'Back: Title & abstract'}));
-    await SCREENS.home();
-    expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
+    await SCREENS['every full text']();
+    expect(Object.fromEntries(new URLSearchParams(address()!))).toEqual({
+      tab: 'screening',
+      screeningTab: 'full_text',
+      show: 'all',
+      pdf: 'missing',
+    });
     expect(screen.queryByRole('button', {name: /^Back/})).toBeNull();
   });
 
-  it('the rows of the home open Setup and Methods in the panel', async () => {
-    backend();
+  it('the panel of a list has the criteria, and no Methods text', async () => {
+    backend(config({...FULL_TEXT, exclusion_reasons: ['Animal study']}));
     open();
-    await userEvent.click(await screen.findByRole('button', {name: /^Who decides/}));
-    expect(await setupPanel()).toBeInTheDocument();
-    expect(screen.queryByText('Draft methods')).toBeNull();
-    await userEvent.click(button(/^Methods/));
-    expect(await screen.findByRole('complementary', {name: 'Methods'})).toHaveTextContent('Draft methods');
+    await SCREENS.list();
+    // It does not open by itself.
+    expect(screen.queryByRole('complementary')).toBeNull();
+    await userEvent.click(button('Toggle side panel'));
+    const views = await screen.findByRole('complementary');
+    expect(within(views).queryByText(/Methods/)).toBeNull();
+    await userEvent.click(within(views).getByRole('button', {name: /^Criteria/}));
+    const criteria = await screen.findByRole('complementary', {name: 'Criteria'});
+    expect(within(criteria).getByText('Animal study')).toBeInTheDocument();
   });
 });
 
 describe('ScreeningTab: Key terms', () => {
   const panel = () => screen.findByRole('complementary', {name: 'Key terms'});
 
-  it('the home says how many the person has in use, and its row opens them', async () => {
+  const openSetup = async () => {
+    await SCREENS.list();
+    await userEvent.click(setupButton());
+    return within(await setupPanel());
+  };
+
+  it('Setup says how many the person has in use, and opens them', async () => {
     const terms = keepTerms();
     backend();
     open();
-    await userEvent.click(await screen.findByRole('button', {name: /^Key terms 5 in use\./}));
+    const setup = await openSetup();
+    expect(await setup.findByText('5 in use.')).toBeInTheDocument();
+    await userEvent.click(setup.getByRole('button', {name: /key terms/i}));
     await userEvent.type(await screen.findByRole('textbox', {name: 'Add a term'}), 'ward{Enter}');
-    expect(await screen.findByRole('button', {name: /^Key terms 6 in use\./})).toBeInTheDocument();
     expect(within(await panel()).getByRole('heading', {name: '1 Adults'})).toBeInTheDocument();
     await waitFor(() => expect(terms.added).toEqual([{assignmentId: HOME, body: {text: 'ward', criterion_id: 'c1'}}]));
+    await userEvent.click(setupButton());
+    expect(await within(await setupPanel()).findByText('6 in use.')).toBeInTheDocument();
   });
 
-  it('the AI suggests there too, at the address of the project, and the row does not say so', async () => {
+  it('the AI suggests there too, at the address of the project, and only once they are open', async () => {
     keepTerms();
     const asked: unknown[] = [];
     server.use(
@@ -323,28 +413,20 @@ describe('ScreeningTab: Key terms', () => {
     );
     backend();
     open();
-    const row = await screen.findByRole('button', {name: /^Key terms 5 in use\.$/});
+    const setup = await openSetup();
+    await setup.findByText('5 in use.');
     expect(asked).toEqual([]);
-    await userEvent.click(row);
+    press('w');
     expect(await screen.findByRole('button', {name: 'Use, “ward”'})).toBeInTheDocument();
     expect(asked).toHaveLength(1);
-    expect(row).toHaveTextContent(/5 in use\.$/);
-  });
-
-  it('an API without them has no row', async () => {
-    backend();
-    open();
-    await SCREENS.home();
-    await screen.findByRole('button', {name: /^Methods/});
-    expect(screen.queryByRole('button', {name: /^Key terms/})).toBeNull();
   });
 
   it.each([
-    ['home', ''],
-    ['all records', 'screeningTab=all_records'],
-    ['second look', 'screeningTab=second_look'],
+    ['list', ''],
+    ['every record', 'screeningTab=title_abstract&show=all'],
+    ['to resolve', 'screeningTab=second_look'],
     ['full text', 'screeningTab=full_text'],
-    ['full-text list', 'screeningTab=full_text&list=1'],
+    ['every full text', 'screeningTab=full_text&show=all'],
   ] as [Screen, string][])('W opens and closes them from %s', async (shown, place) => {
     const {asked} = serveTerms();
     backend();
@@ -361,22 +443,22 @@ describe('ScreeningTab: Key terms', () => {
   it('a list asks for them only once they are open', async () => {
     const {asked} = serveTerms();
     backend();
-    open('screeningTab=all_records');
-    await SCREENS['all records']();
+    open('screeningTab=title_abstract&show=all');
+    await SCREENS['every record']();
     expect(asked).toEqual([]);
   });
 });
 
 describe('ScreeningTab: Setup and the panel', () => {
   const PLACES: [Screen, string][] = [
-    ['home', 'screeningTab=title_abstract'],
+    ['list', 'screeningTab=title_abstract'],
     ['queue', 'screeningTab=title_abstract&read=1'],
     ['record', 'screeningTab=second_look&article=art2'],
-    ['all records', 'screeningTab=all_records'],
-    ['second look', 'screeningTab=second_look'],
+    ['every record', 'screeningTab=title_abstract&show=all'],
+    ['to resolve', 'screeningTab=second_look'],
     ['duplicates', 'screeningTab=duplicates'],
     ['full text', 'screeningTab=full_text'],
-    ['full-text list', 'screeningTab=full_text&list=1'],
+    ['every full text', 'screeningTab=full_text&show=all'],
     ['full-text queue', 'screeningTab=full_text&read=1'],
     ['full-text record', 'screeningTab=full_text&article=art3'],
   ];
@@ -452,7 +534,7 @@ describe('ScreeningTab: Setup and the panel', () => {
   });
 
   it('? shows the keys of full text on its views', async () => {
-    for (const place of ['full_text', 'full_text&list=1', 'full_text&read=1']) {
+    for (const place of ['full_text', 'full_text&show=all', 'full_text&read=1']) {
       backend();
       open(`screeningTab=${place}`);
       await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
@@ -462,7 +544,7 @@ describe('ScreeningTab: Setup and the panel', () => {
     }
   });
 
-  it.each(['title_abstract', 'all_records', 'second_look', 'title_abstract&read=1'])(
+  it.each(['title_abstract', 'title_abstract&show=all', 'second_look', 'title_abstract&read=1'])(
     '? shows the keys on %s',
     async (place) => {
       backend();
@@ -474,8 +556,8 @@ describe('ScreeningTab: Setup and the panel', () => {
   );
 
   it.each<[Screen, string]>([
-    ['home', 'title_abstract'],
-    ['second look', 'second_look'],
+    ['list', 'title_abstract'],
+    ['to resolve', 'second_look'],
   ])('%s: Enter in the open Setup does not press the button of the page', async (shown, view) => {
     backend(config({...MANAGER, ...FULL_TEXT}));
     open(`screeningTab=${view}`);
@@ -501,7 +583,7 @@ describe('ScreeningTab: Setup and the panel', () => {
       return query.includes('799px') ? Object.assign(Object.create(list), {matches: true}) : list;
     });
     backend(config({...MANAGER, ...FULL_TEXT}));
-    open('screeningTab=all_records');
+    open('screeningTab=title_abstract&show=all');
     const box = await screen.findByRole('checkbox', {name: 'Select Left to read'});
     await userEvent.click(setupButton());
     await setupPanel();
@@ -533,12 +615,12 @@ describe('ScreeningTab: Setup and the panel', () => {
 describe('ScreeningTab: one live region', () => {
   it('is there on every view but Duplicates, whose own one speaks beside it', async () => {
     backend(config({...MANAGER, ...FULL_TEXT}));
-    open();
-    await SCREENS.home();
+    open('screeningTab=title_abstract');
+    await SCREENS.list();
     const region = document.querySelector('body > [role="status"]');
     expect(region).not.toBeNull();
     await userEvent.click(secondLookTab());
-    await SCREENS['second look']();
+    await SCREENS['to resolve']();
     expect(document.querySelector('body > [role="status"]')).toBe(region);
   });
 });
@@ -559,10 +641,10 @@ describe('ScreeningTab: on a response of the old API', () => {
   }
 
   it.each<[Screen, string]>([
-    ['home', 'title_abstract'],
+    ['list', 'title_abstract'],
     ['queue', 'title_abstract&read=1'],
-    ['all records', 'all_records'],
-    ['second look', 'second_look'],
+    ['every record', 'title_abstract&show=all'],
+    ['to resolve', 'second_look'],
     ['record', 'second_look&article=art2'],
   ])('%s opens', async (shown, place) => {
     oldApi(config(FULL_TEXT));
@@ -587,7 +669,7 @@ describe('ScreeningTab: on a response of the old API', () => {
         return fail(409, 'SCREENING_NOT_CONFIGURED');
       }),
     );
-    open();
+    open('screeningTab=title_abstract');
     expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
     const before = reads;
     await userEvent.click(button('Try again'));
@@ -629,7 +711,7 @@ describe('ScreeningTab: the duplicate check', () => {
     open();
     await waitFor(() => expect(calls.posts).toBe(1));
     await waitFor(() => expect(api.recordReads.length).toBeGreaterThan(before));
-    await SCREENS.home();
+    await SCREENS.list();
     expect(calls.posts).toBe(1);
   });
 
@@ -637,7 +719,7 @@ describe('ScreeningTab: the duplicate check', () => {
     backend();
     const {calls} = serveCheck('never');
     open();
-    await SCREENS.home();
+    await SCREENS.list();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(calls).toEqual({reads: 0, posts: 0});
   });

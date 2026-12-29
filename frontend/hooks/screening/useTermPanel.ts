@@ -1,4 +1,4 @@
-/** What the Key terms view shows and does, on a record as on the home: the same in both. */
+/** What the Key terms view shows and does, on a record as on a list: the same in both. */
 import type {UseQueryResult} from '@tanstack/react-query';
 
 import {useAuth} from '@/contexts/AuthContext';

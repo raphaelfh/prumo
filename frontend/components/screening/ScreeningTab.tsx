@@ -8,26 +8,29 @@
  * What outlives a view is held here: the live region of the record screens, and a
  * manager's watch on the project's duplicate check.
  *
- * A view has one right panel at most. The home and the lists share one (`PanelViews`), a record
- * screen and Duplicates hold their own. Full text goes through the same views as Title & abstract.
+ * Opened with no view named, it is a manager's duplicates while some wait, else Title & abstract (`Landing`).
+ *
+ * A view has one right panel at most. The lists share one (`PanelViews`), a record screen and
+ * Duplicates hold their own. Full text goes through the same views as Title & abstract.
  */
-import {FileText, Keyboard, SlidersHorizontal, Underline} from 'lucide-react';
+import {Keyboard, ListChecks, SlidersHorizontal, Underline} from 'lucide-react';
+import {useQuery} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router';
 
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {ErrorState} from '@/components/patterns/ErrorState';
-import {MethodsView} from '@/components/reporting/MethodsView';
-import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useDuplicateCheck, type DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
+import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
+import {screeningRecordsQueryOptions} from '@/hooks/screening/useScreeningRecords';
 import {useHomePanel} from '@/hooks/screening/useTermPanel';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {hasFullTextStep, isAiMatchOn, whoDecides} from '@/lib/screening/home';
-import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
+import {isLanding, screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
 import {isReadOnly} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 
@@ -36,32 +39,23 @@ import {LoadingState} from './ScreeningParts';
 import {SetupButton} from './SetupButton';
 import {KeyTermsView} from './terms/KeyTermsView';
 import {SuggestKeyTerms} from './terms/SuggestKeyTerms';
-import {AllRecords} from './title/AllRecords';
 import {Announcer} from './title/Announcer';
+import {CriteriaView} from './title/CriteriaView';
 import {KeysView} from './title/KeysView';
 import {UnsavedLine} from './title/RecordRows';
+import {RecordsPage} from './title/RecordsPage';
 import {SecondLook} from './title/SecondLook';
 import {SETUP_VIEW, SetupPlaceContext, useSetupPanel} from './title/setupPlace';
 import {SetupView} from './title/SetupView';
-import {TitleHome} from './title/TitleHome';
 import {TitleRecord} from './title/TitleRecord';
 
 const TAB_PARAM = 'screeningTab';
-const METHODS_VIEW = 'methods';
+const CRITERIA_VIEW = 'criteria';
 const TERMS_VIEW = 'terms';
 const KEYS_VIEW = 'keys';
 
-/** Go to a view itself: the open record, the filter and the queue belong to the one it leaves. */
-function useGoToView() {
-  const [, setSearchParams] = useSearchParams();
-  return (view: string, options?: {replace: boolean}) =>
-    setSearchParams((previous) => {
-      const next = new URLSearchParams(previous);
-      next.set(TAB_PARAM, view);
-      PLACE_PARAMS.forEach((name) => next.delete(name));
-      return next;
-    }, options);
-}
+/** How long the answer to where Screening opens is waited for. */
+const LANDING_MS = 2000;
 
 export function ScreeningTab({projectId}: {projectId: string}) {
   const query = useScreeningConfig(projectId);
@@ -115,8 +109,8 @@ export function ScreeningTab({projectId}: {projectId: string}) {
 
 /** The Setup button while there is no view, so no panel to hold it. */
 function GoToSetup() {
-  const goTo = useGoToView();
-  return <SetupButton open={false} onToggle={() => goTo('settings', {replace: true})} />;
+  const go = useScreeningGo();
+  return <SetupButton open={false} onToggle={() => go('settings', {}, {replace: true})} />;
 }
 
 interface ViewProps {
@@ -130,9 +124,9 @@ function CurrentView({projectId, config, check}: ViewProps) {
   const {state: historyState} = useLocation();
   const place = screeningPlace(searchParams, {canManage: config.can_manage});
 
-  // Without the step nothing of full text can be read, whatever the address names: its home says why.
-  // A viewer has no queue: the home has their counts.
-  const isHome =
+  // Without the step nothing of full text can be read, whatever the address names: its page says why.
+  // A viewer has no queue: the list has their counts.
+  const isList =
     (place.phase === 'full_text' && (whoDecides(config).title_abstract === null || !hasFullTextStep(config))) ||
     (place.view === 'queue' && place.record === null && isReadOnly(config));
   const replaceWith = place.replaceWith?.toString() ?? null;
@@ -147,6 +141,9 @@ function CurrentView({projectId, config, check}: ViewProps) {
     if (replaceWith !== null) replaceRef.current();
   }, [replaceWith]);
 
+  // Only a manager compares duplicates: nobody else waits for anything.
+  if (config.can_manage && isLanding(searchParams)) return <Landing check={check} />;
+
   if (place.view === 'duplicates') {
     return (
       // An answer given in Title & abstract may fail or be refused after the person came here.
@@ -159,53 +156,68 @@ function CurrentView({projectId, config, check}: ViewProps) {
     );
   }
 
-  const views: SidePanelView[] = [
-    {
-      id: SETUP_VIEW,
-      label: t('navigation', 'setup'),
-      icon: SlidersHorizontal,
-      content: <SetupView projectId={projectId} config={config} />,
-    },
-    {
-      id: METHODS_VIEW,
-      label: t('screeningHome', 'rowMethods'),
-      icon: FileText,
-      content: <MethodsView projectId={projectId} />,
-    },
-  ];
-  if (!isHome && (place.view === 'queue' || place.record !== null)) {
+  if (!isList && (place.view === 'queue' || place.record !== null)) {
     return (
       <TitleRecord
         phase={place.phase}
         projectId={projectId}
         config={config}
-        views={views}
+        views={[
+          {
+            id: SETUP_VIEW,
+            label: t('navigation', 'setup'),
+            icon: SlidersHorizontal,
+            content: <SetupView projectId={projectId} config={config} />,
+          },
+        ]}
         view={place.view}
         record={place.record}
+        show={place.show}
       />
     );
   }
   return (
-    <PanelViews
-      projectId={projectId}
-      config={config}
-      check={check}
-      place={isHome ? {...place, view: 'home'} : place}
-      views={views}
-    />
+    <PanelViews projectId={projectId} config={config} check={check} place={isList ? {...place, view: 'list'} : place} />
   );
 }
 
-/** The home, All records or Second look, with the one panel they share. */
-function PanelViews({
-  projectId,
-  config,
-  check,
-  place,
-  views,
-}: ViewProps & {place: ScreeningPlace; views: SidePanelView[]}) {
+/**
+ * Where Screening opens for a manager: the possible duplicates while some wait, else Title & abstract, also when
+ * nobody can say in time. It takes the place of the address that named no view, once, so a later read moves nobody.
+ */
+function Landing({check}: {check: DuplicateCheck}) {
+  const go = useScreeningGo();
+  const [isLate, setIsLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsLate(true), LANDING_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  let view: string | null = null;
+  if (check.isFresh) view = check.status && check.status.groups > 0 ? 'duplicates' : 'title_abstract';
+  else if (check.stopped || isLate) view = 'title_abstract';
+
+  const land = useRef(() => {});
+  useEffect(() => {
+    land.current = () => {
+      if (view !== null) go(view, {}, {replace: true});
+    };
+  });
+  useEffect(() => {
+    if (view !== null) land.current();
+  }, [view]);
+  return (
+    <>
+      <GoToSetup />
+      <LoadingState />
+    </>
+  );
+}
+
+/** The list of a phase or To resolve, with the one panel they share. */
+function PanelViews({projectId, config, check, place}: ViewProps & {place: ScreeningPlace}) {
   const panel = useSidePanel('screening');
   const setup = useSetupPanel(panel);
+  const isPhase = place.view === 'list';
   const hasLine = place.phase === 'title_abstract' && isAiMatchOn(config);
   const isOpen = (view: string) => panel.open && panel.view === view;
   const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
@@ -219,7 +231,7 @@ function PanelViews({
     if (place.setup) showSetup.current();
   }, [place.setup]);
 
-  const terms = useHomePanel(projectId, place.view === 'home' || isOpen(TERMS_VIEW));
+  const terms = useHomePanel(projectId, isOpen(SETUP_VIEW) || isOpen(TERMS_VIEW));
 
   useKeyboardShortcuts({
     enabled: true,
@@ -232,59 +244,79 @@ function PanelViews({
     ],
   });
 
+  const views: SidePanelView[] = [
+    {
+      id: TERMS_VIEW,
+      label: t('keyTerms', 'view'),
+      icon: Underline,
+      shortcut: ['W'],
+      content: (
+        <KeyTermsView terms={terms} panelId={panel.id}>
+          {/* A closed view stays mounted: these ask the server, so they go with it. */}
+          {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms} />}
+        </KeyTermsView>
+      ),
+    },
+    {
+      id: SETUP_VIEW,
+      label: t('navigation', 'setup'),
+      icon: SlidersHorizontal,
+      content: (
+        <SetupView
+          projectId={projectId}
+          config={config}
+          terms={{count: terms.read?.terms.length, onOpen: () => panel.show(TERMS_VIEW)}}
+        />
+      ),
+    },
+    {
+      id: KEYS_VIEW,
+      label: t('screeningRead', 'keysView'),
+      icon: Keyboard,
+      shortcut: ['?'],
+      content: <KeysView phase={place.phase} hasLine={hasLine} />,
+    },
+  ];
+  if (isPhase) {
+    views.unshift({
+      id: CRITERIA_VIEW,
+      label: t('screeningRead', 'criteria'),
+      icon: ListChecks,
+      content: <ListCriteria projectId={projectId} phase={place.phase} config={config} />,
+    });
+  }
+
   return (
     <>
       <SetupButton open={isOpen(SETUP_VIEW)} onToggle={() => toggleView(SETUP_VIEW)} />
-      {place.view === 'all_records' && (
-        <>
-          <BackToHome phase={place.phase} />
-          <AllRecords key={place.phase} phase={place.phase} projectId={projectId} config={config} />
-        </>
-      )}
-      {place.view === 'second_look' && <SecondLook projectId={projectId} config={config} />}
-      {place.view === 'home' && (
-        <TitleHome
+      {isPhase ? (
+        <RecordsPage
           key={place.phase}
           phase={place.phase}
           projectId={projectId}
           config={config}
+          show={place.show}
           check={check.status?.check}
           request={check}
           onSetup={() => panel.show(SETUP_VIEW)}
           onAiMatch={setup.openAtLine}
-          terms={terms.read && {count: terms.read.terms.length, onOpen: () => panel.show(TERMS_VIEW)}}
-          onMethods={() => panel.show(METHODS_VIEW)}
         />
+      ) : (
+        <SecondLook projectId={projectId} config={config} />
       )}
       <SetupPlaceContext value={setup.place}>
-        <SidePanel
-          panel={panel}
-          views={[
-            {
-              id: TERMS_VIEW,
-              label: t('keyTerms', 'view'),
-              icon: Underline,
-              shortcut: ['W'],
-              content: (
-                <KeyTermsView terms={terms} panelId={panel.id}>
-                  {/* A closed view stays mounted: these ask the server, so they go with it. */}
-                  {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms} />}
-                </KeyTermsView>
-              ),
-            },
-            ...views,
-            {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase={place.phase} hasLine={hasLine} />},
-          ]}
-        />
+        <SidePanel panel={panel} views={views} />
       </SetupPlaceContext>
     </>
   );
 }
 
-/** All records belongs to a phase, and is no header view. */
-function BackToHome({phase}: {phase: ScreeningPhase}) {
-  const goTo = useGoToView();
-  const label = phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract');
-  useSetHeaderBack({label, onBack: () => goTo(phase)});
-  return null;
+/** The criteria as the list's own read has them: the page asks for the records, and this only looks. */
+function ListCriteria({projectId, phase, config}: {projectId: string; phase: ScreeningPhase; config: ScreeningConfigRead}) {
+  const {data} = useQuery({...screeningRecordsQueryOptions(projectId, phase), enabled: false});
+  return (
+    <div className="p-3">
+      {data && <CriteriaView criteria={{inclusion: data.inclusion_criteria, exclusion: config.exclusion_reasons}} />}
+    </div>
+  );
 }

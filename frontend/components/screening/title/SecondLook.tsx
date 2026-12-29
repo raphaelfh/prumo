@@ -1,24 +1,25 @@
 /**
- * The one place for what needs another reading, in both phases, with why and both answers.
+ * To resolve: the one place for what needs one more decision, in both phases, with why and both answers. One
+ * sentence says what comes here in this project, from who decides alone: never from what is in the list.
  * Start (Enter) opens the first, a full-text record with its phase in the address. Who sees which
  * record is the server's rule: a row is here when the caller reads it as `conflict`, or when the server says
  * that the AI found nothing against a record they excluded. The records of the AI never hold up the others.
  */
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
-import {KbdBadge} from '@/components/ui/kbd-badge';
 import {useAiDifferences} from '@/hooks/screening/useScreeningAi';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
-import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
-import {unfitText} from '@/lib/screening/aiView';
+import {fill} from '@/lib/reporting/fill';
+import {count, unfitText} from '@/lib/screening/aiView';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {hasFullTextStep, isAiMatchOn} from '@/lib/screening/home';
+import {hasFullTextStep, isAiMatchOn, whoDecides} from '@/lib/screening/home';
 import {isReadOnly, secondLookRows} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 import {LoadingState, Notice} from '../ScreeningParts';
+import {EnterButton} from './EnterButton';
 import {ListFrame} from './ListFrame';
 import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
 import {AnswersListed, whyDiffer} from './SettleAnswers';
@@ -44,16 +45,31 @@ function about(row: ScreeningRecordRow): string {
     .join(' · ');
 }
 
+/** What comes here in this project. */
+function holds(config: ScreeningConfigRead): string {
+  const decides = whoDecides(config);
+  const causes = [
+    (decides.title_abstract === 'two_people' || decides.full_text === 'two_people') && t('screeningLists', 'causeDiffer'),
+    !hasFullTextStep(config) && t('screeningLists', 'causeMaybe'),
+    t('screeningLists', 'causeCopies'),
+    isAiMatchOn(config) && config.can_review && t('screeningLists', 'causeAi'),
+  ].filter((cause) => cause !== false);
+  const last = causes.pop() ?? '';
+  return fill(t('screeningLists', 'secondLookHolds'), {
+    causes: causes.length === 0 ? last : fill(t('screeningLists', 'causesLast'), {first: causes.join(', '), last}),
+  });
+}
+
 export function SecondLook({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const viewer = isReadOnly(config);
   const hasFullText = hasFullTextStep(config);
-  const title = useScreeningRecords(projectId, 'title_abstract', !viewer);
+  const titleAbstract = useScreeningRecords(projectId, 'title_abstract', !viewer);
   const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
-  const reads = hasFullText ? [title, fullText] : [title];
+  const reads = hasFullText ? [titleAbstract, fullText] : [titleAbstract];
   // A later read that fails leaves the list as it was.
   const failed = reads.find((read) => read.isError && read.data === undefined);
   const differences = useAiDifferences(projectId, !viewer && isAiMatchOn(config) && config.can_review);
-  const rows = secondLookRows(title.data?.rows, hasFullText ? fullText.data?.rows : undefined, differences.data);
+  const rows = secondLookRows(titleAbstract.data?.rows, hasFullText ? fullText.data?.rows : undefined, differences.data);
   /** Why it is here, the AI's reason last. */
   const reasons = (row: ScreeningRecordRow) => {
     const found = differences.data?.find((one) => one.assignment_id === row.assignment_id);
@@ -73,13 +89,6 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   };
 
   const open = useOpenRecord(projectId, 'second_look');
-  const start = () => {
-    if (rows.length > 0) open(rows[0]);
-  };
-  useKeyboardShortcuts({
-    enabled: !viewer && rows.length > 0,
-    bindings: [{type: 'chord', key: 'enter', yieldToControls: true, yieldToPanel: true, ignoreRepeat: true, handler: start}],
-  });
 
   const columns: RecordColumn[] = [
     {
@@ -94,6 +103,9 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     },
   ];
 
+  const isLoading = reads.some((read) => read.isPending) || (rows.length === 0 && differences.isLoading);
+  const isEmpty = !viewer && !failed && !isLoading && rows.length === 0 && !differences.isError;
+
   const body = () => {
     if (viewer) return <Notice title={t('screeningLists', 'secondLookViewer')} />;
     if (failed) {
@@ -105,47 +117,48 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
         />
       );
     }
-    if (reads.some((read) => read.isPending) || (rows.length === 0 && differences.isLoading)) return <LoadingState />;
+    if (isLoading) return <LoadingState />;
     if (rows.length === 0 && differences.isError) return <NotLoaded onRetry={() => void differences.refetch()} />;
-    if (rows.length === 0) return <Notice title={t('screeningLists', 'secondLookEmpty')} />;
+    if (rows.length === 0) return null;
     return (
-      <>
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <p className="text-[13px] text-muted-foreground">
-            {rows.length === 1
-              ? t('screeningLists', 'secondLookOne')
-              : t('screeningLists', 'secondLookMany').replace('{{n}}', rows.length.toLocaleString('en-US'))}
-          </p>
-          <Button type="button" size="sm" onClick={start} className="gap-2">
-            {t('screeningLists', 'start')}
-            <KbdBadge keys={['Enter']} className="border-primary-foreground/40 bg-transparent text-primary-foreground" />
-          </Button>
-        </div>
-        {differences.isError && <NotLoaded onRetry={() => void differences.refetch()} />}
-        <RecordRows
-          memory={`${projectId}:second_look`}
-          rows={rows}
-          subtitle={about}
-          columns={columns}
-          card={(row) => ({
-            body: (
-              <span className="flex flex-col gap-0.5 text-[13px]">
-                {row.phase === 'full_text' && (
-                  <span className="text-muted-foreground">{t('screeningLists', 'fullText')}</span>
-                )}
-                {reasons(row)}
-                {answers(row)}
-              </span>
-            ),
-          })}
-          onOpen={open}
-        />
-      </>
+      <RecordRows
+        memory={`${projectId}:second_look`}
+        rows={rows}
+        subtitle={about}
+        columns={columns}
+        card={(row) => ({
+          body: (
+            <span className="flex flex-col gap-0.5 text-[13px]">
+              {row.phase === 'full_text' && (
+                <span className="text-muted-foreground">{t('screeningLists', 'fullText')}</span>
+              )}
+              {reasons(row)}
+              {answers(row)}
+            </span>
+          ),
+        })}
+        onOpen={open}
+      />
     );
   };
 
+  let title = t('screeningLists', 'secondLookTitle');
+  if (rows.length > 0) title = fill(t('screeningLists', 'secondLookMany'), {n: count(rows.length)});
+  else if (isEmpty) title = t('screeningLists', 'secondLookEmpty');
   return (
-    <ListFrame projectId={projectId} title={t('screeningLists', 'secondLookTitle')}>
+    <ListFrame
+      projectId={projectId}
+      title={title}
+      beside={rows.length > 0 && <EnterButton label={t('screeningHome', 'start')} onPress={() => open(rows[0])} />}
+      lines={
+        !viewer && (
+          <>
+            <p>{holds(config)}</p>
+            {rows.length > 0 && differences.isError && <NotLoaded onRetry={() => void differences.refetch()} />}
+          </>
+        )
+      }
+    >
       {body()}
     </ListFrame>
   );

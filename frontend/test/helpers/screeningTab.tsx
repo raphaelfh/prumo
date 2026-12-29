@@ -76,6 +76,8 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
     title: TITLE_ROWS as ScreeningRecordRow[],
     fullText: FULL_ROWS as ScreeningRecordRow[],
     groups: [group('k1', ['b1'])],
+    /** What the read of the duplicate check waits for. */
+    holdCheck: null as Promise<void> | null,
     configReads: 0,
     recordReads: [] as (string | null)[],
     answers: [] as unknown[],
@@ -117,7 +119,10 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
       state.groups = [];
       return ok({verdict_ids: ['v1'], removed: 1, remaining: []});
     }),
-    http.get(CHECK_URL, () => ok({check: checkRead(), groups: state.groups.length, removed: 0})),
+    http.get(CHECK_URL, async () => {
+      await state.holdCheck;
+      return ok({check: checkRead(), groups: state.groups.length, removed: 0});
+    }),
     http.get(POLICY_URL, () =>
       ok({title_abstract: null, full_text: null, reviewer_capable: 2, can_remove_full_text: true}),
     ),
@@ -181,7 +186,7 @@ export function open(place = '') {
 
 export const address = () => screen.getByTestId('address').textContent;
 export const button = (name: string | RegExp) => screen.getByRole('button', {name});
-export const secondLookTab = () => screen.getByRole('tab', {name: /^Second look/});
+export const secondLookTab = () => screen.getByRole('tab', {name: /^To resolve/});
 /** The header's, not the panel's own menu, which carries the same name while Setup shows. */
 export const setupButton = () =>
   screen.getAllByRole('button', {name: 'Setup'}).find((found) => found.hasAttribute('aria-pressed'))!;
@@ -189,17 +194,18 @@ export const press = (key: string, init: object = {}) => fireEvent.keyDown(docum
 export const togglePanel = () => press('b', {code: 'KeyB', ctrlKey: true, metaKey: true, shiftKey: true});
 export const setupPanel = () => screen.findByRole('complementary', {name: 'Setup'});
 
+const listed = async (title: string, heading: string) => {
+  await screen.findByRole('checkbox', {name: `Select ${title}`});
+  return screen.findByRole('heading', {name: heading});
+};
 export const SCREENS = {
-  home: () => screen.findByText('1 left'),
+  list: () => listed('Left to read', '1 left'),
   queue: () => screen.findByRole('heading', {name: 'Left to read'}),
-  'all records': () => screen.findByRole('heading', {name: 'All records'}),
-  'second look': () => screen.findByRole('heading', {name: 'Second look'}),
+  'every record': () => listed('Answered twice', '1 left'),
+  'to resolve': () => screen.findByRole('heading', {name: /to resolve$/}),
   'full-text queue': () => screen.findByRole('heading', {name: 'First report'}),
-  'full text': () => screen.findByRole('heading', {name: '1 full text left'}),
-  'full-text list': async () => {
-    await screen.findByRole('checkbox', {name: 'Select First report'});
-    return screen.getByRole('heading', {name: 'All records'});
-  },
+  'full text': () => listed('First report', '1 left'),
+  'every full text': () => listed('Report in question', '1 left'),
   duplicates: () => screen.findByRole('heading', {name: 'Group 1 of 1'}),
   record: () => screen.findByRole('heading', {name: 'Answered twice'}),
   'full-text record': () => screen.findByRole('heading', {name: 'First report'}),

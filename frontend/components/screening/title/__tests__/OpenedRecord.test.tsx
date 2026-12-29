@@ -64,19 +64,19 @@ afterEach(() => {
 describe('OpenedRecord: look again', () => {
   it('Keep writes nothing and goes back', async () => {
     const {state} = backend({1: CHANGEABLE});
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     expect(await reading('Barros')).toHaveFocus();
     expect(answers()).toEqual(['Keep Exclude', 'Maybe', 'Include']);
     key('Enter');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toEqual([]);
   });
 
   it.each([
     ['title_abstract&read=1&article=art1', 'Back to reading', 'title_abstract&read=1'],
     ['title_abstract&article=art1', 'Title & abstract', 'title_abstract'],
-    ['all_records&article=art1', 'All records', 'all_records'],
-    ['second_look&article=art1', 'Second look', 'second_look'],
+    ['title_abstract&show=all&article=art1', 'Title & abstract', 'title_abstract&show=all'],
+    ['second_look&article=art1', 'To resolve', 'second_look'],
   ])('%s: Back reads "%s"', async (path, label, back) => {
     backend({1: CHANGEABLE, 2: {}});
     mount(ONE, path);
@@ -91,15 +91,15 @@ describe('OpenedRecord: look again', () => {
     state.hold = new Promise((resolve) => {
       release = resolve;
     });
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     key('i');
     expect(await screen.findByText('Saving…')).toBeInTheDocument();
     quiet();
     key('m'); // nothing is given on a record whose answer is on its way
-    expect(address()).toBe('all_records&article=art1');
+    expect(address()).toBe('title_abstract&show=all&article=art1');
     release();
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions.map(({decision}) => decision)).toEqual(['include']);
     await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Include saved'));
   });
@@ -110,7 +110,7 @@ describe('OpenedRecord: look again', () => {
   ])('%s says nothing of a sorted list, also with one', async (_, read) => {
     const {state} = backend({1: read, 2: {}});
     state.sortedAt = '2026-12-28T10:00:00Z';
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     key('i');
     await waitFor(() => expect(state.decisions).toHaveLength(1));
@@ -121,7 +121,7 @@ describe('OpenedRecord: look again', () => {
     const {state} = backend({
       1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose')},
     });
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     expect(noteField()).toHaveValue('Wrong dose');
     await userEvent.type(noteField(), ' after all');
@@ -134,7 +134,7 @@ describe('OpenedRecord: look again', () => {
   it.each(['Enter', 'the button'])('Keep with the note corrected stores the note, given with %s', async (by) => {
     const {state} = backend({1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose')}});
     state.refusals = [offline];
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     const heading = await reading('Barros');
     await userEvent.clear(noteField());
     await userEvent.type(noteField(), 'Wrong population');
@@ -145,18 +145,18 @@ describe('OpenedRecord: look again', () => {
     await notSaved();
     expect(state.decisions).toEqual([]);
     await userEvent.click(button('Keep Exclude'));
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toMatchObject([{decision: 'exclude', rationale: 'Wrong population'}]);
   });
 
   it('Keep with only spaces added to the note writes nothing', async () => {
     const {state} = backend({1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose')}});
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     const heading = await reading('Barros');
     await userEvent.type(noteField(), '  ');
     act(() => heading.focus());
     key('Enter');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toEqual([]);
   });
 
@@ -182,13 +182,26 @@ describe('OpenedRecord: look again', () => {
     expect(await screen.findByRole('heading', {name: 'Barros title'})).toBeInTheDocument();
   });
 
-  it('a record that waits for me takes a first answer', async () => {
+  it.each(['title_abstract', 'title_abstract&show=to_screen'])(
+    'a first answer to a record of %s goes on to the next one',
+    async (list) => {
+      const {state} = backend({1: {}, 2: {}});
+      mount(ONE, `${list}&article=art2`);
+      await reading('Costa');
+      key('e');
+      await waitFor(() => expect(address()).toBe('title_abstract&read=1'));
+      expect(await reading('Barros')).toBeInTheDocument();
+      expect(state.decisions).toMatchObject([{id: 'a2', decision: 'exclude'}]);
+    },
+  );
+
+  it('a record that waits for me takes a first answer, and All shows again', async () => {
     const {state} = backend({1: {}, 2: {}});
-    mount(ONE, 'all_records&article=art2');
+    mount(ONE, 'title_abstract&show=all&article=art2');
     await reading('Costa');
     expect(answers()).toEqual(['Exclude', 'Maybe', 'Include']);
     key('e');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toMatchObject([{id: 'a2', decision: 'exclude'}]);
   });
 });
@@ -216,7 +229,7 @@ describe('OpenedRecord: a record that takes no answer', () => {
     ['a viewer', {status: 'awaiting_others'}, {...ONE, ...VIEWER}, 'In review', null],
   ])('%s', async (_case, read, cfg, status, sentence) => {
     const {state} = backend({1: read});
-    mount(cfg, 'all_records&article=art1');
+    mount(cfg, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     noAnswers();
     expect(screen.queryByRole('button', {name: 'Note'})).toBeNull();
@@ -226,7 +239,7 @@ describe('OpenedRecord: a record that takes no answer', () => {
     for (const pressed of ['e', 'm', 'i', 'Enter']) key(pressed);
     await pause(50);
     expect(state.decisions).toEqual([]);
-    expect(address()).toBe('all_records&article=art1');
+    expect(address()).toBe('title_abstract&show=all&article=art1');
   });
 
   it('my last answer can be taken back there', async () => {
@@ -283,7 +296,7 @@ describe('OpenedRecord: settling', () => {
     // After the last one, the list.
     key('e');
     await waitFor(() => expect(address()).toBe('second_look'));
-    expect(await screen.findByText('Nothing needs a second look.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Nothing to resolve'})).toBeInTheDocument();
     expect(state.rulings).toHaveLength(2);
   });
 
@@ -309,32 +322,32 @@ describe('OpenedRecord: settling', () => {
   it('a settled record can be settled again; Keep writes nothing', async () => {
     const settled = {...DIFFER, status: 'decided', outcome: outcome('arbitrated', 'include')} as const;
     const {state} = backend({1: settled});
-    mount(TWO, 'all_records&article=art1');
+    mount(TWO, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     expect(answers()).toEqual(['Exclude', 'Maybe', 'Keep Include']);
     key('Enter');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.rulings).toEqual([]);
     cleanup();
 
-    mount(TWO, 'all_records&article=art1');
+    mount(TWO, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     key('e');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.rulings).toMatchObject([{decision: 'exclude', ruled_on_decision_ids: ['d1', 'd2']}]);
   });
 
   it('Keep with a note is a ruling with that note, also when the first try is lost', async () => {
     const {state} = backend({1: {...DIFFER, status: 'decided', ruling_id: 'r1', outcome: outcome('arbitrated', 'include', true)}});
     state.refusals = [offline];
-    mount(TWO, 'all_records&article=art1');
+    mount(TWO, 'title_abstract&show=all&article=art1');
     const heading = await reading('Barros');
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'We talked');
     act(() => heading.focus());
     key('Enter');
     await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked', seen_ruling_id: 'r1'}]);
   });
 
@@ -379,7 +392,7 @@ describe('OpenedRecord: what was not stored stays', () => {
   it('a change without a connection: the choice and its note stay, and Retry sends them', async () => {
     const {state} = backend({1: CHANGEABLE});
     state.refusals = [offline];
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'Small');
@@ -388,28 +401,28 @@ describe('OpenedRecord: what was not stored stays', () => {
     await waitFor(() => expect(button('Retry')).toHaveFocus());
     expect(button('Include')).toHaveAccessibleDescription('Not saved.');
     expect(noteField()).toHaveValue('Small');
-    expect(address()).toBe('all_records&article=art1');
+    expect(address()).toBe('title_abstract&show=all&article=art1');
     await userEvent.click(button('Retry'));
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toMatchObject([{decision: 'include', rationale: 'Small'}]);
   });
 
   it('…Keep then takes it back: what stood is what the server holds', async () => {
     const {state} = backend({1: CHANGEABLE});
     state.refusals = [offline];
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     key('i');
     await notSaved();
     await userEvent.click(screen.getByRole('button', {name: /^Keep Exclude/}));
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toEqual([]);
   });
 
   it('…and kept over a ruling that did arrive, it goes without the note of the other one', async () => {
     const {state, patch} = backend({1: {...DIFFER, status: 'decided', outcome: outcome('arbitrated', 'include')}});
     state.refusals = [offline];
-    mount(TWO, 'all_records&article=art1');
+    mount(TWO, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'Wrong dose');
@@ -431,7 +444,7 @@ describe('OpenedRecord: what was not stored stays', () => {
         return fail(409, 'SCREENING_DECISION_FINAL');
       },
     ];
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'Small');
@@ -442,7 +455,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     expect(answers()).toEqual(['Include']);
     expect(button('Include')).toHaveAccessibleDescription('Not saved.');
     expect(noteField()).toHaveValue('Small');
-    expect(address()).toBe('all_records&article=art1');
+    expect(address()).toBe('title_abstract&show=all&article=art1');
     await userEvent.click(button('Retry'));
     await waitFor(() => expect(state.decisions).toMatchObject([{decision: 'include', rationale: 'Small'}]));
   });
@@ -459,7 +472,7 @@ describe('OpenedRecord: what was not stored stays', () => {
       await screen.findByRole('button', {name: 'Retry'});
       cleanup();
     }
-    mount(ONE, 'all_records&article=art2');
+    mount(ONE, 'title_abstract&show=all&article=art2');
     await reading('Costa');
     expect(closingAsks()).toBe(why === 'not sent');
     await userEvent.click(button('Include'));
@@ -477,9 +490,9 @@ describe('OpenedRecord: what was not stored stays', () => {
     await userEvent.click(within(question).getByRole('button', {name: 'Keep editing'}));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 
-    if (why === 'refused') await userEvent.click(button('All records'));
+    if (why === 'refused') await userEvent.click(button('Title & abstract'));
     else await userEvent.click(button('Retry'));
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     await waitFor(() => expect(closingAsks()).toBe(false));
     await userEvent.click(button('Sign out'));
     expect(signOut).toHaveBeenCalledOnce();
@@ -548,12 +561,12 @@ describe('OpenedRecord: what was not stored stays', () => {
       release = resolve;
     });
     state.refusals = [() => fail(409, 'SCREENING_PHASE_ADVANCED')];
-    mount(ONE, 'all_records&article=art1');
+    mount(ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     key('i');
     await screen.findByText('Saving…');
     key('Escape');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     release();
     expect(await within(screen.getByRole('main')).findByText(/^Barros 2020: /)).toBeInTheDocument();
     expect(live()).toHaveTextContent(/^Barros 2020: /);
@@ -710,25 +723,23 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
 });
 
 describe('The focus never falls to the body', () => {
-  it('All records opened from the home: its heading, with no frame', async () => {
+  it('the list opened with nothing in focus: its heading, with no frame', async () => {
     backend({1: CHANGEABLE});
     mount(ONE, 'title_abstract');
-    await userEvent.click(await screen.findByRole('button', {name: /All records/}));
-    expect(address()).toBe('all_records');
-    const heading = screen.getByRole('heading', {name: 'All records'});
+    const heading = await screen.findByRole('heading', {name: 'You are done'});
     expect(heading).toHaveFocus();
     expect(heading).toHaveClass('outline-hidden');
     expect(heading.className).not.toMatch(/focus(-visible)?:/);
   });
 
-  it('the last record of Second look is settled: its heading', async () => {
+  it('the last record under To resolve is settled: its heading', async () => {
     backend({1: DIFFER});
     mount(TWO, 'second_look');
     await userEvent.click(await screen.findByRole('button', {name: 'Barros title'}));
     await reading('Barros');
     key('i');
-    await screen.findByText('Nothing needs a second look.');
-    expect(screen.getByRole('heading', {name: 'Second look'})).toHaveFocus();
+    await screen.findByRole('heading', {name: 'Nothing to resolve'});
+    expect(screen.getByRole('heading', {name: 'Nothing to resolve'})).toHaveFocus();
   });
 
   it('the focused row leaves the list: its heading', async () => {
@@ -739,7 +750,7 @@ describe('The focus never falls to the body', () => {
     patch('a2', {status: 'decided', can_resolve: true, outcome: outcome('arbitrated', 'include')});
     await act(() => client.invalidateQueries());
     await waitFor(() => expect(row).not.toBeInTheDocument());
-    expect(screen.getByRole('heading', {name: 'Second look'})).toHaveFocus();
+    expect(screen.getByRole('heading', {name: '1 to resolve'})).toHaveFocus();
   });
 
   it('…but one that nobody was in takes no focus', async () => {
@@ -760,7 +771,7 @@ describe('OpenedRecord: a record that is not there', () => {
   const PLACES = [
     ['title_abstract&article=', 'title_abstract'],
     ['second_look&article=', 'second_look'],
-    ['all_records&article=', 'all_records'],
+    ['title_abstract&show=all&article=', 'title_abstract&show=all'],
   ];
   const CASES = PLACES.flatMap(([path, back]) =>
     ([null, 403, 404] as const).map((status) => [path, status ?? 'not in the read', back, status] as const),
