@@ -61,7 +61,7 @@ The reason is independence and honest reporting. It is not that hiding is proven
 
 ### What the field asks
 
-The joint position statement of Cochrane, Campbell, JBI and the Collaboration for Environmental Evidence asks that people stay in charge, that AI is used only where the rigour of the review is demonstrably not compromised, and that any AI that makes or suggests judgements is fully reported ([Flemyng 2025](https://doi.org/10.1002/cl2.70074)). Methods therefore counts what the AI read, the answers given before and after seeing it, and what the second look changed.
+The joint position statement of Cochrane, Campbell, JBI and the Collaboration for Environmental Evidence asks that people stay in charge, that AI is used only where the rigour of the review is demonstrably not compromised, and that any AI that makes or suggests judgments is fully reported ([Flemyng 2025](https://doi.org/10.1002/cl2.70074)). Methods therefore counts what the AI read, the answers given before and after seeing it, and what the second look changed.
 
 ## Consequences
 
