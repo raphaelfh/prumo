@@ -26,6 +26,8 @@ interface StoredReading {
   match: number;
   /** In the order of `AI_CRITERIA`. Left out: nothing speaks against the record. */
   verdicts?: [Verdict, Verdict, Verdict];
+  /** What it suggests under AI first. Left out: it is unsure. */
+  side?: "include" | "exclude" | "unsure";
 }
 
 async function send(token: string, method: "POST" | "PUT", path: string, body: unknown): Promise<void> {
@@ -119,7 +121,7 @@ export async function storeReadings(token: string, projectId: string, readings: 
   );
   await adminInsert(
     "screening_ai_suggestions",
-    readings.map(({ assignmentId, match, verdicts = ["met", "unclear", "not_mentioned"] }) => {
+    readings.map(({ assignmentId, match, verdicts = ["met", "unclear", "not_mentioned"], side = "unsure" }) => {
       expect(run.assignment_ids, "the run covers the record").toContain(assignmentId);
       const articleId = rows.find((row) => row.assignment_id === assignmentId)!.article_id;
       const article = articles.find(({ id }) => id === articleId)!;
@@ -135,7 +137,7 @@ export async function storeReadings(token: string, projectId: string, readings: 
           return { id, verdict: verdicts[index], quotes: needsQuote ? [quote] : [], lost: false, said: null };
         }),
         reason: AI_WORDS,
-        side: "unsure",
+        side,
         match,
         input_text: article.abstract,
         input_hash: hashOf(article),
