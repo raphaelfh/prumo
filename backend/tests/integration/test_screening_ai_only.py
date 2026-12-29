@@ -729,6 +729,26 @@ async def test_later_imports_wait_for_people_and_get_their_own_check(
     assert (await deciding(db, project))["take_back"]["returned"] == 8
 
 
+async def test_a_later_acceptance_does_not_wake_a_stopped_check(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Somebody chose one person halfway; the records left then are people's for good."""
+    db = db_session
+    monkeypatch.setattr(screening_ai_decisions, "BATCH", 12)
+    project, records, _ = await finished_check(db)
+    await accepted(db, project)
+    assert await decide_batch(db, project)
+    assert (await save_choice(db, project, decides="one_person")).status_code == 200
+    later = await _later_imports(db, project, 12)
+    second = await start_in(db, project, later)
+    await answer_all(db, MANAGER, later[:10])
+    await finished(db, project, second)
+    await accepted(db, project)
+    assert (await deciding(db, project))["to_go"] == 12
+    await decide_all(db, project)
+    assert set(await _made(db, project)) == {*records[10:12], *later[10:]}
+
+
 async def test_nothing_is_decided_while_a_later_check_is_open(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -832,7 +852,11 @@ async def test_a_record_left_by_the_first_check_is_to_go_for_the_second(
     assert (state["to_go"], state["paused"]) == (4, True)  # people answered the others
     await answer_all(db, MANAGER, records[10:])
     state = await deciding(db, project)
-    assert (state["to_go"], state["paused"]) == (0, False)
+    assert (state["to_go"], state["paused"], state["left_to_people"]) == (0, False, 4)
+    await set_criteria(db, project, OTHER_CRITERIA)
+    await db.commit()
+    await decide_all(db, project)
+    assert (await deciding(db, project))["left_to_people"] == 0  # the newer check found an answer
 
 
 # --- Methods -----------------------------------------------------------------------------------
