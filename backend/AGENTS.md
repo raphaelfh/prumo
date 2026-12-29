@@ -279,9 +279,10 @@ guard that drifted or was never made.
 - **What the AI decides alone** (`ai_only`, title/abstract) → `screening_ai_decisions`: `_judge` is
   the only rule of which record it decides, for the forecast and the batch. `screening_ai_decisions`
   rows are written only by `decide_batch` and `take_back`; `ai_only` is chosen only by
-  `screening_ai_only.accept`, never by a policy write. Its outcome has kind `ai` and is no answer: a
-  person's answer replaces it, and what learns from or compares with people asks
-  `screening_outcome.by_people`. Whoever can review sees the findings of a record it decided
+  `screening_ai_only.accept`, never by a policy write. Its outcome has kind `ai`, is made only by
+  `screening_outcome.derive_state` and is no answer: a person's answer replaces it, a merged copy's
+  answer silences it until full text has one (`LoadedAssignments._ai_speaks`), and what learns from
+  or compares with people asks `screening_outcome.by_people`. Whoever can review sees the findings of a record it decided
   (`may_see`). The forecast of a manager may not move with the answer of one of two people.
 - **What Methods says of the AI** → `screening_ai_methods.methods_counts` (checks and AI only:
   `screening_ai_only_methods`), a recount of rows

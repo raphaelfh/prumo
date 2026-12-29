@@ -7,12 +7,13 @@ owner: '@raphaelfh'
 # Screening architecture
 
 How the AI takes part in title and abstract screening: what is stored, who sees what, and which
-module decides. The reasons are in [ADR 0032](../adr/0032-ai-takes-part-in-screening.md); the
-guards every change must keep are in [`backend/AGENTS.md`](../../backend/AGENTS.md). Paths are
-under `backend/app/`.
+module decides. The reasons are in [ADR 0032](../adr/0032-ai-takes-part-in-screening.md) and, for an AI
+that decides alone, [ADR 0033](../adr/0033-ai-only-after-a-random-check.md); the guards every change
+must keep are in [`backend/AGENTS.md`](../../backend/AGENTS.md). Paths are under `backend/app/`.
 
-The AI is off until a manager turns it on. It reads beside the people who decide. It changes no
-outcome, no count, no PRISMA box and no list of included records. Full text has no AI.
+The AI is off until a manager turns it on. It reads beside the people who decide, and changes no
+outcome, no count, no PRISMA box and no list of included records. The one exception is
+[AI only](#ai-only), at title and abstract. At full text no AI reads.
 
 ## The screens
 
@@ -112,6 +113,9 @@ readings back, and a line set by hand with them.
 | Before the person's own answer | only that record, on Show now, marked | yes | never |
 | After it | yes, also when the answer was withdrawn | yes | once the record is decided or in conflict |
 
+- Under AI only the first column holds, and whoever can review also sees the findings of each record
+  the AI decided. After a finished check they see those of the kept records it would have dropped.
+- Never while a random check is open.
 - Never for a viewer, never while the AI is off, never in the minutes an answer is held. A manager
   has no other right than a reviewer.
 - A reply that hides a result never says why: not read, not yet for you and waiting for a colleague
@@ -205,7 +209,15 @@ are no longer so.
 - **Batches** of 200 (`decide_ai_only`), without a call to a model. New criteria or a later check
   pause them; another choice of who decides stops them for good.
 - **An AI outcome is no answer.** Kind `ai`; the first answer of a person replaces it, and Undo
-  brings it back. It is never compared with people nor learned from.
+  brings it back. One answer is enough, also where two people decided before. It is never compared
+  with people nor learned from.
+- **A merged copy.** An answer of a person to a copy that was merged into the record silences the AI's
+  decision, and people are asked again. Once the record has an answer at full text, the copy's answer
+  no longer counts and the AI's include stands, as an include by people does
+  (`LoadedAssignments._ai_speaks`). A record selected outside prumo is not excluded by the AI either.
+- **On the screens.** The list says "AI: Excluded" or "AI: Kept", has the filter Excluded by AI
+  (`show=ai_excluded`), and one line tells how many nobody has read. A record kept by the AI says so at full
+  text. PRISMA splits the exclusions at title and abstract into by a person and by automation tools (AI).
 - **Taking back** withdraws every decision but those of a record whose report has an answer at full
   text, and lets one person decide. No row of a person changes.
 - While two people still decide, the forecast ignores an answer that has no outcome yet, so it does
