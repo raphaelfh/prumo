@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
@@ -89,6 +89,29 @@ by hand with them.
 - How far the reading is, and the line, are served to every member. Why a reading stopped is told to
   a manager only.
 
+## One person, AI first
+
+A choice of who decides at title and abstract: `match_shows` is `before`, which needs the AI and one
+person. A choice of two people stores `after`. Nothing is answered by the AI: no answer is chosen
+beforehand, and no key or button takes its suggestion.
+
+- **The order.** `services/screening_ai_order.py` (`read_order`) gives the caller's records by match,
+  from high to low, as assignment ids: `{line, above, below, not_scored}`. Every record is in one of
+  the three lists, answered ones too. Without a line all scored ones are in `above`. `not_scored`
+  is in the shared starting order and never says why. It is a reply of its own because it hashes
+  every text; nothing of it comes with the records.
+- With any other choice it answers 409 `SCREENING_AI_NOT_IN_PHASE`. One person may ask 30 times a
+  minute.
+- Of each record it places it stores the view `order`: the AI gave the record its place, and nothing
+  of the result was shown.
+- The page ignores an id it does not know, and puts a record that the order lacks after the others. A
+  new order never moves the open record. When the order fails, records come in the shared starting
+  order and the page says so. The person's own sorting is not used, and what it stored stays.
+- **The suggestion.** `side` in the findings is `include`, `exclude` or `unsure`; it is null under
+  every other choice. Sending it stores the view `suggestion` beside `findings`. On screen it stands
+  in Criteria, never on an answer button and never in a list.
+- After a change of the choice the page drops every match, finding, suggestion and order it holds.
+
 ## The line
 
 `services/screening_ai_line.py`. It parts more from less relevant records, and exists only while the
@@ -97,7 +120,8 @@ AI is on and one person decides.
 - Suggested from 10 kept records on (include or maybe), of those with a reading of today: at most 5
   in 100 of them fall below it. A match at the line is above it.
 - A manager may set it by hand. That counts while the AI is asked what it was asked then.
-- It labels records that the person may see. It hides and excludes nothing.
+- It labels records that the person may see, and under AI first it cuts the list in two. It hides and
+  excludes nothing.
 - How many kept records are above it is not given while fewer than 10 are kept.
 
 ## Second look
@@ -120,6 +144,11 @@ gets the same figures: what was read, answers before and after seeing a result, 
 the line, and how often the outcome fitted the findings.
 
 - An answer counts only on a record that has an outcome.
+- `ai_first` is null while nobody chose it. Of the answers given while it was the choice it counts those
+  after the findings were shown, those where the match only gave the record its place, and those with
+  neither: together all of them. `followed` and `not_followed` compare the answer with the last
+  suggestion shown, Maybe as Include; an unsure AI counts in neither. Both are null whenever the second
+  look is.
 - The second look and the agreement are null, for everybody, while a title and abstract record waits
   for an answer, or while a record that the AI read has no outcome, such as one selected elsewhere.
   The Methods text then says nothing of them.

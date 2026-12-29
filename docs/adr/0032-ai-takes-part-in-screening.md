@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 adr_number: '0032'
 ---
@@ -41,6 +41,8 @@ Chosen: **A**. Section IX of the [constitution](../reference/constitution.md) ho
 
 **One marked exception.** With one person deciding, they may ask for the result of one record before answering it (Show now). The mark is stored before the result is sent, and the answer that follows counts as given after seeing the AI.
 
+**One person, AI first.** A team may choose this instead of "one person". Each record then comes with what the AI found, its match and a suggestion, and the records come by match. It is a choice of its own, with its own name, and the screen says that it counts as one person, that seeing the AI first can sway, and that the report must say so. The person still answers every record: no answer is chosen beforehand, nothing accepts a suggestion, and the AI excludes nothing. Every place given, finding shown and suggestion shown is stored, and Methods counts the answers after each and how many followed the suggestion. It is not the default, and it cannot be chosen with two people, whose answers must stay independent.
+
 **Marks, not flags.** prumo stores each showing, with the person and the first time. Whether an answer came after is read from those marks and never copied to the answer, so the two cannot disagree.
 
 **The match.** It is the model's own overall rating of the record, 0 to 100. The other rule is the mean of its ratings for each criterion. Which is used is part of what a reading is made from, so a change makes the stored readings outdated.
@@ -67,18 +69,21 @@ The joint position statement of Cochrane, Campbell, JBI and the Collaboration fo
 - Good: a review can say of each answer whether the person had seen the AI, from stored marks.
 - Good: a wrong exclusion can be found. A record excluded without anybody having seen the AI, on which it found nothing against, is offered for a second look.
 - Good: nothing is sent, and nobody pays, without a manager's consent, and never with the deployment's own key.
-- Bad: a person who wants help before answering must ask record by record.
+- Bad: a person who wants help before answering must ask record by record, unless the team chose AI first.
+- Bad: under AI first the answers are not independent of the AI, and nothing later can tell what they would have been.
 - Bad: with two people the figures on agreement and on the second look stay empty until every title and abstract has its outcome, for everybody. Read before and after one answer, they would tell what the AI found there.
 - Bad: a change of the criteria makes every reading outdated, and reading again costs again.
 - Bad: how well the match ranks the records of a given review is not known. prumo shows no accuracy figure.
 
 ### Validation
 
-`backend/tests/integration/test_screening_ai_results.py` holds the rule of who sees a result, `test_screening_ai_differences.py` the second look, and `test_screening_ai_methods.py` counts the Methods figures a second way.
+`backend/tests/integration/test_screening_ai_results.py` holds the rule of who sees a result, `test_screening_ai_differences.py` the second look, and `test_screening_ai_methods.py` counts the Methods figures a second way. `frontend/e2e/flows/screening.aiFirst.ts` follows one person through AI first.
 
 ## Pros and Cons of the Options
 
 ### B. Shown before the answer by default
+
+A team that wants this can choose it by name (One person, AI first). It is not what the AI does unless chosen.
 
 - Good: the person can start from the quotes.
 - Bad: the answer is no longer independent, and nothing later can tell what it would have been.
