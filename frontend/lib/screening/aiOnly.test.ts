@@ -68,7 +68,7 @@ describe('how far a random check is', () => {
 
   it('after an answer it names the records skipped, for the count stands still until they are answered', () => {
     const skipped = read({waiting_for_me: ['a', 'b'], waits_for_others: true});
-    expect(saidAfterAnswer(skipped, false)).toBe('Random check: 6 of 10 kept, 2 skipped');
+    expect(saidAfterAnswer(skipped, false)).toBe('6 of 10 kept, 2 skipped');
     expect(saidAfterAnswer({...skipped, state: 'paused'}, false)).toBe('The criteria or the AI model changed, so the random check is paused.');
   });
 

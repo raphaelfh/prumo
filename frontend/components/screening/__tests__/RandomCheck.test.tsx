@@ -84,7 +84,7 @@ describe('while a check is open', () => {
     const {ai} = serve(chosen(), checkRead({kept: 6, waiting_for_me: ['a1'], next: ['a1']}));
     open(`${LIST}&read=1`);
     await SCREENS.queue();
-    expect(await screen.findByText('Random check: 6 of 10 kept, 1 skipped')).toBeInTheDocument();
+    expect(await screen.findByText('6 of 10 kept, 1 skipped')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Show now/})).toBeNull();
     expect(screen.queryByRole('button', {name: 'Open it'})).toBeNull();
     press('r');
