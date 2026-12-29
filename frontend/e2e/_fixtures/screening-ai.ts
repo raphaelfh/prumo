@@ -10,7 +10,7 @@ import { expect, type Page } from "@playwright/test";
 import { authHeaders } from "./api";
 import { createTraceId, loadE2EEnv } from "./env";
 import { apiGet, type RecordsResponse } from "./screening-page";
-import { projectToScreen } from "./screening-title";
+import { projectToScreen, storedAnswers } from "./screening-title";
 import { adminInsert, adminSelect, adminUpdate } from "./supabase-admin";
 
 /** The first stands in every abstract of `projectToScreen`; the second it leaves open. */
@@ -169,6 +169,58 @@ async function ask<T>(token: string, path: string, body: unknown): Promise<T> {
 /** The records an open random check still asks its reader for, in the order drawn. */
 export async function drawOf(token: string, projectId: string): Promise<string[]> {
   return (await apiGet<{ next: string[] }>(`/projects/${projectId}/screening/ai/check`, token)).next;
+}
+
+/** Starts a random check, as Setup does. */
+export async function startCheck(token: string, projectId: string): Promise<void> {
+  await send(token, "POST", `/projects/${projectId}/screening/ai/check`, { phase: "title_abstract", action: "start" });
+}
+
+interface DrawnRow extends Record<string, unknown> {
+  check_id: string;
+  assignment_id: string;
+  screening_ai_suggestions: { id: string; side: "include" | "exclude" } | null;
+}
+
+/**
+ * What the worker does once a manager let the AI decide: a decision for each drawn record that nobody
+ * answered, by the side of its stored reading; an exclusion names the first of `AI_CRITERIA`.
+ */
+export async function decideAsTheWorker(projectId: string): Promise<{ excluded: string[]; kept: string[] }> {
+  const drawn = await adminSelect<DrawnRow>(
+    "screening_ai_check_records",
+    "select=check_id,assignment_id,screening_ai_suggestions(id,side),screening_ai_checks!inner(project_id,accepted_at)" +
+      `&screening_ai_checks.project_id=eq.${projectId}&screening_ai_checks.accepted_at=not.is.null&handled_at=is.null`,
+  );
+  expect(drawn.length, "a manager accepted a check").toBeGreaterThan(0);
+  const answered = new Set((await storedAnswers(projectId)).map((row) => row.assignment_id));
+  const open = drawn.filter((row) => !answered.has(row.assignment_id));
+  await adminInsert(
+    "screening_ai_decisions",
+    open.map(({ check_id, assignment_id, screening_ai_suggestions: reading }) => {
+      const isOut = reading!.side === "exclude";
+      return {
+        id: randomUUID(),
+        check_id,
+        assignment_id,
+        suggestion_id: reading!.id,
+        decision: reading!.side,
+        criterion: isOut ? AI_CRITERIA.inclusion[0] : null,
+        quote: isOut ? QUOTE : null,
+      };
+    }),
+  );
+  const of = `check_id=eq.${drawn[0].check_id}&handled_at=is.null`;
+  const now = new Date().toISOString();
+  const passed = drawn.filter((row) => answered.has(row.assignment_id)).map((row) => row.assignment_id);
+  await adminUpdate("screening_ai_check_records", `${of}&assignment_id=in.(${passed.join()})`, {
+    handled_at: now,
+    left_because: "answered",
+  });
+  await adminUpdate("screening_ai_check_records", of, { handled_at: now });
+  const by = (side: string) =>
+    open.filter((row) => row.screening_ai_suggestions!.side === side).map((row) => row.assignment_id);
+  return { excluded: by("exclude"), kept: by("include") };
 }
 
 /** How many readings the project holds, whoever may see them. */
