@@ -1092,6 +1092,22 @@ async def test_an_answer_changed_after_the_check_is_told_not_counted_anew(
     assert (told["kept"], told["changed_later"]) == (10, 1)
 
 
+async def test_an_answer_taken_back_after_the_check_is_not_told(db_session: AsyncSession) -> None:
+    project, records, _ = await check_project(db_session, 10)
+    check = await started(db_session, project)
+    await answer_all(db_session, MANAGER, records[:-1])
+    last = (await answer(db_session, MANAGER, records[-1], "include"))["my_decision"]["id"]
+    await finished(db_session, project, check["check_id"])
+    body = {"phase": TITLE_ABSTRACT, "decision_id": last}
+    undone = await request(db_session, MANAGER, "POST", url(project, "undo"), body)
+    assert undone.status_code == 200, undone.text
+
+    facts = await _facts(db_session, project)
+    assert facts is not None
+    (told,) = facts["checks"]
+    assert (told["kept"], told["changed_later"]) == (10, 0)
+
+
 async def test_a_review_without_a_check_names_none(db_session: AsyncSession) -> None:
     project, _, _ = await check_project(db_session, 1)
     facts = await _facts(db_session, project)

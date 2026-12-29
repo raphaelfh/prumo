@@ -1,5 +1,5 @@
 /** The random check on the real tab: Setup, the page, the record screen and the result. */
-import {screen, waitFor, within} from '@testing-library/react';
+import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -35,12 +35,12 @@ const RESULT = {
 const FINISHED = checkRead({state: 'result', ended_how: 'finished', kept: 10, answered: 187, result: RESULT});
 const NONE = checkRead({state: 'none', check_id: null, number: null, can_start: true, pool: 1664});
 
-const chosen = (over: Partial<ScreeningConfigRead> = {}, checking: boolean | null = true) =>
+const chosen = (over: Partial<ScreeningConfigRead> = {}, checking: boolean | null = true, shows: 'before' | 'after' = 'after') =>
   config({
     title_abstract_decides: 'one_person',
     ...FULL_TEXT,
     ...over,
-    ai: {title_abstract: {match: true, shows: 'after', ...(checking === null ? {} : {checking})}},
+    ai: {title_abstract: {match: true, shows, ...(checking === null ? {} : {checking})}},
   } as Partial<ScreeningConfigRead>);
 
 /** The two servers as one: a write of the check changes the setup too. */
@@ -61,7 +61,8 @@ const openSetup = async () => {
 
 describe('while a check is open', () => {
   it('nothing the AI found is asked for or shown, and the keys for it do nothing', async () => {
-    const {ai} = serve(chosen(MANAGER), checkRead({kept: 6, answered: 112, next: ['a1']}));
+    const {ai, state} = serve(chosen(MANAGER), checkRead({kept: 6, answered: 112, next: ['a1']}));
+    state.order = {is_on: true, learned_at: '2026-12-01T10:00:00Z'} as typeof state.order;
     open(LIST);
     await SCREENS.list();
     expect(await screen.findByText('Random check: 6 of 10 kept, 112 answered.')).toBeInTheDocument();
@@ -74,29 +75,49 @@ describe('while a check is open', () => {
     expect(await setup.findByText(/^Until it ends the AI match is hidden/)).toBeInTheDocument();
     expect(setup.queryByRole('radio')).toBeNull();
     expect(setup.queryByRole('heading', {name: 'AI match'})).toBeNull();
+    expect(setup.queryByText('Likely relevant first')).toBeNull();
     expect(setup.getByText('AI also reads every record')).toBeInTheDocument();
     expect(new Set(ai.asked)).toEqual(new Set(['check']));
   });
 
   it('beside a record too: no Show now and no findings', async () => {
-    const {ai} = serve(chosen(), checkRead({kept: 6, next: ['a1']}));
+    const {ai} = serve(chosen(), checkRead({kept: 6, waiting_for_me: ['a1'], next: ['a1']}));
     open(`${LIST}&read=1`);
     await SCREENS.queue();
-    expect(await screen.findByText('Random check: 6 of 10 kept')).toBeInTheDocument();
+    expect(await screen.findByText('Random check: 6 of 10 kept, 1 skipped')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Show now/})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Open it'})).toBeNull();
     press('r');
     expect([...ai.askedFindings, ...ai.askedResults]).toEqual([]);
     expect(new Set(ai.asked)).toEqual(new Set(['check']));
   });
 
-  it('the list goes by the draw', async () => {
-    const {state} = serve(chosen(), checkRead({next: ['b3', 'b1', 'b2']}));
+  it.each(['after', 'before'] as const)('the list goes by the draw, with the AI match %s the answer', async (shows) => {
+    const {ai, state} = serve(chosen({}, true, shows), checkRead({next: ['b3', 'b1', 'b2']}));
     state.title = ['b1', 'b2', 'b3'].map((id, at) => row({article_id: id, assignment_id: id, queue_rank: at, title: id}));
     open(LIST);
     await screen.findByRole('checkbox', {name: 'Select b3'});
     expect(screen.getAllByRole('checkbox', {name: /^Select b/}).map((box) => box.getAttribute('aria-label'))).toEqual([
       'Select b3', 'Select b1', 'Select b2',
     ]);
+    expect(new Set(ai.asked)).toEqual(new Set(['check']));
+  });
+
+  it('a tab that did not see it start finds out from the refused list by AI match', async () => {
+    const {ai, follow} = serve(chosen({}, false, 'before'), checkRead({kept: 6, next: ['a1']}));
+    let order = 0;
+    server.use(
+      http.post('*/api/v1/projects/:projectId/screening/ai/order', () => {
+        order += 1;
+        follow(true);
+        return refused('SCREENING_AI_CHECK_OPEN');
+      }),
+    );
+    open(LIST);
+    await SCREENS.list();
+    expect(await screen.findByText(/^Random check: 6 of 10 kept/)).toBeInTheDocument();
+    expect(order).toBe(1);
+    expect(ai.asked).toContain('check');
   });
 
   it('opens the record that was passed', async () => {
@@ -128,7 +149,72 @@ describe('while a check is open', () => {
   });
 });
 
+describe('the first record', () => {
+  /** The draw begins with the third record, and its read waits for `arrive`. */
+  const held = () => {
+    const {state} = serve(chosen(), checkRead());
+    state.title = ['b1', 'b2', 'b3'].map((id, at) => row({article_id: id, assignment_id: id, queue_rank: at, title: id}));
+    let arrive = (_isRead: boolean) => {};
+    const read = new Promise<boolean>((resolve) => (arrive = resolve));
+    server.use(
+      http.get('*/api/v1/projects/:projectId/screening/ai/check', async () =>
+        (await read)
+          ? HttpResponse.json({ok: true, data: checkRead({next: ['b3', 'b1', 'b2']})})
+          : HttpResponse.json({ok: false, error: {code: 'SCREENING_NOT_CONFIGURED', message: 'x'}}, {status: 409}),
+      ),
+    );
+    return {state, arrive};
+  };
+
+  it.each([
+    ['the record screen', `${LIST}&read=1`],
+    ['the list', LIST],
+  ])('waits for the draw on %s, so none out of order shows', async (_name, place) => {
+    const {state, arrive} = held();
+    open(place);
+    await waitFor(() => expect(state.recordReads.length).toBeGreaterThan(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('b1')).toBeNull();
+    arrive(true);
+    expect(await screen.findByText('b3')).toBeInTheDocument();
+  });
+
+  it('without a draw comes in the usual order, and it says so', async () => {
+    const {arrive} = held();
+    open(`${LIST}&read=1`);
+    arrive(false);
+    expect(await screen.findByRole('heading', {name: 'b1'})).toBeInTheDocument();
+    expect(screen.getByText('Could not load the random check.')).toBeInTheDocument();
+  });
+});
+
 describe('the start', () => {
+  it('is asked about only where Setup shows it', async () => {
+    const {ai} = serve(chosen(MANAGER, false), NONE);
+    open(LIST);
+    await SCREENS.list();
+    await waitFor(() => expect(ai.asked).toContain('progress'));
+    expect(ai.asked).not.toContain('check');
+    await openSetup();
+    await waitFor(() => expect(ai.asked).toContain('check'));
+  });
+
+  it('refused because one is open already, the page shows that one', async () => {
+    const {ai, follow} = serve(chosen(MANAGER, false), NONE);
+    open(LIST);
+    await SCREENS.list();
+    const setup = await openSetup();
+    await user.click(await setup.findByText('Check the AI on random records'));
+    ai.refuseWrite = () => {
+      ai.check = checkRead({kept: 2, answered: 5, next: ['a1']});
+      follow(true);
+      return refused('SCREENING_AI_CHECK_OPEN');
+    };
+    await user.click(setup.getByRole('button', {name: 'Start the check'}));
+    expect(await screen.findByText('Random check: 2 of 10 kept, 5 answered.')).toBeInTheDocument();
+    expect(screen.queryByText(/AI match$/)).toBeNull();
+  });
+
   it('says what cannot be undone, and then the page takes the focus', async () => {
     const {ai, follow} = serve(chosen(MANAGER, false), NONE);
     ai.afterWrite.start = checkRead({pool: 1664, next: ['a1']});
@@ -233,6 +319,40 @@ describe('the end', () => {
     await screen.findByText(/^You kept 10 of 187/);
     expect(after.ai.writes).toEqual([]);
     expect(ai.writes).toEqual([]);
+  });
+
+  it('refused for another reason, it stays and says why', async () => {
+    const {ai} = serve(chosen(MANAGER), checkRead({state: 'ready', kept: 10, answered: 187}));
+    ai.refuseWrite = () => refused('SCREENING_AI_CHECK_NOT_READY', {why: 'waiting'});
+    open(LIST);
+    await SCREENS.list();
+    await user.click(await screen.findByRole('button', {name: 'See the result'}));
+    expect(await screen.findByText('Some records of this check still wait for an outcome.')).toBeInTheDocument();
+    expect(address()).not.toContain('ai_check');
+  });
+
+  it('with the AI match turned off since, the figures stay and no record of the AI is asked for', async () => {
+    const off = chosen({}, false);
+    const {ai} = serve({...off, ai: {title_abstract: {...off.ai!.title_abstract, match: false}}}, FINISHED);
+    open('screeningTab=ai_check');
+    await screen.findByText(/^You kept 10 of 187/);
+    expect(ai.asked).not.toContain('missed');
+  });
+
+  it('its page tells no result while one is open, only how far it is', async () => {
+    serve(chosen(), checkRead({kept: 6, answered: 112}));
+    open('screeningTab=ai_check');
+    expect(await screen.findByText('Random check: 6 of 10 kept, 112 answered.')).toBeInTheDocument();
+    expect(screen.queryByText('There is no result to show.')).toBeNull();
+  });
+
+  it('who cannot manage has no way to give it up', async () => {
+    serve(chosen(), checkRead({kept: 6}));
+    open(LIST);
+    await SCREENS.list();
+    const setup = await openSetup();
+    await setup.findByText(/^Until it ends the AI match is hidden/);
+    expect(setup.queryByRole('button', {name: 'Give up the check'})).toBeNull();
   });
 
   it('given up by somebody else meanwhile, it leads to the page that says so', async () => {

@@ -26,7 +26,7 @@ const OPEN_READ_MS = 60_000;
 const NONE_FRESH_MS = 60_000;
 
 /** An older server has no such check, and is asked for none. */
-export const hasRandomCheck = (config: ScreeningConfigRead): boolean =>
+const hasRandomCheck = (config: ScreeningConfigRead): boolean =>
   config.ai?.title_abstract.checking !== undefined;
 
 /** `isAsked`: it is drawn, or gives the order of the records. */

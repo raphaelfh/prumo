@@ -131,6 +131,15 @@ it('goes by the draw, and by it still when the next records come', async () => {
   expect(state.bodies).toEqual([{decision: 'include'}]);
 });
 
+it('a read that names fewer keeps the places of the ones before', async () => {
+  const state = backend(['a4', 'a2', 'a5', 'a1', 'a3'], {gives: 3});
+  const {reads, result} = show(chosen(true));
+  await reads('a4 a2 a5 a1');
+  state.draw = ['a3'];
+  await act(() => result.current.check.refetch());
+  await reads('a4 a2 a5 a3');
+});
+
 it('J leaves a gap, and whoever comes back starts at it', async () => {
   const state = backend(['a4', 'a2', 'a5', 'a1', 'a3']);
   const first = show(chosen(true));

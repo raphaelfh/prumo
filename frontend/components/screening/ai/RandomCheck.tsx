@@ -8,7 +8,7 @@ import {useState, type ReactNode} from 'react';
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {SettingsGroup} from '@/components/settings';
 import {Button} from '@/components/ui/button';
-import {hasRandomCheck, useAiCheck, useWriteAiCheck} from '@/hooks/screening/useAiCheck';
+import {useAiCheck, useWriteAiCheck} from '@/hooks/screening/useAiCheck';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -32,7 +32,7 @@ export function RandomCheck({projectId, config}: RandomCheckProps) {
   const checking = isCheckOpen(config);
   const {data: check} = useAiCheck(projectId, config, isOpen && (checking || isAiMatchChosen(config)));
   const write = useWriteAiCheck(projectId);
-  if (!hasRandomCheck(config) || !check) return null;
+  if (!check) return null;
 
   /** The controls go: the page says how it is now. */
   const toPage = () => {
