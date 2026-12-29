@@ -669,6 +669,39 @@ async def test_a_suggestion_counts_though_the_findings_were_seen_before_it(
     assert (counts["followed"], counts["not_followed"]) == (0, 1)
 
 
+async def test_ai_first_counts_what_was_shown_before_the_answer(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (opened_after, read_twice, listed), run = await reading_project(db, [ABSTRACT] * 3)
+    out: dict[str, Any] = {"side": "exclude", "verdicts": ("not_met", "not_mentioned"), "match": 5}
+    for record in (opened_after, read_twice, listed):
+        await store_reading(db, run, record)
+    await db.commit()
+    await _first(db, project)
+    # Opened only once it was answered: nothing was shown before, and nothing was followed.
+    await answer(db, MANAGER, opened_after, "include")
+    await findings(db, MANAGER, opened_after)
+    # Two readings opened: the answer goes with the later one.
+    assert (await findings(db, MANAGER, read_twice))["side"] == "include"
+    await store_reading(db, await new_run(db, project), read_twice, **out)
+    await db.commit()
+    assert (await findings(db, MANAGER, read_twice))["side"] == "exclude"
+    await answer(db, MANAGER, read_twice, "exclude")
+    # Listed in Second look, which says what the AI found, and answered again.
+    await answer(db, MANAGER, listed, "exclude")
+    body = {"phase": TITLE_ABSTRACT}
+    shown = await request(db, MANAGER, "POST", url(project, "ai/differences"), body)
+    assert [d["assignment_id"] for d in shown.json()["data"]] == [str(listed)]
+    await answer(db, MANAGER, listed, "exclude", rationale="again")
+
+    assert (await _match(db, project))["ai_first"] == {
+        "findings_shown": 2,
+        "placed": 0,
+        "neither": 1,
+        "followed": 1,
+        "not_followed": 0,
+    }
+
+
 async def test_an_answer_after_ai_first_and_the_tick_is_not_after_seeing_the_ai(
     db_session: AsyncSession,
 ) -> None:
