@@ -21,8 +21,18 @@ from app.services.screening_ai_reading import identity_now, refuse_phase
 from app.services.screening_ai_results import may_see, readings_of, standing
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_errors import ScreeningStateError
-from app.services.screening_policy import load_policy
+from app.services.screening_policy import ProjectPolicy, load_policy
 from app.services.screening_settings import screening_roles
+
+
+async def _under_ai_first(db: AsyncSession, project_id: UUID) -> ProjectPolicy:
+    policy = await load_policy(db, project_id)
+    if not policy.title_abstract.ai_first:
+        raise ScreeningStateError(
+            ApiErrorCode.SCREENING_AI_NOT_IN_PHASE,
+            "Records come by AI match only under AI first.",
+        )
+    return policy
 
 
 async def read_order(
@@ -32,12 +42,7 @@ async def read_order(
     a tie as the queue has it, then the rest as the queue has it. A record the person may not
     see a result of is among the rest, like one that is not read."""
     refuse_phase(phase)
-    policy = await load_policy(db, project_id)
-    if not policy.title_abstract.ai_first:
-        raise ScreeningStateError(
-            ApiErrorCode.SCREENING_AI_NOT_IN_PHASE,
-            "Records come by AI match only under AI first.",
-        )
+    policy = await _under_ai_first(db, project_id)
     repo = ScreeningAiRepository(db)
     roles = await screening_roles(db, project_id, person_id)
     snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
@@ -61,6 +66,7 @@ async def read_order(
     placed.sort(key=lambda p: -p[0])  # stable: a tie stays in the order of the queue
     line = await line_now(db, project_id, policy, identity)
     cut = line.value if line else None
+    await _under_ai_first(db, project_id)  # still: all of this takes seconds in a large project
     await repo.store_views(
         person_id=person_id, what="order", shown=[(i, reading) for _, i, reading in placed]
     )

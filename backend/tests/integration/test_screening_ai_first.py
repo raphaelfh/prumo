@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.endpoints import screening_ai as endpoint
 from app.repositories.screening_ai_repository import ScreeningAiRepository
+from app.services import screening_ai_order
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from app.services.screening_review_service import included_article_ids
@@ -460,6 +461,50 @@ async def test_the_marks_are_stored_before_the_reply(
         await ask_findings(db, MANAGER, record)
     assert stored == [1, 3]
     assert [v.what for v in await views(db, project)] == ["order", "findings", "suggestion"]
+
+
+async def test_a_choice_changed_while_the_list_is_made_gives_no_order(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The list of a large project takes seconds. Two people decide before it is ready: it is
+    refused as if it had been asked for then, and marks nothing."""
+    db = db_session
+    project, (record,), run = await _first_project(db)
+    await add_member(db, project, "reviewer")
+    await store_reading(db, run, record)
+    await db.commit()
+    line_now = screening_ai_order.line_now
+
+    async def meanwhile(*args: Any) -> Any:
+        found = await line_now(*args)
+        await _save(db, project, decides="two_people")
+        return found
+
+    monkeypatch.setattr(screening_ai_order, "line_now", meanwhile)
+    response = await _ask_order(db, project)
+
+    assert (response.status_code, code(response)) == (409, "SCREENING_AI_NOT_IN_PHASE")
+    assert await views(db, project) == []
+
+
+async def test_a_record_deleted_while_it_is_marked_takes_no_other_along(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, (gone, stays), run = await _first_project(db, 2)
+    shown = [(record, await store_reading(db, run, record)) for record in (gone, stays)]
+    await db.commit()
+    await db.execute(
+        text(
+            "DELETE FROM public.articles WHERE id = "
+            "(SELECT article_id FROM public.screening_assignments WHERE id = :a)"
+        ),
+        {"a": gone},
+    )
+
+    await ScreeningAiRepository(db).store_views(person_id=MANAGER, what="order", shown=shown)
+
+    assert [v.assignment_id for v in await views(db, project)] == [stays]
 
 
 async def test_an_outdated_match_gives_no_place(db_session: AsyncSession) -> None:

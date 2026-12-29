@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     cast,
     func,
+    literal,
     or_,
     select,
     text,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -482,25 +484,31 @@ class ScreeningAiRepository:
         show_now: bool = False,
     ) -> None:
         """Mark each ``(assignment, suggestion)`` as shown to the person, or for ``order`` as
-        placed in their list; the first time stands.
-        The caller commits before it replies."""
+        placed in their list; the first time stands. A record deleted since it was read takes
+        no mark. The caller commits before it replies."""
         if not shown:
             return
-        rows = [
-            {
-                "assignment_id": assignment_id,
-                "suggestion_id": suggestion_id,
-                "person_id": person_id,
-                "what": what,
-                "show_now": show_now,
-            }
-            for assignment_id, suggestion_id in sorted(shown)  # one order: no deadlock
-        ]
+        still_there = (
+            select(
+                func.gen_random_uuid(),
+                ScreeningAssignment.id,
+                literal(person_id, PG_UUID(as_uuid=True)),
+                ScreeningAiSuggestion.id,
+                literal(what, Text),
+                literal(show_now),
+            )
+            .join(
+                ScreeningAssignment, ScreeningAssignment.id == ScreeningAiSuggestion.assignment_id
+            )
+            .where(any_of(ScreeningAiSuggestion.id, [reading for _, reading in shown]))
+            .order_by(ScreeningAssignment.id, ScreeningAiSuggestion.id)  # one order: no deadlock
+            .with_for_update(read=True, key_share=True, of=ScreeningAssignment)
+        )
+        columns = ["id", "assignment_id", "person_id", "suggestion_id", "what", "show_now"]
         await self.db.execute(
-            pg_insert(ScreeningAiView).on_conflict_do_nothing(
-                constraint="uq_screening_ai_views_person_result_what"
-            ),
-            rows,
+            pg_insert(ScreeningAiView)
+            .from_select(columns, still_there, include_defaults=False)
+            .on_conflict_do_nothing(constraint="uq_screening_ai_views_person_result_what")
         )
 
     async def views(
