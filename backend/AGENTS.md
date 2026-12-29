@@ -105,8 +105,8 @@ guard that drifted or was never made.
   batch `scope` fields are the only client inputs.
 - **Who decides** is read through `screening_policy.load_policy` and written only by
   `ScreeningPolicyService.set` and, for the default, by the first title/abstract answer
-  (`ScreeningReviewService.decide`). "Screening has begun" is
-  `screening_policy.screening_began_at`; an answer that counts is
+  (`ScreeningReviewService.decide`); `set_line` adds a row that repeats who decides.
+  "Screening has begun" is `screening_policy.screening_began_at`; an answer that counts is
   `screening_repository.counted_answer`.
 - **Assignments are created by the database** (the `enter_title_abstract` and `enter_full_text`
   triggers); never insert one.
@@ -119,7 +119,8 @@ guard that drifted or was never made.
   another one stands. `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
   decision id with the caller's newest counted answer, never looks it up.
   An answer equal to the caller's current counted one (decision, reason and note) stores nothing and
-  returns the record, so a retry leaves one row (`ScreeningReviewService.decide`).
+  returns the record, so a retry leaves one row (`ScreeningReviewService.decide`). The one exception to
+  this and to `may_rule` is a second look at an exclusion, below.
 - **"A removed copy was answered differently"** → `screening_merged_answers`, asked only by
   `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
   while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
@@ -246,8 +247,10 @@ guard that drifted or was never made.
 - **"May THIS person see an AI result of this record"** → `screening_ai_results.may_see`
   (title/abstract; the choice in force, their own answers, `caller_status`; no manager bypass).
   The result rows are read for people only by `screening_ai_results.readings_of`, and which row
-  is today's is `standing`. No other reply holds an AI value, or differs by one: not the queue,
-  a record, an answer, a refusal, an export or an MCP tool. Methods alone counts them.
+  is today's is `standing`; quotes and sentence come from `ScreeningAiRepository.words`, for a row it
+  gave. Only `screening_ai_show` makes a reply about a record. No other holds an AI value, or differs
+  by one: not the queue, a record, an answer, a refusal, an export or an MCP tool. Of all records
+  together, only the line and Methods tell anything.
 - **What was shown is stored before it is sent**: `ScreeningAiRepository.store_views`, then
   commit, then the reply. "After seeing the AI" is `screening_ai_differences.had_seen` over
   those marks; never a flag on the answer.
@@ -255,10 +258,14 @@ guard that drifted or was never made.
   written only by `ScreeningPolicyService.set_line`.
 - **An exclusion the AI found nothing for** →
   `screening_ai_differences.speaking_against_the_exclusion`; who is asked, and through which
-  door, is `differences_for`. `decide` and `arbitrate` open that door only for `shown_difference`;
+  door, is `differences_for`. `decide` (the same answer, with `confirms_decision_id`) and `arbitrate`
+  open that door only for `shown_difference`;
   `may_rule`, `may_redecide` and `can_resolve` know nothing of it, and nobody else is told.
 - **What Methods says of the AI** → `screening_ai_methods.methods_counts`, a recount of rows
-  on records with an outcome; `test_screening_ai_methods.py` counts them a second way.
+  on records with an outcome; `test_screening_ai_methods.py` counts them a second way. The second
+  look and the agreement are null for everybody while a title/abstract record waits, or while one
+  that the AI read has no outcome (selected elsewhere): their change after one answer would tell
+  what the AI found there.
 - **"May THIS person see a colleague's key term"** → `screening_term_service.visible_terms`,
   the only reader of `screening_terms` for a page. It asks `assignment_states`' loader and
   `reveals_peers` for the records the rows name, and runs the same queries whether or not a
@@ -293,9 +300,9 @@ guard that drifted or was never made.
   force, the person's role, the limit, what the AI is asked and whose key it is; it holds no
   transaction while the model answers.
 - **The screening queue order** → `screening_repository.QUEUE_ORDER`, the shared starting
-  order: the queue and the AI run selection use it; never re-derive it. A person's own order is read only through
-  `screening_order_service.order_for`, learned only from `my_answers`; no response gives it to
-  anyone else.
+  order: the queue and the AI run selection use it; never re-derive it. A person's own order is
+  read only through `screening_order_service.order_for`, learned only from `my_answers`; no response
+  gives it to anyone else.
 - **"Selected elsewhere, so nobody is asked about it"** →
   `screening_assignment_states.selected_without_outcome` (the records list and the Overview);
   in SQL, `screening_repository.selected_elsewhere`. It never asks whether somebody answered.

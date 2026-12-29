@@ -66,6 +66,7 @@ Docling
 docstrings
 DocumentUrl
 DOMPurify
+Dratsch
 efetch
 eqdc
 extractor
@@ -78,8 +79,10 @@ finalize
 finalized
 fitz
 fium
+Flemyng
 fluid
 fluidcompute
+Fogliato
 footgun
 frontmatter
 gatti
@@ -111,10 +114,12 @@ interventional
 isr
 ivacaftor
 JATS
+JBI
 JSONB
 JSONL
 Kaul
 lemeshow
+LGAR
 licence
 linter
 LiteParse

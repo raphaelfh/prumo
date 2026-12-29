@@ -484,6 +484,11 @@ added, hid or used and every run of suggested ones. The answers and the protocol
 read from it, stay. A worker that does not know the task yet drops it; the run reads as stopped
 after five minutes and can be asked for again.
 
+**After the AI match** (migration 0121), roll forward: an older web image exits at boot, and
+going back past 0121, which every step above now does first, drops every consent, every record of
+who saw an AI result and every reading made under a consent, and turns the AI off. The answers and
+who decides stay, but Methods can no longer say which answers came after seeing the AI.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service
