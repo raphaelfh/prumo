@@ -1,10 +1,10 @@
 /** The records by AI match as the answer queue hears them, while the team chose one person, AI first. */
-import {QueryClientProvider} from '@tanstack/react-query';
+import {QueryClientProvider, useQuery} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {http} from 'msw';
 import type {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router';
-import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -22,7 +22,9 @@ import {
   row,
 } from '@/components/screening/__tests__/screening.fixtures';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
-import {useAiOrder} from '@/hooks/screening/useScreeningAi';
+import {useAiFindings, useAiOrder, useAiResults} from '@/hooks/screening/useScreeningAi';
+import {screeningConfigQueryOptions} from '@/hooks/screening/useScreeningConfig';
+import {useSetScreeningPolicy} from '@/hooks/screening/useScreeningPolicy';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
@@ -223,4 +225,95 @@ it('after a change to the choice the order is gone at once', async () => {
   choose(FIRST);
   await reads('a4 a2 a1 a3');
   expect(state.asked).toBe(2);
+});
+
+it('is read again when the AI has read its last records', async () => {
+  const state = backend(placed(['a1', 'a2', 'a3', 'a4']));
+  client.setQueryData(screeningKeys.aiProgress('p1'), {state: 'reading'});
+  const {reads} = show();
+  await reads('a1 a2 a3 a4');
+  expect(state.asked).toBe(1);
+  state.order = placed(['a4', 'a1', 'a2', 'a3']);
+  act(() => void client.setQueryData(screeningKeys.aiProgress('p1'), {state: 'done'}));
+  await waitFor(() => expect(state.asked).toBe(2));
+});
+
+describe('another choice', () => {
+  const inClient = ({children}: {children: ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const put = (now: ScreeningConfigRead) => act(() => void client.setQueryData(screeningKeys.config('p1'), now));
+  let release = () => {};
+  /** No reply until the test is over. */
+  const never = () => new Promise<Response>((done) => {
+    release = () => done(fail(500, 'NO'));
+  });
+  afterEach(() => release());
+  /** What the AI found is served once; whatever is asked for after it stays without a reply. */
+  function serveOnce(path: string, data: unknown) {
+    let asked = 0;
+    server.use(http.post(path, () => ((asked += 1) === 1 ? ok(data) : never())));
+  }
+  const readsConfig = (now: ScreeningConfigRead) => {
+    const state = {asked: 0};
+    server.use(http.get('*/api/v1/projects/p1/screening/config', () => ((state.asked += 1), ok(now))));
+    return state;
+  };
+  const TEAM = chosen('after', 'two_people');
+  /** Something on the screen reads the config. */
+  const useConfig = () => useQuery(screeningConfigQueryOptions('p1'));
+
+  it('takes what the AI found in the open record away at once', async () => {
+    serveOnce('*/api/v1/screening/assignments/a1/ai-findings', {state: 'shown', sentence: 'x', findings: [], side: 'exclude'});
+    put(FIRST);
+    const place = {projectId: 'p1', assignmentId: 'a1', answer: null, isOpen: true, showNow: false, isFirst: true};
+    const {result} = renderHook(() => useAiFindings(place), {wrapper: inClient});
+    await waitFor(() => expect(result.current.data?.side).toBe('exclude'));
+    put(TEAM);
+    await waitFor(() => expect(result.current.data).toBeUndefined());
+  });
+
+  it('takes the matches of the rows away at once', async () => {
+    serveOnce('*/api/v1/projects/p1/screening/ai/results', [{assignment_id: 'a1', state: 'shown', match: 50}]);
+    put(FIRST);
+    const rows = [{id: 'a1', answer: 'x'}];
+    const {result} = renderHook(() => useAiResults('p1', rows, true), {wrapper: inClient});
+    await waitFor(() => expect(result.current.size).toBe(1));
+    put(TEAM);
+    await waitFor(() => expect(result.current.size).toBe(0));
+  });
+
+  it.each([
+    ['findings kept back', () => server.use(http.post('*/api/v1/screening/assignments/a1/ai-findings', () => ok({state: 'hidden', findings: []})))],
+    ['a refused order', () => server.use(http.post('*/api/v1/projects/p1/screening/ai/order', () => fail(409, 'SCREENING_AI_NOT_IN_PHASE')))],
+  ])('%s: the choice is read again', async (what, serve) => {
+    serve();
+    const config = readsConfig(TEAM);
+    put(FIRST);
+    const place = {projectId: 'p1', assignmentId: 'a1', answer: null, isOpen: true, showNow: false, isFirst: true};
+    renderHook(
+      () => {
+        const {data} = useConfig();
+        const isFirst = isAiFirst(data!);
+        useAiOrder('p1', isFirst && what === 'a refused order');
+        return useAiFindings({...place, isOpen: what === 'findings kept back', isFirst});
+      },
+      {wrapper: inClient},
+    );
+    await waitFor(() => expect(config.asked).toBeGreaterThan(0));
+    await waitFor(() => expect(client.getQueryData(screeningKeys.config('p1'))).toEqual(TEAM));
+  });
+
+  it('saved here, is in the config before that is read again', async () => {
+    server.use(
+      http.get('*/api/v1/projects/p1/screening/config', never),
+      http.put('*/api/v1/projects/p1/screening/policy', () =>
+        ok({title_abstract: {id: 't', decides: 'two_people', ai_match: true, match_shows: 'after', line: null}, full_text: null}),
+      ),
+    );
+    put(FIRST);
+    const {result} = renderHook(() => useSetScreeningPolicy('p1'), {wrapper: inClient});
+    act(() => result.current.mutate({} as Parameters<typeof result.current.mutate>[0]));
+    await waitFor(() => expect(client.getQueryData(screeningKeys.config('p1'))).toMatchObject({
+      title_abstract_decides: 'two_people', ai: {title_abstract: {match: true, shows: 'after'}},
+    }));
+  });
 });

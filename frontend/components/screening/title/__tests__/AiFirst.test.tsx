@@ -111,7 +111,7 @@ describe('the reading screen', () => {
   it('says that the AI is unsure, and suggests nothing without a match', async () => {
     const {ai: held} = serveFirst();
     held.findings.a2 = {...SUGGESTS, side: 'unsure'};
-    held.findings.a1 = {...SUGGESTS, match: null, side: null, findings: []};
+    held.findings.a1 = {...SUGGESTS, match: null, findings: []};
     mount(FIRST, QUEUE);
     await reading('Costa');
     expect(await screen.findByText('AI is unsure')).toBeVisible();

@@ -1,6 +1,6 @@
 /** Setup in the panel: who decides with or without controls, and the link a manager has. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
@@ -8,6 +8,8 @@ import {describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {SetupView} from '@/components/screening/title/SetupView';
 import {TooltipProvider} from '@/components/ui/tooltip';
@@ -63,6 +65,24 @@ describe('SetupView', () => {
     for (const role of ['radio', 'button', 'link', 'checkbox']) expect(screen.queryByRole(role)).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(seen.policy).toBe(0);
+  });
+
+  it('has the switch of the own sorting, but not under AI first', async () => {
+    const sorting = () => screen.queryByRole('switch', {name: /^Likely relevant first/});
+    const chosen = (shows: 'before' | 'after') =>
+      config({title_abstract_decides: 'one_person', ai: {title_abstract: {match: true, shows}}} as Partial<ScreeningConfigRead>);
+    server.use(
+      http.get('*/api/v1/projects/:projectId/screening/order', () =>
+        HttpResponse.json({ok: true, data: {is_on: true, learned_at: null, learned_from: null, kept: 0, excluded: 0}}),
+      ),
+      http.get('*/api/v1/projects/:projectId/screening/ai', () => HttpResponse.json({ok: false}, {status: 404})),
+    );
+    renderSetup(chosen('after'));
+    await waitFor(() => expect(sorting()).toBeInTheDocument());
+    cleanup();
+    renderSetup(chosen('before'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sorting()).toBeNull();
   });
 
   it('gives a manager the form and the criteria link', async () => {
