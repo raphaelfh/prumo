@@ -212,10 +212,6 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   let open: RecordRef | null = null;
   let turn = 0;
-  /** The open record was on the reading screen. */
-  let isShown = false;
-  /** The list, as last read, goes by AI match. */
-  let isByAi = false;
   /** Where the person was at each undo, to go on from there. */
   let resume: RecordRef[] = [];
 
@@ -300,7 +296,6 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   const go = (record: RecordRef | null) => {
     open = record;
-    isShown = false;
     listed.opened(record?.id);
     turn += 1;
   };
@@ -719,9 +714,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       notes = {...notes, [assignmentId]: note};
       emit();
     },
-    shown() {
-      isShown = open !== null;
-    },
+    shown: listed.shown,
     hold(next) {
       if (typing === next) return;
       typing = next;
@@ -740,11 +733,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     list(read) {
       if (closed) return;
-      const goesByAi = read.isByAi ?? false;
-      // Nobody has seen it: the first of the new list takes its place.
-      if (goesByAi !== isByAi && !isShown && !failed && !alone && !sending) open = null;
-      isByAi = goesByAi;
-      listed.read(read.records, read.order);
+      const givesWay = listed.read(read.records, read.order, read.isByAi);
+      // The first of the new list takes its place.
+      if (givesWay && !failed && !alone && !sending) open = null;
       loaded = true;
       listStale = false;
       undoable = read.undoable;

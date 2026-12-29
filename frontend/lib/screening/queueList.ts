@@ -1,8 +1,8 @@
 /**
  * The list the answer queue reads by, in its order: at title and abstract it may be the person's own
- * sorted one, or by AI match, and a new one can come at any time. A place in another list means nothing, so after a
- * new order the next record is the first of the new list, and the way back is through the records
- * passed. What is open is the queue's own: nothing here moves it.
+ * sorted one, or by AI match, and a new one can come at any time. A place in another list means
+ * nothing, so after a new order the next record is the first of the new list, and the way back is
+ * through the records passed. What is open is the queue's own: nothing here moves it.
  */
 export interface RecordRef {
   /** The assignment id. */
@@ -29,6 +29,10 @@ export function createQueueList() {
   let records: ListedRecord[] = [];
   /** Of the list as last read. */
   let order: string | null = null;
+  /** It goes by AI match. */
+  let goesByAi = false;
+  /** The open record was on the reading screen. */
+  let isShown = false;
   /** The records left without an answer to go to the next, as they were open, the newest last. */
   let passed: RecordRef[] = [];
 
@@ -45,9 +49,16 @@ export function createQueueList() {
 
   return {
     find,
-    read(next: ListedRecord[], at: string | null) {
+    /** True when the open record gives way: no screen has shown it, and the list starts or stops to go by AI match. */
+    read(next: ListedRecord[], at: string | null, isByAi = false): boolean {
       records = next;
       order = at;
+      const turned = isByAi !== goesByAi;
+      goesByAi = isByAi;
+      return turned && !isShown;
+    },
+    shown() {
+      isShown = true;
     },
     /** The record keeps the place it has in the list, whichever screen it was written on. */
     set(record: RecordRef, waits: boolean) {
@@ -75,6 +86,7 @@ export function createQueueList() {
     },
     pass: (record: RecordRef) => void passed.push(record),
     opened(id: string | undefined) {
+      isShown = false;
       passed = passed.filter((record) => record.id !== id);
     },
     clear() {
