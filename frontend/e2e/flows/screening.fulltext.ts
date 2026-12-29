@@ -23,6 +23,7 @@ import {
   fullTextTitle,
   headline,
   screeningUrl,
+  showing,
   idOf,
   panelView,
   projectToScreen,
@@ -224,7 +225,9 @@ export function fullTextTests() {
       await expect(button(page, "Skip")).toHaveCount(0); // the only one left
 
       await page.goto(fullTextUrl(projectId));
-      await expect(page.getByText("2 have no PDF.")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText("1 has no PDF.")).toBeVisible({ timeout: 30_000 }); // of what is left
+      await showing(page, "All").click();
+      await expect(page.getByText("2 have no PDF.")).toBeVisible();
       await button(page, "Show them").click();
       await expect(page).toHaveURL(/[?&]pdf=missing\b/);
       await button(page, first).click();
