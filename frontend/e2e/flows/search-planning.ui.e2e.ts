@@ -53,6 +53,7 @@ import {
 type ProtocolQuery = components["schemas"]["ProtocolQueryRead"];
 
 const KNOWN = "40000001";
+const REVIEW = "Peer review of the query";
 const TYPED = "We will also read the lists of references.";
 
 test.use({ actionTimeout: 10_000, viewport: { width: 1440, height: 900 } });
@@ -116,16 +117,19 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
   await expect(header(page, 2)).toHaveAccessibleName(/1 term 500 records/);
   expect(new Set(concepts.map((asked) => asked.concept_id)).size, "each concept is counted").toBe(3);
 
+  await page.getByRole("button", { name: "Notes for your report", exact: true }).click();
+  await page.getByRole("button", { name: REVIEW, exact: true }).click();
   await page.getByRole("button", { name: "Record a review", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Reviewer", exact: true })).toBeFocused();
   await page.keyboard.type(REVIEWER);
   await page.getByRole("textbox", { name: "Note (optional)", exact: true }).fill(NOTE);
-  await page.getByRole("region", { name: "Peer review" }).getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("region", { name: REVIEW }).getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(`Reviewed by ${REVIEWER} on `)).toBeVisible();
   await expect(line(page, "Saved")).toBeVisible();
   await expectNothingLeaked(page);
   await page.reload();
-  await expect(page.getByText(`Reviewed by ${REVIEWER} on `)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: REVIEW, exact: true }).click({ timeout: 30_000 });
+  await expect(page.getByText(`Reviewed by ${REVIEWER} on `)).toBeVisible();
   await expect(line(page, NOTE)).toBeVisible();
   await expect(line(page, "Reviewed on an earlier query")).toHaveCount(0);
   await expect(header(page, 1)).toHaveAttribute("aria-expanded", "true");
@@ -596,11 +600,11 @@ test("by keyboard alone, and on a phone", async ({ page, browser }) => {
   const bar = phone.getByTestId("total-bar");
   await expect(bar.getByText("1,234 records", { exact: true })).toBeVisible({ timeout: 30_000 });
   expect(await outside(bar, "window")).toEqual([]);
-  const results = phone.getByRole("complementary", { name: "PubMed, all concepts together" });
-  await expect(results.getByRole("heading", { name: "PubMed, all concepts together" })).not.toBeInViewport();
+  const results = phone.getByRole("complementary", { name: "PubMed finds" });
+  await expect(results.getByRole("heading", { name: "PubMed finds" })).not.toBeInViewport();
   await seeThem.tap();
   await expect(results).toBeFocused();
-  await expect.poll(() => belowTheTop(results.getByRole("heading", { name: "PubMed, all concepts together" }))).toBe(16);
+  await expect.poll(() => belowTheTop(results)).toBe(16);
 
   await header(phone, 2).scrollIntoViewIfNeeded();
   await header(phone, 2).tap();
@@ -627,8 +631,10 @@ test("by keyboard alone, and on a phone", async ({ page, browser }) => {
   await expect(message).toHaveCount(0);
 
   await termBox(phone, SECOND).fill("numbat path");
+  await phone.getByRole("button", { name: "Notes for your report", exact: true }).tap();
+  await phone.getByRole("button", { name: REVIEW, exact: true }).tap();
   await phone.getByRole("button", { name: "Record a review", exact: true }).tap();
-  const form = phone.getByRole("region", { name: "Peer review" });
+  const form = phone.getByRole("region", { name: REVIEW });
   await expectTallBoxes([
     termBox(phone, SECOND),
     group(phone, SECOND).getByRole("textbox", { name: "Concept name" }),

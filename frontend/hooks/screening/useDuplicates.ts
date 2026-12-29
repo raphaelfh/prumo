@@ -53,7 +53,11 @@ export interface DuplicateCheckRequest {
   retry: () => void;
 }
 
-export type DuplicateCheck = DuplicateCheckRequest & {status: DuplicateStatusRead | undefined};
+export interface DuplicateCheck extends DuplicateCheckRequest {
+  status: DuplicateStatusRead | undefined;
+  /** `status` was read since the page opened, not kept from before. */
+  isFresh: boolean;
+}
 
 /**
  * Mounted once, by the Screening tab, for a manager: asks for a check when none ran on
@@ -122,6 +126,7 @@ export function useDuplicateCheck(projectId: string, enabled: boolean): Duplicat
   const mine = variables === projectId;
   return {
     status: query.data,
+    isFresh: query.isSuccess && query.isFetchedAfterMount,
     requesting: isPending && mine,
     requestFailed: isError && mine,
     request: (options) => mutate(projectId, {onError: options?.onError}),

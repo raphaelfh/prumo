@@ -47,7 +47,7 @@ from app.models.screening import (
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.repositories.in_use_predicates import ACTIVE_SELECTION
-from app.repositories.row_lookup import looked_up, rows_of
+from app.repositories.row_lookup import by_index, looked_up, rows_of
 from app.schemas.screening import ScreeningPhase
 
 # The article of each :func:`live_assignments` row: what a caller selects, filters and orders by.
@@ -181,7 +181,9 @@ class ScreeningRepository:
 
     async def count_enrolled(self, *, project_id: UUID, phase: ScreeningPhase) -> int:
         live = live_assignments(project_id, phase).subquery()
-        return int((await self.db.execute(select(func.count()).select_from(live))).scalar_one())
+        async with by_index(self.db):
+            found = await self.db.execute(select(func.count()).select_from(live))
+        return int(found.scalar_one())
 
     async def count_project_articles(self, *, project_id: UUID) -> int:
         stmt = select(func.count()).select_from(Article).where(Article.project_id == project_id)
@@ -194,7 +196,8 @@ class ScreeningRepository:
             .select_from(Article)
             .where(Article.project_id == project_id, removed_duplicate(Article))
         )
-        return int((await self.db.execute(stmt)).scalar_one())
+        async with by_index(self.db):
+            return int((await self.db.execute(stmt)).scalar_one())
 
     async def selected_elsewhere_ids(self, *, project_id: UUID) -> set[UUID]:
         """The articles actively selected outside prumo, for a caller that narrows them to
@@ -211,7 +214,8 @@ class ScreeningRepository:
             Article.id.in_(article_ids),
             removed_duplicate(Article),
         )
-        return set((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db, among=article_ids):
+            return set((await self.db.execute(stmt)).scalars().all())
 
     async def removed_duplicate_ids(self, *, project_id: UUID) -> list[UUID]:
         """The project's removed-duplicate article ids, by id."""
@@ -220,7 +224,8 @@ class ScreeningRepository:
             .where(Article.project_id == project_id, removed_duplicate(Article))
             .order_by(Article.id)
         )
-        return list((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db):
+            return list((await self.db.execute(stmt)).scalars().all())
 
     async def live_article_ids(self, *, project_id: UUID) -> list[UUID]:
         """The project's article ids that are not removed duplicates, by id."""
@@ -229,7 +234,8 @@ class ScreeningRepository:
             .where(Article.project_id == project_id, ~removed_duplicate(Article))
             .order_by(Article.id)
         )
-        return list((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db):
+            return list((await self.db.execute(stmt)).scalars().all())
 
     async def live_assignment_ids_by_article(
         self,
@@ -245,7 +251,10 @@ class ScreeningRepository:
         )
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
         stmt = _narrowed(stmt, ScreeningAssignment.article_id, article_ids)
-        return dict((await self.db.execute(stmt)).tuples().all())
+        async with by_index(
+            self.db, among=article_ids if assignment_ids is None else assignment_ids
+        ):
+            return dict((await self.db.execute(stmt)).tuples().all())
 
     async def texts_after(
         self, *, project_id: UUID, after: UUID | None, limit: int
@@ -259,7 +268,8 @@ class ScreeningRepository:
         )
         if after is not None:
             statement = statement.where(ScreeningAssignment.id > after)
-        return list((await self.db.execute(statement)).tuples().all())
+        async with by_index(self.db):
+            return list((await self.db.execute(statement)).tuples().all())
 
     async def assignment_id_of(
         self, *, project_id: UUID, phase: ScreeningPhase, article_id: UUID
@@ -284,7 +294,8 @@ class ScreeningRepository:
             any_of(ScreeningAssignment.article_id, article_ids),
             answered_or_ruled(),
         )
-        return {row[0]: (row[1], row[2]) for row in (await self.db.execute(stmt)).all()}
+        async with by_index(self.db, among=article_ids):
+            return {row[0]: (row[1], row[2]) for row in (await self.db.execute(stmt)).all()}
 
     async def answered_at_full_text(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
@@ -345,7 +356,9 @@ class ScreeningRepository:
             )
         )
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
-        return list((await self.db.execute(stmt)).tuples().all())
+        # Of one record too: ``_answered_past`` reads the whole project.
+        async with by_index(self.db):
+            return list((await self.db.execute(stmt)).tuples().all())
 
     def _answered_past(self, project_id: UUID, cutoff: ColumnElement[datetime]) -> Select[Any]:
         """The ids of answers newer than ``cutoff`` whose reviewer has since answered another
@@ -392,7 +405,8 @@ class ScreeningRepository:
             .order_by(ANSWER.created_at.desc(), ANSWER.id.desc())
             .limit(1)
         )
-        row = (await self.db.execute(stmt)).one_or_none()
+        async with by_index(self.db):
+            row = (await self.db.execute(stmt)).one_or_none()
         return None if row is None else LastAnswer(*row)
 
     async def ever_answered(
@@ -408,7 +422,8 @@ class ScreeningRepository:
                 ScreeningDecision.decision != _WITHDRAWN,
             ),
         )
-        return set((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db, among=assignment_ids):
+            return set((await self.db.execute(stmt)).scalars().all())
 
     async def first_answer(
         self, *, assignment_id: UUID, reviewer_id: UUID
@@ -457,7 +472,8 @@ class ScreeningRepository:
             )
         )
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
-        rows = (await self.db.execute(stmt)).scalars().all()
+        async with by_index(self.db, among=assignment_ids):
+            rows = (await self.db.execute(stmt)).scalars().all()
         return {row.assignment_id: row for row in rows}
 
     async def assignments_with_articles(
@@ -470,7 +486,8 @@ class ScreeningRepository:
             .where(any_of(ScreeningAssignment.id, assignment_ids))
             .order_by(*QUEUE_ORDER)
         )
-        return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=assignment_ids):
+            return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]
 
     async def record_rows(self, *, project_id: UUID, phase: ScreeningPhase) -> list[RecordSource]:
         """The project's live ``phase`` records in queue order."""
@@ -490,7 +507,8 @@ class ScreeningRepository:
                 has_main_pdf(LIVE_ARTICLE),
             )
         )
-        return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db):
+            return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def full_text_identity_rows(
         self,
@@ -523,7 +541,8 @@ class ScreeningRepository:
             )
             .order_by(LIVE_ARTICLE.created_at, LIVE_ARTICLE.id)
         )
-        return [IdentityRow(*row) for row in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=assignment_ids):
+            return [IdentityRow(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def add_decision(
         self,
@@ -593,4 +612,6 @@ class ScreeningRepository:
             .where(any_of(ScreeningAssignment.id, assignment_ids), ~has_main_pdf(LIVE_ARTICLE))
             .subquery()
         )
-        return int((await self.db.execute(select(func.count()).select_from(missing))).scalar_one())
+        async with by_index(self.db, among=assignment_ids):
+            found = await self.db.execute(select(func.count()).select_from(missing))
+        return int(found.scalar_one())

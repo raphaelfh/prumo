@@ -43,9 +43,9 @@ Publication type: Review, Guideline. Reason: Overview
 Humans. Reason: People only
 
 Reused strategies and filters
-Filter: The trial terms
+Published filter: The trial terms
 Reference: Cochrane Handbook 6.5
-Strategy: Outcomes
+Search from another review: Outcomes
 Reference: Doe 2020`);
   });
 
@@ -56,7 +56,7 @@ Reference: Doe 2020`);
     const reused = [{kind: 'filter', note: 'n', reference: 'd'}];
     const conceptsText = 'Concepts\n1. P: a';
     const limitsText = 'Limits\nHumans. Reason: r';
-    const reusedText = 'Reused strategies and filters\nFilter: n\nReference: d';
+    const reusedText = 'Reused strategies and filters\nPublished filter: n\nReference: d';
     expect(reviewText(blocks(), 'q')).toBe(query);
     expect(reviewText(blocks({limits, reused}), 'q')).toBe([query, limitsText, reusedText].join('\n\n'));
     expect(reviewText(blocks({concepts, reused}), 'q')).toBe([query, conceptsText, reusedText].join('\n\n'));
@@ -74,7 +74,7 @@ Reference: Doe 2020`);
       reused: [{kind: 'filter', note: 'n', reference: 'd'}],
     } as unknown as StrategyDocument;
     expect(reviewText(document, 'asthma\nAND 2020:2024[dp]')).toBe(
-      'PubMed query\nasthma\nAND 2020:2024[dp]\n\nLimits\nDates: new drug\n\nReused strategies and filters\nFilter: n\nReference: d',
+      'PubMed query\nasthma\nAND 2020:2024[dp]\n\nLimits\nDates: new drug\n\nReused strategies and filters\nPublished filter: n\nReference: d',
     );
     expect(reviewText({...document, limits_note: null, reused: []} as StrategyDocument, 'asthma')).toBe('PubMed query\nasthma');
   });

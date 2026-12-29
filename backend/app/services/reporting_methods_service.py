@@ -23,6 +23,7 @@ from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
+from app.repositories.row_lookup import by_index
 from app.repositories.screening_term_repository import ScreeningTermRunRepository
 from app.schemas.reporting_methods import (
     MethodsDedupBasis,
@@ -80,7 +81,8 @@ async def _removals(db: AsyncSession, project_id: UUID) -> _Removals:
     stmt = select(latest.c.basis, latest.c.rule_version, func.count()).group_by(
         latest.c.basis, latest.c.rule_version
     )
-    rows = (await db.execute(stmt)).tuples().all()
+    async with by_index(db):
+        rows = (await db.execute(stmt)).tuples().all()
     by_basis: Counter[str] = Counter()
     by_version: Counter[int | None] = Counter()
     for basis, version, count in rows:

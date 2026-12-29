@@ -97,7 +97,6 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
     my_decision: null,
     outcome: null,
     peer_decisions: [],
-    ai_suggestion: null,
     can_change: false,
     can_resolve: false,
     copies_differ: false,

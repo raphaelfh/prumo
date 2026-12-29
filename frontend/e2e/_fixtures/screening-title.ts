@@ -1,4 +1,4 @@
-/** What the tests of both screening phases share: the home, Setup, the record, its answers and projects of their own. */
+/** What the tests of both screening phases share: the list, Setup, the record, its answers and projects of their own. */
 import { expect, type Browser, type Locator, type Page, type Response } from "@playwright/test";
 
 import { authHeaders } from "./api";
@@ -23,14 +23,18 @@ export async function windowOf(browser: Browser, email: string, width = 1440, he
 /** The user a token was made for. */
 export const idOf = (token: string) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub as string;
 
-export const homeUrl = (projectId: string) => `/projects/${projectId}?tab=screening`;
+/** Without a view: where it opens is decided on arrival. */
+export const screeningUrl = (projectId: string) => `/projects/${projectId}?tab=screening`;
 
-/** The one large line of the home: "4 left", or what became of the records. */
-export const headline = (page: Page): Locator => page.getByRole("heading", { level: 1 });
+/** The heading over the list: "4 left", or that none is. */
+export const headline = (page: Page): Locator => page.locator("[data-list-frame]").getByRole("heading", { level: 2 });
+/** Which records the list shows, with how many each holds. */
+export const showing = (page: Page, name: "To screen" | "Answered" | "All"): Locator =>
+  page.getByRole("group", { name: "Records shown" }).getByRole("button", { name: new RegExp(`^${name}`) });
 export const answers = (page: Page): Locator => page.getByRole("group", { name: "Your answer" });
 export const setupButton = (page: Page): Locator =>
   page.locator("header").getByRole("button", { name: "Setup", exact: true });
-export const startButton = (page: Page): Locator => page.getByRole("button", { name: /^(Start screening|Continue)/ });
+export const startButton = (page: Page): Locator => page.getByRole("button", { name: /^(Start|Continue)/ });
 export const panelView = (page: Page, name: string): Locator => page.getByRole("complementary", { name, exact: true });
 
 /** The record's title, which has the focus when it opens. A list keeps no heading of that name. */
@@ -197,7 +201,7 @@ const TITLES = [
   "Light therapy against winter depression",
 ] as const;
 
-/** A project of its own with that many records and no set-up; the page ends on its home. */
+/** A project of its own with that many records and no set-up; the page ends on its first view. */
 export async function projectToScreen(page: Page, label: string, records: number): Promise<string> {
   const projectId = await createProject(page, uniqueName(label));
   await adminInsert(
@@ -213,8 +217,9 @@ export async function projectToScreen(page: Page, label: string, records: number
   return projectId;
 }
 
-export async function openHome(page: Page, projectId: string): Promise<void> {
-  await page.goto(homeUrl(projectId));
+/** The list of title and abstract. */
+export async function openTitleList(page: Page, projectId: string): Promise<void> {
+  await page.goto(`${screeningUrl(projectId)}&screeningTab=title_abstract`);
   // The section's first load, on a cold dev server.
   await expect(headline(page)).toBeVisible({ timeout: 30_000 });
 }

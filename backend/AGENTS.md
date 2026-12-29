@@ -253,6 +253,10 @@ guard that drifted or was never made.
   gave. Only `screening_ai_show` makes a reply about a record. No other holds an AI value, or differs
   by one: not the queue, a record, an answer, a refusal, an export or an MCP tool. Of all records
   together, only the line and Methods tell anything.
+- **The list by AI match** → `screening_ai_order.read_order`, for one person and only while the choice
+  in force is `ai_first` (else 409): never sort, count or filter by match elsewhere. It marks each
+  record it placed with `order`, which is no result seen. `side` is served only under AI first, by
+  `screening_ai_show`, with the mark `suggestion`.
 - **What was shown is stored before it is sent**: `ScreeningAiRepository.store_views`, then
   commit, then the reply. "After seeing the AI" is `screening_ai_differences.had_seen` over
   those marks; never a flag on the answer.

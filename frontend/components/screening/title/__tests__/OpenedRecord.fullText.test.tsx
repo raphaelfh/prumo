@@ -133,7 +133,7 @@ describe('Full text, look again: the reason of an Exclude', () => {
   it.each(['E', 'a click', 'a tap'])('Change reason by %s stores one new answer with the new reason', async (by) => {
     cover.value = by === 'a tap';
     const {state} = backend({}, {texts: {1: changeable('exclude', 'Wrong dose')}});
-    mount(ONE, 'full_text&article=art1&list=1&pdf=attached');
+    mount(ONE, 'full_text&article=art1&show=all&pdf=attached');
     expect(await reading('Barros')).toHaveFocus();
     expect(answers()).toEqual(['Keep Exclude', 'Include']);
     expect(bar()).toHaveTextContent('Your answer: Exclude, Wrong dose');
@@ -147,7 +147,7 @@ describe('Full text, look again: the reason of an Exclude', () => {
     expect(state.decisions).toEqual([]);
     if (by === 'E') key('2');
     else await userEvent.click(within(question()).getByRole('button', {name: /Animal study/}));
-    await waitFor(() => expect(address()).toBe('full_text&list=1&pdf=attached'));
+    await waitFor(() => expect(address()).toBe('full_text&show=all&pdf=attached'));
     expect(state.decisions).toMatchObject([{id: 'f1', decision: 'exclude', exclusion_reason: 'Animal study'}]);
     expect(state.rulings).toEqual([]);
     await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Exclude, Animal study saved'));
@@ -322,7 +322,7 @@ describe('Full text: the change of another record that was not saved', () => {
     key('4');
     await screen.findByRole('button', {name: 'Retry'});
     cleanup();
-    mount(ONE, 'full_text&list=1&article=art2');
+    mount(ONE, 'full_text&show=all&article=art2');
     await reading('Costa');
     key('e');
     await asked();
@@ -362,9 +362,9 @@ describe('Full text: the change of another record that was not saved', () => {
 describe('Full text, look again: Back, Undo and the PDF', () => {
   it.each([
     ['full_text&article=art1&read=1', 'Back to reading', 'full_text&read=1'],
-    ['full_text&article=art1&list=1&pdf=missing', 'All records', 'full_text&list=1&pdf=missing'],
+    ['full_text&article=art1&show=all&pdf=missing', 'Full text', 'full_text&show=all&pdf=missing'],
     ['full_text&article=art1', 'Full text', 'full_text'],
-    ['second_look&article=art1&phase=full_text', 'Second look', 'second_look'],
+    ['second_look&article=art1&phase=full_text', 'To resolve', 'second_look'],
   ])('%s: Back reads "%s"', async (path, label, back) => {
     backend({}, {texts: {1: changeable('include'), 2: {}}});
     mount(ONE, path);
@@ -443,7 +443,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     expect(state.decisions).toEqual([]);
   });
 
-  it('a record that waits for me takes a first answer, with its reason', async () => {
+  it('a record that waits for me takes a first answer, with its reason, and the list shows again', async () => {
     const {state} = backend({}, {texts: {1: {}, 2: {}}});
     mount(ONE, 'full_text&article=art2');
     await reading('Costa');
@@ -713,7 +713,7 @@ describe('One article opened in one phase, then in the other', () => {
   });
 });
 
-describe('Second look holds both phases', () => {
+describe('To resolve holds both phases', () => {
   it('goes from a title/abstract record to a full-text one and back', async () => {
     const {state} = backend(
       {1: {status: 'conflict', my_decision: mine('t1', 'exclude'), peer_decisions: [peer('t2', 'include')], can_resolve: true}},

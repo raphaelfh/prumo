@@ -37,16 +37,11 @@ from app.schemas.screening import ScreeningPhase
 from app.schemas.screening_ai import (
     ReadingPrompt,
     ReadingState,
-    ScreeningAiCountsRead,
-    ScreeningAiEngineRead,
     ScreeningAiLineRead,
     ScreeningAiOffer,
     ScreeningAiOfferRead,
     ScreeningAiProgressRead,
-    ScreeningAiPromptRead,
     ScreeningAiReadingWrite,
-    ScreeningAiRunRead,
-    ScreeningAiStateRead,
     StoppedWhy,
 )
 from app.schemas.screening_match import CriterionKind, MatchCriterion
@@ -499,25 +494,3 @@ async def _state(
     if datetime.now(UTC) - await repo.last_active_at(run) > STOPPED_AFTER:
         return "stopped", "no_progress"
     return "reading", None
-
-
-async def earlier_run(db: AsyncSession, project_id: UUID) -> ScreeningAiStateRead:
-    """The fixed reply a page from before the AI match asks for: that a run exists, never
-    active, and nothing of what it did."""
-    run = await ScreeningAiRepository(db).latest_run(project_id)
-    if run is None:
-        return ScreeningAiStateRead(run=None, ai_visible=False, ai_visible_since=None)
-    read = ScreeningAiRunRead(
-        id=run.id,
-        created_at=run.created_at,
-        cancelled_at=run.cancelled_at,
-        active=False,
-        engine=ScreeningAiEngineRead(provider=run.engine["provider"], model=run.engine["model"]),
-        prompt=ScreeningAiPromptRead(
-            name=run.prompt["name"],
-            version=run.prompt["version"],
-            protocol_revision=run.prompt["protocol_revision"],
-        ),
-        counts=ScreeningAiCountsRead(total=0, ok=0, failed=0, no_abstract=0, unprocessed=0),
-    )
-    return ScreeningAiStateRead(run=read, ai_visible=False, ai_visible_since=None)

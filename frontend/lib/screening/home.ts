@@ -1,7 +1,8 @@
 /**
- * Who decides, and what the screening home says, from the records read. The numbers use only what the caller
+ * Who decides, and what the page of a phase says, from the records read. The numbers use only what the caller
  * may already see: a colleague's answer that still waits never moves one.
  */
+import {answeredFirst} from '@/lib/screening/listOrder';
 import {inMyQueue} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 
@@ -12,8 +13,6 @@ const DECIDED: ReadonlySet<Row['status']> = new Set(['included', 'excluded', 'ma
 export interface HomeCounts {
   /** Records somebody is asked about: the ones selected elsewhere are left out. */
   total: number;
-  /** Answered by me, or with an outcome or a difference I may see. */
-  answered: number;
   /** With an outcome; all a viewer counts. */
   decided: number;
   /** Waiting for my answer in the queue. */
@@ -28,8 +27,6 @@ export function homeCounts(rows: Row[]): HomeCounts {
   const asked = rows.filter((row) => !row.selected_elsewhere);
   return {
     total: asked.length,
-    answered: asked.filter((row) => row.my_decision !== null || DECIDED.has(row.status) || row.status === 'conflict')
-      .length,
     decided: asked.filter((row) => DECIDED.has(row.status)).length,
     left: asked.filter(inMyQueue).length,
     waiting: asked.filter((row) => row.status === 'waiting').length,
@@ -37,23 +34,14 @@ export function homeCounts(rows: Row[]): HomeCounts {
   };
 }
 
-/** My answers as the server dates them, newest first. */
-export function lastAnswers(rows: Row[]): Row[] {
-  const time = (row: Row) => Date.parse(row.my_answered_at ?? '');
-  return rows
-    .filter((row) => row.my_answered_at && row.my_decision)
-    .sort((a, b) => time(b) - time(a))
-    .slice(0, 10);
-}
-
-/** The record the home names, and whether Undo takes that very answer back. */
+/** The last record I answered, and whether Undo takes that very answer back. */
 export function lastRecord(
   rows: Row[],
   undoable: ScreeningRecordsRead['undoable'],
 ): {row: Row; undo: boolean} | null {
   const target = undoable && rows.find((row) => row.assignment_id === undoable.assignment_id && row.my_decision);
   if (target) return {row: target, undo: true};
-  const [newest] = lastAnswers(rows);
+  const [newest] = answeredFirst(rows.filter((row) => row.my_answered_at));
   return newest ? {row: newest, undo: false} : null;
 }
 
@@ -112,6 +100,16 @@ export function whoDecides(config: ScreeningConfigRead): {title_abstract: Decide
 
 /** The AI also reads every title/abstract record. An older server sends no such field. */
 export const isAiMatchOn = (config: ScreeningConfigRead): boolean => config.ai?.title_abstract.match === true;
+
+/** One person decides, and reads what the AI found before the answer: records come by its match. */
+export const isAiFirst = (config: ScreeningConfigRead): boolean =>
+  isAiMatchOn(config) && config.ai?.title_abstract.shows === 'before' && whoDecides(config).title_abstract === 'one_person';
+
+/** What the choice in force lets the AI show this person, as one word: with another one nothing it showed counts any more. */
+export function aiChoice(config: ScreeningConfigRead | undefined): string {
+  if (!config || !config.can_review || !isAiMatchOn(config)) return 'off';
+  return isAiFirst(config) ? 'first' : `after:${whoDecides(config).title_abstract}`;
+}
 
 export function hasFullTextStep(config: ScreeningConfigRead): boolean {
   const decides = whoDecides(config).full_text;

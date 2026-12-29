@@ -77,7 +77,7 @@ describe('what Methods says of the AI in screening', () => {
       'On decided records, 40 answers came after the person saw the AI result.',
       '1 of them changed an earlier answer.',
       '3 records were settled by somebody who had seen the AI result.',
-      'The AI found nothing against 11 records that had been excluded: 9 stayed excluded after a second look, 2 changed after a second look.',
+      'The AI found nothing against 11 records that had been excluded: 9 stayed excluded when checked again, 2 changed when checked again.',
       'Of 1,490 records decided before anybody saw the AI result, its findings fitted the decision in 1,400 and did not fit in 90.',
       '10 records were left out of this comparison, as a quote of the AI was not in the text.',
       'At full text, 12 answers came from a person who had seen the AI result of that record at title and abstract.',
@@ -90,7 +90,37 @@ describe('what Methods says of the AI in screening', () => {
   });
 
   it('says nothing of figures the server holds back', () => {
-    expect(phase({read: 5, second_look: null, agreement: null}).join(' ')).not.toMatch(/second look|fitted|comparison/);
+    expect(phase({read: 5, second_look: null, agreement: null}).join(' ')).not.toMatch(/checked again|fitted|comparison/);
+  });
+
+  describe('one person, AI first', () => {
+    const NONE = {findings_shown: 0, placed: 0, neither: 0, followed: 0, not_followed: 0};
+    const SAID = {
+      findings_shown: 'With one person, AI first, 3 answers came after the person saw what the AI found in the record.',
+      placed: 'With one person, AI first, 3 answers came from the list in order of AI match, before the person saw what the AI found in the record.',
+      neither: 'With one person, AI first, 3 answers came without any AI result of the record.',
+      followed: '3 answers agreed with the suggestion of the AI, a Maybe counted as Include.',
+      not_followed: '3 answers went against the suggestion of the AI, a Maybe counted as Include.',
+    };
+
+    it.each(Object.keys(SAID) as (keyof typeof SAID)[])('each AI-first sentence appears only when its count is above zero: %s', (key) => {
+      expect(phase({ai_first: {...NONE, [key]: 3}})).toEqual([OPENING, SAID[key]]);
+    });
+
+    it('says nothing while nobody chose it, of zeros, or of what the server holds back', () => {
+      expect(phase({ai_first: null})).toEqual([OPENING]);
+      expect(phase({ai_first: NONE})).toEqual([OPENING]);
+      expect(phase({ai_first: {...NONE, findings_shown: 3, followed: null, not_followed: null}})).toEqual([
+        OPENING,
+        SAID.findings_shown,
+      ]);
+    });
+
+    it('says one answer as one', () => {
+      expect(phase({ai_first: {...NONE, followed: 1}})[1]).toBe(
+        '1 answer agreed with the suggestion of the AI, a Maybe counted as Include.',
+      );
+    });
   });
 
   it('names an earlier pre-screen once per run', () => {

@@ -1,6 +1,7 @@
 /**
  * What the AI found in the open record, as its screen uses it. It is asked for only while Criteria is
  * open, once the person's answer is stored and no colleague's is waited for, or when they press Show now.
+ * Under AI first it is asked for before the answer, and there is no Show now.
  * Nothing here answers a record or waits for one.
  */
 import {useEffect, useRef, useState, type RefObject} from 'react';
@@ -15,7 +16,7 @@ import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {foundCriteria} from '@/lib/screening/aiFindings';
 import {resultState, unfitText} from '@/lib/screening/aiView';
 import {announce} from '@/lib/screening/announce';
-import {whoDecides} from '@/lib/screening/home';
+import {isAiFirst, whoDecides} from '@/lib/screening/home';
 import {recordStatus} from '@/lib/screening/recordMode';
 import {criterionRows, type CriterionRow} from '@/lib/screening/termMarks';
 import type {ScreeningAiFindingsRead} from '@/services/screeningAiService';
@@ -48,17 +49,22 @@ export function useRecordAi({projectId, config, hasMatch, read, terms, criteria,
   const isAnswered = read !== null && read.my_decision !== null;
   /** Said of every record that waits, whether or not a colleague has answered. */
   const waitsForBoth = hasMatch && isShared && (status === 'to_screen' || status === 'waiting');
-  const mayAsk = hasMatch && !isShared && status === 'to_screen' && !isAnswered;
+  const waitsForMe = hasMatch && !isShared && status === 'to_screen' && !isAnswered;
+  /** What the AI found comes with the record. */
+  const isFirst = waitsForMe && isAiFirst(config);
+  const mayAsk = waitsForMe && !isFirst;
 
   const [askedIds, setAskedIds] = useState<ReadonlySet<string>>(() => new Set());
   const isAsked = mayAsk && id !== null && askedIds.has(id);
   const mayShow = hasMatch && isAnswered && status !== 'waiting';
   const stands = read && isAnswered ? `${answerOf(read)}:${read.ruling_id ?? ''}` : null;
   const findings = useAiFindings({
-    assignmentId: mayShow || isAsked ? id : null,
+    projectId,
+    assignmentId: mayShow || isAsked || isFirst ? id : null,
     answer: stands,
     isOpen,
     showNow: isAsked,
+    isFirst,
   });
   const result = useAiResults(
     projectId,
@@ -145,10 +151,11 @@ export function useRecordAi({projectId, config, hasMatch, read, terms, criteria,
   if (waitsForBoth) top = {is: 'says', lines: [t('screeningAi', 'whenBoth')]};
   else if (isOffered) top = {is: 'offer'};
   else if (findings.isError) top = {is: 'failed'};
-  // The button is gone, so the press needs a sign.
-  else if (isAsked && findings.isPending) top = {is: 'says', lines: [t('screeningAi', 'loading')]};
+  // The button is gone, so the press needs a sign. Under AI first an answer does not wait for it.
+  else if ((isAsked || (isFirst && isOpen)) && findings.isPending) top = {is: 'says', lines: [t('screeningAi', 'loading')]};
   else if (found) {
-    const lines = [state, isMarked ? t('screeningAi', 'willBeMarked') : null].filter((line) => line !== null);
+    const canAnswer = isFirst && found.state === 'not_read' ? `${state} ${t('screeningAi', 'answerNow')}` : state;
+    const lines = [canAnswer, isMarked ? t('screeningAi', 'willBeMarked') : null].filter((line) => line !== null);
     if (lines.length > 0) top = {is: 'says', lines};
   }
 
@@ -167,7 +174,7 @@ export function useRecordAi({projectId, config, hasMatch, read, terms, criteria,
     onCriterion,
     /** What it does to the text of the record. */
     light: {quote: lit?.place ?? null, isGrey: criteriaFindings !== undefined},
-    /** The way to settle the record, where the AI put it in Second look. */
+    /** The way to settle the record, where the AI put it in To resolve. */
     settle: hasMatch && served !== null && served.id === id ? (served.found.settle ?? null) : null,
     why: unfitText(result?.unfit),
   };

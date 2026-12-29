@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     cast,
     func,
+    literal,
     or_,
     select,
     text,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -50,7 +52,7 @@ from app.models.screening_ai import (
     ScreeningAiSuggestion,
     ScreeningAiView,
 )
-from app.repositories.row_lookup import looked_up, rows_of
+from app.repositories.row_lookup import by_index, looked_up, rows_of
 from app.repositories.screening_repository import (
     ANSWER,
     LIVE_ARTICLE,
@@ -112,6 +114,7 @@ class ResultRow:
     outcome: str
     input_hash: str
     match: int | None
+    side: str | None
     verdicts: list[str] | None
     said: list[str | None] | None
 
@@ -131,9 +134,10 @@ class RunRow:
 
 @dataclass(frozen=True, slots=True)
 class ViewRow:
-    """That a person was shown a result of a record, and when first."""
+    """That a person was shown a result of a record, or its place by it, and when first."""
 
     assignment_id: UUID
+    suggestion_id: UUID
     person_id: UUID
     what: str
     show_now: bool
@@ -329,7 +333,8 @@ class ScreeningAiRepository:
                 func.max(newest.c.created_at).filter(outcome == "read"),
             )
         )
-        return PhaseProgress(*(await self.db.execute(stmt)).one())
+        async with by_index(self.db):
+            return PhaseProgress(*(await self.db.execute(stmt)).one())
 
     async def phase_texts(self, project_id: UUID, phase: ScreeningPhase) -> list[PhaseText]:
         """Every live record of the phase in queue order. It hashes each text: never for a
@@ -346,7 +351,8 @@ class ScreeningAiRepository:
             )
             .order_by(*QUEUE_ORDER)
         )
-        return [PhaseText(*row) for row in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db):
+            return [PhaseText(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def stored_readings(self, project_id: UUID, phase: ScreeningPhase) -> list[StoredReading]:
         """Every row of the AI match in the phase, under any identity; no old suggestion."""
@@ -382,6 +388,7 @@ class ScreeningAiRepository:
                 row.outcome,
                 row.input_hash,
                 row.match,
+                row.side,
                 func.jsonb_path_query_array(row.criteria, cast("$[*].verdict", JSONPATH)),
                 func.jsonb_path_query_array(row.criteria, cast("$[*].said", JSONPATH)),
             )
@@ -391,7 +398,8 @@ class ScreeningAiRepository:
             )
             .order_by(row.created_at, row.id)
         )
-        return [ResultRow(*found) for found in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=assignment_ids):
+            return [ResultRow(*found) for found in (await self.db.execute(stmt)).all()]
 
     async def runs_of_phase(self, project_id: UUID, phase: ScreeningPhase) -> list[RunRow]:
         """Every run of the AI match in the phase, oldest first."""
@@ -429,7 +437,8 @@ class ScreeningAiRepository:
             .with_only_columns(ScreeningAssignment.id, _input_hash(LIVE_ARTICLE))
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
-        return dict((await self.db.execute(stmt)).tuples().all())
+        async with by_index(self.db, among=assignment_ids):
+            return dict((await self.db.execute(stmt)).tuples().all())
 
     async def place(
         self, project_id: UUID, phase: ScreeningPhase, identity: str | None, match: int
@@ -443,7 +452,8 @@ class ScreeningAiRepository:
             .where(newest.c.outcome == "read")
             .with_only_columns(func.count(), func.count().filter(newest.c.match < match))
         )
-        read, lower = (await self.db.execute(stmt)).one()
+        async with by_index(self.db):
+            read, lower = (await self.db.execute(stmt)).one()
         return read, lower
 
     async def kept_candidates(
@@ -468,35 +478,43 @@ class ScreeningAiRepository:
             )
             .with_only_columns(ScreeningAssignment.id, newest.c.match)
         )
-        return dict((await self.db.execute(stmt)).tuples().all())
+        async with by_index(self.db):
+            return dict((await self.db.execute(stmt)).tuples().all())
 
     async def store_views(
         self,
         *,
         person_id: UUID,
-        what: Literal["match", "findings", "second_look"],
+        what: Literal["match", "findings", "second_look", "order", "suggestion"],
         shown: Sequence[tuple[UUID, UUID]],
         show_now: bool = False,
     ) -> None:
-        """Mark each ``(assignment, suggestion)`` as shown to the person; the first time stands.
-        The caller commits before it replies."""
+        """Mark each ``(assignment, suggestion)`` as shown to the person, or for ``order`` as
+        placed in their list; the first time stands. A record deleted since it was read takes
+        no mark. The caller commits before it replies."""
         if not shown:
             return
-        rows = [
-            {
-                "assignment_id": assignment_id,
-                "suggestion_id": suggestion_id,
-                "person_id": person_id,
-                "what": what,
-                "show_now": show_now,
-            }
-            for assignment_id, suggestion_id in sorted(shown)  # one order: no deadlock
-        ]
+        still_there = (
+            select(
+                func.gen_random_uuid(),
+                ScreeningAssignment.id,
+                literal(person_id, PG_UUID(as_uuid=True)),
+                ScreeningAiSuggestion.id,
+                literal(what, Text),
+                literal(show_now),
+            )
+            .join(
+                ScreeningAssignment, ScreeningAssignment.id == ScreeningAiSuggestion.assignment_id
+            )
+            .where(any_of(ScreeningAiSuggestion.id, [reading for _, reading in shown]))
+            .order_by(ScreeningAssignment.id, ScreeningAiSuggestion.id)  # one order: no deadlock
+            .with_for_update(read=True, key_share=True, of=ScreeningAssignment)
+        )
+        columns = ["id", "assignment_id", "person_id", "suggestion_id", "what", "show_now"]
         await self.db.execute(
-            pg_insert(ScreeningAiView).on_conflict_do_nothing(
-                constraint="uq_screening_ai_views_person_result_what"
-            ),
-            rows,
+            pg_insert(ScreeningAiView)
+            .from_select(columns, still_there, include_defaults=False)
+            .on_conflict_do_nothing(constraint="uq_screening_ai_views_person_result_what")
         )
 
     async def views(
@@ -508,11 +526,17 @@ class ScreeningAiRepository:
             live_assignments(project_id, phase)
             .join(view, true())
             .with_only_columns(
-                view.assignment_id, view.person_id, view.what, view.show_now, view.first_seen_at
+                view.assignment_id,
+                view.suggestion_id,
+                view.person_id,
+                view.what,
+                view.show_now,
+                view.first_seen_at,
             )
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
-        return [ViewRow(*found) for found in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=assignment_ids):
+            return [ViewRow(*found) for found in (await self.db.execute(stmt)).all()]
 
     async def given_answers(
         self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
@@ -532,15 +556,16 @@ class ScreeningAiRepository:
         rulings = records.join(ruling, true()).with_only_columns(
             ruling.assignment_id, ruling.decided_by, ruling.decision, ruling.created_at
         )
+        async with by_index(self.db, among=assignment_ids):
+            answered = await self.db.execute(answers.where(ANSWER.decision != "withdrawn"))
+            ruled = await self.db.execute(rulings)
         given = [
             GivenAnswer(record, person, decision, at, withdrawn=withdrawn)
-            for record, person, decision, at, withdrawn in (
-                await self.db.execute(answers.where(ANSWER.decision != "withdrawn"))
-            ).tuples()
+            for record, person, decision, at, withdrawn in answered.tuples()
         ]
         given += [
             GivenAnswer(record, person, decision, at, ruling=True)
-            for record, person, decision, at in (await self.db.execute(rulings)).tuples()
+            for record, person, decision, at in ruled.tuples()
         ]
         return sorted(given, key=lambda g: g.at)
 
@@ -579,7 +604,8 @@ class ScreeningAiRepository:
             .with_only_columns(ScreeningAssignment.id)
             .where(any_of(ScreeningAssignment.id, run.assignment_ids), ~done)
         )
-        left = set((await self.db.execute(stmt)).scalars())
+        async with by_index(self.db, among=run.assignment_ids):
+            left = set((await self.db.execute(stmt)).scalars())
         return next((i for i in run.assignment_ids if i in left), None)
 
     async def record(self, *, project_id: UUID, assignment_id: UUID) -> MatchRecord | None:
@@ -623,12 +649,3 @@ class ScreeningAiRepository:
         self.db.add(run)
         await self.db.flush()
         return run
-
-    async def latest_run(self, project_id: UUID) -> ScreeningAiRun | None:
-        stmt = (
-            select(ScreeningAiRun)
-            .where(ScreeningAiRun.project_id == project_id)
-            .order_by(ScreeningAiRun.created_at.desc(), ScreeningAiRun.id.desc())
-            .limit(1)
-        )
-        return (await self.db.execute(stmt)).scalar_one_or_none()

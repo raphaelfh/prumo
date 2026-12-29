@@ -1,6 +1,6 @@
 /**
- * The full-text home: how many are left and how many have no PDF, Add PDFs, the last answers with
- * their reasons, and what stands there when nothing is left. Real English copy, the API mocked.
+ * The page of full text: how many are left and how many have no PDF, Add PDFs, the answers with their reasons, and
+ * what stands there when nothing is left. Real English copy, the API mocked.
  */
 import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import {http} from 'msw';
@@ -21,18 +21,12 @@ vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['art1'], 'configured'),
 );
 vi.mock('@/lib/pdfIdentifiers', () => ({readPdfIdentifiers: async () => ({})}));
-vi.mock('@/components/reporting/MethodsView', () => ({MethodsView: () => <p>Draft methods</p>}));
-
-const phone = vi.hoisted(() => ({value: false}));
-vi.mock('@/hooks/use-mobile', async (original) => ({
-  ...(await original<typeof import('@/hooks/use-mobile')>()),
-  useIsPhone: () => phone.value,
-}));
 
 import {answerQueueOf, clearAnswerQueues} from '@/lib/screening/answerQueues';
+import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {
-  type HomeOptions,
+  type PageOptions,
   address,
   answered,
   ASSIGNMENT_URL,
@@ -43,25 +37,22 @@ import {
   heading,
   held,
   ok,
-  onMethods,
   onSetup,
   read,
   RECORDS_URL,
-  renderHome,
+  renderPage,
   restartRows,
   row,
   serve,
   VIEWER,
-} from '@/test/helpers/titleHome';
+} from '@/test/helpers/recordsPage';
 import {server} from '@/test/mocks/server';
 
 beforeEach(() => {
   restartRows();
   members.data = [];
-  phone.value = false;
   localStorage.clear();
   onSetup.mockClear();
-  onMethods.mockClear();
 });
 afterEach(() => {
   clearAnswerQueues();
@@ -69,7 +60,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('TitleHome at full text', () => {
+const MANAGER = {can_manage: true, can_arbitrate: true};
+
+describe('RecordsPage at full text', () => {
   const FULL = {full_text_reviewer_count: 1, full_text_enrolled: 3};
   const report = (overrides: Partial<ScreeningRecordRow> = {}) => row({phase: 'full_text', has_pdf: true, ...overrides});
   const excluded = (day: number, overrides: Partial<ScreeningRecordRow> = {}) =>
@@ -83,38 +76,35 @@ describe('TitleHome at full text', () => {
 
   function openFull(
     full: ScreeningRecordRow[],
-    {cfg = config(FULL), title = [answered(1)], ...options}: HomeOptions & {cfg?: ScreeningConfigRead; title?: ScreeningRecordRow[]} = {},
+    {cfg = config(FULL), title = [answered(1)], ...options}: PageOptions & {cfg?: ScreeningConfigRead; title?: ScreeningRecordRow[]} = {},
     overrides: Partial<ScreeningRecordsRead> = {},
   ) {
     serve(title, cfg);
     held.full = read(full, {phase: 'full_text', ...overrides});
-    return renderHome({phase: 'full_text', at: '&screeningTab=full_text', ...options});
+    return renderPage({phase: 'full_text', ...options});
   }
   const many = (count: number, overrides: Partial<ScreeningRecordRow> = {}) =>
     Array.from({length: count}, () => report(overrides));
 
   it('says how many are left and how many have no PDF, and Start becomes Continue', async () => {
     const first = openFull([...many(46), ...many(12, {has_pdf: false})]);
-    expect(await heading('58 full texts left')).toBeInTheDocument();
-    expect(screen.getByText('46 to read, 12 without a PDF.')).toBeInTheDocument();
-    expect(screen.getByText('Read the text, then answer Exclude with one main reason, or Include.')).toBeInTheDocument();
-    await first.user.click(screen.getByRole('button', {name: 'Start screening'}));
+    expect(await heading('58 left')).toBeInTheDocument();
+    expect(screen.getByText('12 have no PDF.')).toBeInTheDocument();
+    await first.user.click(screen.getByRole('button', {name: 'Start'}));
     expect(address()).toBe('?tab=screening&screeningTab=full_text&read=1');
     first.unmount();
     clearAnswerQueues();
 
     openFull([excluded(1), report()]);
-    expect(await heading('1 full text left')).toBeInTheDocument();
+    expect(await heading('1 left')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
-    expect(screen.queryByText(/without a PDF/)).toBeNull();
+    expect(screen.queryByText(/no PDF/)).toBeNull();
   });
 
   it('counts the held copies apart, not in what is left', async () => {
-    openFull([report(), report({held_as_duplicate: true, has_pdf: false}), report({held_as_duplicate: true})]);
-    expect(await heading('1 full text left')).toBeInTheDocument();
-    expect(screen.getByText('2 wait as possible duplicates.')).toBeInTheDocument();
-    expect(screen.getByText('A manager compares them.')).toBeInTheDocument();
-    expect(screen.queryByText(/without a PDF/)).toBeNull();
+    openFull([report(), report({held_as_duplicate: true}), report({held_as_duplicate: true})]);
+    expect(await heading('1 left')).toBeInTheDocument();
+    expect(screen.getByText('2 wait as possible duplicates. A manager compares them.')).toBeInTheDocument();
   });
 
   it('nothing kept yet: the way back to Title & abstract', async () => {
@@ -127,7 +117,7 @@ describe('TitleHome at full text', () => {
 
   it("nothing left: the included reports, or the colleague's number", async () => {
     const first = openFull([excluded(1)]);
-    expect(await heading('1 screened.')).toBeInTheDocument();
+    expect(await heading('You are done')).toBeInTheDocument();
     expect(await screen.findByRole('link', {name: 'Open included reports'})).toBeInTheDocument();
     first.unmount();
     clearAnswerQueues();
@@ -139,27 +129,25 @@ describe('TitleHome at full text', () => {
     openFull([excluded(1, {status: 'waiting'}), excluded(2, {status: 'waiting'})], {
       cfg: config({...FULL, full_text_reviewer_count: 2}),
     });
-    expect(await heading('You are done. Ana has 2 left.')).toBeInTheDocument();
+    expect(await heading('You are done')).toBeInTheDocument();
+    expect(await screen.findByText('Ana has 2 left.')).toBeInTheDocument();
   });
 
-  it('nothing left here, but at title and abstract: it says so and leads there', async () => {
+  it('nothing left here, but at title and abstract: it leads there', async () => {
     const {user} = openFull([excluded(1)], {title: [row(), row()]});
-    expect(await heading('1 screened.')).toBeInTheDocument();
-    expect(await screen.findByText('2 left at title and abstract.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Go to Title & abstract'}));
+    expect(await heading('None left')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', {name: 'Go to Title & abstract'}));
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
   });
 
-  it('last answers show the reason, and Not retrieved with its mark', async () => {
+  it('Answered shows the reason, and Not retrieved with its mark', async () => {
     const lost = excluded(2, {status: 'not_retrieved', my_decision: 'not_retrieved', my_exclusion_reason: null, has_pdf: false});
-    const {user} = openFull([excluded(1), lost, report()]);
-    const list = await screen.findByRole('list', {name: 'Your last answers'});
-    const [newest, oldest] = within(list).getAllByRole('button');
+    const {user} = openFull([excluded(1), lost, report()], {at: '&show=answered'});
+    const [, newest, oldest] = within(await screen.findByRole('table')).getAllByRole('row');
     expect(newest).toHaveTextContent('Not retrieved');
-    expect(newest.querySelector('svg')).toHaveClass('text-muted-foreground');
     expect(oldest).toHaveTextContent(/Exclude\s*Animal study/);
-    await user.click(newest);
-    expect(address()).toBe(`?tab=screening&screeningTab=full_text&article=${lost.article_id}`);
+    await user.click(within(newest).getByRole('button', {name: lost.title!}));
+    expect(address()).toBe(`?tab=screening&screeningTab=full_text&article=${lost.article_id}&show=answered`);
   });
 
   it('the last record has its reason', async () => {
@@ -180,10 +168,10 @@ describe('TitleHome at full text', () => {
       }),
       http.get(ASSIGNMENT_URL, () => ok({id: open.assignment_id, project_id: 'p1', status: 'awaiting_me', my_decision: null})),
     );
-    await screen.findByRole('button', {name: 'Start screening'});
+    await screen.findByRole('button', {name: 'Start'});
     act(() => {
       answerQueueOf('u1', 'p1', 'full_text', () => {
-        throw new Error('the home made it');
+        throw new Error('the page made it');
       }).answer(open.assignment_id, {decision: 'exclude', exclusionReason: 'Animal study'});
     });
     expect(await screen.findByText('Not saved: Barros 2022')).toBeInTheDocument();
@@ -216,8 +204,8 @@ describe('TitleHome at full text', () => {
 
     openFull([report({has_pdf: false}), excluded(1, {my_decision: null})], {cfg: config({...VIEWER, ...FULL})});
     expect(await heading('2 records. 1 decided.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /Add PDF|Start screening|Continue|Undo/})).toBeNull();
-    expect(screen.getByRole('button', {name: 'Missing PDFs (1)'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Add PDF|Start|Continue|Undo/})).toBeNull();
+    expect(screen.getByText('1 has no PDF.')).toBeInTheDocument();
   });
 
   it('Add PDFs has the focus again when its dialog closes', async () => {
@@ -229,45 +217,63 @@ describe('TitleHome at full text', () => {
     await waitFor(() => expect(screen.getByRole('button', {name: 'Add PDFs'})).toHaveFocus());
   });
 
-  it('Missing PDFs (3) opens the list with them; with none there is no button', async () => {
+  it('the ones without a PDF are counted and shown among those of the filter; with none there is no line', async () => {
     const first = openFull([...many(2, {has_pdf: false}), excluded(1, {has_pdf: false}), report()]);
-    await first.user.click(await screen.findByRole('button', {name: 'Missing PDFs (3)'}));
-    expect(address()).toBe('?tab=screening&screeningTab=full_text&list=1&pdf=missing');
+    const inTable = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
+    expect(await screen.findByText('2 have no PDF.')).toBeInTheDocument();
+    await first.user.click(screen.getByRole('button', {name: 'Show them'}));
+    expect(address()).toBe('?tab=screening&screeningTab=full_text&show=to_screen&pdf=missing');
+    expect(inTable()).toBe(2);
+    await first.user.click(screen.getByRole('button', {name: 'Show all'}));
+    expect(inTable()).toBe(3);
+
+    await first.user.click(screen.getByRole('button', {name: /^All/}));
+    expect(screen.getByText('3 have no PDF.')).toBeInTheDocument();
+    await first.user.click(screen.getByRole('button', {name: 'Show them'}));
+    expect(address()).toBe('?tab=screening&screeningTab=full_text&show=all&pdf=missing');
+    expect(inTable()).toBe(3);
     first.unmount();
     clearAnswerQueues();
 
-    const second = openFull([report()]);
-    await second.user.click(await screen.findByRole('button', {name: /^All records/}));
-    expect(address()).toBe('?tab=screening&screeningTab=full_text&list=1');
-    expect(screen.queryByRole('button', {name: /Missing PDFs/})).toBeNull();
+    openFull([report()]);
+    await screen.findByRole('table');
+    expect(screen.queryByText(/no PDF/)).toBeNull();
   });
 
-  it('the row says who decides at full text', async () => {
-    openFull([report()], {cfg: config({...FULL, full_text_reviewer_count: 2, full_text_decides: 'two_people'})});
-    expect(await screen.findByRole('button', {name: /Who decides.*Two people decide\./})).toBeInTheDocument();
+  it('once each one left has its PDF, all that is left shows', async () => {
+    openFull([report(), report(), excluded(1, {has_pdf: false})], {at: '&show=to_screen&pdf=missing'});
+    await screen.findByRole('table');
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByText(/no PDF|every full text/i)).toBeNull();
+  });
+
+  it('the duplicate check has no line here: it is about Title & abstract', async () => {
+    openFull([report()], {cfg: config({...FULL, ...MANAGER}), check: {records: 12, status: 'running'} as DuplicateCheckRead});
+    await screen.findByRole('table');
+    expect(screen.queryByText(/duplicates/)).toBeNull();
   });
 
   it('new full texts after finishing are said, apart from title and abstract', async () => {
     const done = openFull([excluded(1)]);
-    await heading('1 screened.');
+    await heading('You are done');
     done.unmount();
     clearAnswerQueues();
     openFull([excluded(1, {article_id: 'art1x'}), report(), report()]);
-    expect(await heading('2 new full texts to read')).toBeInTheDocument();
+    expect(await heading('2 new')).toBeInTheDocument();
   });
 
   it('a list that did not load: one line and Retry', async () => {
     const {user} = openFull([report()]);
     let broken = true;
     server.use(http.get(RECORDS_URL, () => (broken ? fail(500, 'INTERNAL_ERROR') : ok(held.full))));
-    // The first read may already be there: the home keeps what it has, so read anew.
+    // The first read may already be there: the page keeps what it has, so read anew.
     client.clear();
     cleanup();
     clearAnswerQueues();
-    renderHome({phase: 'full_text'});
+    renderPage({phase: 'full_text'});
     expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
     broken = false;
     await user.click(screen.getByRole('button', {name: 'Try again'}));
-    expect(await heading('1 full text left')).toBeInTheDocument();
+    expect(await heading('1 left')).toBeInTheDocument();
   });
 });

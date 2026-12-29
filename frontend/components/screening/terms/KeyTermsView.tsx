@@ -1,5 +1,5 @@
 /**
- * The Key terms view of the side panel, on a record as on the home: the field to add one, the terms
+ * The Key terms view of the side panel, on a record as on a list: the field to add one, the terms
  * by criterion, and what the person hid. A word taken away keeps its place with Undo until another
  * record opens. Loading and failing stay in here.
  *

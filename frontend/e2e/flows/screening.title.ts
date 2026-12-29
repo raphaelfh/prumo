@@ -22,7 +22,7 @@ import {
   countAnswers,
   headline,
   onePersonDecides,
-  openHome,
+  openTitleList,
   openSetup,
   panelView,
   projectToScreen,
@@ -49,7 +49,7 @@ async function reading(page: Page, label: string, records: number) {
   const token = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
   await onePersonDecides(token, projectId);
   const queue = await queueOf(token, projectId);
-  await openHome(page, projectId);
+  await openTitleList(page, projectId);
   await startButton(page).click();
   await expect(recordTitle(page, queue[0])).toBeFocused({ timeout: 30_000 });
   return { projectId, token, queue };
@@ -68,9 +68,9 @@ export function titleTests() {
     test("from records and no set-up, one click then I stores a decision", async ({ browser }) => {
       const page = await ownerPage(browser);
       const projectId = await projectToScreen(page, "first answer", 3);
-      await openHome(page, projectId);
+      await openTitleList(page, projectId);
       await expect(headline(page)).toHaveText("3 left");
-      await expect(page.getByRole("button", { name: /^Who decides/ })).toContainText("Not chosen yet.");
+      await expect(page.getByText("Nobody has chosen who decides. The first answer sets one person.")).toBeVisible();
       await startButton(page).click();
       await expect(page.locator("article").getByRole("heading").first()).toBeFocused();
       await answerWith(page, "i");
@@ -93,7 +93,7 @@ export function titleTests() {
         await page.waitForTimeout(400);
         await page.keyboard.press("i");
       }
-      await expect(headline(page)).toHaveText("12 screened.");
+      await expect(headline(page)).toHaveText("None left");
       const seen = await presses();
       const lost = seen.filter(({ title, due }, at) => due && seen[at + 1]?.title === title);
       expect(lost, "presses on a record that could be answered, which stayed open").toEqual([]);
@@ -154,7 +154,7 @@ export function titleTests() {
       expect(answer).toMatchObject({ decision: "include", withdraws_id: null });
       expect(undo.withdraws_id).not.toBeNull();
       expect(others).toEqual([]);
-      await openHome(page, projectId);
+      await openTitleList(page, projectId);
       await expect(headline(page)).toHaveText("3 left");
     });
 
@@ -286,7 +286,7 @@ export function titleTests() {
       made.windows.add(context);
       const page = await context.newPage();
       await loginViaUiAs(page, VIEWER_EMAIL, FIXTURE_PASSWORD);
-      await openHome(page, SCREENING_PROJECT_ID);
+      await openTitleList(page, SCREENING_PROJECT_ID);
       await expect(headline(page)).toHaveText("5 records. 0 decided.");
       await expect(startButton(page)).toHaveCount(0);
       const setup = await openSetup(page);
@@ -321,7 +321,7 @@ export function titleTests() {
       });
       expect(run.ok, await run.clone().text()).toBe(true);
 
-      await openHome(page, projectId);
+      await openTitleList(page, projectId);
       await startButton(page).click();
       await readyToAnswer(page);
       const refused = answerSaved(page);
@@ -345,7 +345,7 @@ export function titleTests() {
       expect((await storedAnswers(projectId)).map(({ decision }) => decision)).toEqual(["include"]);
     });
 
-    test("on a phone: read, open Criteria from the bar, answer, undo, and undo the last answer from the home", async ({ browser }) => {
+    test("on a phone: read, open Criteria from the bar, answer, undo, and undo the last answer from the list", async ({ browser }) => {
       const page = await touchPage(browser, 390, 844);
       await loginViaUiAs(page, OWNER_EMAIL, FIXTURE_PASSWORD);
       const projectId = await projectToScreen(page, "phone", 2);
@@ -353,8 +353,8 @@ export function titleTests() {
       const [first, second] = await queueOf(token, projectId);
       // The record scrolls inside the project view.
       const fits = (where: string, views = 1) => expectFitsPhone(page, where, ["main", "header"], views);
-      await openHome(page, projectId);
-      await fits("home");
+      await openTitleList(page, projectId);
+      await fits("list");
       await startButton(page).tap();
       await expect(recordTitle(page, first)).toBeVisible({ timeout: 30_000 });
       await fits("record", 2);
@@ -383,11 +383,11 @@ export function titleTests() {
       await include();
       await expect(recordTitle(page, second)).toBeVisible();
       await include();
-      await expect(headline(page)).toHaveText("2 screened.");
-      await fits("home with nothing left");
+      await expect(headline(page)).toHaveText("None left");
+      await fits("list with nothing left");
       await undo.tap();
       await expect(recordTitle(page, second)).toBeVisible();
-      await openHome(page, projectId);
+      await openTitleList(page, projectId);
       await expect(headline(page)).toHaveText("1 left");
     });
 

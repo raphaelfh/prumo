@@ -142,7 +142,7 @@ describe('the state line', () => {
     });
     const inPane = within(await pane());
     // The records keep an empty status of their own; their region has its name once the check has answered.
-    const records = await inPane.findByRole('region', {name: 'Records'});
+    const records = await inPane.findByRole('region', {name: 'Look at some records'});
     const empty = inPane
       .getAllByRole('status')
       .filter((status) => status.textContent === '' && !records.contains(status));

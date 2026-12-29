@@ -7,9 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.screening_ai import (
+    MatchShows,
     ScreeningAiChoiceWrite,
     ScreeningAiConfigRead,
-    ScreeningAiSuggestionRead,
 )
 
 ScreeningDecisionValue = Literal["include", "exclude", "maybe", "not_retrieved"]
@@ -78,6 +78,13 @@ class ScreeningPolicyWrite(ScreeningPolicyChange):
         default=None, description="Left out: what is stored about the AI stays."
     )
 
+    @model_validator(mode="after")
+    def _before_is_for_one_person(self) -> Self:
+        ai = self.title_abstract_ai
+        if ai is not None and ai.shows == "before" and self.title_abstract != "one_person":
+            raise ValueError("the match shows before the answer only while one person decides")
+        return self
+
 
 class ScreeningPhaseChoice(BaseModel):
     id: UUID
@@ -88,6 +95,7 @@ class ScreeningPhaseChoice(BaseModel):
         description="Set by hand; null: the suggested one. It stops counting when what the AI "
         "is asked changes.",
     )
+    match_shows: MatchShows = "after"
 
 
 class ScreeningPolicyRead(BaseModel):
@@ -258,10 +266,6 @@ class ScreeningDecisionCreate(BaseModel):
     decision: ScreeningDecisionValue
     exclusion_reason: str | None = Field(None, max_length=1000)
     rationale: str | None = Field(None, max_length=2000)
-    ai_suggestion_id: UUID | None = Field(
-        None,
-        description="Of a page from before the AI match: accepted and ignored.",
-    )
     confirms_decision_id: UUID | None = Field(
         None,
         description=(
@@ -321,9 +325,6 @@ class ScreeningAssignmentRead(BaseModel):
     outcome: ScreeningOutcomeRead | None
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
-    ai_suggestion: ScreeningAiSuggestionRead | None = Field(
-        description="Always null; for a page from before the AI match."
-    )
     can_change: bool = Field(description="The caller may answer again, replacing their answer.")
     can_resolve: bool = Field(description="The caller may record what was agreed.")
     ruling_id: UUID | None = Field(
@@ -372,10 +373,6 @@ class ScreeningArbitrationCreate(BaseModel):
     decision: ScreeningDecisionValue | None = None
     exclusion_reason: str | None = Field(None, max_length=1000)
     rationale: str | None = Field(None, max_length=2000)
-    ai_suggestion_id: UUID | None = Field(
-        None,
-        description="Of a page from before the AI match: accepted and ignored.",
-    )
 
     @model_validator(mode="after")
     def _select_or_override(self) -> Self:

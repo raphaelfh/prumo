@@ -41,6 +41,17 @@ function changedSentence(n: number): string | null {
   return n === 1 ? t('screeningAi', 'mChangedAfterOne') : fill(t('screeningAi', 'mChangedAfter'), {n: grouped(n)});
 }
 
+function firstSentences(first: Phase['ai_first']): (string | null)[] {
+  if (!first) return [];
+  return [
+    ofAnswers(first.findings_shown, 'mFirstShown'),
+    ofAnswers(first.placed, 'mFirstPlaced'),
+    ofAnswers(first.neither, 'mFirstNeither'),
+    ofAnswers(first.followed ?? 0, 'mFollowed'),
+    ofAnswers(first.not_followed ?? 0, 'mNotFollowed'),
+  ];
+}
+
 function secondLookSentence(look: Phase['second_look']): string | null {
   if (look === null) return null;
   const parts = [
@@ -98,6 +109,7 @@ function phaseSentences(phase: Phase): (string | null)[] {
     ofAnswers(phase.answers.before, 'mBefore'),
     ofAnswers(phase.answers.after, 'mAfter'),
     changedSentence(phase.answers.changed_after),
+    ...firstSentences(phase.ai_first),
     ofRecords(phase.rulings_after, 'mRulingsOne', 'mRulings'),
     secondLookSentence(phase.second_look),
     ...agreementSentences(phase.agreement),

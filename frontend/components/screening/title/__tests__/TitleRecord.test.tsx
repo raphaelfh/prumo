@@ -39,7 +39,7 @@ import {
   row,
 } from '@/components/screening/__tests__/screening.fixtures';
 import {Announcer} from '@/components/screening/title/Announcer';
-import {TitleHome} from '@/components/screening/title/TitleHome';
+import {RecordsPage} from '@/components/screening/title/RecordsPage';
 import {TitleRecord} from '@/components/screening/title/TitleRecord';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
@@ -70,18 +70,6 @@ const ROWS = NAMES.map((name, n) =>
 );
 const TEXT = 'Adults walked every day.';
 
-type Suggestion = NonNullable<ScreeningAssignmentRead['ai_suggestion']>;
-const SUGGESTION = {
-  id: 's1',
-  suggestion: 'include',
-  confidence: 0.8,
-  reason: 'It is a trial in adults.',
-  criteria: [],
-  created_at: '2026-12-01T00:00:00Z',
-  prompt_version: '1',
-  engine: {},
-} as unknown as Suggestion;
-
 function backend(size = NAMES.length) {
   const rows = ROWS.slice(0, size);
   const state = {
@@ -97,7 +85,6 @@ function backend(size = NAMES.length) {
     gone: new Set<string>(),
     broken: new Set<string>(),
     failLists: false,
-    suggestion: null as Suggestion | null,
   };
   const read = (id: string): ScreeningAssignmentRead => {
     const mine = state.answers.get(id) ?? null;
@@ -116,7 +103,6 @@ function backend(size = NAMES.length) {
       status: mine ? 'decided' : 'awaiting_me',
       my_decision: mine,
       can_change: mine !== null,
-      ai_suggestion: state.suggestion,
       outcome: mine && {kind: 'solo', decision: mine.decision, exclusion_reason: null, reasons_differ: false, settled_by_me: false},
     };
   };
@@ -210,11 +196,12 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
           projectId="p1"
           config={cfg}
           view="queue"
+          show={null}
           record={null}
           views={[{id: 'setup', label: 'Setup', icon: SlidersHorizontal, content: <p>Who decides here</p>}]}
         />
       ) : params.get('article') ? null : (
-        <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onAiMatch={vi.fn()} onMethods={vi.fn()} />
+        <RecordsPage phase="title_abstract" projectId="p1" config={cfg} show={null} check={undefined} request={request} onSetup={vi.fn()} onAiMatch={vi.fn()} />
       )}
     </>
   );
@@ -334,7 +321,7 @@ describe('TitleRecord: reading and answering', () => {
     expect(stored(state)).toEqual([]);
   });
 
-  it('B looks again at the last record, from the queue, and Esc goes back to the home', async () => {
+  it('B looks again at the last record, from the queue, and Esc goes back to the list', async () => {
     const state = backend();
     mount();
     await reading('Barros');
@@ -349,12 +336,12 @@ describe('TitleRecord: reading and answering', () => {
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1&article=art1');
   });
 
-  it('after the last answer the home says that nothing is left', async () => {
+  it('after the last answer the list says that nothing is left', async () => {
     const state = backend(1);
     mount();
     await reading('Barros');
     key('e');
-    expect(await screen.findByText(/1 screened/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'You are done'})).toBeInTheDocument();
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
     await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Exclude saved'));
     expect(stored(state)).toEqual(['a1:exclude']);
@@ -455,7 +442,7 @@ describe('TitleRecord: a save that fails', () => {
   });
 });
 
-describe('TitleRecord: the home after the last answer', () => {
+describe('TitleRecord: the list after the last answer', () => {
   it('names the answer on its way, which Undo takes back', async () => {
     const state = backend(2);
     mount();
@@ -581,7 +568,7 @@ describe('TitleRecord: undo', () => {
   });
 
   it.each([
-    ['the home', 2],
+    ['the list', 2],
     ['nothing left', 1],
   ])('from %s too', async (_from, size) => {
     const state = backend(size);
@@ -631,18 +618,6 @@ describe('TitleRecord: what is said', () => {
     await waitFor(() => expect(live()).toHaveTextContent(text));
     expect(within(document.querySelector('main')!).getByText(text)).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Costa title'})).toBeInTheDocument();
-  });
-
-  it('an answer carries no suggestion id', async () => {
-    const state = backend();
-    // A server of before the AI match still sends one.
-    state.suggestion = SUGGESTION;
-    mount();
-    await reading('Barros');
-    expect(screen.queryByText(SUGGESTION.reason)).toBeNull();
-    key('i');
-    await waitFor(() => expect(state.bodies).toHaveLength(1));
-    expect(state.bodies[0]).not.toHaveProperty('ai_suggestion_id');
   });
 });
 

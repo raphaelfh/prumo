@@ -2,7 +2,8 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {http} from 'msw';
-import {MemoryRouter, useLocation} from 'react-router';
+import {use, useEffect} from 'react';
+import {MemoryRouter, useLocation, useNavigate, useSearchParams, type NavigateFunction} from 'react-router';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
@@ -76,7 +77,12 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
     title: TITLE_ROWS as ScreeningRecordRow[],
     fullText: FULL_ROWS as ScreeningRecordRow[],
     groups: [group('k1', ['b1'])],
+    /** What the read of the duplicate check waits for. */
+    holdCheck: null as Promise<void> | null,
+    /** What the read of the records waits for. */
+    holdRecords: null as Promise<void> | null,
     configReads: 0,
+    checkReads: 0,
     recordReads: [] as (string | null)[],
     answers: [] as unknown[],
     /** The person's own sorting; null: an API that does not know it. */
@@ -102,9 +108,10 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
       state.configReads += 1;
       return ok(state.config);
     }),
-    http.get(RECORDS_URL, ({request}) => {
+    http.get(RECORDS_URL, async ({request}) => {
       const phase = new URL(request.url).searchParams.get('phase');
       state.recordReads.push(phase);
+      await state.holdRecords;
       return ok(ofPhase(phase));
     }),
     http.get('*/api/v1/screening/assignments/:assignmentId', ({params}) => {
@@ -117,7 +124,11 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
       state.groups = [];
       return ok({verdict_ids: ['v1'], removed: 1, remaining: []});
     }),
-    http.get(CHECK_URL, () => ok({check: checkRead(), groups: state.groups.length, removed: 0})),
+    http.get(CHECK_URL, async () => {
+      state.checkReads += 1;
+      await state.holdCheck;
+      return ok({check: checkRead(), groups: state.groups.length, removed: 0});
+    }),
     http.get(POLICY_URL, () =>
       ok({title_abstract: null, full_text: null, reviewer_capable: 2, can_remove_full_text: true}),
     ),
@@ -151,22 +162,43 @@ function Header() {
     </header>
   );
 }
+/** As the browser's Back would. */
+export let navigate: NavigateFunction;
+function Navigator() {
+  const go = useNavigate();
+  useEffect(() => {
+    navigate = go;
+  }, [go]);
+  return null;
+}
+/** While set, another section cannot be drawn: the press is made and Screening is still on screen. */
+export const drawing = {held: null as Promise<void> | null};
+/** Another section of the project has none of Screening. */
+function AnotherSection() {
+  if (drawing.held) use(drawing.held);
+  return <p>Another section</p>;
+}
+function Section() {
+  return useSearchParams()[0].get('tab') === 'screening' ? <ScreeningTab projectId="p1" /> : <AnotherSection />;
+}
 const Address = () => <output data-testid="address">{useLocation().search}</output>;
 
 export let client: AppQueryClient;
 
+/** The person came from Articles. */
 export function open(place = '') {
   client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
-        <MemoryRouter initialEntries={[`/projects/p1?tab=screening${place && `&${place}`}`]}>
+        <MemoryRouter initialEntries={['/projects/p1?tab=articles', `/projects/p1?tab=screening${place && `&${place}`}`]} initialIndex={1}>
+          <Navigator />
           <SidebarProvider>
             <HeaderActionsProvider>
               <div>
                 <Header />
                 <main>
-                  <ScreeningTab projectId="p1" />
+                  <Section />
                 </main>
                 <SidePanelSlot />
               </div>
@@ -181,7 +213,7 @@ export function open(place = '') {
 
 export const address = () => screen.getByTestId('address').textContent;
 export const button = (name: string | RegExp) => screen.getByRole('button', {name});
-export const secondLookTab = () => screen.getByRole('tab', {name: /^Second look/});
+export const secondLookTab = () => screen.getByRole('tab', {name: /^To resolve/});
 /** The header's, not the panel's own menu, which carries the same name while Setup shows. */
 export const setupButton = () =>
   screen.getAllByRole('button', {name: 'Setup'}).find((found) => found.hasAttribute('aria-pressed'))!;
@@ -189,17 +221,18 @@ export const press = (key: string, init: object = {}) => fireEvent.keyDown(docum
 export const togglePanel = () => press('b', {code: 'KeyB', ctrlKey: true, metaKey: true, shiftKey: true});
 export const setupPanel = () => screen.findByRole('complementary', {name: 'Setup'});
 
+const listed = async (title: string, heading: string) => {
+  await screen.findByRole('checkbox', {name: `Select ${title}`});
+  return screen.findByRole('heading', {name: heading});
+};
 export const SCREENS = {
-  home: () => screen.findByText('1 left'),
+  list: () => listed('Left to read', '1 left'),
   queue: () => screen.findByRole('heading', {name: 'Left to read'}),
-  'all records': () => screen.findByRole('heading', {name: 'All records'}),
-  'second look': () => screen.findByRole('heading', {name: 'Second look'}),
+  'every record': () => listed('Answered twice', '1 left'),
+  'to resolve': () => screen.findByRole('heading', {name: /to resolve$/}),
   'full-text queue': () => screen.findByRole('heading', {name: 'First report'}),
-  'full text': () => screen.findByRole('heading', {name: '1 full text left'}),
-  'full-text list': async () => {
-    await screen.findByRole('checkbox', {name: 'Select First report'});
-    return screen.getByRole('heading', {name: 'All records'});
-  },
+  'full text': () => listed('First report', '1 left'),
+  'every full text': () => listed('Report in question', '1 left'),
   duplicates: () => screen.findByRole('heading', {name: 'Group 1 of 1'}),
   record: () => screen.findByRole('heading', {name: 'Answered twice'}),
   'full-text record': () => screen.findByRole('heading', {name: 'First report'}),

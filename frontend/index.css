@@ -386,6 +386,11 @@
       /* The provider writes it on the element. */
       color-scheme: light !important;
     }
+
+    /* A part that is folded on the screen and that paper must show. It answers preflight's `[hidden]`, in this same layer. */
+    [hidden][data-prints] {
+      display: block !important;
+    }
   }
 }
 

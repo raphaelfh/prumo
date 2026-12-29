@@ -35,7 +35,7 @@ tutorial lives here.*
 | [Migrations](./reference/migrations.md) | Alembic vs Supabase split, squash recipe, RLS conventions |
 | [Constitution](./reference/constitution.md) | Non-negotiable architectural principles (layering, typed everything, split migration ownership) |
 | [Extraction + HITL architecture](./reference/extraction-hitl-architecture.md) | Canonical schema, run lifecycle, RLS posture |
-| [Screening architecture](./reference/screening-architecture.md) | How the AI takes part in title and abstract screening: tables, who may see a result, the line, second look, Methods |
+| [Screening architecture](./reference/screening-architecture.md) | How the AI takes part in title and abstract screening: tables, the screens and their addresses, who may see a result, the line, second look, Methods |
 | [Protocol facts](./reference/protocol-facts.md) | How other modules read the protocol and write its first criteria; criterion ids |
 | [Search preview](./reference/search-preview.md) | How other modules count a query in a source without saving anything |
 | [Current strategy](./reference/current-strategy.md) | How other modules read the project's saved search strategy |

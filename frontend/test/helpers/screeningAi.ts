@@ -7,6 +7,7 @@ import type {
   ScreeningAiLineRead,
   ScreeningAiOffer,
   ScreeningAiOfferRead,
+  ScreeningAiOrderRead,
   ScreeningAiProgressRead,
   ScreeningAiResultRead,
 } from '@/services/screeningAiService';
@@ -78,6 +79,9 @@ export function serveAi(
     results: {} as Record<string, Partial<ScreeningAiResultRead>>,
     findings: {} as Record<string, ScreeningAiFindingsRead>,
     differences: [] as ScreeningAiDifferenceRead[],
+    /** By match, under AI first; null: the request fails. */
+    order: {line: 45, above: [], below: [], not_scored: []} as ScreeningAiOrderRead | null,
+    holdOrder: null as Promise<void> | null,
     /** What the AI found waits for it. */
     hold: null as Promise<void> | null,
     /** The next request for what the AI found fails. */
@@ -105,6 +109,12 @@ export function serveAi(
       const {assignment_ids: ids} = (await request.json()) as {assignment_ids: string[]};
       held.askedResults.push(...ids);
       return found('results', () => ids.map((id) => ({assignment_id: id, state: 'hidden', ...held.results[id]})));
+    }),
+    http.post(`${AI}/order`, async () => {
+      held.asked.push('order');
+      if (held.holdOrder) await held.holdOrder;
+      if (held.order) return ok(held.order);
+      return HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500});
     }),
     http.post(`${AI}/differences`, () => {
       held.asked.push('differences');

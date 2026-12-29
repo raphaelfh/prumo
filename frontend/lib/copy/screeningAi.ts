@@ -1,5 +1,5 @@
 /**
- * Copy for the AI match at title and abstract: Setup, the home, a record, and what Methods says of it.
+ * Copy for the AI match at title and abstract: Setup, the list, a record, and what Methods says of it.
  * Only `place` may hold a percent sign: it places the record among the ones read, and never says how
  * good the match is.
  */
@@ -12,6 +12,13 @@ export const screeningAi = {
   tickAbout:
     'You still read every record. The AI does not replace a second person. Say in your report that you used it.',
   noCriteria: 'Write at least one criterion first.',
+
+  // One person, AI first
+  first: 'One person, AI first',
+  firstAbout:
+    'The AI reads each record first. You then read it and answer every one. This counts as one person, not two. Seeing the AI first can sway you, even when it is wrong. Say in your report that you used it.',
+  firstReads: 'The AI already reads these records. This starts no new reading.',
+  firstMore: 'About one person, AI first',
 
   // The offer
   offer: 'The AI will read {{records}} with {{model}}, {{key}}.',
@@ -60,10 +67,17 @@ export const screeningAi = {
   lineRemove: 'Remove the line',
   whenBoth: 'The AI match shows when both of you have answered.',
 
-  // The home row
-  homeLine: 'Line at {{n}}.',
-  homeStopped: 'Stopped. {{n}} of {{total}} read.',
-  homeBoth: 'Shows when both of you have answered.',
+  // Over the list
+  readingStopped: 'The AI has stopped reading. {{n}} of {{total}} read.',
+
+  // The order by match
+  order: 'Records come by AI match.',
+  orderCut: '{{above}} above the line, {{below}} below, {{without}} not scored.',
+  orderScored: '{{n}} scored, {{without}} not scored.',
+  orderFailed: 'Could not load the order by AI match. Records come in the usual order.',
+  group: '{{name}}, {{n}}',
+  groupScored: 'Read by the AI',
+  groupNotScored: 'Not read by the AI',
 
   // A record
   said: '{{record}}. AI match {{match}}.',
@@ -74,6 +88,9 @@ export const screeningAi = {
   loading: 'Loading the AI match…',
   willBeMarked: 'Your answer will be marked: AI seen before answering.',
   seenBefore: 'AI seen before answering.',
+  suggests: 'AI suggests: {{answer}}',
+  unsure: 'AI is unsure',
+  answerNow: 'You can answer now.',
   inTitle: 'In the title.',
   inAbstract: 'In the abstract.',
   aboveLine: 'Above the line',
@@ -112,12 +129,18 @@ export const screeningAi = {
   mAfter: 'On decided records, {{answers}} came after the person saw the AI result.',
   mChangedAfter: '{{n}} of them changed an earlier answer.',
   mChangedAfterOne: '1 of them changed an earlier answer.',
+  mFirstShown: 'With one person, AI first, {{answers}} came after the person saw what the AI found in the record.',
+  mFirstPlaced:
+    'With one person, AI first, {{answers}} came from the list in order of AI match, before the person saw what the AI found in the record.',
+  mFirstNeither: 'With one person, AI first, {{answers}} came without any AI result of the record.',
+  mFollowed: '{{answers}} agreed with the suggestion of the AI, a Maybe counted as Include.',
+  mNotFollowed: '{{answers}} went against the suggestion of the AI, a Maybe counted as Include.',
   mRulings: '{{records}} were settled by somebody who had seen the AI result.',
   mRulingsOne: '1 record was settled by somebody who had seen the AI result.',
   mSecondLook: 'The AI found nothing against {{records}} that had been excluded: {{list}}.',
-  mSecondLookKept: '{{n}} stayed excluded after a second look',
-  mSecondLookChanged: '{{n}} changed after a second look',
-  mSecondLookWaiting: '{{n}} not looked at again',
+  mSecondLookKept: '{{n}} stayed excluded when checked again',
+  mSecondLookChanged: '{{n}} changed when checked again',
+  mSecondLookWaiting: '{{n}} not checked again',
   mAgreement:
     'Of {{records}} decided before anybody saw the AI result, its findings fitted the decision in {{fitted}} and did not fit in {{not}}.',
   mLost: '{{records}} were left out of this comparison, as a quote of the AI was not in the text.',

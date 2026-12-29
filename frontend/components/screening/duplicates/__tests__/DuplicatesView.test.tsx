@@ -15,6 +15,7 @@ vi.mock('@/hooks/hitl/useProjectMembers', () => ({
   useProjectMembers: () => ({data: [{user_id: 'u1', user_full_name: 'Ana'}]}),
 }));
 
+import {config, MANAGER, records, row} from '@/components/screening/__tests__/screening.fixtures';
 import {invalidateScreening} from '@/lib/query-keys/screening';
 import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
 import {group, groupCopy} from '@/test/helpers/duplicateGroups';
@@ -59,6 +60,42 @@ describe('DuplicatesView: a pair', () => {
     const through = {article_id: 'x', title: 'Old copy', removed: true};
     await start([group('k1', [groupCopy('a1', {direct: false, joined_through: through})])]);
     expect(screen.getByText("Looks like 'Old copy', already removed, not like the kept one")).toBeInTheDocument();
+  });
+});
+
+describe('DuplicatesView: with none left to compare', () => {
+  const FULL = {phase: 'full_text' as const};
+  it.each([
+    ['title and abstract first', [row()], [row(FULL)], 'Go to Title & abstract', 'title_abstract'],
+    ['full text, when only that has records left', [], [row(FULL)], 'Go to Full text', 'full_text'],
+  ])('one button leads to %s; nothing goes there by itself, and Undo stays', async (_, titles, texts, name, view) => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId/screening/config', () => ok(config({...MANAGER, full_text_reviewer_count: 1}))),
+      http.get('*/api/v1/projects/:projectId/screening/records', ({request}) =>
+        ok(new URL(request.url).searchParams.get('phase') === 'full_text' ? records(texts, 'full_text') : records(titles)),
+      ),
+    );
+    await start([PAIR]);
+    press('d');
+    const next = await screen.findByRole('button', {name});
+    expect(button('Undo')).toBeEnabled();
+    expect(screen.getByTestId('address')).toBeEmptyDOMElement();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, {key: 'Enter'});
+    expect(screen.getByTestId('address')).toHaveTextContent(`?screeningTab=${view}`);
+    expect(next).toBeInTheDocument();
+  });
+
+  it('with nothing left to screen there is no button', async () => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId/screening/config', () => ok(config(MANAGER))),
+      http.get('*/api/v1/projects/:projectId/screening/records', () => ok(records([]))),
+    );
+    await start([PAIR]);
+    press('d');
+    await screen.findByText('No duplicates to compare.');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('button', {name: /^Go to/})).toBeNull();
   });
 });
 
@@ -360,7 +397,7 @@ describe('DuplicatesView: refusals', () => {
     expect(dialog.getByText('Their data stays.')).toBeInTheDocument();
     expect(dialog.getByText('Title k1')).toBeInTheDocument();
     expect(
-      dialog.getByText('The kept record may go to Second look and leave the included list until it is settled.'),
+      dialog.getByText('The kept record may wait under To resolve and leave the included list until it is settled.'),
     ).toBeInTheDocument();
     quiet();
     press('d');

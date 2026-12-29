@@ -19,10 +19,10 @@ import {
   decidedBy,
   fullTextTitle,
   headline,
-  homeUrl,
+  screeningUrl,
   idOf,
   onePersonDecides,
-  openHome,
+  openTitleList,
   panelView,
   projectToScreen,
   readyToAnswer,
@@ -53,7 +53,7 @@ async function withCriteria(page: Page, label: string, records: number): Promise
 }
 
 async function openRecord(page: Page, projectId: string, title: string): Promise<void> {
-  await openHome(page, projectId);
+  await openTitleList(page, projectId);
   await startButton(page).click();
   await expect(recordTitle(page, title)).toBeFocused({ timeout: 30_000 });
   await readyToAnswer(page);
@@ -177,7 +177,7 @@ export function termsTests() {
         },
       ]);
       const sent = countAnswers(page);
-      await page.goto(`${homeUrl(projectId)}&screeningTab=full_text`);
+      await page.goto(`${screeningUrl(projectId)}&screeningTab=full_text`);
       await startButton(page).click({ timeout: 30_000 });
       await expect(fullTextTitle(page, record.title)).toBeFocused({ timeout: 30_000 });
       await expect(page.locator("[data-pdf-viewer-body] canvas").first()).toBeVisible({ timeout: 30_000 });
@@ -227,12 +227,12 @@ export function termsTests() {
           created_at: answeredAt,
         })),
       );
-      await reviewer.goto(`${homeUrl(projectId)}&article=${record.article_id}`);
+      await reviewer.goto(`${screeningUrl(projectId)}&article=${record.article_id}`);
       await expect(marks(reviewer)).toHaveText(["usual care", "programme led by nurses", "assessors"], { timeout: 30_000 });
       await reviewer.keyboard.press("w");
       await expect(view.getByRole("listitem").filter({ hasText: "assessors" })).toContainText(`${OWNER_NAME}'s`);
       // Without a record open it stays the person's own.
-      await openHome(reviewer, projectId);
+      await openTitleList(reviewer, projectId);
       await expect(headline(reviewer)).toBeVisible();
       await reviewer.keyboard.press("w");
       await expect(view).toContainText("Programme led by nurses");

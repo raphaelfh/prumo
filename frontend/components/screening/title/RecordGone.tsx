@@ -21,7 +21,7 @@ export function useRecordGone(): RecordGone | null {
 
 export const goneText = ({why}: RecordGone): string => why ?? t('screeningRead', 'recordGone');
 
-/** The sentence, over the home or a list. `Announcer` reads it out. */
+/** The sentence, over a list. `Announcer` reads it out. */
 export function RecordGoneLine({className}: {className?: string}) {
   const gone = useRecordGone();
   return gone && <p className={className}>{goneText(gone)}</p>;

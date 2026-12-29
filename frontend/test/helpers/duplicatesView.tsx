@@ -5,7 +5,7 @@
 import {render, screen, fireEvent} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
-import {MemoryRouter} from 'react-router';
+import {MemoryRouter, useLocation} from 'react-router';
 import {afterEach, beforeEach, vi} from 'vitest';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
@@ -75,11 +75,13 @@ export function check(read: Partial<DuplicateCheckRead> | null = {}, over: Parti
     stopped: false,
     request: vi.fn(),
     retry: vi.fn(),
+    isFresh: true,
     ...over,
   };
 }
 
 const Toggle = () => <>{usePanelToggle()}</>;
+const Address = () => <span data-testid="address">{useLocation().search}</span>;
 
 export function show(checked = check(), path = '/projects/p1') {
   const {wrapper: Query, queryClient} = createQueryWrapper();
@@ -96,6 +98,7 @@ export function show(checked = check(), path = '/projects/p1') {
                 </main>
                 <SidePanelSlot />
               </div>
+              <Address />
             </HeaderActionsProvider>
           </MemoryRouter>
         </SidebarProvider>

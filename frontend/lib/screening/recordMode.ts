@@ -4,7 +4,7 @@
  * can still be undone and changed later. The sentence of a record that takes nothing uses only what
  * the caller already sees: it is the same whether or not a colleague has answered.
  *
- * `settle` is how a record that the AI put in Second look is settled, which the record itself never says.
+ * `settle` is how a record that the AI put in To resolve is settled, which the record itself never says.
  * There Keep has to be stored. Served before the record changed, it counts no more.
  *
  * Full text passes whether the record has a PDF. It has no Maybe; without a PDF the one new answer

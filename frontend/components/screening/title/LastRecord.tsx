@@ -3,7 +3,7 @@
  * (`YourAnswer`), and on the last one (`LastRecord`). A reason is cut to the room there is.
  *
  * The last record a person answered: its name, their answer, Look again and Undo. It only
- * draws; the answer bar and the home both use it. In the bar's one line only the
+ * draws; the answer bar and the list both use it. In the bar's one line only the
  * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
  * Where the AI reads too (`ai`), its number and why it does not fit stand on a second line, so that the
  * name keeps its room. Both lines have their place before they come: nothing moves.
@@ -106,6 +106,8 @@ export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = 
         <span
           className={cn(
             'truncate',
+            // Over the list, a long name leaves the two buttons their place on the same line.
+            wrap && '@[45rem]/frame:max-w-[26rem]',
             reason && 'max-w-full',
             reason && !wrap && '@[35rem]/answerbar:max-w-[40%] @[35rem]/answerbar:shrink-0',
           )}

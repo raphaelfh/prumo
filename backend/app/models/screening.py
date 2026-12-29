@@ -244,6 +244,8 @@ class ScreeningPolicy(Base, UUIDMixin):
     # The AI also reads every record, and the line set by hand (null: the suggested one).
     ai_match: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     line: Mapped[int | None] = mapped_column(SmallInteger)
+    # When the match is shown: ``after`` the person's own answer, or ``before`` it ("AI first").
+    match_shows: Mapped[str] = mapped_column(Text, nullable=False, server_default="after")
     set_by: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="SET NULL")
     )
@@ -260,6 +262,11 @@ class ScreeningPolicy(Base, UUIDMixin):
             "line IS NULL OR (ai_match AND decides = 'one_person')", name="line_needs_ai"
         ),
         CheckConstraint("line BETWEEN 0 AND 100", name="line_range"),
+        CheckConstraint("match_shows IN ('after', 'before')", name="match_shows"),
+        CheckConstraint(
+            "match_shows = 'after' OR (ai_match AND decides = 'one_person')",
+            name="before_needs_ai",
+        ),
         Index(
             "ix_screening_policies_set_by",
             "set_by",

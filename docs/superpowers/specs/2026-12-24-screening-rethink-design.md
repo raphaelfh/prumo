@@ -67,6 +67,9 @@ criteria rail of B, the list cut by the line of C.
 
 ### 3.1 Header, home and Setup
 
+> Replaced in part on 2026-12-29 by [Screening: the list is the page](2026-12-29-screening-list-design.md): the order
+> of the views, the home with its rows, All records as a view, and the name Second look, now To resolve.
+
 The views stay in the **app header**, where screening has them today: **Title & abstract**,
 **Full text**, **Duplicates**, **Second look**, always in the same place, each with the number
 of records left. There is no second row of tabs. On the right: **Setup**, the bell and the panel
@@ -565,7 +568,7 @@ wave. The rest run one after the other: they share the screening page, the Metho
 
 `ai_match`, first part (the AI beside the people), built 2026-12-28, settled at planning and review:
 
-- "One person, AI first" is the second part. Until it ships the choice is not offered.
+- "One person, AI first" is the second part, below.
 - In the answer bar the match has the second line, so that the name of the record is never cut to a
   letter on a narrow screen.
 - A reading is outdated when anything the AI is asked changed: the criteria, the question, the study
@@ -575,6 +578,15 @@ wave. The rest run one after the other: they share the screening page, the Metho
 - While answers go on, what the AI put in Second look is read again every 15 seconds at most, and at
   once when the person leaves the records.
 - The last record on the home has no match.
+
+`ai_match`, second part (One person, AI first), built 2026-12-29, settled at planning and building:
+
+- Match and suggestion are two lines, not one sentence: "AI match 18", then "AI suggests: Exclude".
+- On a narrow screen Criteria stands under the text of the record and is not opened over it.
+- All records keeps its usual order until the person presses Sort by AI match.
+- With the AI already reading, the choice needs no new consent and says that it starts no reading.
+- The person's own sorting has no switch and no line on the home while AI first is the choice; what it
+  learned stays.
 
 `entry`, settled at planning:
 

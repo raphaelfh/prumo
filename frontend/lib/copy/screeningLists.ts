@@ -1,7 +1,6 @@
-/** Copy for All records and Second look. */
+/** Copy for the lists of records: of a phase, and To resolve. */
 export const screeningLists = {
-  allRecordsTitle: 'All records',
-  secondLookTitle: 'Second look',
+  secondLookTitle: 'To resolve',
   columnRecord: 'Record',
   columnYear: 'Year',
   columnSource: 'Source',
@@ -13,9 +12,7 @@ export const screeningLists = {
   columnAnswers: 'Answers',
   notSaved: '{{phase}}, not saved: {{record}}.',
   retry: 'Retry',
-  secondLookOne: '1 record needs a second look.',
-  secondLookMany: '{{n}} records need a second look.',
-  start: 'Start',
+  secondLookMany: '{{n}} to resolve',
   fullText: 'Full text',
   whyYouDiffer: 'You and {{name}} differ',
   whyTheyDiffer: '{{first}} and {{second}} differ',
@@ -26,6 +23,14 @@ export const screeningLists = {
   whyCopiesDiffer: 'A removed copy was answered differently',
   unnamed: 'another reviewer',
   you: 'You',
-  secondLookEmpty: 'Nothing needs a second look.',
-  secondLookViewer: 'People who screen see here what needs a second look.',
+  secondLookEmpty: 'Nothing to resolve',
+  secondLookHolds: 'A record comes here when it needs one more decision: {{causes}}.',
+  causeDiffer: 'two people answered differently',
+  causeMaybe: 'an answer is Maybe with no full text to follow',
+  causeCopies: 'two copies of the same article got different answers',
+  causeAi: 'the AI found no reason for an exclusion',
+  causesLast: '{{first}}, or {{last}}',
+  secondLookViewer: 'People who screen see here what needs one more decision.',
+  waitsForSecond: 'Waiting for a second person',
+  outcomeIs: 'Outcome: {{outcome}}',
 } as const;

@@ -3,12 +3,14 @@ import {describe, expect, it} from 'vitest';
 
 import {
   list,
+  NAMES,
   offline,
   open,
   pass,
   press,
   queue,
   ref,
+  rows,
   server,
   setUpAnswerServer,
   sort,
@@ -237,7 +239,7 @@ describe('the mark of an answer', () => {
     expect(server.marks).toEqual(['r1:left out', 'r9:true']);
   });
 
-  it('Look again and All records send no such field', async () => {
+  it('Look again sends no such field', async () => {
     sort('A', 'r9', 'r5');
     press('exclude');
     await pass(300);
@@ -255,5 +257,46 @@ describe('the mark of an answer', () => {
     void queue.undo();
     await pass(300);
     expect(queue.snapshot().open).toMatchObject({id: 'r5', rank: 1, order: 'A'});
+  });
+});
+
+describe('the records start to go by AI match', () => {
+  const byMatch = (...first: string[]) => {
+    const ids = [...first, ...NAMES.filter((id) => !first.includes(id))];
+    queue.list({
+      records: rows().map((row) => ({...row, rank: ids.indexOf(row.id), order: 'ai-1', isByAi: true})),
+      order: 'ai-1',
+      isByAi: true,
+      undoable: server.undoable(),
+      started: true,
+      begun: queue.mark(),
+    });
+  };
+
+  it('a record that no screen has shown gives way, one that was shown stays', () => {
+    byMatch('r9');
+    expect(open()).toBe('r9');
+    queue.shown();
+    list();
+    expect(open()).toBe('r9');
+  });
+
+  it('a record whose note is being typed stays', () => {
+    queue.hold(true);
+    queue.keepNote('r1', 'sm');
+    byMatch('r9');
+    expect(open()).toBe('r1');
+    queue.hold(false);
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r1'}, notes: {r1: 'sm'}});
+  });
+
+  it('the record that Undo brought back stays', async () => {
+    press('exclude');
+    await pass(300);
+    void queue.undo();
+    await pass(300);
+    expect(open()).toBe('r1');
+    byMatch('r9');
+    expect(open()).toBe('r1');
   });
 });
