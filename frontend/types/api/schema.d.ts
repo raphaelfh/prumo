@@ -1833,6 +1833,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai/check/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Screening Ai Check Accept
+         * @description Accept the result of a random check: the AI then decides the drawn records that nobody
+         *     touched, and one person answers the others.
+         */
+        post: operations["post_screening_ai_check_accept_api_v1_projects__project_id__screening_ai_check_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/ai/check/missed": {
         parameters: {
             query?: never;
@@ -1847,6 +1868,30 @@ export interface paths {
          * @description The records people kept and the AI would have dropped. What it shows is stored as seen.
          */
         post: operations["post_screening_ai_check_missed_api_v1_projects__project_id__screening_ai_check_missed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Ai Decisions
+         * @description How far the AI is with deciding alone, and what taking it back would do.
+         */
+        get: operations["get_screening_ai_decisions_api_v1_projects__project_id__screening_ai_decisions_get"];
+        put?: never;
+        /**
+         * Post Screening Ai Decisions
+         * @description Go on after a stop, or take back every decision the AI made alone.
+         */
+        post: operations["post_screening_ai_decisions_api_v1_projects__project_id__screening_ai_decisions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5634,6 +5679,23 @@ export interface components {
         ApiResponse_ScreeningAiCheckRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningAiCheckRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningAiDecisionsRead] */
+        ApiResponse_ScreeningAiDecisionsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningAiDecisionsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -9515,6 +9577,120 @@ export interface components {
             changed_after: number;
         };
         /**
+         * MethodsAiCheck
+         * @description A random check of the AI match that ended. An open one is not told of.
+         */
+        MethodsAiCheck: {
+            /** Accepted At */
+            accepted_at: string | null;
+            /**
+             * Accepted By
+             * @description Null while nobody accepted, or without a name.
+             */
+            accepted_by: string | null;
+            /** Answered */
+            answered: number;
+            /**
+             * Changed Later
+             * @description Records whose outcome by people is another one now than in the check.
+             */
+            changed_later: number;
+            /** Drawn */
+            drawn: number;
+            /**
+             * Dropped
+             * @description Of the kept records, those the AI alone would have excluded. This, the bound and the two counts before the answers are null unless the check has a result.
+             */
+            dropped: number | null;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * Ended How
+             * @enum {string}
+             */
+            ended_how: "finished" | "given_up" | "too_few";
+            /** Kept */
+            kept: number;
+            /**
+             * Model
+             * @description Null when no run of what it asked is stored.
+             */
+            model: string | null;
+            /** Number */
+            number: number;
+            /**
+             * People
+             * @description How many answers a record needed: 1 or 2.
+             */
+            people: number;
+            /**
+             * Placed Before
+             * @description Records answered after the AI had placed them in the list of somebody.
+             */
+            placed_before: number | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /**
+             * Seen Before
+             * @description Records answered after somebody had seen what the AI found in them.
+             */
+            seen_before: number | null;
+            /**
+             * Shown Percent
+             * @description The upper bound of the share it would have excluded, as it is shown.
+             */
+            shown_percent: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Stopped At */
+            stopped_at: string | null;
+        };
+        /**
+         * MethodsAiDecisions
+         * @description What the AI decided alone in title and abstract screening.
+         */
+        MethodsAiDecisions: {
+            /**
+             * Changed
+             * @description Its decisions that a person replaced with the opposite.
+             */
+            changed: number;
+            /**
+             * Confirmed
+             * @description Its decisions that a person repeated.
+             */
+            confirmed: number;
+            /**
+             * Earlier Criteria
+             * @description Of `excluded` and `kept`, those made with other criteria, another model or another prompt than today's.
+             */
+            earlier_criteria: number;
+            /**
+             * Excluded
+             * @description Exclusions by the AI that stand. Nobody read these records.
+             */
+            excluded: number;
+            /**
+             * Kept
+             * @description Records whose outcome is an inclusion by the AI.
+             */
+            kept: number;
+            left_to_people: components["schemas"]["MethodsAiLeft"];
+            /**
+             * Not Covered
+             * @description Records that wait and that no accepted check drew.
+             */
+            not_covered: number;
+            /** Taken Back */
+            taken_back: number;
+        };
+        /**
          * MethodsAiEarlierRun
          * @description A run of the earlier AI pre-screen. None of it is in the figures of the AI match.
          */
@@ -9560,6 +9736,34 @@ export interface components {
              * @description They had not, but the AI match had given the record its place in their list, or they had seen the match alone.
              */
             placed: number;
+        };
+        /**
+         * MethodsAiLeft
+         * @description The records the AI left to a person, by why.
+         */
+        MethodsAiLeft: {
+            /** Duplicate */
+            duplicate: number;
+            /**
+             * Rule
+             * @description More than half of the criteria unclear, or no reading.
+             */
+            rule: number;
+            /**
+             * Seen
+             * @description Somebody was shown its result before the AI decided.
+             */
+            seen: number;
+            /**
+             * Text
+             * @description The title or abstract changed after the check.
+             */
+            text: number;
+            /**
+             * Work
+             * @description It has extraction or quality data.
+             */
+            work: number;
         };
         /** MethodsAiLine */
         MethodsAiLine: {
@@ -9698,6 +9902,8 @@ export interface components {
         };
         /** MethodsFactsRead */
         MethodsFactsRead: {
+            /** @description Null while no result of a random check was accepted. */
+            ai_decisions?: components["schemas"]["MethodsAiDecisions"] | null;
             /**
              * Arbitrators
              * @description Retired; always 0.
@@ -9815,6 +10021,11 @@ export interface components {
         };
         /** MethodsScreeningAi */
         MethodsScreeningAi: {
+            /**
+             * Checks
+             * @description Every random check that ended, the first one first.
+             */
+            checks?: components["schemas"]["MethodsAiCheck"][];
             /** Earlier Runs */
             earlier_runs: components["schemas"]["MethodsAiEarlierRun"][];
             /** @description Null while the AI match was never turned on. */
@@ -10308,6 +10519,11 @@ export interface components {
              */
             decided: number;
             /**
+             * Decided By Ai
+             * @description Of `decided`, those that the AI alone decided: no person answered them.
+             */
+            decided_by_ai?: number;
+            /**
              * Enrolled
              * @description Live records in the phase; at title/abstract, not those selected outside prumo that have no outcome.
              */
@@ -10718,6 +10934,11 @@ export interface components {
             duplicates_removed: number;
             /** Excluded */
             excluded: number;
+            /**
+             * Excluded By Automation
+             * @description Of `excluded`, the records that the AI alone excluded: nobody read them.
+             */
+            excluded_by_automation?: number;
             /** Excluded By Reason */
             excluded_by_reason: components["schemas"]["PrismaReasonCount"][];
             /** Excluded Reasons Differ */
@@ -10726,7 +10947,7 @@ export interface components {
             excluded_without_reason: number;
             /**
              * Externally Selected
-             * @description Active selections of live reports with no title/abstract answer or ruling; counted here, not in other_removed or not_yet_screened.
+             * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened.
              */
             externally_selected: number;
             /** Externally Selected Groups */
@@ -10743,8 +10964,13 @@ export interface components {
              */
             invariant_violations: string[];
             /**
+             * Kept By Automation
+             * @description Of `sought_for_retrieval`, the records that the AI alone kept.
+             */
+            kept_by_automation?: number;
+            /**
              * Not Yet Screened
-             * @description Records at title/abstract with neither, and not selected elsewhere; 0 until screening began.
+             * @description Records at title/abstract with none of them, and not selected elsewhere; 0 until screening began.
              */
             not_yet_screened: number;
             /** Other Removed */
@@ -10761,7 +10987,7 @@ export interface components {
             reports_not_retrieved: number | null;
             /**
              * Screened
-             * @description Title/abstract records with an answer or a ruling.
+             * @description Title/abstract records with an answer or a ruling, or decided by the AI alone.
              */
             screened: number;
             /**
@@ -13910,11 +14136,88 @@ export interface components {
             integration_id: string;
         };
         /**
+         * ScreeningAiAccept
+         * @description Let the AI decide alone, on the strength of the result of this check.
+         */
+        ScreeningAiAccept: {
+            /**
+             * Check Id
+             * Format: uuid
+             */
+            check_id: string;
+            expected: components["schemas"]["ScreeningAiExpected"];
+        };
+        /**
+         * ScreeningAiAcceptance
+         * @description What letting the AI decide would do now. Null figures while it cannot be accepted.
+         */
+        ScreeningAiAcceptance: {
+            /**
+             * Affected
+             * @description Articles with extraction or quality data that may enter or leave the included list.
+             */
+            affected?: number | null;
+            /** Can Accept */
+            can_accept: boolean;
+            /**
+             * Exclude
+             * @description Records the AI would exclude, and nobody would read. While two people decide, also one that a single person answered: that answer then stands instead.
+             */
+            exclude?: number | null;
+            /**
+             * Include
+             * @description Records it would keep for full text; counted likewise.
+             */
+            include?: number | null;
+            /**
+             * Not Covered
+             * @description Records that wait and were not in the check: without an abstract, imported later or touched before it. People answer them.
+             */
+            not_covered?: number | null;
+            /**
+             * Person
+             * @description Records of the check that it would leave to people.
+             */
+            person?: number | null;
+            /**
+             * Stop Waiting
+             * @description Records that one of two people answered: one answer would be enough.
+             */
+            stop_waiting?: number | null;
+            /**
+             * Why Not
+             * @description criteria_changed: the AI would be asked something else than in the check.
+             */
+            why_not: ("check_open" | "ai_off" | "no_full_text" | "criteria_changed") | null;
+        };
+        /** ScreeningAiAccepted */
+        ScreeningAiAccepted: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * By
+             * @description The name of the person; null when they gave none.
+             */
+            by: string | null;
+            /**
+             * Stopped At
+             * @description Since when the AI decides nothing more on the strength of this check: somebody chose otherwise, or took its decisions back.
+             */
+            stopped_at: string | null;
+        };
+        /**
          * ScreeningAiCheckRead
          * @description The open random check, else the newest. Nothing here tells what the AI found before the
          *     check is finished.
          */
         ScreeningAiCheckRead: {
+            /** @description For managers, beside a result nobody accepted. */
+            acceptance?: components["schemas"]["ScreeningAiAcceptance"] | null;
+            /** @description Who let the AI decide on the strength of this result. */
+            accepted?: components["schemas"]["ScreeningAiAccepted"] | null;
             /**
              * Answered
              * @description Records with an outcome, from the first drawn one to the first that waits.
@@ -13976,7 +14279,7 @@ export interface components {
              */
             waits_for_others: boolean;
             /** Why Not */
-            why_not?: ("check_open" | "ai_off" | "no_full_text" | "no_criteria" | "not_read" | "too_few") | null;
+            why_not?: ("check_open" | "ai_off" | "no_full_text" | "no_criteria" | "deciding" | "not_read" | "too_few") | null;
         };
         /**
          * ScreeningAiCheckResult
@@ -14054,6 +14357,77 @@ export interface components {
             title_abstract: components["schemas"]["ScreeningAiPhaseConfigRead"];
         };
         /**
+         * ScreeningAiDecisionRead
+         * @description What the AI decided alone about a record that no person answered.
+         */
+        ScreeningAiDecisionRead: {
+            /**
+             * Criterion
+             * @description What the record failed, of an exclusion. Null too while a random check is open, which hides everything the AI found.
+             */
+            criterion: string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "include" | "exclude";
+        };
+        /**
+         * ScreeningAiDecisionsRead
+         * @description For managers: what the AI decides alone.
+         */
+        ScreeningAiDecisionsRead: {
+            /**
+             * Excluded
+             * @description Records whose outcome is an exclusion by the AI.
+             */
+            excluded: number;
+            /**
+             * Kept
+             * @description Records whose outcome is an inclusion by the AI.
+             */
+            kept: number;
+            /**
+             * Left To People
+             * @description Records of the checks that it left to a person.
+             */
+            left_to_people: number;
+            /**
+             * Not Covered
+             * @description Records that wait and that no accepted check drew. People answer them.
+             */
+            not_covered: number;
+            /**
+             * Paused
+             * @description Some are to go, but none can be handled now: the AI would be asked something else than in the check, or a later random check is open.
+             */
+            paused: boolean;
+            /**
+             * Stalled
+             * @description Some are to go and none was handled for 10 minutes: ask it to continue.
+             */
+            stalled: boolean;
+            take_back: components["schemas"]["ScreeningAiTakeBack"];
+            /**
+             * To Go
+             * @description Records of accepted checks that the AI has not handled yet.
+             */
+            to_go: number;
+        };
+        /**
+         * ScreeningAiDecisionsWrite
+         * @description Go on deciding, or take everything back.
+         */
+        ScreeningAiDecisionsWrite: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "continue" | "take_back";
+            /** @description With take_back: the figures the person read. */
+            expected?: components["schemas"]["ScreeningAiTakeBack"] | null;
+        };
+        /**
          * ScreeningAiDifferenceRead
          * @description An excluded record in which the AI found nothing that speaks against it.
          */
@@ -14122,6 +14496,22 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+        };
+        /**
+         * ScreeningAiExpected
+         * @description The figures the person read before they accept.
+         */
+        ScreeningAiExpected: {
+            /** Affected */
+            affected: number;
+            /** Dropped */
+            dropped: number;
+            /** Exclude */
+            exclude: number;
+            /** Include */
+            include: number;
+            /** Person */
+            person: number;
         };
         /** ScreeningAiFindingRead */
         ScreeningAiFindingRead: {
@@ -14512,6 +14902,27 @@ export interface components {
             phase: "title_abstract" | "full_text";
         };
         /**
+         * ScreeningAiTakeBack
+         * @description What taking the decisions of the AI back does with the records.
+         */
+        ScreeningAiTakeBack: {
+            /**
+             * Answered
+             * @description A person answered them since; that answer stays.
+             */
+            answered: number;
+            /**
+             * Read At Full Text
+             * @description They keep the decision of the AI: their full text has an answer.
+             */
+            read_at_full_text: number;
+            /**
+             * Returned
+             * @description They wait for a person again.
+             */
+            returned: number;
+        };
+        /**
          * ScreeningAiUnfit
          * @description How the findings do not fit the caller's own answer.
          */
@@ -14590,6 +15001,11 @@ export interface components {
         ScreeningAssignmentRead: {
             article: components["schemas"]["ScreeningArticle"];
             /**
+             * Can Answer
+             * @description The caller may give an answer now: a first one, also over an outcome of the AI, or another one instead of theirs.
+             */
+            can_answer: boolean;
+            /**
              * Can Change
              * @description The caller may answer again, replacing their answer.
              */
@@ -14648,7 +15064,7 @@ export interface components {
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /** Full Text Decides */
-            full_text_decides?: ("one_person" | "two_people" | "none") | null;
+            full_text_decides?: ("one_person" | "two_people" | "none" | "ai_only") | null;
             /** Full Text Enrolled */
             full_text_enrolled: number;
             /** Full Text Reviewer Count */
@@ -14658,7 +15074,7 @@ export interface components {
             /** Reviewer Count */
             reviewer_count: number | null;
             /** Title Abstract Decides */
-            title_abstract_decides?: ("one_person" | "two_people" | "none") | null;
+            title_abstract_decides?: ("one_person" | "two_people" | "none" | "ai_only") | null;
         };
         /**
          * ScreeningDecisionCreate
@@ -14749,7 +15165,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "solo" | "consensus" | "arbitrated";
+            kind: "solo" | "consensus" | "arbitrated" | "ai";
             /** Reasons Differ */
             reasons_differ: boolean;
             /**
@@ -14770,7 +15186,7 @@ export interface components {
              * Decides
              * @enum {string}
              */
-            decides: "one_person" | "two_people" | "none";
+            decides: "one_person" | "two_people" | "none" | "ai_only";
             /**
              * Id
              * Format: uuid
@@ -14802,19 +15218,20 @@ export interface components {
         };
         /**
          * ScreeningPolicyChange
-         * @description Who decides in each phase; ``none`` (no full-text step) is a full-text choice only.
+         * @description Who decides in each phase; ``none`` (no full-text step) is a full-text choice only, and
+         *     ``ai_only`` (the AI decides alone) a title/abstract one.
          */
         ScreeningPolicyChange: {
             /**
              * Full Text
              * @enum {string}
              */
-            full_text: "one_person" | "two_people" | "none";
+            full_text: "one_person" | "two_people" | "none" | "ai_only";
             /**
              * Title Abstract
              * @enum {string}
              */
-            title_abstract: "one_person" | "two_people" | "none";
+            title_abstract: "one_person" | "two_people" | "none" | "ai_only";
         };
         /** ScreeningPolicyPreview */
         ScreeningPolicyPreview: {
@@ -14852,7 +15269,7 @@ export interface components {
              * Full Text
              * @enum {string}
              */
-            full_text: "one_person" | "two_people" | "none";
+            full_text: "one_person" | "two_people" | "none" | "ai_only";
             /**
              * Mark Selected
              * @description First save only: also select the affected articles outside prumo.
@@ -14863,7 +15280,7 @@ export interface components {
              * Title Abstract
              * @enum {string}
              */
-            title_abstract: "one_person" | "two_people" | "none";
+            title_abstract: "one_person" | "two_people" | "none" | "ai_only";
             /** @description Left out: what is stored about the AI stays. */
             title_abstract_ai?: components["schemas"]["ScreeningAiChoiceWrite"] | null;
         };
@@ -14886,6 +15303,8 @@ export interface components {
          *     set only while the caller's ``status`` is ``conflict``.
          */
         ScreeningRecordRow: {
+            /** @description Set exactly while ``outcome_kind`` is ``ai``. */
+            ai_decision?: components["schemas"]["ScreeningAiDecisionRead"] | null;
             /**
              * Article Id
              * Format: uuid
@@ -14924,7 +15343,7 @@ export interface components {
             /** Outcome Exclusion Reason */
             outcome_exclusion_reason: string | null;
             /** Outcome Kind */
-            outcome_kind: ("solo" | "consensus" | "arbitrated") | null;
+            outcome_kind: ("solo" | "consensus" | "arbitrated" | "ai") | null;
             /**
              * Phase
              * @enum {string}
@@ -14950,7 +15369,7 @@ export interface components {
             /** Ta Outcome */
             ta_outcome: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Ta Outcome Kind */
-            ta_outcome_kind: ("solo" | "consensus" | "arbitrated") | null;
+            ta_outcome_kind: ("solo" | "consensus" | "arbitrated" | "ai") | null;
             /** Ta Reviewer Count */
             ta_reviewer_count: number | null;
             /** Title */
@@ -21693,6 +22112,62 @@ export interface operations {
             };
         };
     };
+    post_screening_ai_check_accept_api_v1_projects__project_id__screening_ai_check_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiCheckRead_"];
+                };
+            };
+            /** @description Only project managers let the AI decide */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such random check in the project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The result cannot be accepted now (SCREENING_AI_CHECK_NOT_READY; details.why says why), or the figures changed since they were read (SCREENING_AI_CHECK_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     post_screening_ai_check_missed_api_v1_projects__project_id__screening_ai_check_missed_post: {
         parameters: {
             query?: never;
@@ -21732,6 +22207,93 @@ export interface operations {
                 content?: never;
             };
             /** @description A check is open (SCREENING_AI_CHECK_OPEN), the check has no result (SCREENING_AI_CHECK_NOT_READY), or the AI is off (SCREENING_AI_NOT_IN_PHASE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_screening_ai_decisions_api_v1_projects__project_id__screening_ai_decisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiDecisionsRead_"];
+                };
+            };
+            /** @description For project managers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_screening_ai_decisions_api_v1_projects__project_id__screening_ai_decisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiDecisionsWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiDecisionsRead_"];
+                };
+            };
+            /** @description For project managers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description What a take-back would do changed since it was read (SCREENING_AI_CHECK_CHANGED) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22214,7 +22776,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
                 };
             };
-            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: no key of the person or the project, no criterion to ask (SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now (SCREENING_AI_OFFER_CHANGED, with the new offer in details) */
+            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers or the AI alone decides or decided records, so the step stays (SCREENING_CONFIG_FROZEN), the AI may decide alone only after a random check was accepted (SCREENING_AI_CHECK_NOT_READY), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: no key of the person or the project, no criterion to ask (SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now (SCREENING_AI_OFFER_CHANGED, with the new offer in details) */
             409: {
                 headers: {
                     [name: string]: unknown;

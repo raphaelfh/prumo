@@ -26,7 +26,9 @@ from app.models.screening_ai import (
 )
 from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import ScreeningAiRepository
-from app.services.screening_ai_only import check_state, finish, start_check
+from app.schemas.screening_ai_only import ScreeningAiCheckRead, ScreeningAiExpected
+from app.services.screening_ai_decisions import BATCH, decide_batch, decisions_state, take_back
+from app.services.screening_ai_only import accept, check_state, finish, start_check
 from app.worker.tasks import screening_ai_tasks
 from tests.integration.helpers.ai_check import add_full_text_step
 from tests.integration.helpers.ai_match import (
@@ -206,7 +208,27 @@ async def _whole_check(db: AsyncSession, project: UUID) -> None:
         after = await read_within(db, "1s", lambda: check_state(db, **who))
         assert after.result is not None
         assert (after.result.answered, after.result.kept) == (_EXCLUDED + 10, 10)
+        await _ai_only(db, project, check, after)
         await undone.rollback()
+
+
+async def _ai_only(
+    db: AsyncSession, project: UUID, check: UUID, result: ScreeningAiCheckRead
+) -> None:
+    """Accept the result, decide until some are decided, read how far it is, and take it back."""
+    assert result.acceptance is not None and result.result is not None
+    who = {"project_id": project, "person_id": MANAGER}
+    shown = result.acceptance.model_dump(include={"exclude", "include", "person", "affected"})
+    expected = ScreeningAiExpected(dropped=result.result.dropped, **shown)
+    await read_within(db, "1s", lambda: accept(db, **who, check_id=check, expected=expected))
+    answered = _EXCLUDED + 10  # the first of the draw
+    batches = answered // BATCH + 1
+    for _ in range(batches):
+        assert await read_within(db, "1s", lambda: decide_batch(db, project))
+    state = await read_within(db, "1s", lambda: decisions_state(db, project))
+    assert (state.to_go, state.kept) == (_POOL - batches * BATCH, batches * BATCH - answered)
+    back = state.take_back
+    await read_within(db, "1s", lambda: take_back(db, **who, expected=back))
 
 
 @pytest.mark.performance
@@ -235,6 +257,12 @@ async def test_nothing_of_a_check_is_read_whole_for_each_row(_engine: AsyncEngin
             "barred, asked before": lambda: only.barred(project, earlier.identity),
             "touched_among": lambda: only.touched_among(project, articles),
             "records": lambda: only.records(earlier.id),
+            "record_facts": lambda: only.record_facts(project, drawn),
+            "unhandled": lambda: only.unhandled(earlier.id, among=drawn),
+            "covered": lambda: only.covered(project),
+            "left": lambda: only.left(project),
+            "judged": lambda: only.judged([earlier.id]),
+            "decisions_state": lambda: decisions_state(db, project),
             "missed": lambda: only.missed(earlier.id),
             "titles": lambda: only.titles(project, drawn),
             "check_state": lambda: check_state(db, project_id=project, person_id=MANAGER),

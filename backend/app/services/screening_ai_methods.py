@@ -18,6 +18,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.models.screening_ai import ScreeningAiCheck
 from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import (
     GivenAnswer,
@@ -41,6 +42,7 @@ from app.schemas.screening_match import MatchSide
 from app.services.ai_start import model_label
 from app.services.screening_ai_differences import had_seen, speaking_against_the_exclusion
 from app.services.screening_ai_line import line_now
+from app.services.screening_ai_only_methods import check_facts
 from app.services.screening_ai_reading import identity_now
 from app.services.screening_ai_results import Reading, Standing, check_open, readings_of, standing
 from app.services.screening_assignment_states import AssignmentSnapshot, LoadedAssignments
@@ -69,11 +71,15 @@ async def methods_counts(
     used = any(choice.ai_match for choice in policy.title_abstract.history)
     if not used and not earlier:
         return None
+    checks = await ScreeningAiOnlyRepository(db).checks(project_id)
     return MethodsScreeningAi(
-        title_abstract=await _title_abstract(db, project_id, loaded, policy, waiting=waiting)
+        title_abstract=await _title_abstract(
+            db, project_id, loaded, policy, checks, waiting=waiting
+        )
         if used
         else None,
         earlier_runs=earlier,
+        checks=await check_facts(db, project_id, checks, loaded.states(TITLE_ABSTRACT, policy)),
     )
 
 
@@ -82,6 +88,7 @@ async def _title_abstract(
     project_id: UUID,
     loaded: LoadedAssignments,
     policy: ProjectPolicy,
+    checks: Sequence[ScreeningAiCheck],
     *,
     waiting: int,
 ) -> MethodsAiPhase:
@@ -122,10 +129,6 @@ async def _title_abstract(
             for reading in readings.get(i, ())
         )
     )
-    checks = [
-        (check.started_at, check.ended_at)
-        for check in await ScreeningAiOnlyRepository(db).checks(project_id)
-    ]
     states = Counter(now.state for now in today.values())
     why = Counter(now.why_not_scored for now in today.values())
     read = sorted(
@@ -142,7 +145,12 @@ async def _title_abstract(
         outdated=states["outdated"],
         answers=_answers(decided, given, views),
         ai_first=_ai_first(
-            decided, policy.title_abstract, readings, views, checks, held_back=held_back
+            decided,
+            policy.title_abstract,
+            readings,
+            views,
+            [(check.started_at, check.ended_at) for check in checks],
+            held_back=held_back,
         ),
         rulings_after=sum(
             s.ruling is not None and had_seen(views[i], s.ruling.decided_by, s.ruling.created_at)

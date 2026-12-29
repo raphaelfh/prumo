@@ -256,6 +256,34 @@ def _decision(
 
 
 @dataclass(frozen=True, slots=True)
+class DecidedAlone:
+    """What the accepted checks of a project came to so far."""
+
+    excluded: int
+    kept: int
+    left: dict[LeftBecause, int]
+    not_covered: int
+
+    @property
+    def left_to_people(self) -> int:
+        return sum(self.left.get(why, 0) for why in WAITS_FOR_PEOPLE)
+
+
+async def decided_alone(
+    db: AsyncSession, project_id: UUID, snapshots: dict[UUID, AssignmentSnapshot]
+) -> DecidedAlone:
+    only = ScreeningAiOnlyRepository(db)
+    by_ai = [s.ai.decision for s in snapshots.values() if s.ai is not None]
+    waiting = await _waiting(db, project_id, snapshots)
+    return DecidedAlone(
+        excluded=by_ai.count("exclude"),
+        kept=by_ai.count("include"),
+        left=await only.left(project_id),
+        not_covered=len(waiting - await only.covered(project_id)),
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class _Undoing:
     """The standing decisions a take-back withdraws, and what it says of them."""
 
@@ -275,6 +303,8 @@ async def _undoing(
         for row in rows
         if row.decision != "withdrawn" and row.id not in withdrawn
     }
+    if not standing:
+        return _Undoing([], ScreeningAiTakeBack(returned=0, answered=0, read_at_full_text=0))
     screening = ScreeningRepository(db)
     article_of = await screening.articles_of(project_id=project_id, assignment_ids=list(standing))
     read_further = await screening.answered_at_full_text(
@@ -305,17 +335,15 @@ async def decisions_state(db: AsyncSession, project_id: UUID) -> ScreeningAiDeci
     )
     left = await only.deciding(project_id)
     now = await deciding_now(db, project_id, policy)
-    by_ai = [s.ai.decision for s in snapshots.values() if s.ai is not None]
-    why_left = await only.left(project_id)
-    waiting = await _waiting(db, project_id, snapshots)
+    made = await decided_alone(db, project_id, snapshots)
     return ScreeningAiDecisionsRead(
         to_go=sum(check.to_go for check in left),
         paused=bool(left) and now is None,
         stalled=now is not None and await _stalled(db, now.last_at),
-        excluded=by_ai.count("exclude"),
-        kept=by_ai.count("include"),
-        left_to_people=sum(why_left.get(why, 0) for why in WAITS_FOR_PEOPLE),
-        not_covered=len(waiting - await only.covered(project_id)),
+        excluded=made.excluded,
+        kept=made.kept,
+        left_to_people=made.left_to_people,
+        not_covered=made.not_covered,
         take_back=(await _undoing(db, project_id, snapshots)).says,
     )
 

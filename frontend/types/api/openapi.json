@@ -5312,6 +5312,54 @@
         "title": "ApiResponse[ScreeningAiCheckRead]",
         "type": "object"
       },
+      "ApiResponse_ScreeningAiDecisionsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiDecisionsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningAiDecisionsRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningAiFindingsRead_": {
         "properties": {
           "data": {
@@ -14411,6 +14459,239 @@
         "title": "MethodsAiAnswers",
         "type": "object"
       },
+      "MethodsAiCheck": {
+        "description": "A random check of the AI match that ended. An open one is not told of.",
+        "properties": {
+          "accepted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "accepted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while nobody accepted, or without a name.",
+            "title": "Accepted By"
+          },
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "changed_later": {
+            "description": "Records whose outcome by people is another one now than in the check.",
+            "title": "Changed Later",
+            "type": "integer"
+          },
+          "drawn": {
+            "title": "Drawn",
+            "type": "integer"
+          },
+          "dropped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the kept records, those the AI alone would have excluded. This, the bound and the two counts before the answers are null unless the check has a result.",
+            "title": "Dropped"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "ended_how": {
+            "enum": [
+              "finished",
+              "given_up",
+              "too_few"
+            ],
+            "title": "Ended How",
+            "type": "string"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no run of what it asked is stored.",
+            "title": "Model"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "people": {
+            "description": "How many answers a record needed: 1 or 2.",
+            "title": "People",
+            "type": "integer"
+          },
+          "placed_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Records answered after the AI had placed them in the list of somebody.",
+            "title": "Placed Before"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "seen_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Records answered after somebody had seen what the AI found in them.",
+            "title": "Seen Before"
+          },
+          "shown_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The upper bound of the share it would have excluded, as it is shown.",
+            "title": "Shown Percent"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          }
+        },
+        "required": [
+          "number",
+          "started_at",
+          "ended_at",
+          "ended_how",
+          "model",
+          "prompt_version",
+          "people",
+          "drawn",
+          "answered",
+          "kept",
+          "dropped",
+          "shown_percent",
+          "placed_before",
+          "seen_before",
+          "changed_later",
+          "accepted_by",
+          "accepted_at",
+          "stopped_at"
+        ],
+        "title": "MethodsAiCheck",
+        "type": "object"
+      },
+      "MethodsAiDecisions": {
+        "description": "What the AI decided alone in title and abstract screening.",
+        "properties": {
+          "changed": {
+            "description": "Its decisions that a person replaced with the opposite.",
+            "title": "Changed",
+            "type": "integer"
+          },
+          "confirmed": {
+            "description": "Its decisions that a person repeated.",
+            "title": "Confirmed",
+            "type": "integer"
+          },
+          "earlier_criteria": {
+            "description": "Of `excluded` and `kept`, those made with other criteria, another model or another prompt than today's.",
+            "title": "Earlier Criteria",
+            "type": "integer"
+          },
+          "excluded": {
+            "description": "Exclusions by the AI that stand. Nobody read these records.",
+            "title": "Excluded",
+            "type": "integer"
+          },
+          "kept": {
+            "description": "Records whose outcome is an inclusion by the AI.",
+            "title": "Kept",
+            "type": "integer"
+          },
+          "left_to_people": {
+            "$ref": "#/components/schemas/MethodsAiLeft"
+          },
+          "not_covered": {
+            "description": "Records that wait and that no accepted check drew.",
+            "title": "Not Covered",
+            "type": "integer"
+          },
+          "taken_back": {
+            "title": "Taken Back",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "excluded",
+          "kept",
+          "left_to_people",
+          "changed",
+          "confirmed",
+          "taken_back",
+          "earlier_criteria",
+          "not_covered"
+        ],
+        "title": "MethodsAiDecisions",
+        "type": "object"
+      },
       "MethodsAiEarlierRun": {
         "description": "A run of the earlier AI pre-screen. None of it is in the figures of the AI match.",
         "properties": {
@@ -14487,6 +14768,44 @@
           "not_followed"
         ],
         "title": "MethodsAiFirst",
+        "type": "object"
+      },
+      "MethodsAiLeft": {
+        "description": "The records the AI left to a person, by why.",
+        "properties": {
+          "duplicate": {
+            "title": "Duplicate",
+            "type": "integer"
+          },
+          "rule": {
+            "description": "More than half of the criteria unclear, or no reading.",
+            "title": "Rule",
+            "type": "integer"
+          },
+          "seen": {
+            "description": "Somebody was shown its result before the AI decided.",
+            "title": "Seen",
+            "type": "integer"
+          },
+          "text": {
+            "description": "The title or abstract changed after the check.",
+            "title": "Text",
+            "type": "integer"
+          },
+          "work": {
+            "description": "It has extraction or quality data.",
+            "title": "Work",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule",
+          "seen",
+          "text",
+          "duplicate",
+          "work"
+        ],
+        "title": "MethodsAiLeft",
         "type": "object"
       },
       "MethodsAiLine": {
@@ -14795,6 +15114,17 @@
       },
       "MethodsFactsRead": {
         "properties": {
+          "ai_decisions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsAiDecisions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while no result of a random check was accepted."
+          },
           "arbitrators": {
             "default": 0,
             "description": "Retired; always 0.",
@@ -15028,6 +15358,14 @@
       },
       "MethodsScreeningAi": {
         "properties": {
+          "checks": {
+            "description": "Every random check that ended, the first one first.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsAiCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
           "earlier_runs": {
             "items": {
               "$ref": "#/components/schemas/MethodsAiEarlierRun"
@@ -15970,6 +16308,11 @@
             "title": "Decided",
             "type": "integer"
           },
+          "decided_by_ai": {
+            "description": "Of `decided`, those that the AI alone decided: no person answered them.",
+            "title": "Decided By Ai",
+            "type": "integer"
+          },
           "enrolled": {
             "description": "Live records in the phase; at title/abstract, not those selected outside prumo that have no outcome.",
             "title": "Enrolled",
@@ -16870,6 +17213,11 @@
             "title": "Excluded",
             "type": "integer"
           },
+          "excluded_by_automation": {
+            "description": "Of `excluded`, the records that the AI alone excluded: nobody read them.",
+            "title": "Excluded By Automation",
+            "type": "integer"
+          },
           "excluded_by_reason": {
             "items": {
               "$ref": "#/components/schemas/PrismaReasonCount"
@@ -16886,7 +17234,7 @@
             "type": "integer"
           },
           "externally_selected": {
-            "description": "Active selections of live reports with no title/abstract answer or ruling; counted here, not in other_removed or not_yet_screened.",
+            "description": "Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened.",
             "title": "Externally Selected",
             "type": "integer"
           },
@@ -16927,8 +17275,13 @@
             "title": "Invariant Violations",
             "type": "array"
           },
+          "kept_by_automation": {
+            "description": "Of `sought_for_retrieval`, the records that the AI alone kept.",
+            "title": "Kept By Automation",
+            "type": "integer"
+          },
           "not_yet_screened": {
-            "description": "Records at title/abstract with neither, and not selected elsewhere; 0 until screening began.",
+            "description": "Records at title/abstract with none of them, and not selected elsewhere; 0 until screening began.",
             "title": "Not Yet Screened",
             "type": "integer"
           },
@@ -16988,7 +17341,7 @@
             "title": "Reports Not Retrieved"
           },
           "screened": {
-            "description": "Title/abstract records with an answer or a ruling.",
+            "description": "Title/abstract records with an answer or a ruling, or decided by the AI alone.",
             "title": "Screened",
             "type": "integer"
           },
@@ -23769,9 +24122,197 @@
         "title": "SaveCredentialsResponse",
         "type": "object"
       },
+      "ScreeningAiAccept": {
+        "additionalProperties": false,
+        "description": "Let the AI decide alone, on the strength of the result of this check.",
+        "properties": {
+          "check_id": {
+            "format": "uuid",
+            "title": "Check Id",
+            "type": "string"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/ScreeningAiExpected"
+          }
+        },
+        "required": [
+          "check_id",
+          "expected"
+        ],
+        "title": "ScreeningAiAccept",
+        "type": "object"
+      },
+      "ScreeningAiAcceptance": {
+        "description": "What letting the AI decide would do now. Null figures while it cannot be accepted.",
+        "properties": {
+          "affected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Articles with extraction or quality data that may enter or leave the included list.",
+            "title": "Affected"
+          },
+          "can_accept": {
+            "title": "Can Accept",
+            "type": "boolean"
+          },
+          "exclude": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Records the AI would exclude, and nobody would read. While two people decide, also one that a single person answered: that answer then stands instead.",
+            "title": "Exclude"
+          },
+          "include": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Records it would keep for full text; counted likewise.",
+            "title": "Include"
+          },
+          "not_covered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Records that wait and were not in the check: without an abstract, imported later or touched before it. People answer them.",
+            "title": "Not Covered"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Records of the check that it would leave to people.",
+            "title": "Person"
+          },
+          "stop_waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Records that one of two people answered: one answer would be enough.",
+            "title": "Stop Waiting"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check_open",
+                  "ai_off",
+                  "no_full_text",
+                  "criteria_changed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "criteria_changed: the AI would be asked something else than in the check.",
+            "title": "Why Not"
+          }
+        },
+        "required": [
+          "can_accept",
+          "why_not"
+        ],
+        "title": "ScreeningAiAcceptance",
+        "type": "object"
+      },
+      "ScreeningAiAccepted": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the person; null when they gave none.",
+            "title": "By"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when the AI decides nothing more on the strength of this check: somebody chose otherwise, or took its decisions back.",
+            "title": "Stopped At"
+          }
+        },
+        "required": [
+          "by",
+          "at",
+          "stopped_at"
+        ],
+        "title": "ScreeningAiAccepted",
+        "type": "object"
+      },
       "ScreeningAiCheckRead": {
         "description": "The open random check, else the newest. Nothing here tells what the AI found before the\ncheck is finished.",
         "properties": {
+          "acceptance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiAcceptance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For managers, beside a result nobody accepted."
+          },
+          "accepted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiAccepted"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who let the AI decide on the strength of this result."
+          },
           "answered": {
             "default": 0,
             "description": "Records with an outcome, from the first drawn one to the first that waits.",
@@ -23914,6 +24455,7 @@
                   "ai_off",
                   "no_full_text",
                   "no_criteria",
+                  "deciding",
                   "not_read",
                   "too_few"
                 ],
@@ -24073,6 +24615,122 @@
         "title": "ScreeningAiConfigRead",
         "type": "object"
       },
+      "ScreeningAiDecisionRead": {
+        "description": "What the AI decided alone about a record that no person answered.",
+        "properties": {
+          "criterion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the record failed, of an exclusion. Null too while a random check is open, which hides everything the AI found.",
+            "title": "Criterion"
+          },
+          "decision": {
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "criterion"
+        ],
+        "title": "ScreeningAiDecisionRead",
+        "type": "object"
+      },
+      "ScreeningAiDecisionsRead": {
+        "description": "For managers: what the AI decides alone.",
+        "properties": {
+          "excluded": {
+            "description": "Records whose outcome is an exclusion by the AI.",
+            "title": "Excluded",
+            "type": "integer"
+          },
+          "kept": {
+            "description": "Records whose outcome is an inclusion by the AI.",
+            "title": "Kept",
+            "type": "integer"
+          },
+          "left_to_people": {
+            "description": "Records of the checks that it left to a person.",
+            "title": "Left To People",
+            "type": "integer"
+          },
+          "not_covered": {
+            "description": "Records that wait and that no accepted check drew. People answer them.",
+            "title": "Not Covered",
+            "type": "integer"
+          },
+          "paused": {
+            "description": "Some are to go, but none can be handled now: the AI would be asked something else than in the check, or a later random check is open.",
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "stalled": {
+            "description": "Some are to go and none was handled for 10 minutes: ask it to continue.",
+            "title": "Stalled",
+            "type": "boolean"
+          },
+          "take_back": {
+            "$ref": "#/components/schemas/ScreeningAiTakeBack"
+          },
+          "to_go": {
+            "description": "Records of accepted checks that the AI has not handled yet.",
+            "title": "To Go",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "to_go",
+          "paused",
+          "stalled",
+          "excluded",
+          "kept",
+          "left_to_people",
+          "not_covered",
+          "take_back"
+        ],
+        "title": "ScreeningAiDecisionsRead",
+        "type": "object"
+      },
+      "ScreeningAiDecisionsWrite": {
+        "additionalProperties": false,
+        "description": "Go on deciding, or take everything back.",
+        "properties": {
+          "action": {
+            "enum": [
+              "continue",
+              "take_back"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiTakeBack"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With take_back: the figures the person read."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ScreeningAiDecisionsWrite",
+        "type": "object"
+      },
       "ScreeningAiDifferenceRead": {
         "description": "An excluded record in which the AI found nothing that speaks against it.",
         "properties": {
@@ -24215,6 +24873,41 @@
           "shown_percent"
         ],
         "title": "ScreeningAiEarlierCheck",
+        "type": "object"
+      },
+      "ScreeningAiExpected": {
+        "additionalProperties": false,
+        "description": "The figures the person read before they accept.",
+        "properties": {
+          "affected": {
+            "title": "Affected",
+            "type": "integer"
+          },
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "exclude": {
+            "title": "Exclude",
+            "type": "integer"
+          },
+          "include": {
+            "title": "Include",
+            "type": "integer"
+          },
+          "person": {
+            "title": "Person",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dropped",
+          "exclude",
+          "include",
+          "person",
+          "affected"
+        ],
+        "title": "ScreeningAiExpected",
         "type": "object"
       },
       "ScreeningAiFindingRead": {
@@ -25112,6 +25805,34 @@
         "title": "ScreeningAiResultsAsk",
         "type": "object"
       },
+      "ScreeningAiTakeBack": {
+        "additionalProperties": false,
+        "description": "What taking the decisions of the AI back does with the records.",
+        "properties": {
+          "answered": {
+            "description": "A person answered them since; that answer stays.",
+            "title": "Answered",
+            "type": "integer"
+          },
+          "read_at_full_text": {
+            "description": "They keep the decision of the AI: their full text has an answer.",
+            "title": "Read At Full Text",
+            "type": "integer"
+          },
+          "returned": {
+            "description": "They wait for a person again.",
+            "title": "Returned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "returned",
+          "answered",
+          "read_at_full_text"
+        ],
+        "title": "ScreeningAiTakeBack",
+        "type": "object"
+      },
       "ScreeningAiUnfit": {
         "description": "How the findings do not fit the caller's own answer.",
         "properties": {
@@ -25381,6 +26102,11 @@
           "article": {
             "$ref": "#/components/schemas/ScreeningArticle"
           },
+          "can_answer": {
+            "description": "The caller may give an answer now: a first one, also over an outcome of the AI, or another one instead of theirs.",
+            "title": "Can Answer",
+            "type": "boolean"
+          },
           "can_change": {
             "description": "The caller may answer again, replacing their answer.",
             "title": "Can Change",
@@ -25473,6 +26199,7 @@
           "outcome",
           "peer_decisions",
           "exclusion_reasons",
+          "can_answer",
           "can_change",
           "can_resolve",
           "copies_differ"
@@ -25522,7 +26249,8 @@
                 "enum": [
                   "one_person",
                   "two_people",
-                  "none"
+                  "none",
+                  "ai_only"
                 ],
                 "type": "string"
               },
@@ -25568,7 +26296,8 @@
                 "enum": [
                   "one_person",
                   "two_people",
-                  "none"
+                  "none",
+                  "ai_only"
                 ],
                 "type": "string"
               },
@@ -25803,7 +26532,8 @@
             "enum": [
               "solo",
               "consensus",
-              "arbitrated"
+              "arbitrated",
+              "ai"
             ],
             "title": "Kind",
             "type": "string"
@@ -25839,7 +26569,8 @@
             "enum": [
               "one_person",
               "two_people",
-              "none"
+              "none",
+              "ai_only"
             ],
             "title": "Decides",
             "type": "string"
@@ -25904,13 +26635,14 @@
       },
       "ScreeningPolicyChange": {
         "additionalProperties": false,
-        "description": "Who decides in each phase; ``none`` (no full-text step) is a full-text choice only.",
+        "description": "Who decides in each phase; ``none`` (no full-text step) is a full-text choice only, and\n``ai_only`` (the AI decides alone) a title/abstract one.",
         "properties": {
           "full_text": {
             "enum": [
               "one_person",
               "two_people",
-              "none"
+              "none",
+              "ai_only"
             ],
             "title": "Full Text",
             "type": "string"
@@ -25919,7 +26651,8 @@
             "enum": [
               "one_person",
               "two_people",
-              "none"
+              "none",
+              "ai_only"
             ],
             "title": "Title Abstract",
             "type": "string"
@@ -26045,7 +26778,8 @@
             "enum": [
               "one_person",
               "two_people",
-              "none"
+              "none",
+              "ai_only"
             ],
             "title": "Full Text",
             "type": "string"
@@ -26060,7 +26794,8 @@
             "enum": [
               "one_person",
               "two_people",
-              "none"
+              "none",
+              "ai_only"
             ],
             "title": "Title Abstract",
             "type": "string"
@@ -26089,6 +26824,17 @@
       "ScreeningRecordRow": {
         "description": "One record of a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. The ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.\n``my_place`` is the record's place in the caller's own sorted list, on a title/abstract\nread only: set on every row or on none. The places are not consecutive.\n``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so\nit waits outside the queue until a manager settles it; it can still be answered.\n``selected_elsewhere`` is a title/abstract record without an outcome that is selected\noutside prumo, so nobody is asked about it; it can still be answered.\n``my_answered_at`` is the time of the caller's own counted answer. ``second_look`` is\nset only while the caller's ``status`` is ``conflict``.",
         "properties": {
+          "ai_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiDecisionRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set exactly while ``outcome_kind`` is ``ai``."
+          },
           "article_id": {
             "format": "uuid",
             "title": "Article Id",
@@ -26237,7 +26983,8 @@
                 "enum": [
                   "solo",
                   "consensus",
-                  "arbitrated"
+                  "arbitrated",
+                  "ai"
                 ],
                 "type": "string"
               },
@@ -26333,7 +27080,8 @@
                 "enum": [
                   "solo",
                   "consensus",
-                  "arbitrated"
+                  "arbitrated",
+                  "ai"
                 ],
                 "type": "string"
               },
@@ -38382,6 +39130,74 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/screening/ai/check/accept": {
+      "post": {
+        "description": "Accept the result of a random check: the AI then decides the drawn records that nobody\ntouched, and one person answers the others.",
+        "operationId": "post_screening_ai_check_accept_api_v1_projects__project_id__screening_ai_check_accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiAccept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiCheckRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers let the AI decide"
+          },
+          "404": {
+            "description": "No such random check in the project"
+          },
+          "409": {
+            "description": "The result cannot be accepted now (SCREENING_AI_CHECK_NOT_READY; details.why says why), or the figures changed since they were read (SCREENING_AI_CHECK_CHANGED)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Ai Check Accept",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/screening/ai/check/missed": {
       "post": {
         "description": "The records people kept and the AI would have dropped. What it shows is stored as seen.",
@@ -38445,6 +39261,121 @@
           }
         ],
         "summary": "Post Screening Ai Check Missed",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai/decisions": {
+      "get": {
+        "description": "How far the AI is with deciding alone, and what taking it back would do.",
+        "operationId": "get_screening_ai_decisions_api_v1_projects__project_id__screening_ai_decisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiDecisionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "For project managers"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Ai Decisions",
+        "tags": [
+          "screening"
+        ]
+      },
+      "post": {
+        "description": "Go on after a stop, or take back every decision the AI made alone.",
+        "operationId": "post_screening_ai_decisions_api_v1_projects__project_id__screening_ai_decisions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiDecisionsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiDecisionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "For project managers"
+          },
+          "409": {
+            "description": "What a take-back would do changed since it was read (SCREENING_AI_CHECK_CHANGED)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Ai Decisions",
         "tags": [
           "screening"
         ]
@@ -39089,7 +40020,7 @@
             "description": "Successful Response"
           },
           "409": {
-            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: no key of the person or the project, no criterion to ask (SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now (SCREENING_AI_OFFER_CHANGED, with the new offer in details)"
+            "description": "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers or the AI alone decides or decided records, so the step stays (SCREENING_CONFIG_FROZEN), the AI may decide alone only after a random check was accepted (SCREENING_AI_CHECK_NOT_READY), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: no key of the person or the project, no criterion to ask (SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now (SCREENING_AI_OFFER_CHANGED, with the new offer in details)"
           },
           "422": {
             "content": {

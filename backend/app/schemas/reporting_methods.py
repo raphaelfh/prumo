@@ -14,6 +14,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup, PrismaSourceCount
+from app.schemas.screening_ai_only import CheckEndedHow
 from app.schemas.search_report import SearchAiUse
 from app.schemas.search_run import SearchSource
 
@@ -194,11 +195,75 @@ class MethodsAiEarlierRun(BaseModel):
     records: int
 
 
+class MethodsAiCheck(BaseModel):
+    """A random check of the AI match that ended. An open one is not told of."""
+
+    number: int
+    started_at: datetime
+    ended_at: datetime
+    ended_how: CheckEndedHow
+    model: str | None = Field(description="Null when no run of what it asked is stored.")
+    prompt_version: str | None
+    people: int = Field(description="How many answers a record needed: 1 or 2.")
+    drawn: int
+    answered: int
+    kept: int
+    dropped: int | None = Field(
+        description="Of the kept records, those the AI alone would have excluded. This, the "
+        "bound and the two counts before the answers are null unless the check has a result."
+    )
+    shown_percent: int | None = Field(
+        description="The upper bound of the share it would have excluded, as it is shown."
+    )
+    placed_before: int | None = Field(
+        description="Records answered after the AI had placed them in the list of somebody."
+    )
+    seen_before: int | None = Field(
+        description="Records answered after somebody had seen what the AI found in them."
+    )
+    changed_later: int = Field(
+        description="Records whose outcome by people is another one now than in the check."
+    )
+    accepted_by: str | None = Field(description="Null while nobody accepted, or without a name.")
+    accepted_at: datetime | None
+    stopped_at: datetime | None
+
+
+class MethodsAiLeft(BaseModel):
+    """The records the AI left to a person, by why."""
+
+    rule: int = Field(description="More than half of the criteria unclear, or no reading.")
+    seen: int = Field(description="Somebody was shown its result before the AI decided.")
+    text: int = Field(description="The title or abstract changed after the check.")
+    duplicate: int
+    work: int = Field(description="It has extraction or quality data.")
+
+
+class MethodsAiDecisions(BaseModel):
+    """What the AI decided alone in title and abstract screening."""
+
+    excluded: int = Field(description="Exclusions by the AI that stand. Nobody read these records.")
+    kept: int = Field(description="Records whose outcome is an inclusion by the AI.")
+    left_to_people: MethodsAiLeft
+    changed: int = Field(description="Its decisions that a person replaced with the opposite.")
+    confirmed: int = Field(description="Its decisions that a person repeated.")
+    taken_back: int
+    earlier_criteria: int = Field(
+        description="Of `excluded` and `kept`, those made with other criteria, another model or "
+        "another prompt than today's."
+    )
+    not_covered: int = Field(description="Records that wait and that no accepted check drew.")
+
+
 class MethodsScreeningAi(BaseModel):
     title_abstract: MethodsAiPhase | None = Field(
         description="Null while the AI match was never turned on."
     )
     earlier_runs: list[MethodsAiEarlierRun]
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    checks: list[MethodsAiCheck] = Field(
+        default_factory=list, description="Every random check that ended, the first one first."
+    )
 
 
 class MethodsSearchWithoutRecords(BaseModel):
@@ -256,6 +321,9 @@ class MethodsFactsRead(BaseModel):
     )
     sorting: MethodsSorting | None = Field(
         default=None, description="Null while nobody has chosen who decides."
+    )
+    ai_decisions: MethodsAiDecisions | None = Field(
+        default=None, description="Null while no result of a random check was accepted."
     )
     term_suggestions: MethodsTermSuggestions | None = Field(
         default=None,

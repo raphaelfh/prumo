@@ -11,7 +11,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, case, func, insert, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from app.models.screening import (
     TITLE_ABSTRACT,
@@ -81,6 +81,18 @@ class NewDecision:
     quote: str | None = None
 
 
+_ACCEPTED = ScreeningAiCheck.accepted_at.is_not(None)
+
+
+def _of_checks(
+    check_id: InstrumentedAttribute[UUID], *where: ColumnElement[bool]
+) -> ColumnElement[bool]:
+    """The row belongs to one of these checks. They are read once, as a list, so that no
+    statistics can turn it into a join that reads one table whole for each row of the other."""
+    ids = select(ScreeningAiCheck.id).where(*where).scalar_subquery()
+    return check_id == func.any(func.array(ids))
+
+
 def _ever_answered() -> ColumnElement[bool]:
     """Somebody ever answered the record, withdrawn or not, or ruled on it."""
     return or_(
@@ -136,8 +148,7 @@ class ScreeningAiOnlyRepository:
         row = ScreeningAiDecision
         stmt = (
             select(row)
-            .join(ScreeningAiCheck, ScreeningAiCheck.id == row.check_id)
-            .where(ScreeningAiCheck.project_id == project_id)
+            .where(_of_checks(row.check_id, ScreeningAiCheck.project_id == project_id))
             .order_by(row.created_at, row.id)
         )
         if assignment_ids is not None:
@@ -149,9 +160,8 @@ class ScreeningAiOnlyRepository:
         made, withdrawal = ScreeningAiDecision, aliased(ScreeningAiDecision)
         stmt = (
             select(made.id)
-            .join(ScreeningAiCheck, ScreeningAiCheck.id == made.check_id)
             .where(
-                ScreeningAiCheck.project_id == project_id,
+                _of_checks(made.check_id, ScreeningAiCheck.project_id == project_id),
                 made.decision == "include",
                 ~looked_up(withdrawal.withdraws_id == made.id),
             )
@@ -317,25 +327,21 @@ class ScreeningAiOnlyRepository:
     async def deciding(self, project_id: UUID) -> list[Deciding]:
         """The checks whose decisions are still to be made, the oldest first."""
         check, row = ScreeningAiCheck, ScreeningAiCheckRecord
+        live = (check.project_id == project_id, _ACCEPTED, check.stopped_at.is_(None))
         to_go = func.count().filter(row.handled_at.is_(None))
         stmt = (
-            select(
-                check.id,
-                check.identity,
-                to_go,
-                func.greatest(check.accepted_at, func.max(row.handled_at)),
-            )
-            .join(row, row.check_id == check.id)
-            .where(
-                check.project_id == project_id,
-                check.accepted_at.is_not(None),
-                check.stopped_at.is_(None),
-            )
-            .group_by(check.id)
+            select(row.check_id, to_go, func.max(row.handled_at))
+            .where(_of_checks(row.check_id, *live))
+            .group_by(row.check_id)
             .having(to_go > 0)
-            .order_by(check.number)
         )
-        return [Deciding(*found) for found in (await self.db.execute(stmt)).all()]
+        counted = {i: rest for i, *rest in (await self.db.execute(stmt)).all()}
+        checks = select(check.id, check.identity, check.accepted_at).where(*live)
+        return [
+            Deciding(i, identity, counted[i][0], max(filter(None, (accepted_at, counted[i][1]))))
+            for i, identity, accepted_at in await self.db.execute(checks.order_by(check.number))
+            if i in counted
+        ]
 
     async def unhandled(
         self,
@@ -399,37 +405,37 @@ class ScreeningAiOnlyRepository:
         )
 
     async def left(self, project_id: UUID) -> dict[LeftBecause, int]:
-        """How many records the AI handled without a decision, by why."""
+        """How many records the AI handled without a decision, by why. Of one that several checks
+        drew, only the last time it was handled counts."""
         row = ScreeningAiCheckRecord
-        stmt = (
-            select(row.left_because, func.count())
-            .join(ScreeningAiCheck, ScreeningAiCheck.id == row.check_id)
-            .where(ScreeningAiCheck.project_id == project_id, row.left_because.is_not(None))
-            .group_by(row.left_because)
+        last = (
+            select(row.assignment_id, row.left_because)
+            .distinct(row.assignment_id)
+            .where(_of_checks(row.check_id, ScreeningAiCheck.project_id == project_id, _ACCEPTED))
+            .where(row.handled_at.is_not(None))
+            .order_by(row.assignment_id, row.handled_at.desc())
+            .subquery()
         )
-        return dict((await self.db.execute(stmt)).tuples().all())  # type: ignore[arg-type]
+        stmt = (
+            select(last.c.left_because, func.count())
+            .where(last.c.left_because.is_not(None))
+            .group_by(last.c.left_because)
+        )
+        return dict((await self.db.execute(stmt)).tuples().all())
 
     async def covered(self, project_id: UUID) -> set[UUID]:
-        """The records that a check accepted and not stopped drew."""
-        check, row = ScreeningAiCheck, ScreeningAiCheckRecord
-        stmt = (
-            select(row.assignment_id)
-            .join(check, check.id == row.check_id)
-            .where(
-                check.project_id == project_id,
-                check.accepted_at.is_not(None),
-                check.stopped_at.is_(None),
-            )
+        """The records that an accepted check drew."""
+        row = ScreeningAiCheckRecord
+        stmt = select(row.assignment_id).where(
+            _of_checks(row.check_id, ScreeningAiCheck.project_id == project_id, _ACCEPTED)
         )
         return set((await self.db.execute(stmt)).scalars())
 
-    async def judged(self, project_id: UUID) -> list[tuple[UUID, UUID, str]]:
-        """(check, assignment, what people had decided) of every record an ended check counted."""
+    async def judged(self, check_ids: Sequence[UUID]) -> list[tuple[UUID, UUID, str]]:
+        """(check, assignment, what people had decided) of every record these checks counted."""
         row = ScreeningAiCheckRecord
-        stmt = (
-            select(row.check_id, row.assignment_id, row.person_outcome)
-            .join(ScreeningAiCheck, ScreeningAiCheck.id == row.check_id)
-            .where(ScreeningAiCheck.project_id == project_id, row.person_outcome.is_not(None))
+        stmt = select(row.check_id, row.assignment_id, row.person_outcome).where(
+            any_of(row.check_id, check_ids), row.person_outcome.is_not(None)
         )
         return [(c, i, outcome or "") for c, i, outcome in (await self.db.execute(stmt)).tuples()]
 

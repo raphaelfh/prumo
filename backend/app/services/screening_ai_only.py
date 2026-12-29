@@ -292,7 +292,7 @@ async def check_state(
     else:
         ready = await _readiness(db, project_id)
         why, pool = ready.why_not, None if ready.pool is None else len(ready.pool)
-        read.earlier = [_earlier(check) for check in checks]
+        read.earlier = [ended_check(check) for check in checks]
         if newest is not None and read.result is not None and read.accepted is None:
             read.acceptance = await _acceptance(db, newest)
     read.can_start, read.why_not, read.pool = why is None, why, pool
@@ -354,7 +354,8 @@ def _result(check: ScreeningAiCheck) -> ScreeningAiCheckResult | None:
     )
 
 
-def _earlier(check: ScreeningAiCheck) -> ScreeningAiEarlierCheck:
+def ended_check(check: ScreeningAiCheck) -> ScreeningAiEarlierCheck:
+    """What an ended check tells beside a start, and in Methods."""
     result = _result(check)
     assert check.ended_at is not None  # listed only while none is open
     return ScreeningAiEarlierCheck(

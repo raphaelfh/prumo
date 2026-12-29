@@ -164,7 +164,7 @@ async def test_everything_is_equal_when_no_ai_decision_exists(db_session: AsyncS
         methods = await _get(db, project, "reporting/methods")
         return [
             await _get(db, project, "prisma"),
-            {k: v for k, v in methods.items() if k != "screening_ai"},
+            {k: v for k, v in methods.items() if k not in ("screening_ai", "ai_decisions")},
             methods["screening_ai"]["title_abstract"],
             await _get(db, project, "overview"),
             await _get(db, project, f"screening/records?phase={TITLE_ABSTRACT}"),
@@ -182,3 +182,5 @@ async def test_everything_is_equal_when_no_ai_decision_exists(db_session: AsyncS
     after = await replies()
     # The kept record is at full text now, where it waits: a take-back deletes no assignment.
     assert after == before
+    told = (await _get(db, project, "reporting/methods"))["ai_decisions"]
+    assert (told["excluded"], told["kept"], told["taken_back"]) == (0, 0, 2)

@@ -90,7 +90,9 @@ async def get_screening_policy(
             "description": (
                 "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer "
                 "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already "
-                "has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with "
+                "has answers or the AI alone decides or decided records, so the step stays "
+                "(SCREENING_CONFIG_FROZEN), the AI may decide alone only after a random check "
+                "was accepted (SCREENING_AI_CHECK_NOT_READY), or articles with "
                 "extraction or quality data may move and confirmed_affected differs "
                 "(SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: "
                 "no key of the person or the project, no criterion to ask "

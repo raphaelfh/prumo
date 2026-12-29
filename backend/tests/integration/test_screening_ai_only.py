@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock
@@ -30,6 +31,7 @@ from app.models.user import Profile
 from app.services import screening_ai_decisions
 from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_ai_decisions import decide_batch
+from app.services.screening_ai_reading import identity_now
 from app.services.screening_ai_results import readings_of
 from app.services.screening_ai_rule import ai_decision
 from app.worker.tasks import screening_ai_tasks
@@ -712,3 +714,178 @@ async def test_nothing_is_decided_while_a_later_check_is_open(
     assert (await ask_take_back(db, project)).status_code == 200  # allowed meanwhile
     assert (await ask_check(db, project, "give_up", second)).status_code == 200
     assert not await decide_batch(db, project)
+
+
+# --- Methods -----------------------------------------------------------------------------------
+
+
+async def _methods(db: AsyncSession, project: UUID) -> dict[str, Any]:
+    response = await request(db, MANAGER, "GET", f"/api/v1/projects/{project}/reporting/methods")
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
+    """The same figures from the rows alone, by another way than the service."""
+    stmt = text(
+        """
+        WITH ta AS (
+          SELECT a.id FROM screening_assignments a
+          WHERE a.project_id = :p AND a.phase = 'title_abstract'
+        ), answer AS (  -- one person decides: the newest answer that nobody withdrew
+          SELECT DISTINCT ON (d.assignment_id) d.assignment_id, d.decision
+          FROM screening_decisions d JOIN ta ON ta.id = d.assignment_id
+          WHERE d.decision <> 'withdrawn' AND NOT EXISTS (
+            SELECT 1 FROM screening_decisions w WHERE w.withdraws_id = d.id)
+          ORDER BY d.assignment_id, d.created_at DESC
+        ), ai AS (
+          SELECT x.assignment_id, x.decision, c.identity FROM screening_ai_decisions x
+          JOIN screening_ai_checks c ON c.id = x.check_id
+          WHERE c.project_id = :p AND x.decision <> 'withdrawn' AND NOT EXISTS (
+            SELECT 1 FROM screening_ai_decisions w WHERE w.withdraws_id = x.id)
+        ), alone AS (
+          SELECT ai.* FROM ai WHERE ai.assignment_id NOT IN (SELECT assignment_id FROM answer)
+        ), both_ AS (
+          SELECT (ai.decision = 'exclude') = (n.decision = 'exclude') AS same
+          FROM ai JOIN answer n USING (assignment_id)
+        ), pool AS (
+          SELECT r.* FROM screening_ai_check_records r JOIN screening_ai_checks c
+          ON c.id = r.check_id WHERE c.project_id = :p AND c.accepted_at IS NOT NULL
+        )
+        SELECT
+          (SELECT count(*) FROM alone WHERE decision = 'exclude') AS excluded,
+          (SELECT count(*) FROM alone WHERE decision = 'include') AS kept,
+          (SELECT count(*) FROM both_ WHERE NOT same) AS changed,
+          (SELECT count(*) FROM both_ WHERE same) AS confirmed,
+          (SELECT count(*) FROM screening_ai_decisions x JOIN screening_ai_checks c
+           ON c.id = x.check_id WHERE c.project_id = :p AND x.decision = 'withdrawn') AS taken_back,
+          (SELECT count(*) FROM alone WHERE identity IS DISTINCT FROM CAST(:now AS text))
+            AS earlier_criteria,
+          (SELECT count(*) FROM ta WHERE id NOT IN (SELECT assignment_id FROM pool)
+           AND id NOT IN (SELECT assignment_id FROM answer)
+           AND id NOT IN (SELECT assignment_id FROM ai)) AS not_covered,
+          (SELECT count(*) FROM pool WHERE left_because = 'rule') AS rule
+        """
+    )
+    now = await identity_now(db, project, TITLE_ABSTRACT)
+    row = (await db.execute(stmt, {"p": project, "now": now})).mappings().one()
+    return dict(row)
+
+
+class _Story:
+    """What people do around the decisions, in an order drawn by the seed."""
+
+    def __init__(self, db: AsyncSession, project: UUID, records: list[UUID], seed: int) -> None:
+        self.db, self.project, self.records = db, project, records
+        self.chance = random.Random(seed)  # noqa: S311 - a test's own dice
+
+    async def step(self) -> str:
+        do = self.chance.choice(
+            [self.batch, self.batch, self.answers, self.answers, self.undo, self.imports]
+            + [self.criteria, self.takes_back]
+        )
+        await do()
+        await self.db.commit()
+        return do.__name__
+
+    async def batch(self) -> None:
+        await decide_batch(self.db, self.project)
+
+    async def answers(self) -> None:
+        record = self.chance.choice(self.records)
+        await answer(self.db, MANAGER, record, self.chance.choice(["include", "exclude"]))
+
+    async def undo(self) -> None:
+        """Of the newest answer, which is what the route takes."""
+        newest = await self.db.scalar(
+            select(ScreeningDecision.id)
+            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
+            .where(ScreeningAssignment.project_id == self.project)
+            .order_by(ScreeningDecision.created_at.desc())
+            .limit(1)
+        )
+        body = {"phase": TITLE_ABSTRACT, "decision_id": str(newest)}
+        response = await request(self.db, MANAGER, "POST", url(self.project, "undo"), body)
+        assert response.status_code < 500, response.text
+
+    async def imports(self) -> None:
+        self.records += await _later_imports(self.db, self.project, 1)
+
+    async def criteria(self) -> None:
+        chosen = self.chance.choice([CRITERIA, OTHER_CRITERIA])
+        await set_criteria(self.db, self.project, chosen)
+
+    async def takes_back(self) -> None:
+        if self.chance.random() < 0.3:
+            await taken_back(self.db, self.project)
+
+
+@pytest.mark.parametrize("seed", range(6))
+async def test_methods_equal_a_recount(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, seed: int
+) -> None:
+    db = db_session
+    monkeypatch.setattr(screening_ai_decisions, "BATCH", 5)
+    project, records, run = await check_project(db, 24, against=[12, 13, 17, 20], read=False)
+    for i, record in enumerate(records):
+        kind = AGAINST if i in (12, 13, 17, 20) else UNSURE if i in (14, 21) else {}
+        await store_reading(db, run, record, **kind)
+    await db.commit()
+    check = await start_in(db, project, records)
+    await answer_all(db, MANAGER, records[:10])
+    await finished(db, project, check)
+    assert (await _methods(db, project))["ai_decisions"] is None
+    await accepted(db, project)
+    story = _Story(db, project, list(records), seed)
+    told: list[str] = []
+    for _ in range(25):
+        told.append(await story.step())
+        counts = (await _methods(db, project))["ai_decisions"]
+        found = {k: v for k, v in counts.items() if k != "left_to_people"}
+        assert found | {"rule": counts["left_to_people"]["rule"]} == await _recount(db, project), (
+            told
+        )
+
+
+async def test_every_check_is_named_with_its_end_and_who_accepted_it(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, records, _ = await finished_check(db)
+    (told,) = (await _methods(db, project))["screening_ai"]["checks"]
+    assert (told["number"], told["ended_how"], told["people"]) == (1, "finished", 1)
+    assert (told["drawn"], told["answered"], told["kept"], told["dropped"]) == (16, 10, 10, 0)
+    assert (told["shown_percent"], told["placed_before"], told["seen_before"]) == (26, 0, 0)
+    assert told["model"] and told["prompt_version"]
+    assert (told["accepted_by"], told["accepted_at"], told["changed_later"]) == (None, None, 0)
+    await accepted(db, project)
+    await decide_all(db, project)
+    await answer(db, MANAGER, records[0], "exclude")
+    later = await _later_imports(db, project, 10)
+    second = await start_in(db, project, later)
+    viewer = await add_member(db, project, "viewer")
+    response = await request(db, viewer, "GET", f"/api/v1/projects/{project}/reporting/methods")
+    (told,) = response.json()["data"]["screening_ai"]["checks"]  # not the open one
+    assert (told["accepted_by"] is not None, told["changed_later"]) == (True, 1)
+    assert (await ask_check(db, project, "give_up", second)).status_code == 200
+    (_, told) = (await _methods(db, project))["screening_ai"]["checks"]
+    assert (told["number"], told["ended_how"], told["dropped"]) == (2, "given_up", None)
+    assert told["placed_before"] is None
+
+
+async def test_the_count_nobody_read_stands_while_one_exclusion_of_the_ai_does(
+    db_session: AsyncSession,
+) -> None:
+    """After another choice too."""
+    db = db_session
+    project, records, _ = await finished_check(db)
+    await accepted(db, project)
+    await decide_all(db, project)
+    assert (await save_choice(db, project, decides="one_person")).status_code == 200
+    assert (await _methods(db, project))["ai_decisions"]["excluded"] == 2
+    await answer(db, MANAGER, records[12], "exclude")
+    told = (await _methods(db, project))["ai_decisions"]
+    assert (told["excluded"], told["confirmed"]) == (1, 1)
+    await answer(db, MANAGER, records[13], "include")
+    told = (await _methods(db, project))["ai_decisions"]
+    assert (told["excluded"], told["changed"]) == (0, 1)

@@ -19,6 +19,7 @@ from app.models.screening_ai import (
     ScreeningAiDecision,
 )
 from app.services.screening_ai_decisions import decide_batch
+from app.services.screening_ai_reading import identity_now
 from tests.integration.helpers.ai_check import (
     answer_all,
     check_project,
@@ -48,7 +49,7 @@ async def accepted_check(
     check = ScreeningAiCheck(
         project_id=project_id,
         number=number,
-        identity="identity",
+        identity=await identity_now(db, project_id, TITLE_ABSTRACT),
         needed=1,
         drawn=len(records),
         started_by=MANAGER,

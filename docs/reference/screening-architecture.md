@@ -52,6 +52,8 @@ All are backend-only: no client reads them.
 | `screening_ai_consents` | one time a manager let the AI read: engine, whose key, `identity`, `record_limit` | once, when it ends (`ended_at`, `ended_why`) |
 | `screening_ai_runs` | one list of records to read under a consent | only `cancelled_at` |
 | `screening_ai_suggestions` | what one run found on one record: `criteria`, `match`, `input_hash`, `generation_snapshot` | append-only |
+| `screening_ai_checks`, `screening_ai_check_records` | one random check, and the records it drew in their order | once each: when it ends, is accepted, is stopped; when a record is handled |
+| `screening_ai_decisions` | one decision the AI made alone, with criterion and quote, or its take-back | append-only |
 | `screening_ai_views` | one result shown to one person: `what`, `show_now`, `first_seen_at` | append-only; the first time stands |
 
 The outcomes of a reading are `read`, `no_abstract` and `failed`. Rows with the outcome `ok` come
@@ -142,6 +144,26 @@ beforehand, and no key or button takes its suggestion.
   in Criteria, never on an answer button and never in a list.
 - After a change of the choice the page drops every match, finding, suggestion and order it holds.
 
+## AI only
+
+A choice of who decides at title and abstract that no policy write can make. A manager does a random
+check (`services/screening_ai_only.py`) and accepts its result: `accept` stores the choice with
+their name. Refused without a full-text step, after changed criteria, and when the figures they read
+are no longer so.
+
+- **What it decides** (`services/screening_ai_decisions.py`, `_judge`): records the check drew that
+  nobody answered or saw a result of, by the reading the check pinned. One with more than half of the
+  criteria unclear goes to a person; so does a record whose text changed, a possible duplicate and
+  one with extraction or quality data. Why is stored in `left_because`.
+- **Batches** of 200 (`decide_ai_only`), without a call to a model. New criteria or a later check
+  pause them; another choice of who decides stops them for good.
+- **An AI outcome is no answer.** Kind `ai`; the first answer of a person replaces it, and Undo
+  brings it back. It is never compared with people nor learned from.
+- **Taking back** withdraws every decision but those of a record whose report has an answer at full
+  text, and lets one person decide. No row of a person changes.
+- While two people still decide, the forecast ignores an answer that has no outcome yet, so it does
+  not tell what the AI found in a record one of them answered.
+
 ## The line
 
 `services/screening_ai_line.py`. It parts more from less relevant records, and exists only while the
@@ -196,6 +218,12 @@ the line, and how often the outcome fitted the findings.
 | `POST /projects/{project_id}/screening/ai/results` | member | the match beside answered records |
 | `POST /projects/{project_id}/screening/ai/differences` | member | the records for a second look |
 | `POST /projects/{project_id}/screening/ai/order` | reviewer | the caller's records by AI match, under AI first only |
+| `GET /projects/{project_id}/screening/ai/check` | member | the random check; for managers what an acceptance would do |
+| `POST /projects/{project_id}/screening/ai/check` | manager | start, finish or give up a check |
+| `POST /projects/{project_id}/screening/ai/check/missed` | reviewer | the kept records the AI would have excluded |
+| `POST /projects/{project_id}/screening/ai/check/accept` | manager | let the AI decide |
+| `GET /projects/{project_id}/screening/ai/decisions` | manager | how far it is, and what a take-back would do |
+| `POST /projects/{project_id}/screening/ai/decisions` | manager | continue, or take everything back |
 | `POST /screening/assignments/{assignment_id}/ai-findings` | member | the findings and quotes of one record |
 
 The AI is turned on and off with who decides: `PUT /projects/{project_id}/screening/policy`.

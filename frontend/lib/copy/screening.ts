@@ -16,6 +16,7 @@ export const screening = {
   whoOnePerson: 'One person decides',
   whoTwoPeople: "Two people decide, without seeing each other's answers",
   whoNoFullText: 'No full-text step',
+  whoAiOnly: 'AI only',
   whoOnePersonTa: 'Accepted by Cochrane, but finds fewer studies than two people.',
   whoOnePersonFt: 'Cochrane asks for two people.',
   whoTwoPeopleHint: 'What Cochrane asks for at full text. Settle differences together.',

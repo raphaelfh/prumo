@@ -226,7 +226,7 @@ class ScreeningAiDecisionsRead(BaseModel):
     kept: int = Field(description="Records whose outcome is an inclusion by the AI.")
     left_to_people: int = Field(description="Records of the checks that it left to a person.")
     not_covered: int = Field(
-        description="Records that wait and were in no accepted check. People answer them."
+        description="Records that wait and that no accepted check drew. People answer them."
     )
     take_back: ScreeningAiTakeBack
 

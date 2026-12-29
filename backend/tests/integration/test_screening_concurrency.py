@@ -26,6 +26,7 @@ from app.models.extraction import TemplateKind
 from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
 from app.models.screening import (
+    TITLE_ABSTRACT,
     ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
@@ -40,6 +41,7 @@ from app.models.screening_ai import (
 )
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateAnswerCreate
@@ -63,6 +65,7 @@ from app.services.duplicate_rules import FoundPair
 from app.services.entry_hierarchy_service import EntryHierarchyService
 from app.services.hitl_session_service import HITLSessionService
 from app.services.run_lifecycle_service import RunLifecycleService
+from app.services.screening_ai_decisions import decide_batch, decisions_state, take_back
 from app.services.screening_ai_only import finish, give_up, missed_records, start_check
 from app.services.screening_ai_order import read_order
 from app.services.screening_ai_show import read_differences, read_findings, read_results
@@ -2411,3 +2414,76 @@ async def test_two_people_answer_over_it_at_once_and_one_is_refused(
         assert isinstance(refused, ScreeningStateError)
         assert refused.code == "SCREENING_REVIEWER_CAP"
         assert await _decision_rows(session_factory, record) == 1
+
+
+def _batch(project: UUID) -> Step:
+    async def step(s: AsyncSession) -> None:
+        await decide_batch(s, project)
+
+    return step
+
+
+def _take_all_back(project: UUID) -> Step:
+    async def step(s: AsyncSession) -> None:
+        says = (await decisions_state(s, project)).take_back
+        await take_back(s, project_id=project, person_id=MANAGER, expected=says)
+
+    return step
+
+
+@pytest.mark.parametrize("batch_first", [True, False])
+async def test_an_answer_and_the_batch_at_the_same_moment(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, batch_first: bool
+) -> None:
+    """The second waits for the first, and the answer of the person is the outcome."""
+    async with _ai_only(session_factory, monkeypatch) as (project, records, _):
+        record = records[1]
+        steps = [_batch(project), _answer(record, MANAGER, decision="maybe")]
+        first, second = steps if batch_first else reversed(steps)
+        assert await _in_turn(session_factory, first, second) is None
+        async with session_factory() as s:
+            made = {
+                row.assignment_id for row in await ScreeningAiOnlyRepository(s).decisions(project)
+            }
+            assert made == set(records) - (set() if batch_first else {record})
+            assert await ScreeningAiOnlyRepository(s).deciding(project) == []
+            (state,) = (
+                await assignment_states(
+                    s,
+                    project_id=project,
+                    phase=TITLE_ABSTRACT,
+                    policy=await load_policy(s, project),
+                    assignment_ids=[record],
+                )
+            ).values()
+        assert state.state.outcome is not None
+        assert (state.state.outcome.kind, state.state.outcome.decision) == ("solo", "maybe")
+
+
+async def test_two_batches_at_the_same_moment_decide_once(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _ai_only(session_factory, monkeypatch) as (project, records, _):
+        assert await _in_turn(session_factory, _batch(project), _batch(project)) is None
+        async with session_factory() as s:
+            made = await ScreeningAiOnlyRepository(s).decisions(project)
+        assert sorted(row.assignment_id for row in made) == sorted(records)
+
+
+@pytest.mark.parametrize("batch_first", [True, False])
+async def test_a_take_back_and_the_batch_at_the_same_moment_leave_no_decision(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, batch_first: bool
+) -> None:
+    async with _ai_only(session_factory, monkeypatch) as (project, records, _):
+        steps = [_batch(project), _take_all_back(project)]
+        first, second = steps if batch_first else reversed(steps)
+        refused = await _in_turn(session_factory, first, second)
+        if batch_first:  # what the person read is no more so, and they read it again
+            assert isinstance(refused, ScreeningStateError)
+            assert refused.code == "SCREENING_AI_CHECK_CHANGED"
+            async with session_factory() as s:
+                await _take_all_back(project)(s)
+                await s.commit()
+        async with session_factory() as s:
+            assert (await decisions_state(s, project)).take_back.returned == 0
+            assert not await decide_batch(s, project)

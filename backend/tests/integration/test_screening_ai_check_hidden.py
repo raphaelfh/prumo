@@ -29,6 +29,7 @@ from tests.integration.helpers.ai_match import (
     ask_findings,
     code,
     findings,
+    new_run,
     progress,
     reading_project,
     ready_to_read,
@@ -39,9 +40,15 @@ from tests.integration.helpers.ai_match import (
     url,
     views,
 )
+from tests.integration.helpers.ai_only import accepted, decide_all, finished_check
 from tests.integration.helpers.ai_walk import walk
 from tests.integration.helpers.screening_ai_fixtures import request
-from tests.integration.helpers.screening_fixtures import add_decision, add_member
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    add_member,
+    enroll_articles,
+    make_screening_article,
+)
 
 OPEN = "SCREENING_AI_CHECK_OPEN"
 LONG_AGO = datetime.now(UTC) - timedelta(days=2)
@@ -51,7 +58,8 @@ CHOICES = ("tick", "two people", "ai first", "paused")
 @pytest.fixture(autouse=True)
 def kicks(monkeypatch: pytest.MonkeyPatch) -> None:
     ready_to_read(monkeypatch)
-    monkeypatch.setattr(screening_ai_tasks, "kick_ai_reading", AsyncMock())
+    for kick in ("kick_ai_reading", "kick_ai_decisions"):
+        monkeypatch.setattr(screening_ai_tasks, kick, AsyncMock())
 
 
 async def _project(
@@ -120,8 +128,44 @@ async def _the_ai_says_the_opposite(db: AsyncSession, project: UUID) -> None:
         ),
         {"p": project},
     )
+    await db.execute(
+        text(
+            "UPDATE screening_ai_decisions d SET criterion = 'Zanzibar', quote = 'Zanzibar' "
+            "FROM screening_ai_checks c WHERE c.id = d.check_id AND c.project_id = :p "
+            "AND d.decision = 'exclude'"
+        ),
+        {"p": project},
+    )
     await db.execute(text("SET LOCAL session_replication_role = origin"))
     await db.commit()
+
+
+async def _nothing_tells(
+    db: AsyncSession, project: UUID, people: dict[str, UUID], records: list[UUID]
+) -> None:
+    """Every reply about these records is the same when every reading says the opposite."""
+    places = []
+    for record in records:
+        article = await db.scalar(
+            select(ScreeningAssignment.article_id).where(ScreeningAssignment.id == record)
+        )
+        places.append({"project_id": project, "assignment_id": record, "article_id": article})
+
+    async def replies() -> dict[tuple[str, int, str], tuple[int, str]]:
+        return {
+            (role, i, route): reply
+            for role, who in people.items()
+            for i, place in enumerate(places)
+            for route, reply in (await walk(db, who, **place)).items()
+        }
+
+    await replies()  # what a first call stores (a key term of one's own) is there from now on
+    was = await replies()
+    await _the_ai_says_the_opposite(db, project)
+    now = await replies()
+
+    assert {k: (was[k], now[k]) for k in was if was[k] != now[k]} == {}
+    assert not [k for k, (_, body) in now.items() if "Zanzibar" in body]
 
 
 @pytest.mark.parametrize("choice", CHOICES)
@@ -146,31 +190,35 @@ async def test_no_reply_holds_an_ai_result_while_a_check_is_open(
         await set_criteria(db, project, {"inclusion": ["Children"], "exclusion": []})
     await db.commit()
     marks = len(await views(db, project))
-    places = []
-    for record in (before, drawn[0], drawn[1]):
-        article = await db.scalar(
-            select(ScreeningAssignment.article_id).where(ScreeningAssignment.id == record)
-        )
-        places.append({"project_id": project, "assignment_id": record, "article_id": article})
-
-    async def replies() -> dict[tuple[str, int, str], tuple[int, str]]:
-        return {
-            (role, i, route): reply
-            for role, who in people.items()
-            for i, place in enumerate(places)
-            for route, reply in (await walk(db, who, **place)).items()
-        }
-
-    await replies()  # what a first call stores (a key term of one's own) is there from now on
-    was = await replies()
-    await _the_ai_says_the_opposite(db, project)
-    now = await replies()
-
-    assert {k: (was[k], now[k]) for k in was if was[k] != now[k]} == {}
-    assert not [k for k, (_, body) in now.items() if "Zanzibar" in body]
+    await _nothing_tells(db, project, people, [before, drawn[0], drawn[1]])
     assert len(await views(db, project)) == marks
     state = "paused" if choice == "paused" else "open"
     assert (await check_read(db, project))["state"] == state
+
+
+async def test_no_reply_holds_an_ai_finding_while_a_later_check_is_open(
+    db_session: AsyncSession,
+) -> None:
+    """With decisions of the first check standing. That the AI decided a record, and on which
+    side, stays in its outcome."""
+    db = db_session
+    project, records, _ = await finished_check(db)
+    await accepted(db, project)
+    await decide_all(db, project)
+    now = datetime.now(UTC)  # of the import: the whole test is one transaction
+    articles = [await make_screening_article(db, project, abstract=ABSTRACT) for _ in range(10)]
+    later = await enroll_articles(db, project, articles, by=MANAGER, enrolled_at=now)
+    run = await new_run(db, project)
+    for record in later:
+        await store_reading(db, run, record)
+    await db.commit()
+    await start_in(db, project, later)
+    people = {role: await add_member(db, project, role) for role in ("reviewer", "viewer")}
+    people["manager"] = MANAGER
+    await _nothing_tells(db, project, people, [records[12], records[10], later[0]])
+    rows = (await _get(db, MANAGER, project, f"records?phase={TITLE_ABSTRACT}"))["rows"]
+    told = {row["assignment_id"]: row["ai_decision"] for row in rows}
+    assert told[str(records[12])] == {"decision": "exclude", "criterion": None}
 
 
 # --- each place, during and after ----------------------------------------------------------------
