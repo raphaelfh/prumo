@@ -34,11 +34,13 @@ from app.repositories.screening_policy_repository import ScreeningPolicyReposito
 from app.repositories.screening_repository import ScreeningRepository
 from app.services import external_selection_service, reporting_methods_service, study_service
 from app.services.duplicate_rules import find_pairs
+from app.services.screening_merged_answers import load_merged_answers
 from app.services.screening_outcome import HOLD
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.outdated_statistics import (
     POINTING_TABLES,
+    a_few_removals_known,
     outdated_statistics,
     rereads,
 )
@@ -246,13 +248,23 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("latest_verdicts", _PAIRS),
         ("stored_pairs", _PAIRS),
         ("removed_into", _PAIRS),
+        ("removed_page", _PAIRS),
+        ("count_removed", _PAIRS),
+        ("removed_among", _PAIRS),
+        ("removed_duplicate_ids", _PAIRS),
         ("live_article_ids", _ARTICLES - _PAIRS),
+        ("count_enrolled", _ARTICLES - _PAIRS),
+        ("live_assignments", _ARTICLES - _PAIRS),
+        ("texts_after", _ARTICLES - _PAIRS),
         ("flag_reads", _FLAGS),
         ("removals", _PAIRS),
         ("records_title_abstract", _ARTICLES - _PAIRS),
         ("records_full_text", _PAIRS),
         ("study_reads", _STUDIES),
         ("external_ids", _PAIRS),
+        ("external_count", _PAIRS),
+        ("external_groups", _PAIRS),
+        ("external_read", _PAIRS),
         ("ai_selection", _PAIRS),
         ("ai_results", _AI_RUNS),
         ("hidden_primary", 1),
@@ -264,8 +276,9 @@ async def test_a_read_does_not_depend_on_the_statistics(
     """The check reads most of these under the project lock: a bad plan would block the
     project. The others are page reads.
 
-    The limit is per statement. The slowest one here takes 60 ms; joined to the articles on
-    the id, which reads every article once per row, the fastest takes 7 s.
+    The limit is per statement. The slowest one here takes 90 ms; joined to the articles on
+    the id, which reads every article once per row, the fastest takes 7 s. With a few removals
+    known and no ``by_index``, most take 2 to 9 s.
     """
     async with outdated_statistics(_engine, _fill_pairs) as (db, project_id):
 
@@ -273,6 +286,8 @@ async def test_a_read_does_not_depend_on_the_statistics(
             return await _count(db, project_id, read)
 
         assert await read_within(db, "1s", count) == expected, "no table is known"
+        async with a_few_removals_known(_engine):
+            assert await read_within(db, "1s", count) == expected, "a few removals are known"
         await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
         assert await read_within(db, "1s", count) == expected, "only the articles are unknown"
 
@@ -296,8 +311,15 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
             {"p": project_id},
         )
         return int(await study_service._hidden_primary(db, project_id, study_id) is not None)
+    external = external_selection_service
     if read == "external_ids":
-        return len(await external_selection_service.active_ids(db, project_id))
+        return len(await external.active_ids(db, project_id))
+    if read == "external_count":
+        return await external.active_count(db, project_id)
+    if read == "external_groups":
+        return sum(n for _, _, n in await external.unanswered_groups(db, project_id))
+    if read == "external_read":
+        return len((await external.read(db, project_id, include_overlap=False)).items)
     if read == "ai_selection":
         return len(await ScreeningAiRepository(db).phase_texts(project_id, TITLE_ABSTRACT))
     if read == "ai_results":
@@ -307,9 +329,23 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
         ai = ScreeningAiRepository(db)
         rows = await ai.results(project_id, TITLE_ABSTRACT, list(ids.values()))
         return len({row.run_id for row in rows})
-    if read == "live_article_ids":
-        return len(await ScreeningRepository(db).live_article_ids(project_id=project_id))
     args: dict[str, Any] = {"project_id": project_id}
+    screening = ScreeningRepository(db)
+    if read == "count_removed":
+        return await screening.count_removed(**args)
+    if read == "count_enrolled":
+        return await screening.count_enrolled(**args, phase=TITLE_ABSTRACT)
+    if read == "live_assignments":
+        return len(await screening.live_assignment_ids_by_article(**args, phase=TITLE_ABSTRACT))
+    if read == "texts_after":
+        return len(await screening.texts_after(**args, after=None, limit=_ARTICLES))
+    if read == "removed_among":
+        rows = await db.scalars(select(Article.id).where(Article.project_id == project_id))
+        return len(await screening.removed_among(**args, article_ids=list(rows)))
+    if read in ("live_article_ids", "removed_duplicate_ids"):
+        return len(await getattr(screening, read)(**args))
+    if read == "removed_page":
+        args |= {"offset": 0, "limit": _ARTICLES}
     return len(await getattr(DuplicateRepository(db), read)(**args))
 
 
@@ -333,6 +369,11 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
         some = {**whole, "article_ids": ids}
         first = {**whole, "phase": TITLE_ABSTRACT}
         assignments = list((await screening.live_assignment_ids_by_article(**first)).values())
+        at_full_text = {**whole, "phase": FULL_TEXT}
+        reports = list((await screening.live_assignment_ids_by_article(**at_full_text)).values())
+        run = await db.scalar(select(ScreeningAiRun).where(ScreeningAiRun.project_id == project_id))
+        run.assignment_ids = assignments
+        await db.flush()
         reads: dict[str, Callable[[], Awaitable[Any]]] = {
             "article_sources": lambda: repo.article_sources(**whole),
             "article_sources of some": lambda: repo.article_sources(**some),
@@ -349,6 +390,15 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "stored_pairs": lambda: repo.stored_pairs(**whole),
             "count_enrolled": lambda: screening.count_enrolled(**first),
             "count_removed": lambda: screening.count_removed(**whole),
+            "removed_among": lambda: screening.removed_among(**some),
+            "removed_duplicate_ids": lambda: screening.removed_duplicate_ids(**whole),
+            "texts_after": lambda: screening.texts_after(**whole, after=None, limit=1000),
+            "records_with_articles": lambda: screening.assignments_with_articles(
+                **first, assignment_ids=assignments
+            ),
+            "identity_rows": lambda: screening.full_text_identity_rows(
+                **whole, assignment_ids=reports, doi_keys=["10.1/1"], pmids=["1"]
+            ),
             "live_article_ids": lambda: screening.live_article_ids(**whole),
             "live_assignments": lambda: screening.live_assignment_ids_by_article(**first),
             "answered_assignments": lambda: screening.answered_assignments(**some),
@@ -359,7 +409,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             ),
             "record_rows": lambda: screening.record_rows(**first),
             "missing_pdfs": lambda: screening.count_full_text_without_main(
-                **whole, assignment_ids=ids
+                **whole, assignment_ids=reports
             ),
             "selected_elsewhere_ids": lambda: screening.selected_elsewhere_ids(**whole),
             "ai_selection": lambda: ai.phase_texts(project_id, TITLE_ABSTRACT),
@@ -372,6 +422,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "ai_answers": lambda: ai.given_answers(project_id, TITLE_ABSTRACT, assignments),
             "ai_earlier": lambda: ai.earlier_runs(project_id),
             "ai_place": lambda: ai.place(project_id, TITLE_ABSTRACT, _IDENTITY, 50),
+            "ai_next": lambda: ai.next_unread(run),
             "ever_answered": lambda: screening.ever_answered(
                 **whole, reviewer_id=SEED.primary_profile, assignment_ids=assignments
             ),
@@ -380,6 +431,14 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "leaving_at_start": lambda: policies.leaving_at_start(**whole),
             "external_ids": lambda: external_selection_service.active_ids(db, project_id),
             "external_groups": lambda: external_selection_service.unanswered_groups(db, project_id),
+            "external_count": lambda: external_selection_service.active_count(db, project_id),
+            "external_read": lambda: external_selection_service.read(
+                db, project_id, include_overlap=False
+            ),
+            "study_reads": lambda: study_service._study_reads(db, project_id),
+            "flag_reads": lambda: study_service._flag_reads(db, project_id),
+            "removals": lambda: reporting_methods_service._removals(db, project_id),
+            "merged_answers": lambda: load_merged_answers(db, project_id),
         }
         # These see to the index themselves. Of the others only the shape is asked: whether a
         # lookup goes by its index still depends on the statistics (row_lookup.by_index).
@@ -389,13 +448,53 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "group_fields",
             "leaving_at_start",
             "removed_without_work",
+            "latest_verdicts",
+            "stored_pairs",
+            "removed_into",
+            "removed_page",
+            "count_enrolled",
+            "count_removed",
+            "removed_among",
+            "removed_duplicate_ids",
+            "texts_after",
+            "records_with_articles",
+            "identity_rows",
+            "live_article_ids",
+            "live_assignments",
+            "newest_answer",
+            "record_rows",
+            "missing_pdfs",
+            "ai_selection",
+            "ai_progress",
+            "ai_results",
+            "ai_texts",
+            "ai_views",
+            "ai_kept",
+            "ai_answers",
+            "ai_place",
+            "ai_next",
+            "external_ids",
+            "external_groups",
+            "external_count",
+            "external_read",
+            "study_reads",
+            "flag_reads",
+            "removals",
+            "merged_answers",
         }
         found = {}
-        for name, read in reads.items():
-            choice = "DEFAULT" if name in alone else "off"
-            await db.execute(text(f"SET LOCAL enable_seqscan TO {choice}"))
-            found[name] = await rereads(db, read)
-    assert {name: steps for name, steps in found.items() if steps} == {}
+
+        async def ask(known: str) -> None:
+            for name, read in reads.items():
+                choice = "DEFAULT" if name in alone else "off"
+                await db.execute(text(f"SET LOCAL enable_seqscan TO {choice}"))
+                if steps := await rereads(db, read):
+                    found[f"{name}, {known}"] = steps
+
+        await ask("no table is known")
+        async with a_few_removals_known(_engine):
+            await ask("a few removals are known")
+    assert found == {}
 
 
 _RECORDS = 20_000
@@ -678,6 +777,8 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
             project_id,
         ):
             over = await reads(db, project_id, "no table is known")
+            async with a_few_removals_known(_engine):
+                over += await reads(db, project_id, "a few removals are known")
             await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
             over += await reads(db, project_id, "only the articles are unknown")
     finally:

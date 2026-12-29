@@ -10,9 +10,10 @@ Knows no model; never import a repository here.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager, suppress
 from typing import Any, TypeVar
+from uuid import UUID
 
 from sqlalchemy import ColumnElement, TextClause, literal, select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -32,6 +33,9 @@ def _planner(seqscan: str, plan: str) -> TextClause:
 
 _BY_INDEX = _planner("'off'", "'force_custom_plan'")
 _USUAL = _planner("NULL", "NULL")
+
+# So many rows may each read a whole table: 20 ms where it holds 20,000 verdicts.
+_FEW = 20
 
 
 def looked_up(*where: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -59,17 +63,23 @@ def rows_of(model: type[_M], key: str, owner: InstrumentedAttribute[Any]) -> typ
 
 
 @asynccontextmanager
-async def by_index(db: AsyncSession) -> AsyncIterator[None]:
+async def by_index(
+    db: AsyncSession, *, among: Collection[UUID] | None = None
+) -> AsyncIterator[None]:
     """The statements inside look rows up by an index, never by reading the whole table each time.
 
     With statistics that expect a few rows in a large table, its index can seem dearer to
     Postgres than the table: 48 s for the 20,000 records of a check, under the project lock. It
     does not choose among the indexes: the shapes above do. Two statements more, so wrap a read
-    of many rows, and do not nest it.
+    of many rows, and do not nest it. A read of the rows ``among`` some ids says so: a few of
+    them are read as usual.
 
     Each is planned for its own values too. The plan Postgres keeps for a statement it has seen
     five times compares every row with every id of an ``any_of`` list, one after the other.
     """
+    if among is not None and len(among) <= _FEW:
+        yield
+        return
     await db.execute(_BY_INDEX)
     try:
         yield

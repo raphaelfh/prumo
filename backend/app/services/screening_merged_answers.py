@@ -11,7 +11,7 @@ Nothing here is served: a caller learns only that a record needs a second look.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
@@ -86,24 +86,28 @@ async def load_merged_answers(db: AsyncSession, project_id: UUID) -> MergedAnswe
     (``duplicate_repository.protected``).
     """
     duplicates, screening = DuplicateRepository(db), ScreeningRepository(db)
-    removed = await duplicates.removed_by_person(project_id=project_id)
-    if not removed:
-        return {}
     async with by_index(db):
-        return await _merged_answers(duplicates, screening, project_id, removed)
-
-
-async def _merged_answers(
-    duplicates: DuplicateRepository,
-    screening: ScreeningRepository,
-    project_id: UUID,
-    removed: Collection[UUID],
-) -> MergedAnswers:
-    """What the copies in ``removed`` say, by the record that stands for each."""
-    copies = await screening.answered_assignments(project_id=project_id, article_ids=list(removed))
+        removed = await duplicates.removed_by_person(project_id=project_id)
+        if not removed:
+            return {}
+        copies = await screening.answered_assignments(
+            project_id=project_id, article_ids=list(removed)
+        )
     if not copies:
         return {}
     into = await duplicates.removed_into(project_id=project_id)
+    async with by_index(db):
+        return await _said_of_the_kept(duplicates, screening, project_id, copies, into)
+
+
+async def _said_of_the_kept(
+    duplicates: DuplicateRepository,
+    screening: ScreeningRepository,
+    project_id: UUID,
+    copies: dict[UUID, tuple[UUID, ScreeningPhase]],
+    into: dict[UUID, UUID],
+) -> MergedAnswers:
+    """What the answered ``copies`` say, by the record that stands for each."""
     ways = {
         article: _way(article, into)
         for article, _ in copies.values()

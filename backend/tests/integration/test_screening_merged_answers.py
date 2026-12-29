@@ -29,7 +29,11 @@ from app.services.screening_merged_answers import load_merged_answers
 from app.services.screening_policy import load_policy
 from app.services.screening_review_service import included_article_ids
 from tests.integration.conftest import SEED
-from tests.integration.helpers.outdated_statistics import outdated_statistics
+from tests.integration.helpers.outdated_statistics import (
+    a_few_removals_known,
+    outdated_statistics,
+    rereads,
+)
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -569,8 +573,11 @@ async def test_the_copies_are_read_fast_before_the_tables_are_analyzed(
     """
     async with outdated_statistics(_engine, _many_copies) as (db, project_id):
         merged = await read_within(db, "1s", lambda: load_merged_answers(db, project_id))
+        async with a_few_removals_known(_engine):
+            again = await rereads(db, lambda: load_merged_answers(db, project_id))
 
     assert len(merged) == 1000
+    assert again == []
 
 
 # --- PRISMA and Methods -------------------------------------------------------------
