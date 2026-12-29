@@ -526,7 +526,7 @@ async def test_place_counts_the_lower_ones_from_twenty_readings_on(
     assert (await findings(db, MANAGER, records[18]))["place"] == {"percent": 75, "read": 20}
 
 
-async def test_the_model_side_is_never_served(db_session: AsyncSession) -> None:
+async def test_the_tick_never_serves_a_side(db_session: AsyncSession) -> None:
     db = db_session
     project, (record,), run = await reading_project(db, [ABSTRACT])
     await store_reading(db, run, record)
@@ -536,8 +536,9 @@ async def test_the_model_side_is_never_served(db_session: AsyncSession) -> None:
         await results(db, MANAGER, project, record),
         await findings(db, MANAGER, record),
     ):
-        keys = {key for key, _ in _leaves(reply)}
-        assert not {"side", "suggestion", "confidence", "lost", "said"} & keys
+        leaves = _leaves(reply)
+        assert not {"suggestion", "confidence", "lost", "said"} & {key for key, _ in leaves}
+        assert all(value is None for key, value in leaves if key == "side")
 
 
 async def test_an_old_suggestion_is_never_served(db_session: AsyncSession) -> None:

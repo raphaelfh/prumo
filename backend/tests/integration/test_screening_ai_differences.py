@@ -415,8 +415,8 @@ async def test_nothing_served_tells_the_side_of_an_unanswered_record(
     assert (listed["state"], listed["above_line"], listed["unfit"]) == ("hidden", None, None)
     opened = await findings(db, MANAGER, records[0], show_now=True)
     assert opened["state"] == "shown"
-    assert not {"above_line", "side", "unfit", "line"} & opened.keys()
-    assert opened["settle"] is None
+    assert not {"above_line", "unfit", "line"} & opened.keys()
+    assert (opened["side"], opened["settle"]) == (None, None)
 
 
 async def test_outcome_included_set_and_prisma_are_equal_with_and_without_the_ai(

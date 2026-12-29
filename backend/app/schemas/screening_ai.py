@@ -13,6 +13,7 @@ from app.schemas.screening_match import (
     CriterionKind,
     FindingVerdict,
     MatchCriterion,
+    MatchSide,
     QuoteSource,
 )
 
@@ -337,6 +338,11 @@ class ScreeningAiFindingsRead(BaseModel):
     why_not_scored: NotScoredWhy | None = None
     outdated_by: OutdatedBy | None = None
     match: int | None = None
+    side: MatchSide | None = Field(
+        default=None,
+        description="What the AI suggests, under AI first only and for today's reading only. "
+        "unsure: the findings and the match do not agree on a side.",
+    )
     place: ScreeningAiPlaceRead | None = Field(
         default=None, description="Null when outdated, and while few records are read."
     )

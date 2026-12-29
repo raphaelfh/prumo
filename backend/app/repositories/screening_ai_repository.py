@@ -112,6 +112,7 @@ class ResultRow:
     outcome: str
     input_hash: str
     match: int | None
+    side: str | None
     verdicts: list[str] | None
     said: list[str | None] | None
 
@@ -382,6 +383,7 @@ class ScreeningAiRepository:
                 row.outcome,
                 row.input_hash,
                 row.match,
+                row.side,
                 func.jsonb_path_query_array(row.criteria, cast("$[*].verdict", JSONPATH)),
                 func.jsonb_path_query_array(row.criteria, cast("$[*].said", JSONPATH)),
             )
