@@ -1,7 +1,7 @@
 /**
  * One record opened by its address: Look again, a record of All records, or settling one of Second
  * look, in either phase. `recordMode` says what it offers. "Keep Exclude" writes nothing and goes back,
- * unless the note was changed; at full text the same reason picked again does the same. Another answer,
+ * unless the note was changed, or the AI's reason to look again was served: then it is stored once more; at full text the same reason picked again does the same. Another answer,
  * or that note, waits for its save, then goes back too, or in Second look on to the next record. Only the phase of the address is read, and it never changes while the record
  * is open: the same article may get a record in the other one.
  *
@@ -16,12 +16,15 @@ import {Button} from '@/components/ui/button';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
 import {useNewRefusal} from '@/hooks/screening/useAnswerQueue';
+import {useRecordAi} from '@/hooks/screening/useRecordAi';
+import {useAiDifferences} from '@/hooks/screening/useScreeningAi';
 import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningAssignment} from '@/hooks/screening/useScreeningAssignment';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
+import {unfitText} from '@/lib/screening/aiView';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {LEFT_FULL_TEXT} from '@/lib/screening/errors';
@@ -29,7 +32,7 @@ import {hasFullTextStep} from '@/lib/screening/home';
 import {readPdfFilter} from '@/lib/screening/pdfFilter';
 import type {ScreeningView} from '@/lib/screening/place';
 import {listedReasons} from '@/lib/screening/reasons';
-import {recordMode, recordStatus} from '@/lib/screening/recordMode';
+import {isDoorOf, recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
@@ -38,7 +41,8 @@ import type {ScreeningPhase} from '@/services/screeningService';
 import {useFullText} from '../fulltext/useFullText';
 import {RecordStatusChip} from '../RecordStatusChip';
 import type {Answer} from './AnswerMark';
-import {LastRecord, YourAnswer} from './LastRecord';
+import {LastInBar} from './LastInBar';
+import {YourAnswer} from './LastRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {RECORD_GONE} from './RecordGone';
 import {useOpenRecord} from './RecordRows';
@@ -58,6 +62,8 @@ interface Tried {
   exclusionReason: string | null;
   /** What it was a ruling on; null for an answer of mine. */
   on: RuledOn | null;
+  /** The answer of mine that it kept, through the door Second look opens. */
+  confirms?: string;
   /** Null when it was not sent, because another one had to be saved first. */
   error: unknown;
 }
@@ -70,7 +76,7 @@ interface OpenedRecordProps extends RecordScreenProps {
 
 export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const {projectId, config} = props;
-  const screen = useRecordScreen(props);
+  const screen = useRecordScreen(props, articleId);
   const {phase, queue, state, records, go, lastShown} = screen;
   const isFullText = phase === 'full_text';
   const [searchParams] = useSearchParams();
@@ -85,6 +91,21 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const titleList = useScreeningRecords(projectId, 'title_abstract', true);
   const textList = useScreeningRecords(projectId, 'full_text', isFullText || (inSecondLook && hasFullTextStep(config)));
   const openRow = useOpenRecord(projectId, 'second_look');
+
+  /** An answer given here is on its way, or stored: the page leaves, so nothing more is asked about the record. */
+  const [isGiven, setGiven] = useState(false);
+  const ai = useRecordAi({
+    projectId,
+    config,
+    hasMatch: screen.hasMatch,
+    read: isGiven ? null : read,
+    terms,
+    criteria: screen.criteriaPlace,
+    headingRef: screen.headingRef,
+  });
+  const differences = useAiDifferences(projectId, screen.hasMatch && inSecondLook);
+  const difference = differences.data?.find((one) => one.assignment_id === id);
+  const settle = [difference?.settle, ai.settle].find((door) => door && read && isDoorOf(door, read));
 
   /** Grows when an answer was not saved: Retry takes the focus, and the quiet starts again. */
   const [turn, setTurn] = useState(0);
@@ -129,7 +150,9 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     canAdd: config.can_review,
     headingRef: screen.headingRef,
   });
-  const mode = read && recordMode(read, config, isFullText ? {hasPdf} : undefined);
+  const mode = read && recordMode(read, config, isFullText ? {hasPdf} : undefined, settle);
+  /** Keep is stored, not only gone back from. */
+  const keepIsStored = (mode?.is === 'change' && mode.confirms !== undefined) || (mode?.is === 'settle' && mode.on.door === true);
   const stands = mode?.is === 'change' || mode?.is === 'settle' ? mode : null;
   const keep = stands?.keep;
   const keepReason = stands?.reason ?? undefined;
@@ -148,7 +171,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const onlyKeeps = note.trim() === kept.trim() || (unsaved !== undefined && !isUnsavedKept);
 
   /** In Second look the record after this one, as listed now. */
-  const looks = secondLookRows(titleList.data?.rows, textList.data?.rows);
+  const looks = secondLookRows(titleList.data?.rows, textList.data?.rows, differences.data);
   const at = looks.findIndex((look) => look.assignment_id === id);
   const next = inSecondLook && at >= 0 ? looks[at + 1] : undefined;
 
@@ -166,21 +189,21 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       // Whatever list it stands in, this screen brought it.
       order: null,
     };
-    const keeps = isKept(decision, exclusionReason) && onlyKeeps && here;
-    const given = {
-      decision,
-      exclusionReason,
-      note: keeps ? kept : note,
-      aiSuggestionId: read.ai_suggestion?.id,
-    };
+    const isPlain = isKept(decision, exclusionReason) && onlyKeeps;
+    const keeps = isPlain && here && !keepIsStored;
+    const given = {decision, exclusionReason, note: keeps ? kept : note};
+    let confirms: string | undefined;
+    if (then) confirms = then.confirms;
+    else if (isPlain && mode.is === 'change') confirms = mode.confirms;
     let on: RuledOn | null = null;
     if (then) on = then.on;
     else if (mode.is === 'settle') on = mode.on;
     // The record takes nothing more: what was not saved is sent as what it was, an answer or a ruling.
     else if (mode.is === 'read_only') on = (here ? failed.on : tried?.on) ?? null;
     setTried(null);
-    const stored = on ? queue.rule(ref, {...given, ...on, keeps}) : queue.change(ref, {...given, keeps});
-    void stored.then((isStored) => ended(isStored, {decision, exclusionReason, on}));
+    setGiven(true);
+    const stored = on ? queue.rule(ref, {...given, ...on, keeps}) : queue.change(ref, {...given, keeps, confirms});
+    void stored.then((isStored) => ended(isStored, {decision, exclusionReason, on, confirms}));
   };
 
   const ended = (isStored: boolean, sent: Omit<Tried, 'error'>) => {
@@ -190,6 +213,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       else back({replace: true});
       return;
     }
+    setGiven(false);
     setTurn((previous) => previous + 1);
     const now = queue.snapshot();
     if (now.failed?.record.id === id) return;
@@ -204,6 +228,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const retryFailed = () => {
     if (!failed) return;
     const {decision, exclusionReason, on} = failed;
+    if (here) setGiven(true);
     void queue.retry().then((isStored) => {
       if (here) ended(isStored, {decision: decision as Answer, exclusionReason, on});
       else if (mounted.current) setTurn((previous) => previous + 1);
@@ -250,7 +275,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     onAnswer: (decision, picked) => {
       const reason = picked ?? null;
       // With a change that failed, Keep takes it back: it may have arrived.
-      if (isKept(decision, reason) && onlyKeeps && !here) back();
+      if (isKept(decision, reason) && onlyKeeps && !here && !keepIsStored) back();
       else send(decision, reason);
     },
     // Another view that is open makes room for the question, as Esc does.
@@ -261,10 +286,12 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     onUndo: undoes ? undo : undefined,
     onLookAgain: lookAgain,
     onBack: back,
-    onCriterion: terms.onCriterion,
+    onCriterion: ai.onCriterion,
+    onShowNow: ai.onShowNow,
     onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
     onTerms: screen.toggleTerms,
+    onLine: screen.openAtLine,
     scrollBox: isFullText ? screen.scrollBox : undefined,
   });
 
@@ -287,10 +314,12 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     </Button>
   );
   let line: ReactNode = lastShown && (
-    <LastRecord
-      record={lastShown.name}
-      answer={lastShown.answer}
-      reason={isFullText ? lastShown.reason : undefined}
+    <LastInBar
+      projectId={projectId}
+      last={lastShown}
+      hasMatch={screen.hasMatch}
+      notice={state.notice}
+      hasReason={isFullText}
       onLookAgain={lookAgain}
       onUndo={lastShown.undo ? undo : undefined}
     />
@@ -332,6 +361,17 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     );
   }
 
+  // The last record has it in its own line, with Undo.
+  const why = ai.why ?? (difference ? unfitText({kind: 'nothing_against', criteria: difference.unclear}) : null);
+  if (why && read && keepIsStored && stands?.keep && (settles || !canUndoThis)) {
+    line = (
+      <div className="flex min-w-0 flex-col text-[13px] leading-5 @[50rem]/answerbar:items-end">
+        {settles ?? <YourAnswer answer={stands.keep} />}
+        <p className="max-w-full truncate text-muted-foreground">{why}</p>
+      </div>
+    );
+  }
+
   const takesAnswer = mode !== null && offered?.length !== 0;
   // A first answer has Add PDF in the bar, as in the queue.
   const isAddInBar = mode?.is === 'answer';
@@ -359,6 +399,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
         unread={unread}
         turn={turn}
         terms={terms}
+        ai={ai}
         fullText={fullText}
         question={isFullText ? {asked, isRefused: false, onPick: pick, onCancel: cancel} : undefined}
         note={takesAnswer && id ? {id, text: note, closed: saving} : undefined}

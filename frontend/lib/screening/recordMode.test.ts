@@ -42,6 +42,31 @@ describe('recordMode', () => {
     expect(recordMode(maybe, config({full_text_reviewer_count: null}))).toEqual({is: 'change', keep: 'maybe'});
   });
 
+  const looked = read({status: 'decided', my_decision: mine, can_change: true, outcome: outcome('solo')});
+  const agreed = read({
+    status: 'decided', my_decision: mine, peer_decisions: [peer('d2', 'exclude')], outcome: outcome('consensus'), ruling_id: null,
+  });
+
+  it('through the door of an answer, Keep names the answer it keeps', () => {
+    const door = {by: 'answer', confirms_decision_id: 'd1'} as const;
+    expect(recordMode(looked, ONE, undefined, door)).toEqual({is: 'change', keep: 'exclude', confirms: 'd1'});
+  });
+
+  it('through the door of a ruling, takes one on the answers that agreed', () => {
+    expect(recordMode(agreed, TWO)).toMatchObject({is: 'read_only'});
+    expect(recordMode(agreed, TWO, undefined, {by: 'ruling', seen_ruling_id: null})).toEqual({
+      is: 'settle',
+      keep: 'exclude',
+      offered: ['exclude', 'maybe', 'include'],
+      on: {ruledOn: ['d1', 'd2'], seen: null, door: true},
+    });
+  });
+
+  it('a door that was served before the record changed is no door', () => {
+    expect(recordMode(looked, ONE, undefined, {by: 'answer', confirms_decision_id: 'd0'})).toEqual({is: 'change', keep: 'exclude'});
+    expect(recordMode(agreed, TWO, undefined, {by: 'ruling', seen_ruling_id: 'r0'})).toMatchObject({is: 'read_only'});
+  });
+
   it('settles on exactly the answers shown', () => {
     const differ = read({status: 'conflict', my_decision: mine, peer_decisions: [peer('d2', 'include')], can_resolve: true, ruling_id: null});
     expect(recordMode(differ, TWO)).toEqual({

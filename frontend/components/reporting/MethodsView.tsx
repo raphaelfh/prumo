@@ -1,8 +1,6 @@
 /**
  * Reporting > Methods: a draft Methods paragraph built only from stored facts,
- * for the author to edit. The AI sentence is the PRISMA tab's statement (one
- * owner), limited to provenance and purpose for every role, and claims nothing
- * until both AI reads succeed: a failed read is an error, never "no AI used".
+ * for the author to edit. It says what AI did where that is stored, and never that none was used.
  * The protocol read says when screening began. The text and Copy are held while
  * it or the facts are being read, and until both agree on whether it has.
  */
@@ -13,18 +11,14 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useProtocolRead} from '@/hooks/protocol/useProtocolDocument';
-import {useAiState, useCalibration} from '@/hooks/screening/useScreeningAi';
 import {useMethodsFacts} from '@/hooks/reporting/useMethodsFacts';
 import {useCopyToClipboard} from '@/hooks/useCopyToClipboard';
 import {t} from '@/lib/copy';
 import {buildMethodsText} from '@/lib/reporting/methodsText';
-import {buildAiUseStatement} from '@/lib/screening/aiStatement';
 
 export function MethodsView({projectId}: {projectId: string}) {
   const facts = useMethodsFacts(projectId);
   const protocol = useProtocolRead(projectId);
-  const aiState = useAiState(projectId);
-  const calibration = useCalibration(projectId);
   const {copied, copy} = useCopyToClipboard();
   const headingId = useId();
 
@@ -37,16 +31,14 @@ export function MethodsView({projectId}: {projectId: string}) {
   const renewing =
     !facts.isFetchedAfterMount || !protocol.isFetchedAfterMount || facts.isFetching || protocol.isFetching;
 
-  if (facts.isError || protocol.isError || aiState.isError || calibration.isError || (apart && !renewing)) {
+  if (facts.isError || protocol.isError || (apart && !renewing)) {
     const retry = () => {
       if (facts.isError || apart) void facts.refetch();
       if (protocol.isError || apart) void protocol.refetch();
-      if (aiState.isError) void aiState.refetch();
-      if (calibration.isError) void calibration.refetch();
     };
     return <ErrorState message={t('reporting', 'methodsError')} onRetry={retry} />;
   }
-  if (!facts.isSuccess || !protocol.isSuccess || !aiState.isSuccess || !calibration.isSuccess || renewing) {
+  if (!facts.isSuccess || !protocol.isSuccess || renewing) {
     return (
       <section role="status" aria-busy="true" aria-label={t('reporting', 'methodsLoading')} className="flex flex-col gap-2 p-4">
         <Skeleton className="h-6 w-48" />
@@ -55,14 +47,7 @@ export function MethodsView({projectId}: {projectId: string}) {
     );
   }
 
-  // The figures stay a manager's (prefixSize null).
-  const statement = buildAiUseStatement({
-    aiVisibleSince: aiState.data.ai_visible_since,
-    prefixSize: null,
-    keys: calibration.data.keys,
-  });
-  const aiText = statement ?? t('reporting', aiState.data.run === null ? 'mNoAi' : 'mAiPending');
-  const text = buildMethodsText(facts.data, aiText, protocol.data.screening_began_at);
+  const text = buildMethodsText(facts.data, protocol.data.screening_began_at);
 
   return (
     <section aria-labelledby={headingId} className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-6">

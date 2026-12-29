@@ -1,61 +1,32 @@
 /**
- * The AI-use statement on the PRISMA tab, built from the stored pre-screen rows. It claims nothing
- * until both reads succeed: loading renders nothing and a failed read renders an error, never "no AI
- * used". Only a successful read with no run says no AI pre-screening is recorded.
+ * The AI-use statement on the PRISMA page: the sentences Methods has, from the same facts. Nothing while
+ * they are read, when they cannot be, and when no use of AI is stored, which is not the same as none.
  */
 import {Check, Copy} from 'lucide-react';
 import {useId} from 'react';
 
 import {Button} from '@/components/ui/button';
-import {useAiState, useCalibration} from '@/hooks/screening/useScreeningAi';
+import {useMethodsFacts} from '@/hooks/reporting/useMethodsFacts';
 import {useCopyToClipboard} from '@/hooks/useCopyToClipboard';
 import {t} from '@/lib/copy';
-import {buildAiUseStatement} from '@/lib/screening/aiStatement';
+import {aiUseStatement} from '@/lib/reporting/aiText';
 
 export function AiUseStatement({projectId}: {projectId: string}) {
-  const state = useAiState(projectId);
-  const calibration = useCalibration(projectId);
+  const facts = useMethodsFacts(projectId);
   const {copied, copy} = useCopyToClipboard();
   const headingId = useId();
-
-  if (state.isError || calibration.isError) {
-    return (
-      <p role="alert" className="text-xs text-muted-foreground">
-        {t('screeningAi', 'statementLoadError')}
-      </p>
-    );
-  }
-  if (!state.isSuccess || !calibration.isSuccess) return null;
-
-  const text = buildAiUseStatement({
-    aiVisibleSince: state.data.ai_visible_since,
-    prefixSize: calibration.data.prefix_size,
-    keys: calibration.data.keys,
-  });
-  const empty = text === null ? t('screeningAi', state.data.run === null ? 'statementNone' : 'statementNotYet') : null;
-
+  const text = facts.data ? aiUseStatement(facts.data) : null;
+  if (text === null) return null;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+    <section aria-labelledby={headingId} className="flex flex-col items-start gap-2">
       <h3 id={headingId} className="text-sm font-semibold text-foreground">
-        {t('screeningAi', 'statementTitle')}
+        {t('screeningAi', 'mUse')}
       </h3>
-      {text === null ? (
-        <p className="text-[13px] text-muted-foreground">{empty}</p>
-      ) : (
-        <>
-          {text.split('\n\n').map((paragraph) => (
-            <p key={paragraph} className="select-text text-[13px] text-foreground">
-              {paragraph}
-            </p>
-          ))}
-          <div>
-            <Button size="sm" variant="outline" onClick={() => copy(text)}>
-              {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
-              {copied ? t('screeningAi', 'statementCopied') : t('screeningAi', 'statementCopy')}
-            </Button>
-          </div>
-        </>
-      )}
+      <p className="select-text text-[13px] text-foreground wrap-anywhere">{text}</p>
+      <Button size="sm" variant="outline" onClick={() => copy(text)}>
+        {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
+        {copied ? t('reporting', 'methodsCopied') : t('reporting', 'methodsCopy')}
+      </Button>
     </section>
   );
 }

@@ -23,7 +23,6 @@ from sqlalchemy import (
     and_,
     any_,
     cast,
-    exists,
     func,
     literal,
     or_,
@@ -121,9 +120,9 @@ def selected_elsewhere(article: type[Article]) -> ColumnElement[bool]:
     )
 
 
-# THE queue order (the queue, the AI run selection and the calibration prefix use it):
-# md5(assignment id), a stable shuffle that is the same for every reviewer. Records
-# imported later mix with the old ones.
+# THE queue order (the queue and what the AI reads next use it): md5(assignment id), a
+# stable shuffle that is the same for every reviewer. Records imported later mix with the
+# old ones.
 QUEUE_ORDER = (func.md5(cast(ScreeningAssignment.id, Text)),)
 
 
@@ -396,16 +395,20 @@ class ScreeningRepository:
         row = (await self.db.execute(stmt)).one_or_none()
         return None if row is None else LastAnswer(*row)
 
-    async def has_answered(self, *, assignment_id: UUID, reviewer_id: UUID) -> bool:
-        """The reviewer ever answered this guard-bound assignment, withdrawn answers included."""
-        stmt = select(
-            exists().where(
-                ScreeningDecision.assignment_id == assignment_id,
-                ScreeningDecision.reviewer_id == reviewer_id,
+    async def ever_answered(
+        self, *, project_id: UUID, reviewer_id: UUID, assignment_ids: Sequence[UUID]
+    ) -> set[UUID]:
+        """Those of the assignments the reviewer ever answered, withdrawn answers included."""
+        stmt = select(ScreeningAssignment.id).where(
+            ScreeningAssignment.project_id == project_id,
+            any_of(ScreeningAssignment.id, assignment_ids),
+            looked_up(
+                ScreeningDecision.assignment_id == ScreeningAssignment.id,
+                ScreeningDecision.reviewer_id.is_not_distinct_from(reviewer_id),
                 ScreeningDecision.decision != _WITHDRAWN,
-            )
+            ),
         )
-        return bool((await self.db.execute(stmt)).scalar_one())
+        return set((await self.db.execute(stmt)).scalars().all())
 
     async def first_answer(
         self, *, assignment_id: UUID, reviewer_id: UUID
@@ -530,8 +533,6 @@ class ScreeningRepository:
         exclusion_reason: str | None,
         rationale: str | None,
         *,
-        ai_suggestion_id: UUID | None = None,
-        ai_visible_at_decision: bool = False,
         sorting_version: int | None = None,
     ) -> ScreeningDecision:
         """One INSERT: a decision row is never updated, a change is a new row."""
@@ -541,8 +542,6 @@ class ScreeningRepository:
             decision=decision,
             exclusion_reason=exclusion_reason,
             rationale=rationale,
-            ai_suggestion_id=ai_suggestion_id,
-            ai_visible_at_decision=ai_visible_at_decision,
             sorting_version=sorting_version,
         )
         self.db.add(row)
@@ -567,9 +566,6 @@ class ScreeningRepository:
         selected_decision_id: UUID | None,
         rationale: str | None,
         decided_by: UUID,
-        *,
-        ai_suggestion_id: UUID | None = None,
-        ai_visible_at_decision: bool = False,
     ) -> ScreeningArbitration:
         """One INSERT: a ruling is never updated, a re-ruling is a new row."""
         row = ScreeningArbitration(
@@ -579,8 +575,6 @@ class ScreeningRepository:
             selected_decision_id=selected_decision_id,
             rationale=rationale,
             decided_by=decided_by,
-            ai_suggestion_id=ai_suggestion_id,
-            ai_visible_at_decision=ai_visible_at_decision,
         )
         self.db.add(row)
         await self.db.flush()

@@ -32,7 +32,7 @@ from app.services.duplicate_check_service import wait_again
 from app.services.duplicate_groups import Group, stored_finding
 from app.services.duplicate_read_service import DuplicateReadService, waiting_groups
 from app.services.duplicate_rules import BASIS, live_record
-from app.services.screening_config_service import ProjectNotFoundError
+from app.services.project_ai_context import ProjectNotFoundError
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_review_service import included_article_ids
 

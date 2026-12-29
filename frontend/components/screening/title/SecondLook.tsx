@@ -1,16 +1,19 @@
 /**
  * The one place for what needs another reading, in both phases, with why and both answers.
  * Start (Enter) opens the first, a full-text record with its phase in the address. Who sees which
- * record is the server's rule: a row is here when the caller reads it as `conflict`.
+ * record is the server's rule: a row is here when the caller reads it as `conflict`, or when the server says
+ * that the AI found nothing against a record they excluded. The records of the AI never hold up the others.
  */
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
+import {useAiDifferences} from '@/hooks/screening/useScreeningAi';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
+import {unfitText} from '@/lib/screening/aiView';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {hasFullTextStep} from '@/lib/screening/home';
+import {hasFullTextStep, isAiMatchOn} from '@/lib/screening/home';
 import {isReadOnly, secondLookRows} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
@@ -49,7 +52,25 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   const reads = hasFullText ? [title, fullText] : [title];
   // A later read that fails leaves the list as it was.
   const failed = reads.find((read) => read.isError && read.data === undefined);
-  const rows = secondLookRows(title.data?.rows, hasFullText ? fullText.data?.rows : undefined);
+  const differences = useAiDifferences(projectId, !viewer && isAiMatchOn(config) && config.can_review);
+  const rows = secondLookRows(title.data?.rows, hasFullText ? fullText.data?.rows : undefined, differences.data);
+  /** Why it is here, the AI's reason last. */
+  const reasons = (row: ScreeningRecordRow) => {
+    const found = differences.data?.find((one) => one.assignment_id === row.assignment_id);
+    const ofAi = found && unfitText({kind: 'nothing_against', criteria: found.unclear});
+    return (
+      <>
+        {row.second_look && <span className="block text-foreground">{why(row.second_look)}</span>}
+        {/* Whole in Criteria of the record. */}
+        {ofAi && <span className="line-clamp-2 text-foreground wrap-anywhere">{ofAi}</span>}
+      </>
+    );
+  };
+  const answers = (row: ScreeningRecordRow) => {
+    if (row.second_look) return <AnswersListed answers={row.second_look.answers} />;
+    const decision = row.my_decision ?? row.outcome;
+    return decision && <AnswersListed answers={[{mine: row.my_decision !== null, reviewer_name: null, decision}]} />;
+  };
 
   const open = useOpenRecord(projectId, 'second_look');
   const start = () => {
@@ -64,12 +85,12 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     {
       header: t('screeningLists', 'columnWhy'),
       className: 'w-[30%]',
-      cell: (row) => row.second_look && <span className="text-foreground">{why(row.second_look)}</span>,
+      cell: reasons,
     },
     {
       header: t('screeningLists', 'columnAnswers'),
       className: 'w-[28%]',
-      cell: (row) => row.second_look && <AnswersListed answers={row.second_look.answers} />,
+      cell: answers,
     },
   ];
 
@@ -84,7 +105,8 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
         />
       );
     }
-    if (reads.some((read) => read.isPending)) return <LoadingState />;
+    if (reads.some((read) => read.isPending) || (rows.length === 0 && differences.isLoading)) return <LoadingState />;
+    if (rows.length === 0 && differences.isError) return <NotLoaded onRetry={() => void differences.refetch()} />;
     if (rows.length === 0) return <Notice title={t('screeningLists', 'secondLookEmpty')} />;
     return (
       <>
@@ -99,6 +121,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
             <KbdBadge keys={['Enter']} className="border-primary-foreground/40 bg-transparent text-primary-foreground" />
           </Button>
         </div>
+        {differences.isError && <NotLoaded onRetry={() => void differences.refetch()} />}
         <RecordRows
           memory={`${projectId}:second_look`}
           rows={rows}
@@ -110,12 +133,8 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
                 {row.phase === 'full_text' && (
                   <span className="text-muted-foreground">{t('screeningLists', 'fullText')}</span>
                 )}
-                {row.second_look && (
-                  <>
-                    <span className="text-foreground">{why(row.second_look)}</span>
-                    <AnswersListed answers={row.second_look.answers} />
-                  </>
-                )}
+                {reasons(row)}
+                {answers(row)}
               </span>
             ),
           })}
@@ -129,5 +148,17 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     <ListFrame projectId={projectId} title={t('screeningLists', 'secondLookTitle')}>
       {body()}
     </ListFrame>
+  );
+}
+
+/** What the AI put here is not read: the others are still all here. */
+function NotLoaded({onRetry}: {onRetry: () => void}) {
+  return (
+    <p className="flex shrink-0 items-center gap-2 text-[13px] text-foreground">
+      {t('screeningAi', 'notLoaded')}
+      <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+        {t('screeningLists', 'retry')}
+      </Button>
+    </p>
   );
 }

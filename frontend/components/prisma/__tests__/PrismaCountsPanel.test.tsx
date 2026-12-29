@@ -6,7 +6,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
 // A session token: apiClient refuses to send a request without one.
 vi.mock('@/hooks/useProjectMemberRole', () => ({
@@ -73,8 +73,6 @@ const FT_ON = {
   full_text_in_progress: false,
 };
 
-const AI_RUN_URL = '*/api/v1/projects/:projectId/screening/ai-run';
-const CALIBRATION_URL = '*/api/v1/projects/:projectId/screening/calibration';
 const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
 
 const CONFIG = {
@@ -118,14 +116,6 @@ function renderPanel() {
 }
 
 describe('PrismaCountsPanel', () => {
-  // The AI-use statement reads two more endpoints; no AI pre-screen by default.
-  beforeEach(() => {
-    server.use(
-      http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
-    );
-  });
-
   it('shows a busy region while loading', async () => {
     server.use(http.get(PRISMA_URL, () => new Promise<never>(() => {})));
     renderPanel();
@@ -293,30 +283,6 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText(/awaiting/i)).toBeNull();
   });
 
-  it('shows the AI-use statement after the counts, leaving the counts table unchanged', async () => {
-    const key = {
-      engine: {provider: 'openai', model: 'gpt-4o-mini'},
-      prompt: {name: 'screening_title_abstract', version: 'v1', protocol_revision: 2},
-      first_run_at: '2026-12-01T10:00:00Z',
-      last_run_at: '2026-12-01T10:00:00Z',
-      tp: 4, fn: 1, fp: 2, tn: 3, human_positive: 5,
-      recall: {value: 0.8, low: 0.376, high: 0.964, n: 5},
-      specificity: {value: 0.6, low: 0.231, high: 0.882, n: 5},
-      no_abstract: 0, failed: 0, not_run: 0, disagreements: null, disagreements_withheld: null,
-    };
-    server.use(
-      http.get(PRISMA_URL, () => ok(COUNTS)),
-      // The current choice asks two people; that says nothing about who answered.
-      http.get(CONFIG_URL, () => ok(CONFIG)),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 10, keys: [key]})),
-    );
-    renderPanel();
-    expect(await screen.findByText(/recall was 80\.0%/)).toBeInTheDocument();
-    expect(screen.getByRole('row', {name: 'Records screened 3'})).toBeInTheDocument();
-    // Who screened is counted from the stored answers, in Methods; the current choice is not it.
-    expect(screen.queryByText(/human reviewer|Disagreements/)).toBeNull();
-  });
-
   it('shows the unique-studies line in the counts and in the empty state', async () => {
     const verified = {
       studies_included: 4,
@@ -338,14 +304,6 @@ describe('PrismaCountsPanel', () => {
     server.use(http.get(PRISMA_URL, () => ok(EMPTY)));
     renderPanel();
     expect(await screen.findByRole('row', {name: 'Unique studies Not verified'})).toBeInTheDocument();
-  });
-
-  it('puts the unique-studies line above the AI-use statement', async () => {
-    server.use(http.get(PRISMA_URL, () => ok(COUNTS)));
-    renderPanel();
-    const line = await screen.findByRole('row', {name: 'Unique studies Not verified'});
-    const statement = await screen.findByRole('heading', {name: 'AI use statement'});
-    expect(line.compareDocumentPosition(statement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('full text off: records included at title/abstract, no maybe line, no reports box', async () => {

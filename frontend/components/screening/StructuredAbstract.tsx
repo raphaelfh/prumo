@@ -10,8 +10,8 @@ interface StructuredAbstractProps {
   abstract: string;
   /** One level under the heading that holds the abstract. */
   labelLevel?: 'h3' | 'h4';
-  /** Draws the text of a section, never its label; `earlier`: the texts of the sections before it. */
-  renderText?: (text: string, earlier: readonly string[]) => ReactNode;
+  /** Draws the text of a section, never its label; `earlier`: the texts of the sections before it; `start`: its place in the abstract. */
+  renderText?: (text: string, earlier: readonly string[], start: number) => ReactNode;
 }
 
 const asSent = (text: string): ReactNode => text;
@@ -23,7 +23,7 @@ export function StructuredAbstract({
 }: StructuredAbstractProps) {
   const sections = parseStructuredAbstract(abstract);
   if (sections === null) {
-    return <p className="whitespace-pre-line leading-relaxed text-foreground">{renderText(abstract, [])}</p>;
+    return <p className="whitespace-pre-line leading-relaxed text-foreground">{renderText(abstract, [], 0)}</p>;
   }
   const texts = sections.map(({text}) => text);
   return (
@@ -31,14 +31,14 @@ export function StructuredAbstract({
       {sections.map((section, index) =>
         section.label === null ? (
           <p key={index} className="leading-relaxed text-foreground">
-            {renderText(section.text, texts.slice(0, index))}
+            {renderText(section.text, texts.slice(0, index), section.start)}
           </p>
         ) : (
           <section key={index} className="flex flex-col gap-0.5">
             <Label className="text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
               {section.label}
             </Label>
-            <p className="leading-relaxed text-foreground">{renderText(section.text, texts.slice(0, index))}</p>
+            <p className="leading-relaxed text-foreground">{renderText(section.text, texts.slice(0, index), section.start)}</p>
           </section>
         ),
       )}

@@ -13,14 +13,6 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn().mockResolvedValue({data: {session: {access_token: 't'}}})}},
 }));
 
-const ai = vi.hoisted(() => ({
-  state: {} as Record<string, unknown>,
-  calibration: {} as Record<string, unknown>,
-}));
-vi.mock('@/hooks/screening/useScreeningAi', () => ({
-  useAiState: () => ai.state,
-  useCalibration: () => ai.calibration,
-}));
 const copy = vi.fn();
 vi.mock('@/hooks/useCopyToClipboard', () => ({
   useCopyToClipboard: () => ({copied: false, copy}),
@@ -76,16 +68,6 @@ const comeBack = () =>
     focusManager.setFocused(true);
   });
 
-const KEY = {
-  engine: {provider: 'openai', model: 'gpt-x'}, prompt: {name: 'ta', version: '1', protocol_revision: 2},
-  first_run_at: '2026-12-01T00:00:00Z', last_run_at: '2026-12-02T00:00:00Z',
-  human_positive: null, recall: null, specificity: null,
-};
-
-function settled(data: object) {
-  return {isPending: false, isError: false, isSuccess: true, data, refetch: vi.fn()};
-}
-
 const newClient = () => new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
 
 function view(client = newClient()) {
@@ -98,8 +80,6 @@ function view(client = newClient()) {
 
 beforeEach(() => {
   copy.mockReset();
-  ai.state = settled({ai_visible: false, ai_visible_since: null, run: null});
-  ai.calibration = settled({prefix_size: null, keys: []});
   server.use(
     http.get(URL_, () => answerFacts(null)),
     http.get(PROTOCOL_URL, () => answerProtocol(null)),
@@ -116,7 +96,8 @@ describe('MethodsView', () => {
     expect(screen.getByText(/Full-text retrieval: not recorded/)).toBeInTheDocument();
     // A long source name without spaces stays inside the box.
     expect(screen.getByText(/Full-text retrieval: not recorded/)).toHaveClass('wrap-anywhere');
-    expect(screen.getByText(/No AI pre-screening is recorded/)).toBeInTheDocument();
+    // Nothing is said about AI, neither used nor not used.
+    expect(screen.queryByText(/\bAI\b/)).toBeNull();
     expect(screen.getByText(/draft/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Copy methods text'}));
     await waitFor(() => expect(copy).toHaveBeenCalledWith(expect.stringContaining('PubMed')));
@@ -128,39 +109,17 @@ describe('MethodsView', () => {
     expect(screen.getByText(/Records screened: 10/)).toBeInTheDocument();
   });
 
-  it('never states the AI pre-screen blind sample, whoever reads it', async () => {
-    ai.state = settled({ai_visible: true, ai_visible_since: '2026-12-03T00:00:00Z', run: {active: false}});
-    ai.calibration = settled({prefix_size: 100, keys: [{
-      ...KEY, human_positive: 5,
-      recall: {value: 0.9, low: 0.8, high: 0.95, n: 5}, specificity: {value: 0.8, low: 0.7, high: 0.9, n: 95},
-    }]});
-    view();
-    expect(await screen.findByText(/gpt-x/)).toBeInTheDocument();
-    expect(screen.queryByText(/recall|sensitivity|blind sample/i)).toBeNull();
-  });
-
-  it('gives a non-manager the same provenance sentence, with no figures and no blind-sample claim', async () => {
-    ai.state = settled({ai_visible: true, ai_visible_since: '2026-12-03T00:00:00Z', run: {active: false}});
-    ai.calibration = settled({prefix_size: null, keys: [KEY]});
-    view();
-    expect(await screen.findByText(/gpt-x/)).toBeInTheDocument();
-    expect(screen.queryByText(/recall|sensitivity|blind sample|no calibration/i)).toBeNull();
-  });
-
-  it('claims nothing about AI use while the reads are loading', async () => {
-    ai.state = {isPending: true, isError: false, isSuccess: false, data: undefined, refetch: vi.fn()};
-    view();
-    await screen.findByRole('status');
-    expect(screen.queryByText(/No AI pre-screening is recorded/)).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Copy methods text'})).toBeNull();
-  });
-
-  it('shows an error state, and no copy button, when an AI read failed', async () => {
-    ai.calibration = {isPending: false, isError: true, isSuccess: false, data: undefined, refetch: vi.fn()};
-    view();
-    expect(await screen.findByRole('button', {name: /try again/i})).toBeInTheDocument();
-    expect(screen.queryByText(/No AI pre-screening is recorded/)).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Copy methods text'})).toBeNull();
+  it('asks only for its facts and the protocol', async () => {
+    const asked = new Set<string>();
+    const note = ({request}: {request: Request}) => void asked.add(new URL(request.url).pathname);
+    server.events.on('request:start', note);
+    try {
+      view();
+      await screen.findByRole('button', COPY);
+    } finally {
+      server.events.removeListener('request:start', note);
+    }
+    expect([...asked].sort()).toEqual(['/api/v1/projects/p1/protocol', '/api/v1/projects/p1/reporting/methods']);
   });
 
   it('shows an error state when the facts fail', async () => {

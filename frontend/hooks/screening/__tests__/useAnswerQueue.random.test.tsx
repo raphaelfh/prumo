@@ -1,8 +1,7 @@
 /**
  * The answer queue and its bridge under random work: a person who answers, undoes, changes, leaves
  * and comes back, settles, keeps, and edits a note after a failure; a colleague on the same records,
- * who may answer differently and settle too; AI suggestions that are made again; a start that a
- * manager has to confirm; at full text, main reasons that the protocol changes; and a network that is slow, loses requests and responses, and asks to
+ * who may answer differently and settle too; a start that a manager has to confirm; at full text, main reasons that the protocol changes; and a network that is slow, loses requests and responses, and asks to
  * wait; at title and abstract, a sorted list of the person's own that is learned, learned again and
  * turned off and on at any moment. The seeds are fixed, so a run is always the same one.
  *
@@ -84,8 +83,8 @@ type Random = ReturnType<typeof randomOf>;
 const inFull = (
   kind: 'answer' | 'ruling',
   id: string,
-  body: Pick<ScreeningArbitrationCreate, 'decision' | 'exclusion_reason' | 'rationale' | 'ai_suggestion_id'>,
-) => `${kind} ${id}:${answerOf(body.decision!, body.exclusion_reason)} "${body.rationale ?? ''}" on ${body.ai_suggestion_id}`;
+  body: Pick<ScreeningArbitrationCreate, 'decision' | 'exclusion_reason' | 'rationale'>,
+) => `${kind} ${id}:${answerOf(body.decision!, body.exclusion_reason)} "${body.rationale ?? ''}"`;
 
 /** The server's rules for one phase; two answers on a record stay held, so its author may still undo. */
 function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, chosenAtStart: boolean, confirmed: boolean) {
@@ -100,13 +99,12 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
   /** The colleague's rulings that mine replaced. */
   const overruled: string[] = [];
   const ruled: string[] = [];
-  /** Each stored write in full: what, with which note, on which suggestion. */
+  /** Each stored write in full: what, with which note. */
   const stored: string[] = [];
-  /** How often the suggestion, or the colleague's answer, was made again. */
+  /** How often the colleague's answer was made again. */
   const made = new Map<string, number>();
-  const again = (what: string) => void made.set(what, (made.get(what) ?? 0) + 1);
-  const suggestionOf = (id: string) => `s-${id}-${made.get(`s ${id}`) ?? 0}`;
-  const peerOf = (id: string) => `p-${id}-${made.get(`p ${id}`) ?? 0}`;
+  const peerAgain = (id: string) => void made.set(id, (made.get(id) ?? 0) + 1);
+  const peerOf = (id: string) => `p-${id}-${made.get(id) ?? 0}`;
   const state = {confirmed, calm: false, writes: 0, mostWrites: 0, sent: [] as string[], limitedUntil: 0, reasons: [...REASONS]};
   /** The person's own sorted list, and whether the reads give it. */
   const sorting = {ids: [...IDS], learned: 0, isOn: false};
@@ -121,7 +119,6 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
     const common = {
       ...assignmentFor(ROWS.find((candidate) => candidate.assignment_id === id)!),
       my_decision: answer,
-      ai_suggestion: {id: suggestionOf(id)} as ScreeningAssignmentRead['ai_suggestion'],
     };
     if (differ.has(id)) {
       return {
@@ -185,7 +182,6 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
     if (reason !== before?.exclusion_reason) offers(reason);
     if (before && twoPeople) throw refuse('SCREENING_DECISION_FINAL');
     if (!before && !twoPeople && theirs.has(id)) throw refuse('SCREENING_REVIEWER_CAP');
-    if (body.ai_suggestion_id !== suggestionOf(id)) throw refuse('SCREENING_AI_SUGGESTION_STALE');
     log.push(`${id}:${answerOf(body.decision, reason)}`);
     stored.push(inFull('answer', id, body));
     marks.push(`${id} ${body.from_sorted_list ?? false}`);
@@ -204,7 +200,6 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
     if (body.ruled_on_decision_ids.join() !== [mine.get(id)!.id, peerOf(id)].join()) throw refuse('SCREENING_STALE_DECISIONS');
     const stands = rulings.get(id);
     if (body.seen_ruling_id !== (stands?.id ?? null)) throw refuse('SCREENING_STALE_DECISIONS');
-    if (body.ai_suggestion_id !== suggestionOf(id)) throw refuse('SCREENING_AI_SUGGESTION_STALE');
     const reason = body.exclusion_reason ?? null;
     if (![stands?.reason, mine.get(id)!.exclusion_reason].includes(reason)) offers(reason);
     if (stands && !stands.mine) overruled.push(stands.id);
@@ -264,7 +259,7 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
     state.sent.push(`${auth.userId} undo`);
     return request(() => undo(body.decision_id), true);
   });
-  return {state, log, mine, theirs, differ, rulings, overruled, ruled, stored, marks, sorting, again, read, undoable, list};
+  return {state, log, mine, theirs, differ, rulings, overruled, ruled, stored, marks, sorting, peerAgain, read, undoable, list};
 }
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -316,7 +311,7 @@ async function run(
   const settlings: string[] = [];
   /** The rulings that were on screen when the person settled a record. */
   const seenRulings = new Set<string>();
-  /** Everything the person gave, in full, with the suggestion that was on screen. */
+  /** Everything the person gave, in full. */
   const given = new Set<string>();
   const story: string[] = [];
   const problem = (what: string) =>
@@ -331,12 +326,11 @@ async function run(
   };
   const cached = (id: string) => client.getQueryData<ScreeningAssignmentRead>(screeningKeys.assignment(id));
   const refOf = (id: string) => ({id, articleId: `art-${id}`, name: id, rank: IDS.indexOf(id) + 1, order: null});
-  /** What is on screen goes with the answer: the note and the suggestion. */
+  /** What is on screen goes with the answer: the note. */
   const give = (kind: 'answer' | 'ruling', id: string, answer: Answer, note: string) => {
     const {decision, exclusionReason} = partsOf(answer);
-    const aiSuggestionId = cached(id)!.ai_suggestion!.id;
-    given.add(inFull(kind, id, {decision, exclusion_reason: exclusionReason, rationale: note, ai_suggestion_id: aiSuggestionId}));
-    return {decision, exclusionReason, note, aiSuggestionId};
+    given.add(inFull(kind, id, {decision, exclusion_reason: exclusionReason, rationale: note}));
+    return {decision, exclusionReason, note};
   };
   const noteOf = (id: string) => queue.snapshot().notes[id] ?? cached(id)?.my_decision?.rationale ?? '';
   const write = (id: string) => act(() => queue.keepNote(id, `note ${story.length}`));
@@ -385,7 +379,7 @@ async function run(
     const {code} = notice.error as ApiError;
     // The colleague closed the record: with an answer where one decides, or with one that differs.
     const byColleague =
-      (['SCREENING_REVIEWER_CAP', 'RECORD_CHANGED'].includes(code) && !twoPeople && server.theirs.has(id)) ||
+      (code === 'SCREENING_REVIEWER_CAP' && !twoPeople && server.theirs.has(id)) ||
       (code === 'SCREENING_DECISION_FINAL' && server.differ.has(id));
     // An undo: its response was lost, or the one before it had arrived after all.
     const ofUndo = !code.startsWith('SCREENING_') || code === 'SCREENING_NOT_LAST_ANSWER';
@@ -579,13 +573,9 @@ async function run(
       } else sorting.isOn = !sorting.isOn;
       story.push(`${Date.now()} the list is ${sorting.isOn ? `${sorting.learned}: ${sorting.ids.join()}` : 'not sorted'}`);
     }
-    const what = random.upTo(160);
+    const what = random.upTo(156);
     if (what >= 100) {
-      const id = random.of(IDS);
-      if (what < 104) {
-        story.push(`${Date.now()} the suggestion of ${id} is made again`);
-        server.again(`s ${id}`);
-      } else if (what < 113) {
+      if (what < 109) {
         // The colleague answers one of mine differently, and both show.
         const answered = [...server.mine.keys()];
         if (twoPeople && answered.length > 0) {
@@ -593,18 +583,18 @@ async function run(
           story.push(`${Date.now()} differ ${shown}`);
           shows(shown);
         }
-      } else if (what < 116) {
+      } else if (what < 112) {
         const shown = [...server.differ].at(-1);
-        if (shown && random.chance(0.5)) server.again(`p ${shown}`);
+        if (shown && random.chance(0.5)) server.peerAgain(shown);
         else if (shown) server.rulings.set(shown, {id: `theirs-${step}`, ...theirRuling(), mine: false});
         story.push(`${Date.now()} colleague on ${shown}`);
-      } else if (what < 118) {
+      } else if (what < 114) {
         server.state.confirmed = true;
         story.push(`${Date.now()} a manager confirms`);
       } else if (!view) continue;
-      else if (what < 121) editFailed();
-      else if (what < 124) keep();
-      else if (what < 127) giveAgain();
+      else if (what < 117) editFailed();
+      else if (what < 120) keep();
+      else if (what < 123) giveAgain();
       else settle();
     } else if (what < 77) {
       if (!view) continue;

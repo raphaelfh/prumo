@@ -21,16 +21,20 @@ import {useAuth} from '@/contexts/AuthContext';
 import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
+import {useLineMoved} from '@/hooks/screening/useLineMoved';
+import {useAiReading} from '@/hooks/screening/useScreeningAi';
 import {useScreeningOrder} from '@/hooks/screening/useScreeningOrder';
 import {screeningRecordsQueryOptions, useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
+import {homeLine} from '@/lib/screening/aiView';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
   hasFullTextStep,
   homeCounts,
+  isAiMatchOn,
   isNewRecords,
   lastAnswers,
   rememberDone,
@@ -41,6 +45,7 @@ import {PLACE_PARAMS} from '@/lib/screening/place';
 import {missingPdfCount} from '@/lib/screening/pdfFilter';
 import {inMyQueue, isReadOnly} from '@/lib/screening/records';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
+import type {ScreeningAiProgressRead} from '@/services/screeningAiService';
 import type {
   ScreeningConfigRead,
   ScreeningOrderRead,
@@ -78,6 +83,8 @@ interface TitleHomeProps {
   check: DuplicateCheckRead | undefined;
   request: DuplicateCheckRequest;
   onSetup: () => void;
+  /** Setup at the AI match. */
+  onAiMatch: () => void;
   terms?: HomeTerms;
   onMethods: () => void;
 }
@@ -163,6 +170,7 @@ function ReadHome(props: TitleHomeProps) {
 
   // Asked for beside the records, so that its row does not come after the others.
   const {data: order} = useScreeningOrder(projectId, phase === 'title_abstract' && config.can_review);
+  const {data: reading} = useAiReading(projectId, phase === 'title_abstract' && isAiMatchOn(config));
 
   if (records.data === undefined) {
     return (
@@ -186,15 +194,16 @@ function ReadHome(props: TitleHomeProps) {
       </WithoutRows>
     );
   }
-  return <Home {...props} list={records.data} order={order} />;
+  return <Home {...props} list={records.data} order={order} reading={reading} />;
 }
 
 interface HomeProps extends TitleHomeProps {
   list: ScreeningRecordsRead;
   order: ScreeningOrderRead | undefined;
+  reading: ScreeningAiProgressRead | undefined;
 }
 
-function Home({phase, projectId, config, list, order, check, request, onSetup, terms, onMethods}: HomeProps) {
+function Home({phase, projectId, config, list, order, reading, check, request, onSetup, onAiMatch, terms, onMethods}: HomeProps) {
   const viewer = isReadOnly(config);
   const userId = useAuth().user?.id ?? '';
   const phone = useIsPhone();
@@ -228,6 +237,10 @@ function Home({phase, projectId, config, list, order, check, request, onSetup, t
     if (!nothingLeft) return;
     rememberDone(userId, projectId, phase, {held: heldKey ? heldKey.split(',') : [], total});
   }, [nothingLeft, userId, projectId, phase, heldKey, total]);
+
+  // Off, or read only for another view, it is not of this home.
+  const aiReading = phase === 'title_abstract' && isAiMatchOn(config) ? reading : undefined;
+  const moved = useLineMoved(projectId, aiReading?.line, aiReading !== undefined);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -380,6 +393,12 @@ function Home({phase, projectId, config, list, order, check, request, onSetup, t
           <HomeRows
             decides={whoDecides(config)[phase]}
             order={left > 0 ? order : undefined}
+            ai={
+              aiReading && {
+                text: moved ?? homeLine(aiReading, whoDecides(config).title_abstract === 'two_people'),
+                onOpen: onAiMatch,
+              }
+            }
             answered={viewer ? decided : answered}
             total={total}
             onSetup={onSetup}

@@ -143,6 +143,7 @@ export function backend(
       if (read.status === 'decided' && read.outcome) status = LISTED[read.outcome.decision];
       else if (read.status === 'awaiting_me') status = 'to_screen';
       else if (read.status === 'conflict') status = 'conflict';
+      else if (read.my_decision) status = 'waiting';
       return listRow(n, {
         status,
         ...(prefix === 'a' && state.sortedAt && {my_place: 99 - n}),
@@ -194,8 +195,16 @@ export function backend(
       const body = (await request.json()) as ScreeningDecisionCreate;
       const refused = await write();
       if (refused) return refused;
-      state.decisions.push({id, ...body});
       const reason = body.exclusion_reason ?? null;
+      const stands = state.reads.get(id)!.my_decision;
+      // An equal answer stores nothing, but where it names the one that stands.
+      if (
+        stands?.decision === body.decision &&
+        stands.exclusion_reason === reason &&
+        stands.rationale === (body.rationale ?? null) &&
+        body.confirms_decision_id !== stands.id
+      ) return ok(state.reads.get(id));
+      state.decisions.push({id, ...body});
       const decision = mine(`new${state.decisions.length}`, body.decision, body.rationale ?? null, reason);
       state.undoable = {assignment_id: id, decision_id: decision.id};
       return ok(
@@ -264,9 +273,9 @@ function Navigator() {
 const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
 function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
-  const {view, phase, record} = screeningPlace(params, {canManage: false, chosen: true});
+  const {view, phase, record} = screeningPlace(params, {canManage: false});
   let page = (
-    <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
+    <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onAiMatch={vi.fn()} onMethods={vi.fn()} />
   );
   if (phase === 'full_text' && record === null && view !== 'queue') page = <p>Full text here</p>;
   else if (record !== null || view === 'queue') {
@@ -290,25 +299,38 @@ export function mount(cfg: ScreeningConfigRead, path: string, before?: (cache: A
   // The full-text queue reads its list only once the config says that there is that step.
   client.setQueryData(screeningKeys.config('p1'), cfg);
   before?.(client);
-  return render(
+  const page = (now: ScreeningConfigRead) => (
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${path}`]}>
           <SidebarProvider>
             <HeaderActionsProvider>
               <Header />
-              <Screens cfg={cfg} />
+              <Screens cfg={now} />
               <SidePanelSlot />
               <LeaveGuardDialog />
             </HeaderActionsProvider>
           </SidebarProvider>
         </MemoryRouter>
       </TooltipProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(page(cfg));
+  /** Another choice arrives while the screen is open. */
+  const choose = (now: ScreeningConfigRead) =>
+    act(() => {
+      client.setQueryData(screeningKeys.config('p1'), now);
+      view.rerender(page(now));
+    });
+  return {...view, choose};
 }
 
-export const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+/** What a timer sets in it is drawn only at the end of an `act`: the second one is for what that asks for. */
+export const pause = async (ms: number) => {
+  await wait(ms);
+  await wait(30);
+};
 /** The record is on screen and its quiet has passed. */
 export const reading = async (name: string) => {
   const heading = await screen.findByRole('heading', {name: `${name} title`});

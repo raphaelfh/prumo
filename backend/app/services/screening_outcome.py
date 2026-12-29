@@ -50,7 +50,6 @@ class CurrentDecision:
     exclusion_reason: str | None
     created_at: datetime
     rationale: str | None = None
-    ai_visible_at_decision: bool = False
     sorting_version: int | None = None  # see ``ScreeningDecision.sorting_version``
     settled: bool = True  # past the hold, computed in SQL by ``current_decisions``
 
@@ -64,7 +63,6 @@ class CurrentRuling:
     exclusion_reason: str | None
     created_at: datetime
     decided_by: UUID
-    ai_visible_at_decision: bool = False
     rationale: str | None = None
 
 

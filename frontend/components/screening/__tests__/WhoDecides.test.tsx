@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {toast} from 'sonner';
 
+import {config as fixture} from '@/components/screening/__tests__/screening.fixtures';
 import {WhoDecides, WhoDecidesRead} from '@/components/screening/WhoDecides';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import type {
@@ -46,8 +47,8 @@ const NONE_STORED: ScreeningPolicyRead = {
 function stored(overrides: Partial<ScreeningPolicyRead> = {}): ScreeningPolicyRead {
   return {
     ...NONE_STORED,
-    title_abstract: {id: 'ta-1', decides: 'two_people'},
-    full_text: {id: 'ft-1', decides: 'two_people'},
+    title_abstract: {id: 'ta-1', decides: 'two_people', ai_match: false},
+    full_text: {id: 'ft-1', decides: 'two_people', ai_match: false},
     ...overrides,
   };
 }
@@ -85,7 +86,7 @@ function renderWho() {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
-        <WhoDecides projectId="p1" />
+        <WhoDecides projectId="p1" config={fixture({can_manage: true})} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -166,7 +167,7 @@ describe('WhoDecides', () => {
     expect(screen.queryByText(/finds fewer studies/)).toBeNull();
   });
 
-  it('offers no AI choice', async () => {
+  it('offers no AI choice with an API that has none', async () => {
     serve();
     const {container} = renderWho();
     await group(TA);
@@ -525,7 +526,7 @@ describe('WhoDecides', () => {
   });
 
   it('reloads the choices on a stale save and keeps the selection', async () => {
-    const newer = stored({full_text: {id: 'ft-2', decides: 'one_person'}});
+    const newer = stored({full_text: {id: 'ft-2', decides: 'one_person', ai_match: false}});
     const seen = serve({reads: [stored(), newer]});
     server.use(
       http.put(POLICY_URL, async ({request}) => {

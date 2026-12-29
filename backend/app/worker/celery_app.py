@@ -85,7 +85,7 @@ celery_app.conf.update(
         # AI batch dispatcher: no LLM work, but it hands jobs to the
         # extraction queue, so it lives beside them.
         "app.worker.tasks.extraction_batch_tasks.*": {"queue": "extractions"},
-        # Screening pre-screen steps are LLM calls: same queue as the batch dispatcher.
+        # The steps of the AI match are LLM calls: same queue as the batch dispatcher.
         "app.worker.tasks.screening_ai_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.protocol_draft_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.search_suggestion_tasks.*": {"queue": "extractions"},

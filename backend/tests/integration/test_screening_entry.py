@@ -14,17 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.article import Article
 from app.models.extraction import TemplateKind
 from app.models.screening import ScreeningAssignment, ScreeningDecision
-from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.schemas.article_file_match import FileMatchItem
 from app.schemas.external_selection import ExternalSelectionWrite
-from app.schemas.llm_target import LlmTarget
 from app.schemas.project_overview import OverviewPhase
 from app.schemas.screening import (
     ScreeningArbitrationCreate,
     ScreeningDecisionCreate,
     ScreeningUndo,
 )
-from app.schemas.screening_ai import RunKey
 from app.services import external_selection_service as selection
 from app.services.article_file_match_service import ArticleFileMatchService
 from app.services.article_scope_service import resolve_scope
@@ -32,7 +29,7 @@ from app.services.hitl_session_service import HITLSessionService
 from app.services.prisma_service import prisma_counts
 from app.services.project_overview_service import build_overview
 from app.services.protocol_page_service import read_protocol
-from app.services.screening_ai_run_service import ScreeningAiRunService
+from app.services.screening_ai_reading import readable
 from app.services.screening_assignment_states import AssignmentSnapshot, assignment_states
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_errors import ScreeningStateError
@@ -60,7 +57,6 @@ from tests.integration.test_screening_policy import _body, _call_as, _path, _sav
 from tests.integration.test_screening_policy import _rows as _choices
 
 MANAGER = SEED.primary_profile
-KEY = RunKey(provider="openai", model="gpt-4o-mini", prompt_version="v1", protocol_revision=1)
 
 
 async def _select(db: AsyncSession, project_id: UUID, *articles: UUID) -> None:
@@ -145,15 +141,14 @@ async def test_selected_elsewhere_is_out_of_the_queue_by_its_selection(
     project_id, assignments = await _screened(db, 3)
     chosen, *others = assignments
     await _select(db, project_id, chosen)
-    ai = ScreeningAiRepository(db)
 
     rows = await _rows(db, project_id, MANAGER)
     assert {a for a, row in rows.items() if row.selected_elsewhere} == {chosen}
     assert rows[chosen].status == "to_screen"
     assert await _to_screen(db, project_id, MANAGER) == 2
     left = queue_order([assignments[a] for a in others])
-    assert await ai.eligible_assignment_ids(project_id, KEY) == left
-    assert [entry.assignment_id for entry in await ai.queue(project_id)] == left
+    texts = await readable(db, project_id, "title_abstract")
+    assert [text.assignment_id for text in texts] == left
     before = await prisma_counts(db, project_id)
     assert (before.externally_selected, before.screened, before.not_yet_screened) == (1, 0, 2)
 
@@ -297,21 +292,6 @@ async def test_queue_order_ignores_enrolled_at(db_session: AsyncSession) -> None
     rows = (await _rows(db, project_id, MANAGER)).values()
 
     assert [row.assignment_id for row in rows] == queue_order(ids)
-
-
-async def test_ai_run_needs_a_choice(db_session: AsyncSession) -> None:
-    """Every article has an assignment, so without a choice the run would read a project that
-    does not screen."""
-    project_id = await make_project(db_session)
-    article = await make_screening_article(db_session, project_id)
-    await enroll_articles(db_session, project_id, [article], by=MANAGER)
-
-    with pytest.raises(ScreeningStateError) as refused:
-        await ScreeningAiRunService(db_session).start(
-            project_id, MANAGER, LlmTarget(provider="openai", model="gpt-4o-mini")
-        )
-
-    assert refused.value.code == "SCREENING_NOT_CONFIGURED"
 
 
 # --- every article enters by itself; nobody enrolls or sends ----------------------------------

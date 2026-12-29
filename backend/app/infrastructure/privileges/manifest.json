@@ -138,6 +138,11 @@
       "authenticated": [],
       "public": []
     },
+    "refuse_screening_ai_consent_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "refuse_search_strategy_version_change()": {
       "anon": [],
       "authenticated": [],
@@ -524,12 +529,22 @@
       "authenticated": [],
       "public": []
     },
+    "screening_ai_consents": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "screening_ai_runs": {
       "anon": [],
       "authenticated": [],
       "public": []
     },
     "screening_ai_suggestions": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "screening_ai_views": {
       "anon": [],
       "authenticated": [],
       "public": []

@@ -32,7 +32,6 @@ from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.screening_ai import RunKey
 from app.services import external_selection_service, reporting_methods_service, study_service
 from app.services.duplicate_rules import find_pairs
 from app.services.screening_outcome import HOLD
@@ -43,6 +42,7 @@ from tests.integration.helpers.outdated_statistics import (
     outdated_statistics,
     rereads,
 )
+from tests.integration.helpers.screening_ai_fixtures import make_consent
 from tests.integration.helpers.shared_fixtures import make_project
 from tests.integration.helpers.statement_limit import read_within
 
@@ -96,7 +96,7 @@ _FLAGS = 1_000
 _STUDIES = 300
 _AI_RUNS = 50
 _READ_PER_RUN = 100
-_RUN_KEY = RunKey(provider="openai", model="gpt-4o-mini", prompt_version="v1", protocol_revision=1)
+_IDENTITY = "identity"
 
 
 async def _fill_pairs(db: AsyncSession) -> UUID:
@@ -207,16 +207,16 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
             .limit(_READ_PER_RUN)
         )
     )
+    consent_id = await make_consent(db, project_id, SEED.primary_profile, identity=_IDENTITY)
     runs = [
         {
             "id": uuid4(),
             "project_id": project_id,
             "created_by": SEED.primary_profile,
-            "engine": {"provider": _RUN_KEY.provider, "model": _RUN_KEY.model},
-            "prompt": {
-                "version": _RUN_KEY.prompt_version,
-                "protocol_revision": _RUN_KEY.protocol_revision,
-            },
+            "consent_id": consent_id,
+            "identity": _IDENTITY,
+            "engine": {"provider": "openai", "model": "gpt-4o-mini"},
+            "prompt": {"version": "v1", "protocol_revision": 1, "criteria": []},
             "assignment_ids": read,
         }
         for _ in range(_AI_RUNS)
@@ -225,7 +225,13 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
     await db.execute(
         insert(ScreeningAiSuggestion),
         [
-            {"id": uuid4(), "run_id": run["id"], "assignment_id": i, "outcome": "no_abstract"}
+            {
+                "id": uuid4(),
+                "run_id": run["id"],
+                "assignment_id": i,
+                "outcome": "no_abstract",
+                "input_hash": "0" * 64,
+            }
             for run in runs
             for i in read
         ],
@@ -247,8 +253,8 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("records_full_text", _PAIRS),
         ("study_reads", _STUDIES),
         ("external_ids", _PAIRS),
-        ("ai_selection", 0),
-        ("ai_queue", 0),
+        ("ai_selection", _PAIRS),
+        ("ai_results", _AI_RUNS),
         ("hidden_primary", 1),
     ],
 )
@@ -293,9 +299,14 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
     if read == "external_ids":
         return len(await external_selection_service.active_ids(db, project_id))
     if read == "ai_selection":
-        return len(await ScreeningAiRepository(db).eligible_assignment_ids(project_id, _RUN_KEY))
-    if read == "ai_queue":
-        return len(await ScreeningAiRepository(db).queue(project_id))
+        return len(await ScreeningAiRepository(db).phase_texts(project_id, TITLE_ABSTRACT))
+    if read == "ai_results":
+        ids = await ScreeningRepository(db).live_assignment_ids_by_article(
+            project_id=project_id, phase=TITLE_ABSTRACT
+        )
+        ai = ScreeningAiRepository(db)
+        rows = await ai.results(project_id, TITLE_ABSTRACT, list(ids.values()))
+        return len({row.run_id for row in rows})
     if read == "live_article_ids":
         return len(await ScreeningRepository(db).live_article_ids(project_id=project_id))
     args: dict[str, Any] = {"project_id": project_id}
@@ -321,6 +332,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
         ai = ScreeningAiRepository(db)
         some = {**whole, "article_ids": ids}
         first = {**whole, "phase": TITLE_ABSTRACT}
+        assignments = list((await screening.live_assignment_ids_by_article(**first)).values())
         reads: dict[str, Callable[[], Awaitable[Any]]] = {
             "article_sources": lambda: repo.article_sources(**whole),
             "article_sources of some": lambda: repo.article_sources(**some),
@@ -350,8 +362,19 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
                 **whole, assignment_ids=ids
             ),
             "selected_elsewhere_ids": lambda: screening.selected_elsewhere_ids(**whole),
-            "ai_selection": lambda: ai.eligible_assignment_ids(project_id, _RUN_KEY),
-            "ai_queue": lambda: ai.queue(project_id),
+            "ai_selection": lambda: ai.phase_texts(project_id, TITLE_ABSTRACT),
+            "ai_progress": lambda: ai.progress(project_id, TITLE_ABSTRACT, None),
+            "ai_readings": lambda: ai.stored_readings(project_id, TITLE_ABSTRACT),
+            "ai_results": lambda: ai.results(project_id, TITLE_ABSTRACT, assignments),
+            "ai_texts": lambda: ai.input_hashes(project_id, TITLE_ABSTRACT, assignments),
+            "ai_views": lambda: ai.views(project_id, TITLE_ABSTRACT, assignments),
+            "ai_kept": lambda: ai.kept_candidates(project_id, TITLE_ABSTRACT, _IDENTITY),
+            "ai_answers": lambda: ai.given_answers(project_id, TITLE_ABSTRACT, assignments),
+            "ai_earlier": lambda: ai.earlier_runs(project_id),
+            "ai_place": lambda: ai.place(project_id, TITLE_ABSTRACT, _IDENTITY, 50),
+            "ever_answered": lambda: screening.ever_answered(
+                **whole, reviewer_id=SEED.primary_profile, assignment_ids=assignments
+            ),
             "first_answer_at": lambda: policies.first_answer_at(**whole),
             "full_text_work": lambda: policies.has_full_text_work(**whole),
             "leaving_at_start": lambda: policies.leaving_at_start(**whole),

@@ -1,4 +1,4 @@
-/** The home's quiet rows, written as sentences: who decides, the reading order, all records, key terms, the Methods text. */
+/** The home's quiet rows, written as sentences: who decides, the reading order, the AI match, all records, key terms, the Methods text. */
 import {ChevronRight} from 'lucide-react';
 
 import {t} from '@/lib/copy';
@@ -24,6 +24,11 @@ function orderText({is_on: isOn, learned_at: learnedAt, learned_from: from, kept
 const termsText = (count: number) =>
   count === 0 ? t('screeningHome', 'termsNone') : t('screeningHome', 'termsInUse').replace('{{n}}', COUNT.format(count));
 
+export interface HomeAi {
+  text: string;
+  onOpen: () => void;
+}
+
 export interface HomeTerms {
   /** Those this person sees. */
   count: number;
@@ -35,6 +40,8 @@ interface HomeRowsProps {
   decides: Decides | null;
   /** The person's own sorting; left out where nobody reads by it. */
   order?: ScreeningOrderRead;
+  /** Left out while the AI reads nothing here. */
+  ai?: HomeAi;
   answered: number;
   total: number;
   onSetup: () => void;
@@ -44,11 +51,12 @@ interface HomeRowsProps {
   onMethods: () => void;
 }
 
-export function HomeRows({decides, order, answered, total, onSetup, onAllRecords, terms, onMethods}: HomeRowsProps) {
+export function HomeRows({decides, order, ai, answered, total, onSetup, onAllRecords, terms, onMethods}: HomeRowsProps) {
   const who = decides === null || decides === 'none' ? 'decidesUnchosen' : DECIDES[decides];
   const rows = [
     {label: t('screeningHome', 'rowWho'), text: t('screeningHome', who), onClick: onSetup},
     ...(order ? [{label: t('screeningHome', 'rowOrder'), text: orderText(order), onClick: onSetup}] : []),
+    ...(ai ? [{label: t('screeningAi', 'title'), text: ai.text, onClick: ai.onOpen}] : []),
     {
       label: t('screeningHome', 'rowAll'),
       text: t('screeningHome', 'allAnswered')

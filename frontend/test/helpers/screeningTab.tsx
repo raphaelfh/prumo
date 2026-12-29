@@ -136,8 +136,6 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
       state.order = {...state.order!, is_on: isOn};
       return ok(state.order);
     }),
-    http.get(`${PROJECT}/screening/ai-run`, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
-    http.get(`${PROJECT}/screening/calibration`, () => ok({prefix_size: 0, keys: []})),
   );
   return state;
 }
@@ -203,7 +201,6 @@ export const SCREENS = {
     return screen.getByRole('heading', {name: 'All records'});
   },
   duplicates: () => screen.findByRole('heading', {name: 'Group 1 of 1'}),
-  calibration: () => screen.findByText('No AI pre-screen has been run yet.'),
   record: () => screen.findByRole('heading', {name: 'Answered twice'}),
   'full-text record': () => screen.findByRole('heading', {name: 'First report'}),
 };

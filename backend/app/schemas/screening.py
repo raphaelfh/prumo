@@ -6,7 +6,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.screening_ai import ScreeningAiSuggestionRead
+from app.schemas.screening_ai import (
+    ScreeningAiChoiceWrite,
+    ScreeningAiConfigRead,
+    ScreeningAiSuggestionRead,
+)
 
 ScreeningDecisionValue = Literal["include", "exclude", "maybe", "not_retrieved"]
 ScreeningOutcomeKind = Literal["solo", "consensus", "arbitrated"]
@@ -42,6 +46,7 @@ class ScreeningConfigRead(BaseModel):
     exclusion_reasons: list[str]
     title_abstract_decides: Decides | None = None  # None = no choice yet
     full_text_decides: Decides | None = None
+    ai: ScreeningAiConfigRead | None = None
 
 
 class ScreeningPolicyChange(BaseModel):
@@ -69,11 +74,20 @@ class ScreeningPolicyWrite(ScreeningPolicyChange):
         default=False,
         description="First save only: also select the affected articles outside prumo.",
     )
+    title_abstract_ai: ScreeningAiChoiceWrite | None = Field(
+        default=None, description="Left out: what is stored about the AI stays."
+    )
 
 
 class ScreeningPhaseChoice(BaseModel):
     id: UUID
     decides: Decides
+    ai_match: bool = False
+    line: int | None = Field(
+        default=None,
+        description="Set by hand; null: the suggested one. It stops counting when what the AI "
+        "is asked changes.",
+    )
 
 
 class ScreeningPolicyRead(BaseModel):
@@ -246,9 +260,13 @@ class ScreeningDecisionCreate(BaseModel):
     rationale: str | None = Field(None, max_length=2000)
     ai_suggestion_id: UUID | None = Field(
         None,
+        description="Of a page from before the AI match: accepted and ignored.",
+    )
+    confirms_decision_id: UUID | None = Field(
+        None,
         description=(
-            "The AI suggestion the client showed. A staleness check only: the server records "
-            "the suggestion the caller may see, and refuses (409) an id that is not that one."
+            "Keeps the caller's answer of this id on a record of Second look: the same answer "
+            "is stored again. Without effect anywhere else."
         ),
     )
     from_sorted_list: bool = Field(
@@ -303,7 +321,9 @@ class ScreeningAssignmentRead(BaseModel):
     outcome: ScreeningOutcomeRead | None
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
-    ai_suggestion: ScreeningAiSuggestionRead | None
+    ai_suggestion: ScreeningAiSuggestionRead | None = Field(
+        description="Always null; for a page from before the AI match."
+    )
     can_change: bool = Field(description="The caller may answer again, replacing their answer.")
     can_resolve: bool = Field(description="The caller may record what was agreed.")
     ruling_id: UUID | None = Field(
@@ -354,10 +374,7 @@ class ScreeningArbitrationCreate(BaseModel):
     rationale: str | None = Field(None, max_length=2000)
     ai_suggestion_id: UUID | None = Field(
         None,
-        description=(
-            "The AI suggestion the client showed. A staleness check only: the server records "
-            "the suggestion the caller may see, and refuses (409) an id that is not that one."
-        ),
+        description="Of a page from before the AI match: accepted and ignored.",
     )
 
     @model_validator(mode="after")

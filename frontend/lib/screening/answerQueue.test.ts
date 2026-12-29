@@ -202,18 +202,18 @@ describe('a save that fails', () => {
     expect(queue.snapshot()).toMatchObject({failed: {record: {id: 'r1'}, decision: 'exclude'}, open: {id: 'r1'}});
   });
 
-  it('a stale AI suggestion reads the record again, and the answer has to be given again', async () => {
-    server.suggestion = 'new';
-    press('exclude', {aiSuggestionId: 'old'});
+  it('an answer given on something that changed reads the record again, and has to be given again', async () => {
+    server.reasons = ['New'];
+    press('exclude', {exclusionReason: 'Old'});
     press('include');
     await pass(600);
     expect(server.requests).toEqual(['send r1', 'check r1']);
     expect(queue.snapshot()).toMatchObject({failed: {record: {id: 'r1'}, retry: false}, open: {id: 'r1'}});
     await expect(queue.retry()).resolves.toBe(false);
 
-    press('exclude', {aiSuggestionId: 'new'});
+    press('exclude', {exclusionReason: 'New'});
     await pass(900);
-    expect(server.log).toEqual(['r1:exclude', 'r2:include']);
+    expect(server.log).toEqual(['r1:exclude, New', 'r2:include']);
   });
 });
 
@@ -295,16 +295,16 @@ describe('what the reading screen shows meanwhile', () => {
   });
 });
 
-describe('a stale suggestion whose record could not be read again', () => {
+describe('an answer on something that changed, whose record could not be read again', () => {
   it('says that failure, and Retry reads it', async () => {
-    server.suggestion = 'new';
+    server.reasons = ['New'];
     server.failsChecks = 1;
-    press('exclude', {aiSuggestionId: 'old'});
+    press('exclude', {exclusionReason: 'Old'});
     await pass(600);
     expect(queue.snapshot().failed).toMatchObject({retry: true, error: {code: 'NETWORK_ERROR'}});
     void queue.retry();
     await pass(1200);
-    expect(queue.snapshot().failed).toMatchObject({retry: false, error: {code: 'SCREENING_AI_SUGGESTION_STALE'}});
+    expect(queue.snapshot().failed).toMatchObject({retry: false, error: {code: 'SCREENING_UNKNOWN_EXCLUSION_REASON'}});
   });
 });
 

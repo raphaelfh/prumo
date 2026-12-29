@@ -9,8 +9,7 @@
  * manager's watch on the project's duplicate check.
  *
  * A view has one right panel at most. The home and the lists share one (`PanelViews`), a record
- * screen and Duplicates hold their own. Calibration has none for Setup, so its Setup button goes to
- * the home with Setup open. Full text goes through the same views as Title & abstract.
+ * screen and Duplicates hold their own. Full text goes through the same views as Title & abstract.
  */
 import {FileText, Keyboard, SlidersHorizontal, Underline} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
@@ -27,12 +26,11 @@ import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
+import {hasFullTextStep, isAiMatchOn, whoDecides} from '@/lib/screening/home';
 import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
 import {isReadOnly} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 
-import {CalibrationView} from './calibration/CalibrationView';
 import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState} from './ScreeningParts';
 import {SetupButton} from './SetupButton';
@@ -43,12 +41,12 @@ import {Announcer} from './title/Announcer';
 import {KeysView} from './title/KeysView';
 import {UnsavedLine} from './title/RecordRows';
 import {SecondLook} from './title/SecondLook';
+import {SETUP_VIEW, SetupPlaceContext, useSetupPanel} from './title/setupPlace';
 import {SetupView} from './title/SetupView';
 import {TitleHome} from './title/TitleHome';
 import {TitleRecord} from './title/TitleRecord';
 
 const TAB_PARAM = 'screeningTab';
-const SETUP_VIEW = 'setup';
 const METHODS_VIEW = 'methods';
 const TERMS_VIEW = 'terms';
 const KEYS_VIEW = 'keys';
@@ -115,7 +113,7 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   );
 }
 
-/** The Setup button of a view with no panel to hold it. */
+/** The Setup button while there is no view, so no panel to hold it. */
 function GoToSetup() {
   const goTo = useGoToView();
   return <SetupButton open={false} onToggle={() => goTo('settings', {replace: true})} />;
@@ -130,10 +128,7 @@ interface ViewProps {
 function CurrentView({projectId, config, check}: ViewProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const {state: historyState} = useLocation();
-  const place = screeningPlace(searchParams, {
-    canManage: config.can_manage,
-    chosen: whoDecides(config).title_abstract !== null,
-  });
+  const place = screeningPlace(searchParams, {canManage: config.can_manage});
 
   // Without the step nothing of full text can be read, whatever the address names: its home says why.
   // A viewer has no queue: the home has their counts.
@@ -152,15 +147,14 @@ function CurrentView({projectId, config, check}: ViewProps) {
     if (replaceWith !== null) replaceRef.current();
   }, [replaceWith]);
 
-  let other;
-  if (place.view === 'duplicates') other = <DuplicatesView projectId={projectId} config={config} check={check} />;
-  else if (place.view === 'calibration') other = <Calibration projectId={projectId} config={config} />;
-  if (other) {
+  if (place.view === 'duplicates') {
     return (
       // An answer given in Title & abstract may fail or be refused after the person came here.
       <div className="flex h-full flex-col">
         <UnsavedLine projectId={projectId} className="px-3 pt-2" />
-        <div className="min-h-0 flex-1">{other}</div>
+        <div className="min-h-0 flex-1">
+          <DuplicatesView projectId={projectId} config={config} check={check} />
+        </div>
       </div>
     );
   }
@@ -211,6 +205,8 @@ function PanelViews({
   views,
 }: ViewProps & {place: ScreeningPlace; views: SidePanelView[]}) {
   const panel = useSidePanel('screening');
+  const setup = useSetupPanel(panel);
+  const hasLine = place.phase === 'title_abstract' && isAiMatchOn(config);
   const isOpen = (view: string) => panel.open && panel.view === view;
   const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
 
@@ -230,6 +226,9 @@ function PanelViews({
     bindings: [
       {type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: () => toggleView(KEYS_VIEW)},
       {type: 'chord', key: 'w', ignoreRepeat: true, handler: () => toggleView(TERMS_VIEW)},
+      ...(hasLine
+        ? [{type: 'chord' as const, key: 'l', ignoreRepeat: true, handler: setup.openAtLine}]
+        : []),
     ],
   });
 
@@ -252,47 +251,40 @@ function PanelViews({
           check={check.status?.check}
           request={check}
           onSetup={() => panel.show(SETUP_VIEW)}
+          onAiMatch={setup.openAtLine}
           terms={terms.read && {count: terms.read.terms.length, onOpen: () => panel.show(TERMS_VIEW)}}
           onMethods={() => panel.show(METHODS_VIEW)}
         />
       )}
-      <SidePanel
-        panel={panel}
-        views={[
-          {
-            id: TERMS_VIEW,
-            label: t('keyTerms', 'view'),
-            icon: Underline,
-            shortcut: ['W'],
-            content: (
-              <KeyTermsView terms={terms} panelId={panel.id}>
-                {/* A closed view stays mounted: these ask the server, so they go with it. */}
-                {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms} />}
-              </KeyTermsView>
-            ),
-          },
-          ...views,
-          {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase={place.phase} />},
-        ]}
-      />
+      <SetupPlaceContext value={setup.place}>
+        <SidePanel
+          panel={panel}
+          views={[
+            {
+              id: TERMS_VIEW,
+              label: t('keyTerms', 'view'),
+              icon: Underline,
+              shortcut: ['W'],
+              content: (
+                <KeyTermsView terms={terms} panelId={panel.id}>
+                  {/* A closed view stays mounted: these ask the server, so they go with it. */}
+                  {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms} />}
+                </KeyTermsView>
+              ),
+            },
+            ...views,
+            {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase={place.phase} hasLine={hasLine} />},
+          ]}
+        />
+      </SetupPlaceContext>
     </>
   );
 }
 
-/** All records and Calibration belong to a phase, and are no header views. */
+/** All records belongs to a phase, and is no header view. */
 function BackToHome({phase}: {phase: ScreeningPhase}) {
   const goTo = useGoToView();
   const label = phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract');
   useSetHeaderBack({label, onBack: () => goTo(phase)});
   return null;
-}
-
-function Calibration({projectId, config}: Omit<ViewProps, 'check'>) {
-  return (
-    <>
-      <GoToSetup />
-      <BackToHome phase="title_abstract" />
-      <CalibrationView projectId={projectId} enrolled={config.enrolled} />
-    </>
-  );
 }

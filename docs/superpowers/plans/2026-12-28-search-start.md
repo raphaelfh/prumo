@@ -1,6 +1,6 @@
 ---
-status: in_progress
-last_reviewed: 2026-12-28
+status: shipped
+last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
@@ -49,4 +49,4 @@ owner: '@raphaelfh'
 ### Task 4: looked at, then shipped
 
 - [x] Gates, independent review, screens at 1440 and 390 px in light and dark.
-- [ ] Dev, promotion, checks in production, status `shipped`.
+- [x] Dev (#1213, #1215), promotion (#1216), checks in production, status `shipped`.

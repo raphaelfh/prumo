@@ -22,8 +22,6 @@ _AT_THE_START = {
     f"{_SERVICES}/project_setup_readiness.py:protocol_revision",
     f"{_SERVICES}/project_setup_readiness.py:review_type",
     f"{_SERVICES}/run_prompt_context.py:protocol_revision",
-    f"{_SERVICES}/screening_ai_run_service.py:eligibility_criteria",
-    f"{_SERVICES}/screening_ai_run_service.py:picots_config_ai_review",
 }
 
 

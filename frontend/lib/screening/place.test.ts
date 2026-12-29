@@ -3,9 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from './place';
 
 const ROLES = {manager: true, reviewer: false, viewer: false} as const;
-const CALLERS = Object.entries(ROLES).flatMap(([role, canManage]) =>
-  [false, true].map((chosen) => ({who: `${role}, ${chosen ? 'after' : 'before'} a choice`, canManage, chosen})),
-);
+const CALLERS = Object.entries(ROLES).map(([who, canManage]) => ({who, canManage}));
 
 const HOME: Omit<ScreeningPlace, 'replaceWith'> = {view: 'home', phase: 'title_abstract', record: null, setup: false};
 const SETUP = {...HOME, setup: true};
@@ -79,9 +77,9 @@ it('names every parameter that says where in a view', () => {
   expect(PLACE_PARAMS).toEqual(['article', 'phase', 'read', 'list', 'pdf', 'status']);
 });
 
-describe.each(CALLERS)('screeningPlace: $who', ({canManage, chosen}) => {
+describe.each(CALLERS)('screeningPlace: $who', ({canManage}) => {
   const at = (search: string) => {
-    const {replaceWith, ...place} = screeningPlace(new URLSearchParams(search), {canManage, chosen});
+    const {replaceWith, ...place} = screeningPlace(new URLSearchParams(search), {canManage});
     return {place, address: replaceWith?.toString() ?? null};
   };
 
@@ -101,12 +99,11 @@ describe.each(CALLERS)('screeningPlace: $who', ({canManage, chosen}) => {
     }
   });
 
-  it('calibration: managers once a choice is stored; home otherwise', () => {
-    expect(at('screeningTab=calibration')).toEqual(
-      canManage && chosen
-        ? {place: {...HOME, view: 'calibration'}, address: null}
-        : {place: HOME, address: 'screeningTab=title_abstract'},
-    );
+  it('the old Calibration address opens Setup', () => {
+    expect(at('tab=screening&screeningTab=calibration&article=a1')).toEqual({
+      place: {...HOME, setup: true},
+      address: 'tab=screening&screeningTab=title_abstract',
+    });
   });
 
   it('keeps every other parameter of the page', () => {

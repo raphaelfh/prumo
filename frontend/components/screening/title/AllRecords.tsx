@@ -1,6 +1,7 @@
 /**
  * Every record of a phase: search, the person's own answer (a viewer reads the outcome), row
- * checks and CSV export. A record opens with a history step. Full text also has the reason, whether
+ * checks and CSV export. Where the AI reads too, its match stands beside an answered record, and nothing here
+ * sorts, filters or counts by it: that would place an unanswered one. A record opens with a history step. Full text also has the reason, whether
  * there is a PDF, the filter on that (`pdf` in the address), Add PDFs and the export of excluded reports.
  */
 import {Search} from 'lucide-react';
@@ -10,10 +11,13 @@ import {useSearchParams} from 'react-router';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {EmptyListState, ListCount, ListToolbarSearch} from '@/components/shared/list';
 import {Button} from '@/components/ui/button';
+import {useAiResults} from '@/hooks/screening/useScreeningAi';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import {t} from '@/lib/copy';
+import {resultState} from '@/lib/screening/aiView';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {isAiMatchOn} from '@/lib/screening/home';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {PLACE_PARAMS} from '@/lib/screening/place';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
@@ -22,6 +26,7 @@ import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
+import {MatchFigure} from '../ai/MatchFigure';
 import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
 import {RecordBulkBar} from '../RecordBulkBar';
 import {LoadingState, NoFullTexts, NoRecords, decisionLabel} from '../ScreeningParts';
@@ -29,6 +34,7 @@ import {queueFlagLabel, RECORD_STATUS_LABEL} from '../RecordStatusChip';
 import {ExportExcludedReportsButton, MissingPdfsShortcut} from '../ScreeningToolbarActions';
 import {AnswerMark} from './AnswerMark';
 import {ListFrame} from './ListFrame';
+import {answeredRow} from './RecordFrame';
 import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
 
 /** The reason that goes with what `Answered` shows, at full text. */
@@ -59,6 +65,9 @@ const source = (row: ScreeningRecordRow) =>
 
 /** The search text a record was opened with, by list, until the list shows again. */
 const searchedFor = new Map<string, string>();
+
+/** What one request takes. */
+const MOST_RESULTS = 100;
 
 interface AllRecordsProps {
   phase: ScreeningPhase;
@@ -110,6 +119,27 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
     selectFiltered: selectShown,
   });
 
+  const hasMatch = !isFullText && isAiMatchOn(config) && config.can_review;
+  const [seenIds, setSeenIds] = useState<readonly string[]>([]);
+  const seen = new Set(seenIds);
+  const matches = useAiResults(
+    projectId,
+    shown
+      .filter((row) => seen.has(row.assignment_id) && row.my_decision !== null && row.status !== 'waiting')
+      .slice(0, MOST_RESULTS)
+      .map(answeredRow),
+    hasMatch,
+  );
+  const matchOf = (row: ScreeningRecordRow, isNamed = false) => {
+    const result = matches.get(row.assignment_id);
+    if (!result) return null;
+    if (result.state === 'shown' && typeof result.match === 'number') {
+      return <MatchFigure match={result.match} aboveLine={result.above_line ?? null} isNamed={isNamed} />;
+    }
+    const state = resultState(result);
+    return state && <span className="text-[13px] text-muted-foreground">{state}</span>;
+  };
+
   // A full text has two columns more, and the title is what a row is found by: they come as the list widens.
   const columns: RecordColumn[] = [
     {
@@ -144,6 +174,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
         );
       },
     },
+    ...(hasMatch ? [{header: t('screeningAi', 'title'), className: 'w-[136px] @2xl:w-[180px]', cell: (row: ScreeningRecordRow) => matchOf(row)}] : []),
   ];
 
   return (
@@ -245,6 +276,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
                         ? recordName(row.first_author, row.publication_year, row.title)
                         : row.publication_year}
                     </span>
+                    {hasMatch && matchOf(row, true)}
                     {reasonOf(row, viewer) && (
                       <span className="truncate text-[13px] text-muted-foreground">{reasonOf(row, viewer)}</span>
                     )}
@@ -263,6 +295,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
               })}
               checks={{ids: checkedIds, onChange: setCheckedIds}}
               onOpen={open}
+              onSeen={hasMatch ? setSeenIds : undefined}
             />
           )}
         </>

@@ -16,6 +16,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 _LOCK_SQL = "SELECT pg_advisory_lock(hashtextextended(:k, 0))"
+_TRY_LOCK_SQL = "SELECT pg_try_advisory_lock(hashtextextended(:k, 0))"
 _UNLOCK_SQL = "SELECT pg_advisory_unlock(hashtextextended(:k, 0))"
 #: Postgres ``lock_not_available`` — what ``lock_timeout`` raises on a wait.
 _LOCK_NOT_AVAILABLE = "55P03"
@@ -41,6 +42,25 @@ def engine_behind(db: AsyncSession) -> AsyncEngine:
     if isinstance(bind, AsyncConnection):
         return bind.engine
     return bind
+
+
+@asynccontextmanager
+async def only_runner(engine: AsyncEngine, key: str) -> AsyncIterator[bool]:
+    """Whether nobody else runs ``key``, asked without waiting; held for the whole block.
+
+    On a connection of its own that commits each statement, so that no transaction stays
+    open however long the block takes. The lock belongs to the connection: a process that
+    dies gives it back.
+    """
+    params = {"k": key}
+    async with engine.connect() as conn:
+        await conn.execution_options(isolation_level="AUTOCOMMIT")
+        alone = bool((await conn.execute(text(_TRY_LOCK_SQL), params)).scalar_one())
+        try:
+            yield alone
+        finally:
+            if alone:
+                await conn.execute(text(_UNLOCK_SQL), params)
 
 
 @asynccontextmanager

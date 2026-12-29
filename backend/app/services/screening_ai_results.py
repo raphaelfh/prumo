@@ -1,0 +1,166 @@
+"""Who is served an AI result, and what it holds.
+
+``may_see`` is THE rule. ``readings_of`` is the only reader of the result rows for a record,
+and its callers ask it only for records that passed ``may_see``, or for a figure that names no
+record. ``screening_ai_show`` makes the replies.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal, cast
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.repositories.screening_ai_repository import RunRow, ScreeningAiRepository
+from app.schemas.screening import ScreeningPhase
+from app.schemas.screening_ai import (
+    NotScoredWhy,
+    OutdatedBy,
+)
+from app.schemas.screening_match import CheckedFinding, FindingVerdict, MatchCriterion
+from app.services.screening_ai_checks import speaks_against
+from app.services.screening_assignment_states import (
+    AssignmentSnapshot,
+)
+from app.services.screening_outcome import caller_status
+from app.services.screening_policy import PhasePolicy
+from app.services.screening_settings import ScreeningRoles
+
+
+def may_see(
+    snapshot: AssignmentSnapshot,
+    choice: PhasePolicy,
+    roles: ScreeningRoles,
+    person_id: UUID,
+    *,
+    answered: bool,
+    asked: bool = False,
+) -> bool:
+    """THE rule: whether an AI result of the title/abstract record may be served to the person.
+
+    ``answered``: they ever answered it, withdrawn or not. ``asked``: they pressed Show now
+    on it, which counts only while one person decides. Nobody sees one while the record is
+    held, or while the AI is off; a manager is nobody special.
+    """
+    if not choice.ai_match or not roles.can_review or snapshot.state.phase == "held":
+        return False
+    if choice.current == "one_person":
+        return answered or asked
+    status = caller_status(
+        snapshot.state,
+        seated=snapshot.seats(person_id),
+        is_arbitrator=roles.can_arbitrate,
+        can_review=roles.can_review,
+    )
+    return answered and status in ("decided", "conflict")
+
+
+# --- the rows -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """One row of a record: what the AI found, or why it found nothing."""
+
+    id: UUID
+    assignment_id: UUID
+    at: datetime
+    outcome: str
+    input_hash: str
+    match: int | None
+    run: RunRow
+    findings: tuple[tuple[CheckedFinding, MatchCriterion], ...]  # without their quotes
+
+    @property
+    def against(self) -> list[str]:
+        """The criteria that speak against the record."""
+        return [c.text for f, c in self.findings if speaks_against(f, c)]
+
+    @property
+    def unclear(self) -> list[str]:
+        return [c.text for f, c in self.findings if f.verdict == "unclear"]
+
+    @property
+    def nothing_against(self) -> bool:
+        """No criterion speaks against the record, and none did before its quote was lost."""
+        return self.outcome == "read" and not any(
+            speaks_against(f, c)
+            or (f.said is not None and speaks_against(f.model_copy(update={"verdict": f.said}), c))
+            for f, c in self.findings
+        )
+
+    @property
+    def lost(self) -> bool:
+        """A verdict lost its quotes, so the reading as a whole says neither."""
+        return any(f.lost for f, _ in self.findings)
+
+
+async def readings_of(
+    db: AsyncSession, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
+) -> dict[UUID, list[Reading]]:
+    """Every row of these records under any identity, oldest first."""
+    repo = ScreeningAiRepository(db)
+    runs = {run.id: run for run in await repo.runs_of_phase(project_id, phase)}
+    criteria = {
+        run.id: [MatchCriterion.model_validate(c) for c in run.criteria] for run in runs.values()
+    }
+    found: dict[UUID, list[Reading]] = defaultdict(list)
+    for row in await repo.results(project_id, phase, assignment_ids):
+        if row.run_id not in runs:
+            continue  # begun after the read above
+        verdicts = cast("list[FindingVerdict]", row.verdicts or [])
+        said = cast("list[FindingVerdict | None]", row.said or [])
+        asked = criteria[row.run_id] if row.outcome == "read" else []
+        found[row.assignment_id].append(
+            Reading(
+                id=row.id,
+                assignment_id=row.assignment_id,
+                at=row.created_at,
+                outcome=row.outcome,
+                input_hash=row.input_hash,
+                match=row.match,
+                run=runs[row.run_id],
+                findings=tuple(
+                    (
+                        CheckedFinding(id=c.id, verdict=v, quotes=[], lost=s is not None, said=s),
+                        c,
+                    )
+                    for c, v, s in zip(asked, verdicts, said, strict=True)
+                ),
+            )
+        )
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class Standing:
+    """What a record's rows say today, and the one that says it."""
+
+    state: Literal["not_read", "not_scored", "outdated", "shown"]
+    reading: Reading | None = None
+    outdated_by: OutdatedBy | None = None
+
+    @property
+    def why_not_scored(self) -> NotScoredWhy | None:
+        if self.state != "not_scored" or self.reading is None:
+            return None
+        return cast("NotScoredWhy", self.reading.outcome)
+
+
+def standing(readings: Sequence[Reading], *, identity: str | None, text: str | None) -> Standing:
+    """THE reading of today: asked what would be asked now, of the text the record has now."""
+    today = [r for r in readings if r.run.identity == identity and r.input_hash == text]
+    read = [r for r in readings if r.outcome == "read"]
+    if current := [r for r in today if r.outcome == "read"]:
+        return Standing("shown", current[-1])
+    if today:
+        return Standing("not_scored", today[-1])
+    if read:
+        by: OutdatedBy = "text" if read[-1].run.identity == identity else "criteria"
+        return Standing("outdated", read[-1], by)
+    return Standing("not_read")

@@ -121,6 +121,7 @@ export function serve(rows: ScreeningRecordRow[], cfg = config(), overrides: Par
 }
 
 export const onSetup = vi.fn();
+export const onAiMatch = vi.fn();
 export const onMethods = vi.fn();
 export const request: DuplicateCheckRequest = {
   requesting: false,
@@ -158,6 +159,7 @@ export function renderHome({phase = 'title_abstract', check, stopped = false, be
             check={check}
             request={{...request, stopped}}
             onSetup={onSetup}
+            onAiMatch={onAiMatch}
             onMethods={onMethods}
           />
           {beside}

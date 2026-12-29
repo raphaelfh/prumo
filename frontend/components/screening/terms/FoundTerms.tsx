@@ -2,18 +2,19 @@
  * The key terms found in the open text, in words: under their criterion, and in one line those of
  * no criterion. Each has the line it has in the text, also while the lines there are hidden.
  */
-import {Fragment, type ReactNode} from 'react';
+import {Fragment, useContext, type ReactNode} from 'react';
 
 import {t} from '@/lib/copy';
 import type {ListedTerm, OtherTerm} from '@/lib/screening/termMarks';
 
-import {termLine} from './termLines';
+import {AiLightContext, termLine} from './termLines';
 
 function Terms<T extends ListedTerm>({terms, after}: {terms: readonly T[]; after?: (term: T) => ReactNode}) {
+  const {isGrey} = useContext(AiLightContext);
   return terms.map((term, at) => (
     <Fragment key={at}>
       {at > 0 && ', '}
-      <span data-key-term="" className={termLine(term.look)}>
+      <span data-key-term="" className={termLine(term.look, isGrey)}>
         {term.text}
       </span>
       {after?.(term)}

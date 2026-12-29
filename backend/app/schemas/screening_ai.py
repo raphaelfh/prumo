@@ -1,17 +1,26 @@
-"""Wire and storage shapes of the AI pre-screen."""
+"""Wire and storage shapes of the AI in screening: the AI match, and what the old pre-screen
+left (its runs, suggestions and calibration)."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-CriterionKind = Literal["inclusion", "exclusion"]
+from app.schemas.screening_match import (
+    CriterionKind,
+    FindingVerdict,
+    MatchCriterion,
+    QuoteSource,
+)
+
 CriterionVerdict = Literal["met", "not_met", "unclear"]
 AiSuggestionValue = Literal["include", "exclude", "maybe"]
-AiOutcome = Literal["ok", "no_abstract", "failed"]
+KeyOwner = Literal["user", "project"]
+ReadingState = Literal["off", "reading", "stopped", "done"]
+StoppedWhy = Literal["no_progress", "criteria_changed", "limit_met", "key_lost", "not_manager"]
 
 
 class CriterionSnapshot(BaseModel):
@@ -25,7 +34,7 @@ class CriterionSnapshot(BaseModel):
 
 
 class RunPrompt(BaseModel):
-    """THE validator of ``screening_ai_runs.prompt``: what the model was told, frozen."""
+    """``screening_ai_runs.prompt`` of the old pre-screen: what the model was told, frozen."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -46,56 +55,18 @@ class RunPrompt(BaseModel):
         return self
 
 
-class RunKey(BaseModel):
-    """What makes two runs the same pre-screen: an ``ok`` suggestion under the key is not redone."""
-
-    model_config = ConfigDict(frozen=True)
-
-    provider: str
-    model: str
-    prompt_version: str
-    protocol_revision: int
-
-
-class StepCriterion(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    n: int = Field(ge=1, description="The criterion's number, as listed in the prompt.")
-    verdict: CriterionVerdict = Field(
-        description=(
-            "met: the text states it holds; not_met: the text states it does not; "
-            "unclear: the text does not say."
-        )
-    )
-    quote: str | None = Field(
-        default=None,
-        max_length=600,
-        description=(
-            "A verbatim span of the title or abstract that supports the verdict; null when unclear."
-        ),
-    )
-
-
-class StepOutput(BaseModel):
-    """The model's answer for one record: a verdict per criterion and one overall suggestion."""
+class ReadingPrompt(BaseModel):
+    """What a run of the AI match told the model, frozen. A server from before it reads the
+    first three of every run."""
 
     model_config = ConfigDict(extra="forbid")
 
-    criteria: list[StepCriterion]
-    suggestion: AiSuggestionValue
-    confidence: float = Field(ge=0, le=1)
-    reason: str = Field(min_length=1, max_length=1000)
-
-
-class StoredCriterion(BaseModel):
-    """One element of ``screening_ai_suggestions.criteria``."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    n: int
-    verdict: CriterionVerdict
-    quote: str | None
-    quote_verified: bool
+    name: str
+    version: str
+    protocol_revision: int = Field(ge=1)
+    question: str | None
+    criteria: list[MatchCriterion] = Field(min_length=1)
+    system_prompt: str = Field(min_length=1)
 
 
 class ScreeningAiEngineRead(BaseModel):
@@ -112,7 +83,7 @@ class ScreeningAiPromptRead(BaseModel):
 
 
 class ScreeningAiCountsRead(BaseModel):
-    """Progress over the run's live assignments: ``unprocessed`` is what is still to do."""
+    """Always zero: the counts of the old pre-screen."""
 
     total: int
     ok: int
@@ -122,7 +93,7 @@ class ScreeningAiCountsRead(BaseModel):
 
 
 class ScreeningAiRunRead(BaseModel):
-    """One run for the manager's panel. ``created_by`` is deliberately absent."""
+    """The latest run, never active. ``created_by`` is deliberately absent."""
 
     id: UUID
     created_at: datetime
@@ -134,22 +105,252 @@ class ScreeningAiRunRead(BaseModel):
 
 
 class ScreeningAiStateRead(BaseModel):
-    """The active run, else the latest, else ``None``, and the visibility switch.
-
-    ``ai_visible_since`` is when the switch was first turned on; it never turns off again.
-    """
+    """What a page from before the AI match still asks for: that a run exists, and no more."""
 
     run: ScreeningAiRunRead | None
     ai_visible: bool
     ai_visible_since: datetime | None
 
 
-class ScreeningAiVisibilityUpdate(BaseModel):
-    """Turn the switch on. Turning it off again is refused once it was on."""
+class ScreeningAiOffer(BaseModel):
+    """What a manager agrees to when the AI reads a phase. The save sends it back as it was
+    shown, and it is refused when anything but the tokens has changed."""
 
     model_config = ConfigDict(extra="forbid")
 
-    ai_visible: bool
+    model: str
+    key_owner: KeyOwner = Field(description="Whose key pays: the manager's or the project's.")
+    price_level: Literal["$", "$$", "$$$"] | None = Field(
+        description="Null for a model of a person's own host."
+    )
+    records: int = Field(ge=0, description="Records to read now.")
+    no_abstract: int = Field(ge=0, description="Records without an abstract, which are not read.")
+    record_limit: int = Field(
+        gt=0, description="The most records that may be sent under this consent, failed ones too."
+    )
+    tokens_in: int = Field(ge=0, description="An estimate for the records to read now.")
+    tokens_out: int = Field(ge=0, description="An estimate for the records to read now.")
+    identity: str = Field(description="Names the model and what it is asked, without telling them.")
+
+
+class ScreeningAiOfferRead(BaseModel):
+    """The offer of a new consent, and what the readings there are leave open."""
+
+    offer: ScreeningAiOffer
+    outdated: int = Field(
+        description="Records read only before the protocol, the AI or their text changed."
+    )
+    not_read: int = Field(
+        description="What Read them would read now under the open consent, failed ones included."
+    )
+
+
+class ScreeningAiChoiceWrite(BaseModel):
+    """Whether the AI also reads every record. Turning it on needs the consent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    match: bool
+    consent: ScreeningAiOffer | None = None
+
+    @model_validator(mode="after")
+    def _consent_is_for_on(self) -> Self:
+        if self.consent is not None and not self.match:
+            raise ValueError("a consent goes with match only")
+        return self
+
+
+class ScreeningAiReadingWrite(BaseModel):
+    """``read``: read what is not read, failed records too, under the consent there is or the
+    one sent. ``continue``: go on with a reading that stopped by itself."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["read", "continue"]
+    phase: Literal["title_abstract", "full_text"] = "title_abstract"
+    consent: ScreeningAiOffer | None = None
+
+    @model_validator(mode="after")
+    def _consent_is_for_read(self) -> Self:
+        if self.consent is not None and self.action != "read":
+            raise ValueError("a consent goes with read only")
+        return self
+
+
+class ScreeningAiLineRead(BaseModel):
+    """The match from which a record counts as more relevant."""
+
+    value: int | None = Field(description="Null while too few records are kept to suggest one.")
+    by_hand: bool
+    suggested: int | None = Field(description="What the records kept so far suggest.")
+    kept: int = Field(description="Records kept that the AI read with today's criteria and model.")
+    kept_above: int | None = Field(
+        description="Those of them at the line or above it. Null without a line, and while few "
+        "are kept."
+    )
+
+
+class ScreeningAiLineWrite(BaseModel):
+    """The line set by hand; null goes back to the suggested one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phase: Literal["title_abstract", "full_text"]
+    value: int | None = Field(ge=0, le=100)
+    expected_policy_id: UUID = Field(
+        description="Id of the choice of the phase the caller saw; refused when another stands."
+    )
+
+
+class ScreeningAiProgressRead(BaseModel):
+    """How far the AI is in a phase, and never what it found."""
+
+    state: ReadingState = Field(
+        description="done: nothing is being read, though a later record may still be unread."
+    )
+    why: StoppedWhy | None = Field(
+        description="Why it stopped; null for a caller who does not manage the project."
+    )
+    model: str | None = Field(description="The model of the newest consent.")
+    total: int
+    read: int
+    no_abstract: int
+    failed: int
+    last_read_at: datetime | None
+    line: ScreeningAiLineRead | None = Field(
+        description="Null while the AI is off or two people decide."
+    )
+
+
+NotScoredWhy = Literal["no_abstract", "failed"]
+ResultState = Literal["hidden", "not_read", "not_scored", "outdated", "shown"]
+OutdatedBy = Literal["criteria", "text"]
+
+_STATE = (
+    "hidden: not for the caller, or not yet, and never why. outdated: read before the "
+    "protocol, the AI or the text changed."
+)
+
+
+class ScreeningAiResultsAsk(BaseModel):
+    """The records whose AI match the caller wants beside their own answers."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phase: Literal["title_abstract", "full_text"]
+    assignment_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+class ScreeningAiUnfit(BaseModel):
+    """How the findings do not fit the caller's own answer."""
+
+    kind: Literal["nothing_against", "against"]
+    criteria: list[str] = Field(
+        description="nothing_against: the criteria that are unclear. against: those that speak "
+        "against the record."
+    )
+
+
+class ScreeningAiResultRead(BaseModel):
+    assignment_id: UUID
+    state: ResultState = Field(description=_STATE)
+    why_not_scored: NotScoredWhy | None = None
+    outdated_by: OutdatedBy | None = None
+    match: int | None = Field(default=None, description="0 to 100, in state shown only.")
+    above_line: bool | None = Field(default=None, description="Null when there is no line.")
+    unfit: ScreeningAiUnfit | None = None
+
+
+class SettleByAnswer(BaseModel):
+    """The caller answers again: the same answer with this id keeps it, another changes it."""
+
+    by: Literal["answer"]
+    confirms_decision_id: UUID
+
+
+class SettleByRuling(BaseModel):
+    """What was agreed is recorded as a ruling, the same outcome too."""
+
+    by: Literal["ruling"]
+    seen_ruling_id: UUID | None = Field(description="Send it with the ruling; null: none stands.")
+
+
+Settle = Annotated[SettleByAnswer | SettleByRuling, Field(discriminator="by")]
+
+
+class ScreeningAiDifferencesAsk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    phase: Literal["title_abstract", "full_text"]
+
+
+class ScreeningAiDifferenceRead(BaseModel):
+    """An excluded record in which the AI found nothing that speaks against it."""
+
+    assignment_id: UUID
+    unclear: list[str] = Field(description="The criteria the text says too little about.")
+    settle: Settle
+
+
+class ScreeningAiFindingsAsk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    show_now: bool = Field(
+        default=False,
+        description="Show it before the caller answers. The answer is then marked as given after "
+        "seeing the AI.",
+    )
+
+
+class ScreeningAiQuoteRead(BaseModel):
+    source: QuoteSource
+    text: str
+    start: int | None = Field(
+        description="In the stored title or abstract, counted in UTF-16. Null for another source, "
+        "and when the text changed since."
+    )
+    end: int | None
+
+
+class ScreeningAiFindingRead(BaseModel):
+    kind: CriterionKind
+    text: str = Field(description="The criterion as the AI was given it.")
+    verdict: FindingVerdict
+    speaks_against: bool = Field(description="The verdict speaks against keeping the record.")
+    quotes: list[ScreeningAiQuoteRead]
+
+
+class ScreeningAiPlaceRead(BaseModel):
+    percent: int = Field(description="The share of the records read that match lower.")
+    read: int
+
+
+class ScreeningAiFindingsRead(BaseModel):
+    """What the AI found in one record."""
+
+    state: ResultState = Field(description=_STATE)
+    why_not_scored: NotScoredWhy | None = None
+    outdated_by: OutdatedBy | None = None
+    match: int | None = None
+    place: ScreeningAiPlaceRead | None = Field(
+        default=None, description="Null when outdated, and while few records are read."
+    )
+    sentence: str | None = Field(default=None, description="The AI's own words.")
+    model: str | None = None
+    read_at: datetime | None = None
+    findings: list[ScreeningAiFindingRead] = []
+    settle: Settle | None = Field(
+        default=None,
+        description="How the caller keeps or changes an exclusion the AI found nothing for.",
+    )
+
+
+class ScreeningAiPhaseConfigRead(BaseModel):
+    match: bool = Field(description="The AI also reads every record of the phase.")
+
+
+class ScreeningAiConfigRead(BaseModel):
+    title_abstract: ScreeningAiPhaseConfigRead
 
 
 class ScreeningAiCriterionRead(BaseModel):

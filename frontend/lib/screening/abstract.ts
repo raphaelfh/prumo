@@ -7,6 +7,8 @@
 export interface AbstractSection {
   label: string | null;
   text: string;
+  /** Where the text begins in the abstract as stored. */
+  start: number;
 }
 
 const LABEL = /^([A-Z][A-Z0-9 ,/&()'-]{0,39}):\s+/;
@@ -19,18 +21,16 @@ export function abstractTexts(raw: string | null): string[] {
 
 /** null → render the raw abstract as plain text. */
 export function parseStructuredAbstract(raw: string): AbstractSection[] | null {
-  const parts = raw
-    .split(/\n\s*\n|\n/)
-    .map((part) => part.trim())
-    .filter((part) => part !== '');
-
   const sections: AbstractSection[] = [];
-  for (const part of parts) {
+  for (const {0: line, index} of raw.matchAll(/[^\n]+/g)) {
+    const part = line.trim();
+    if (part === '') continue;
+    const at = index + line.indexOf(part);
     const match = LABEL.exec(part);
     if (match) {
-      sections.push({label: match[1].trim(), text: part.slice(match[0].length).trim()});
+      sections.push({label: match[1].trim(), text: part.slice(match[0].length), start: at + match[0].length});
     } else if (sections.length === 0) {
-      sections.push({label: null, text: part});
+      sections.push({label: null, text: part, start: at});
     } else {
       return null;
     }

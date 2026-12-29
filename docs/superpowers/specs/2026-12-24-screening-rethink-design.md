@@ -101,8 +101,8 @@ places, whether the panel is open or not and also in Look again, where the curre
   answer of the first phase, without its match. Adding a PDF answers nothing: the record stays open, now
   with `E` and `I`, and an outcome of Not retrieved stays until a person changes it.
 - **Last record**, a reserved place in the bar, always with its name so it is not read as the
-  open one: "Barros 2022. You: Exclude. AI match 71" and, when the findings do not fit the
-  answer, why, with **Look again** (`B`). The large number belongs only to the open record.
+  open one: "Barros 2022. You: Exclude." and, on a line under it, "AI match 71" and, when the
+  findings do not fit the answer, why, with **Look again** (`B`). The large number belongs only to the open record.
 - **Show now** (`R`) opens the AI for the open record before the answer and marks that answer
   for good. It exists only when one person decides with the match after the answer, not under AI first
   (3.4) and not during a random check (section 6).
@@ -562,6 +562,19 @@ wave. The rest run one after the other: they share the screening page, the Metho
   and the person's own terms, never a record.
 - Methods gives no figure on suggested terms, to anybody, while two people decide and records wait.
 - Editing a term, and counts for terms that are not suggestions, are left out.
+
+`ai_match`, first part (the AI beside the people), built 2026-12-28, settled at planning and review:
+
+- "One person, AI first" is the second part. Until it ships the choice is not offered.
+- In the answer bar the match has the second line, so that the name of the record is never cut to a
+  letter on a narrow screen.
+- A reading is outdated when anything the AI is asked changed: the criteria, the question, the study
+  designs, or the model and prompt. The words name no single cause.
+- Methods gives no figure on agreement or Second look, to anybody, while a title and abstract record
+  waits, or while a record that the AI read has no outcome.
+- While answers go on, what the AI put in Second look is read again every 15 seconds at most, and at
+  once when the person leaves the records.
+- The last record on the home has no match.
 
 `entry`, settled at planning:
 

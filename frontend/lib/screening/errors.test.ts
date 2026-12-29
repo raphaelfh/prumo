@@ -4,7 +4,6 @@ import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
 import {
-  aiRunErrorMessage,
   answerErrorMessage,
   answerFailure,
   screeningErrorMessage,
@@ -22,7 +21,6 @@ const CODES: Record<string, AnswerFailure> = {
   SERVICE_UNAVAILABLE: 'send_again',
   SCREENING_REVIEWER_CAP: 'go_on',
   SETTLED_BY_COLLEAGUE: 'go_on',
-  RECORD_CHANGED: 'go_on',
   LEFT_FULL_TEXT: 'go_on',
   SCREENING_UNKNOWN_EXCLUSION_REASON: 'look_again',
   SCREENING_NOT_CONFIGURED: 'stay',
@@ -34,13 +32,13 @@ const CODES: Record<string, AnswerFailure> = {
   SCREENING_UNDO_CLOSED: 'go_on',
   SCREENING_DECISION_NOT_IN_PHASE: 'stay',
   SCREENING_REASON_REQUIRED: 'stay',
-  SCREENING_AI_SUGGESTION_STALE: 'look_again',
-  SCREENING_AI_RUN_ACTIVE: 'stay',
   SCREENING_AI_NO_PROTOCOL: 'stay',
+  SCREENING_AI_NOT_IN_PHASE: 'stay',
+  SCREENING_AI_OFFER_CHANGED: 'stay',
   SCREENING_AI_NOTHING_TO_RUN: 'stay',
-  SCREENING_AI_NO_ACTIVE_RUN: 'stay',
-  SCREENING_AI_VISIBLE_LOCKED: 'stay',
   MISSING_API_KEY: 'stay',
+  LLM_ENGINE_RETIRED: 'stay',
+  LLM_ENDPOINT_UNAVAILABLE: 'stay',
 };
 const MAPPED_CODES = Object.keys(CODES);
 
@@ -134,30 +132,5 @@ describe('screeningErrorMessage', () => {
     ['SCREENING_UNKNOWN_EXCLUSION_REASON', "The protocol's exclusion reasons changed. Pick again."],
   ])('words %s', (code, text) => {
     expect(screeningErrorMessage(new ApiError(code, 'x', 409))).toBe(text);
-  });
-});
-
-describe('aiRunErrorMessage', () => {
-  it('fills the cap from the refusal details', () => {
-    const error = new ApiError('SCREENING_AI_RUN_TOO_LARGE', 'x', 409, undefined, {count: 5200, limit: 5000});
-    const message = aiRunErrorMessage(error);
-    expect(message).toContain('5,200');
-    expect(message).toContain('5,000');
-    expect(message).not.toContain('{{');
-  });
-
-  it('falls back to the generic cap wording without details', () => {
-    const message = aiRunErrorMessage(new ApiError('SCREENING_AI_RUN_TOO_LARGE', 'x', 409));
-    expect(message).not.toContain('{{');
-  });
-
-  it('words an unavailable queue for the pre-screen, not the import', () => {
-    expect(aiRunErrorMessage(new ApiError('SERVICE_UNAVAILABLE', 'x', 503))).toMatch(/pre-screen/i);
-  });
-
-  it('delegates every other error to the screening wording', () => {
-    expect(aiRunErrorMessage(new ApiError('SCREENING_AI_RUN_ACTIVE', 'x', 409))).toBe(
-      screeningErrorMessage(new ApiError('SCREENING_AI_RUN_ACTIVE', 'x', 409)),
-    );
   });
 });

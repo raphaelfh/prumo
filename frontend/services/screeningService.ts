@@ -16,11 +16,6 @@ export type ScreeningPolicyWrite = components['schemas']['ScreeningPolicyWrite']
 export type ScreeningPolicyPreview = components['schemas']['ScreeningPolicyPreview'];
 export type ScreeningPhasePreview = components['schemas']['ScreeningPhasePreview'];
 export type ScreeningAssignmentRead = components['schemas']['ScreeningAssignmentRead'];
-export type ScreeningAiSuggestionRead = components['schemas']['ScreeningAiSuggestionRead'];
-export type ScreeningCalibrationRead = components['schemas']['ScreeningCalibrationRead'];
-export type CalibrationKeyRead = components['schemas']['CalibrationKeyRead'];
-export type ScreeningAiStateRead = components['schemas']['ScreeningAiStateRead'];
-export type ScreeningAiRunRead = components['schemas']['ScreeningAiRunRead'];
 type GeneratedDecision = components['schemas']['ScreeningDecisionCreate'];
 /** The generated type makes a field with a server default required; left out, it is false. */
 export type ScreeningDecisionCreate = Omit<GeneratedDecision, 'from_sorted_list'> &
@@ -176,61 +171,5 @@ export function fetchPrismaCounts(projectId: string): Promise<ErrorResult<Prisma
   return toResult(
     () => apiClient<PrismaCountsRead>(`/api/v1/projects/${projectId}/prisma`),
     'screeningService.fetchPrismaCounts',
-  );
-}
-
-/** The active run, else the latest, else none, and the visibility switch. 403 for a non-member. */
-export function fetchAiState(projectId: string): Promise<ErrorResult<ScreeningAiStateRead>> {
-  return toResult(
-    () => apiClient<ScreeningAiStateRead>(`/api/v1/projects/${projectId}/screening/ai-run`),
-    'screeningService.fetchAiState',
-  );
-}
-
-/**
- * Manager only. 409 MISSING_API_KEY, SCREENING_AI_RUN_ACTIVE, SCREENING_AI_NO_PROTOCOL,
- * SCREENING_AI_NOTHING_TO_RUN, SCREENING_AI_RUN_TOO_LARGE (details: count, limit); 503 SERVICE_UNAVAILABLE.
- */
-export function startAiPrescreen(projectId: string): Promise<ErrorResult<ScreeningAiStateRead>> {
-  return toResult(
-    () =>
-      apiClient<ScreeningAiStateRead>(`/api/v1/projects/${projectId}/screening/ai-prescreen`, {
-        method: 'POST',
-      }),
-    'screeningService.startAiPrescreen',
-  );
-}
-
-/** Manager only. 409 SCREENING_AI_NO_ACTIVE_RUN when nothing is running. */
-export function cancelAiRun(projectId: string): Promise<ErrorResult<ScreeningAiRunRead>> {
-  return toResult(
-    () =>
-      apiClient<ScreeningAiRunRead>(`/api/v1/projects/${projectId}/screening/ai-run/cancel`, {
-        method: 'POST',
-      }),
-    'screeningService.cancelAiRun',
-  );
-}
-
-/** Manager only, one-way: 409 SCREENING_AI_VISIBLE_LOCKED when turning it off after it was on. */
-export function setAiVisibility(projectId: string, aiVisible: boolean): Promise<ErrorResult<ScreeningAiStateRead>> {
-  return toResult(
-    () =>
-      apiClient<ScreeningAiStateRead>(`/api/v1/projects/${projectId}/screening/ai-visibility`, {
-        method: 'PUT',
-        body: {ai_visible: aiVisible},
-      }),
-    'screeningService.setAiVisibility',
-  );
-}
-
-/**
- * Calibration of every AI run key against the blind prefix. A member gets provenance only (every
- * figure null); a manager gets the figures and the disagreements nobody can still change.
- */
-export function fetchCalibration(projectId: string): Promise<ErrorResult<ScreeningCalibrationRead>> {
-  return toResult(
-    () => apiClient<ScreeningCalibrationRead>(`/api/v1/projects/${projectId}/screening/calibration`),
-    'screeningService.fetchCalibration',
   );
 }

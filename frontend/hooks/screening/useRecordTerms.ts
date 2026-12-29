@@ -104,6 +104,11 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
     drawn: found && {marks: found.marks, shown, lit: ofLit?.id ?? null, hint},
     toggleMarks: () => toggleMarks(userId),
     lit,
+    /** A quote of the AI is lit now. */
+    unlight: () => {
+      setLit(null);
+      setSaid(false);
+    },
     /** By its number on the page. The same one again turns the light off. */
     onCriterion: (number: number) => {
       const row = rows[number - 1];

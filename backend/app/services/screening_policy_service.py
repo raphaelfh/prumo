@@ -10,10 +10,12 @@ from app.core.error_handler import ValidationError
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
+from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.external_selection import MAX_SELECTION_IDS, ExternalSelectionWrite
+from app.schemas.llm_target import LlmTarget
 from app.schemas.screening import (
     Decides,
     ScreeningPhase,
@@ -24,7 +26,15 @@ from app.schemas.screening import (
     ScreeningPolicyRead,
     ScreeningPolicyWrite,
 )
+from app.schemas.screening_ai import ScreeningAiLineWrite
 from app.services.external_selection_service import select_articles
+from app.services.screening_ai_line import line_now
+from app.services.screening_ai_reading import (
+    end_open_consent,
+    give_consent,
+    identity_now,
+    refuse_phase,
+)
 from app.services.screening_assignment_states import load_assignments
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
@@ -37,11 +47,26 @@ _MARK_SOURCE = "Chosen before screening in prumo"
 
 
 def _choice(policy: PhasePolicy) -> ScreeningPhaseChoice | None:
-    if not policy.history:
+    latest = policy.latest
+    if latest is None:
         return None
-    latest = policy.history[-1]
     assert latest.id is not None  # stored rows only, never a previewed one
-    return ScreeningPhaseChoice(id=latest.id, decides=latest.decides)
+    return ScreeningPhaseChoice(
+        id=latest.id, decides=latest.decides, ai_match=latest.ai_match, line=latest.line
+    )
+
+
+def _ai_match(policy: ProjectPolicy, body: ScreeningPolicyWrite) -> bool:
+    """Whether the AI also reads title and abstract after the save: as stored when the body
+    says nothing of it."""
+    asked = body.title_abstract_ai
+    if asked is None:
+        return policy.title_abstract.ai_match
+    if asked.match and asked.consent is None and not policy.title_abstract.ai_match:
+        raise ValidationError(
+            "The AI reads only what a manager consented to.", field="title_abstract_ai.consent"
+        )
+    return asked.match
 
 
 class ScreeningPolicyService:
@@ -119,11 +144,16 @@ class ScreeningPolicyService:
         )
 
     async def set(
-        self, project_id: UUID, user_id: UUID, body: ScreeningPolicyWrite
+        self,
+        project_id: UUID,
+        user_id: UUID,
+        body: ScreeningPolicyWrite,
+        engine: LlmTarget | None = None,
     ) -> ScreeningPolicyRead:
         """One row for each phase that changes. The project row is held ``FOR UPDATE``, so
         no answer is in flight and a second save sees this one's rows. The first save may
-        also select outside prumo the articles that leave the scope."""
+        also select outside prumo the articles that leave the scope. ``engine`` is the one the
+        AI kickoff gate let through; a body with a consent needs it."""
         await self.projects.lock_for_update(project_id)
         policy = await load_policy(self.db, project_id)
         seen = (body.expected_title_abstract_id, body.expected_full_text_id)
@@ -136,6 +166,22 @@ class ScreeningPolicyService:
             raise ValidationError(
                 "Articles are marked as selected only when screening starts.",
                 field="mark_selected",
+            )
+        ai_match = _ai_match(policy, body)
+        if body.title_abstract_ai is not None and body.title_abstract_ai.consent is not None:
+            assert engine is not None  # the endpoint's gate
+            # Against the state the offer was read in: before this save changes anything.
+            await give_consent(
+                self.db,
+                project_id=project_id,
+                phase=TITLE_ABSTRACT,
+                person_id=user_id,
+                engine=engine,
+                seen=body.title_abstract_ai.consent,
+            )
+        elif not ai_match:
+            await end_open_consent(
+                self.db, project_id=project_id, phase=TITLE_ABSTRACT, why="turned_off"
             )
         wanted: dict[ScreeningPhase, Decides] = {
             TITLE_ABSTRACT: body.title_abstract,
@@ -169,13 +215,59 @@ class ScreeningPolicyService:
                     "list. Confirm the change.",
                     details={"affected": affected},
                 )
-        for phase, decides in changes.items():
+        if TITLE_ABSTRACT in changes or ai_match != policy.title_abstract.ai_match:
+            # Without a line: a change of either starts or ends the one-person AI match it is of.
             await self.policies.add(
-                project_id=project_id, phase=phase, decides=decides, set_by=user_id
+                project_id=project_id,
+                phase=TITLE_ABSTRACT,
+                decides=body.title_abstract,
+                set_by=user_id,
+                ai_match=ai_match,
+            )
+        if FULL_TEXT in changes:
+            await self.policies.add(
+                project_id=project_id, phase=FULL_TEXT, decides=body.full_text, set_by=user_id
             )
         if body.mark_selected:
             await self._mark_selected(project_id, user_id)
         return await self.read(project_id)
+
+    async def set_line(self, project_id: UUID, user_id: UUID, body: ScreeningAiLineWrite) -> None:
+        """The line of the AI match by hand, as one more row; ``None`` goes back to the suggested
+        one. The line that counts already stores nothing."""
+        refuse_phase(body.phase)
+        await self.projects.lock_for_update(project_id)
+        policy = await load_policy(self.db, project_id)
+        latest = policy.title_abstract.latest
+        if latest is None or latest.id != body.expected_policy_id:
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_POLICY_CHANGED, "Who decides changed since you opened it."
+            )
+        identity = await identity_now(self.db, project_id, TITLE_ABSTRACT)
+        line = await line_now(self.db, project_id, policy, identity)
+        if line is None:
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_AI_NOT_IN_PHASE,
+                "There is a line only while the AI reads and one person decides.",
+            )
+        if body.value is not None:
+            repo = ScreeningAiRepository(self.db)
+            consent = await repo.newest_consent(project_id, TITLE_ABSTRACT)
+            if identity is None or consent is None or consent.identity != identity:
+                raise ScreeningStateError(
+                    ApiErrorCode.SCREENING_AI_OFFER_CHANGED,
+                    "What the AI is asked has changed. Let it read again before you set a line.",
+                )
+        if body.value == (line.value if line.by_hand else None):
+            return
+        await self.policies.add(
+            project_id=project_id,
+            phase=TITLE_ABSTRACT,
+            decides=latest.decides,
+            set_by=user_id,
+            ai_match=True,
+            line=body.value,
+        )
 
     async def _mark_selected(self, project_id: UUID, user_id: UUID) -> None:
         """Select the articles that leave: the ones just confirmed, as nothing can start work on

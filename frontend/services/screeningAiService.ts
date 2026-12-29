@@ -1,0 +1,119 @@
+/**
+ * The AI match of title/abstract screening. As every service: the typed client, `ErrorResult<T>`, no
+ * throw and no toast. What the AI found travels only in `fetchAiResults`, `fetchAiDifferences` and
+ * `fetchAiFindings`; the server keeps a mark for every result it sends, so none is asked for unseen.
+ */
+import {apiClient} from '@/integrations/api/client';
+import {toResult, type ErrorResult} from '@/lib/error-utils';
+import type {components} from '@/types/api/schema';
+
+type Schemas = components['schemas'];
+
+export type ScreeningAiProgressRead = Schemas['ScreeningAiProgressRead'];
+export type ScreeningAiLineRead = Schemas['ScreeningAiLineRead'];
+export type ScreeningAiOffer = Schemas['ScreeningAiOffer'];
+export type ScreeningAiOfferRead = Schemas['ScreeningAiOfferRead'];
+export type ScreeningAiResultRead = Schemas['ScreeningAiResultRead'];
+export type ScreeningAiFindingsRead = Schemas['ScreeningAiFindingsRead'];
+export type ScreeningAiDifferenceRead = Schemas['ScreeningAiDifferenceRead'];
+/** How a record that the AI put in Second look is settled: by the answer named, or by a ruling. */
+export type ScreeningAiSettle = ScreeningAiDifferenceRead['settle'];
+
+/** The one phase the AI reads. */
+const PHASE = 'title_abstract' as const;
+
+const path = (projectId: string, rest = '') => `/api/v1/projects/${projectId}/screening/ai${rest}`;
+
+/** Every member: how far the reading is, and the line. */
+export function fetchAiProgress(projectId: string): Promise<ErrorResult<ScreeningAiProgressRead>> {
+  return toResult(
+    () => apiClient<ScreeningAiProgressRead>(path(projectId, `?phase=${PHASE}`)),
+    'screeningAiService.fetchAiProgress',
+  );
+}
+
+/** Manager only. What a consent given now would let the AI read, and with what. */
+export function fetchAiOffer(projectId: string): Promise<ErrorResult<ScreeningAiOfferRead>> {
+  return toResult(
+    () => apiClient<ScreeningAiOfferRead>(path(projectId, `/offer?phase=${PHASE}`)),
+    'screeningAiService.fetchAiOffer',
+  );
+}
+
+export interface AiReadingStart {
+  action: Schemas['ScreeningAiReadingWrite']['action'];
+  /** A new consent: the offer as it was shown. Left out, the one given counts. */
+  consent?: ScreeningAiOffer;
+}
+
+/** Manager only. 409 SCREENING_AI_OFFER_CHANGED holds the new offer in `details.offer`. */
+export function startAiReading(
+  projectId: string,
+  start: AiReadingStart,
+): Promise<ErrorResult<ScreeningAiProgressRead>> {
+  return toResult(
+    () => apiClient<ScreeningAiProgressRead>(path(projectId, '/reading'), {method: 'POST', body: {...start, phase: PHASE}}),
+    'screeningAiService.startAiReading',
+  );
+}
+
+export interface AiLineChange {
+  /** Null: back to the suggested one. */
+  value: number | null;
+  /** The choice of who decides that the page read. */
+  policyId: string;
+}
+
+/** Manager only. */
+export function setAiLine(
+  projectId: string,
+  {value, policyId}: AiLineChange,
+): Promise<ErrorResult<ScreeningAiProgressRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiProgressRead>(path(projectId, '/line'), {
+        method: 'PUT',
+        body: {phase: PHASE, value, expected_policy_id: policyId},
+      }),
+    'screeningAiService.setAiLine',
+  );
+}
+
+/** At most 100 records in one request. */
+export function fetchAiResults(
+  projectId: string,
+  assignmentIds: string[],
+): Promise<ErrorResult<ScreeningAiResultRead[]>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiResultRead[]>(path(projectId, '/results'), {
+        method: 'POST',
+        body: {phase: PHASE, assignment_ids: assignmentIds},
+      }),
+    'screeningAiService.fetchAiResults',
+  );
+}
+
+/** Excluded records in which the AI found nothing against: only those the caller may see. */
+export function fetchAiDifferences(projectId: string): Promise<ErrorResult<ScreeningAiDifferenceRead[]>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiDifferenceRead[]>(path(projectId, '/differences'), {method: 'POST', body: {phase: PHASE}}),
+    'screeningAiService.fetchAiDifferences',
+  );
+}
+
+/** `showNow`: the person asks before answering, which marks their answer. */
+export function fetchAiFindings(
+  assignmentId: string,
+  showNow: boolean,
+): Promise<ErrorResult<ScreeningAiFindingsRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiFindingsRead>(`/api/v1/screening/assignments/${assignmentId}/ai-findings`, {
+        method: 'POST',
+        body: {show_now: showNow},
+      }),
+    'screeningAiService.fetchAiFindings',
+  );
+}

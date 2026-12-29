@@ -1,4 +1,4 @@
-/** Setup in the panel: who decides with or without controls, and the two links a manager has. */
+/** Setup in the panel: who decides with or without controls, and the link a manager has. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {cleanup, render, screen} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
@@ -65,23 +65,13 @@ describe('SetupView', () => {
     expect(seen.policy).toBe(0);
   });
 
-  it('gives a manager the form, the calibration and the criteria links', async () => {
+  it('gives a manager the form and the criteria link', async () => {
     renderSetup(config(MANAGER));
     expect(await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'AI calibration'})).toHaveAttribute(
-      'href',
-      '/projects/p1?tab=screening&screeningTab=calibration',
-    );
     expect(screen.getByRole('link', {name: 'Include and exclude criteria'})).toHaveAttribute(
       'href',
       '/projects/p1?tab=protocol&section=eligibility',
     );
-  });
-
-  it('has no calibration link before a choice', async () => {
-    renderSetup(config({...MANAGER, reviewer_count: null, full_text_reviewer_count: null}));
-    expect(await screen.findByRole('link', {name: 'Include and exclude criteria'})).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: 'AI calibration'})).toBeNull();
   });
 
   describe('the seven usual reasons', () => {
@@ -90,13 +80,9 @@ describe('SetupView', () => {
     it('are said while there are no exclusion criteria, with the link only for who can edit them', async () => {
       renderSetup(config(MANAGER));
       expect(screen.getByText(USUAL)).toBeInTheDocument();
-      // Together, and before the calibration, which they do not belong to.
       const link = screen.getByRole('link', {name: 'Include and exclude criteria'});
       expect(link).toHaveClass('underline');
       expect(link.parentElement).toContainElement(screen.getByText(USUAL));
-      const calibration = screen.getByRole('link', {name: 'AI calibration'});
-      expect(link.compareDocumentPosition(calibration)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(link.parentElement).not.toContainElement(calibration);
       cleanup();
       renderSetup(config());
       expect(screen.getByText(USUAL)).toBeInTheDocument();

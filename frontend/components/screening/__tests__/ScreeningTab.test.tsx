@@ -103,7 +103,6 @@ describe('ScreeningTab: addresses', () => {
       'second_look&article=art3&phase=full_text',
     ].map((rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full-text record', `screeningTab=${rest}`]),
     ['screeningTab=duplicates', 'duplicates', 'screeningTab=duplicates'],
-    ['screeningTab=calibration', 'calibration', 'screeningTab=calibration'],
   ])('%s opens %s for a manager', async (place, shown, kept) => {
     backend(config({...MANAGER, ...FULL_TEXT}));
     open(place);
@@ -113,16 +112,17 @@ describe('ScreeningTab: addresses', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it.each(['duplicates', 'calibration'])('%s opens the home for a reviewer', async (view) => {
+  it('duplicates opens the home for a reviewer', async () => {
     backend();
-    open(`screeningTab=${view}`);
+    open('screeningTab=duplicates');
     await SCREENS.home();
     await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
   });
 
-  it('calibration before a choice opens the home for a manager', async () => {
-    backend(config({...MANAGER, ...NO_CHOICE}));
+  it('the old Calibration address opens Setup', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
     open('screeningTab=calibration');
+    expect(await setupPanel()).toBeInTheDocument();
     await SCREENS.home();
     await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
   });
@@ -262,9 +262,9 @@ describe('ScreeningTab: going from view to view', () => {
     expect(address()).toBe('?tab=screening&screeningTab=full_text');
   });
 
-  it.each(['all_records', 'calibration'])('%s has the way back to the home', async (view) => {
+  it('all records has the way back to the home', async () => {
     backend(config({...MANAGER, ...FULL_TEXT}));
-    open(`screeningTab=${view}`);
+    open('screeningTab=all_records');
     await userEvent.click(await screen.findByRole('button', {name: 'Back: Title & abstract'}));
     await SCREENS.home();
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
@@ -379,7 +379,6 @@ describe('ScreeningTab: Setup and the panel', () => {
     ['full-text list', 'screeningTab=full_text&list=1'],
     ['full-text queue', 'screeningTab=full_text&read=1'],
     ['full-text record', 'screeningTab=full_text&article=art3'],
-    ['calibration', 'screeningTab=calibration'],
   ];
 
   it.each(PLACES)('Setup opens from %s, and the same button leaves it', async (shown, place) => {
@@ -392,15 +391,13 @@ describe('ScreeningTab: Setup and the panel', () => {
     expect(await setupPanel()).toBeInTheDocument();
     expect(await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'})).toBeInTheDocument();
     expect(setupButton()).toHaveAttribute('aria-pressed', 'true');
-    // Calibration has no panel of its own to hold it.
-    if (shown === 'calibration') await SCREENS.home();
-    else await SCREENS[shown]();
+    await SCREENS[shown]();
 
     await userEvent.click(setupButton());
     await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull());
   });
 
-  it.each(PLACES.filter(([shown]) => shown !== 'calibration'))(
+  it.each(PLACES)(
     '%s has one panel toggle, and mod+Shift+B toggles once',
     async (shown, place) => {
       backend(config({...MANAGER, ...FULL_TEXT}));
@@ -452,13 +449,6 @@ describe('ScreeningTab: Setup and the panel', () => {
     await userEvent.click(setupButton());
     press('n');
     await waitFor(() => expect(answers).toBe(1));
-  });
-
-  it('Calibration has no toggle', async () => {
-    backend(config({...MANAGER, ...FULL_TEXT}));
-    open('screeningTab=calibration');
-    await SCREENS.calibration();
-    expect(within(screen.getByTestId('toggles')).queryByRole('button')).toBeNull();
   });
 
   it('? shows the keys of full text on its views', async () => {

@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 CHECK = REPO_ROOT / "scripts" / "fitness" / "check_retired_symbols.py"
 CARD = "Settings" + "Card"
@@ -48,6 +50,24 @@ def test_flags_settings_field_usage(tmp_path: Path) -> None:
     proc = _run(tmp_path)
     assert proc.returncode == 1, proc.stdout
     assert FIELD in proc.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "name"),
+    [
+        ("backend/app/services/x.py", "visible_" + "suggestion"),
+        ("backend/app/services/x.py", "outcome_is_" + "final"),
+        ("backend/app/worker/x.py", "advance_screening_" + "ai_run"),
+        ("backend/app/schemas/x.py", "SCREENING_AI_VISIBLE_" + "LOCKED"),
+        ("frontend/components/screening/X.tsx", "AiSuggestion" + "Panel"),
+    ],
+)
+def test_flags_the_old_ai_pre_screen(tmp_path: Path, rel: str, name: str) -> None:
+    _plant(tmp_path, rel, f"{name}()\n")
+    proc = _run(tmp_path)
+    assert proc.returncode == 1, proc.stdout
+    assert f"{rel}:1  {name}" in proc.stdout
+    assert "retired in AI match" in proc.stdout
 
 
 def test_prose_mentions_and_longer_names_pass(tmp_path: Path) -> None:

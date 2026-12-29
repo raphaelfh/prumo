@@ -4,10 +4,8 @@
 paragraph is the diagram's number: the sources, with their counts and dates,
 are ``counts.identified`` (``identified_by_source``) and removed duplicates are
 the ones the live removal predicate names. The per-phase figures are a recount of
-the derived assignment states. The AI-assisted pre-screening statement is
-not built here; the client composes it from the AI run state, which every member
-reads. Searches that brought no records are named beside those figures, never in
-them. Nothing below tells a pending, held or conflict record from another: one
+the derived assignment states; ``screening_ai_methods`` counts what the AI did. Searches that
+brought no records are named beside those figures, never in them. Nothing below tells a pending, held or conflict record from another: one
 ``waiting`` figure counts them together.
 """
 
@@ -38,6 +36,7 @@ from app.schemas.screening import ScreeningPhase
 from app.services.external_selection_service import active_ids
 from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
+from app.services.screening_ai_methods import methods_counts
 from app.services.screening_assignment_states import LoadedAssignments, load_assignments
 from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
 from app.services.screening_term_service import one_person_decides
@@ -127,7 +126,6 @@ def _phase_facts(
     loaded: LoadedAssignments, policy: ProjectPolicy, phase: ScreeningPhase, selected: set[UUID]
 ) -> MethodsPhaseFacts:
     """Recount one phase. A phase nobody screens now has no records, only its past changes."""
-    history = policy.phase(phase).history
     screened = policy.has_full_text if phase == FULL_TEXT else policy.configured
     counted: Counter[str] = Counter()
     for snapshot in loaded.states(phase, policy).values() if screened else ():
@@ -155,7 +153,7 @@ def _phase_facts(
         settled_by_pair=counted["settled_by_pair"],
         settled_by_other=counted["settled_by_other"],
         settled_after_merge=counted["settled_after_merge"],
-        choice_changes=[choice.created_at for choice in history[1:]],
+        choice_changes=list(policy.phase(phase).decided_anew),
     )
 
 
@@ -218,6 +216,9 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         sorting=_sorting(loaded, policy, waiting=title_abstract.waiting),
         term_suggestions=await _term_suggestions(
             db, project_id, policy, waiting=title_abstract.waiting + full_text.waiting
+        ),
+        screening_ai=await methods_counts(
+            db, project_id, loaded, policy, waiting=title_abstract.waiting
         ),
         search_term_suggestions=await ai_use(db, project_id),
         every_search_has_query=await every_search_has_query(db, project_id),

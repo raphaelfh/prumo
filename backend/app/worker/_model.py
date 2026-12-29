@@ -1,4 +1,4 @@
-"""The model seam of the worker's single-call runs (screening pre-screen, protocol draft,
+"""The model seam of the worker's single-call runs (AI match, protocol draft,
 search term suggestions)."""
 
 from __future__ import annotations

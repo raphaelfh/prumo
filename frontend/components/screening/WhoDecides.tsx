@@ -3,11 +3,12 @@
  * changed choice asks the server what it would move, and Save waits for that;
  * with extraction or quality data on the line the change is confirmed first,
  * and the first save also offers to mark those articles as selected outside prumo.
+ * The tick that lets the AI also read every record shows its offer, which the save agrees to.
  * A refused save refetches, and what the person picked stays picked.
  * Who cannot manage reads the same sentences from the config (`WhoDecidesRead`):
  * the policy endpoints are a manager's.
  */
-import {useId, useState, type FormEvent} from 'react';
+import {useId, useState, type FormEvent, type ReactNode} from 'react';
 import {toast} from 'sonner';
 
 import {AppDialog} from '@/components/patterns/AppDialog';
@@ -21,11 +22,13 @@ import {
   useScreeningPolicyPreview,
   useSetScreeningPolicy,
 } from '@/hooks/screening/useScreeningPolicy';
+import {useAiOffer} from '@/hooks/screening/useScreeningAi';
+import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {whoDecides} from '@/lib/screening/home';
+import {isAiMatchOn, whoDecides} from '@/lib/screening/home';
 import {cn} from '@/lib/utils';
 import type {
   ScreeningConfigRead,
@@ -35,7 +38,10 @@ import type {
   ScreeningPolicyRead,
 } from '@/services/screeningService';
 
+import {ConsentOffer} from './ai/ConsentOffer';
+import {CriteriaLink, OfferProblem} from './ai/OfferProblem';
 import {LoadingState} from './ScreeningParts';
+import {useSetupPlace} from './title/setupPlace';
 
 type Decides = ScreeningPolicyChange['title_abstract'];
 type Phase = keyof ScreeningPolicyChange;
@@ -57,10 +63,12 @@ interface PhaseChoiceProps {
   read: ScreeningPolicyRead;
   disabled: boolean;
   onChange: (value: Decides) => void;
+  /** Under the list. */
+  children?: ReactNode;
 }
 
 /** One phase's radio list; guidance shows under the chosen line, a reason under one that is off. */
-function PhaseChoice({phase, value, read, disabled, onChange}: PhaseChoiceProps) {
+function PhaseChoice({phase, value, read, disabled, onChange, children}: PhaseChoiceProps) {
   const idPrefix = useId();
   const {title, onePerson, options} = PHASES[phase];
   const stored = read[phase]?.decides;
@@ -131,6 +139,7 @@ function PhaseChoice({phase, value, read, disabled, onChange}: PhaseChoiceProps)
           );
         })}
       </RadioGroup>
+      {children}
     </SettingsGroup>
   );
 }
@@ -152,6 +161,9 @@ export function WhoDecidesRead({config}: {config: ScreeningConfigRead}) {
             <p className="text-xs text-muted-foreground">
               {t('screening', value === 'one_person' ? onePerson : 'whoTwoPeopleHint')}
             </p>
+          )}
+          {phase === 'title_abstract' && isAiMatchOn(config) && (
+            <p className="text-[13px] text-foreground">{t('screeningAi', 'tick')}</p>
           )}
         </SettingsGroup>
       </section>
@@ -250,8 +262,58 @@ function AffectedDialog({
   );
 }
 
-function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicyRead}) {
+interface AiTickProps {
+  projectId: string;
+  config: ScreeningConfigRead;
+  isOn: boolean;
+  disabled: boolean;
+  onChange: (isOn: boolean) => void;
+  /** What turning it on lets the AI read. */
+  children: ReactNode;
+}
+
+/** Whether the AI also reads every record. Without a criterion there is nothing to read them with. */
+function AiTick({projectId, config, isOn, disabled, onChange, children}: AiTickProps) {
+  const id = useId();
+  const {data: records} = useScreeningRecords(projectId, 'title_abstract', true);
+  const isWithout =
+    !isOn && records !== undefined && records.inclusion_criteria.length + config.exclusion_reasons.length === 0;
+  return (
+    <div className="mt-3 flex items-start gap-2 [@media(pointer:coarse)]:min-h-11">
+      <Checkbox
+        id={id}
+        checked={isOn}
+        // Not the native `disabled`, which would drop the focus while the save runs.
+        aria-disabled={disabled || isWithout}
+        aria-describedby={isOn || isWithout ? `${id}-note` : undefined}
+        onCheckedChange={(next) => {
+          if (!disabled && !isWithout) onChange(next === true);
+        }}
+        className="mt-0.5 aria-disabled:opacity-50"
+      />
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <label htmlFor={id} className={cn('block text-[13px]', isWithout && 'text-muted-foreground')}>
+          {t('screeningAi', 'tick')}
+        </label>
+        {(isOn || isWithout) && (
+          <p id={`${id}-note`} className="text-xs text-muted-foreground">
+            {t('screeningAi', isOn ? 'tickAbout' : 'noCriteria')}
+          </p>
+        )}
+        {isWithout && (
+          <div className="text-[13px]">
+            <CriteriaLink />
+          </div>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function PolicyForm({projectId, config, read}: {projectId: string; config: ScreeningConfigRead; read: ScreeningPolicyRead}) {
   const [picked, setPicked] = useState<Partial<ScreeningPolicyChange>>({});
+  const [pickedAi, setPickedAi] = useState<boolean | null>(null);
   const [confirming, setConfirming] = useState(false);
   // Held here, not in the dialog: it outlives the preview that a refused save refetches.
   const [mark, setMark] = useState(true);
@@ -266,6 +328,19 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
   const save = useSetScreeningPolicy(projectId);
   const current = changed && !preview.isFetching && !preview.isError ? preview.data : undefined;
 
+  const {isOpen} = useSetupPlace();
+  const storedAi = read.title_abstract?.ai_match ?? false;
+  const isAi = pickedAi ?? storedAi;
+  // An older server sends no such field, and takes none.
+  const aiChange = config.ai && isAi !== storedAi ? isAi : null;
+  const offer = useAiOffer(projectId, isOpen && aiChange === true);
+  const consent = aiChange && !offer.isFetching && !offer.isError ? offer.data?.offer : undefined;
+  const isReady =
+    (changed || aiChange !== null) &&
+    (!changed || current !== undefined) &&
+    (aiChange !== true || consent !== undefined) &&
+    !save.isPending;
+
   const send = (confirmedAffected: number | null) => {
     setConfirming(false);
     save.mutate(
@@ -275,11 +350,13 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
         expected_full_text_id: read.full_text?.id ?? null,
         confirmed_affected: confirmedAffected,
         mark_selected: starting && confirmedAffected !== null && mark,
+        ...(aiChange === null ? {} : {title_abstract_ai: {match: aiChange, ...(consent ? {consent} : {})}}),
       },
       {
         onSuccess: () => {
           toast.success(t('screening', 'configSavedToast'));
           setPicked({});
+          setPickedAi(null);
         },
         onError: (error) => {
           if (!isForbidden(error)) toast.error(screeningErrorMessage(error));
@@ -290,8 +367,8 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!current || save.isPending) return;
-    if (current.affected > 0) setConfirming(true);
+    if (!isReady) return;
+    if (current && current.affected > 0) setConfirming(true);
     else send(null);
   };
 
@@ -309,7 +386,29 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
           read={read}
           disabled={save.isPending}
           onChange={(value) => setPicked((previous) => ({...previous, [phase]: value}))}
-        />
+        >
+          {phase === 'title_abstract' && config.ai && (
+            <AiTick
+              projectId={projectId}
+              config={config}
+              isOn={isAi}
+              disabled={save.isPending}
+              onChange={setPickedAi}
+            >
+              {aiChange && (
+                <div role="status">
+                  {consent && <ConsentOffer offer={consent} />}
+                  {!consent && !offer.isFetching && offer.isError && (
+                    <OfferProblem projectId={projectId} error={offer.error} onRetry={() => void offer.refetch()} />
+                  )}
+                  {offer.isFetching && (
+                    <p className="text-[13px] text-muted-foreground">{t('screeningAi', 'offerLoading')}</p>
+                  )}
+                </div>
+              )}
+            </AiTick>
+          )}
+        </PhaseChoice>
       ))}
       <div role="status" className="mt-3 flex flex-col gap-0.5 text-[13px] text-muted-foreground empty:mt-0">
         {changed && preview.isFetching && <p>{t('screening', 'previewLoading')}</p>}
@@ -325,7 +424,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
       </div>
       <SettingsActions flush>
         {/* Not the native `disabled`: the closed question returns focus here, while the save runs. */}
-        <Button type="submit" size="sm" aria-disabled={!current || save.isPending}>
+        <Button type="submit" size="sm" aria-disabled={!isReady}>
           {t('screening', 'configureSave')}
         </Button>
       </SettingsActions>
@@ -344,9 +443,9 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
   );
 }
 
-export function WhoDecides({projectId}: {projectId: string}) {
+export function WhoDecides({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const query = useScreeningPolicy(projectId);
-  if (query.data) return <PolicyForm projectId={projectId} read={query.data} />;
+  if (query.data) return <PolicyForm projectId={projectId} config={config} read={query.data} />;
   if (query.isPending) return <LoadingState />;
   return (
     <ErrorState

@@ -78,7 +78,12 @@ from app.models.screening import (
     ScreeningOrder,
     ScreeningPolicy,
 )
-from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening_ai import (
+    ScreeningAiConsent,
+    ScreeningAiRun,
+    ScreeningAiSuggestion,
+    ScreeningAiView,
+)
 from app.models.screening_term import ScreeningTerm, ScreeningTermRun
 from app.models.search_run import SearchRun
 from app.models.search_strategy import SearchStrategy
@@ -145,8 +150,10 @@ __all__ = [
     "ProtocolDraftUse",
     "ProtocolMark",
     "ProtocolVersion",
+    "ScreeningAiConsent",
     "ScreeningAiRun",
     "ScreeningAiSuggestion",
+    "ScreeningAiView",
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
