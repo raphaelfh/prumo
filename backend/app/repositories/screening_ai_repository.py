@@ -531,6 +531,16 @@ class ScreeningAiRepository:
         )
         return [ViewRow(*found) for found in (await self.db.execute(stmt)).all()]
 
+    async def shown_ids(self, project_id: UUID, phase: ScreeningPhase) -> set[UUID]:
+        """The live records of which anybody was ever shown a result. A place in the order of AI
+        first shows none."""
+        shown = looked_up(
+            ScreeningAiView.assignment_id == ScreeningAssignment.id,
+            ScreeningAiView.what != "order",
+        )
+        stmt = live_assignments(project_id, phase).with_only_columns(ScreeningAssignment.id)
+        return set((await self.db.execute(stmt.where(shown))).scalars())
+
     async def given_answers(
         self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
     ) -> list[GivenAnswer]:

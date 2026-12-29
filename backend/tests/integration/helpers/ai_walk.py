@@ -23,8 +23,8 @@ _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d
 _P, _A = "/projects/{project_id}", "/screening/assignments/{assignment_id}"
 
 #: What tells of the AI by design, and only as decided: how far it is, and what a consent says.
-#: ``ai/results``, ``ai/differences``, ``ai/order`` and ``ai-findings`` are walked for the marker
-#: only.
+#: ``ai/results``, ``ai/differences``, ``ai/order``, ``ai-findings`` and the random check are
+#: walked for the marker only.
 OF_THE_AI = {
     f"GET {_P}/screening/ai",
     f"GET {_P}/screening/ai/offer",
@@ -32,6 +32,9 @@ OF_THE_AI = {
     f"POST {_P}/screening/ai/results",
     f"POST {_P}/screening/ai/differences",
     f"POST {_P}/screening/ai/order",
+    f"GET {_P}/screening/ai/check",
+    f"POST {_P}/screening/ai/check",
+    f"POST {_P}/screening/ai/check/missed",
     f"POST {_A}/ai-findings",
 }
 #: Methods says how many records the AI read; the rest of it is compared.
@@ -63,6 +66,8 @@ def _bodies(assignment_id: UUID, hide: dict[str, Any]) -> dict[str, Any]:
         },
         f"{_P}/screening/ai/differences": {"phase": "title_abstract"},
         f"{_P}/screening/ai/order": {"phase": "title_abstract"},
+        f"{_P}/screening/ai/check": {"action": "give_up", "check_id": str(UUID(int=7))},
+        f"{_P}/screening/ai/check/missed": {"check_id": str(UUID(int=7))},
         f"{_A}/ai-findings": {"show_now": False},
     }
 
