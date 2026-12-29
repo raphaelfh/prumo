@@ -123,6 +123,11 @@
       "authenticated": [],
       "public": []
     },
+    "refuse_ai_check_record_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "refuse_append_only_change()": {
       "anon": [],
       "authenticated": [],
@@ -134,6 +139,11 @@
       "public": []
     },
     "refuse_protocol_version_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "refuse_screening_ai_check_change()": {
       "anon": [],
       "authenticated": [],
       "public": []
@@ -525,6 +535,16 @@
       "public": []
     },
     "protocol_versions": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "screening_ai_check_records": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "screening_ai_checks": {
       "anon": [],
       "authenticated": [],
       "public": []

@@ -494,6 +494,11 @@ past 0122, which every step above now does first, turns each choice of One perso
 AI match after the answer and drops the marks of which records it had placed and which suggestions
 people had seen. The answers and the readings stay.
 
+**After the random check** (migration 0123), roll forward: an older web image exits at boot, and
+going back past 0123, which every step above now does first, drops every random check with its
+order and its result. The answers given during one stay, and the AI match they did not see is shown
+again.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service
