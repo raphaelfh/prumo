@@ -448,7 +448,6 @@ async def _reads(db: AsyncSession, world: Held) -> dict[str, tuple[int, str]]:
                 "screening/records?phase=full_text",
                 "screening/config",
                 "screening/policy",
-                "screening/calibration",
                 "prisma",
                 "overview",
                 "articles/scope",

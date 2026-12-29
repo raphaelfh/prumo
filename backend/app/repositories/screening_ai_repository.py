@@ -632,12 +632,3 @@ class ScreeningAiRepository:
         self.db.add(run)
         await self.db.flush()
         return run
-
-    async def latest_run(self, project_id: UUID) -> ScreeningAiRun | None:
-        stmt = (
-            select(ScreeningAiRun)
-            .where(ScreeningAiRun.project_id == project_id)
-            .order_by(ScreeningAiRun.created_at.desc(), ScreeningAiRun.id.desc())
-            .limit(1)
-        )
-        return (await self.db.execute(stmt)).scalar_one_or_none()

@@ -35,11 +35,9 @@ from app.schemas.screening_ai import (
     ScreeningAiReadingWrite,
     ScreeningAiResultRead,
     ScreeningAiResultsAsk,
-    ScreeningAiStateRead,
-    ScreeningCalibrationRead,
 )
 from app.services.screening_ai_order import read_order
-from app.services.screening_ai_reading import ask_reading, earlier_run, read_offer, read_progress
+from app.services.screening_ai_reading import ask_reading, read_offer, read_progress
 from app.services.screening_ai_show import read_differences, read_findings, read_results
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.utils.rate_limiter import limiter
@@ -261,33 +259,3 @@ async def post_screening_ai_findings(
     findings = await read_findings(db, ref, person_id=user_sub, show_now=body.show_now)
     await db.commit()  # the mark comes before the reply
     return ApiResponse.success(findings, trace_id=_trace_id(request))
-
-
-@router.get(
-    "/projects/{project_id}/screening/ai-run",
-    responses={403: {"description": "Not a member of the project"}},
-)
-@limiter.limit("120/minute")
-async def get_screening_ai_run(
-    request: Request,
-    project_id: UUID,
-    db: DbSession,
-    _user_sub: UUID = Depends(require_project_scope),
-) -> ApiResponse[ScreeningAiStateRead]:
-    """For a page from before the AI match: whether a run exists. Never active, never counts."""
-    state = await earlier_run(db, project_id)
-    return ApiResponse.success(state, trace_id=_trace_id(request))
-
-
-@router.get(
-    "/projects/{project_id}/screening/calibration",
-    responses={403: {"description": "Not a member of the project"}},
-)
-@limiter.limit("60/minute")
-async def get_screening_calibration(
-    request: Request,
-    _user_sub: UUID = Depends(require_project_scope),
-) -> ApiResponse[ScreeningCalibrationRead]:
-    """For a page from before the AI match: always empty. Methods compares the AI's findings."""
-    report = ScreeningCalibrationRead(prefix_size=None, keys=[])
-    return ApiResponse.success(report, trace_id=_trace_id(request))

@@ -28,7 +28,6 @@ _P, _A = "/projects/{project_id}", "/screening/assignments/{assignment_id}"
 OF_THE_AI = {
     f"GET {_P}/screening/ai",
     f"GET {_P}/screening/ai/offer",
-    f"GET {_P}/screening/ai-run",
     f"POST {_P}/screening/ai/reading",
     f"POST {_P}/screening/ai/results",
     f"POST {_P}/screening/ai/differences",

@@ -10,7 +10,6 @@ from app.schemas.screening_ai import (
     MatchShows,
     ScreeningAiChoiceWrite,
     ScreeningAiConfigRead,
-    ScreeningAiSuggestionRead,
 )
 
 ScreeningDecisionValue = Literal["include", "exclude", "maybe", "not_retrieved"]
@@ -267,10 +266,6 @@ class ScreeningDecisionCreate(BaseModel):
     decision: ScreeningDecisionValue
     exclusion_reason: str | None = Field(None, max_length=1000)
     rationale: str | None = Field(None, max_length=2000)
-    ai_suggestion_id: UUID | None = Field(
-        None,
-        description="Of a page from before the AI match: accepted and ignored.",
-    )
     confirms_decision_id: UUID | None = Field(
         None,
         description=(
@@ -330,9 +325,6 @@ class ScreeningAssignmentRead(BaseModel):
     outcome: ScreeningOutcomeRead | None
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
-    ai_suggestion: ScreeningAiSuggestionRead | None = Field(
-        description="Always null; for a page from before the AI match."
-    )
     can_change: bool = Field(description="The caller may answer again, replacing their answer.")
     can_resolve: bool = Field(description="The caller may record what was agreed.")
     ruling_id: UUID | None = Field(
@@ -381,10 +373,6 @@ class ScreeningArbitrationCreate(BaseModel):
     decision: ScreeningDecisionValue | None = None
     exclusion_reason: str | None = Field(None, max_length=1000)
     rationale: str | None = Field(None, max_length=2000)
-    ai_suggestion_id: UUID | None = Field(
-        None,
-        description="Of a page from before the AI match: accepted and ignored.",
-    )
 
     @model_validator(mode="after")
     def _select_or_override(self) -> Self:

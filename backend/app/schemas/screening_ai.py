@@ -1,5 +1,5 @@
-"""Wire and storage shapes of the AI in screening: the AI match, and what the old pre-screen
-left (its runs, suggestions and calibration)."""
+"""Wire and storage shapes of the AI in screening: the AI match, and the prompt the old
+pre-screen stored with its runs."""
 
 from __future__ import annotations
 
@@ -17,8 +17,6 @@ from app.schemas.screening_match import (
     QuoteSource,
 )
 
-CriterionVerdict = Literal["met", "not_met", "unclear"]
-AiSuggestionValue = Literal["include", "exclude", "maybe"]
 KeyOwner = Literal["user", "project"]
 #: When the match of a record is shown: after the person's own answer, or before it ("AI first").
 MatchShows = Literal["after", "before"]
@@ -70,49 +68,6 @@ class ReadingPrompt(BaseModel):
     question: str | None
     criteria: list[MatchCriterion] = Field(min_length=1)
     system_prompt: str = Field(min_length=1)
-
-
-class ScreeningAiEngineRead(BaseModel):
-    """The engine a run was pinned to (never the connection or the key)."""
-
-    provider: str
-    model: str
-
-
-class ScreeningAiPromptRead(BaseModel):
-    name: str
-    version: str
-    protocol_revision: int
-
-
-class ScreeningAiCountsRead(BaseModel):
-    """Always zero: the counts of the old pre-screen."""
-
-    total: int
-    ok: int
-    failed: int
-    no_abstract: int
-    unprocessed: int
-
-
-class ScreeningAiRunRead(BaseModel):
-    """The latest run, never active. ``created_by`` is deliberately absent."""
-
-    id: UUID
-    created_at: datetime
-    cancelled_at: datetime | None
-    active: bool
-    engine: ScreeningAiEngineRead
-    prompt: ScreeningAiPromptRead
-    counts: ScreeningAiCountsRead
-
-
-class ScreeningAiStateRead(BaseModel):
-    """What a page from before the AI match still asks for: that a run exists, and no more."""
-
-    run: ScreeningAiRunRead | None
-    ai_visible: bool
-    ai_visible_since: datetime | None
 
 
 class ScreeningAiOffer(BaseModel):
@@ -382,92 +337,3 @@ class ScreeningAiPhaseConfigRead(BaseModel):
 
 class ScreeningAiConfigRead(BaseModel):
     title_abstract: ScreeningAiPhaseConfigRead
-
-
-class ScreeningAiCriterionRead(BaseModel):
-    """One criterion's verdict, with its text from the run's frozen snapshot."""
-
-    n: int
-    kind: CriterionKind
-    text: str
-    verdict: CriterionVerdict
-    quote: str | None
-    quote_verified: bool
-
-
-class ScreeningAiSuggestionRead(BaseModel):
-    """The AI's suggestion for one record, as a reviewer who may see it reads it."""
-
-    id: UUID
-    suggestion: AiSuggestionValue
-    confidence: float
-    reason: str
-    created_at: datetime
-    engine: ScreeningAiEngineRead
-    prompt_version: str
-    criteria: list[ScreeningAiCriterionRead]
-
-
-class CalibrationFigure(BaseModel):
-    """A proportion with its 95% Wilson interval; ``n`` is the denominator."""
-
-    value: float
-    low: float
-    high: float
-    n: int
-
-
-class DisagreementRead(BaseModel):
-    """A prefix record where the human outcome and the AI suggestion differ (managers only).
-
-    Listed only once nobody can still change the outcome."""
-
-    assignment_id: UUID
-    article_id: UUID
-    title: str
-    human_decision: str
-    human_reasons: list[str]
-    ai_suggestion: str
-    ai_reason: str
-
-
-class CalibrationKeyRead(BaseModel):
-    """One run key (engine, prompt version, protocol revision).
-
-    Provenance is visible to every member. Every other field is ``None`` unless the caller
-    is a project manager: the prefix boundary would reveal which queue position is pending,
-    in conflict or AI-exposed.
-    """
-
-    engine: ScreeningAiEngineRead
-    prompt: ScreeningAiPromptRead
-    first_run_at: datetime
-    last_run_at: datetime
-    tp: int | None
-    fn: int | None
-    fp: int | None
-    tn: int | None
-    human_positive: int | None
-    recall: CalibrationFigure | None
-    specificity: CalibrationFigure | None
-    no_abstract: int | None
-    failed: int | None
-    not_run: int | None
-    disagreements: list[DisagreementRead] | None
-    disagreements_withheld: int | None = Field(
-        description=(
-            "Disagreements not listed because the record can still be changed "
-            "(a solo decision, or a ruling that can be redone)."
-        )
-    )
-
-
-class ScreeningCalibrationRead(BaseModel):
-    """Calibration of the AI against the human outcome of the blind prefix of the queue.
-
-    A report only: nothing here writes a decision. ``prefix_size`` is
-    ``None`` unless the caller is a project manager.
-    """
-
-    prefix_size: int | None
-    keys: list[CalibrationKeyRead]
