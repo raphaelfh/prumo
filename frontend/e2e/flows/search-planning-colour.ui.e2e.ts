@@ -27,6 +27,7 @@ import {
   press,
   readStrategy,
   records,
+  REVIEWER,
   row,
   saveStrategy,
   SECOND,
@@ -235,6 +236,17 @@ test("a print from the dark theme is whole, and has the colours of the light one
   const seat = await savedProject(page, "search paper", { review_title: "Base title" });
   await saveStrategy(seat, null, TWO);
   await openResults(page);
+  // A review is noted, and its row and the block are folded: paper shows it all the same.
+  const fold = (name: string) => page.getByRole("button", { name, exact: true });
+  await fold("Notes for your report").click();
+  await fold("Peer review of the query").click();
+  await fold("Record a review").click();
+  await page.getByRole("textbox", { name: "Reviewer", exact: true }).fill(REVIEWER);
+  await fold("Save").click();
+  await fold("Peer review of the query").click();
+  await fold("Notes for your report").click();
+  const review = page.getByText(`Reviewed by ${REVIEWER} on `);
+  await expect(review).toBeHidden();
   const inkOf = (target: Locator) => target.evaluate((element) => getComputedStyle(element).color);
   const texts = [header(page, 1).getByText(CONCEPT, { exact: true }), records(page).getByText("Journal of Test Animals · 2024").first()];
   const inks = () => Promise.all(texts.map(inkOf));
@@ -244,6 +256,8 @@ test("a print from the dark theme is whole, and has the colours of the light one
   expect(await inks()).not.toEqual(light);
   await page.emulateMedia({ media: "print" });
   expect(await inks()).toEqual(light);
+  await expect(review).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Reference" })).toBeHidden();
 
   // A page of A4. What does not fit goes on: nothing is left in a box that scrolls.
   await page.setViewportSize({ width: 794, height: 1123 });

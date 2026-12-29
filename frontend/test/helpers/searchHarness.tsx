@@ -4,7 +4,7 @@
  * Articles, the other view of the page of Sources, is a text box here: Sources is kept, hidden, under it.
  * A test file that opens the Search view mocks `useAuth` itself.
  */
-import {act, render, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
@@ -391,6 +391,18 @@ const chooseItem = async (entry: string) => {
   await userEvent.click(await screen.findByRole('menuitem', {name: entry}));
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 };
+
+/** Opens the notes for the report, and in them the row `name`. */
+export async function openNote(name: string): Promise<HTMLElement> {
+  for (const fold of ['Notes for your report', name]) {
+    const button = await screen.findByRole('button', {name: fold}, {timeout: 3000});
+    if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
+  }
+  return screen.findByRole('region', {name});
+}
+export const LIMITS_NOTE = 'Limits in this query, and why';
+export const REUSED_NOTE = 'Reused search or published filter';
+export const REVIEW_NOTE = 'Peer review of the query';
 
 export const ADD = 'Add files or log a search';
 /** Waits for the header's button that adds a search. */
