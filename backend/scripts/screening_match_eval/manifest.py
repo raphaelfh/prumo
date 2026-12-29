@@ -92,8 +92,10 @@ class CochraneReview(NamedTuple):
     - a line that only names outcomes, or only comments on the method, is no criterion and goes;
     - comparisons that are alternatives become one line, joined with "or";
     - two sentences that allow alternatives become one line;
+    - a short name that its line leaves unexplained is written out;
     - nothing else changes, unless the methods section of the review says it. Those of CD012268,
-      CD013042, CD013880 and CD015432 were read on 2026-12-28 on their open pages.
+      CD013042, CD013880 and CD015432 were read on 2026-12-28 on their open pages. One line of
+      CD013042 rests on the results in its abstract instead; its reason says so.
 
     A line without a reason below stands as published.
     """
@@ -118,9 +120,10 @@ COCHRANE: dict[str, CochraneReview] = {
                 "inclusion",
                 "We included randomized controlled trials (RCTs) and cluster-RCTs of any type of "
                 "psychological therapy for the treatment of depression in adults aged 65 years "
-                "and over residing in a LTC facility.",
+                "and over residing in a long-term care (LTC) facility.",
             ),
         ),
+        changes=("The short name LTC is written out.",),
     ),
     "CD013042": CochraneReview(
         criteria=(
@@ -130,8 +133,8 @@ COCHRANE: dict[str, CochraneReview] = {
             (
                 "inclusion",
                 "The comparator was any one of: placebo, minimal or no intervention, or, for "
-                "manual therapy and prescribed exercises together, either intervention alone, "
-                "with or without glucocorticoid injection.",
+                "manual therapy and prescribed exercises together, either intervention alone. "
+                "A glucocorticoid injection may be given to both arms.",
             ),
             (
                 "exclusion",
@@ -142,6 +145,9 @@ COCHRANE: dict[str, CochraneReview] = {
         changes=(
             "Line 4 joins two published sentences, 'Primary comparators were' and 'We also "
             "included comparisons': they are alternatives.",
+            "The end of line 4 was 'with or without glucocorticoid injection', which can be read "
+            "as an injection in one arm only. The results in the published abstract count four "
+            "trials that added manual therapy or exercises to an injection.",
             "Line 5 says 'only' twice: by the methods section a trial with more groups counts "
             "through its relevant ones.",
         ),
@@ -219,9 +225,9 @@ COCHRANE: dict[str, CochraneReview] = {
             ),
             (
                 "inclusion",
-                "Eligible study participants included older people who reside in an ACF as their "
-                "place of permanent abode and healthcare professionals delivering or co-ordinating "
-                "the delivery of healthcare at ACFs.",
+                "Eligible study participants included older people who reside in an aged care "
+                "facility (ACF) as their place of permanent abode and healthcare professionals "
+                "delivering or co-ordinating the delivery of healthcare at ACFs.",
             ),
             (
                 "inclusion",
@@ -236,6 +242,7 @@ COCHRANE: dict[str, CochraneReview] = {
         changes=(
             "The published lines 5 and 6, 'Primary outcomes were' and 'Secondary outcomes "
             "included', are gone: they only name what the review measured.",
+            "The short name ACF is written out.",
         ),
     ),
     "CD015432": CochraneReview(
@@ -248,8 +255,8 @@ COCHRANE: dict[str, CochraneReview] = {
             (
                 "inclusion",
                 "The trial compared ibuprofen with any one of: placebo, any active comparator, "
-                "another dose of ibuprofen, another administration route, or another schedule. Any "
-                "other drug is given to both arms.",
+                "another dose of ibuprofen, another administration route, or another schedule. A "
+                "drug besides those compared is given to both arms.",
             ),
         ),
         changes=(
@@ -273,8 +280,8 @@ COCHRANE: dict[str, CochraneReview] = {
                 "We included all participants with clinically suspected giant cell arteritis "
                 "(GCA), a prior diagnosis of polymyalgia rheumatica being allowed, who were "
                 "investigated for the presence of the halo sign on temporal artery ultrasound "
-                "(US), alone or in comparison with temporal artery biopsy (TAB), using the ACR "
-                "1990 criteria as a reference standard.",
+                "(US), alone or in comparison with temporal artery biopsy (TAB), using the "
+                "American College of Rheumatology (ACR) 1990 criteria as a reference standard.",
             ),
             (
                 "exclusion",

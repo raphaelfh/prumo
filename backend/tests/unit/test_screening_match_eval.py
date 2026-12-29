@@ -1252,6 +1252,23 @@ def test_every_typed_review_can_be_asked_about() -> None:
         assert "Primary outcomes" not in texts and "\u2010" not in texts
 
 
+def test_every_short_name_is_written_out_where_it_is_used() -> None:
+    for name, review in COCHRANE.items():
+        text = " ".join(text for _, text in review.criteria)
+        for short in set(re.findall(r"\b[A-Z]{2,}(?=s?\b)", text)):
+            assert re.search(rf"\({short}s?\)", text), f"{name}: {short}"
+
+
+def test_no_typed_line_speaks_against_a_comparison_its_review_allows() -> None:
+    ibuprofen = COCHRANE["CD015432"].criteria[1][1]
+    # "Any other drug is given to both arms" says no to ibuprofen against paracetamol.
+    assert "Any other drug" not in ibuprofen
+    assert "besides those compared" in ibuprofen
+    # The review holds trials of exercise and an injection against the injection alone.
+    elbow = COCHRANE["CD013042"].criteria[3][1]
+    assert "A glucocorticoid injection may be given to both arms" in elbow
+
+
 def _some(records: list[tuple[str, str, int | None, bool]]) -> EvalReview:
     """A review of these records and enough plain ones."""
     plain = [(f"Plain {i}", f"Text {i} {FILL}", 2000, i < 12) for i in range(72)]
