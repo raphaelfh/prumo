@@ -604,7 +604,7 @@ test("by keyboard alone, and on a phone", async ({ page, browser }) => {
   await expect(results.getByRole("heading", { name: "PubMed finds" })).not.toBeInViewport();
   await seeThem.tap();
   await expect(results).toBeFocused();
-  await expect.poll(() => belowTheTop(results.getByRole("heading", { name: "PubMed finds" }))).toBe(16);
+  await expect.poll(() => belowTheTop(results)).toBe(16);
 
   await header(phone, 2).scrollIntoViewIfNeeded();
   await header(phone, 2).tap();

@@ -112,7 +112,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       // (`TotalBar`), it fills the pane, so that *See them* always brings its title to the top.
       className={cn(
         canReview && 'min-h-[100cqh] print:min-h-0',
-        'min-w-0 space-y-3 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
+        'min-w-0 space-y-3 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:-mt-1 @[56rem]/strategy:-mr-1 @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
         '@[56rem]/strategy:print:static @[56rem]/strategy:print:max-h-none @[56rem]/strategy:print:overflow-visible',
       )}
     >

@@ -30,7 +30,7 @@ export const options = (page: Page, term: string): Locator => page.getByRole("bu
 export const saveToProtocol = (page: Page): Locator => page.getByRole("button", { name: "Save to protocol", exact: true });
 export const total = (page: Page, count = "1,234"): Locator => page.getByText(new RegExp(`^${count} records on `));
 export const line = (page: Page, text: string): Locator => page.getByText(text, { exact: true });
-export const records = (page: Page): Locator => page.getByRole("region", { name: "Records", exact: true });
+export const records = (page: Page): Locator => page.getByRole("region", { name: "Look at some records", exact: true });
 export const press = (page: Page, name: string): Locator => records(page).getByRole("button", { name, exact: true });
 /** The row of the record with this number; its accessible name goes on with the rest of the title, the journal and the year. */
 export const row = (page: Page, n: number, order: "best" | "random"): Locator =>

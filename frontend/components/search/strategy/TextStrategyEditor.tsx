@@ -82,7 +82,7 @@ export function TextStrategyEditor({document, saved, readOnly, noteSlot, onEdit,
         <Textarea
           {...field}
           id={`${id}-query`}
-          className="min-h-56 font-mono"
+          className="min-h-40 font-mono"
           value={box.query}
           aria-invalid={refused}
           onChange={(event) => change({...box, query: event.target.value.replaceAll('\u0000', '')})}
