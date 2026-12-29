@@ -116,17 +116,29 @@ smaller limit sends nothing.
 ### Sonnet at medium effort
 
 The app asks Claude at low effort. To see what that loses, run the same line once more with
-`--effort medium` at its end. It reads the same records, is paid apart, and keeps its replies and
-its report in `~/prumo-comparison/report-medium`.
+`--effort medium` at its end, after the first run is done. It reads the same records, is paid
+apart, and keeps its replies and its report in `~/prumo-comparison/report-medium`. Medium thinks
+more, so it costs more than the table says and may reach the limit of one start: the same line goes
+on. It asks two questions, not three, because the trial review was judged in the first run.
 
-Fixed on 2026-12-28, before any run: the app stays at low, unless one of these is true.
+Fixed on 2026-12-28, before any run. Compare the two STOP figures of the two reports, both under
+the overall rating, over the kept records of the deciding reviews. The app stays at low, unless one
+of these is true.
 
 - Low ends in a STOP and medium does not.
-- Of the kept records of the deciding reviews that both runs read, low suggests to exclude at least
-  five more than medium, and medium does not end in a STOP.
+- Low has at least five more kept records suggested Exclude than medium, as the reports count them,
+  and medium does not end in a STOP.
 
 If both end in a STOP, neither is used as it is. The way the match is formed is read from the run
-at the effort that stays.
+at the effort that stays. If a kept record could not be read, start that run again first. If one
+still cannot, or a report chose the mean, the count is made from both `replies.jsonl` and
+`reviews.json`, over the records both runs read, under the overall rating.
+
+This is a cautious choice, not proof that medium is better: near a limit one record can turn it.
+Read the difference beside what the report says of the records read twice.
+
+If medium stays, `EFFORT` in `prompts/screening_match.py` changes, and with it the prompt version:
+say in the pull request that the report was made at medium under the version it names.
 
 ## 6. Stop and go on
 
