@@ -31,7 +31,7 @@ from app.services.article_read_service import ArticleNotFoundError
 from app.services.duplicate_answer_service import DuplicateAnswerService
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_read_service import DuplicateReadService
-from app.services.screening_config_service import ProjectNotFoundError
+from app.services.project_ai_context import ProjectNotFoundError
 from app.utils.rate_limiter import limiter
 from app.worker.tasks.duplicate_tasks import kick_duplicate_check
 

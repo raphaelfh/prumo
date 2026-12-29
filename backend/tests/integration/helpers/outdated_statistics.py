@@ -98,7 +98,7 @@ async def rereads(db: AsyncSession, read: Callable[[], Awaitable[Any]]) -> list[
         if statement.startswith("SELECT set_config("):
             await conn.exec_driver_sql(statement)
             continue
-        if not statement.startswith("SELECT"):
+        if not statement.startswith(("SELECT", "WITH")):
             continue
         plan = await conn.exec_driver_sql(f"EXPLAIN (VERBOSE, FORMAT JSON) {statement}", parameters)
         root = plan.scalar_one()
@@ -108,7 +108,7 @@ async def rereads(db: AsyncSession, read: Callable[[], Awaitable[Any]]) -> list[
     return found
 
 
-_ROW_KEY = re.compile(r"\((?:\w+\.)?(?!project_id\b)(\w*id|article_[ab]) = ")
+_ROW_KEY = re.compile(r"\((?:\w+\.)?(?!(?:project|reviewer)_id\b)(\w*id|article_[ab]) = ")
 
 
 def _repeated(node: dict[str, Any], hashed: set[str], *, per_row: bool) -> Iterator[str]:

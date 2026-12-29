@@ -1,0 +1,251 @@
+"""What Methods says of the AI in title and abstract screening: a recount of rows at each read.
+
+The same for every member. An answer, a second look or an agreement counts only on a record that
+has an outcome, so no figure tells that a colleague answered one that still waits. Agreement and
+the second look are held back from everybody while a record waits: read before and after one
+answer, they would tell what the AI found there.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Sequence
+from datetime import datetime
+from itertools import pairwise
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.repositories.screening_ai_repository import (
+    GivenAnswer,
+    ScreeningAiRepository,
+    ViewRow,
+)
+from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.reporting_methods import (
+    MethodsAiAgreement,
+    MethodsAiAnswers,
+    MethodsAiEarlierRun,
+    MethodsAiLine,
+    MethodsAiLineMove,
+    MethodsAiNotScored,
+    MethodsAiPhase,
+    MethodsAiSecondLook,
+    MethodsScreeningAi,
+)
+from app.services.ai_start import model_label
+from app.services.screening_ai_differences import had_seen, speaking_against_the_exclusion
+from app.services.screening_ai_line import line_now
+from app.services.screening_ai_reading import identity_now
+from app.services.screening_ai_results import Reading, Standing, readings_of, standing
+from app.services.screening_assignment_states import AssignmentSnapshot, LoadedAssignments
+from app.services.screening_outcome import is_kept
+from app.services.screening_policy import PhasePolicy, ProjectPolicy
+
+_Views = dict[UUID, list[ViewRow]]
+
+
+async def methods_counts(
+    db: AsyncSession,
+    project_id: UUID,
+    loaded: LoadedAssignments,
+    policy: ProjectPolicy,
+    *,
+    waiting: int,
+) -> MethodsScreeningAi | None:
+    """The AI facts of the project; ``None`` while no AI was ever let read here. ``waiting`` is
+    how many title and abstract records still wait for an answer."""
+    earlier = [
+        MethodsAiEarlierRun(
+            ran_at=run.created_at, model=model_label(run.provider, run.model), records=run.records
+        )
+        for run in await ScreeningAiRepository(db).earlier_runs(project_id)
+    ]
+    used = any(choice.ai_match for choice in policy.title_abstract.history)
+    if not used and not earlier:
+        return None
+    return MethodsScreeningAi(
+        title_abstract=await _title_abstract(db, project_id, loaded, policy, waiting=waiting)
+        if used
+        else None,
+        earlier_runs=earlier,
+    )
+
+
+async def _title_abstract(
+    db: AsyncSession,
+    project_id: UUID,
+    loaded: LoadedAssignments,
+    policy: ProjectPolicy,
+    *,
+    waiting: int,
+) -> MethodsAiPhase:
+    repo = ScreeningAiRepository(db)
+    records = loaded.states(TITLE_ABSTRACT, policy)
+    ids = list(records)
+    decided = {i: s for i, s in records.items() if s.state.outcome is not None}
+    identity = await identity_now(db, project_id, TITLE_ABSTRACT)
+    readings = await readings_of(db, project_id, TITLE_ABSTRACT, ids)
+    texts = await repo.input_hashes(project_id, TITLE_ABSTRACT, list(readings))
+    today = {
+        i: standing(rows, identity=identity, text=texts.get(i)) for i, rows in readings.items()
+    }
+    views: _Views = defaultdict(list)
+    for view in await repo.views(project_id, TITLE_ABSTRACT, ids):
+        views[view.assignment_id].append(view)
+    given: dict[UUID, list[GivenAnswer]] = defaultdict(list)
+    for answer in await repo.given_answers(project_id, TITLE_ABSTRACT, ids):
+        given[answer.assignment_id].append(answer)
+    further = await ScreeningRepository(db).answered_at_full_text(
+        project_id=project_id, article_ids=[s.article_id for s in decided.values()]
+    )
+    unsettled = {
+        i
+        for i, snapshot in decided.items()
+        if snapshot.article_id not in further
+        and speaking_against_the_exclusion(snapshot, readings.get(i, []), views[i]) is not None
+    }
+    # One selected elsewhere waits for nobody, but whoever answers it would move the figures too.
+    held_back = waiting > 0 or any(
+        reading.outcome == "read"
+        for i in records.keys() - decided.keys()
+        for reading in readings.get(i, ())
+    )
+    states = Counter(now.state for now in today.values())
+    why = Counter(now.why_not_scored for now in today.values())
+    read = sorted(
+        (r for rows in readings.values() for r in rows if r.outcome == "read"),
+        key=lambda r: r.at,
+    )
+    return MethodsAiPhase(
+        models=_distinct([model_label(r.run.provider, r.run.model) for r in read]),
+        prompt_versions=_distinct([r.run.prompt_version for r in read]),
+        first_read_at=read[0].at if read else None,
+        last_read_at=read[-1].at if read else None,
+        read=states["shown"],
+        not_scored=MethodsAiNotScored(no_abstract=why["no_abstract"], failed=why["failed"]),
+        outdated=states["outdated"],
+        answers=_answers(decided, given, views),
+        rulings_after=sum(
+            s.ruling is not None and had_seen(views[i], s.ruling.decided_by, s.ruling.created_at)
+            for i, s in decided.items()
+        ),
+        second_look=None if held_back else _second_look(decided, given, views, unsettled),
+        full_text_answers_after=_full_text_after(loaded, policy, records, views),
+        line=await _line(db, project_id, policy, identity),
+        agreement=None if held_back else _agreement(decided, today, views),
+    )
+
+
+def _distinct(names: Sequence[str]) -> list[str]:
+    """In the order of first use."""
+    return list(dict.fromkeys(names))
+
+
+def _answers(
+    decided: dict[UUID, AssignmentSnapshot],
+    given: dict[UUID, list[GivenAnswer]],
+    views: _Views,
+) -> MethodsAiAnswers:
+    counted: Counter[str] = Counter()
+    for i, snapshot in decided.items():
+        for answer in snapshot.decisions:
+            person, at = answer.reviewer_id, answer.created_at
+            if not had_seen(views[i], person, at):
+                counted["before"] += 1
+                continue
+            counted["after"] += 1
+            unseen = [
+                g
+                for g in given[i]
+                if g.person_id == person and not g.ruling and not had_seen(views[i], person, g.at)
+            ]
+            counted["changed"] += bool(unseen) and unseen[-1].decision != answer.decision
+    return MethodsAiAnswers(
+        before=counted["before"], after=counted["after"], changed_after=counted["changed"]
+    )
+
+
+def _second_look(
+    decided: dict[UUID, AssignmentSnapshot],
+    given: dict[UUID, list[GivenAnswer]],
+    views: _Views,
+    unsettled: set[UUID],
+) -> MethodsAiSecondLook:
+    counted: Counter[str] = Counter(waiting=len(unsettled))
+    for i in decided.keys() - unsettled:
+        settled = [
+            g
+            for g in given[i]
+            if not g.withdrawn
+            and had_seen([v for v in views[i] if v.what == "second_look"], g.person_id, g.at)
+        ]
+        if settled:
+            counted["kept" if settled[0].decision == "exclude" else "changed"] += 1
+    return MethodsAiSecondLook(
+        kept=counted["kept"], changed=counted["changed"], waiting=counted["waiting"]
+    )
+
+
+def _full_text_after(
+    loaded: LoadedAssignments,
+    policy: ProjectPolicy,
+    records: dict[UUID, AssignmentSnapshot],
+    views: _Views,
+) -> int:
+    before = {s.article_id: i for i, s in records.items()}
+    return sum(
+        had_seen(views[before[report.article_id]], answer.reviewer_id, answer.created_at)
+        for report in loaded.states(FULL_TEXT, policy).values()
+        if report.state.outcome is not None
+        for answer in report.decisions
+    )
+
+
+def _agreement(
+    decided: dict[UUID, AssignmentSnapshot], today: dict[UUID, Standing], views: _Views
+) -> MethodsAiAgreement:
+    """Of the outcomes reached before anybody saw a result, whether today's findings fit."""
+    counted: Counter[str] = Counter()
+    for i, snapshot in decided.items():
+        now = today.get(i)
+        reading: Reading | None = now.reading if now and now.state == "shown" else None
+        if reading is None or any(v.first_seen_at <= _reached_at(snapshot) for v in views[i]):
+            continue
+        if reading.lost:
+            counted["lost"] += 1
+        else:
+            counted["fitted" if is_kept(snapshot.state) != bool(reading.against) else "not"] += 1
+    return MethodsAiAgreement(
+        fitted=counted["fitted"], not_fitted=counted["not"], lost_finding=counted["lost"]
+    )
+
+
+def _reached_at(snapshot: AssignmentSnapshot) -> datetime:
+    if snapshot.ruling is not None:
+        return snapshot.ruling.created_at
+    return max(d.created_at for d in snapshot.decisions)
+
+
+async def _line(
+    db: AsyncSession, project_id: UUID, policy: ProjectPolicy, identity: str | None
+) -> MethodsAiLine:
+    now = await line_now(db, project_id, policy, identity)
+    return MethodsAiLine(
+        value=now.value if now else None,
+        by_hand=now.by_hand if now else False,
+        kept=now.kept if now else 0,
+        kept_above=now.kept_above if now else None,
+        moves=line_moves(policy.title_abstract),
+    )
+
+
+def line_moves(choice: PhasePolicy) -> list[MethodsAiLineMove]:
+    """Each time a manager set the line, or went back to the suggested one. Nothing else
+    writes a choice that changes neither who decides nor the AI."""
+    return [
+        MethodsAiLineMove(at=after.created_at, value=after.line)
+        for before, after in pairwise(choice.history)
+        if (before.decides, before.ai_match) == (after.decides, after.ai_match)
+    ]

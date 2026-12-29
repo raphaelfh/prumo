@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+from itertools import pairwise
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +22,8 @@ class PolicyChoice:
     id: UUID | None  # None: a previewed choice, not stored
     decides: Decides
     created_at: datetime
+    ai_match: bool = False
+    line: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,8 +31,27 @@ class PhasePolicy:
     history: tuple[PolicyChoice, ...]  # oldest first
 
     @property
+    def latest(self) -> PolicyChoice | None:
+        return self.history[-1] if self.history else None
+
+    @property
     def current(self) -> Decides | None:
-        return self.history[-1].decides if self.history else None
+        return self.latest.decides if self.latest else None
+
+    @property
+    def ai_match(self) -> bool:
+        """The AI also reads every record of the phase."""
+        return self.latest is not None and self.latest.ai_match
+
+    @property
+    def decided_anew(self) -> tuple[datetime, ...]:
+        """When another choice of who decides replaced the one before. A row that changes only
+        the AI or its line is none."""
+        return tuple(
+            choice.created_at
+            for before, choice in pairwise(self.history)
+            if choice.decides != before.decides
+        )
 
     @property
     def required(self) -> int | None:
@@ -89,7 +111,13 @@ async def load_policy(db: AsyncSession, project_id: UUID) -> ProjectPolicy:
     def of(phase: ScreeningPhase) -> PhasePolicy:
         return PhasePolicy(
             tuple(
-                PolicyChoice(row.id, row.decides, row.created_at)  # type: ignore[arg-type]  # CHECKed
+                PolicyChoice(
+                    row.id,
+                    row.decides,  # type: ignore[arg-type]  # CHECKed
+                    row.created_at,
+                    ai_match=row.ai_match,
+                    line=row.line,
+                )
                 for row in rows
                 if row.phase == phase
             )

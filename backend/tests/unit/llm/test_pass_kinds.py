@@ -17,7 +17,7 @@ from app.services.ai_extraction._model_calls import pass_detail
         ("entry_identification", "identify"),
         ("verify_pass", "verify"),
         ("entailment_judge", "entailment"),
-        ("screening_title_abstract", "screen"),
+        ("screening_match", "screen"),
         ("protocol_draft", "draft"),
         ("protocol_question", "draft"),
         ("search_term_suggestion", "suggest"),

@@ -1,0 +1,75 @@
+{
+  "why": "every inclusion met with its quote, the exclusion not mentioned",
+  "record": {
+    "title": "Inhaled steroids in adults with asthma",
+    "abstract": "We ran a randomised trial of 120 adults.",
+    "publication_year": 2015,
+    "language": "eng",
+    "article_type": "Journal Article"
+  },
+  "criteria": [
+    {
+      "id": "1-aaaa",
+      "kind": "inclusion",
+      "text": "Randomised controlled trial"
+    },
+    {
+      "id": "1-bbbb",
+      "kind": "inclusion",
+      "text": "Adults with asthma"
+    },
+    {
+      "id": "1-cccc",
+      "kind": "inclusion",
+      "text": "Published in 2010 or later"
+    },
+    {
+      "id": "1-dddd",
+      "kind": "exclusion",
+      "text": "Animal study"
+    }
+  ],
+  "reply": {
+    "findings": [
+      {
+        "n": 1,
+        "quotes": [
+          "a randomised trial of 120 adults"
+        ],
+        "verdict": "met"
+      },
+      {
+        "n": 2,
+        "quotes": [
+          "adults with asthma"
+        ],
+        "verdict": "met"
+      },
+      {
+        "n": 3,
+        "quotes": [
+          "Publication year: 2015"
+        ],
+        "verdict": "met"
+      },
+      {
+        "n": 4,
+        "quotes": [],
+        "verdict": "not_mentioned"
+      }
+    ],
+    "rating": 92,
+    "side": "include",
+    "sentence": "A randomised trial in adults with asthma."
+  },
+  "expect": {
+    "verdicts": [
+      "met",
+      "met",
+      "met",
+      "not_mentioned"
+    ],
+    "lost": [],
+    "mean": 100
+  }
+}

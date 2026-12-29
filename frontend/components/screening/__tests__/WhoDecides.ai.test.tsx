@@ -1,0 +1,192 @@
+/** Who decides: the tick that lets the AI read every record, and the consent Save gives with it. */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+
+import {toast} from 'sonner';
+
+import {config, records} from '@/components/screening/__tests__/screening.fixtures';
+import {WhoDecides, WhoDecidesRead} from '@/components/screening/WhoDecides';
+import type {ScreeningConfigRead} from '@/services/screeningService';
+import {OFFER, refused, serveAi} from '@/test/helpers/screeningAi';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
+import {server} from '@/test/mocks/server';
+
+settleRequestsBetweenTests();
+
+const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
+const TICK = 'AI also reads every record';
+const ok = (data: unknown) => HttpResponse.json({ok: true, data});
+const withAi = (match: boolean) =>
+  config({can_manage: true, exclusion_reasons: ['Animal study'], ai: {title_abstract: {match}}} as Partial<ScreeningConfigRead>);
+
+function show({cfg = withAi(false), match = false, inclusion = ['Adults']} = {}) {
+  const seen = {previews: [] as unknown[], saves: [] as unknown[], refuse: null as (() => Response) | null};
+  const read = {
+    title_abstract: {id: 'ta-1', decides: 'one_person', ai_match: match, line: null},
+    full_text: {id: 'ft-1', decides: 'one_person', ai_match: false, line: null},
+    reviewer_capable: 2,
+    can_remove_full_text: true,
+  };
+  const nothing = {decided_stay: 0, reopen: 0, stop_waiting: 0};
+  server.use(
+    http.get(POLICY_URL, () => ok(read)),
+    http.get('*/api/v1/projects/:projectId/screening/records', () =>
+      ok({...records([]), inclusion_criteria: inclusion}),
+    ),
+    http.post(`${POLICY_URL}/preview`, async ({request}) => {
+      seen.previews.push(await request.json());
+      return ok({title_abstract: nothing, full_text: nothing, affected: 0, affected_titles: []});
+    }),
+    http.put(POLICY_URL, async ({request}) => {
+      seen.saves.push(await request.json());
+      return seen.refuse?.() ?? ok(read);
+    }),
+  );
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
+        <WhoDecides projectId="p1" config={cfg} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return seen;
+}
+const tick = () => screen.findByRole('checkbox', {name: TICK});
+const save = () => screen.getByRole('button', {name: 'Save'});
+
+beforeEach(() => {
+  vi.mocked(toast.error).mockClear();
+});
+
+describe('the AI in Who decides', () => {
+  it('shows records, model, key and limit before Save, and Save waits for them', async () => {
+    const ai = serveAi();
+    let release = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    server.use(
+      http.get('*/api/v1/projects/:projectId/screening/ai/offer', async () => {
+        await held;
+        return ok(ai.offer);
+      }),
+    );
+    const seen = show();
+    const user = userEvent.setup();
+    await user.click(await tick());
+    expect(screen.getByText('Checking what the AI would read…')).toBeVisible();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(save());
+    expect(seen.saves).toEqual([]);
+
+    release();
+    expect(
+      await screen.findByText(
+        'The AI will read 1,648 records with Claude Haiku 4.5, on your key. Price level of this model: $$.',
+      ),
+    ).toBeVisible();
+    expect(screen.getByText('It may read up to 2,472 records in all, new imports included.')).toBeVisible();
+    expect(screen.getByText(/^You still read every record\./)).toBeVisible();
+    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(seen.saves[0]).toMatchObject({title_abstract: 'one_person', title_abstract_ai: {match: true, consent: OFFER}});
+    // Nobody's answers move, so nothing is previewed.
+    expect(seen.previews).toEqual([]);
+  });
+
+  it('a changed offer shows the new one and keeps the tick', async () => {
+    serveAi();
+    const seen = show();
+    seen.refuse = () => refused('SCREENING_AI_OFFER_CHANGED', {offer: {...OFFER, records: 1650}});
+    const user = userEvent.setup();
+    await user.click(await tick());
+    await screen.findByText(/^The AI will read 1,648 records/);
+    await user.click(save());
+    expect(await screen.findByText(/^The AI will read 1,650 records/)).toBeVisible();
+    expect(await tick()).toBeChecked();
+    expect(toast.error).toHaveBeenCalledWith('What the AI would read has changed. Check it and try again.');
+    seen.refuse = null;
+    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(2));
+    expect(seen.saves[1]).toMatchObject({title_abstract_ai: {consent: {records: 1650}}});
+  });
+
+  it('without a criterion the tick is off and says why', async () => {
+    const ai = serveAi();
+    show({cfg: {...withAi(false), exclusion_reasons: []}, inclusion: []});
+    const link = await screen.findByRole('link', {name: 'Include and exclude criteria'});
+    expect(link).toHaveAttribute('href', '/projects/p1?tab=protocol&section=eligibility');
+    expect(screen.getByText('Write at least one criterion first.')).toBeVisible();
+    await userEvent.click(await tick());
+    expect(await tick()).not.toBeChecked();
+    expect(ai.asked).toEqual([]);
+  });
+
+  it('without a key says so, with the way to add one', async () => {
+    const ai = serveAi();
+    ai.refuseOffer = () => refused('MISSING_API_KEY');
+    show();
+    await userEvent.click(await tick());
+    expect(await screen.findByText('This needs an AI key of yours or of the project.')).toBeVisible();
+    expect(screen.getByRole('link', {name: 'Add your AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('turned off, it is saved without a consent', async () => {
+    const ai = serveAi();
+    const seen = show({cfg: withAi(true), match: true});
+    const user = userEvent.setup();
+    expect(await tick()).toBeChecked();
+    await user.click(await tick());
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(seen.saves[0]).toMatchObject({title_abstract_ai: {match: false}});
+    expect((seen.saves[0] as {title_abstract_ai: object}).title_abstract_ai).not.toHaveProperty('consent');
+    expect(ai.asked).toEqual([]);
+  });
+
+  it('a change of who decides alone says nothing of the AI to the server', async () => {
+    serveAi();
+    const seen = show({cfg: withAi(true), match: true});
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('radio', {name: /^Two people decide/}))[0]);
+    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(seen.saves[0]).not.toHaveProperty('title_abstract_ai');
+  });
+
+  it.each([[undefined], [null]])('with an old API nothing about AI is drawn or sent (%s)', async (aiField) => {
+    const ai = serveAi();
+    const seen = show({cfg: {...withAi(false), ai: aiField} as ScreeningConfigRead});
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('radio', {name: /^Two people decide/}))[0]);
+    expect(screen.queryByText(/\bAI\b/)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(seen.saves[0]).not.toHaveProperty('title_abstract_ai');
+    expect(ai.asked).toEqual([]);
+  });
+
+  it('who does not manage reads it as a sentence', () => {
+    const {rerender} = render(<WhoDecidesRead config={{...withAi(true), can_manage: false}} />);
+    expect(screen.getByText(TICK)).toBeVisible();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    rerender(<WhoDecidesRead config={{...withAi(false), can_manage: false}} />);
+    expect(screen.queryByText(TICK)).toBeNull();
+  });
+});

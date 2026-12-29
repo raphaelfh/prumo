@@ -24,7 +24,13 @@ from app.models.article_duplicate import ArticleDuplicatePair
 from app.models.extraction import TemplateKind
 from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
-from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.models.screening import (
+    ScreeningArbitration,
+    ScreeningAssignment,
+    ScreeningDecision,
+    ScreeningPolicy,
+)
+from app.models.screening_ai import ScreeningAiRun, ScreeningAiView
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -49,8 +55,8 @@ from app.services.duplicate_rules import FoundPair
 from app.services.entry_hierarchy_service import EntryHierarchyService
 from app.services.hitl_session_service import HITLSessionService
 from app.services.run_lifecycle_service import RunLifecycleService
+from app.services.screening_ai_show import read_differences, read_results
 from app.services.screening_assignment_states import assignment_states
-from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy
 from app.services.screening_policy_service import ScreeningPolicyService
@@ -58,6 +64,7 @@ from app.services.screening_review_service import AssignmentNotFoundError, Scree
 from app.services.template_versioning import TemplateVersionService
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
+from tests.integration.helpers.screening_ai_fixtures import add_reading, make_consent
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -561,56 +568,6 @@ async def test_a_title_abstract_change_and_a_full_text_answer_refuse_one_of_them
 
         assert await _decision_rows(session_factory, assignment) == (1 if full_text_first else 2)
         assert await _decision_rows(session_factory, ft_of[article]) == int(full_text_first)
-
-
-async def test_turning_the_ai_on_waits_for_an_in_flight_decision(session_factory: Factory) -> None:
-    """``decide`` holds the project FOR SHARE and ``set_ai_visible`` takes it FOR UPDATE, so the
-    switch lands after the decision commits: a decision made hidden is never stored as exposed
-    nor the reverse, and the flag is false because the reviewer saw nothing."""
-    async with _screening(session_factory, reviewers=1, reviewer_count=1) as (
-        project_id,
-        (r,),
-        assignment,
-    ):
-        decided = asyncio.Event()
-        saw_waiter: list[bool] = []
-        flip_done: list[bool] = []
-
-        async def decide() -> None:
-            async with session_factory() as s1:
-                await ScreeningReviewService(s1).decide(assignment, r, INCLUDE)
-                decided.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                flip_done.append(flip_task.done())
-                await s1.commit()
-
-        async def flip() -> None:
-            await decided.wait()
-            async with session_factory() as s2:
-                await ScreeningConfigService(s2).set_ai_visible(project_id, True)
-                await s2.commit()
-
-        flip_task = asyncio.ensure_future(flip())
-        await asyncio.gather(decide(), flip_task)
-
-        assert saw_waiter == [True] and flip_done == [False]  # the PUT was parked on the lock
-        async with session_factory() as s:
-            flags = (
-                (
-                    await s.execute(
-                        select(ScreeningDecision.ai_visible_at_decision).where(
-                            ScreeningDecision.assignment_id == assignment
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            settings = (
-                await s.execute(select(Project.settings).where(Project.id == project_id))
-            ).scalar_one()
-        assert list(flags) == [False]
-        assert settings["screening"]["ai_visible"] is True
 
 
 @contextlib.asynccontextmanager
@@ -1932,3 +1889,116 @@ async def test_a_first_answer_that_waits_for_the_projects_deletion_finds_no_reco
         refused = await _in_turn(session_factory, delete, _answer(assignment, reviewer))
 
         assert isinstance(refused, AssignmentNotFoundError), repr(refused)
+
+
+# --- a second look at what the AI found ---------------------------------------------------
+
+
+async def _excluded_with_nothing_against(
+    factory: Factory, project_id: UUID, people: list[UUID], assignment: UUID
+) -> list[UUID]:
+    """Everybody excluded what the AI finds nothing against, and was shown so: the answers."""
+    async with factory() as s:
+        decides = "one_person" if len(people) == 1 else "two_people"
+        s.add(
+            ScreeningPolicy(
+                project_id=project_id,
+                phase="title_abstract",
+                decides=decides,
+                ai_match=True,
+                created_at=func.clock_timestamp() - timedelta(minutes=90),
+            )
+        )
+        consent = await make_consent(s, project_id, MANAGER)
+        run = ScreeningAiRun(
+            project_id=project_id,
+            created_by=MANAGER,
+            consent_id=consent,
+            identity="identity",
+            engine={"provider": "openai", "model": "gpt-4o-mini"},
+            prompt={
+                "version": "v1",
+                "criteria": [{"id": "1", "kind": "inclusion", "text": "Adults"}],
+            },
+            assignment_ids=[assignment],
+        )
+        s.add(run)
+        await s.flush()
+        await add_reading(s, run.id, assignment)
+        answers = [await add_decision(s, assignment, who, "exclude") for who in people]
+        await s.commit()
+    return answers
+
+
+async def _look(factory: Factory, project_id: UUID, who: UUID) -> int:
+    async with factory() as s:
+        listed = await read_differences(
+            s, project_id=project_id, phase="title_abstract", person_id=who
+        )
+        await s.commit()
+        return len(listed)
+
+
+async def test_keeping_twice_at_once_stores_one_answer(session_factory: Factory) -> None:
+    async with _screening(session_factory, reviewers=1, reviewer_count=1) as (project, us, record):
+        (mine,) = await _excluded_with_nothing_against(session_factory, project, us, record)
+        assert await _look(session_factory, project, us[0]) == 1
+        keep = ScreeningDecisionCreate(decision="exclude", confirms_decision_id=mine)
+        await asyncio.gather(*(_decide(session_factory, record, us[0], keep) for _ in range(3)))
+        assert await _decision_rows(session_factory, record) == 2
+        assert await _look(session_factory, project, us[0]) == 0
+
+
+async def test_two_who_settle_a_second_look_at_once_leave_one_ruling(
+    session_factory: Factory,
+) -> None:
+    async with _screening(session_factory, reviewers=2) as (project, us, record):
+        answers = await _excluded_with_nothing_against(session_factory, project, us, record)
+        assert [await _look(session_factory, project, who) for who in us] == [1, 1]
+
+        async def rule(who: UUID, decision: str) -> None:
+            async with session_factory() as s:
+                body = ScreeningArbitrationCreate(
+                    ruled_on_decision_ids=answers, decision=decision, seen_ruling_id=None
+                )
+                await ScreeningReviewService(s).arbitrate(record, who, body)
+                await s.commit()
+
+        done = await asyncio.gather(
+            rule(us[0], "exclude"), rule(us[1], "include"), return_exceptions=True
+        )
+        (refused,) = [r for r in done if r is not None]
+        assert isinstance(refused, ScreeningStateError)
+        assert refused.code == "SCREENING_STALE_DECISIONS"
+        async with session_factory() as s:
+            rulings = await s.scalar(
+                select(func.count()).where(ScreeningArbitration.assignment_id == record)
+            )
+        assert rulings == 1
+
+
+async def test_a_result_read_twice_at_once_is_marked_once(session_factory: Factory) -> None:
+    async with _screening(session_factory, reviewers=1, reviewer_count=1) as (project, us, record):
+        await _excluded_with_nothing_against(session_factory, project, us, record)
+
+        async def read() -> str:
+            async with session_factory() as s:
+                (result,) = await read_results(
+                    s,
+                    project_id=project,
+                    phase="title_abstract",
+                    person_id=us[0],
+                    assignment_ids=[record],
+                )
+                await s.commit()
+                return result.state
+
+        assert set(await asyncio.gather(*(read() for _ in range(4)))) <= {"shown", "outdated"}
+        await asyncio.gather(*(_look(session_factory, project, us[0]) for _ in range(4)))
+        async with session_factory() as s:
+            marks = list(
+                await s.scalars(
+                    select(ScreeningAiView.what).where(ScreeningAiView.assignment_id == record)
+                )
+            )
+        assert marks.count("second_look") == 1 and len(marks) == len(set(marks))

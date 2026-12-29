@@ -82,7 +82,7 @@ For manual setup without `make`, see [CONTRIBUTING](.github/CONTRIBUTING.md).
   Pull articles and attachments straight from Zotero collections instead of re-entering metadata by hand.
 
 - **Screening and PRISMA**
-  Title/abstract and full-text screening with dual review and arbitration, deduplication, PubMed, RIS and Zotero imports, an AI pre-screen with blind calibration, and a PRISMA 2020 flow diagram, methods draft and audit log.
+  Title/abstract and full-text screening by one person or two, with arbitration, deduplication, PubMed, RIS and Zotero imports, and a PRISMA 2020 flow diagram, methods draft and audit log. If you turn it on, an AI also reads each title and abstract: you see its match and its quotes after your own answer, and the methods draft counts them apart.
 
 - **Data extraction**
   Build extraction forms from versioned templates (CHARMS, PROBAST+AI, or your own), and pin every run to the template snapshot it was answered against.

@@ -400,6 +400,57 @@ RETIRED: tuple[Retired, ...] = (
         "duplicates screen slice",
         "a removed record is in no group, so the answer reads DUPLICATE_GROUP_CHANGED",
     ),
+    # AI match: the pre-screen, its visibility switch and Calibration went.
+    Retired(
+        "visible_suggestion",
+        "AI match",
+        "who may see an AI result is screening_ai_results.may_see",
+    ),
+    Retired(
+        "outcome_is_final",
+        "AI match",
+        "only Calibration asked it, and Calibration is gone",
+    ),
+    Retired(
+        "hidden_outcome",
+        "AI match",
+        "whether somebody had seen the AI is read from the stored views; screening_ai_differences.had_seen",
+    ),
+    Retired(
+        "ScreeningAiRunService",
+        "AI match",
+        "a reading starts under a consent; screening_ai_reading.queue_reading",
+    ),
+    Retired(
+        "advance_screening_ai_run",
+        "AI match",
+        "advance_ai_reading, a new name so that an old worker drops the message",
+    ),
+    Retired(
+        "set_ai_visible",
+        "AI match",
+        "no switch shows results: the choice of who decides says when",
+    ),
+    Retired(
+        "SCREENING_AI_VISIBLE_LOCKED",
+        "AI match",
+        "the visibility switch is gone",
+    ),
+    Retired(
+        "SCREENING_AI_SUGGESTION_STALE",
+        "AI match",
+        "an answer names no suggestion any more",
+    ),
+    Retired(
+        "AiSuggestionPanel",
+        "AI match",
+        "what the AI found stands in Criteria, after the answer; components/screening/ai",
+    ),
+    Retired(
+        "aiBuckets",
+        "AI match",
+        "the match is one number, 0 to 100, with no groups of confidence",
+    ),
 )
 
 # Where a LIVE reference could sit. Everything else — migrations, docs, this

@@ -11,7 +11,7 @@ const VIEW = 'screeningTab';
 /** What says where in a view. All who write another address clear these first. */
 export const PLACE_PARAMS = ['article', 'phase', 'read', 'list', 'pdf', 'status'] as const;
 
-export type ScreeningView = 'home' | 'queue' | 'all_records' | 'second_look' | 'duplicates' | 'calibration';
+export type ScreeningView = 'home' | 'queue' | 'all_records' | 'second_look' | 'duplicates';
 
 export interface ScreeningPlace {
   /** The view; with a `record` open, where its Back goes. */
@@ -43,16 +43,15 @@ function fullTextPlace(params: URLSearchParams, record: string | null): Screenin
   return status !== null || readPdfFilter(params) ? 'all_records' : 'home';
 }
 
-export function screeningPlace(
-  params: URLSearchParams,
-  {canManage, chosen}: {canManage: boolean; chosen: boolean},
-): ScreeningPlace {
+export function screeningPlace(params: URLSearchParams, {canManage}: {canManage: boolean}): ScreeningPlace {
   const asked = params.get(VIEW);
-  if (canManage && (asked === 'duplicates' || (asked === 'calibration' && chosen))) {
+  if (canManage && asked === 'duplicates') {
     return {view: asked, phase: 'title_abstract', record: null, setup: false, replaceWith: null};
   }
 
-  const homeOnly = asked === 'settings' || asked === 'duplicates' || asked === 'calibration';
+  // `calibration` was a view of its own: what it held is chosen in Setup.
+  const setup = asked === 'settings' || asked === 'calibration';
+  const homeOnly = setup || asked === 'duplicates';
   const record = homeOnly ? null : params.get('article') || null;
   const fromSecondLook = asked === 'second_look' && record !== null && params.get('phase') === 'full_text';
   const phase: ScreeningPhase = asked === 'full_text' || fromSecondLook ? 'full_text' : 'title_abstract';
@@ -83,7 +82,7 @@ export function screeningPlace(
     view,
     phase: bothPhases ? 'title_abstract' : phase,
     record,
-    setup: asked === 'settings',
+    setup,
     replaceWith: next.toString() === params.toString() ? null : next,
   };
 }

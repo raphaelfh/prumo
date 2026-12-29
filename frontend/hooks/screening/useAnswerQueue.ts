@@ -25,9 +25,10 @@ import {answerQueueOf} from '@/lib/screening/answerQueues';
 import {answerErrorMessage, LEFT_FULL_TEXT} from '@/lib/screening/errors';
 import {hasFullTextStep} from '@/lib/screening/home';
 import {noticeText} from '@/lib/screening/notices';
-import {recordStatus} from '@/lib/screening/recordMode';
+import {isDoorOf, recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
+import type {ScreeningAiDifferenceRead} from '@/services/screeningAiService';
 import {
   fetchAssignment,
   submitArbitration,
@@ -41,6 +42,11 @@ import {
 
 /** A record read less than this ago is not read again when it opens. */
 const FRESH_MS = 30_000;
+/**
+ * While answers go on, what the AI put in Second look is read again at most this often: the server serves it
+ * 30 times a minute to one person, in all their windows together.
+ */
+const DIFFERENCES_EVERY_MS = 15_000;
 
 async function unwrap<T>(call: Promise<ErrorResult<T>>): Promise<T> {
   const result = await call;
@@ -110,6 +116,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
   const listKey = screeningKeys.records(projectId, phase);
   /** Of every record read, in any project. */
   const assignmentsKey = screeningKeys.assignment('').slice(0, -1);
+  const differencesKey = screeningKeys.aiDifferences(projectId);
   const written: Written = {phase, reads: new Map(), undoable: null};
   /** When the read of a query began, by its hash. */
   const begun = new Map<string, number>();
@@ -132,6 +139,22 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
       throw error;
     });
 
+  /** When it was last read because of an answer. */
+  let differencesAt = -Infinity;
+  let differencesDue: ReturnType<typeof setTimeout> | undefined;
+  const readDifferences = () => {
+    clearTimeout(differencesDue);
+    differencesDue = undefined;
+    differencesAt = Date.now();
+    void queryClient.invalidateQueries({queryKey: differencesKey});
+  };
+  const readDifferencesSoon = () => {
+    if (differencesDue !== undefined) return;
+    const wait = differencesAt + DIFFERENCES_EVERY_MS - Date.now();
+    if (wait <= 0) readDifferences();
+    else differencesDue = setTimeout(readDifferences, wait);
+  };
+
   const queue = createAnswerQueue({
     send: (id, body) => answered(id, submitDecision(id, body)),
     check: (id) => reach(fetchAssignment(id)),
@@ -148,12 +171,26 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
         {queryKey: recordsKey},
         (data) => data && withWrites(data, written, before),
       );
+      // Settled again, the record leaves what the AI put in Second look. A read on its way does not know it yet.
+      if (queryClient.getQueryData(differencesKey) === undefined) return;
+      void queryClient.cancelQueries({queryKey: differencesKey});
+      queryClient.setQueryData<ScreeningAiDifferenceRead[]>(differencesKey, (list) =>
+        list?.filter((one) => one.assignment_id !== read.id || isDoorOf(one.settle, read)),
+      );
     },
     readList(anew) {
-      void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)}, {cancelRefetch: anew});
+      void queryClient.invalidateQueries(
+        {
+          queryKey: screeningKeys.project(projectId),
+          predicate: ({queryKey}) => !startsWith(queryKey, differencesKey),
+        },
+        {cancelRefetch: anew},
+      );
+      readDifferencesSoon();
     },
     ended() {
       stop();
+      clearTimeout(differencesDue);
       toast.dismiss(toastId);
     },
   });
@@ -183,6 +220,11 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
     if (event.type !== 'updated') return;
     const {query, action} = event;
     const {queryHash, queryKey} = query;
+    if (action.type === 'fetch' && startsWith(queryKey, differencesKey)) {
+      // Asked for by whatever screen: it knows every answer stored by now.
+      clearTimeout(differencesDue);
+      differencesDue = undefined;
+    }
     const isRecords = startsWith(queryKey, recordsKey);
     if (!isRecords && !startsWith(queryKey, assignmentsKey)) return;
     if (action.type === 'fetch') begun.set(queryHash, queue.mark(queryHash === listHash));
@@ -250,6 +292,8 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
         queueMicrotask(() => {
           if (mounted > 0) return;
           queue.leave();
+          // Second look, if that is where they went, says what is true now.
+          if (differencesDue !== undefined) readDifferences();
           tell();
         });
       };

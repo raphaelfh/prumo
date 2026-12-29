@@ -2,8 +2,7 @@
 
 ``load_assignments`` and ``LoadedAssignments.states`` are THE one place that loads and
 derives assignment state (``assignment_states`` does both); the review, arbitration,
-preview and PRISMA reads all go through them. The ``may_*`` rules and
-``outcome_is_final`` are read off a snapshot.
+preview and PRISMA reads all go through them. The ``may_*`` rules are read off a snapshot.
 """
 
 from __future__ import annotations
@@ -104,25 +103,6 @@ def may_undo(snapshot: AssignmentSnapshot) -> bool:
     )
 
 
-def outcome_is_final(
-    snapshot: AssignmentSnapshot, phase: ScreeningPhase, *, in_waiting_group: bool
-) -> bool:
-    """THE "nobody can still change this outcome" predicate.
-
-    Decided, ``arbitrate`` closed (``may_rule``), and more than one answer: a single answer
-    without a ruling may be redecided (``may_redecide``) whenever one person decides, so it
-    counts as open whatever the current choice. A record in a waiting group of duplicates is
-    open too: merging a copy that was answered differently reopens it. Accepted limit: a copy
-    imported later can still reopen a record that read as final.
-    """
-    return (
-        not in_waiting_group
-        and snapshot.state.phase == "decided"
-        and not may_rule(snapshot, phase, seated=False, is_arbitrator=True)
-        and len(snapshot.decisions) > 1
-    )
-
-
 def _current_decision(row: ScreeningDecision, settled: bool) -> CurrentDecision:
     return CurrentDecision(
         id=row.id,
@@ -131,7 +111,6 @@ def _current_decision(row: ScreeningDecision, settled: bool) -> CurrentDecision:
         exclusion_reason=row.exclusion_reason,
         created_at=row.created_at,
         rationale=row.rationale,
-        ai_visible_at_decision=row.ai_visible_at_decision,
         sorting_version=row.sorting_version,
         settled=settled,
     )
@@ -144,7 +123,6 @@ def _current_ruling(row: ScreeningArbitration) -> CurrentRuling:
         exclusion_reason=row.exclusion_reason,
         created_at=row.created_at,
         decided_by=row.decided_by,
-        ai_visible_at_decision=row.ai_visible_at_decision,
         rationale=row.rationale,
     )
 

@@ -39,11 +39,25 @@ class ScreeningPolicyRepository:
         return (await self.db.execute(stmt)).scalars().all()
 
     async def add(
-        self, *, project_id: UUID, phase: ScreeningPhase, decides: Decides, set_by: UUID
+        self,
+        *,
+        project_id: UUID,
+        phase: ScreeningPhase,
+        decides: Decides,
+        set_by: UUID,
+        ai_match: bool = False,
+        line: int | None = None,
     ) -> None:
         """One INSERT: a choice is never updated."""
         self.db.add(
-            ScreeningPolicy(project_id=project_id, phase=phase, decides=decides, set_by=set_by)
+            ScreeningPolicy(
+                project_id=project_id,
+                phase=phase,
+                decides=decides,
+                set_by=set_by,
+                ai_match=ai_match,
+                line=line,
+            )
         )
         await self.db.flush()
 

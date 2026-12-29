@@ -9,6 +9,8 @@
  */
 import {t} from '@/lib/copy';
 import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
+import {aiUseText, keyTermText} from '@/lib/reporting/aiText';
+import {answers, grouped} from '@/lib/reporting/counts';
 import {fill} from '@/lib/reporting/fill';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {MethodsFactsRead} from '@/services/reportingService';
@@ -170,12 +172,6 @@ function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: str
   return sentences.length > 0 ? [sentences.join(' ')] : [];
 }
 
-const grouped = (n: number): string => n.toLocaleString('en-US');
-
-function answers(n: number): string {
-  return n === 1 ? t('reporting', 'mAnswersOne') : fill(t('reporting', 'mAnswers'), {n: grouped(n)});
-}
-
 function versionsText(versions: number[]): string {
   const last = versions[versions.length - 1];
   return versions.length === 1
@@ -201,18 +197,6 @@ function orderLines({sorting}: MethodsFacts): string[] {
   });
   const method = fill(t('reporting', 'mOrderSorted'), {versions: versionsText(versions), brought});
   return [[method, ...missing].join(' ')];
-}
-
-/** Null while a figure would tell of a colleague's work, and when there was none. An older server sends no such field. */
-function termLines({term_suggestions: terms}: MethodsFacts): string[] {
-  if (!terms) return [];
-  const {suggested, used} = terms;
-  return [
-    [
-      fill(t('reporting', suggested === 1 ? 'mTermsOne' : 'mTerms'), {n: grouped(suggested)}),
-      fill(t('reporting', used === 1 ? 'mTermsUsedOne' : 'mTermsUsed'), {n: grouped(used)}),
-    ].join(' '),
-  ];
 }
 
 function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null): string[] {
@@ -256,23 +240,14 @@ function externalLines(facts: MethodsFacts): string[] {
   return [fill(t('reporting', n === 1 ? 'mExternalOne' : 'mExternal'), {n, list})];
 }
 
-/** One sentence per model, which the server lists apart by whether the review question went with the request. */
-function searchTermSentences(facts: MethodsFacts): string[] {
-  const byModel = new Map<string, {offered: number; accepted: number}>();
-  // An older server sends no such field.
-  for (const {model, offered, accepted} of facts.search_term_suggestions ?? []) {
-    const sum = byModel.get(model) ?? {offered: 0, accepted: 0};
-    byModel.set(model, {offered: sum.offered + offered, accepted: sum.accepted + accepted});
-  }
-  return [...byModel].map(([model, {offered, accepted}]) =>
-    offered === 0
-      ? fill(t('reporting', 'mSearchTermsNone'), {model})
-      : fill(t('reporting', accepted === 1 ? 'mSearchTermsOne' : 'mSearchTerms'), {model, accepted, offered}),
-  );
+/** Nothing when no AI was used: that it was not is nowhere stored. */
+function aiLines(facts: MethodsFacts): string[] {
+  const text = aiUseText(facts);
+  return text === null ? [] : [fill(t('reporting', 'mAi'), {text})];
 }
 
-/** `aiText` is the AI-use statement, or the sentence saying none is recorded: the caller decides, after both AI reads succeeded. */
-export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningBeganAt: string | null): string {
+export function buildMethodsText(facts: MethodsFacts, screeningBeganAt: string | null): string {
+  const terms = keyTermText(facts);
   return [
     sourcesLine(facts),
     ...noRecordsLines(facts),
@@ -282,11 +257,11 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
     ...phaseLines(facts.title_abstract, t('reporting', 'mTitleAbstract'), t('reporting', 'mChangedTitleAbstract')),
     ...orderLines(facts),
-    ...termLines(facts),
+    ...(terms === null ? [] : [terms]),
     ...phaseLines(facts.full_text, t('reporting', 'mFullText'), t('reporting', 'mChangedFullText')),
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),
-    fill(t('reporting', 'mAi'), {text: [aiText, ...searchTermSentences(facts)].join(' ')}),
+    ...aiLines(facts),
   ].join('\n');
 }

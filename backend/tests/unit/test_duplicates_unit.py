@@ -32,7 +32,7 @@ from app.schemas.duplicates import (
     DuplicateUndoResult,
 )
 from app.services.article_read_service import ArticleNotFoundError
-from app.services.screening_config_service import ProjectNotFoundError
+from app.services.project_ai_context import ProjectNotFoundError
 from app.utils.rate_limiter import limiter
 
 PROJECT = uuid4()

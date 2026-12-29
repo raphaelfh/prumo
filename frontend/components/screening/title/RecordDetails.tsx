@@ -31,7 +31,9 @@ export function authorsText(authors: string[] | null): string | null {
 
 type Article = ScreeningAssignmentRead['article'];
 
-const withTerms = (text: string) => <MarkedText text={text} />;
+const withTerms = (text: string, _earlier: readonly string[], start: number) => (
+  <MarkedText text={text} source="abstract" start={start} />
+);
 
 export function RecordAbstract({article}: {article: Article}) {
   const hint = useContext(MarksContext)?.hint;

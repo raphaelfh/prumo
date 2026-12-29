@@ -172,8 +172,6 @@ export const reporting = {
   mReportsOne: '1 report',
   mSelectedOn: ', selected {{date}}',
   mAi: 'AI use: {{text}}',
-  mNoAi: 'No AI pre-screening is recorded.',
-  mAiPending: 'An AI pre-screen was started and has recorded no suggestions yet.',
   mSearchTerms: 'For the search, AI offered terms ({{model}}): {{accepted}} of {{offered}} were accepted.',
   mSearchTermsOne: 'For the search, AI offered terms ({{model}}): 1 of {{offered}} was accepted.',
   mSearchTermsNone: 'AI was asked for search terms ({{model}}); no term was offered.',

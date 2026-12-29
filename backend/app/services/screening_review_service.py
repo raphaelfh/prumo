@@ -63,7 +63,7 @@ from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import exclusion_reasons_for, load_inclusion_criteria
-from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
+from app.services.screening_ai_differences import shown_difference
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
     assignment_states,
@@ -371,8 +371,12 @@ class ScreeningReviewService:
             body.exclusion_reason,
             body.rationale,
         ):
-            return await self._read(ref, reviewer_id, policy)  # sent twice: one row
-        await self._check_reason(ref, body.exclusion_reason, [mine] if mine else [])
+            if mine.id != body.confirms_decision_id or not await self._second_look_opens(
+                "answer", ref, policy, snapshot, reviewer_id
+            ):
+                return await self._read(ref, reviewer_id, policy)  # sent twice: one row
+        else:
+            await self._check_reason(ref, body.exclusion_reason, [mine] if mine else [])
         re_deciding = mine is not None
         phase_policy = policy.phase(ref.phase)
         if (
@@ -393,24 +397,12 @@ class ScreeningReviewService:
         first = await self.screening.first_answer(
             assignment_id=assignment_id, reviewer_id=reviewer_id
         )
-        ai_id = await suggestion_to_record(
-            self.db,
-            assignment=ref,
-            caller=Caller.of(
-                reviewer_id,
-                await screening_roles(self.db, ref.project_id, reviewer_id),
-                seated=first is not None,
-            ),
-            claimed_id=body.ai_suggestion_id,
-        )
         await self.screening.add_decision(
             assignment_id,
             reviewer_id,
             body.decision,
             body.exclusion_reason,
             body.rationale,
-            ai_suggestion_id=ai_id,
-            ai_visible_at_decision=ai_id is not None,
             sorting_version=(
                 await self._sorting_version(ref, reviewer_id, body)
                 if first is None
@@ -418,6 +410,27 @@ class ScreeningReviewService:
             ),
         )
         return await self._read(ref, reviewer_id, policy)
+
+    async def _second_look_opens(
+        self,
+        door: Literal["answer", "ruling"],
+        ref: ScreeningAssignmentRef,
+        policy: ProjectPolicy,
+        snapshot: AssignmentSnapshot,
+        person_id: UUID,
+    ) -> bool:
+        """Whether the person was shown a difference with the AI here that this door settles:
+        their same answer again, or a ruling on a record that is not in conflict."""
+        if ref.phase != TITLE_ABSTRACT:
+            return False
+        settle = await shown_difference(
+            self.db,
+            project_id=ref.project_id,
+            policy=policy,
+            person_id=person_id,
+            snapshot=snapshot,
+        )
+        return settle is not None and settle.by == door
 
     async def _sorting_version(
         self, ref: ScreeningAssignmentRef, reviewer_id: UUID, body: ScreeningDecisionCreate
@@ -475,7 +488,11 @@ class ScreeningReviewService:
         ruled_on = await owned_decisions(
             self.db, assignment_id=assignment_id, decision_ids=body.ruled_on_decision_ids
         )
-        if not may_rule(snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate):
+        # A difference with the AI opens it only to who was shown it; to anybody else it is
+        # refused in the same words as ever.
+        if not may_rule(
+            snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate
+        ) and not await self._second_look_opens("ruling", ref, policy, snapshot, arbitrator_id):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_NOT_IN_CONFLICT, "This record is not in conflict."
             )
@@ -515,20 +532,6 @@ class ScreeningReviewService:
             await self._check_reason(
                 ref, reason, [*snapshot.decisions, *([stands] if stands else [])]
             )
-        # A manager who never answered is blinded by the predicate, so their ruling
-        # is stored hidden; one who answered and undid it may have seen the suggestion.
-        ai_id = await suggestion_to_record(
-            self.db,
-            assignment=ref,
-            caller=Caller.of(
-                arbitrator_id,
-                roles,
-                seated=await self.screening.has_answered(
-                    assignment_id=assignment_id, reviewer_id=arbitrator_id
-                ),
-            ),
-            claimed_id=body.ai_suggestion_id,
-        )
         await self.screening.add_arbitration(
             assignment_id,
             decision,
@@ -536,8 +539,6 @@ class ScreeningReviewService:
             body.selected_decision_id,
             body.rationale,
             decided_by=arbitrator_id,
-            ai_suggestion_id=ai_id,
-            ai_visible_at_decision=ai_id is not None,
         )
         return await self.get_assignment(assignment_id, arbitrator_id)
 
@@ -711,12 +712,6 @@ class ScreeningReviewService:
         )
         names = await profile_names(self.db, {d.reviewer_id for d in peers}) if peers else {}
         outcome = state.outcome
-        answered = seated or await self.screening.has_answered(
-            assignment_id=assignment_id, reviewer_id=viewer_id
-        )
-        ai_suggestion = await visible_suggestion(
-            self.db, assignment=ref, caller=Caller.of(viewer_id, roles, seated=answered)
-        )
         # Both writes are closed to a viewer, and at title/abstract once full text is answered.
         may_write = roles.can_review and not (
             ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref)
@@ -752,7 +747,7 @@ class ScreeningReviewService:
             ),
             peer_decisions=[_peer_read(d, names) for d in peers],
             exclusion_reasons=await exclusion_reasons_for(self.db, project_id, ref.phase),
-            ai_suggestion=ai_suggestion,
+            ai_suggestion=None,
             can_change=may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id),
             can_resolve=can_resolve,
             ruling_id=snapshot.ruling.id if can_resolve and snapshot.ruling else None,

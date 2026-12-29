@@ -28,6 +28,7 @@ import {
   row,
 } from '@/components/screening/__tests__/screening.fixtures';
 import {useAnswerQueue, useQueueRecord} from '@/hooks/screening/useAnswerQueue';
+import {useAiDifferences} from '@/hooks/screening/useScreeningAi';
 import type {AnswerQueue} from '@/lib/screening/answerQueue';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
@@ -327,6 +328,60 @@ describe('useAnswerQueue', () => {
     expect(await screen.findByText('open: Author2 2021')).toBeInTheDocument();
     expect(client.getQueryState(screeningKeys.config('p1'))!.isInvalidated).toBe(true);
     await waitFor(() => expect(state.lists).toBe(2));
+  });
+
+  describe('what the AI put in Second look, which the server serves 30 times a minute at most', () => {
+    /** The header, which shows its number on every view. */
+    const Header = () => {
+      useAiDifferences('p1', true);
+      return null;
+    };
+    const differences = () => {
+      const asked = {times: 0};
+      server.use(http.post('*/api/v1/projects/:projectId/screening/ai/differences', () => ((asked.times += 1), ok([]))));
+      return asked;
+    };
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const start = async () => {
+      const {state} = backend();
+      const asked = differences();
+      mount(<><Header /><Shell /></>);
+      await screen.findByText('title: Title 1');
+      await waitFor(() => expect(asked.times).toBe(1));
+      return {state, asked};
+    };
+    beforeEach(() => void vi.useFakeTimers({shouldAdvanceTime: true}));
+    afterEach(() => void vi.useRealTimers());
+
+    it('is asked for soon after the first answer, and then not after each one of a fast reader', async () => {
+      const {state, asked} = await start();
+      for (let answers = 1; answers <= 4; answers += 1) {
+        expect(press('exclude')).toBe(true);
+        await waitFor(() => expect(state.stored).toHaveLength(answers));
+        await pass(2_500);
+        expect(asked.times).toBe(2);
+      }
+      expect(state.lists).toBeGreaterThan(3);
+      await pass(15_000);
+      expect(asked.times).toBe(3);
+      await pass(60_000);
+      expect(asked.times).toBe(3);
+    });
+
+    it('is asked for at once when the person leaves the records with an answer it does not know', async () => {
+      const {state, asked} = await start();
+      for (const answers of [1, 2]) {
+        press('exclude');
+        await waitFor(() => expect(state.stored).toHaveLength(answers));
+        await pass(2_500);
+      }
+      expect(asked.times).toBe(2);
+      act(() => screen.getByRole('button', {name: 'elsewhere'}).click());
+      await pass(100);
+      expect(asked.times).toBe(3);
+      await pass(60_000);
+      expect(asked.times).toBe(3);
+    });
   });
 
   it('a change of view keeps the failed and the waiting answer', async () => {

@@ -6,7 +6,7 @@
  * button, answers it. While it is asked, every other key but Esc and `?` does nothing. A new
  * record, a refusal, another panel view or an Exclude that is offered no more closes the question.
  *
- * All keys but `?` and `W` wait while a panel view other than Criteria, a menu or a dialog is open. The
+ * All keys but `?`, `W` and `L` wait while a panel view other than Criteria, a menu or a dialog is open. The
  * buttons still work then, and `waits` is the sentence that says why the keys do not.
  */
 import {useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject} from 'react';
@@ -49,11 +49,15 @@ export interface AnswerKeysOptions {
   onBack: () => void;
   /** Title/abstract, `1` to `9`: finds the words of the criterion with that number. At full text a digit only picks a reason. */
   onCriterion?: (number: number) => void;
+  /** Title/abstract: the AI match before the answer. At full text the viewer has `R`. */
+  onShowNow?: () => void;
   /** Hides the lines under the key terms, or shows them. It answers nothing. */
   onMarks?: () => void;
   onKeys: () => void;
   /** Key terms, also from beside another view. */
   onTerms?: () => void;
+  /** The line of the AI match, also from beside another view. */
+  onLine?: () => void;
   /**
    * The box that Space, the arrows, Page Up and Down, Home and End scroll now; null leaves each key to
    * what has the focus. They answer nothing, so they work with single keys off and beside any view.
@@ -167,6 +171,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     ...bare('k', options.onPrevious),
     ...bare('b', options.onLookAgain),
     ...bare('h', options.onMarks),
+    ...bare('r', options.onShowNow),
     // Not through the guard: it answers nothing, and the next answer does not wait for it.
     ...DIGITS.flatMap((digit) => bare(digit, onCriterion && (() => onCriterion(Number(digit))))),
     ...bare('Escape', options.onBack),
@@ -195,6 +200,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     bindings: [
       {type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: options.onKeys},
       ...bare('w', asked ? undefined : options.onTerms),
+      ...bare('l', asked ? undefined : options.onLine),
       ...scrolling,
     ],
   });

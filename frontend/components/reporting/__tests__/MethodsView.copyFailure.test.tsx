@@ -11,10 +11,6 @@ import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn().mockResolvedValue({data: {session: {access_token: 't'}}})}},
 }));
-vi.mock('@/hooks/screening/useScreeningAi', () => ({
-  useAiState: () => ({isPending: false, isError: false, isSuccess: true, data: {ai_visible: false, ai_visible_since: null, run: null}, refetch: vi.fn()}),
-  useCalibration: () => ({isPending: false, isError: false, isSuccess: true, data: {prefix_size: null, keys: []}, refetch: vi.fn()}),
-}));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({toast: {error: toastError}}));
 

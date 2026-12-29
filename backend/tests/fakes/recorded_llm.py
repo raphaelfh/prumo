@@ -16,8 +16,8 @@ makes from scripted data, keyed by the prompt that asked:
 - entry identification answers ``entries``;
 - the verify pass answers ``verdicts`` (field name -> verdict);
 - the entailment judge answers ``entailment``;
-- the title/abstract pre-screen answers ``screens`` (a record TITLE found in the
-  user prompt -> a ``StepOutput``, a dict validated into one, or an exception to
+- the AI match answers ``screens`` (a record TITLE found in the
+  user prompt -> a ``MatchOutput``, a dict validated into one, or an exception to
   raise), else ``screen_default``; a prompt no entry matches is a test bug and
   raises ``AssertionError``;
 - the protocol draft answers ``draft`` (property name -> value; the rest empty);
@@ -49,8 +49,8 @@ from app.llm.prompts import (
     entry_identification,
     protocol_draft,
     protocol_question,
+    screening_match,
     screening_terms,
-    screening_title_abstract,
     search_terms,
 )
 
@@ -177,7 +177,7 @@ class RecordedLlm:
             entry_identification.NAME,
             verify.NAME,
             entailment.NAME,
-            screening_title_abstract.NAME,
+            screening_match.NAME,
             protocol_draft.NAME,
             protocol_question.NAME,
             search_terms.NAME,
@@ -209,7 +209,7 @@ class RecordedLlm:
             }
         if call.prompt_name == entailment.NAME:
             return {"label": self.entailment, "rationale": None}
-        if call.prompt_name == screening_title_abstract.NAME:
+        if call.prompt_name == screening_match.NAME:
             return self._screen_reply(call)
         if call.prompt_name == protocol_draft.NAME:
             return self.draft

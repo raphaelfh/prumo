@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
 # Documentation Index
 
-> **Status:** Stable · Last reviewed: 2026-09-25 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-28 · Owner: @raphaelfh
 
 This tree follows the [Diátaxis](https://diataxis.fr) framework. Pick the
 quadrant that matches what you need.
@@ -35,12 +35,14 @@ tutorial lives here.*
 | [Migrations](./reference/migrations.md) | Alembic vs Supabase split, squash recipe, RLS conventions |
 | [Constitution](./reference/constitution.md) | Non-negotiable architectural principles (layering, typed everything, split migration ownership) |
 | [Extraction + HITL architecture](./reference/extraction-hitl-architecture.md) | Canonical schema, run lifecycle, RLS posture |
+| [Screening architecture](./reference/screening-architecture.md) | How the AI takes part in title and abstract screening: tables, who may see a result, the line, second look, Methods |
 | [Protocol facts](./reference/protocol-facts.md) | How other modules read the protocol and write its first criteria; criterion ids |
 | [Search preview](./reference/search-preview.md) | How other modules count a query in a source without saving anything |
 | [Current strategy](./reference/current-strategy.md) | How other modules read the project's saved search strategy |
 | [Search log](./reference/search-log.md) | Where searches are kept, who counts the records identified and who reads the count |
 | [Test strategy](./reference/test-strategy.md) | Load-bearing tests, pyramid layout |
 | [MCP chat eval](./reference/mcp-chat-eval.md) | Chat eval suite for the MCP server: tasks, thresholds, baseline |
+| [Comparison of the match rules](./reference/screening-match-comparison.md) | How the AI match did on published reviews before its release, and its limits |
 | [Extraction observability](./reference/observability-extraction.md) | Metrics + structured events; debugging extraction latency/errors (browser → API → DB) |
 | [CHARMS template (v1.1)](./reference/templates/charms-v1.1-complete.md) | Field-by-field spec of the global CHARMS template |
 | [CHARMS visual hierarchy](./reference/templates/charms-v1.1-hierarchy.md) | Tree view of CHARMS entities |

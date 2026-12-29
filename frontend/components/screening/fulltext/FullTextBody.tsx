@@ -90,7 +90,7 @@ export function FullTextBody({
             hasPdf && !isWhole && 'truncate',
           )}
         >
-          <MarkedText text={article.title} />
+          <MarkedText text={article.title} source="title" />
         </h2>
         {hasLine && (
           <p className="flex min-w-0 gap-x-3 text-[13px] text-muted-foreground">

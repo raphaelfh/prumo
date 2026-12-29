@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 
-from app.api.deps.scope import load_assignment_for_member
+from app.api.deps.scope import assert_ai_kickoff, load_assignment_for_member
 from app.api.deps.security import (
     ensure_project_reviewer,
     get_current_user_sub,
@@ -33,6 +33,7 @@ from app.schemas.screening import (
     ScreeningUndoResult,
 )
 from app.services.project_ai_context import ProjectNotFoundError
+from app.services.screening_ai_reading import queue_reading
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_order_service import ScreeningOrderService
 from app.services.screening_policy_service import ScreeningPolicyService
@@ -42,6 +43,7 @@ from app.services.screening_review_service import (
     ScreeningReviewService,
 )
 from app.utils.rate_limiter import limiter
+from app.worker.tasks import screening_ai_tasks
 from app.worker.tasks.screening_order_tasks import sort_if_due
 
 router = APIRouter()
@@ -90,7 +92,10 @@ async def get_screening_policy(
                 "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already "
                 "has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with "
                 "extraction or quality data may move and confirmed_affected differs "
-                "(SCREENING_CONFIRM_NEEDED, with the count in details)"
+                "(SCREENING_CONFIRM_NEEDED, with the count in details). With title_abstract_ai: "
+                "no key of the person or the project, no criterion to ask "
+                "(SCREENING_AI_NO_PROTOCOL), or the consent is not the offer of now "
+                "(SCREENING_AI_OFFER_CHANGED, with the new offer in details)"
             )
         },
     },
@@ -103,8 +108,21 @@ async def put_screening_policy(
     db: DbSession,
     user_sub: UUID = Depends(require_project_manager),
 ) -> ApiResponse[ScreeningPolicyRead]:
-    policy = await ScreeningPolicyService(db).set(project_id, user_sub, body)
+    engine = None
+    if body.title_abstract_ai is not None and body.title_abstract_ai.consent is not None:
+        engine = await assert_ai_kickoff(
+            db,
+            project_id=project_id,
+            current_user_sub=user_sub,
+            role="manager",
+            allow_global=False,
+        )
+    policy = await ScreeningPolicyService(db).set(project_id, user_sub, body, engine)
+    # With the consent, or not at all; the worker may see the run only once it is committed.
+    run_id = await queue_reading(db, project_id, asked_for=True) if engine else None
     await db.commit()
+    if run_id is not None:
+        await screening_ai_tasks.kick_ai_reading(run_id)
     return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
 
 

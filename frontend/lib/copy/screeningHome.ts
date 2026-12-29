@@ -52,7 +52,6 @@ export const screeningHome = {
   openRecord: 'Open the record',
   openSetup: 'Open Setup',
   loadError: 'Could not load the records',
-  calibrationLink: 'AI calibration',
   criteriaLink: 'Include and exclude criteria',
   usualReasons: 'The protocol has no exclusion criteria, so seven usual reasons are offered at full text.',
   sortingTitle: 'Title & abstract: sorting',

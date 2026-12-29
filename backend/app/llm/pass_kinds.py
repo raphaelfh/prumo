@@ -13,8 +13,8 @@ from app.llm.prompts import (
     protocol_draft,
     protocol_question,
     quality_assessment,
+    screening_match,
     screening_terms,
-    screening_title_abstract,
     search_terms,
     section_extraction,
 )
@@ -27,7 +27,7 @@ PASS_KIND_BY_PROMPT: dict[str, PassKind] = {
     entry_identification.NAME: "identify",
     verify.NAME: "verify",
     entailment.NAME: "entailment",
-    screening_title_abstract.NAME: "screen",
+    screening_match.NAME: "screen",
     protocol_draft.NAME: "draft",
     protocol_question.NAME: "draft",
     search_terms.NAME: "suggest",

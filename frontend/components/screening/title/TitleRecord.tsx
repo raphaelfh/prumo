@@ -11,6 +11,7 @@ import {useEffect, useRef, useState} from 'react';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
 import {useQueueRecord} from '@/hooks/screening/useAnswerQueue';
+import {useRecordAi} from '@/hooks/screening/useRecordAi';
 import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {t} from '@/lib/copy';
 import {noticeText} from '@/lib/screening/notices';
@@ -20,7 +21,8 @@ import {listedReasons} from '@/lib/screening/reasons';
 
 import {useFullText} from '../fulltext/useFullText';
 import type {Answer} from './AnswerMark';
-import {LastRecord, YourAnswer} from './LastRecord';
+import {LastInBar} from './LastInBar';
+import {YourAnswer} from './LastRecord';
 import {OpenedRecord} from './OpenedRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {goneText, useRecordGone} from './RecordGone';
@@ -43,6 +45,7 @@ function QueueRecord(props: RecordScreenProps) {
   const record = useQueueRecord(state);
   const read = open && record.data?.id === open.id ? record.data : null;
   const terms = useRecordTerms({projectId, criteria: screen.criteria, read, ahead: state.ahead});
+  const ai = useRecordAi({projectId, config, hasMatch: screen.hasMatch, read, terms, criteria: screen.criteriaPlace, headingRef});
 
   // `read` stays, so that its Back returns to the queue.
   const lookAgain = (articleId: string) => go(phase, {read: '1', article: articleId});
@@ -103,7 +106,7 @@ function QueueRecord(props: RecordScreenProps) {
     isBlocked,
     onAnswer: (decision, exclusionReason) => {
       if (!open) return false;
-      const isTaken = queue.answer(open.id, {decision, exclusionReason, note, aiSuggestionId: read?.ai_suggestion?.id});
+      const isTaken = queue.answer(open.id, {decision, exclusionReason, note});
       if (!isTaken) setRefusedAt(turn);
       return isTaken;
     },
@@ -117,10 +120,12 @@ function QueueRecord(props: RecordScreenProps) {
     onPrevious: () => queue.step(-1),
     onLookAgain: lastShown ? () => lookAgain(lastShown.articleId) : undefined,
     onBack: goHome,
-    onCriterion: terms.onCriterion,
+    onCriterion: ai.onCriterion,
+    onShowNow: ai.onShowNow,
     onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
     onTerms: screen.toggleTerms,
+    onLine: screen.openAtLine,
     scrollBox: isFullText ? screen.scrollBox : undefined,
   });
 
@@ -140,6 +145,7 @@ function QueueRecord(props: RecordScreenProps) {
         unread={unread}
         turn={turn}
         terms={terms}
+        ai={ai}
         fullText={isFullText ? {hasPdf, titleAnswer} : undefined}
         question={
           isFullText
@@ -169,10 +175,12 @@ function QueueRecord(props: RecordScreenProps) {
         }
         line={
           lastShown && (
-            <LastRecord
-              record={lastShown.name}
-              answer={lastShown.answer}
-              reason={isFullText ? lastShown.reason : undefined}
+            <LastInBar
+              projectId={projectId}
+              last={lastShown}
+              hasMatch={screen.hasMatch}
+              notice={state.notice}
+              hasReason={isFullText}
               onLookAgain={() => lookAgain(lastShown.articleId)}
               onUndo={lastShown.undo ? undo : undefined}
             />

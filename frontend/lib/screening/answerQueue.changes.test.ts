@@ -168,24 +168,19 @@ describe('a change and a ruling', () => {
     expect(queue.snapshot()).toMatchObject({open: {id: 'r3'}, notice: {kind: 'saved', record: {id: 'r2'}}});
   });
 
-  it('…given on a suggestion that changed, it is given again', async () => {
-    server.failures = [{error: refusal('SCREENING_AI_SUGGESTION_STALE')}];
-    void queue.change(ref('r3'), {decision: 'include'});
+  it('…given on something that changed, it is given again', async () => {
+    server.failures = [{error: refusal('SCREENING_UNKNOWN_EXCLUSION_REASON')}];
+    void queue.change(ref('r3'), {decision: 'exclude', exclusionReason: 'Gone'});
     await pass(600);
     expect(queue.snapshot().failed).toMatchObject({kind: 'change', record: {id: 'r3'}, retry: false});
   });
 
-  it('…on a record that takes no answer any more, says only that the record changed', async () => {
-    server.failures = [{error: refusal('SCREENING_AI_SUGGESTION_STALE')}];
-    void queue.change(ref('r3'), {decision: 'include'});
+  it('…on a record that takes no answer any more, it is refused', async () => {
+    server.failures = [{error: refusal('SCREENING_UNKNOWN_EXCLUSION_REASON')}];
+    void queue.change(ref('r3'), {decision: 'exclude', exclusionReason: 'Gone'});
     server.byOthers.add('r3');
     await pass(600);
-    const {failed, notice} = queue.snapshot();
-    expect(failed).toBeNull();
-    expect(notice).toMatchObject({kind: 'refused', record: {id: 'r3'}});
-    expect(answerErrorMessage(notice && 'error' in notice && notice.error)).toBe(
-      'This record changed, so it was read again.',
-    );
+    expect(queue.snapshot()).toMatchObject({failed: null, notice: {kind: 'refused', record: {id: 'r3'}}});
   });
 
   it('…and takes the place of an answer of the queue that failed on it', async () => {
