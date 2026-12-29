@@ -383,7 +383,7 @@ export function titleTests() {
       await include();
       await expect(recordTitle(page, second)).toBeVisible();
       await include();
-      await expect(headline(page)).toHaveText("You are done");
+      await expect(headline(page)).toHaveText("None left");
       await fits("list with nothing left");
       await undo.tap();
       await expect(recordTitle(page, second)).toBeVisible();

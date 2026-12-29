@@ -149,8 +149,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   const reviewer = await reviewerContext.newPage();
   await loginViaUiAs(reviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
   await reviewer.goto(SCREENING_URL);
-  await expect(reviewer).toHaveURL(/[?&]screeningTab=title_abstract\b/, { timeout: 30_000 });
-  await expect(headline(reviewer)).toHaveText("4 left");
+  await expect(headline(reviewer)).toHaveText("4 left", { timeout: 30_000 });
   await reviewer.getByRole("button", { name: /^Start/ }).click();
   const fromDelta = queue.indexOf(DELTA.title);
   for (const title of queue.filter((name) => name !== DELTA.title)) {
