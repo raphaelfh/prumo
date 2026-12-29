@@ -117,3 +117,8 @@ def test_the_version_changes_with_any_text_of_the_prompt() -> None:
         assert name in everything and str(field.description) in everything
     for i, part in enumerate(parts):
         assert content_version(*parts[:i], part + ".", *parts[i + 1 :]) != prompt.VERSION
+
+
+def test_the_effort_is_low_and_part_of_the_version() -> None:
+    assert prompt.EFFORT == "low"
+    assert "effort: low" in prompt.version_parts()

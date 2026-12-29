@@ -67,6 +67,7 @@ OPTIONS = CallOptions(
     private=True,
     sdk_retries=False,
     complete_only=True,
+    effort=prompt.EFFORT,
 )
 #: The provider refuses the key, its credit or the model: no other record would do better.
 _REFUSED = frozenset({401, 402, 403, 404, 410})
