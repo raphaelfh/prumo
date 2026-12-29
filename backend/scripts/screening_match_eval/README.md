@@ -36,7 +36,7 @@ ask whoever helps you with prumo to install it.
 ## 3. Prepare the records (no AI, no key)
 
 ```bash
-PYTHONPATH=scripts uv run python -m screening_match_eval.prepare --cochrane ~/prumo-comparison/cochrane --synergy ~/prumo-comparison/synergy --out ~/prumo-comparison/data
+PYTHONPATH=scripts uv run python -m screening_match_eval.prepare
 ```
 
 - It ends with `Ready`. Above that stand the nine reviews and their criteria. Read them.
@@ -44,10 +44,13 @@ PYTHONPATH=scripts uv run python -m screening_match_eval.prepare --cochrane ~/pr
   the paper. We typed them from the abstracts. If one is wrong, say so now: after the first run
   they may not change.
 - At the top stand the labels of the Cochrane files and how they were read. Kept must mean kept at
-  title and abstract, whatever happened at full text. If a line looks wrong to you, stop and ask:
-  every figure rests on it.
+  title and abstract, whatever happened at full text. A label marked `not understood` was left out,
+  with its records. If a line looks wrong to you, stop and ask: every figure rests on it.
+- If it names a file, a sheet or a line and says what is wrong there, do what it says in a copy, put
+  the copy in place of the file, and run step 3 again. Keep the first file outside `cochrane`.
 - If it says `Only ... usable Cochrane reviews were found`, nothing is broken. The page does not
-  say how its files look inside, so the tool may not know a column. Send the whole text to whoever
+  say how its files look inside, so the tool may not know a column. If the text names something to
+  do, such as a zip file that is not unzipped, do that first. Else send the whole text to whoever
   helps you with prumo. If it says that the reviews `have no selection criteria`, first download the
   other file of that page too (`20240827_Systematic_Review_Data.zip`, 467 MB), unzip it inside
   `cochrane`, and run step 3 again.
@@ -55,7 +58,7 @@ PYTHONPATH=scripts uv run python -m screening_match_eval.prepare --cochrane ~/pr
 ## 4. See the cost (no AI, no key)
 
 ```bash
-PYTHONPATH=scripts uv run python -m screening_match_eval.runner --data ~/prumo-comparison/data --provider openai --model gpt-5.6-luna --out ~/prumo-comparison/report --dry-run
+PYTHONPATH=scripts uv run python -m screening_match_eval.runner --provider openai --model gpt-5.6-luna --dry-run
 ```
 
 It shows the number of calls, the tokens and, for the models below, the price in US$. It ends with
@@ -82,7 +85,7 @@ read -s "SCREENING_MATCH_EVAL_API_KEY?Paste your key: " && export SCREENING_MATC
 Then, with the same model as in step 4:
 
 ```bash
-PYTHONPATH=scripts uv run python -m screening_match_eval.runner --data ~/prumo-comparison/data --provider openai --model gpt-5.6-luna --out ~/prumo-comparison/report --budget-tokens 8000000
+PYTHONPATH=scripts uv run python -m screening_match_eval.runner --provider openai --model gpt-5.6-luna --budget-tokens 8000000
 ```
 
 It stops and asks three times. Type `yes` and Enter to go on; anything else stops it.
@@ -128,8 +131,12 @@ with it.
 
 ## For a developer
 
-- `manifest.py` sizes, prices and the SYNERGY criteria; `prepare.py` the downloads; `runner.py`
-  the calls; `scoring.py` the figures and the report. Tests: `tests/unit/test_screening_match_eval.py`.
+- `manifest.py` sizes, prices and the SYNERGY criteria; `tables.py` opens a file and `prepare.py`
+  makes the reviews of it; `runner.py` the calls; `scoring.py` the figures and the report. Tests:
+  `tests/unit/test_screening_match_eval.py` and `test_screening_match_eval_files.py`.
+- The commands use the folders of step 1. Others: `--cochrane`, `--synergy` and `--out` of
+  `prepare`, `--data` and `--out` of `runner`.
+- The SYNERGY half was run on the real files on 2026-12-28; the Cochrane half only on made-up ones.
 - The inside of the Cochrane files was not known when this was written. An unknown column is one
   more name in `NAMES` of `prepare.py`.
 - The run uses the prompt, checks and match functions of the app, opens no database, reads no

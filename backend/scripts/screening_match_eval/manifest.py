@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.schemas.screening_match import CriterionKind, MatchCriterion, MatchRecord
 
+HOME = "~/prumo-comparison"  # where the README puts everything, unless a command says other
 SEED = 20261227
 KEPT_PER_REVIEW = 50
 OTHERS_PER_REVIEW = 150

@@ -855,6 +855,8 @@ def _synergy(folder: Path, version: str = "synergy-dataset-v1.0") -> Path:
         ids = [f"https://openalex.org/W{i}" for i in range(80)]
         labels = [{"openalex_id": i, "label_included": int(n < 12)} for n, i in enumerate(ids)]
         (home / "labels.csv").write_text(_csv(labels), encoding="utf-8")
+        stated = {"data": {"n_records": 80, "n_records_included": 12}}
+        (home / "metadata.json").write_text(json.dumps(stated), encoding="utf-8")
         works = [
             {
                 "id": i,
@@ -907,7 +909,7 @@ def test_prepare_reads_one_json_file_for_each_review(tmp_path: Path) -> None:
     folder = tmp_path / "c" / "manual"
     folder.mkdir(parents=True)
     for i in range(7):
-        rows = _studies("x", 20, 60)
+        rows = _studies(f"x{i}", 20, 60)
         plain = [{"title": r["title"], "abstract": r["abstract"]} for r in rows]
         review = {
             "title": f"Review {i}",
