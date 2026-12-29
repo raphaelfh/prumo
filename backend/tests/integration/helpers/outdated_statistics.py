@@ -16,9 +16,16 @@ from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
 from app.models.external_selection import ExternalSelection
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
-from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening_ai import (
+    ScreeningAiCheck,
+    ScreeningAiCheckRecord,
+    ScreeningAiRun,
+    ScreeningAiSuggestion,
+    ScreeningAiView,
+)
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from tests.integration.conftest import SEED
+from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 # The tables that point at articles, or at what does, in the reads under test.
@@ -32,6 +39,9 @@ POINTING_TABLES = ", ".join(
         ScreeningArbitration,
         ScreeningAiRun,
         ScreeningAiSuggestion,
+        ScreeningAiView,
+        ScreeningAiCheck,
+        ScreeningAiCheckRecord,
         ExternalSelection,
         Study,
         StudyReport,
@@ -82,7 +92,8 @@ _KNOWN = 3
 
 @asynccontextmanager
 async def a_few_rows_known(engine: AsyncEngine) -> AsyncIterator[None]:
-    """The worst case for a lookup of verdicts or answers: the statistics know of three rows.
+    """The worst case for a lookup of verdicts, answers, or what the AI match stores of a record:
+    the statistics know of three rows.
 
     To Postgres an index of many pages and a few rows costs several pages for each lookup, two
     times that for the two sides of a pair, and more than reading the whole table. With no row
@@ -115,10 +126,12 @@ async def a_few_rows_known(engine: AsyncEngine) -> AsyncIterator[None]:
                 )
                 for copy in ids[1 : removals + 1]
             )
-            entered = await db.scalars(
-                select(ScreeningAssignment.id)
-                .where(ScreeningAssignment.project_id == project_id)
-                .limit(answers)
+            entered = list(
+                await db.scalars(
+                    select(ScreeningAssignment.id)
+                    .where(ScreeningAssignment.project_id == project_id)
+                    .limit(_KNOWN)
+                )
             )
             db.add_all(
                 ScreeningDecision(
@@ -126,11 +139,40 @@ async def a_few_rows_known(engine: AsyncEngine) -> AsyncIterator[None]:
                     reviewer_id=SEED.primary_profile,
                     decision="include",
                 )
-                for assignment in entered
+                for assignment in entered[:answers]
             )
+            await _ai_match_of(db, project_id, entered)
             await db.commit()
         await _vacuum(engine)
         yield
+
+
+async def _ai_match_of(db: AsyncSession, project_id: UUID, records: list[UUID]) -> None:
+    """One reading, one view and one drawn row for each of ``records``."""
+    who = SEED.primary_profile
+    run = await make_run(db, project_id, who, records)
+    check = ScreeningAiCheck(
+        project_id=project_id,
+        number=1,
+        identity="identity",
+        needed=1,
+        drawn=len(records),
+        started_by=who,
+    )
+    db.add(check)
+    await db.flush()
+    for position, record in enumerate(records, start=1):
+        reading = await add_suggestion(db, run, record)
+        db.add(
+            ScreeningAiView(
+                assignment_id=record, suggestion_id=reading, person_id=who, what="match"
+            )
+        )
+        db.add(
+            ScreeningAiCheckRecord(
+                check_id=check.id, position=position, assignment_id=record, suggestion_id=reading
+            )
+        )
 
 
 async def _missing(

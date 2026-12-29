@@ -18,7 +18,7 @@ from app.models.screening import (
 )
 from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord
 from app.repositories.duplicate_repository import extraction_work
-from app.repositories.row_lookup import looked_up
+from app.repositories.row_lookup import by_index, looked_up
 from app.repositories.screening_ai_repository import shown_a_result
 from app.repositories.screening_repository import LIVE_ARTICLE, any_of, live_assignments
 
@@ -91,7 +91,8 @@ class ScreeningAiOnlyRepository:
             .with_only_columns(ScreeningAssignment.id)
             .where(or_(*why_not))
         )
-        return set((await self.db.execute(stmt)).scalars())
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars())
 
     async def touched_among(self, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
         """Those of the articles, removed ones too, whose title/abstract record was touched."""
@@ -101,7 +102,8 @@ class ScreeningAiOnlyRepository:
             any_of(ScreeningAssignment.article_id, article_ids),
             _touched(),
         )
-        return set((await self.db.execute(stmt)).scalars())
+        async with by_index(self.db, among=article_ids):
+            return set((await self.db.execute(stmt)).scalars())
 
     async def add_check(self, *, drawn: Sequence[tuple[UUID, UUID | None]], **values: Any) -> UUID:
         """The next check of the project with its records in their order; flush only. The caller
@@ -187,4 +189,5 @@ class ScreeningAiOnlyRepository:
             .with_only_columns(ScreeningAssignment.id, LIVE_ARTICLE.title)
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
-        return dict((await self.db.execute(stmt)).tuples().all())
+        async with by_index(self.db, among=assignment_ids):
+            return dict((await self.db.execute(stmt)).tuples().all())
