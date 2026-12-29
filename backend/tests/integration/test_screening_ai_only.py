@@ -34,6 +34,7 @@ from app.services.screening_ai_decisions import decide_batch
 from app.services.screening_ai_reading import identity_now
 from app.services.screening_ai_results import readings_of
 from app.services.screening_ai_rule import ai_decision
+from app.services.screening_review_service import included_article_ids
 from app.worker.tasks import screening_ai_tasks
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.helpers.ai_check import (
@@ -316,27 +317,47 @@ async def test_accept_and_the_batch_ask_for_the_step_again(db_session: AsyncSess
     assert await _made(db, project) == {}
 
 
+async def _extract(db: AsyncSession, project: UUID, record: UUID) -> None:
+    """Extraction was started on the article of the record."""
+    await RunLifecycleService(db).create_run(
+        project_id=project,
+        article_id=await _article(db, record),
+        project_template_id=await TemplateFactory(db, project, MANAGER).create(),
+        user_id=MANAGER,
+    )
+
+
 async def test_the_preview_from_two_people_to_ai_only_equals_what_happens(
     db_session: AsyncSession,
 ) -> None:
-    """With records that one of two people answered, held or not, and data on some of them."""
+    """With records that one of two people answered, and extraction data on two."""
     db = db_session
     project, records, _ = await finished_check(db, 18, decides="two_people")
     colleague = await add_member(db, project, "reviewer")
     before = (await check_read(db, project))["acceptance"]
     assert (before["exclude"], before["include"], before["stop_waiting"]) == (2, 6, 0)
+    await _extract(db, project, records[13])
+    await _extract(db, project, records[14])
+    await db.commit()
+    with_data = (await check_read(db, project))["acceptance"]
+    assert with_data["exclude"] + with_data["include"] == 6
+    assert with_data["person"] == before["person"] + 2
+    before = with_data
     await add_decision(db, records[12], colleague, "include")
     await add_decision(db, records[14], colleague, "exclude")
     await db.commit()
     shown = (await check_read(db, project))["acceptance"]
     # What one of two people answered moves no figure of what the AI found.
     assert shown == before | {"stop_waiting": 2}
+    in_review = (await included_article_ids(db, project)).ids
     await accepted(db, project)
+    # The review holds what was included at full text: no article with data enters or leaves it.
+    assert (shown["affected"], (await included_article_ids(db, project)).ids) == (0, in_review)
     await decide_all(db, project)
     outcomes = await _outcomes(db, project)
     assert outcomes[records[12]] == ("solo", "include")
     assert outcomes[records[14]] == ("solo", "exclude")
-    assert set(await _made(db, project)) == {records[i] for i in (10, 11, 13, 15, 16, 17)}
+    assert set(await _made(db, project)) == {records[i] for i in (10, 11, 15, 16, 17)}
 
 
 async def test_the_full_text_step_cannot_be_removed(db_session: AsyncSession) -> None:
@@ -399,12 +420,7 @@ async def test_every_reason_leaves_the_record_to_people(db_session: AsyncSession
         .where(Article.id == await _article(db, text_))
         .values(abstract="Another abstract")
     )
-    await RunLifecycleService(db).create_run(
-        project_id=project,
-        article_id=await _article(db, work),
-        project_template_id=await TemplateFactory(db, project, MANAGER).create(),
-        user_id=MANAGER,
-    )
+    await _extract(db, project, work)
     reading = (await readings_of(db, project, TITLE_ABSTRACT, [seen]))[seen][-1]
     await add_view(db, reading.id, seen, MANAGER, what="findings")
     db.add(
