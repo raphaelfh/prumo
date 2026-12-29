@@ -14,6 +14,7 @@ import {
   saveChoice,
   storedReadings,
   storeReadings,
+  toldByServer,
   viewsOf,
   watchAi,
 } from "../_fixtures/screening-ai";
@@ -40,6 +41,9 @@ const [LED_BY_NURSES, ADULTS] = AI_CRITERIA.inclusion;
 const WHEN_BOTH = "The AI match shows when both of you have answered.";
 const MARKED = "Your answer will be marked: AI seen before answering.";
 const NOTHING_AGAINST = `The AI found no reason to exclude. ${ADULTS}: unclear.`;
+
+/** Of the match, and of the findings. */
+const NOTHING_TOLD = [expect.objectContaining({ state: "hidden" }), expect.objectContaining({ state: "hidden" })];
 
 /** Criteria of the open record, docked beside it. */
 const criteria = (page: Page) => panelView(page, "Criteria");
@@ -212,6 +216,12 @@ export function aiTests() {
       await expect(recordTitle(reviewer, second.title)).toBeFocused();
       await owner.reload();
       await expect(criteria(owner).getByText(WHEN_BOTH)).toBeVisible({ timeout: 30_000 });
+      // Asked past the page, the server answers the same for a record that was read and for one that was not.
+      for (const token of [ownerToken, reviewerToken]) {
+        const told = await toldByServer(token, projectId, first.assignment_id);
+        expect(told).toEqual(NOTHING_TOLD);
+        expect(told).toEqual(await toldByServer(token, projectId, second.assignment_id));
+      }
       expect([await ofOwner.served(), await ofReviewer.served(), await viewsOf(projectId)]).toEqual([[], [], []]);
 
       await answeredBefore(both.assignment_id, [ownerToken, reviewerToken]);
@@ -270,6 +280,7 @@ export function aiTests() {
       await expect(recordTitle(page, first.title)).toBeVisible({ timeout: 30_000 });
       await expect(page.getByText(/AI match/)).toHaveCount(0);
       expect([await ofPage.served(), await ofOther.served()]).toEqual([[], []]);
+      expect(await toldByServer(token, projectId, first.assignment_id)).toEqual(NOTHING_TOLD);
       expect(await storedReadings(projectId)).toBe(2);
     });
 
