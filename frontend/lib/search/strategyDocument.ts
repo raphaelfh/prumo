@@ -76,6 +76,12 @@ export function withPeerReview<D extends StrategyDocument>(document: D, review: 
   return without;
 }
 
+/** The protocol's document in the place of the current one, whose known articles stay, and its peer review if it has one. */
+export function inPlaceOf(current: StrategyDocument | null, frozen: StrategyDocument): StrategyDocument {
+  if (!current) return frozen;
+  return withPeerReview({...frozen, known_articles: current.known_articles}, current.peer_review ?? frozen.peer_review ?? null);
+}
+
 /** Whether the server would store the two the same; the order of keys does not count. */
 export function sameDocument(a: StrategyDocument, b: StrategyDocument): boolean {
   return hashKey([documentToSave(a)]) === hashKey([documentToSave(b)]);
@@ -250,11 +256,9 @@ export function replaceTerm(document: BlocksStrategy, conceptId: string, index: 
   }));
 }
 
-/** *Build a search*: the concepts the protocol suggests, or one to name when it has none. */
-export function newBlocksStrategy(proposals: ConceptProposal[]): BlocksStrategy {
-  const concepts = proposals.length
-    ? proposals.filter((proposal) => proposal.suggested).map(({name, element}) => ({name, element}))
-    : [{name: numbered(1), element: null}];
+/** The parts of the question that were chosen, as concepts; one to name when there is none. */
+export function newBlocksStrategy(chosen: Pick<ConceptProposal, 'name' | 'element'>[]): BlocksStrategy {
+  const concepts = chosen.length ? chosen : [{name: numbered(1), element: null}];
   return {
     version: 1,
     mode: 'blocks',

@@ -33,6 +33,7 @@ export const reporting = {
   groupDatabases: 'Databases:',
   groupRegisters: 'Registers:',
   groupOther: 'Other sources:',
+  sourceNotRecorded: 'Source not recorded',
   lineSource: '{{source}}: {{n}}',
   lineTotal: 'Total: {{n}}',
   lineDuplicates: 'Duplicates: {{n}}',

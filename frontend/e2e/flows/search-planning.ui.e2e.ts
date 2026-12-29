@@ -85,7 +85,7 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
   await expect(page).toHaveURL(/tab=protocol&protocolTab=search/);
   await expect(entry(page, /^Search/)).toHaveAttribute("aria-current", "page");
 
-  await page.getByRole("button", { name: "Build a search" }).click();
+  await page.getByRole("button", { name: "Start with an empty concept" }).click();
   await page.getByRole("textbox", { name: "Concept name" }).fill(CONCEPT);
   const concept = page.getByRole("group", { name: CONCEPT, exact: true });
   await concept.getByRole("textbox", { name: "Add a term" }).fill(TERM);

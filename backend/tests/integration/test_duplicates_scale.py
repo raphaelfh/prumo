@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from coverage import Coverage
+from httpx import Response
 from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -43,6 +44,7 @@ from tests.integration.helpers.outdated_statistics import (
     rereads,
 )
 from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.helpers.statement_limit import read_within
 
 _ARTICLES = 10_000
 _PMID_PAIRS = 300
@@ -260,10 +262,13 @@ async def test_a_read_does_not_depend_on_the_statistics(
     the id, which reads every article once per row, the fastest takes 7 s.
     """
     async with outdated_statistics(_engine, _fill_pairs) as (db, project_id):
-        await db.execute(text("SET LOCAL statement_timeout = '1s'"))
-        assert await _count(db, project_id, read) == expected, "no table is known"
+
+        async def count() -> int:
+            return await _count(db, project_id, read)
+
+        assert await read_within(db, "1s", count) == expected, "no table is known"
         await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
-        assert await _count(db, project_id, read) == expected, "only the articles are unknown"
+        assert await read_within(db, "1s", count) == expected, "only the articles are unknown"
 
 
 async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
@@ -617,10 +622,15 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
         ms = float("inf")
         whole = await _whole_reads(db)
         async with client_as(str(SEED.primary_profile), db) as client:
-            for _ in range(3):
+
+            async def timed() -> tuple[Response, float]:
                 started = time.perf_counter()
-                response = await client.get(f"/api/v1/projects/{project_id}/duplicates/{path}")
-                ms = min(ms, (time.perf_counter() - started) * 1000)
+                got = await client.get(f"/api/v1/projects/{project_id}/duplicates/{path}")
+                return got, (time.perf_counter() - started) * 1000
+
+            for _ in range(3):
+                response, took = await read_within(db, "1s", timed)
+                ms = min(ms, took)
         kb = len(response.content) / 1024
         assert await _whole_reads(db) == whole, f"{path} reads the answers of every project"
         assert response.status_code == 200, response.text
@@ -644,7 +654,6 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
             db,
             project_id,
         ):
-            await db.execute(text("SET LOCAL statement_timeout = '1s'"))
             over = await reads(db, project_id, "no table is known")
             await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
             over += await reads(db, project_id, "only the articles are unknown")

@@ -47,6 +47,7 @@ from tests.integration.helpers.screening_fixtures import (
     withdraw_decision,
 )
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
+from tests.integration.helpers.statement_limit import read_within
 
 ME = SEED.primary_profile
 START = datetime(2026, 1, 1, tzinfo=UTC)
@@ -1129,12 +1130,11 @@ async def test_no_read_depends_on_the_statistics(_engine: AsyncEngine) -> None:
         async def live() -> int:
             return len(await repo.live_ids(project_id=project_id))
 
-        await db.execute(text("SET LOCAL statement_timeout = '5s'"))
         reads: list[tuple[Callable[[], Awaitable[int]], int]] = [
             (answers, 2_000),
             (live, 10_000),
             (texts, 1_000),
         ]
         for read, expected in reads:
-            assert await read() == expected
+            assert await read_within(db, "5s", read) == expected
             assert await rereads(db, read) == [], read.__name__
