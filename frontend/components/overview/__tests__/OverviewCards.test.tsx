@@ -56,6 +56,18 @@ describe('OverviewCards screening', () => {
     expect(within(team).queryByText(/to screen/)).toBeNull();
   });
 
+  it('says how many of the decided ones are the AI\'s, and nothing where there are none', () => {
+    const decidedBy = (ai?: number) =>
+      renderCards({
+        screening: {configured: true, title_abstract: phaseFixture({team: {enrolled: 9, decided: 5, decided_by_ai: ai}})},
+      });
+    const {unmount} = decidedBy(3);
+    expect(screen.getByText('5 of 9 decided, 3 by the AI')).toBeInTheDocument();
+    unmount();
+    decidedBy(0);
+    expect(screen.getByText('5 of 9 decided')).toBeInTheDocument();
+  });
+
   it('shows no summed figure: each group carries only its own numbers', () => {
     renderCards(TA_AND_FT);
 
