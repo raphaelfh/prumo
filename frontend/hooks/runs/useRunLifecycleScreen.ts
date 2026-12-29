@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
+import { useProjectMembers } from '@/hooks/hitl/useProjectMembers';
 import { useExpectedReviewerCount } from '@/hooks/runs/useExpectedReviewerCount';
 import { useReviewerSummary, type ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
 import { useRunReviewers } from '@/hooks/runs/useRunReviewers';
@@ -182,24 +183,25 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const reviewerProfiles = useRunReviewers(runId, { enabled: !!runId });
   // Role-derived "N of M reviewers" denominator (never the run's inert snapshot).
   const expectedReviewerCount = useExpectedReviewerCount(projectId, reviewerSummary.reviewers.length);
-  const reviewersHeader: RunHeaderValue['reviewers'] = {
-    count: reviewerSummary.reviewers.length,
-    required: expectedReviewerCount,
-    divergent: reviewerSummary.divergentCoords.size,
-    ...(spec.readyHint && stage === 'extract' && runDetail
-      ? { ready: runDetail.ready_count ?? 0, readyTotal: expectedReviewerCount }
-      : {}),
-  };
-
-  // divergencesResolved: every diverging coord carries a consensus decision (a
-  // no-divergence run is trivially resolved). isReady: the caller already
-  // flagged themselves ready.
+  // Until the members are read the expected count is only the participants, so
+  // a ready count over it would mislead ("1/1 ready").
+  const membersRead = useProjectMembers(projectId).data !== undefined;
   const resolvedCoordKeys = new Set(
     (runDetail?.consensus_decisions ?? []).map((c) => coordKey(c.instance_id, c.field_id)),
   );
-  const divergencesResolved = [...reviewerSummary.divergentCoords].every((c) =>
-    resolvedCoordKeys.has(c),
-  );
+  // Diverging coords without a consensus decision (none on a no-divergence run).
+  const unresolved = [...reviewerSummary.divergentCoords].filter((c) => !resolvedCoordKeys.has(c)).length;
+  const divergencesResolved = unresolved === 0;
+  const readyCount = runDetail?.ready_count ?? 0;
+  const reviewersHeader: RunHeaderValue['reviewers'] = {
+    count: reviewerSummary.reviewers.length,
+    required: expectedReviewerCount,
+    unresolved,
+    ...(spec.readyHint && stage === 'extract' && runDetail && membersRead
+      ? { ready: readyCount, readyTotal: Math.max(expectedReviewerCount, readyCount) }
+      : {}),
+  };
+  // The caller already flagged themselves ready.
   const isReady = (runDetail?.reviewers_ready ?? []).includes(currentUserId);
 
   // ---- Commands: flush → command → invalidate, once ----
@@ -302,9 +304,16 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
           // Nothing filled and nothing resolved: approve-finalize would 400.
           nothingRecorded: reviewerSummary.filledCoords.size === 0 && resolvedCoordKeys.size === 0,
         };
+  // POST /ready and /reopen need the reviewer capability, which every role but
+  // viewer has. Nothing is offered before the first permissions read settles;
+  // after a failed one the server decides, so a reviewer can still finish.
+  const canReview = permissions.roleKnown
+    ? permissions.userRole !== 'viewer'
+    : permissions.error !== null;
   const transition: StageTransition | null = buildTransition({
     stage,
     canResolveConflicts: permissions.canResolveConflicts,
+    canReview,
     divergencesResolved,
     isReady,
     gate,
@@ -320,6 +329,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // finalized one, so the button never silently no-ops while a separate
   // finalized-run lookup is in flight or failed.
   const reopenTargetId = args.finalizedRunId ?? (finalized ? runId : null);
+  const published = finalized || (!runId && !!args.finalizedRunId);
   const [reopening, setReopening] = useState(false);
   const reopenRevision = async () => {
     if (!reopenTargetId) return;
@@ -425,7 +435,9 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     },
     reveal: { canReveal, onReveal },
     reopen: {
-      canReopen: finalized || (!runId && !!args.finalizedRunId),
+      /** The screen shows a published run, whoever is looking. */
+      published,
+      canReopen: published && canReview,
       reopening,
       reopenRevision,
       canReopenToExtract: deriveCanReopenExtraction(permissions.canResolveConflicts, stage),

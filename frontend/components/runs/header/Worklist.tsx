@@ -1,9 +1,9 @@
 /**
  * RunHeader.Worklist — the centered article pager.
  *
- * Two arrow buttons with an INERT counter between them. The searchable
- * article picker that used to hang off the counter now lives in the ⌘K command
- * palette (`RunHeader.CommandPalette`), which both run screens mount.
+ * Two arrow buttons with the position between them. The position is a button:
+ * the owner opens the ⌘K palette narrowed to the articles from it
+ * (`onChoose`), so choosing an article does not take knowing ⌘K.
  *
  * The arrows are `aria-disabled` (not the native `disabled` attribute) at
  * the ends rather than hidden: hiding one changes the block's width and
@@ -13,7 +13,9 @@
  * `<body>`. The click handlers are guarded to no-op in that state.
  */
 
+import type { RefObject } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/patterns/IconButton';
 import { t } from '@/lib/copy';
 import { ARTICLE_NEXT_KEY, ARTICLE_PREV_KEY } from '@/lib/runs/shortcuts';
@@ -24,11 +26,15 @@ export interface WorklistProps {
   articles: { id: string; title: string }[];
   currentId: string;
   onNavigate: (id: string) => void;
+  /** Open the list of articles. */
+  onChoose: () => void;
+  /** The position button, for whoever must give the focus back to it. */
+  counterRef?: RefObject<HTMLButtonElement | null>;
 }
 
 // =================== COMPONENT ===================
 
-export function Worklist({ articles, currentId, onNavigate }: WorklistProps) {
+export function Worklist({ articles, currentId, onNavigate, onChoose, counterRef }: WorklistProps) {
   const idx = articles.findIndex((a) => a.id === currentId);
   // Self-guarding: callers used to wrap this in `articles.length > 1 &&`, and
   // only one of the two run screens remembered to.
@@ -39,15 +45,14 @@ export function Worklist({ articles, currentId, onNavigate }: WorklistProps) {
 
   const total = String(articles.length);
   // Pad with FIGURE SPACE (U+2007), which is exactly one digit wide. With
-  // `tabular-nums` this keeps "9 / 12" and "10 / 12" the same width, so the
+  // `tabular-nums` this keeps "9 of 12" and "10 of 12" the same width, so the
   // pager cannot shift the header's centre as you page through. Written as an
   // escape on purpose — a literal U+2007 in source is invisible to the next
   // reader.
   const current = String(idx + 1).padStart(total.length, '\u2007');
 
-  const positionLabel = t('runs', 'worklistPositionLabel')
-    .replace('{{n}}', String(idx + 1))
-    .replace('{{m}}', total);
+  const position = (copy: string, n: string) => copy.replace('{{n}}', n).replace('{{m}}', total);
+  const positionLabel = position(t('runs', 'worklistPositionLabel'), String(idx + 1));
 
   return (
     // `relative` anchors the sr-only live region below to this nav (no
@@ -66,19 +71,22 @@ export function Worklist({ articles, currentId, onNavigate }: WorklistProps) {
         icon={<ChevronLeft strokeWidth={1.5} aria-hidden="true" />}
       />
 
-      {/* Inert on purpose — the position is announced by the <nav> label
-          and (on change) by the live region below, not read twice. */}
-      <span
-        className="whitespace-pre text-[11px] tabular-nums text-muted-foreground"
-        aria-hidden="true"
+      <Button
+        ref={counterRef}
+        type="button"
+        variant="ghost"
+        size="xs"
+        aria-label={position(t('runs', 'worklistChoose'), String(idx + 1))}
+        aria-haspopup="dialog"
+        className="font-normal tabular-nums text-muted-foreground"
+        onClick={onChoose}
       >
-        {current} / {total}
-      </span>
+        {position(t('runs', 'worklistCounter'), current)}
+      </Button>
 
       {/* Visually-hidden live region mirroring the counter: a route-param
-          article change moves no focus and the visible counter is
-          aria-hidden, so without this a screen-reader user never hears
-          that [ / ] (or the arrows) actually navigated. `role="status"` is
+          article change moves no focus, so without this a screen-reader
+          user never hears that [ / ] (or the arrows) actually navigated. `role="status"` is
           implicitly `aria-live="polite"`; kept explicit to match the
           project's other live regions (e.g. TemplateConfigGridPanel's
           moveAnnouncement). Always mounted so the announcement fires on

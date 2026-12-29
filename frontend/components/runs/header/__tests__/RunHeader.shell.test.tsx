@@ -13,7 +13,7 @@ const base: RunHeaderValue = {
   isBlind: false,
   canReveal: false,
   progress: { completed: 0, total: 0, pct: 0 },
-  reviewers: { count: 0, required: 0, divergent: 0 },
+  reviewers: { count: 0, required: 0, unresolved: 0 },
   transition: null,
 };
 

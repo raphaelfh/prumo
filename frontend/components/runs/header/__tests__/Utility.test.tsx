@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { createRef, type ComponentProps, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -26,12 +26,12 @@ function setHeaderWidth(width: number) {
   } as DOMRect);
 }
 
-function renderUtility(children?: ReactNode) {
+function renderUtility(children?: ReactNode, props?: Partial<ComponentProps<typeof Utility>>) {
   // RunHeader supplies the <header> ancestor that useHeaderCompact measures.
   return render(
     <RunHeader value={makeRunHeaderValue()}>
       <RunHeader.Right>
-        <Utility>{children}</Utility>
+        <Utility moreRef={createRef()} {...props}>{children}</Utility>
       </RunHeader.Right>
     </RunHeader>,
   );
@@ -84,54 +84,51 @@ describe('run header Utility', () => {
     expect(screen.queryByTestId('kebab-attention')).not.toBeInTheDocument();
   });
 
-  describe('wide header (room for inline icons)', () => {
-    it('shows help inline, with no feedback icon beside it, and no kebab', () => {
-      setHeaderWidth(1200);
-      renderUtility();
-      expect(screen.getByRole('button', { name: 'helpButton' })).toBeInTheDocument();
-      // The bug report is not a run-header affordance; the kebab arrays below
-      // pin its absence from the menu, this pins it out of the inline cluster.
-      expect(screen.queryByRole('button', { name: 'sendFeedback' })).not.toBeInTheDocument();
-      // No business items + everything inline => no kebab at all.
-      expect(screen.queryByRole('button', { name: 'more' })).not.toBeInTheDocument();
-    });
-
-    it('still shows business items in the kebab, without folding help into it', async () => {
-      setHeaderWidth(1200);
-      renderUtility(<RunHeader.MenuItem onSelect={() => {}}>compareToggle</RunHeader.MenuItem>);
-      // Help stays inline.
-      expect(screen.getByRole('button', { name: 'helpButton' })).toBeInTheDocument();
-      // Kebab holds only the business item.
+  describe('what the menu holds, by width', () => {
+    const business = <RunHeader.MenuItem onSelect={() => {}}>reopen</RunHeader.MenuItem>;
+    /** The menu in order, a separator as "---". */
+    async function menuRows() {
       await userEvent.click(screen.getByRole('button', { name: 'more' }));
-      const items = screen.getAllByRole('menuitem').map((el) => el.textContent);
-      expect(items).toEqual(['compareToggle']);
-    });
-  });
+      return [...screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')].map((el) =>
+        el.getAttribute('role') === 'separator' ? '---' : el.textContent,
+      );
+    }
 
-  describe('narrow header (folds into the kebab)', () => {
-    it('hides the inline help icon and folds it into the kebab', async () => {
-      setHeaderWidth(400);
+    it.each([
+      [1200, ['reopen', '---', 'helpButton']],
+      [400, ['reopen', '---', 'notifications', 'togglePanel', 'helpButton']],
+    ])('%ipx: business items, a separator, the rest', async (width, rows) => {
+      setHeaderWidth(width);
+      renderUtility(business, { onTogglePanel: vi.fn() });
+      expect(await menuRows()).toEqual(rows);
+    });
+
+    it.each([
+      [1200, ['helpButton']],
+      [400, ['notifications', 'togglePanel', 'helpButton']],
+    ])('%ipx: no separator without business items', async (width, rows) => {
+      setHeaderWidth(width);
+      renderUtility(undefined, { onTogglePanel: vi.fn() });
+      expect(await menuRows()).toEqual(rows);
+    });
+
+    it.each([
+      [1200, ['reopen', '---', 'commandGoToArticle', 'helpButton']],
+      [400, ['reopen', '---', 'commandGoToArticle', 'notifications', 'togglePanel', 'helpButton']],
+    ])('%ipx: "Go to article…" comes right after the separator', async (width, rows) => {
+      setHeaderWidth(width);
+      const onGoToArticle = vi.fn();
+      renderUtility(business, { onTogglePanel: vi.fn(), onGoToArticle });
+      expect(await menuRows()).toEqual(rows);
+      await userEvent.click(screen.getByRole('menuitem', { name: 'commandGoToArticle' }));
+      expect(onGoToArticle).toHaveBeenCalledOnce();
+    });
+
+    it.each([1200, 400])('%ipx: help is never inline, nor is the bug report', (width) => {
+      setHeaderWidth(width);
       renderUtility();
       expect(screen.queryByRole('button', { name: 'helpButton' })).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'more' }));
-      expect(screen.getByRole('menuitem', { name: 'helpButton' })).toBeInTheDocument();
-    });
-
-    it('orders business items above the folded help item', async () => {
-      setHeaderWidth(400);
-      renderUtility(<RunHeader.MenuItem onSelect={() => {}}>compareToggle</RunHeader.MenuItem>);
-      await userEvent.click(screen.getByRole('button', { name: 'more' }));
-      const items = screen.getAllByRole('menuitem').map((el) => el.textContent);
-      expect(items).toEqual(['notifications', 'compareToggle', 'helpButton']);
-    });
-
-    it('opens the help dialog (shortcuts + glossary) from the folded item', async () => {
-      setHeaderWidth(400);
-      renderUtility();
-      await userEvent.click(screen.getByRole('button', { name: 'more' }));
-      await userEvent.click(screen.getByRole('menuitem', { name: 'helpButton' }));
-      expect(screen.getByText('shortcutsHeading')).toBeInTheDocument();
-      expect(screen.getByText('glossaryHeading')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'sendFeedback' })).not.toBeInTheDocument();
     });
   });
 });
