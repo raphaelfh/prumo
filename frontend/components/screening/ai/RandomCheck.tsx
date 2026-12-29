@@ -1,5 +1,6 @@
 /**
- * Setup's block of the random check. Open: how far it is, what it holds back, and for a manager giving it up.
+ * Setup's block of the random check. Open: what it holds back, and for a manager giving it up; how far it is
+ * stands on the page (`CheckLine`).
  * Else the way to the last result, and for a manager the start, folded: what it is and what cannot be undone.
  */
 import {useState, type ReactNode} from 'react';
@@ -18,7 +19,6 @@ import type {ScreeningAiCheckRead} from '@/services/screeningAiService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {useSetupPlace} from '../title/setupPlace';
-import {CheckLine} from './CheckLine';
 import {Fold} from './Fold';
 
 interface RandomCheckProps {
@@ -47,7 +47,6 @@ export function RandomCheck({projectId, config}: RandomCheckProps) {
   if (checking) {
     return (
       <Block>
-        <CheckLine projectId={projectId} config={config} isShown={isOpen} />
         <p className="text-muted-foreground">{t('screeningCheck', 'hidden')}</p>
         {config.can_manage && (
           <GiveUp

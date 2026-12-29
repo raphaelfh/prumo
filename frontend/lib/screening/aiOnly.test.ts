@@ -46,8 +46,8 @@ describe('how far a random check is', () => {
 
   it('at ten kept a manager can end it, and others read who can', () => {
     const ready = read({state: 'ready', kept: 10});
-    expect(checkLine(ready, true)).toEqual({text: '10 kept.', step: 'result'});
-    expect(checkLine(ready, false)).toEqual({text: '10 kept. A manager can see the result.', step: null});
+    expect(checkLine(ready, true)).toEqual({text: 'Random check: 10 kept.', step: 'result'});
+    expect(checkLine(ready, false)).toEqual({text: 'Random check: 10 kept. A manager can see the result.', step: null});
   });
 
   it('with too few kept it can only be closed', () => {
@@ -60,16 +60,16 @@ describe('how far a random check is', () => {
   it('paused, a manager reads how to go on', () => {
     const paused = read({state: 'paused', waiting_for_me: ['a']});
     expect(checkLine(paused, true)).toEqual({
-      text: 'The criteria or the AI model changed, so this check is paused. Put the earlier ones back to go on, or give it up and start a new one.',
+      text: 'The criteria or the AI model changed, so the random check is paused. Put the earlier ones back to go on, or give it up and start a new one.',
       step: null,
     });
-    expect(checkLine(paused, false).text).toBe('The criteria or the AI model changed, so this check is paused.');
+    expect(checkLine(paused, false).text).toBe('The criteria or the AI model changed, so the random check is paused.');
   });
 
   it('is said after an answer, and at the tenth who can see the result', () => {
     expect(saidAfterAnswer(read(), false)).toBe('Random check: 6 of 10 kept');
-    expect(saidAfterAnswer(read({state: 'ready', kept: 10}), false)).toBe('10 kept. A manager can see the result.');
-    expect(saidAfterAnswer(read({state: 'ready', kept: 10}), true)).toBe('10 kept. You can see the result.');
+    expect(saidAfterAnswer(read({state: 'ready', kept: 10}), false)).toBe('Random check: 10 kept. A manager can see the result.');
+    expect(saidAfterAnswer(read({state: 'ready', kept: 10}), true)).toBe('Random check: 10 kept. You can see the result.');
   });
 
   it.each(['open', 'paused', 'ready'] as const)('%s is open', (state) => expect(isOpen(read({state}))).toBe(true));

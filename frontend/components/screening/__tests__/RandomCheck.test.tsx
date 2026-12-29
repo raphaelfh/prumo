@@ -140,7 +140,7 @@ describe('the start', () => {
     expect(setup.getByText(/who decides cannot be changed\.$/)).toBeInTheDocument();
     follow(true);
     await user.click(setup.getByRole('button', {name: 'Start the check'}));
-    expect(await screen.findAllByText('Random check: 0 of 10 kept, 0 answered.')).not.toHaveLength(0);
+    expect(await screen.findByText('Random check: 0 of 10 kept, 0 answered.')).toBeInTheDocument();
     expect(ai.writes).toEqual([{phase: 'title_abstract', action: 'start'}]);
     await waitFor(() => expect(screen.getByRole('heading', {name: '1 left'})).toHaveFocus());
   });
@@ -189,7 +189,7 @@ describe('the end', () => {
     ai.missed = [{assignment_id: 'a9', title: 'A lost trial', criterion: 'Animal study', quote: 'in rats'}];
     open(LIST);
     await SCREENS.list();
-    await screen.findByText('10 kept.');
+    await screen.findByText('Random check: 10 kept.');
     follow(false);
     await user.click(button('See the result'));
     const heading = await screen.findByRole('heading', {name: 'Result of the random check'});
@@ -221,7 +221,7 @@ describe('the end', () => {
     const {ai} = serve(chosen(), checkRead({state: 'ready', kept: 10}));
     const {unmount} = open(LIST);
     await SCREENS.list();
-    expect(await screen.findByText('10 kept. A manager can see the result.')).toBeInTheDocument();
+    expect(await screen.findByText('Random check: 10 kept. A manager can see the result.')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'See the result'})).toBeNull();
     unmount();
     clearAnswerQueues();
@@ -241,7 +241,7 @@ describe('the end', () => {
     open(LIST);
     await SCREENS.list();
     const setup = await openSetup();
-    expect(await setup.findByText(/Put the earlier ones back to go on, or give it up and start a new one\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/Put the earlier ones back to go on, or give it up and start a new one\.$/)).toBeInTheDocument();
     await user.click(setup.getByRole('button', {name: 'Give up the check'}));
     const dialog = within(await screen.findByRole('dialog'));
     expect(

@@ -1,6 +1,6 @@
 /**
  * How far the open random check is, in one line, with the one step it has: the record the person passed, or for
- * a manager the end. On the page, in Setup, and short in the answer bar. Nothing while none is open.
+ * a manager the end. On the page, and short in the answer bar. Nothing while none is open.
  */
 import {Button} from '@/components/ui/button';
 import {useAiCheck, useWriteAiCheck} from '@/hooks/screening/useAiCheck';
@@ -15,15 +15,14 @@ import type {ScreeningConfigRead} from '@/services/screeningService';
 interface CheckLineProps {
   projectId: string;
   config: ScreeningConfigRead;
-  isShown?: boolean;
   /** In the answer bar: the next record is on the screen, so no way to a passed one. */
   isShort?: boolean;
 }
 
-export function CheckLine({projectId, config, isShown = true, isShort = false}: CheckLineProps) {
+export function CheckLine({projectId, config, isShort = false}: CheckLineProps) {
   const go = useScreeningGo();
   const checking = isCheckOpen(config);
-  const {data: check, isMissing, refetch} = useAiCheck(projectId, config, isShown && checking);
+  const {data: check, isMissing, refetch} = useAiCheck(projectId, config, checking);
   const rows = useScreeningRecords(projectId, 'title_abstract', checking).data?.rows;
   const write = useWriteAiCheck(projectId);
   if (!checking) return null;
@@ -32,7 +31,7 @@ export function CheckLine({projectId, config, isShown = true, isShort = false}: 
     return (
       <div className="flex flex-wrap items-center gap-2">
         <p>{t('screeningCheck', 'orderFailed')}</p>
-        <Button type="button" variant="outline" size="xs" onClick={() => void refetch()}>
+        <Button type="button" variant="outline" size="xs" className="text-foreground" onClick={() => void refetch()}>
           {t('screeningHome', 'retry')}
         </Button>
       </div>
@@ -50,12 +49,12 @@ export function CheckLine({projectId, config, isShown = true, isShort = false}: 
         {isShort ? saidAfterAnswer(check, config.can_manage) : text}
       </p>
       {step === 'gap' && first && !isShort && (
-        <Button type="button" variant="outline" size="xs" onClick={() => go('title_abstract', {article: first.article_id})}>
+        <Button type="button" variant="outline" size="xs" className="text-foreground" onClick={() => go('title_abstract', {article: first.article_id})}>
           {t('screeningCheck', passed.length === 1 ? 'openOne' : 'openFirst')}
         </Button>
       )}
       {(step === 'result' || step === 'close') && (
-        <Button type="button" variant="outline" size="xs" aria-disabled={write.isBusy} onClick={end}>
+        <Button type="button" variant="outline" size="xs" className="text-foreground" aria-disabled={write.isBusy} onClick={end}>
           {t('screeningCheck', step === 'result' ? 'seeResult' : 'close')}
         </Button>
       )}

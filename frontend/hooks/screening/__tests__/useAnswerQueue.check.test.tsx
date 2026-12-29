@@ -158,7 +158,7 @@ it('says how far it is after each answer, and once that ten are kept', async () 
   state.over = {state: 'ready', kept: 10};
   shown();
   answer('a2');
-  await waitFor(() => expect(heard).toEqual(['Random check: 1 of 10 kept', '10 kept. A manager can see the result.']));
+  await waitFor(() => expect(heard).toEqual(['Random check: 1 of 10 kept', 'Random check: 10 kept. A manager can see the result.']));
   shown();
   answer('a5');
   await waitFor(() => expect(state.asked).toBe(4));
