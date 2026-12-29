@@ -7,7 +7,6 @@ import { PrimaryAction } from './PrimaryAction';
 import { PanelToggle } from './PanelToggle';
 import { SidebarToggle } from './SidebarToggle';
 import { MobileNav } from './MobileNav';
-import { Help } from './Help';
 import { SaveSlot } from './SaveSlot';
 import { AIActions } from './AIActions';
 import { Breadcrumb } from './Breadcrumb';
@@ -31,12 +30,14 @@ import { CommandPalette } from './CommandPalette';
  *   >= 80rem  everything visible; pager on the exact centre.
  *   64-80rem  The reviewer dots inside the stage chip drop (RunStatus.tsx).
  *   48-64rem  The stage chip folds to its dot, stage word and figure with it.
- *             It NEVER drops — it is the status anchor.
+ *             It NEVER drops — it is the status anchor. Compare folds to its
+ *             icon (CompareToggle.tsx).
  *   42-48rem  Breadcrumb back arrow drops (Breadcrumb.tsx).
  *   < 42rem   The pager stays INTACT — it is the highest-priority navigation.
  *             The article title truncates; it is the designated flex cushion.
  *   < 40rem   The controls take a second row, where the chip has room for the
- *             stage word and a reviewer's own figure again.
+ *             stage word and a reviewer's own figure again. The bell and the
+ *             source-panel toggle move into "More options" (Utility.tsx).
  *
  *   Single-article worklist: Worklist renders null and the centre is empty.
  */
@@ -85,4 +86,4 @@ function RunHeaderRoot({
   );
 }
 
-export const RunHeader = Object.assign(RunHeaderRoot, { Left, Center, Right, RunStatus, PrimaryAction, PanelToggle, SidebarToggle, MobileNav, Help, Save: SaveSlot, AIActions, Breadcrumb, CompareToggle, Menu, MenuItem, Worklist, CommandPalette });
+export const RunHeader = Object.assign(RunHeaderRoot, { Left, Center, Right, RunStatus, PrimaryAction, PanelToggle, SidebarToggle, MobileNav, Save: SaveSlot, AIActions, Breadcrumb, CompareToggle, Menu, MenuItem, Worklist, CommandPalette });

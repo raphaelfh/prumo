@@ -5,7 +5,7 @@
  * notification plumbing are stubbed.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -160,8 +160,7 @@ afterEach(() => {
 });
 
 describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
-  it("folds help into the kebab at narrow widths and offers no feedback item", async () => {
-    // jsdom measures the header as zero-width, so it always reads as narrow.
+  it("keeps help in the kebab and offers no feedback item", async () => {
     renderShell(kind);
     await userEvent.click(screen.getByRole("button", { name: /more/i }));
     expect(screen.getByRole("menuitem", { name: /help and shortcuts/i })).toBeInTheDocument();
@@ -248,6 +247,67 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
       renderShell(kind, { worklist: makeWorklist("art-1", [ARTICLES[0]]) });
       expect(screen.queryByRole("button", { name: /previous article/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /next article/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("choosing an article", () => {
+    const counter = () => screen.getByRole("button", { name: "Go to article, 2 of 3" });
+    const more = () => screen.getByRole("button", { name: "More options" });
+    const input = () => screen.findByRole("combobox");
+    const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const outside = () => makeWorklist("elsewhere");
+
+    it("the counter opens the articles alone; ⌘K after it shows everything", async () => {
+      renderShell(kind);
+      await userEvent.click(counter());
+      expect(await input()).toHaveAttribute("placeholder", "Search articles…");
+      expect(screen.getByText("Article 3")).toBeInTheDocument();
+      expect(screen.queryByText("Actions")).not.toBeInTheDocument();
+
+      await userEvent.keyboard("{Escape}");
+      await closed();
+      await userEvent.keyboard("{Control>}k{/Control}");
+      expect(await input()).toHaveAttribute("placeholder", "Type a command or search…");
+      expect(screen.getByText("Actions")).toBeInTheDocument();
+      expect(screen.getByText("Article 3")).toBeInTheDocument();
+    });
+
+    it("picking one navigates", async () => {
+      const { worklist } = renderShell(kind);
+      await userEvent.click(counter());
+      await userEvent.click(await screen.findByText("Article 3"));
+      expect(worklist.goToArticle).toHaveBeenCalledWith("art-3");
+    });
+
+    it("closing gives the focus back to the counter", async () => {
+      renderShell(kind);
+      await userEvent.click(counter());
+      await input();
+      await userEvent.keyboard("{Escape}");
+      await closed();
+      await waitFor(() => expect(counter()).toHaveFocus());
+    });
+
+    it("an open article outside the list has no pager, so the menu offers the list", async () => {
+      renderShell(kind, { worklist: outside() });
+      expect(screen.queryByRole("button", { name: /next article/i })).not.toBeInTheDocument();
+      await userEvent.click(more());
+      await userEvent.click(screen.getByRole("menuitem", { name: "Go to article…" }));
+      expect(await input()).toHaveAttribute("placeholder", "Search articles…");
+      expect(screen.queryByText("Actions")).not.toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      await closed();
+      await waitFor(() => expect(more()).toHaveFocus());
+    });
+
+    it.each([
+      ["the pager is there", () => makeWorklist()],
+      ["the list is empty", () => makeWorklist("art-1", [])],
+      ["the list has one article", () => makeWorklist("elsewhere", [ARTICLES[0]])],
+    ])("the menu has no such item when %s", async (_when, worklist) => {
+      renderShell(kind, { worklist: worklist() });
+      await userEvent.click(more());
+      expect(screen.queryByRole("menuitem", { name: "Go to article…" })).not.toBeInTheDocument();
     });
   });
 });

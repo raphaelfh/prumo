@@ -66,6 +66,8 @@ export const runs = {
   articlePrevious: 'Previous article',
   articleNext: 'Next article',
   worklistPositionLabel: 'Article {{n}} of {{m}}',
+  worklistChoose: 'Go to article, {{n}} of {{m}}',
+  worklistCounter: '{{n}} of {{m}}',
   aiPendingSuggestions: '{{n}} AI suggestions pending',
   compareToggleLabel: 'Compare',
   // Review question drift (header chip)
@@ -75,6 +77,7 @@ export const runs = {
   // CommandPalette
   commandTitle: 'Command palette',
   commandPlaceholder: 'Type a command or search…',
+  searchArticles: 'Search articles…',
   commandEmpty: 'No results',
   commandActions: 'Actions',
   commandGoToArticle: 'Go to article…',
@@ -82,7 +85,7 @@ export const runs = {
   // SidebarToggle (left, mirrors PanelToggle)
   sidebarToggle: 'Toggle navigation',
   // Phone focus-mode hamburger — opens the project navigation drawer.
-  // Help panel ("?" button)
+  // Help dialog ("More options")
   helpButton: 'Help and shortcuts',
   helpTitle: 'Help',
   shortcutsHeading: 'Keyboard shortcuts',
