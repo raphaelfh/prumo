@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
-import {acceptanceLines, acceptedLines, decidingLine, earlierLines, takeBackLines} from '@/lib/screening/aiDecides';
+import {acceptanceLines, acceptedLines, decidingLine, earlierLines, isDeciding, takeBackLines} from '@/lib/screening/aiDecides';
 import {checkErrorMessage} from '@/lib/screening/aiOnly';
 import type {ScreeningAiAcceptance, ScreeningAiCheckRead} from '@/services/screeningAiService';
 import {decisionsRead} from '@/test/helpers/screeningAi';
@@ -86,4 +86,11 @@ it('a refused acceptance has its own sentence', () => {
   expect(refused('SCREENING_AI_CHECK_CHANGED')).toBe('The figures changed. Look at the new ones and try again.');
   expect(refused('SCREENING_AI_CHECK_NOT_READY', 'criteria_changed')).toMatch(/^The criteria or the AI model changed since this check\./);
   expect(refused('SCREENING_AI_CHECK_NOT_READY', 'stopped')).toBe('The AI no longer decides by this check.');
+});
+
+it('is at work only with records left, and neither paused nor stalled: else the page does not ask again', () => {
+  expect(isDeciding(decisionsRead({to_go: 3}))).toBe(true);
+  for (const over of [{to_go: 0}, {to_go: 3, paused: true}, {to_go: 3, stalled: true}]) {
+    expect(isDeciding(decisionsRead(over))).toBe(false);
+  }
 });

@@ -200,6 +200,20 @@ describe('how far the AI is', () => {
     open(PAGE);
     const end = await screen.findByText(/^The AI excluded 1,204 records that nobody has read/);
     expect(end.closest('[role="status"]')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByText(/^The AI excluded 1,204 records that nobody has read/)).toHaveLength(1);
+  });
+
+  it('is gone from the page of the result once it was stopped, and nothing is offered there', async () => {
+    const stopped = {...ACCEPTED, accepted: {...ACCEPTED.accepted!, stopped_at: AT}, acceptance: ACCEPTANCE};
+    const {ai} = serve(chosen('one_person', MANAGER), stopped);
+    ai.decisions = decisionsRead({excluded: 0, kept: 0});
+    open(PAGE);
+    expect(await screen.findByText('Ana Silva let the AI decide on Dec 28, 2026.')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ai.asked).not.toContain('decisions');
+    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(screen.queryByRole('checkbox', {name: SURE})).toBeNull();
   });
 
   it('offers to go on only when it stalled', async () => {
@@ -367,6 +381,19 @@ describe('taking it back', () => {
     const setup = await openSetup();
     await user.click(await setup.findByRole('button', {name: TAKE}));
     expect(within(await screen.findByRole('dialog')).queryByText(/one person decides/)).toBeNull();
+  });
+
+  it('waits while a later check is open and people decide', async () => {
+    const people = chosen('one_person', MANAGER);
+    const {ai} = serve({...people, ai: {title_abstract: {...people.ai!.title_abstract, checking: true}}}, FOUND);
+    ai.decisions = decisionsRead();
+    open(LIST);
+    await SCREENS.list();
+    const setup = await openSetup();
+    await setup.findAllByText('Random check');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(setup.queryByRole('button', {name: TAKE})).toBeNull();
+    expect(ai.asked).not.toContain('decisions');
   });
 
   it('is absent where the AI decided nothing', async () => {
