@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps.scope import assert_ai_kickoff, load_assignment_for_member
 from app.api.deps.security import (
+    ensure_project_reviewer,
     get_current_user_sub,
     is_project_manager,
     require_project_manager,
@@ -28,6 +29,8 @@ from app.schemas.screening_ai import (
     ScreeningAiFindingsRead,
     ScreeningAiLineWrite,
     ScreeningAiOfferRead,
+    ScreeningAiOrderAsk,
+    ScreeningAiOrderRead,
     ScreeningAiProgressRead,
     ScreeningAiReadingWrite,
     ScreeningAiResultRead,
@@ -35,6 +38,7 @@ from app.schemas.screening_ai import (
     ScreeningAiStateRead,
     ScreeningCalibrationRead,
 )
+from app.services.screening_ai_order import read_order
 from app.services.screening_ai_reading import ask_reading, earlier_run, read_offer, read_progress
 from app.services.screening_ai_show import read_differences, read_findings, read_results
 from app.services.screening_policy_service import ScreeningPolicyService
@@ -209,6 +213,28 @@ async def post_screening_ai_differences(
     )
     await db.commit()  # the mark comes before the reply
     return ApiResponse.success(differences, trace_id=_trace_id(request))
+
+
+@router.post(
+    "/projects/{project_id}/screening/ai/order",
+    responses={
+        403: {"description": "Reviewer role required in the project"},
+        409: {"description": "The team did not choose AI first (SCREENING_AI_NOT_IN_PHASE)"},
+    },
+)
+@limiter.limit("30/minute")
+async def post_screening_ai_order(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningAiOrderAsk,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ScreeningAiOrderRead]:
+    """The caller's records by AI match, under AI first. What it places is stored as placed."""
+    await ensure_project_reviewer(db, project_id, user_sub)
+    order = await read_order(db, project_id=project_id, phase=body.phase, person_id=user_sub)
+    await db.commit()  # the mark comes before the reply
+    return ApiResponse.success(order, trace_id=_trace_id(request))
 
 
 @router.post(

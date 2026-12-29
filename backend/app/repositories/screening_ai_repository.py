@@ -476,11 +476,12 @@ class ScreeningAiRepository:
         self,
         *,
         person_id: UUID,
-        what: Literal["match", "findings", "second_look"],
+        what: Literal["match", "findings", "second_look", "order"],
         shown: Sequence[tuple[UUID, UUID]],
         show_now: bool = False,
     ) -> None:
-        """Mark each ``(assignment, suggestion)`` as shown to the person; the first time stands.
+        """Mark each ``(assignment, suggestion)`` as shown to the person, or for ``order`` as
+        placed in their list; the first time stands.
         The caller commits before it replies."""
         if not shown:
             return

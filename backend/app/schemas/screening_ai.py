@@ -298,6 +298,23 @@ class ScreeningAiDifferenceRead(BaseModel):
     settle: Settle
 
 
+class ScreeningAiOrderAsk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    phase: Literal["title_abstract", "full_text"]
+
+
+class ScreeningAiOrderRead(BaseModel):
+    """Every record of the phase once, by AI match from high to low, under AI first only."""
+
+    line: int | None = Field(description="Null: no line yet, and below is then empty.")
+    above: list[UUID] = Field(description="At the line or above it; all of them without a line.")
+    below: list[UUID]
+    not_scored: list[UUID] = Field(
+        description="Without a match of today, in the order of the queue, and never why."
+    )
+
+
 class ScreeningAiFindingsAsk(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -8,9 +8,14 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from httpx import Response
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories.screening_ai_repository import ScreeningAiRepository
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
+from app.services.screening_review_service import included_article_ids
 from app.worker.tasks import screening_ai_tasks
 from tests.integration.helpers.ai_match import (
     ABSTRACT,
@@ -18,6 +23,7 @@ from tests.integration.helpers.ai_match import (
     TITLE_ABSTRACT,
     answer,
     ask_findings,
+    code,
     consents,
     findings,
     match_project,
@@ -36,6 +42,7 @@ from tests.integration.helpers.ai_match import (
 )
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import add_decision, add_member, withdraw_decision
+from tests.integration.helpers.shared_fixtures import make_project
 
 FIRST = {"match": True, "shows": "before"}
 
@@ -327,3 +334,213 @@ async def test_a_side_is_never_served_without_its_match_or_outside_ai_first(
     assert (await sides())[read] == ("shown", None)
     pressed = await ask_findings(db, MANAGER, unread, show_now=True)
     assert pressed.json()["data"]["side"] is None
+
+
+# --- the list by match -----------------------------------------------------------------------
+
+
+async def _ask_order(
+    db: AsyncSession, project_id: UUID, who: UUID = MANAGER, phase: str = TITLE_ABSTRACT
+) -> Response:
+    return await request(db, who, "POST", url(project_id, "ai/order"), {"phase": phase})
+
+
+async def _order(db: AsyncSession, project_id: UUID, who: UUID = MANAGER) -> dict[str, Any]:
+    response = await _ask_order(db, project_id, who)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def _queue(db: AsyncSession, project_id: UUID) -> list[UUID]:
+    texts = await ScreeningAiRepository(db).phase_texts(project_id, TITLE_ABSTRACT)
+    return [t.assignment_id for t in texts]
+
+
+def _ids(*records: UUID) -> list[str]:
+    return [str(record) for record in records]
+
+
+async def test_the_order_gives_the_line_and_three_groups_that_hold_every_record_once(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, records, run = await _first_project(db, 7)
+    queue = await _queue(db, project)
+    matches = {queue[0]: 40, queue[1]: 90, queue[2]: 39, queue[3]: 40, queue[4]: 0}
+    for record, match in matches.items():
+        await store_reading(db, run, record, match=match)
+    await store_reading(db, run, queue[5], outcome="failed")
+    await db.commit()
+    await _set_line(db, project, 40)
+
+    order = await _order(db, project)
+
+    assert order == {
+        "line": 40,
+        "above": _ids(queue[1], queue[0], queue[3]),  # a tie keeps the order of the queue
+        "below": _ids(queue[2], queue[4]),
+        "not_scored": _ids(queue[5], queue[6]),
+    }
+    listed = [*order["above"], *order["below"], *order["not_scored"]]
+    assert sorted(listed) == sorted(_ids(*records))
+
+
+async def test_without_a_line_there_is_one_scored_group(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (low, high, unread), run = await _first_project(db, 3)
+    await store_reading(db, run, low, match=3)
+    await store_reading(db, run, high, match=97)
+    await db.commit()
+
+    assert await _order(db, project) == {
+        "line": None,
+        "above": _ids(high, low),
+        "below": [],
+        "not_scored": _ids(unread),
+    }
+
+
+async def test_the_order_is_by_match_then_the_unread_and_stores_a_view_for_each_placed_record(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, records, run = await _first_project(db, 4)
+    placed = {}
+    for record, match in zip(records[:3], (10, 80, 50), strict=True):
+        placed[record] = await store_reading(db, run, record, match=match)
+    await db.commit()
+
+    first = await _order(db, project)
+
+    assert first["above"] == _ids(records[1], records[2], records[0])
+    assert first["not_scored"] == _ids(records[3])
+    marks = await views(db, project)
+    assert {(v.assignment_id, v.suggestion_id) for v in marks} == set(placed.items())
+    assert {(v.person_id, v.what, v.show_now) for v in marks} == {(MANAGER, "order", False)}
+
+    # Asked again, the first time stands; another person has marks of their own.
+    assert await _order(db, project) == first
+    assert [v.id for v in await views(db, project)] == [v.id for v in marks]
+    reviewer = await add_member(db, project, "reviewer")
+    await db.commit()
+    assert await _order(db, project, reviewer) == first
+    assert len(await views(db, project)) == 6
+
+
+async def test_an_outdated_match_gives_no_place(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (changed, same), run = await _first_project(db, 2)
+    for record in (changed, same):
+        await store_reading(db, run, record, match=60)
+    await db.commit()
+    await db.execute(
+        text(
+            "UPDATE public.articles SET abstract = 'Another text.' WHERE id = "
+            "(SELECT article_id FROM public.screening_assignments WHERE id = :a)"
+        ),
+        {"a": changed},
+    )
+    await db.commit()
+
+    order = await _order(db, project)
+    assert (order["above"], order["not_scored"]) == (_ids(same), _ids(changed))
+    assert {v.assignment_id for v in await views(db, project)} == {same}
+
+    await set_criteria(db, project, {"inclusion": ["Children"], "exclusion": []})
+    await db.commit()
+    order = await _order(db, project)
+    assert (order["above"], sorted(order["not_scored"])) == ([], sorted(_ids(changed, same)))
+
+
+async def test_a_held_record_gets_no_place(db_session: AsyncSession) -> None:
+    """It reads as one that is not read, and nothing is stored of it."""
+    db = db_session
+    project, (held, free), run = await _first_project(db, 2, decides="two_people")
+    now = datetime.now(UTC)
+    for record in (held, free):
+        await store_reading(db, run, record)
+    for who in (MANAGER, await add_member(db, project, "reviewer")):
+        await add_decision(db, held, who, "include", created_at=now)
+    await db.commit()
+    await _save(db, project, FIRST, decides="one_person")
+
+    order = await _order(db, project)
+
+    assert (order["above"], order["not_scored"]) == (_ids(free), _ids(held))
+    assert {v.assignment_id for v in await views(db, project)} == {free}
+
+
+async def test_the_order_is_for_ai_first_and_for_who_can_review(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    await store_reading(db, run, record)
+    reviewer = await add_member(db, project, "reviewer")
+    viewer = await add_member(db, project, "viewer")
+    await db.commit()
+
+    async def refused(who: UUID, phase: str = TITLE_ABSTRACT) -> tuple[int, str]:
+        response = await _ask_order(db, project, who, phase)
+        return response.status_code, code(response)
+
+    not_here = (409, "SCREENING_AI_NOT_IN_PHASE")
+    assert await refused(reviewer) == not_here  # the tick
+    await _save(db, project, FIRST)
+    assert await refused(reviewer, "full_text") == not_here
+    outsider = await add_member(db, await make_project(db), "manager")
+    for who in (viewer, outsider):
+        assert (await refused(who))[0] == 403
+    assert await views(db, project) == []
+    assert (await _order(db, project, reviewer))["above"] == _ids(record)
+    await _save(db, project, decides="two_people")
+    assert await refused(reviewer) == not_here
+    await _save(db, project, {"match": False}, decides="one_person")
+    assert await refused(reviewer) == not_here
+
+
+async def test_the_stored_order_of_sorting_is_untouched(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records, run = await _first_project(db, 3)
+    for record, match in zip(records, (10, 80, 50), strict=True):
+        await store_reading(db, run, record, match=match)
+    turned_on = await request(db, MANAGER, "PUT", url(project, "order"), {"is_on": True})
+    assert turned_on.status_code == 200, turned_on.text
+    rows = text("SELECT to_jsonb(o)::text FROM public.screening_orders o WHERE project_id = :p")
+    stored = (await db.execute(rows, {"p": project})).scalars().all()
+    assert len(stored) == 1
+    listed = url(project, f"records?phase={TITLE_ABSTRACT}")
+    before = (await request(db, MANAGER, "GET", listed)).json()["data"]["rows"]
+
+    await _order(db, project)
+
+    assert (await db.execute(rows, {"p": project})).scalars().all() == stored
+    assert (await request(db, MANAGER, "GET", listed)).json()["data"]["rows"] == before
+
+
+async def test_no_record_is_decided_without_a_person(db_session: AsyncSession) -> None:
+    """However the AI reads it, and whatever a person looks at, a record waits for an answer."""
+    db = db_session
+    project, records, run = await _first_project(db, 3)
+    for record, match, side in zip(
+        records, (0, 100, 50), ("exclude", "include", "unsure"), strict=True
+    ):
+        against = "not_met" if side == "exclude" else "met"
+        await store_reading(
+            db, run, record, match=match, side=side, verdicts=(against, "not_mentioned")
+        )
+    await db.commit()
+    await _set_line(db, project, 60)
+    await _order(db, project)
+    for record in records:
+        await findings(db, MANAGER, record)
+
+    policy = await load_policy(db, project)
+    states = await assignment_states(db, project_id=project, phase=TITLE_ABSTRACT, policy=policy)
+    assert [states[i].state.phase for i in records] == ["pending"] * 3
+    assert (await included_article_ids(db, project)).ids == ()
+    stored = text("SELECT count(*) FROM public.screening_decisions WHERE assignment_id = ANY(:ids)")
+    assert (await db.execute(stored, {"ids": records})).scalar_one() == 0
+
+    after = await answer(db, MANAGER, records[0], "include")  # against the suggestion
+    assert after["my_decision"]["decision"] == "include"
+    included = (await included_article_ids(db, project)).ids
+    assert _ids(*included) == [after["article"]["id"]]
