@@ -43,6 +43,9 @@ class ScreeningConfigService:
             title_abstract_decides=policy.title_abstract.current,
             full_text_decides=policy.full_text.current,
             ai=ScreeningAiConfigRead(
-                title_abstract=ScreeningAiPhaseConfigRead(match=policy.title_abstract.ai_match)
+                title_abstract=ScreeningAiPhaseConfigRead(
+                    match=policy.title_abstract.ai_match,
+                    shows="before" if policy.title_abstract.ai_first else "after",
+                )
             ),
         )

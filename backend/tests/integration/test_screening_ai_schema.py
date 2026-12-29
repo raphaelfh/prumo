@@ -535,7 +535,7 @@ async def test_the_consent_key_is_deferred_no_action(db_session: AsyncSession) -
     assert tuple(key.one()) == ("a", True, True)
 
 
-# --- who decides (0121) ---------------------------------------------------------------
+# --- who decides (0121, 0122) ---------------------------------------------------------------
 
 
 def _policy(project_id: UUID, **values: Any) -> ScreeningPolicy:
@@ -561,6 +561,28 @@ async def test_a_line_needs_ai_and_one_person(db_session: AsyncSession) -> None:
     await db_session.flush()
 
 
+async def test_the_match_before_the_answer_needs_ai_and_one_person(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    rule = "ck_screening_policies_before_needs_ai"
+    before = {"match_shows": "before"}
+    await _refused(db_session, _policy(project_id, **before), rule)
+    await _refused(
+        db_session, _policy(project_id, decides="two_people", ai_match=True, **before), rule
+    )
+    await _refused(
+        db_session,
+        _policy(project_id, ai_match=True, match_shows="never"),
+        "ck_screening_policies_match_shows",
+    )
+    row = _policy(project_id, ai_match=True)
+    db_session.add_all([row, _policy(project_id, ai_match=True, line=0, **before)])
+    await db_session.flush()
+    await db_session.refresh(row)
+    assert row.match_shows == "after"
+
+
 async def test_no_full_text_step_has_no_ai(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     none = {"phase": "full_text", "decides": "none"}
@@ -576,7 +598,7 @@ async def test_no_full_text_step_has_no_ai(db_session: AsyncSession) -> None:
     assert (row.ai_match, row.line) == (False, None)
 
 
-# --- seen marks (0121) ----------------------------------------------------------------
+# --- seen marks (0121, 0122) ----------------------------------------------------------------
 
 
 async def test_one_view_for_a_person_a_result_and_what_was_shown(
@@ -585,14 +607,14 @@ async def test_one_view_for_a_person_a_result_and_what_was_shown(
     _, assignment, run_id = await _reading_place(db_session)
     suggestion = await add_reading(db_session, run_id, assignment)
     person = SEED.primary_profile
-    for what in ("match", "findings", "second_look", "earlier"):
+    for what in ("match", "findings", "second_look", "earlier", "order", "suggestion"):
         await add_view(db_session, suggestion, assignment, person, what=what)
     with pytest.raises(IntegrityError, match="uq_screening_ai_views_person_result_what"):
         async with db_session.begin_nested():
             await add_view(db_session, suggestion, assignment, person, what="match")
     with pytest.raises(IntegrityError, match="ck_screening_ai_views_what"):
         async with db_session.begin_nested():
-            await add_view(db_session, suggestion, assignment, person, what="order")
+            await add_view(db_session, suggestion, assignment, person, what="line")
 
 
 @pytest.mark.parametrize("change", ["UPDATE", "DELETE"])

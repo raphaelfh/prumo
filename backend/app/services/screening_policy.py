@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.schemas.screening import Decides, ScreeningPhase, ScreeningPolicyChange
+from app.schemas.screening_ai import MatchShows
 
 # Answers a record needs under each choice; ``none`` asks for no answer.
 REQUIRED: dict[Decides, int] = {"one_person": 1, "two_people": 2}
@@ -24,6 +25,7 @@ class PolicyChoice:
     created_at: datetime
     ai_match: bool = False
     line: int | None = None
+    match_shows: MatchShows = "after"
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,9 +46,19 @@ class PhasePolicy:
         return self.latest is not None and self.latest.ai_match
 
     @property
+    def ai_first(self) -> bool:
+        """One person decides and is shown what the AI found before they answer."""
+        return self.latest is not None and self.latest.match_shows == "before"
+
+    def ai_first_at(self, moment: datetime) -> bool:
+        """Whether AI first was the choice in force at ``moment``."""
+        before = [choice.match_shows for choice in self.history if choice.created_at <= moment]
+        return before[-1:] == ["before"]
+
+    @property
     def decided_anew(self) -> tuple[datetime, ...]:
         """When another choice of who decides replaced the one before. A row that changes only
-        the AI or its line is none."""
+        the AI, its line or when it shows is none."""
         return tuple(
             choice.created_at
             for before, choice in pairwise(self.history)
@@ -117,6 +129,7 @@ async def load_policy(db: AsyncSession, project_id: UUID) -> ProjectPolicy:
                     row.created_at,
                     ai_match=row.ai_match,
                     line=row.line,
+                    match_shows=row.match_shows,  # type: ignore[arg-type]  # CHECKed
                 )
                 for row in rows
                 if row.phase == phase

@@ -166,6 +166,36 @@ async def test_one_who_had_seen_it_is_not_asked(db_session: AsyncSession) -> Non
     assert await _listed(db, MANAGER, project) == []
 
 
+async def test_an_order_view_does_not_clear_or_prevent_it(db_session: AsyncSession) -> None:
+    """A place in the list is no result seen: placed before the answer the record is listed, and
+    placed again before it is answered again it does not count as settled."""
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    await store_reading(db, run, record)
+    await db.commit()
+    first = {"match": True, "shows": "before"}
+    assert (await save_choice(db, project, first)).status_code == 200
+
+    async def order() -> None:
+        body = {"phase": "title_abstract"}
+        response = await request(db, MANAGER, "POST", url(project, "ai/order"), body)
+        assert response.json()["data"]["above"] == [str(record)], response.text
+
+    await order()
+    await answer(db, MANAGER, record, "exclude")
+    assert [v.what for v in await views(db, project)] == ["order"]
+    # The same answer with another reason: without the list below, nobody had seen a result.
+    await store_reading(db, await new_run(db, project), record)
+    await db.commit()
+    await order()
+    await answer(db, MANAGER, record, "exclude", rationale="again")
+    assert {v.what for v in await views(db, project)} == {"order"}
+    assert await _ids(db, MANAGER, project) == [str(record)]
+    # Seen there, the next answer settles it.
+    await answer(db, MANAGER, record, "exclude", rationale="and again")
+    assert await _listed(db, MANAGER, project) == []
+
+
 async def test_who_had_seen_it_counts_only_behind_the_outcome(db_session: AsyncSession) -> None:
     db = db_session
     project, (one_saw, other_saw), run = await reading_project(
@@ -415,8 +445,8 @@ async def test_nothing_served_tells_the_side_of_an_unanswered_record(
     assert (listed["state"], listed["above_line"], listed["unfit"]) == ("hidden", None, None)
     opened = await findings(db, MANAGER, records[0], show_now=True)
     assert opened["state"] == "shown"
-    assert not {"above_line", "side", "unfit", "line"} & opened.keys()
-    assert opened["settle"] is None
+    assert not {"above_line", "unfit", "line"} & opened.keys()
+    assert (opened["side"], opened["settle"]) == (None, None)
 
 
 async def test_outcome_included_set_and_prisma_are_equal_with_and_without_the_ai(
