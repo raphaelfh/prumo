@@ -1,13 +1,11 @@
-"""The side of the comparison report: the model's own, only when its findings agree."""
+"""The side the AI suggests: the model's own, only when its findings agree."""
 
 from __future__ import annotations
 
 import itertools
 
-from screening_match_eval.side import shown_side
-
 from app.schemas.screening_match import CheckedFinding, MatchCriterion
-from app.services.screening_ai_checks import speaks_against
+from app.services.screening_ai_checks import shown_side, speaks_against
 
 INCLUDE = MatchCriterion(id="1-a", kind="inclusion", text="Randomised trial")
 EXCLUDE = MatchCriterion(id="1-b", kind="exclusion", text="Animal study")
