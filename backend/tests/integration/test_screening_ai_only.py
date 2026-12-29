@@ -28,6 +28,7 @@ from app.models.screening_ai import (
     ScreeningAiDecision,
 )
 from app.models.user import Profile
+from app.repositories.screening_repository import ScreeningRepository
 from app.services import screening_ai_decisions
 from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_ai_decisions import decide_batch
@@ -66,6 +67,7 @@ from tests.integration.helpers.ai_only import (
     CRITERION,
     QUOTE,
     accepted,
+    add_choice,
     ask_accept,
     ask_take_back,
     decide_all,
@@ -317,6 +319,12 @@ async def test_accept_and_the_batch_ask_for_the_step_again(db_session: AsyncSess
     assert not await decide_batch(db, project)
     assert await _made(db, project) == {}
 
+    project, *_ = await finished_check(db)
+    await accepted(db, project)
+    await add_choice(db, project, "one_person", ai_match=True)  # past it too: the check goes on
+    await db.commit()
+    assert not await decide_batch(db, project)
+
 
 async def _extract(db: AsyncSession, project: UUID, record: UUID) -> None:
     """Extraction was started on the article of the record."""
@@ -526,19 +534,15 @@ async def test_two_kicks_decide_once(db_session: AsyncSession) -> None:
     assert len(await _made(db, project)) == 6
 
 
-async def test_a_lost_kick_continues(db_session: AsyncSession) -> None:
+async def test_a_lost_kick_continues(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db = db_session
     project, *_ = await finished_check(db)
     await accepted(db, project)
     assert (await deciding(db, project))["stalled"] is False
-    await db.execute(text("ALTER TABLE public.screening_ai_checks DISABLE TRIGGER USER"))
-    await db.execute(
-        update(ScreeningAiCheck)
-        .where(ScreeningAiCheck.project_id == project)
-        .values(accepted_at=func.now() - timedelta(minutes=11))
-    )
-    await db.execute(text("ALTER TABLE public.screening_ai_checks ENABLE TRIGGER USER"))
-    await db.commit()
+    later = AsyncMock(return_value=await ScreeningRepository(db).clock() + timedelta(minutes=11))
+    monkeypatch.setattr(ScreeningRepository, "clock", later)
     state = await deciding(db, project)
     assert (state["stalled"], state["to_go"]) == (True, 16)
     await decide_all(db, project)
