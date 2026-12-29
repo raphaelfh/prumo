@@ -343,8 +343,9 @@ async def test_answers_out_of_order_count_when_reached(db_session: AsyncSession)
 
 
 async def test_an_eleventh_kept_record_does_not_count(db_session: AsyncSession) -> None:
+    """Nor does one that people and the AI exclude alike count as dropped."""
     db = db_session
-    project, records, _ = await check_project(db, 13, against=[1, 11, 12])
+    project, records, _ = await check_project(db, 13, against=[0, 1, 11, 12])
     check = await start_in(db, project, records)
     await answer_all(db, MANAGER, [records[0]], "exclude")
     await answer_all(db, MANAGER, records[1:])
@@ -356,7 +357,7 @@ async def test_an_eleventh_kept_record_does_not_count(db_session: AsyncSession) 
         "dropped": 1,
     }
     judged = [(r.person_outcome, r.would_drop) for r in await drawn(db, project)]
-    assert judged[:2] == [("exclude", False), ("include", True)]
+    assert judged[:2] == [("exclude", True), ("include", True)]
     assert judged[11:] == [(None, None), (None, None)]
 
 
@@ -429,7 +430,7 @@ async def test_an_answer_changed_after_the_result_changes_nothing(
 
 async def test_fewer_than_10_in_the_whole_pool_closes(db_session: AsyncSession) -> None:
     db = db_session
-    project, records, _ = await check_project(db)
+    project, records, _ = await check_project(db, against=range(12))
     check = await start_in(db, project, records)
     await answer_all(db, MANAGER, records[:3], "exclude")
     await answer_all(db, MANAGER, records[3:])
@@ -437,6 +438,11 @@ async def test_fewer_than_10_in_the_whole_pool_closes(db_session: AsyncSession) 
     read = await finished(db, project, check)
     assert (read["state"], read["ended_how"], read["result"]) == ("closed", "too_few", None)
     assert (read["answered"], read["kept"]) == (12, 9)
+    # What the AI would have dropped is told of a result only.
+    refused = await missed(db, project, check)
+    assert (refused.status_code, code(refused)) == (409, NOT_READY)
+    assert refused.json()["error"]["details"] == {"why": "no_result"}
+    assert await views(db, project) == []
 
 
 # --- pause and give up ------------------------------------------------------------------------
