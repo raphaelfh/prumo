@@ -547,7 +547,7 @@ async function run(
     act(() => void client.invalidateQueries({queryKey: screeningKeys.project('p1')}));
     act(() => void client.prefetchQuery({...assignmentQueryOptions(id), staleTime: 0}));
   };
-  // Second look may have something to settle from the start.
+  // To resolve may have something to settle from the start.
   if (twoPeople && random.chance(0.5)) {
     for (const id of ['a8', 'a9']) {
       server.mine.set(id, {id: `d-${id}`, decision: 'exclude', exclusion_reason: null, rationale: null, created_at: 't0'} as Mine);

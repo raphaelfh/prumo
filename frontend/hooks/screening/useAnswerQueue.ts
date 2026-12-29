@@ -24,6 +24,7 @@ import {createAnswerQueue, type AnswerQueue, type AnswerQueueState, type RecordC
 import {answerQueueOf} from '@/lib/screening/answerQueues';
 import {answerErrorMessage, LEFT_FULL_TEXT} from '@/lib/screening/errors';
 import {aiChoice, hasFullTextStep} from '@/lib/screening/home';
+import {placesByMatch, rankInQueue} from '@/lib/screening/listOrder';
 import {noticeText} from '@/lib/screening/notices';
 import {isDoorOf, recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
@@ -44,7 +45,7 @@ import {
 /** A record read less than this ago is not read again when it opens. */
 const FRESH_MS = 30_000;
 /**
- * While answers go on, what the AI put in Second look is read again at most this often: the server serves it
+ * While answers go on, what the AI put in To resolve is read again at most this often: the server serves it
  * 30 times a minute to one person, in all their windows together.
  */
 const DIFFERENCES_EVERY_MS = 15_000;
@@ -107,7 +108,7 @@ const startsWith = (key: readonly unknown[], prefix: readonly unknown[]) => pref
 
 interface AiList {
   read: ScreeningAiOrderRead;
-  places: Map<string, number>;
+  places: ReadonlyMap<string, number>;
   name: string;
 }
 
@@ -181,7 +182,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
         {queryKey: recordsKey},
         (data) => data && withWrites(data, written, before),
       );
-      // Settled again, the record leaves what the AI put in Second look. A read on its way does not know it yet.
+      // Settled again, the record leaves what the AI put in To resolve. A read on its way does not know it yet.
       if (queryClient.getQueryData(differencesKey) === undefined) return;
       void queryClient.cancelQueries({queryKey: differencesKey});
       queryClient.setQueryData<ScreeningAiDifferenceRead[]>(differencesKey, (list) =>
@@ -215,8 +216,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
     const read = isAiFirst() ? queryClient.getQueryData<ScreeningAiOrderRead>(orderKey) : undefined;
     if (read === byAi?.read) return byAi;
     aiLists += 1;
-    const ids = read ? [...read.above, ...read.below, ...read.not_scored] : [];
-    byAi = read ? {read, places: new Map(ids.map((id, place) => [id, place])), name: `ai-${aiLists}`} : null;
+    byAi = read ? {read, places: placesByMatch(read), name: `ai-${aiLists}`} : null;
     return byAi;
   };
 
@@ -233,17 +233,13 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
     const isOwn = !isAiFirst();
     const order = ai?.name ?? (isOwn ? data.my_order_at : null) ?? null;
     const isByAi = ai !== null;
-    // A record that came since the order was read stands behind the others.
-    const rankOf = (row: ScreeningRecordRow) =>
-      ai
-        ? (ai.places.get(row.assignment_id) ?? ai.places.size + row.queue_rank)
-        : ((isOwn ? row.my_place : null) ?? row.queue_rank);
+    const queueOrder = {isAiFirst: !isOwn, places: ai?.places ?? null};
     queue.list({
       records: data.rows.map((row) => ({
         id: row.assignment_id,
         articleId: row.article_id,
         name: recordName(row.first_author, row.publication_year, row.title),
-        rank: rankOf(row),
+        rank: rankInQueue(row, queueOrder),
         order,
         isByAi,
         awaitsMe: row.status === 'to_screen',
@@ -361,7 +357,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
         queueMicrotask(() => {
           if (mounted > 0) return;
           queue.leave();
-          // Second look, if that is where they went, says what is true now.
+          // To resolve, if that is where they went, says what is true now.
           if (differencesDue !== undefined) readDifferences();
           tell();
         });

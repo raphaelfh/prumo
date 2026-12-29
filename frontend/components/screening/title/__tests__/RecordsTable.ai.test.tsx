@@ -1,4 +1,4 @@
-/** The AI match in All records: beside an answered record, and nothing anywhere else. */
+/** The AI match in the list: beside an answered record, and nothing anywhere else. */
 import {cleanup, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -38,14 +38,14 @@ afterEach(() => {
   clearAnswerQueues();
 });
 
-describe('The AI match in All records', () => {
+describe('The AI match in the list', () => {
   it.each([false, true])('says nothing beside an unanswered record; on a phone: %s', async (isNarrow) => {
     narrow.value = isNarrow;
     backend({1: CHANGEABLE, 2: {status: 'awaiting_me'}, 3: CHANGEABLE});
     const ai = serveAi();
     ai.results.a1 = {state: 'shown', match: 71, above_line: false};
     ai.results.a3 = {state: 'not_scored', why_not_scored: 'no_abstract'};
-    mount(AI_ONE, 'all_records');
+    mount(AI_ONE, 'title_abstract&show=all');
     expect(await screen.findByText('71')).toBeVisible();
     expect(recordRow('Barros')).toHaveTextContent('AI match 71 Below the line');
     // A card has no column head to name the number.
@@ -60,7 +60,7 @@ describe('The AI match in All records', () => {
     backend({1: CHANGEABLE});
     const ai = serveAi();
     ai.results.a1 = {state: 'shown', match: 71, above_line: true};
-    mount(AI_ONE, 'all_records');
+    mount(AI_ONE, 'title_abstract&show=all');
     await screen.findByText('71');
     const head = screen.getByRole('columnheader', {name: 'AI match'});
     expect(within(head).queryByRole('button')).toBeNull();
@@ -76,7 +76,7 @@ describe('The AI match in All records', () => {
     backend({1: read});
     const ai = serveAi();
     ai.results.a1 = {state: 'shown', match: 71};
-    mount(cfg, 'all_records');
+    mount(cfg, 'title_abstract&show=all');
     await screen.findByText('Barros title');
     await pause(300);
     expect(ai.askedResults).toEqual([]);
@@ -87,7 +87,7 @@ describe('The AI match in All records', () => {
     backend({1: CHANGEABLE});
     const ai = serveAi();
     ai.fails = true;
-    mount(AI_ONE, 'all_records');
+    mount(AI_ONE, 'title_abstract&show=all');
     await waitFor(() => expect(ai.askedResults).toEqual(['a1']));
     await pause(50);
     expect(screen.getByText('Barros title')).toBeVisible();

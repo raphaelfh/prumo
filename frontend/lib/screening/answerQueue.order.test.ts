@@ -239,7 +239,7 @@ describe('the mark of an answer', () => {
     expect(server.marks).toEqual(['r1:left out', 'r9:true']);
   });
 
-  it('Look again and All records send no such field', async () => {
+  it('Look again sends no such field', async () => {
     sort('A', 'r9', 'r5');
     press('exclude');
     await pass(300);

@@ -74,7 +74,7 @@ describe('TitleRecord: the queue opened on an empty list', () => {
     expect(address()).toBe(`${phase}&read=1`);
   });
 
-  it('goes to the home once the list was read and nothing is left', async () => {
+  it('goes to the list once the list was read and nothing is left', async () => {
     backend({});
     const release = slowLists();
     mount(ONE, 'title_abstract&read=1', emptyBefore());
@@ -84,7 +84,7 @@ describe('TitleRecord: the queue opened on an empty list', () => {
     await waitFor(() => expect(address()).toBe('title_abstract'));
   });
 
-  it('records that come after that are offered on the home, which stays until the person opens them', async () => {
+  it('records that come after that are offered on the list, which stays until the person opens them', async () => {
     const {patch} = backend({1: {status: 'awaiting_others'}});
     mount(ONE, 'title_abstract&read=1');
     await waitFor(() => expect(address()).toBe('title_abstract'));
@@ -128,7 +128,7 @@ describe('TitleRecord: the queue opened on an empty list', () => {
 });
 
 describe('TitleRecord: the last answer', () => {
-  it('leads to the home at once, also while the list is read; Back is not the empty queue', async () => {
+  it('leads to the list at once, also while the list is read; Back is not the empty queue', async () => {
     const {state} = backend({1: WAITS});
     mount(ONE, 'title_abstract');
     await userEvent.click(await screen.findByRole('button', {name: /^Start/}));

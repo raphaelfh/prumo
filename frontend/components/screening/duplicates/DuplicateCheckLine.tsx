@@ -18,7 +18,7 @@ export function DuplicateCheckLine({check, request}: {check: DuplicateCheckRead 
   if (!check || check.records === 0) return null;
   if (checkOnItsWay(check) || request.requesting) {
     return (
-      <p className="text-[13px] text-muted-foreground">
+      <p data-news="" className="text-[13px] text-muted-foreground">
         {check.records === 1
           ? t('duplicates', 'checkingOne')
           : t('duplicates', 'checking').replace('{{n}}', check.records.toLocaleString('en-US'))}

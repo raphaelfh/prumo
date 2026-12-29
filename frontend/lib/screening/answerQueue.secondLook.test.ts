@@ -1,4 +1,4 @@
-/** Keep on a record of Second look that the AI put there: it has to be stored, and only once. */
+/** Keep on a record of To resolve that the AI put there: it has to be stored, and only once. */
 import {describe, expect, it} from 'vitest';
 
 import {offline, open, pass, press, queue, ref, refusal, server, setUpAnswerServer} from '@/test/helpers/answerQueueServer';

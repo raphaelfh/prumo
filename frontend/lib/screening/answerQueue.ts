@@ -72,7 +72,7 @@ export interface GivenAgain extends GivenAnswer {
    * was, unless that other one did arrive.
    */
   keeps?: boolean;
-  /** Second look from the AI: the answer of this id is kept, and stored anew. */
+  /** To resolve from the AI: the answer of this id is kept, and stored anew. */
   confirms?: string;
 }
 
@@ -82,7 +82,7 @@ export interface RuledOn {
   ruledOn: string[];
   /** The ruling that stood, null for none; left out when the server did not say. */
   seen?: string | null;
-  /** Second look from the AI opened it. */
+  /** To resolve from the AI opened it. */
   door?: boolean;
 }
 

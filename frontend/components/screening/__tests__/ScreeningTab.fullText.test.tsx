@@ -18,7 +18,6 @@ vi.mock('@/hooks/useCurrentUser', () => ({useCurrentUser: () => ({userId: 'u1', 
 vi.mock('@/hooks/hitl/useProjectMembers', () => ({useProjectMembers: () => ({data: []})}));
 vi.mock('@/hooks/useProjectMemberRole', async () => (await import('@/test/helpers/memberRole')).memberRoleMock);
 vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
-vi.mock('@/components/reporting/MethodsView', () => ({MethodsView: () => <p>Draft methods</p>}));
 vi.mock('@/services/articlesService', () => ({
   uploadArticleFile: vi.fn(),
   fetchMainFileInfo: vi.fn(async () => ({ok: true, data: null})),
@@ -112,7 +111,7 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
     await within(screen.getByRole('main')).findByText(/^Title & abstract, not saved: /);
     cleanup();
     open('screeningTab=full_text&status=all&list=1&pdf=missing&phase=full_text');
-    await SCREENS['full-text list']();
+    await SCREENS['every full text']();
     await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
     expect(await SCREENS.queue()).toBeInTheDocument();
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1');
@@ -142,7 +141,7 @@ describe('ScreeningTab: an answer of full text after the person went to another 
     await new Promise((resolve) => setTimeout(resolve, 400));
     press('n');
     await userEvent.click(screen.getByRole('tab', {name: /^Title & abstract/}));
-    await SCREENS.home();
+    await SCREENS.list();
     return {release, sent, state};
   }
 
@@ -169,7 +168,7 @@ describe('ScreeningTab: an answer of full text after the person went to another 
     await waitFor(() => expect(sent).toEqual(['f3', 'a1']));
     release();
     await userEvent.click(screen.getByRole('tab', {name: /^Full text/}));
-    expect(await screen.findByRole('heading', {name: '2 screened.'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'None left'})).toBeInTheDocument();
     expect(within(screen.getByRole('main')).queryByText(/^Full text, not saved|^Not saved/)).toBeNull();
     expect(await within(screen.getByRole('main')).findByText(/^Title & abstract, not saved: /)).toBeInTheDocument();
   });
@@ -192,7 +191,7 @@ describe('ScreeningTab: full text', () => {
     expect(state.recordReads).not.toContain('full_text');
 
     await userEvent.click(within(screen.getByRole('main')).getByRole('button', {name: 'Title & abstract'}));
-    expect(await screen.findByRole('button', {name: /^Who decides/})).toBeInTheDocument();
+    expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
   });
 
@@ -252,14 +251,14 @@ describe('ScreeningTab: full text', () => {
     const state = backend(config({...FULL_TEXT, full_text_enrolled: 0}));
     state.fullText = [];
     open();
-    await SCREENS.home();
+    await SCREENS.list();
     // A read still on its way would be the one the next view waits for, and it is from before the answer.
     await waitFor(() => expect(client.isFetching()).toBe(0));
     // The colleague's answer reaches the server only.
     state.config = config({...FULL_TEXT, full_text_enrolled: 1});
     state.fullText = [row({assignment_id: 'f9', phase: 'full_text', title: 'Kept by a colleague'})];
     await userEvent.click(screen.getByRole('tab', {name: /^Full text/}));
-    expect(await SCREENS['full text']()).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', {name: 'Select Kept by a colleague'})).toBeInTheDocument();
     expect(screen.queryByRole('heading', {name: NOT_YET})).toBeNull();
   });
 });

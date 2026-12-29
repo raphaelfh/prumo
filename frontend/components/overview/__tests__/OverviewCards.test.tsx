@@ -68,11 +68,11 @@ describe('OverviewCards screening', () => {
   it('shows conflicts only when there are some', () => {
     const {rerender} = renderCards(screeningWith({to_screen: 0, conflicts_for_you: 2}));
     expect(
-      within(screen.getByRole('group', {name: 'Title and abstract: your work'})).getByText('2 for a second look'),
+      within(screen.getByRole('group', {name: 'Title and abstract: your work'})).getByText('2 to resolve'),
     ).toBeInTheDocument();
 
     rerender(<OverviewCards data={overviewFixture(screeningWith({to_screen: 1, conflicts_for_you: 0}))}/>);
-    expect(screen.queryByText(/second look/i)).toBeNull();
+    expect(screen.queryByText(/to resolve/i)).toBeNull();
   });
 
   it('gives a viewer the team group only', () => {
@@ -200,17 +200,17 @@ describe('OverviewCards lead figure', () => {
   const personal = (to_screen: number, conflicts_for_you: number) => screeningWith({to_screen, conflicts_for_you});
   const mine = () => screen.getByRole('group', {name: 'Title and abstract: your work'});
 
-  it('leads with what is to screen, then the second look', () => {
+  it('leads with what is to screen, then what is to resolve', () => {
     renderCards(personal(9, 3));
 
     expect(within(mine()).getByText('9 to screen')).toHaveClass('text-xl');
-    expect(within(mine()).getByText('3 for a second look')).not.toHaveClass('text-xl');
+    expect(within(mine()).getByText('3 to resolve')).not.toHaveClass('text-xl');
   });
 
-  it('leads with the second look when nothing is left to screen', () => {
+  it('leads with what is to resolve when nothing is left to screen', () => {
     renderCards(personal(0, 3));
 
-    expect(within(mine()).getByText('3 for a second look')).toHaveClass('text-xl');
+    expect(within(mine()).getByText('3 to resolve')).toHaveClass('text-xl');
     expect(screen.queryByText('0 to screen')).toBeNull();
   });
 
@@ -351,7 +351,7 @@ describe('OverviewCards singular and plural counts', () => {
     ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 16, to_register: 0}}), '5 inclusion criteria · 1 exclusion reason', '5 inclusion criteria · 2 exclusion reasons'],
     ['fields left', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: 5, needed_missing: n, needed_total: 16, to_register: 0}}), '1 field left', '2 fields left'],
     ['references', (n) => ({references: {total: n, removed_duplicates: 0}}), '1 reference', '2 references'],
-    ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 for a second look', '2 for a second look'],
+    ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 to resolve', '2 to resolve'],
     ['missing PDFs', (n) => ({full_text: {enabled: true, missing_pdfs: n, progress: phaseFixture()}}), '1 missing PDF', '2 missing PDFs'],
     ['included reports', (n) => ({extraction: {active_templates: 0, in_scope: n, published: 0}, quality: {active_templates: 1, in_scope: n, published: 0}}), '1 included report', '2 included reports'],
   ];

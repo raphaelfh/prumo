@@ -22,7 +22,8 @@ import {
   decidedBy,
   fullTextTitle,
   headline,
-  homeUrl,
+  screeningUrl,
+  showing,
   idOf,
   panelView,
   projectToScreen,
@@ -36,8 +37,8 @@ import { adminInsert, adminSelect } from "../_fixtures/supabase-admin";
 
 /** One object for the PDFs of every project made here, so that none is left behind with it. */
 const PDF_KEY = "e2e-fixtures/full-text.pdf";
-const fullTextUrl = (projectId: string) => `${homeUrl(projectId)}&screeningTab=full_text`;
-const secondLookUrl = (projectId: string) => `${homeUrl(projectId)}&screeningTab=second_look`;
+const fullTextUrl = (projectId: string) => `${screeningUrl(projectId)}&screeningTab=full_text`;
+const toResolveUrl = (projectId: string) => `${screeningUrl(projectId)}&screeningTab=second_look`;
 
 const pdf = (page: Page): Locator => page.locator("[data-pdf-viewer-body]");
 /** The seven usual reasons: these projects have no protocol. */
@@ -83,10 +84,10 @@ async function onePersonAtFullText(page: Page, label: string, { records, pdfs, u
   return { projectId, token, queue };
 }
 
-/** From the full-text home into its queue. */
+/** From the full-text list into its queue. */
 async function startReading(page: Page, projectId: string, first: string): Promise<void> {
   await page.goto(fullTextUrl(projectId));
-  await button(page, /^(Start screening|Continue)/).click({ timeout: 30_000 });
+  await button(page, /^(Start|Continue)/).click({ timeout: 30_000 });
   await expect(fullTextTitle(page, first)).toBeFocused({ timeout: 30_000 });
 }
 
@@ -224,7 +225,10 @@ export function fullTextTests() {
       await expect(button(page, "Skip")).toHaveCount(0); // the only one left
 
       await page.goto(fullTextUrl(projectId));
-      await button(page, "Missing PDFs (2)").click({ timeout: 30_000 });
+      await expect(page.getByText("1 has no PDF.")).toBeVisible({ timeout: 30_000 }); // of what is left
+      await showing(page, "All").click();
+      await expect(page.getByText("2 have no PDF.")).toBeVisible();
+      await button(page, "Show them").click();
       await expect(page).toHaveURL(/[?&]pdf=missing\b/);
       await button(page, first).click();
       await expect(page.getByText("Your answer: Not retrieved")).toBeVisible();
@@ -236,7 +240,8 @@ export function fullTextTests() {
       expect(await reasonsStored(projectId)).toEqual(["not_retrieved"]);
 
       await storeWith(page, "i");
-      await expect(button(page, "Missing PDFs (1)")).toBeVisible(); // back in the filtered list
+      await expect(page.getByText("1 has no PDF.")).toBeVisible();
+      await expect(button(page, "Show all")).toBeVisible(); // back in the filtered list
       expect(await reasonsStored(projectId)).toEqual(["not_retrieved", "include"]);
     });
 
@@ -348,7 +353,7 @@ export function fullTextTests() {
         [reviewer, OWNER_NAME],
       ] as const;
       for (const [page, other] of [ownerLook, reviewerLook]) {
-        await page.goto(secondLookUrl(projectId));
+        await page.goto(toResolveUrl(projectId));
         await expect(page.getByText(`You and ${other} chose different reasons`)).toBeVisible({ timeout: 30_000 });
         await button(page, first.title).click();
         await expect(fullTextTitle(page, first.title)).toBeFocused();
@@ -365,7 +370,7 @@ export function fullTextTests() {
       const ruled = isRuling(owner);
       await owner.keyboard.press("4");
       expect((await ruled).status()).toBe(200);
-      await expect(owner.getByText("Nothing needs a second look.")).toBeVisible();
+      await expect(owner.getByRole("heading", { name: "Nothing to resolve", exact: true })).toBeVisible();
 
       const refused = isRuling(reviewer);
       await reviewer.keyboard.press("3");
@@ -393,7 +398,7 @@ export function fullTextTests() {
       });
       made.routed.add(page);
 
-      await page.goto(`${homeUrl(projectId)}&screeningTab=title_abstract&read=1`);
+      await page.goto(`${screeningUrl(projectId)}&screeningTab=title_abstract&read=1`);
       await expect(recordTitle(page, abstract.title)).toBeFocused({ timeout: 30_000 });
       await pastKeyGuard(page);
       await page.keyboard.press("e");
@@ -401,7 +406,7 @@ export function fullTextTests() {
       // The views are tabs, or one menu beside an open panel: by the panel's toggle they are tabs.
       await page.getByTestId("pinned-toggle-right").getByRole("button").click();
       await page.getByRole("tab", { name: /^Full text/ }).click();
-      await button(page, /^Start screening/).click();
+      await button(page, /^Start/).click();
       await expect(fullTextTitle(page, queue[0].title)).toBeFocused();
       await pastKeyGuard(page);
       await page.keyboard.press("e");

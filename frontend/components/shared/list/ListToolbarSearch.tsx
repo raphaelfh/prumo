@@ -8,6 +8,7 @@ interface ListToolbarSearchProps {
     placeholder: string;
     value: string;
     onChange: (value: string) => void;
+    onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
     /** Merged over the wrapper's default sizing (full width below `md`). */
     className?: string;
 }
@@ -15,7 +16,7 @@ interface ListToolbarSearchProps {
 export const ListToolbarSearch = React.forwardRef<
     HTMLInputElement,
     ListToolbarSearchProps
->(function ListToolbarSearch({placeholder, value, onChange, className}, ref) {
+>(function ListToolbarSearch({placeholder, value, onChange, onKeyDown, className}, ref) {
     return (
         <div className={cn('w-full md:flex-1 md:min-w-[200px] group', className)}>
             <div className="relative">
@@ -26,6 +27,7 @@ export const ListToolbarSearch = React.forwardRef<
                     placeholder={placeholder}
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
+                    onKeyDown={onKeyDown}
                     size="sm"
                     className="pl-8"
                 />

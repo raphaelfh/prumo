@@ -20,7 +20,7 @@ import {
   pastKeyGuard,
   type RecordsResponse,
 } from "../_fixtures/screening-page";
-import { headline, onePersonDecides, openHome } from "../_fixtures/screening-title";
+import { headline, onePersonDecides, openTitleList, showing } from "../_fixtures/screening-title";
 
 const [ALPHA, , GAMMA, ALPHA_DUPLICATE] = SCREENING_ARTICLES;
 
@@ -118,9 +118,9 @@ export function duplicatesTests() {
 
       const { context, page } = await openDuplicates(browser, 1440, 900);
       // All five articles are in screening; only the copy waits outside the queue.
-      await openHome(page, SCREENING_PROJECT_ID);
+      await openTitleList(page, SCREENING_PROJECT_ID);
       await expect(headline(page)).toHaveText("4 left");
-      await page.getByRole("button", { name: /^All records/ }).click();
+      await showing(page, "All").click();
       await expect(page.getByRole("button", { name: /^E2E Screening / })).toHaveCount(5);
       await expect(page.getByRole("row").filter({ hasText: ALPHA_DUPLICATE.title })).toContainText("Possible duplicate");
       await expect(page.getByRole("row").filter({ has: page.getByRole("button", { name: ALPHA.title, exact: true }) })).not.toContainText(

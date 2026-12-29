@@ -223,7 +223,7 @@ export function useAiResults(
   return new Map(data.filter(({tag}) => tags.includes(tag)).map(({result}) => [result.assignment_id, result]));
 }
 
-/** The excluded records in which the AI found nothing against: for Second look, and for its number in the header. */
+/** The excluded records in which the AI found nothing against: for To resolve, and for its number in the header. */
 export function useAiDifferences(projectId: string, isShown: boolean) {
   const isActive = useViewActive();
   const {data, isError, isLoading, refetch} = useQuery({

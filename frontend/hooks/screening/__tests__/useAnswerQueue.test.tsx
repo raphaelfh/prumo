@@ -330,7 +330,7 @@ describe('useAnswerQueue', () => {
     await waitFor(() => expect(state.lists).toBe(2));
   });
 
-  describe('what the AI put in Second look, which the server serves 30 times a minute at most', () => {
+  describe('what the AI put in To resolve, which the server serves 30 times a minute at most', () => {
     /** The header, which shows its number on every view. */
     const Header = () => {
       useAiDifferences('p1', true);

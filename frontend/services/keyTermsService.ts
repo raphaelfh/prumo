@@ -1,5 +1,5 @@
 /**
- * Key terms, at the address of a record or, on the home and the lists, of the project. What a person
+ * Key terms, at the address of a record or, on the lists, of the project. What a person
  * may see, and what a colleague sees of a write, depends on that address: with a record open every
  * call goes to the record's own. Returns `ErrorResult<T>`.
  */

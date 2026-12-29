@@ -19,10 +19,9 @@ import {
   RECORDS_URL,
   row,
 } from '@/components/screening/__tests__/screening.fixtures';
-import {AllRecords} from '@/components/screening/title/AllRecords';
 import {Announcer} from '@/components/screening/title/Announcer';
+import {RecordsPage} from '@/components/screening/title/RecordsPage';
 import {SecondLook} from '@/components/screening/title/SecondLook';
-import {TitleHome} from '@/components/screening/title/TitleHome';
 import {TitleRecord} from '@/components/screening/title/TitleRecord';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
@@ -273,15 +272,14 @@ function Navigator() {
 const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
 function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
-  const {view, phase, record} = screeningPlace(params, {canManage: false});
+  const {view, phase, show, record} = screeningPlace(params, {canManage: false});
   let page = (
-    <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onAiMatch={vi.fn()} onMethods={vi.fn()} />
+    <RecordsPage phase="title_abstract" projectId="p1" config={cfg} show={show} check={undefined} request={request} onSetup={vi.fn()} onAiMatch={vi.fn()} />
   );
   if (phase === 'full_text' && record === null && view !== 'queue') page = <p>Full text here</p>;
   else if (record !== null || view === 'queue') {
-    page = <TitleRecord phase={phase} projectId="p1" config={cfg} view={view} record={record} views={[]} />;
-  } else if (view === 'all_records') page = <AllRecords phase="title_abstract" projectId="p1" config={cfg} />;
-  else if (view === 'second_look') page = <SecondLook projectId="p1" config={cfg} />;
+    page = <TitleRecord phase={phase} projectId="p1" config={cfg} view={view} record={record} show={show} views={[]} />;
+  } else if (view === 'second_look') page = <SecondLook projectId="p1" config={cfg} />;
   return (
     <>
       <output data-testid="address">{useLocation().search}</output>

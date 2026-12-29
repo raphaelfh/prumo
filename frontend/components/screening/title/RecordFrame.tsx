@@ -12,7 +12,6 @@
  */
 import {Keyboard, ListChecks, Underline} from 'lucide-react';
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref} from 'react';
-import {useSearchParams} from 'react-router';
 import type {StoreApi} from 'zustand';
 
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
@@ -22,6 +21,7 @@ import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import type {RecordAi} from '@/hooks/screening/useRecordAi';
 import type {AiResultRecord} from '@/hooks/screening/useScreeningAi';
 import type {RecordTerms} from '@/hooks/screening/useRecordTerms';
+import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useHeldWhile} from '@/hooks/useHeldWhile';
@@ -32,7 +32,6 @@ import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {isAiFirst, isAiMatchOn, lastRecord, whoDecides} from '@/lib/screening/home';
-import {PLACE_PARAMS} from '@/lib/screening/place';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
@@ -121,7 +120,6 @@ export function useRecordScreen(
   {phase = 'title_abstract', projectId, config, views}: RecordScreenProps,
   opened: string | null = null,
 ) {
-  const [, setSearchParams] = useSearchParams();
   const {queue, state} = useAnswerQueue(projectId, phase);
   const records = useScreeningRecords(projectId, phase, true);
   const cover = useIsPanelCover();
@@ -189,15 +187,7 @@ export function useRecordScreen(
   ];
   const openView = panel.open ? otherViews.find(({id}) => id === panel.view) : undefined;
 
-  /** Another address of Screening: the record, queue and filter of this one are dropped. */
-  const go = (view: string, extra: Record<string, string> = {}, options?: {replace?: boolean; state?: unknown}) =>
-    setSearchParams((previous) => {
-      const next = new URLSearchParams(previous);
-      PLACE_PARAMS.forEach((name) => next.delete(name));
-      next.set('screeningTab', view);
-      Object.entries(extra).forEach(([name, value]) => next.set(name, value));
-      return next;
-    }, options);
+  const go = useScreeningGo();
 
   const lastShown = lastAnswered(records.data, state.given);
 

@@ -211,7 +211,7 @@ describe('Show now', () => {
   it('is absent on a record that a colleague decided', async () => {
     backend({1: withText(1, {status: 'decided', outcome: outcome('solo', 'exclude')})}, CRITERIA);
     const ai = serveAi();
-    mount(AI_ONE, 'all_records&article=art1');
+    mount(AI_ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     key('r');
     await pause(50);
@@ -250,7 +250,7 @@ describe('Look again', () => {
     const ai = serveAi();
     ai.findings.a1 = FOUND;
     ai.results.a1 = {state: 'shown', match: 71, above_line: true};
-    mount(cfg, 'all_records&article=art1');
+    mount(cfg, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     return {ai, ...served};
   };
@@ -280,7 +280,7 @@ describe('Look again', () => {
     const {ai, state} = await look();
     await screen.findByText('Above the line');
     key('i');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toHaveLength(1);
     await pause(50);
     expect(ai.askedFindings).toEqual(['a1']);
@@ -348,7 +348,7 @@ describe('Look again', () => {
     const ai = serveAi();
     ai.findings.a1 = FOUND;
     ai.fails = 'findings';
-    mount(AI_ONE, 'all_records&article=art1');
+    mount(AI_ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     expect(await screen.findByText('Could not load the AI match')).toBeVisible();
     await userEvent.click(button('Retry'));
@@ -360,7 +360,7 @@ describe('Look again', () => {
     const ai = serveAi();
     ai.findings.a1 = FOUND;
     ai.results.a1 = {state: 'shown', match: 71, above_line: false, unfit: {kind: 'nothing_against', criteria: ['Randomised trial']}};
-    mount(AI_ONE, 'all_records&article=art1');
+    mount(AI_ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     const why = await criteria().findByText('The AI found no reason to exclude. Randomised trial: unclear.');
     expect(why).not.toHaveClass('truncate');
@@ -373,11 +373,11 @@ describe('Keep through the door of the findings', () => {
     const {state} = backend({1: withText(1, CHANGEABLE)}, CRITERIA);
     const ai = serveAi();
     ai.findings.a1 = {...FOUND, settle: {by: 'answer', confirms_decision_id: 'd1'}};
-    mount(AI_ONE, 'all_records&article=art1');
+    mount(AI_ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     await screen.findByText('71');
     key('Enter');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toEqual([expect.objectContaining({id: 'a1', decision: 'exclude', confirms_decision_id: 'd1'})]);
   });
 
@@ -386,13 +386,13 @@ describe('Keep through the door of the findings', () => {
     const ai = serveAi();
     ai.findings.a1 = {...FOUND, settle: {by: 'answer', confirms_decision_id: 'd1'}};
     localStorage.setItem(PANEL, JSON.stringify({open: false, view: 'criteria'}));
-    mount(AI_ONE, 'all_records&article=art1');
+    mount(AI_ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     await screen.findByText('71');
     await userEvent.click(screen.getByRole('button', {name: /right panel|side panel/i}));
     expect(screen.queryByText('71')).toBeNull();
     key('Enter');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toHaveLength(1);
   });
 
@@ -400,13 +400,13 @@ describe('Keep through the door of the findings', () => {
     const {state} = backend({1: withText(1, CHANGEABLE)}, CRITERIA);
     const ai = serveAi();
     ai.findings.a1 = {...FOUND, settle: {by: 'answer', confirms_decision_id: 'd1'}};
-    const {choose} = mount(AI_ONE, 'all_records&article=art1');
+    const {choose} = mount(AI_ONE, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     await screen.findByText('71');
     choose(config({...ONE, exclusion_reasons: ['Animal study']}));
     expect(screen.queryByText('71')).toBeNull();
     key('Enter');
-    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions).toEqual([]);
   });
 
@@ -417,7 +417,7 @@ describe('Keep through the door of the findings', () => {
     const {state} = backend({1: withText(1, agreed)}, CRITERIA);
     const ai = serveAi();
     ai.findings.a1 = {...FOUND, settle: {by: 'ruling', seen_ruling_id: null}};
-    mount(AI_TWO, 'all_records&article=art1');
+    mount(AI_TWO, 'title_abstract&show=all&article=art1');
     await reading('Barros');
     await screen.findByText('71');
     key('Enter');

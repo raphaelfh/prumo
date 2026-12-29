@@ -67,6 +67,9 @@ criteria rail of B, the list cut by the line of C.
 
 ### 3.1 Header, home and Setup
 
+> Replaced in part on 2026-12-29 by [Screening: the list is the page](2026-12-29-screening-list-design.md): the order
+> of the views, the home with its rows, All records as a view, and the name Second look, now To resolve.
+
 The views stay in the **app header**, where screening has them today: **Title & abstract**,
 **Full text**, **Duplicates**, **Second look**, always in the same place, each with the number
 of records left. There is no second row of tabs. On the right: **Setup**, the bell and the panel

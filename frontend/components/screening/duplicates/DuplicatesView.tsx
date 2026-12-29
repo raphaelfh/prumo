@@ -4,6 +4,7 @@
  * copy, `U` takes the last answer back, `J` and `K` move. The buttons do the same. The side
  * panel has the removed records, Setup (the header's button) and, on `?`, the keys.
  *
+ * With none left to compare, one button goes to what is left to screen; nothing goes there by itself.
  * `?article=` opens the group that holds that record. Nothing here toasts: what an answer
  * did stands in the bar and is read once by `DuplicateAnnouncer`, the only live region.
  * While a write is on its way buttons, ticks and keys are off. The keys also wait while
@@ -20,6 +21,8 @@ import {Skeleton} from '@/components/ui/skeleton';
 import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
 import {useDuplicateGroups, useDuplicateRestore, useDuplicateUndo} from '@/hooks/screening/useDuplicateGroups';
 import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
+import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
+import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
 import {useCurrentUser} from '@/hooks/useCurrentUser';
@@ -34,6 +37,7 @@ import type {DuplicateAnswerCreate, DuplicateConfirmNeeded} from '@/services/dup
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {SetupButton} from '../SetupButton';
+import {EnterButton} from '../title/EnterButton';
 import {SetupView} from '../title/SetupView';
 import {DuplicateAnnouncer, type Announcement} from './DuplicateAnnouncer';
 import {DuplicateAnswerBar} from './DuplicateAnswerBar';
@@ -98,6 +102,8 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
   const {userId} = useCurrentUser();
   const members = useProjectMembers(projectId);
   const myName = members.data?.find((member) => member.user_id === userId)?.user_full_name ?? undefined;
+  const counts = useScreeningCounts(projectId, true);
+  const go = useScreeningGo();
   const narrow = useIsPanelCover();
   const panel = useSidePanel('duplicates');
 
@@ -275,7 +281,20 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
       </section>
     );
   } else if (nothingToCompare) {
-    body = <p className="text-sm text-muted-foreground">{t('duplicates', 'nothingToCompare')}</p>;
+    let next: 'title_abstract' | 'full_text' | null = null;
+    if (counts.title_abstract > 0) next = 'title_abstract';
+    else if (counts.full_text > 0) next = 'full_text';
+    body = (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-sm text-muted-foreground">{t('duplicates', 'nothingToCompare')}</p>
+        {next && (
+          <EnterButton
+            label={t('screeningHome', next === 'full_text' ? 'openFullText' : 'openTitle')}
+            onPress={() => go(next)}
+          />
+        )}
+      </div>
+    );
   }
 
   return (

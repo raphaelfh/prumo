@@ -67,7 +67,7 @@ export interface AnswerBarProps {
   /** Why the keys wait. */
   waits?: string | null;
   saving?: boolean;
-  /** What the line holds with nothing to say: the last record, or in Second look both answers. */
+  /** What the line holds with nothing to say: the last record, or in To resolve both answers. */
   children?: ReactNode;
 }
 

@@ -11,9 +11,11 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
+import {SetupPlaceContext} from '@/components/screening/title/setupPlace';
 import {SetupView} from '@/components/screening/title/SetupView';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import type {ScreeningConfigRead} from '@/services/screeningService';
+import {serveAi} from '@/test/helpers/screeningAi';
 import {server} from '@/test/mocks/server';
 
 const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
@@ -34,7 +36,7 @@ function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRe
 }
 const MANAGER = {can_manage: true, can_arbitrate: true};
 
-function renderSetup(cfg: ScreeningConfigRead) {
+function renderSetup(cfg: ScreeningConfigRead, isOpen = true) {
   const seen = {policy: 0};
   server.use(
     http.get(POLICY_URL, () => {
@@ -46,16 +48,19 @@ function renderSetup(cfg: ScreeningConfigRead) {
     }),
   );
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  render(
+  const page = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
         <TooltipProvider>
-          <SetupView projectId="p1" config={cfg} />
+          <SetupPlaceContext value={{isOpen: open, lineAsked: 0}}>
+            <SetupView projectId="p1" config={cfg} />
+          </SetupPlaceContext>
         </TooltipProvider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return seen;
+  const {rerender} = render(page(isOpen));
+  return Object.assign(seen, {setOpen: (open: boolean) => rerender(page(open))});
 }
 
 describe('SetupView', () => {
@@ -83,6 +88,16 @@ describe('SetupView', () => {
     renderSetup(chosen('before'));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(sorting()).toBeNull();
+  });
+
+  it('asks for the order by AI match only while it is open', async () => {
+    const ai = serveAi();
+    const first = config({title_abstract_decides: 'one_person', ai: {title_abstract: {match: true, shows: 'before'}}} as Partial<ScreeningConfigRead>);
+    const {setOpen} = renderSetup(first, false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ai.asked).not.toContain('order');
+    setOpen(true);
+    await waitFor(() => expect(ai.asked).toContain('order'));
   });
 
   it('gives a manager the form and the criteria link', async () => {
