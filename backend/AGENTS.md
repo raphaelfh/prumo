@@ -273,6 +273,9 @@ guard that drifted or was never made.
   project row for share first and keeps it until its mark is committed; `screening_ai_only.start_check`
   takes it for update. The pool, the run and the result are decided only in `screening_ai_only`; the
   order drawn and the reading each record is judged by are stored at the start and never change.
+  `checking` of the screening config tells the client, which then asks for no AI result.
+- **What the AI alone would decide of a record** → `screening_ai_rule.ai_decision`, never the match nor
+  the line. A figure of a check comes from its row, through `screening_ai_only.result_of`.
 - **What Methods says of the AI** → `screening_ai_methods.methods_counts`, a recount of rows
   on records with an outcome; `test_screening_ai_methods.py` counts them a second way. The second
   look and the agreement are null for everybody while a title/abstract record waits, or while one
