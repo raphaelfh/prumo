@@ -58,11 +58,14 @@ describe('Second look from the AI', () => {
     await waitFor(() => expect(count.current.second_look).toBe(2));
   });
 
-  it('asks for nothing with the AI off or for who does not review', async () => {
+  it.each([
+    ['with the AI off', config({...AI_ONE, ai: undefined} as Partial<ScreeningConfigRead>)],
+    ['for a manager who does not review', {...AI_ONE, can_manage: true, can_review: false}],
+  ])('asks for nothing %s', async (_, cfg) => {
     backend({1: CHANGEABLE});
     const ai = serveAi();
     ai.differences = [byAnswer(1)];
-    mount(config({...AI_ONE, ai: undefined} as Partial<ScreeningConfigRead>), 'second_look');
+    mount(cfg, 'second_look');
     counted();
     await pause(50);
     expect(ai.asked).toEqual([]);
@@ -109,6 +112,25 @@ describe('Second look from the AI', () => {
     await reading('Costa');
     expect(state.decisions).toEqual([expect.objectContaining({id: 'a1', decision: 'exclude', confirms_decision_id: 'd1'})]);
     await waitFor(() => expect(count.current.second_look).toBe(1));
+  });
+
+  it('a kept record leaves the list and the number before they are read again', async () => {
+    backend({1: CHANGEABLE, 2: {...CHANGEABLE, my_decision: mine('d2', 'exclude')}});
+    const ai = serveAi();
+    ai.differences = [byAnswer(1), byAnswer(2, 'd2')];
+    mount(AI_ONE, 'second_look');
+    const count = counted();
+    await waitFor(() => expect(count.current.second_look).toBe(2));
+    fireEvent.click(screen.getByRole('button', {name: /^Start/}));
+    await reading('Barros');
+    let release = () => {};
+    ai.hold = new Promise<void>((done) => {
+      release = done;
+    });
+    key('Enter');
+    await reading('Costa');
+    await waitFor(() => expect(count.current.second_look).toBe(1));
+    release();
   });
 
   it('answer, B, Enter: the number on Second look goes down by one', async () => {

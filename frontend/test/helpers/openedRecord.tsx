@@ -325,7 +325,12 @@ export function mount(cfg: ScreeningConfigRead, path: string, before?: (cache: A
   return {...view, choose};
 }
 
-export const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+/** What a timer sets in it is drawn only at the end of an `act`: the second one is for what that asks for. */
+export const pause = async (ms: number) => {
+  await wait(ms);
+  await wait(30);
+};
 /** The record is on screen and its quiet has passed. */
 export const reading = async (name: string) => {
   const heading = await screen.findByRole('heading', {name: `${name} title`});

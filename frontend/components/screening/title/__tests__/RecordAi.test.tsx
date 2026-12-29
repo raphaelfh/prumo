@@ -208,6 +208,30 @@ describe('Show now', () => {
     expect(ai.askedFindings).toEqual([]);
   });
 
+  it('is absent on a record that a colleague decided', async () => {
+    backend({1: withText(1, {status: 'decided', outcome: outcome('solo', 'exclude')})}, CRITERIA);
+    const ai = serveAi();
+    mount(AI_ONE, 'all_records&article=art1');
+    await reading('Barros');
+    key('r');
+    await pause(50);
+    expect(showNow()).toBeNull();
+    expect(ai.askedFindings).toEqual([]);
+  });
+
+  it('a quote lit on one record lights nothing on the next', async () => {
+    const ai = await open();
+    ai.findings.a2 = FOUND;
+    key('r');
+    await userEvent.click(await screen.findByRole('button', {name: 'Adults walked'}));
+    expect(lit()).toEqual(['Adults walked']);
+    key('e');
+    await reading('Costa');
+    key('r');
+    await screen.findByRole('button', {name: 'Adults walked'});
+    expect(lit()).toEqual([]);
+  });
+
   it('R does nothing at full text', async () => {
     backend({}, {...CRITERIA, texts: {1: {status: 'awaiting_me'}}});
     const ai = serveAi();
@@ -240,12 +264,26 @@ describe('Look again', () => {
     expect(localStorage.getItem(PANEL)).toBe(closed);
   });
 
-  it('does not open it for a record that has no answer of mine, or with the AI off', async () => {
+  it.each([
+    ['for a record that has no answer of mine', WAITS, AI_ONE],
+    ['with the AI off', CHANGEABLE, config({...ONE, exclusion_reasons: ['Animal study']})],
+    ['while a second answer is waited for', {status: 'awaiting_others', my_decision: mine('d1', 'exclude')}, AI_TWO],
+  ] as Array<[string, Partial<ScreeningAssignmentRead>, ScreeningConfigRead]>)('does not open it %s', async (_, read, cfg) => {
     localStorage.setItem(PANEL, JSON.stringify({open: false, view: 'criteria'}));
-    const {ai} = await look(WAITS);
+    const {ai} = await look(read, cfg);
     await pause(50);
-    expect(showNow()).toBeNull();
+    expect(screen.queryByText('Randomised trial')).toBeNull();
     expect(ai.askedFindings).toEqual([]);
+  });
+
+  it('a changed answer asks for nothing more about the record it leaves', async () => {
+    const {ai, state} = await look();
+    await screen.findByText('Above the line');
+    key('i');
+    await waitFor(() => expect(address()).toBe('all_records'));
+    expect(state.decisions).toHaveLength(1);
+    await pause(50);
+    expect(ai.askedFindings).toEqual(['a1']);
   });
 
   it('with two people, a record that waits says only when the match shows', async () => {

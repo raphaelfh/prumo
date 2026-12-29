@@ -109,6 +109,23 @@ describe('The match of the last record', () => {
     expect(screen.queryByText('Last record:')).toBeNull();
   });
 
+  it('after Undo the match of the record before is shown and not spoken', async () => {
+    backend({1: {status: 'decided', my_decision: mine('d1', 'exclude'), can_change: true, outcome: outcome('solo', 'exclude')}, 2: WAITS, 3: WAITS});
+    const ai = serveAi();
+    ai.results.a1 = {state: 'shown', match: 71};
+    ai.results.a2 = {state: 'shown', match: 12};
+    mount(AI_ONE, QUEUE);
+    await reading('Costa');
+    key('e');
+    await reading('Dias');
+    await waitFor(() => expect(said()).toContain('AI match 12.'));
+    key('u');
+    await reading('Costa');
+    await waitFor(() => expect(last()).toHaveTextContent('AI match 71'));
+    await pause(50);
+    expect(said()).not.toContain('71');
+  });
+
   it('is spoken once, for the last answer only', async () => {
     backend({1: WAITS, 2: WAITS, 3: WAITS});
     const ai = serveAi();
