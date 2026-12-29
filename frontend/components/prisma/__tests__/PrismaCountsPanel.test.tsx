@@ -177,6 +177,12 @@ describe('PrismaCountsPanel', () => {
     const {unmount} = renderPanel();
     expect(await screen.findByRole('row', {name: 'By a person 2'})).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'By automation tools (AI) 3'})).toBeInTheDocument();
+    // The reasons are people's: under their line and further in, never a third part of the total.
+    const names = screen.getAllByRole('rowheader').map((one) => one.textContent);
+    const reasons = names.slice(names.indexOf('By a person') + 1, names.indexOf('Records included at title/abstract'));
+    expect(reasons.length).toBeGreaterThan(0);
+    for (const reason of reasons) expect(screen.getByRole('rowheader', {name: reason!})).toHaveClass('pl-8');
+    expect(names.indexOf('By automation tools (AI)')).toBe(names.indexOf('By a person') - 1);
     expect(screen.getByRole('row', {name: 'Kept by automation tools (AI) 2'})).toBeInTheDocument();
     unmount();
     server.use(http.get(PRISMA_URL, () => ok({...ai, excluded_by_automation: 0, kept_by_automation: 0})));

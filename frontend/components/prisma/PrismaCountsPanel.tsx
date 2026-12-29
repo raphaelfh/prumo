@@ -24,8 +24,8 @@ interface Line {
   id: string;
   label: string;
   count: number | string;
-  /** A breakdown of the line above it. */
-  nested?: boolean;
+  /** A breakdown of the line above it; `deeper` of a nested one. */
+  nested?: boolean | 'deeper';
 }
 
 function CountsSection({title, lines}: {title: string; lines: Line[]}) {
@@ -43,7 +43,8 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
                 scope="row"
                 className={cn(
                   'wrap-anywhere py-1.5 text-left font-normal',
-                  line.nested ? 'pl-4 text-muted-foreground' : 'text-foreground',
+                  line.nested ? 'text-muted-foreground' : 'text-foreground',
+                  line.nested && (line.nested === 'deeper' ? 'pl-8' : 'pl-4'),
                 )}
               >
                 {line.label}
@@ -100,10 +101,13 @@ function identificationLines(counts: PrismaCountsRead): Line[] {
 
 function screeningLines(counts: PrismaCountsRead): Line[] {
   // Zero breakdown lines add nothing to "Records excluded"; they stay hidden.
+  const by = excludedBy(counts);
+  // The reasons are people's.
+  const nested: Line['nested'] = by.length > 0 ? 'deeper' : true;
   const breakdown: Line[] = [
-    ...counts.excluded_by_reason.map(({reason, count}) => ({id: `reason:${reason}`, label: reason, count, nested: true})),
-    {id: 'reasons-differ', label: t('screening', 'prismaReasonsDiffer'), count: counts.excluded_reasons_differ, nested: true},
-    {id: 'no-reason', label: t('screening', 'prismaNoReason'), count: counts.excluded_without_reason, nested: true},
+    ...counts.excluded_by_reason.map(({reason, count}) => ({id: `reason:${reason}`, label: reason, count, nested})),
+    {id: 'reasons-differ', label: t('screening', 'prismaReasonsDiffer'), count: counts.excluded_reasons_differ, nested},
+    {id: 'no-reason', label: t('screening', 'prismaNoReason'), count: counts.excluded_without_reason, nested},
   ].filter((line) => line.count > 0);
   return [
     {id: 'screened', label: t('screening', 'prismaScreened'), count: counts.screened},
@@ -112,7 +116,7 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
       ? []
       : [{id: 'not-yet-screened', label: t('screening', 'prismaNotYetScreened'), count: counts.not_yet_screened}]),
     {id: 'excluded', label: t('screening', 'prismaExcluded'), count: counts.excluded},
-    ...excludedBy(counts).map(({key, count}) => ({id: key, label: t('reporting', key), count, nested: true})),
+    ...by.map(({key, count}) => ({id: key, label: t('reporting', key), count, nested: true})),
     ...breakdown,
     {id: 'ta-included', label: t('screening', 'prismaTaIncluded'), count: counts.ta_included},
     ...(counts.kept_by_automation

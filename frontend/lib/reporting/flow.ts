@@ -70,9 +70,10 @@ interface Spec {
   row: number;
 }
 
-function reasonLines(items: {reason: string; count: number}[]): Line[] {
+/** `indent`: under a line that they are a part of. */
+function reasonLines(items: {reason: string; count: number}[], indent = ''): Line[] {
   return items.map((i) => ({
-    box: fill(t('reporting', 'lineReasonCount'), {reason: clip(i.reason), n: i.count}),
+    box: indent + fill(t('reporting', 'lineReasonCount'), {reason: clip(i.reason), n: i.count}),
     full: fill(t('reporting', 'lineReasonCount'), {reason: i.reason, n: i.count}),
   }));
 }
@@ -82,12 +83,12 @@ function sourceLine(source: string, n: number): Line {
   return {wrap: full, full};
 }
 
-/** Who excluded the records, as PRISMA 2020 asks where automation tools did; nothing where people excluded all. */
+/** Who excluded the records, as PRISMA 2020 asks where automation tools did; nothing where people excluded all. People come last: the reasons, all of them theirs, stand under them. */
 export function excludedBy({excluded, excluded_by_automation: ai = 0}: PrismaCountsRead): {key: 'byPerson' | 'byAutomation'; count: number}[] {
   if (ai === 0) return [];
   return [
-    {key: 'byPerson' as const, count: excluded - ai},
     {key: 'byAutomation' as const, count: ai},
+    {key: 'byPerson' as const, count: excluded - ai},
   ].filter(({count}) => count > 0);
 }
 
@@ -172,7 +173,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       lines: [
         fill(t('reporting', 'lineRecords'), {n: c.excluded}),
         ...excludedBy(c).map(({key, count}) => namedLine(key, count)),
-        ...reasonLines(reasonBreakdown.filter((r) => r.count > 0)),
+        ...reasonLines(reasonBreakdown.filter((r) => r.count > 0), c.excluded_by_automation ? '\u00a0\u00a0\u00a0' : ''),
       ],
     },
   ];

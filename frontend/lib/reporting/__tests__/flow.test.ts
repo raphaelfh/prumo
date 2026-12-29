@@ -61,14 +61,15 @@ describe('buildFlow', () => {
   });
 
   it('tells the AI\'s exclusions and inclusions apart from people\'s, and drops the lines at zero', () => {
-    const ai = {...BASE, excluded: 3, excluded_by_automation: 2, kept_by_automation: 1};
+    // The reasons are people's: they stand in under their line, and never read as a third part of the total.
+    const ai = {...BASE, excluded: 5, excluded_by_automation: 2, kept_by_automation: 1};
     expect(byId(ai).excluded.lines).toEqual([
-      'Records: 3', 'By a person: 1', 'By automation tools (AI): 2', 'wrong population: 3',
+      'Records: 5', 'By automation tools (AI): 2', 'By a person: 3', '\u00a0\u00a0\u00a0wrong population: 3',
     ]);
     expect(byId(ai).sought.lines).toEqual(['Reports: 4', 'Kept by automation tools (AI): 1']);
-    expect(buildFlow(ai).alt.join(' ')).toContain('By a person: 1. By automation tools (AI): 2.');
-    expect(byId({...ai, excluded_by_automation: 3}).excluded.lines).toEqual([
-      'Records: 3', 'By automation tools (AI): 3', 'wrong population: 3',
+    expect(buildFlow(ai).alt.join(' ')).toContain('By automation tools (AI): 2. By a person: 3. wrong population: 3.');
+    expect(byId({...ai, excluded: 2, excluded_by_reason: []}).excluded.lines).toEqual([
+      'Records: 2', 'By automation tools (AI): 2',
     ]);
     for (const none of [BASE, {...BASE, excluded_by_automation: 0, kept_by_automation: 0}]) {
       expect(buildFlow(none).alt.join(' ')).not.toMatch(/By a person|automation/);
