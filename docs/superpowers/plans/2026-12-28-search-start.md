@@ -33,20 +33,20 @@ owner: '@raphaelfh'
 
 ### Task 1: PRISMA line
 
-- [ ] `flow.test.ts`: once a search is logged, RIS and Zotero records without one are the line "Source not recorded: 3" before the groups, not under Databases; the text alternative says the same; the total is unchanged; without any logged search nothing changes.
-- [ ] `frontend/lib/reporting/flow.ts`, copy `sourceNotRecorded`; `docs/reference/search-log.md`.
+- [x] `flow.test.ts`: once a search is logged, RIS and Zotero records without one are the line "Source not recorded: 3" before the groups, not under Databases; the text alternative says the same; the total is unchanged; without any logged search nothing changes.
+- [x] `frontend/lib/reporting/flow.ts`, copy `sourceNotRecorded`; `docs/reference/search-log.md`.
 
 ### Task 2: the ticked parts become the concepts
 
-- [ ] `strategyDocument.test.ts`: `newBlocksStrategy(chosen)` makes one concept per proposal it is given, and one to name when given none.
+- [x] `strategyDocument.test.ts`: `newBlocksStrategy(chosen)` makes one concept per proposal it is given, and one to name when given none.
 
 ### Task 3: the start screen
 
-- [ ] `frontend/test/components/StrategyStart.test.tsx`: each state (typed, saved, question, no question, unsaved question, viewer, conflict, after Start over, read failed, read under way), the ticks, the box and its Back, the unsaved seed.
-- [ ] `StrategyStart.tsx`, `CheckQuery.tsx`, `StartParts.tsx`, `DropTextDialog.tsx`, `StrategyReader.tsx`; `ClampedText` shared with the idea of the protocol draft; `StrategyView`, `TextStrategyEditor` (always a document), `ProtocolState`, `ProtocolSearchView`, `PlanLine`.
-- [ ] The old tests follow the new words; the e2e flows too.
+- [x] `frontend/test/components/StrategyStart.test.tsx`: each state (typed, saved, question, no question, unsaved question, viewer, conflict, after Start over, read failed, read under way), the ticks, the box and its Back, the unsaved seed.
+- [x] `StrategyStart.tsx`, `CheckQuery.tsx`, `StartParts.tsx`, `DropTextDialog.tsx`, `StrategyReader.tsx`; `ClampedText` shared with the idea of the protocol draft; `StrategyView`, `TextStrategyEditor` (always a document), `ProtocolState`, `ProtocolSearchView`, `PlanLine`.
+- [x] The old tests follow the new words; the e2e flows too.
 
 ### Task 4: looked at, then shipped
 
-- [ ] Gates, independent review, screens at 1440 and 390 px in light and dark.
+- [x] Gates, independent review, screens at 1440 and 390 px in light and dark.
 - [ ] Dev, promotion, checks in production, status `shipped`.
