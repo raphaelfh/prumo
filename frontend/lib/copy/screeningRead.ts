@@ -28,6 +28,7 @@ export const screeningRead = {
   noPdf: 'There is no PDF for this record yet.',
   abstractAndDetails: 'Abstract and details',
   titleAnswerIs: 'Title & abstract: you answered {{answer}}',
+  titleKeptByAi: 'Kept at title and abstract by the AI',
   keysWait: 'Answer keys wait while {{view}} is open. Esc closes it.',
   keysWaitOverlay: 'Answer keys wait while a menu or dialog is open. Esc closes it.',
   answerWithReason: '{{answer}}, {{reason}}',
