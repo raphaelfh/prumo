@@ -114,12 +114,12 @@ async def test_the_snapshot_holds_what_was_sent(
     assert {key: params[key] for key in SENT if key in params} == _said(body)
 
 
-def test_only_drafts_run_at_their_own_effort() -> None:
+def test_drafts_and_the_ai_match_run_at_their_own_effort() -> None:
     newest = _snapshots(LlmTarget(provider="anthropic", model="claude-sonnet-5-6"))
     haiku = _snapshots(LlmTarget(provider="anthropic", model="claude-haiku-4-5"))
 
     efforts = {feature: raw["params"]["effort"] for feature, raw in newest.items()}
-    assert efforts == {"extraction": "medium", "screening": "medium", "draft": "low"}
+    assert efforts == {"extraction": "medium", "screening": "low", "draft": "low"}
     assert not any("effort" in raw["params"] for raw in haiku.values())
 
 

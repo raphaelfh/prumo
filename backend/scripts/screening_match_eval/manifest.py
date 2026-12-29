@@ -27,6 +27,7 @@ PRICES: dict[tuple[str, str], tuple[float, float]] = {
     ("openai", "gpt-5.6-luna"): (0.20, 1.20),
     ("openai", "gpt-5.6-terra"): (2.0, 12.0),
     ("anthropic", "claude-haiku-4-5"): (1.0, 5.0),
+    ("anthropic", "claude-sonnet-5-6"): (2.0, 10.0),
 }
 
 #: Named in the report, which is kept in the repository. Licences as their pages said on

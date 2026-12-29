@@ -125,6 +125,7 @@ async def test_a_call_is_private_bounded_and_sent_once(db_session: AsyncSession)
     assert options is not None
     assert (options.private, options.sdk_retries, options.complete_only) == (True, False, True)
     assert options.timeout_seconds is not None and options.max_output_tokens is not None
+    assert options.effort == "low"
     row = await _one(db_session, project_id)
     assert row.input_text is not None and len(row.input_text) < 13_000
 

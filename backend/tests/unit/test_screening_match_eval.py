@@ -56,6 +56,7 @@ from app.llm.extractor import CallOptions, LlmUsage, attach_failed_usage, extrac
 from app.llm.prompts import screening_match as prompt
 from app.llm.provider import build_model
 from app.schemas.screening_match import MatchCriterion, MatchFinding, MatchOutput, MatchRecord
+from app.services import screening_ai_runner as product
 
 BACKEND = Path(__file__).parents[2]
 ABOUT = {"kept_means": "included in the review"}
@@ -492,6 +493,7 @@ def test_no_text_of_a_call_goes_to_a_trace(folders: tuple[Path, Path]) -> None:
     stub = Stub()
     _start(folders, stub)
     assert stub.options is not None and stub.options.private
+    assert stub.options.effort == product.OPTIONS.effort == "low"
 
 
 def test_a_record_that_failed_is_reported_and_the_others_stand_for_it(

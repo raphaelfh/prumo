@@ -32,6 +32,7 @@ from typing import Any
 from pydantic_ai import UsageLimits
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
 
+from app.llm.adapters import effort_for
 from app.llm.catalog import find_entry, selectable_catalog
 from app.llm.extractor import (
     CallOptions,
@@ -77,7 +78,11 @@ MOST_TOKENS_OUT = 16_000
 REQUESTS_PER_RECORD = 2
 USAGE_LIMITS = UsageLimits(request_limit=REQUESTS_PER_RECORD)
 OPTIONS = CallOptions(
-    private=True, sdk_retries=False, complete_only=True, max_output_tokens=MOST_TOKENS_OUT
+    private=True,
+    sdk_retries=False,
+    complete_only=True,
+    max_output_tokens=MOST_TOKENS_OUT,
+    effort=prompt.EFFORT,
 )
 
 
@@ -425,6 +430,7 @@ def _report(
         about={
             "provider": args.provider,
             "model": args.model,
+            "effort": effort_for(args.provider, args.model, prompt.EFFORT) or "not asked",
             "prompt_version": prompt.VERSION,
             "left out before the sample": f"{left_out_words(data.reviews)}. They are in no figure",
             "sources": SOURCES,
