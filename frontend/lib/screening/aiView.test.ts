@@ -35,7 +35,7 @@ describe('resultState', () => {
     [{state: 'not_read'}, 'The AI has not read this record.'],
     [{state: 'not_scored', why_not_scored: 'no_abstract'}, 'Not scored: no abstract'],
     [{state: 'not_scored', why_not_scored: 'failed'}, 'Not scored: the AI gave no usable answer'],
-    [{state: 'outdated', outdated_by: 'criteria'}, 'Read before the protocol or the AI changed'],
+    [{state: 'outdated', outdated_by: 'criteria'}, 'Protocol or AI changed since'],
     [{state: 'outdated', outdated_by: 'text'}, 'Read with an earlier text'],
   ] as const)('says each state in one sentence: %o', (result, said) => {
     expect(resultState(result)).toBe(said);

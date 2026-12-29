@@ -81,7 +81,7 @@ export const screeningAi = {
   stateNotRead: 'The AI has not read this record.',
   stateNoAbstract: 'Not scored: no abstract',
   stateFailed: 'Not scored: the AI gave no usable answer',
-  stateCriteria: 'Read before the protocol or the AI changed',
+  stateCriteria: 'Protocol or AI changed since',
   stateText: 'Read with an earlier text',
   unfitNothing: 'The AI found no reason to exclude.',
   unfitUnclear: '{{criteria}}: unclear.',
