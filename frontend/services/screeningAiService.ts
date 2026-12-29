@@ -1,7 +1,7 @@
 /**
  * The AI match of title/abstract screening. As every service: the typed client, `ErrorResult<T>`, no
  * throw and no toast. What the AI found travels only in `fetchAiResults`, `fetchAiDifferences`,
- * `fetchAiFindings` and, as a list, `fetchAiOrder`; the server keeps a mark for all it sends, so
+ * `fetchAiFindings`, `fetchAiMissed` and, as a list, `fetchAiOrder`; the server keeps a mark for all it sends, so
  * nothing is asked for unseen.
  */
 import {apiClient} from '@/integrations/api/client';
@@ -17,6 +17,8 @@ export type ScreeningAiOfferRead = Schemas['ScreeningAiOfferRead'];
 export type ScreeningAiResultRead = Schemas['ScreeningAiResultRead'];
 export type ScreeningAiFindingsRead = Schemas['ScreeningAiFindingsRead'];
 export type ScreeningAiDifferenceRead = Schemas['ScreeningAiDifferenceRead'];
+export type ScreeningAiCheckRead = Schemas['ScreeningAiCheckRead'];
+export type ScreeningAiMissedRead = Schemas['ScreeningAiMissedRead'];
 export type ScreeningAiOrderRead = Schemas['ScreeningAiOrderRead'];
 /** How a record that the AI put in To resolve is settled: by the answer named, or by a ruling. */
 export type ScreeningAiSettle = ScreeningAiDifferenceRead['settle'];
@@ -125,5 +127,40 @@ export function fetchAiFindings(
         body: {show_now: showNow},
       }),
     'screeningAiService.fetchAiFindings',
+  );
+}
+
+/** Every member: how far the random check is, or how the last one ended. What it would draw is for managers. */
+export function fetchAiCheck(projectId: string): Promise<ErrorResult<ScreeningAiCheckRead>> {
+  return toResult(() => apiClient<ScreeningAiCheckRead>(path(projectId, '/check')), 'screeningAiService.fetchAiCheck');
+}
+
+export interface AiCheckChange {
+  action: Schemas['ScreeningAiCheckWrite']['action'];
+  /** The open check, as the page read it; left out at the start. */
+  checkId?: string;
+}
+
+/** Manager only. 409 SCREENING_AI_CHECK_NOT_READY says why in `details.why`. */
+export function writeAiCheck(
+  projectId: string,
+  {action, checkId}: AiCheckChange,
+): Promise<ErrorResult<ScreeningAiCheckRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiCheckRead>(path(projectId, '/check'), {
+        method: 'POST',
+        body: {phase: PHASE, action, check_id: checkId},
+      }),
+    'screeningAiService.writeAiCheck',
+  );
+}
+
+/** Who can review: the records people kept and the AI would have dropped, of a finished check. */
+export function fetchAiMissed(projectId: string, checkId: string): Promise<ErrorResult<ScreeningAiMissedRead[]>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningAiMissedRead[]>(path(projectId, '/check/missed'), {method: 'POST', body: {check_id: checkId}}),
+    'screeningAiService.fetchAiMissed',
   );
 }

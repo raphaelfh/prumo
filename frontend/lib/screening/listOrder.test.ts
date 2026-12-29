@@ -20,16 +20,16 @@ const answered = (id: string, rank: number, at: string | null) =>
 
 describe('rankInQueue', () => {
   it('is the starting order, or the place the person’s own sorting gave', () => {
-    expect(rankInQueue(row('a', 7), {isAiFirst: false, places: null})).toBe(7);
-    expect(rankInQueue(row('a', 7, {my_place: 2}), {isAiFirst: false, places: null})).toBe(2);
+    expect(rankInQueue(row('a', 7), {isOwn: true, places: null})).toBe(7);
+    expect(rankInQueue(row('a', 7, {my_place: 2}), {isOwn: true, places: null})).toBe(2);
   });
 
   it('under AI first it is the place by match, never the own one; a record the order does not know comes last', () => {
     const places = placesByMatch({line: 45, above: ['b'], below: ['c'], not_scored: ['d']});
-    const of = (one: ScreeningRecordRow) => rankInQueue(one, {isAiFirst: true, places});
+    const of = (one: ScreeningRecordRow) => rankInQueue(one, {isOwn: false, places});
     expect([row('b', 9), row('c', 8), row('d', 7)].map(of)).toEqual([0, 1, 2]);
     expect(of(row('new', 1))).toBeGreaterThan(2);
-    expect(rankInQueue(row('a', 7, {my_place: 2}), {isAiFirst: true, places: null})).toBe(7);
+    expect(rankInQueue(row('a', 7, {my_place: 2}), {isOwn: false, places: null})).toBe(7);
   });
 });
 
@@ -42,7 +42,7 @@ describe('recordsOf', () => {
     row('held', 3, {held_as_duplicate: true}),
     row('elsewhere', 6, {selected_elsewhere: true}),
   ];
-  const place = {isAiFirst: false, places: null};
+  const place = {isOwn: true, places: null};
 
   it('To screen has what the queue has, in its order', () => {
     expect(ids(recordsOf(rows, 'to_screen', place))).toEqual(['first', 'late']);
@@ -56,7 +56,7 @@ describe('recordsOf', () => {
 
   it('All has every record, in the starting order whatever the queue goes by', () => {
     const places = placesByMatch({line: null, above: ['elsewhere'], below: [], not_scored: []});
-    expect(ids(recordsOf(rows, 'all', {isAiFirst: true, places}))).toEqual([
+    expect(ids(recordsOf(rows, 'all', {isOwn: false, places}))).toEqual([
       'older', 'first', 'held', 'newer', 'late', 'elsewhere',
     ]);
   });

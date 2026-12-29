@@ -42,12 +42,12 @@ function show(
       }),
     ),
   );
-  const cfg = config({...role, title_abstract_decides: decides, ai: {title_abstract: {match: true, shows: 'after'}}});
+  const cfg = config({...role, title_abstract_decides: decides, ai: {title_abstract: {match: true, shows: 'after', checking: false}}});
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const at = (open: boolean, lineAsked = 0) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
-        <SetupPlaceContext value={{isOpen: open, lineAsked}}>
+        <SetupPlaceContext value={{isOpen: open, lineAsked, leave: () => {}}}>
           <AiMatch projectId="p1" config={cfg} />
         </SetupPlaceContext>
       </MemoryRouter>

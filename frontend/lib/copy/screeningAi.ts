@@ -1,6 +1,6 @@
 /**
  * Copy for the AI match at title and abstract: Setup, the list, a record, and what Methods says of it.
- * Only `place` may hold a percent sign: it places the record among the ones read, and never says how
+ * Only `place` may hold a percent sign here (the random check has `screeningCheck`): it places the record among the ones read, and never says how
  * good the match is.
  */
 export const screeningAi = {

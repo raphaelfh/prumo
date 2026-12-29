@@ -57,7 +57,7 @@ function putChoice(queryClient: QueryClient, projectId: string, {title_abstract:
         ? {
             ...config,
             title_abstract_decides: ta.decides,
-            ai: {...config.ai, title_abstract: {match: ta.ai_match, shows: ta.match_shows}},
+            ai: {...config.ai, title_abstract: {...config.ai.title_abstract, match: ta.ai_match, shows: ta.match_shows}},
           }
         : config,
   );

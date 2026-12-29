@@ -12,6 +12,7 @@ import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
 import {useQueueRecord} from '@/hooks/screening/useAnswerQueue';
 import {useRecordAi} from '@/hooks/screening/useRecordAi';
+import {useAiCheck} from '@/hooks/screening/useAiCheck';
 import {useAiOrder} from '@/hooks/screening/useScreeningAi';
 import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {t} from '@/lib/copy';
@@ -45,9 +46,12 @@ function QueueRecord(props: RecordScreenProps) {
   const note = (open && notes[open.id]) ?? '';
   const record = useQueueRecord(state);
   const order = useAiOrder(projectId, screen.isFirst);
-  // Under AI first the first record is the one by match. From then on nothing here waits for an order.
-  const [isInOrder, setIsInOrder] = useState(!order.isLoading);
-  if (!isInOrder && !order.isLoading) setIsInOrder(true);
+  const check = useAiCheck(projectId, config, screen.isChecking);
+  const isOrderLoading = order.isLoading || check.isLoading;
+  // Under AI first the first record is the one by match, and in a random check the first that was drawn. From
+  // then on nothing here waits for an order.
+  const [isInOrder, setIsInOrder] = useState(!isOrderLoading);
+  if (!isInOrder && !isOrderLoading) setIsInOrder(true);
   const read = isInOrder && open && record.data?.id === open.id ? record.data : null;
   const isRead = read !== null;
   useEffect(() => {
@@ -138,6 +142,9 @@ function QueueRecord(props: RecordScreenProps) {
     scrollBox: isFullText ? screen.scrollBox : undefined,
   });
 
+  let noOrder;
+  if (order.isMissing) noOrder = {text: t('screeningAi', 'orderFailed'), onRetry: order.refetch};
+  else if (check.isMissing) noOrder = {text: t('screeningCheck', 'orderFailed'), onRetry: check.refetch};
   let unread;
   if (isInOrder && open !== null && record.isError) {
     unread = {text: t('screeningRead', 'recordNotLoaded'), focus: true, onRetry: () => void record.refetch()};
@@ -152,7 +159,7 @@ function QueueRecord(props: RecordScreenProps) {
         screen={screen}
         read={read}
         unread={unread}
-        onOrderAgain={order.isMissing ? order.refetch : undefined}
+        noOrder={noOrder}
         turn={turn}
         terms={terms}
         ai={ai}
@@ -184,15 +191,17 @@ function QueueRecord(props: RecordScreenProps) {
           ) : undefined
         }
         line={
-          lastShown && (
+          (lastShown || screen.isChecking) && (
             <LastInBar
               projectId={projectId}
+              config={config}
+              isChecking={screen.isChecking}
               last={lastShown}
               hasMatch={screen.hasMatch}
               notice={state.notice}
               hasReason={isFullText}
-              onLookAgain={() => lookAgain(lastShown.articleId)}
-              onUndo={lastShown.undo ? undo : undefined}
+              onLookAgain={lastShown ? () => lookAgain(lastShown.articleId) : undefined}
+              onUndo={lastShown?.undo ? undo : undefined}
             />
           )
         }

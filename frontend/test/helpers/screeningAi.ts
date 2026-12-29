@@ -2,9 +2,11 @@
 import {http, HttpResponse} from 'msw';
 
 import type {
+  ScreeningAiCheckRead,
   ScreeningAiDifferenceRead,
   ScreeningAiFindingsRead,
   ScreeningAiLineRead,
+  ScreeningAiMissedRead,
   ScreeningAiOffer,
   ScreeningAiOfferRead,
   ScreeningAiOrderRead,
@@ -38,6 +40,26 @@ export const progress = (over: Partial<ScreeningAiProgressRead> = {}): Screening
   failed: 0,
   last_read_at: '2026-12-01T10:00:00Z',
   line: LINE,
+  ...over,
+});
+
+/** A random check: open, unless said otherwise. */
+export const checkRead = (over: Partial<ScreeningAiCheckRead> = {}): ScreeningAiCheckRead => ({
+  state: 'open',
+  check_id: 'c1',
+  number: 1,
+  ended_how: null,
+  answered: 0,
+  kept: 0,
+  left_the_review: 0,
+  waits_for_others: false,
+  result: null,
+  waiting_for_me: [],
+  next: [],
+  can_start: null,
+  why_not: null,
+  pool: null,
+  earlier: [],
   ...over,
 });
 
@@ -84,6 +106,10 @@ export function serveAi(
     holdOrder: null as Promise<void> | null,
     /** What the AI found waits for it. */
     hold: null as Promise<void> | null,
+    /** The random check as each read gives it, what a write makes of it, and the missed records. */
+    check: checkRead({state: 'none', check_id: null, number: null}),
+    afterWrite: {} as Partial<Record<'start' | 'finish' | 'give_up', ScreeningAiCheckRead>>,
+    missed: [] as ScreeningAiMissedRead[],
     /** The next request for what the AI found fails. */
     fails: false as boolean | 'findings',
     /** The records whose result, or findings, were asked for, in order; with `!` by Show now. */
@@ -133,6 +159,22 @@ export function serveAi(
     http.get(`${AI}/offer`, () => {
       held.asked.push('offer');
       return held.refuseOffer?.() ?? ok(held.offer);
+    }),
+    http.get(`${AI}/check`, () => {
+      held.asked.push('check');
+      return ok(held.check);
+    }),
+    http.post(`${AI}/check`, async ({request}) => {
+      const body = (await request.json()) as {action: 'start' | 'finish' | 'give_up'};
+      held.writes.push(body);
+      const no = held.refuseWrite?.();
+      if (no) return no;
+      held.check = held.afterWrite[body.action] ?? held.check;
+      return ok(held.check);
+    }),
+    http.post(`${AI}/check/missed`, () => {
+      held.asked.push('missed');
+      return ok(held.missed);
     }),
     http.post(`${AI}/reading`, ({request}) => write('reading', request)),
     http.put(`${AI}/line`, ({request}) => write('line', request)),

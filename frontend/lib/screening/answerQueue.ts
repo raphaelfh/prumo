@@ -185,11 +185,11 @@ export interface AnswerQueue {
   leave(): void;
   /** A point in time, for `begun`. `ofList`: a read of the list begins. */
   mark(ofList?: boolean): number;
-  /** The list, true to every write so far; `begun` is the mark of when its read began, `order` that of its records, `isByAi` as theirs. */
+  /** The list, true to every write so far; `begun` is the mark of when its read began, `order` that of its records, `by` as theirs. */
   list(read: {
     records: ListedRecord[];
     order: string | null;
-    isByAi?: boolean;
+    by?: RecordRef['by'];
     undoable: Undoable | null;
     started: boolean;
     begun: number;
@@ -632,7 +632,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         return false;
       }
       const write = decisionWrite('answer', open, given);
-      if (open.order !== null && !open.isByAi) write.body.from_sorted_list = true;
+      if (open.order !== null && !open.by) write.body.from_sorted_list = true;
       if (failed) {
         if (failed.write.kind !== 'answer' || failed.write.record.id !== assignmentId) return false;
         void resend(write);
@@ -734,7 +734,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     list(read) {
       if (closed) return;
-      const givesWay = listed.read(read.records, read.order, read.isByAi);
+      const givesWay = listed.read(read.records, read.order, read.by);
       // The first of the new list takes its place.
       if (givesWay && !typing && !failed && !alone && !sending) open = null;
       loaded = true;

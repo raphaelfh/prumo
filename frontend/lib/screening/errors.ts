@@ -55,6 +55,8 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   SCREENING_AI_NOT_IN_PHASE: ['errAiNotInPhase', 'stay'],
   SCREENING_AI_OFFER_CHANGED: ['errAiOfferChanged', 'stay'],
   SCREENING_AI_NOTHING_TO_RUN: ['errAiNothingToRun', 'stay'],
+  SCREENING_AI_CHECK_OPEN: ['errAiCheckOpen', 'stay'],
+  SCREENING_AI_CHECK_NOT_READY: ['errAiCheckChanged', 'stay'],
   MISSING_API_KEY: ['errAiNoKey', 'stay'],
   LLM_ENGINE_RETIRED: ['errAiEngineRetired', 'stay'],
   LLM_ENDPOINT_UNAVAILABLE: ['errAiConnection', 'stay'],

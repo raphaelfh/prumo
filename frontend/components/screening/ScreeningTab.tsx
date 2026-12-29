@@ -11,7 +11,7 @@
  * Opened with no view named, it is a manager's duplicates while some wait, else Title & abstract (`Landing`).
  *
  * A view has one right panel at most. The lists share one (`PanelViews`), a record screen and
- * Duplicates hold their own. Full text goes through the same views as Title & abstract.
+ * Duplicates hold their own; the result of the random check has none. Full text goes through the same views as Title & abstract.
  */
 import {Keyboard, ListChecks, SlidersHorizontal, Underline} from 'lucide-react';
 import {useQuery} from '@tanstack/react-query';
@@ -34,6 +34,7 @@ import {isLanding, screeningPlace, type ScreeningPlace} from '@/lib/screening/pl
 import {isReadOnly} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 
+import {CheckResult} from './ai/CheckResult';
 import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState} from './ScreeningParts';
 import {SetupButton} from './SetupButton';
@@ -161,6 +162,15 @@ function CurrentView({projectId, config, check}: ViewProps) {
           <DuplicatesView projectId={projectId} config={config} check={check} />
         </div>
       </div>
+    );
+  }
+
+  if (place.view === 'ai_check') {
+    return (
+      <>
+        <GoToSetup />
+        <CheckResult projectId={projectId} config={config} />
+      </>
     );
   }
 

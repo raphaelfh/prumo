@@ -209,6 +209,9 @@ export const screening = {
   errAiNoProtocol: 'The protocol gives the AI no criteria to read with.',
   errAiNotInPhase: 'The AI match changed while this was open. It has been reloaded.',
   errAiOfferChanged: 'What the AI would read has changed. Check it and try again.',
+  errAiCheckOpen:
+    'A random check is open. Until it ends the AI match is hidden and who decides cannot be changed.',
+  errAiCheckChanged: 'The random check changed while this was open. It has been reloaded.',
   errAiNothingToRun: 'There is nothing left for the AI to read.',
   errAiNoKey: 'This needs an AI key of yours or of the project.',
   errAiEngineRetired: 'The AI model of this project is no longer available.',

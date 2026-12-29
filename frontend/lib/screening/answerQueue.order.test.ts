@@ -264,9 +264,9 @@ describe('the records start to go by AI match', () => {
   const byMatch = (...first: string[]) => {
     const ids = [...first, ...NAMES.filter((id) => !first.includes(id))];
     queue.list({
-      records: rows().map((row) => ({...row, rank: ids.indexOf(row.id), order: 'ai-1', isByAi: true})),
+      records: rows().map((row) => ({...row, rank: ids.indexOf(row.id), order: 'ai-1', by: 'match' as const})),
       order: 'ai-1',
-      isByAi: true,
+      by: 'match',
       undoable: server.undoable(),
       started: true,
       begun: queue.mark(),
