@@ -454,6 +454,8 @@ async def test_a_possible_duplicate_waits_for_people(db_session: AsyncSession) -
     db = db_session
     project, records, _ = await finished_check(db)
     copy, kept = records[14:]
+    better = update(Article).where(Article.id == await _article(db, kept))
+    await db.execute(better.values(doi="10.1000/kept", pmid="1"))  # so it is the one to keep
     await possible_duplicate(db, project, (await _article(db, copy), await _article(db, kept)))
     await db.commit()
     shown = (await check_read(db, project))["acceptance"]
@@ -601,11 +603,13 @@ async def test_take_back_returns_all_but_those_answered_at_full_text(
     project, records, _ = await finished_check(db)
     await accepted(db, project)
     await decide_all(db, project)
-    read_there, answered, *_ = records[10:]
+    read_there, answered, first, second, both, last = records[10:]
     await answer(db, MANAGER, await _report(db, read_there), "include")
     await answer(db, MANAGER, answered, "exclude")
+    await answer(db, MANAGER, both, "include")  # theirs, so its full text is not the AI's doing
+    await answer(db, MANAGER, await _report(db, both), "include")
     answers = await db.scalar(select(func.count(ScreeningDecision.id)))
-    says = {"returned": 4, "answered": 1, "read_at_full_text": 1}
+    says = {"returned": 3, "answered": 2, "read_at_full_text": 1}
     assert (await deciding(db, project))["take_back"] == says
     refused = await ask_take_back(db, project, returned=5)
     assert (refused.status_code, code(refused)) == (409, CHANGED)
@@ -616,7 +620,8 @@ async def test_take_back_returns_all_but_those_answered_at_full_text(
     outcomes = await _outcomes(db, project)
     assert outcomes[read_there] == ("ai", "include")
     assert outcomes[answered] == ("solo", "exclude")
-    assert [outcomes[r] for r in records[12:]] == [None] * 4
+    assert outcomes[both] == ("solo", "include")
+    assert [outcomes[r] for r in (first, second, last)] == [None] * 3
     # Every answer and every row stays; each withdrawal names its person.
     assert await db.scalar(select(func.count(ScreeningDecision.id))) == answers
     assert len(await _made(db, project)) == 6
@@ -776,7 +781,17 @@ async def test_records_a_later_check_handled_are_not_to_go_for_the_first(
     await decide_all(db, project)
     state = await deciding(db, project)
     assert (state["to_go"], state["paused"], state["stalled"]) == (0, False, False)
-    assert set(await _made(db, project)) == {*records[10:12], *records[22:]}
+    made = await _made(db, project)
+    assert set(made) == {*records[10:12], *records[22:]}
+    # With the first criteria again the first check goes on, and decides nothing a second time.
+    await set_criteria(db, project, CRITERIA)
+    await db.commit()
+    assert (await deciding(db, project))["to_go"] == 12
+    await decide_all(db, project)
+    assert await _left(db, records[22]) == "decided"
+    again = await _made(db, project)
+    assert {i: row.id for i, row in again.items()} == {i: row.id for i, row in made.items()}
+    assert (await deciding(db, project))["to_go"] == 0
 
 
 async def test_a_record_left_by_the_first_check_is_to_go_for_the_second(
