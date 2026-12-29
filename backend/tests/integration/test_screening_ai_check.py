@@ -169,6 +169,40 @@ async def test_the_pool_leaves_out(db_session: AsyncSession) -> None:
     assert len(order) == pool == 22 - 7 - 1
 
 
+@pytest.mark.parametrize("touched", ["answered", "withdrawn", "ruled", "seen"])
+async def test_the_pool_leaves_out_what_stands_for_a_touched_copy(
+    db_session: AsyncSession, touched: str
+) -> None:
+    """The removed copy is the same paper: who answered it, or saw what the AI found in it, would
+    answer the kept record with that in mind. Also through a copy that was removed in turn."""
+    db = db_session
+    project, records, _ = await check_project(db, 14)
+    copy, between, kept, *rest = records
+    if touched == "ruled":
+        await add_ruling(db, copy, MANAGER, "exclude")
+    elif touched == "seen":
+        await add_view(db, await reading_of(db, project, copy), copy, MANAGER, what="findings")
+    else:
+        given = await add_decision(db, copy, MANAGER, "include")
+        if touched == "withdrawn":
+            await withdraw_decision(db, copy, MANAGER, given)
+    for gone, into in ((copy, between), (between, kept)):
+        await remove_duplicate(db, project, await _article(db, gone), await _article(db, into))
+    await db.commit()
+    assert (await check_read(db, project))["pool"] == len(rest)
+    await started(db, project)
+    assert {r.assignment_id for r in await drawn(db, project)} == set(rest)
+
+
+async def test_an_untouched_copy_leaves_the_kept_record_in(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (copy, *rest), _ = await check_project(db)
+    await remove_duplicate(db, project, await _article(db, copy), await _article(db, rest[0]))
+    await add_view(db, await reading_of(db, project, copy), copy, MANAGER, what="order")
+    await db.commit()
+    assert (await check_read(db, project))["pool"] == len(rest)
+
+
 async def test_an_order_view_does_not_leave_it_out(db_session: AsyncSession) -> None:
     db = db_session
     project, records, run = await check_project(db, 10)
@@ -204,6 +238,7 @@ async def test_what_a_start_needs(db_session: AsyncSession) -> None:
     (later,) = await enroll_articles(db, project, [article], by=MANAGER)
     await db.commit()
     await _refused(db, project, "not_read")
+    assert (await check_read(db, project))["pool"] is None  # not counted, which is not none
     await store_reading(db, run, later)
     await db.commit()
     assert (await check_read(db, project))["can_start"] is True
@@ -503,7 +538,9 @@ async def test_new_criteria_and_new_imports_do(db_session: AsyncSession) -> None
         await make_screening_article(db, project, title=f"New {i}", abstract=ABSTRACT)
         for i in range(10)
     ]
-    imported = await enroll_articles(db, project, articles, by=MANAGER)
+    imported = await enroll_articles(
+        db, project, articles, by=MANAGER, enrolled_at=datetime.now(UTC)
+    )
     for record in imported:
         await store_reading(db, run, record)
     await db.commit()
@@ -528,6 +565,31 @@ async def test_new_criteria_and_new_imports_do(db_session: AsyncSession) -> None
         (2, "given_up"),
         (1, "given_up"),
     ]
+
+
+async def test_records_set_aside_during_a_check_make_no_second_pool(
+    db_session: AsyncSession,
+) -> None:
+    """Else a manager could split the records and draw until one part looks good: only new
+    criteria, another model, or records imported later give another check."""
+    db = db_session
+    project, records, _ = await check_project(db, 24)
+    aside, kept_in = records[:12], records[12:]
+    for record in aside:
+        await _select_elsewhere(db, project, record)
+    await db.commit()
+    check = await start_in(db, project, kept_in)
+    await ask_check(db, project, "give_up", check)
+    await db.execute(
+        text(
+            "UPDATE external_selections SET removed_at = now(), removed_by = :u "
+            "WHERE project_id = :p"
+        ),
+        {"p": project, "u": MANAGER},
+    )
+    await db.commit()
+    assert (await check_read(db, project))["pool"] == 0
+    await _refused(db, project, "too_few")
 
 
 async def turn_on_again(db: AsyncSession, project: UUID) -> None:
@@ -723,7 +785,8 @@ async def test_the_missed_records_of_an_earlier_check_are_hidden_while_another_i
         await make_screening_article(db, project, title=f"New {i}", abstract=ABSTRACT)
         for i in range(10)
     ]
-    for record in await enroll_articles(db, project, articles, by=MANAGER):
+    now = datetime.now(UTC)  # of the import: the whole test is one transaction
+    for record in await enroll_articles(db, project, articles, by=MANAGER, enrolled_at=now):
         await store_reading(db, run, record)
     await db.commit()
     assert len((await missed(db, project, check)).json()["data"]) == 1
@@ -819,3 +882,13 @@ async def test_an_action_names_its_check(db_session: AsyncSession) -> None:
     project, _, _ = await check_project(db)
     assert (await ask_check(db, project, "finish")).status_code == 422
     assert (await ask_check(db, project, "start", uuid4())).status_code == 422
+
+
+async def test_a_check_at_full_text_is_refused(db_session: AsyncSession) -> None:
+    """And does not start the one of title and abstract instead."""
+    db = db_session
+    project, _, _ = await check_project(db)
+    body = {"phase": "full_text", "action": "start"}
+    refused = await request(db, MANAGER, "POST", url(project, "ai/check"), body)
+    assert refused.status_code == 422, refused.text
+    assert (await check_read(db, project))["state"] == "none"

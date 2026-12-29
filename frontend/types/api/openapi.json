@@ -23865,7 +23865,7 @@
                 "type": "null"
               }
             ],
-            "description": "For managers: the records drawn, or that a check would draw.",
+            "description": "For managers: the records drawn, or that a check would draw; none while something else is missing first.",
             "title": "Pool"
           },
           "result": {
@@ -24008,11 +24008,8 @@
             "title": "Check Id"
           },
           "phase": {
+            "const": "title_abstract",
             "default": "title_abstract",
-            "enum": [
-              "title_abstract",
-              "full_text"
-            ],
             "title": "Phase",
             "type": "string"
           }

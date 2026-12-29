@@ -8,8 +8,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.screening import ScreeningPhase
-
 CheckState = Literal["none", "open", "paused", "ready", "result", "closed"]
 CheckEndedHow = Literal["finished", "given_up", "too_few"]
 #: Why no check can start now.
@@ -21,7 +19,7 @@ class ScreeningAiCheckWrite(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    phase: ScreeningPhase = "title_abstract"
+    phase: Literal["title_abstract"] = "title_abstract"
     action: Literal["start", "finish", "give_up"]
     check_id: UUID | None = Field(
         default=None, description="The check to finish or give up; none for a start."
@@ -101,7 +99,9 @@ class ScreeningAiCheckRead(BaseModel):
     can_start: bool | None = Field(default=None, description="For managers.")
     why_not: CheckWhyNot | None = None
     pool: int | None = Field(
-        default=None, description="For managers: the records drawn, or that a check would draw."
+        default=None,
+        description="For managers: the records drawn, or that a check would draw; none while "
+        "something else is missing first.",
     )
     earlier: list[ScreeningAiEarlierCheck] = Field(
         default_factory=list, description="For managers, while no check is open; newest first."

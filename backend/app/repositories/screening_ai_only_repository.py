@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import func, insert, or_, select, update
+from sqlalchemy import ColumnElement, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import (
@@ -16,7 +16,7 @@ from app.models.screening import (
     ScreeningAssignment,
     ScreeningDecision,
 )
-from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord
+from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord, ScreeningAiView
 from app.repositories.duplicate_repository import extraction_work
 from app.repositories.row_lookup import looked_up
 from app.repositories.screening_repository import LIVE_ARTICLE, any_of, live_assignments
@@ -31,6 +31,18 @@ class DrawnRecord:
     position: int
     assignment_id: UUID
     suggestion_id: UUID | None
+
+
+def _touched() -> ColumnElement[bool]:
+    """Somebody ever answered the record, withdrawn or not, ruled on it, or was shown what the AI
+    found in it. A place in the order of AI first shows nothing of that."""
+    return or_(
+        looked_up(ScreeningDecision.assignment_id == ScreeningAssignment.id),
+        looked_up(ScreeningArbitration.assignment_id == ScreeningAssignment.id),
+        looked_up(
+            ScreeningAiView.assignment_id == ScreeningAssignment.id, ScreeningAiView.what != "order"
+        ),
+    )
 
 
 class ScreeningAiOnlyRepository:
@@ -64,27 +76,31 @@ class ScreeningAiOnlyRepository:
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
     async def barred(self, project_id: UUID, identity: str) -> set[UUID]:
-        """The live title/abstract records a check may not draw: somebody ever answered or ruled
-        on them, their article has extraction or quality data, or an earlier check under
-        ``identity`` drew them."""
-        earlier = select(ScreeningAiCheck.id).where(
-            ScreeningAiCheck.project_id == project_id, ScreeningAiCheck.identity == identity
+        """The live title/abstract records a check may not draw: touched (``_touched``), with
+        extraction or quality data, or here already when an earlier check under ``identity``
+        started. That one drew every record it could, so one it left out makes no other draw."""
+        why_not = [_touched(), extraction_work(LIVE_ARTICLE)]
+        started = await self.db.scalar(
+            select(func.max(ScreeningAiCheck.started_at)).where(
+                ScreeningAiCheck.project_id == project_id, ScreeningAiCheck.identity == identity
+            )
         )
-        checks = (await self.db.execute(earlier)).scalars().all()
+        if started is not None:
+            why_not.append(ScreeningAssignment.enrolled_at <= started)
         stmt = (
             live_assignments(project_id, TITLE_ABSTRACT)
             .with_only_columns(ScreeningAssignment.id)
-            .where(
-                or_(
-                    looked_up(ScreeningDecision.assignment_id == ScreeningAssignment.id),
-                    looked_up(ScreeningArbitration.assignment_id == ScreeningAssignment.id),
-                    looked_up(
-                        ScreeningAiCheckRecord.assignment_id == ScreeningAssignment.id,
-                        any_of(ScreeningAiCheckRecord.check_id, checks),
-                    ),
-                    extraction_work(LIVE_ARTICLE),
-                )
-            )
+            .where(or_(*why_not))
+        )
+        return set((await self.db.execute(stmt)).scalars())
+
+    async def touched_among(self, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
+        """Those of the articles, removed ones too, whose title/abstract record was touched."""
+        stmt = select(ScreeningAssignment.article_id).where(
+            ScreeningAssignment.project_id == project_id,
+            ScreeningAssignment.phase == TITLE_ABSTRACT,
+            any_of(ScreeningAssignment.article_id, article_ids),
+            _touched(),
         )
         return set((await self.db.execute(stmt)).scalars())
 

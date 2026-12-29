@@ -13954,7 +13954,7 @@ export interface components {
             number?: number | null;
             /**
              * Pool
-             * @description For managers: the records drawn, or that a check would draw.
+             * @description For managers: the records drawn, or that a check would draw; none while something else is missing first.
              */
             pool?: number | null;
             result?: components["schemas"]["ScreeningAiCheckResult"] | null;
@@ -14031,9 +14031,9 @@ export interface components {
             /**
              * Phase
              * @default title_abstract
-             * @enum {string}
+             * @constant
              */
-            phase: "title_abstract" | "full_text";
+            phase: "title_abstract";
         };
         /**
          * ScreeningAiChoiceWrite

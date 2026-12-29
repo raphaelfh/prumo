@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import NotFoundError
 from app.models.screening import TITLE_ABSTRACT
 from app.models.screening_ai import ScreeningAiCheck
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_ai_only_repository import DrawnRecord, ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import PhaseText, ScreeningAiRepository
@@ -36,6 +37,7 @@ from app.schemas.screening_ai_only import (
     ScreeningAiEarlierCheck,
     ScreeningAiMissedRead,
 )
+from app.services.duplicate_rules import live_record
 from app.services.screening_ai_reading import identity_now, readable, unread
 from app.services.screening_ai_results import readings_of, standing
 from app.services.screening_ai_rule import ai_decision, shown_percent, upper_bound
@@ -62,7 +64,7 @@ _WHY_NOT: dict[CheckWhyNot, str] = {
     "no_full_text": "The random check needs a full-text step.",
     "no_criteria": "Write at least one criterion that the AI may read first.",
     "not_read": "The AI has not read every record with today's criteria yet.",
-    "too_few": f"Fewer than {KEPT} records are left that nobody answered or saw an AI result of.",
+    "too_few": f"Fewer than {KEPT} records are left that a random check may draw.",
 }
 
 Shuffle = Callable[[list[UUID]], None]
@@ -90,16 +92,18 @@ class _Readiness:
     """Whether a check can start now, and what it would draw from."""
 
     why_not: CheckWhyNot | None
-    pool: tuple[PhaseText, ...] = ()
+    pool: tuple[PhaseText, ...] | None = None  # none: something else is missing first
     identity: str = ""
     needed: int = 0
 
 
 async def _readiness(db: AsyncSession, project_id: UUID) -> _Readiness:
     """THE pool: the records the AI could read that nobody answered, ruled on or was shown a
-    result of, without extraction or quality data, and in no earlier check that asked the AI the
-    same. It hashes every text of the phase, so it is never asked while a check is open."""
-    if await ScreeningAiOnlyRepository(db).is_open(project_id):
+    result of, nor of a removed copy they stand for; without extraction or quality data; and
+    added since the last check that asked the AI the same. It hashes every text of the phase, so
+    it is never asked while a check is open."""
+    only = ScreeningAiOnlyRepository(db)
+    if await only.is_open(project_id):
         return _Readiness("check_open")
     policy = await load_policy(db, project_id)
     needed = policy.title_abstract.required
@@ -115,9 +119,13 @@ async def _readiness(db: AsyncSession, project_id: UUID) -> _Readiness:
     readings = await repo.stored_readings(project_id, TITLE_ABSTRACT)
     if unread(records, readings, identity, failed_too=False):
         return _Readiness("not_read")
-    barred = await ScreeningAiOnlyRepository(db).barred(project_id, identity)
-    barred |= await repo.shown_ids(project_id, TITLE_ABSTRACT)
-    pool = tuple(r for r in records if r.assignment_id not in barred)
+    barred = await only.barred(project_id, identity)
+    into = await DuplicateRepository(db).removed_into(project_id=project_id)
+    copies = await only.touched_among(project_id, list(into)) if into else set()
+    stand_in = {live_record(copy, into) for copy in copies}
+    pool = tuple(
+        r for r in records if r.assignment_id not in barred and r.article_id not in stand_in
+    )
     return _Readiness("too_few" if len(pool) < KEPT else None, pool, identity, needed)
 
 
@@ -136,6 +144,7 @@ async def start_check(
         raise check_open_error(_WHY_NOT["check_open"])
     if ready.why_not is not None:
         raise _not_ready(ready.why_not, _WHY_NOT[ready.why_not])
+    assert ready.pool is not None  # nothing is missing
     texts = {record.assignment_id: record.input_hash for record in ready.pool}
     order = list(texts)
     readings = await readings_of(db, project_id, TITLE_ABSTRACT, order)
@@ -261,10 +270,10 @@ async def check_state(
         return read
     if newest is not None and newest.ended_at is None:
         why: CheckWhyNot | None = "check_open"
-        pool = newest.drawn
+        pool: int | None = newest.drawn
     else:
         ready = await _readiness(db, project_id)
-        why, pool = ready.why_not, len(ready.pool)
+        why, pool = ready.why_not, None if ready.pool is None else len(ready.pool)
         read.earlier = [_earlier(check) for check in checks]
     read.can_start, read.why_not, read.pool = why is None, why, pool
     return read
