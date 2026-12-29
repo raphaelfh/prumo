@@ -19,6 +19,8 @@ from app.schemas.screening_match import (
 CriterionVerdict = Literal["met", "not_met", "unclear"]
 AiSuggestionValue = Literal["include", "exclude", "maybe"]
 KeyOwner = Literal["user", "project"]
+#: When the match of a record is shown: after the person's own answer, or before it ("AI first").
+MatchShows = Literal["after", "before"]
 ReadingState = Literal["off", "reading", "stopped", "done"]
 StoppedWhy = Literal["no_progress", "criteria_changed", "limit_met", "key_lost", "not_manager"]
 
@@ -149,12 +151,17 @@ class ScreeningAiChoiceWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     match: bool
+    shows: MatchShows | None = Field(
+        default=None,
+        description="before: one person, AI first. Left out: what is stored stays, and is after "
+        "when two people decide.",
+    )
     consent: ScreeningAiOffer | None = None
 
     @model_validator(mode="after")
-    def _consent_is_for_on(self) -> Self:
-        if self.consent is not None and not self.match:
-            raise ValueError("a consent goes with match only")
+    def _goes_with_match(self) -> Self:
+        if not self.match and (self.consent is not None or self.shows == "before"):
+            raise ValueError("a consent and shows before go with match only")
         return self
 
 
@@ -345,6 +352,9 @@ class ScreeningAiFindingsRead(BaseModel):
 
 class ScreeningAiPhaseConfigRead(BaseModel):
     match: bool = Field(description="The AI also reads every record of the phase.")
+    shows: MatchShows = Field(
+        default="after", description="before: the match and the suggestion come before the answer."
+    )
 
 
 class ScreeningAiConfigRead(BaseModel):

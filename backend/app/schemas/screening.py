@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.screening_ai import (
+    MatchShows,
     ScreeningAiChoiceWrite,
     ScreeningAiConfigRead,
     ScreeningAiSuggestionRead,
@@ -78,6 +79,13 @@ class ScreeningPolicyWrite(ScreeningPolicyChange):
         default=None, description="Left out: what is stored about the AI stays."
     )
 
+    @model_validator(mode="after")
+    def _before_is_for_one_person(self) -> Self:
+        ai = self.title_abstract_ai
+        if ai is not None and ai.shows == "before" and self.title_abstract != "one_person":
+            raise ValueError("the match shows before the answer only while one person decides")
+        return self
+
 
 class ScreeningPhaseChoice(BaseModel):
     id: UUID
@@ -88,6 +96,7 @@ class ScreeningPhaseChoice(BaseModel):
         description="Set by hand; null: the suggested one. It stops counting when what the AI "
         "is asked changes.",
     )
+    match_shows: MatchShows = "after"
 
 
 class ScreeningPolicyRead(BaseModel):

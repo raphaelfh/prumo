@@ -21,6 +21,7 @@ from app.repositories.screening_repository import (
     selected_elsewhere,
 )
 from app.schemas.screening import Decides, ScreeningPhase
+from app.schemas.screening_ai import MatchShows
 
 _WITHDRAWN = "withdrawn"
 
@@ -47,6 +48,7 @@ class ScreeningPolicyRepository:
         set_by: UUID,
         ai_match: bool = False,
         line: int | None = None,
+        match_shows: MatchShows = "after",
     ) -> None:
         """One INSERT: a choice is never updated."""
         self.db.add(
@@ -57,6 +59,7 @@ class ScreeningPolicyRepository:
                 set_by=set_by,
                 ai_match=ai_match,
                 line=line,
+                match_shows=match_shows,
             )
         )
         await self.db.flush()
