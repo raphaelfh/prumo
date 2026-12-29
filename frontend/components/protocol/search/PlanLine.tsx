@@ -58,7 +58,7 @@ export function PlanLine({doc, concepts, loading, onEdit, editRef}: PlanLineProp
   ];
   return (
     // The button stays on the first line when the values take more.
-    <div className="flex items-baseline gap-x-4 px-2 pt-2 text-[13px]">
+    <div className="flex items-baseline gap-x-4 px-2 pt-2 text-[13px] @[56rem]/strategy:px-4">
       <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         {parts.map(({name, value}) => (
           <div key={name} className="flex min-w-0 items-baseline gap-1.5">

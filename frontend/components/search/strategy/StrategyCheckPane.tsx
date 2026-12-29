@@ -2,6 +2,7 @@
 import {ChevronRight} from 'lucide-react';
 import {useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
 
+import {FieldHint} from '@/components/patterns/FieldHint';
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
@@ -19,6 +20,7 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import type {ConceptSign} from '@/lib/search/conceptSigns';
+import {EARLIER} from '@/lib/search/earlier';
 import {wordFinder} from '@/lib/search/conceptWords';
 import {checkFailureMessage} from '@/lib/search/searchErrors';
 import {conceptsWithTerm, hasQuery} from '@/lib/search/strategyDocument';
@@ -62,6 +64,26 @@ function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | nu
   );
 }
 
+/** A text of the pane that is shown on demand. */
+function PaneFold({label, children}: {label: string; children: ReactNode}) {
+  return (
+    <Collapsible>
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="xs" className={DISCLOSURE_TRIGGER}>
+          <ChevronRight
+            className="transition-transform group-data-[state=open]:rotate-90"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          {label}
+        </Button>
+      </CollapsibleTrigger>
+      {/* Clear of the grey fill that the open button has. */}
+      <CollapsibleContent className="pt-2">{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const {projectId, draft, signs, savedSigns, check, queryText, counts, canReview, visible} = props;
   const {onUnfinished, protocolSlot, paneRef} = props;
@@ -90,14 +112,17 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       // (`TotalBar`), it fills the pane, so that *See them* always brings its title to the top.
       className={cn(
         canReview && 'min-h-[100cqh] print:min-h-0',
-        'min-w-0 max-w-[36em] space-y-6 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
+        'min-w-0 space-y-3 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
         '@[56rem]/strategy:print:static @[56rem]/strategy:print:max-h-none @[56rem]/strategy:print:overflow-visible',
       )}
     >
-      <div className="space-y-2 [@media(pointer:coarse)]:space-y-3">
-        <h2 id={titleId} className={SECTION_HEADING}>
-          {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
-        </h2>
+      <div className="space-y-2 rounded-lg bg-info/10 p-3 print:bg-transparent print:p-0 [@media(pointer:coarse)]:space-y-3">
+        <div className="flex items-center gap-1">
+          <h2 id={titleId} className={SECTION_HEADING}>
+            {t('strategy', 'paneTitle')}
+          </h2>
+          <FieldHint label={t('strategy', 'paneTitle')} hint={t('strategy', 'paneHint')} />
+        </div>
         {!canReview && <p className="text-muted-foreground">{t('protocolSearch', 'onlyReviewers')}</p>}
         {canReview && queryText === null && !hasQuery(document) && (
           <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
@@ -114,6 +139,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             outdated={outdated ? t('strategy', 'resultOutdated') : null}
             outdatedId={outdatedId}
             overLimit={fill(t('strategy', 'overLimit'), {limit: result.limit.toLocaleString('en-US')})}
+            withoutReading
           />
         )}
         {failed && (
@@ -126,7 +152,6 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             </Button>
           </div>
         )}
-        {protocolSlot}
         {canReview && counts.canCountAgain && (
           <FocusHandedOn paneRef={paneRef}>
             <Button
@@ -148,33 +173,32 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             )}
           </FocusHandedOn>
         )}
+        {result?.reading && (
+          <PaneFold label={t('strategy', 'showReading')}>
+            <p className={cn('max-h-64 overflow-y-auto whitespace-pre-wrap print:max-h-none', outdated && EARLIER)}>
+              {result.reading}
+            </p>
+          </PaneFold>
+        )}
         {saved?.query_text && (
-          <Collapsible>
-            <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="xs" className={DISCLOSURE_TRIGGER}>
-                <ChevronRight
-                  className="transition-transform group-data-[state=open]:rotate-90"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                {t('search', 'showQuery')}
-              </Button>
-            </CollapsibleTrigger>
-            {/* Clear of the grey fill that the open button has. */}
-            <CollapsibleContent className="pt-2">
-              {/* Its numbers are those of the saved concepts, which the headers may no longer have. Not said
-                  during an ordinary save: a line that comes and goes with each edit moves the page. */}
-              {draft.held && (
-                <p className="font-medium text-foreground">
-                  {/* Once a newer version was read, as in a conflict, the saved one is that. */}
-                  {t('strategy', saved.row_version < (draft.page?.strategy?.row_version ?? 0) ? 'queryLastRead' : 'queryIsSaved')}
-                </p>
-              )}
-              <p className="max-h-64 overflow-y-auto whitespace-pre-wrap print:max-h-none">
-                <QueryText document={saved.document} queryText={saved.query_text} signs={savedSigns} />
+          <PaneFold label={t('search', 'showQuery')}>
+            {/* Its numbers are those of the saved concepts, which the headers may no longer have. Not said
+                during an ordinary save: a line that comes and goes with each edit moves the page. */}
+            {draft.held && (
+              <p className="font-medium text-foreground">
+                {/* Once a newer version was read, as in a conflict, the saved one is that. */}
+                {t('strategy', saved.row_version < (draft.page?.strategy?.row_version ?? 0) ? 'queryLastRead' : 'queryIsSaved')}
               </p>
-            </CollapsibleContent>
-          </Collapsible>
+            )}
+            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap print:max-h-none">
+              <QueryText document={saved.document} queryText={saved.query_text} signs={savedSigns} />
+            </p>
+          </PaneFold>
+        )}
+        {protocolSlot && (
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-t border-border pt-2">
+            {protocolSlot}
+          </div>
         )}
       </div>
       <KnownArticles projectId={projectId} draft={draft} signs={signs} canReview={canReview} onUnfinished={onUnfinished} />
@@ -191,8 +215,8 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             signs={savedSigns}
             keySigns={savedSigns.filter(({id}) => withTerm.includes(id))}
           />
-          <div className="space-y-1">
-            <p className="text-muted-foreground">{t('strategy', blocks ? 'sentToBoth' : 'sentToPubmed')}</p>
+          <div className="space-y-1 px-3">
+            <p className="max-w-[36em] text-muted-foreground">{t('strategy', blocks ? 'sentToBoth' : 'sentToPubmed')}</p>
             <PubmedCredit mesh={blocks} />
           </div>
         </>

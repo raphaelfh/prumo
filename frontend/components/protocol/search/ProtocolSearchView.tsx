@@ -146,7 +146,14 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
     // The strategy's columns and its bar ask this one box for the width: they turn together.
     <div hidden={!visible} className="@container/strategy flex min-h-0 flex-1 flex-col">
       {/* It scrolls by itself, and the results pane measures its own height from it. On paper both are as high as what they hold. */}
-      <div ref={container} className="min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size] print:overflow-visible print:[container-type:normal]">
+      <div
+        ref={container}
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size] print:overflow-visible print:[container-type:normal]',
+          // The ground its blocks stand on. In dark the blocks are the lighter ones already.
+          draft.document && 'bg-muted/50 dark:bg-background print:bg-transparent',
+        )}
+      >
         {/* Without a strategy, a column to read; with one, the whole width. */}
         <div className={cn(starting && 'mx-auto max-w-4xl space-y-1.5 py-4 @[40rem]/strategy:px-4 @[40rem]/strategy:py-8')}>
           <PlanLine
@@ -156,7 +163,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
             onEdit={mayEdit ? () => setPanelOpen(true) : undefined}
             editRef={editButton}
           />
-          <div role="status" className="px-2 text-[13px] text-muted-foreground">
+          <div role="status" className="px-2 text-[13px] text-muted-foreground @[56rem]/strategy:px-4">
             {notKept.dates && <p className="pt-1">{t('protocolSearch', 'datesNotKept')}</p>}
             {notKept.languages && <p className="pt-1">{t('protocolSearch', 'languagesNotKept')}</p>}
           </div>

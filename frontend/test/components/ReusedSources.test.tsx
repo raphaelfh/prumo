@@ -10,7 +10,9 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 
 import {
   blocksStrategy,
+  openNote,
   renderSearch,
+  REUSED_NOTE,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -29,17 +31,18 @@ function start(document: StrategyDocument = blocksStrategy(word('asthma')), canR
 }
 
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
+const open = () => openNote(REUSED_NOTE);
 const field = (name: string) => screen.getByRole('textbox', {name});
 const submit = () => {
-  const form = screen.getByRole('form', {name: 'Reused strategy or published filter'});
-  return userEvent.click(within(form).getByRole('button', {name: 'Add'}));
+  const form = screen.getByRole('form', {name: REUSED_NOTE});
+  return userEvent.click(within(form).getByRole('button', {name: 'Add this source'}));
 };
 
 describe('ReusedSources', () => {
   it('a reused filter is saved with its reference and shown again', async () => {
     const {api, view} = start();
-    await press('Add a source');
-    await userEvent.click(screen.getByRole('radio', {name: 'Filter'}));
+    await open();
+    await userEvent.click(screen.getByRole('radio', {name: 'Published filter'}));
     await userEvent.type(field('What you took from it'), 'The trial terms');
     await submit();
     expect(screen.getByRole('alert')).toHaveTextContent('Write what you took from it and the reference.');
@@ -49,7 +52,7 @@ describe('ReusedSources', () => {
     await userEvent.type(field('Reference'), 'Cochrane Handbook 6.5');
     await submit();
     expect(screen.queryByRole('textbox', {name: 'Reference'})).toBeNull();
-    expect(screen.getByRole('button', {name: 'Add a source'})).toHaveFocus();
+    expect(document.activeElement).toContainElement(screen.getByRole('button', {name: 'Add a source'}));
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     const source = {kind: 'filter', note: 'The trial terms', reference: 'Cochrane Handbook 6.5'};
     expect(api.puts[0].document).toMatchObject({reused: [source]});
@@ -58,14 +61,16 @@ describe('ReusedSources', () => {
     renderSearch(STRATEGY_PATH);
     expect(await screen.findByText('Cochrane Handbook 6.5')).toBeInTheDocument();
     expect(screen.getByText('The trial terms')).toBeInTheDocument();
-    expect(screen.getByText('Filter')).toBeInTheDocument();
+    expect(screen.getByText('Published filter')).toBeInTheDocument();
   });
 
   it('removing a source takes it off', async () => {
     const source = {kind: 'strategy', note: 'Outcomes', reference: 'Doe 2020'};
     const {api} = start({...blocksStrategy(word('asthma')), reused: [source]} as StrategyDocument);
+    await open();
     await press('Remove Doe 2020');
-    expect(screen.getByRole('button', {name: 'Add a source'})).toHaveFocus();
+    // Nothing is left to press but the form: the row keeps the focus.
+    expect(document.activeElement).toContainElement(field('Reference'));
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0].document).toMatchObject({reused: []});
   });

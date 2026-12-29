@@ -1,6 +1,6 @@
 ---
 status: shipped
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
@@ -216,6 +216,22 @@ off and says which.
   version it is a conflict. A viewer reads the text and the parts, without buttons.
 - The header, the draft notices and the "left" count behave on this view as on a started protocol; the sidebar's Search never
   leaves the start box for good.
+
+### 4.1.1 The strategy in blocks (approved 2026-12-29; over 4.1 where they differ)
+
+- With a strategy, the view stands on a quiet ground and each subject is one block: on the left the strategy (concepts with their limits,
+  or the text) and **Notes for your report**; on the right **PubMed finds**, **Does it find your key articles?** and **Look at some
+  records**. The two columns share the whole width, whatever the sidebar does. Controls fill their block; prose stays at 36em.
+- The info tint marks one thing, PubMed's answer. Concepts keep their own colours. Whether the protocol has this query is a tinted label in words.
+- PubMed's reading is behind **See how PubMed read it**. Warnings, skipped phrases, an outdated result and failures never are.
+- **Notes for your report** folds. It starts closed when nothing is noted and open when something is, opens by itself when a first note
+  arrives, and never closes by itself. Its rows, each closed at first and with its state in words beside its name: limits in this query
+  and why (text strategy only; a concept strategy writes the reason with each limit), reused search or published filter, and peer review of
+  the query with **Copy for review**. **No limits used** writes that sentence in the note.
+- A folded row or block keeps what was typed, says "Not finished" while some of it cannot be saved yet, and leaving still asks.
+- What each block and row is for is in a hint beside its name: a tooltip with a mouse or the keyboard, a popover on touch.
+- A viewer sees no row that is empty and that they cannot fill; the peer review row stays, for the copy.
+- Tests: `ReportNotes.test.tsx`, `StrategyCheckPane.test.tsx`, `StrategyLook.test.tsx`, `search-planning.ui.e2e.ts`.
 
 ### 4.2 The protocol document
 Section **Searches** keeps its fields. `search_strategy` shows its text, "Same as / Different from the working strategy" and

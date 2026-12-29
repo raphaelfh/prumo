@@ -11,7 +11,6 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import {SECTION_HEADING} from '@/components/ui/typography';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {useCopyToClipboard} from '@/hooks/useCopyToClipboard';
@@ -28,7 +27,6 @@ import {
   withPeerReview,
   type StrategyDocument,
 } from '@/lib/search/strategyDocument';
-import {cn} from '@/lib/utils';
 import type {StrategyRead} from '@/services/strategyService';
 
 type Review = NonNullable<StrategyDocument['peer_review']>;
@@ -59,6 +57,10 @@ const sameReview = (a: Review | null, b: Review | null) => hashKey([a]) === hash
 /** A year of five digits, which the box takes, would pass for an earlier date. */
 const isPastDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= localToday();
 
+/** The query is another now than the one that was read. */
+export const isEarlierReview = (review: Review | null, saved: StrategyRead | null) =>
+  review !== null && saved !== null && !sameQuery(review.query_text, saved.query_text);
+
 interface PeerReviewProps {
   document: StrategyDocument;
   /** The version of the strategy the document stands on. */
@@ -69,12 +71,14 @@ interface PeerReviewProps {
   locked: boolean;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
+  /** The name of the row it is in. */
+  titleId: string;
 }
 
 export function PeerReview(props: PeerReviewProps) {
-  const {document, saved, unsaved, canReview, locked, onEdit, onUnfinished} = props;
+  const {document, saved, unsaved, canReview, locked, onEdit, onUnfinished, titleId} = props;
   const id = useId();
-  const section = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const formBox = useRef<HTMLFormElement>(null);
   const mainButton = useRef<HTMLButtonElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
@@ -83,7 +87,7 @@ export function PeerReview(props: PeerReviewProps) {
 
   // As the server stores it: the person's own save changes nothing in it.
   const review = documentToSave(document).peer_review ?? null;
-  const earlier = review !== null && saved !== null && !sameQuery(review.query_text, saved.query_text);
+  const earlier = isEarlierReview(review, saved);
   // A server that does not send the key refuses a version 2, and with it every later save.
   const canRecord = canReview && (saved === null || saved.protocol_fields !== undefined);
   const shown = canRecord ? form : null;
@@ -92,7 +96,7 @@ export function PeerReview(props: PeerReviewProps) {
   const opened = shown !== null;
   // The browser shows only the box that takes the focus, the rest of the form under the bar.
   useLayoutEffect(() => {
-    if (opened && section.current) scrollIntoPane(section.current, 'nearest');
+    if (opened && body.current) scrollIntoPane(body.current, 'nearest');
   }, [opened]);
 
   /** Why the saved query cannot be reviewed or copied yet. */
@@ -104,8 +108,6 @@ export function PeerReview(props: PeerReviewProps) {
         : null;
   // An edit keeps the query of its review; anything else is about the present one.
   const keptQuery = shown?.kind === 'edit' ? review?.query_text : undefined;
-  /** Nothing recorded and nothing open: one line. */
-  const bare = review === null && !opened;
   const formWaits = keptQuery === undefined && wait !== null;
 
   const openForm = (kind: Form['kind']) => {
@@ -170,17 +172,7 @@ export function PeerReview(props: PeerReviewProps) {
     );
 
   return (
-    <section
-      ref={section}
-      aria-labelledby={`${id}-title`}
-      // With nothing in it, one line: the title, None and the button.
-      className={cn('max-w-[36em] gap-2', bare ? 'flex flex-wrap items-center' : 'grid')}
-    >
-      <h2 id={`${id}-title`} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
-        {t('strategy', 'review')}
-      </h2>
-      {bare && <p className="text-muted-foreground">{t('strategy', 'none')}</p>}
-      {!bare && canRecord && <p className="text-muted-foreground">{t('strategy', 'reviewHelp')}</p>}
+    <div ref={body} className="grid gap-2">
       {review && (
         <div>
           <p className="text-foreground">
@@ -188,8 +180,7 @@ export function PeerReview(props: PeerReviewProps) {
               .replace('{{date}}', formatCalendarDate(review.reviewed_on))
               .replace('{{name}}', () => review.name)}
           </p>
-          {review.note && <p className="whitespace-pre-wrap text-foreground">{review.note}</p>}
-          {earlier && <p className="text-muted-foreground">{t('strategy', 'reviewedEarlier')}</p>}
+          {review.note && <p className="max-w-[36em] whitespace-pre-wrap text-foreground">{review.note}</p>}
         </div>
       )}
       {canRecord && !shown && (
@@ -234,7 +225,7 @@ export function PeerReview(props: PeerReviewProps) {
           ref={formBox}
           // Our own sentence is said, not the browser's.
           noValidate
-          aria-labelledby={`${id}-title`}
+          aria-labelledby={titleId}
           className="grid gap-2"
           onSubmit={(event) => {
             event.preventDefault();
@@ -306,13 +297,6 @@ export function PeerReview(props: PeerReviewProps) {
           </div>
         </form>
       )}
-      {bare && canRecord && !saved && (
-        <p id={waitId} className="basis-full text-muted-foreground">
-          {wait}
-        </p>
-      )}
-      {/* On the line of the title only for who cannot record a review: there is nothing to open. */}
-      {(!bare || !canRecord) && (
         <div className="relative flex flex-wrap items-center gap-x-2">
           <Button
             variant="outline"
@@ -334,7 +318,6 @@ export function PeerReview(props: PeerReviewProps) {
             {copied ? t('strategy', 'copied') : ''}
           </span>
         </div>
-      )}
-    </section>
+    </div>
   );
 }

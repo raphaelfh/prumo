@@ -81,7 +81,7 @@ describe('Search view', () => {
     const {pubmed, suggestions} = serve(saved(), false);
     renderSearch(STRATEGY_PATH, {read: readOnly});
     await term();
-    const pane = screen.getByRole('complementary', {name: 'PubMed, all concepts together'});
+    const pane = screen.getByRole('complementary', {name: 'PubMed finds'});
     expect(pane).toContainElement(screen.getByText(ONLY_REVIEWERS));
     await act(() => new Promise((resolve) => setTimeout(resolve, 1200)));
     expect([pubmed.checks, pubmed.counted, suggestions.reads]).toEqual([[], [], 0]);

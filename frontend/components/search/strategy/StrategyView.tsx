@@ -3,10 +3,11 @@ import {useId, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {FieldHint} from '@/components/patterns/FieldHint';
+import {BLOCK} from '@/components/search/strategy/block';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
 import {LimitsSection} from '@/components/search/strategy/LimitsSection';
-import {PeerReview} from '@/components/search/strategy/PeerReview';
-import {ReusedSources} from '@/components/search/strategy/ReusedSources';
+import {ReportNotes} from '@/components/search/strategy/ReportNotes';
 import {StrategyCheckPane} from '@/components/search/strategy/StrategyCheckPane';
 import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
 import {StrategyColumns} from '@/components/search/strategy/StrategyColumns';
@@ -17,6 +18,7 @@ import {StrategyStart, type QuestionState} from '@/components/search/strategy/St
 import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEditor';
 import {TotalBar} from '@/components/search/strategy/TotalBar';
 import {Button} from '@/components/ui/button';
+import {SECTION_HEADING} from '@/components/ui/typography';
 import {useConceptCounts} from '@/hooks/search/useConceptCounts';
 import type {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
 import {isOutdated, useStrategyCheck} from '@/hooks/search/useStrategyCheck';
@@ -31,6 +33,7 @@ import {assignHues, NO_HUES} from '@/lib/search/conceptHues';
 import {conceptSigns} from '@/lib/search/conceptSigns';
 import {isRateLimited, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {conceptsWithTerm, inPlaceOf, newBlocksStrategy} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 
 interface StrategyViewProps {
   projectId: string;
@@ -60,6 +63,7 @@ export function StrategyView(props: StrategyViewProps) {
   const {projectId, draft, visible, onWrite, onWriteQuestion, question, textUnsaved, protocolQuery, onUnfinished, protocolSlot, barSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   const conflictId = useId();
+  const titleId = useId();
   const [startingOver, setStartingOver] = useState(false);
   // The conflict whose dialog was closed without a choice.
   const [dismissed, setDismissed] = useState<StrategyDraft['conflict']>(null);
@@ -67,6 +71,8 @@ export function StrategyView(props: StrategyViewProps) {
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   // The colours, for as long as this page is open: stored nowhere.
   const [hues, setHues] = useState(NO_HUES);
+  // Where the text editor draws its note: among the notes for the report.
+  const [noteSlot, setNoteSlot] = useState<HTMLElement | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
   const pane = useRef<HTMLElement>(null);
@@ -136,6 +142,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   const canReview = page.can_review;
   const textDocument = strategyDocument?.mode === 'text' ? strategyDocument : null;
+  const strategyName = t('strategy', concepts ? 'conceptsTitle' : 'queryTitle');
   const focusRoot = () => focusableUntilBlur(root.current);
   const status =
     state === 'saving' || state === 'waiting'
@@ -146,7 +153,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   return (
     // Long text without spaces wraps anywhere, so that no column grows past the view.
-    <div ref={root} className="space-y-3 p-2 text-[13px] wrap-anywhere">
+    <div ref={root} className="space-y-3 p-2 text-[13px] wrap-anywhere @[56rem]/strategy:px-4">
       {!canReview && strategyDocument && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
@@ -198,40 +205,6 @@ export function StrategyView(props: StrategyViewProps) {
         )
       ) : (
         <>
-          <div className="flex max-w-[36em] flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-              <div ref={statusLine} role="status" className="min-w-0 text-muted-foreground">
-                <p>{canReview && status}</p>
-                {state === 'failed' && <p className="text-destructive">{strategySaveMessage(draft.failure)}</p>}
-              </div>
-              {state === 'failed' && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => {
-                    // This button goes as it is pressed: the line that says how the save goes takes the focus.
-                    focusableUntilBlur(statusLine.current)?.focus();
-                    draft.retry();
-                  }}
-                >
-                  {t('strategy', 'retry')}
-                </Button>
-              )}
-            </div>
-            {canReview && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={conflict !== null}
-                onClick={() => {
-                  opener.current = focusedOpener();
-                  setStartingOver(true);
-                }}
-              >
-                {t('strategy', 'startOver')}
-              </Button>
-            )}
-          </div>
           <StrategyColumns
             pane={
               strategyDocument && (
@@ -252,93 +225,124 @@ export function StrategyView(props: StrategyViewProps) {
               )
             }
           >
-            {strategyDocument?.mode === 'blocks' ? (
-              <ConceptList
-                key={revision}
-                projectId={projectId}
-                document={strategyDocument}
-                signs={signs}
-                page={page}
-                saved={saved}
-                countOf={counts.countOf}
-                figureOf={figures.figureOf}
-                // The pane says it of the total, and has the button it names.
-                quotaSpent={figures.quotaSpent && counts.canCountAgain && !isRateLimited(check.failed)}
-                suggestions={suggestions}
-                closed={
-                  state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null
-                }
-                locked={conflict !== null}
-                visible={visible}
-                openId={openId}
-                onOpen={setChosen}
-                onEdit={draft.edit}
-                onUnfinished={onUnfinished}
-              />
-            ) : (
-              textDocument && (
-                <TextStrategyEditor
-                  key={revision}
-                  document={textDocument}
-                  saved={saved}
-                  readOnly={!canReview || conflict !== null}
-                  onEdit={draft.edit}
-                  onRefused={draft.holdText}
-                />
-              )
-            )}
-            {canReview && concepts && suggestionsUnread && (
-              <div role="alert" className="flex flex-wrap items-center gap-x-2">
-                <p className="text-destructive">{t('suggest', 'readFailed')}</p>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => {
-                    // This button goes as the read starts.
-                    focusRoot()?.focus();
-                    suggestions.reload();
-                  }}
-                >
-                  {t('strategy', 'retry')}
-                </Button>
+            <section aria-labelledby={titleId} className={cn(BLOCK, 'space-y-3')}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <div className="flex items-center gap-1">
+                    <h2 id={titleId} className={SECTION_HEADING}>
+                      {strategyName}
+                    </h2>
+                    <FieldHint label={strategyName} hint={t('strategy', concepts ? 'conceptsHint' : 'queryHint')} />
+                  </div>
+                  <div ref={statusLine} role="status" className="min-w-0 text-muted-foreground">
+                    <p>{canReview && status}</p>
+                    {state === 'failed' && <p className="text-destructive">{strategySaveMessage(draft.failure)}</p>}
+                  </div>
+                  {state === 'failed' && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        // This button goes as it is pressed: the line that says how the save goes takes the focus.
+                        focusableUntilBlur(statusLine.current)?.focus();
+                        draft.retry();
+                      }}
+                    >
+                      {t('strategy', 'retry')}
+                    </Button>
+                  )}
+                </div>
+                {canReview && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={conflict !== null}
+                    onClick={() => {
+                      opener.current = focusedOpener();
+                      setStartingOver(true);
+                    }}
+                  >
+                    {t('strategy', 'startOver')}
+                  </Button>
+                )}
               </div>
-            )}
-            {strategyDocument?.mode === 'blocks' && (
-              <LimitsSection
-                // Not with `revision`: a limit half written waits for the answer to a conflict.
-                key={`limits-${draft.restarts}`}
-                document={strategyDocument}
-                saved={saved}
-                revision={revision}
-                canReview={canReview}
-                locked={conflict !== null}
-                visible={visible}
-                onEdit={draft.edit}
-                onUnfinished={onUnfinished}
-              />
-            )}
-            {strategyDocument && (
-              <ReusedSources
-                // Not remounted with `revision`: a source half written is the person's own over any version.
-                document={strategyDocument}
-                canReview={canReview}
-                locked={conflict !== null}
-                onEdit={draft.edit}
-                onUnfinished={onUnfinished}
-              />
-            )}
-            {strategyDocument && (
-              <PeerReview
-                // As the sources: a review half written stays over any version.
-                document={strategyDocument}
-                saved={saved}
-                unsaved={draft.unsaved}
-                canReview={canReview}
-                locked={conflict !== null}
-                onEdit={draft.edit}
-                onUnfinished={onUnfinished}
-              />
-            )}
+              {strategyDocument?.mode === 'blocks' ? (
+                <ConceptList
+                  key={revision}
+                  projectId={projectId}
+                  document={strategyDocument}
+                  signs={signs}
+                  page={page}
+                  saved={saved}
+                  countOf={counts.countOf}
+                  figureOf={figures.figureOf}
+                  // The pane says it of the total, and has the button it names.
+                  quotaSpent={figures.quotaSpent && counts.canCountAgain && !isRateLimited(check.failed)}
+                  suggestions={suggestions}
+                  closed={
+                    state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null
+                  }
+                  locked={conflict !== null}
+                  visible={visible}
+                  openId={openId}
+                  onOpen={setChosen}
+                  onEdit={draft.edit}
+                  onUnfinished={onUnfinished}
+                />
+              ) : (
+                textDocument && (
+                  <TextStrategyEditor
+                    key={revision}
+                    document={textDocument}
+                    saved={saved}
+                    readOnly={!canReview || conflict !== null}
+                    onEdit={draft.edit}
+                    onRefused={draft.holdText}
+                    noteSlot={noteSlot}
+                  />
+                )
+              )}
+              {canReview && concepts && suggestionsUnread && (
+                <div role="alert" className="flex flex-wrap items-center gap-x-2">
+                  <p className="text-destructive">{t('suggest', 'readFailed')}</p>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      // This button goes as the read starts.
+                      focusRoot()?.focus();
+                      suggestions.reload();
+                    }}
+                  >
+                    {t('strategy', 'retry')}
+                  </Button>
+                </div>
+              )}
+              {strategyDocument?.mode === 'blocks' && (
+                <LimitsSection
+                  // Not with `revision`: a limit half written waits for the answer to a conflict.
+                  key={`limits-${draft.restarts}`}
+                  document={strategyDocument}
+                  saved={saved}
+                  revision={revision}
+                  canReview={canReview}
+                  locked={conflict !== null}
+                  visible={visible}
+                  onEdit={draft.edit}
+                  onUnfinished={onUnfinished}
+                />
+              )}
+            </section>
+            <ReportNotes
+              document={strategyDocument}
+              saved={saved}
+              unsaved={draft.unsaved}
+              canReview={canReview}
+              locked={conflict !== null}
+              onEdit={draft.edit}
+              onUnfinished={onUnfinished}
+              limitsRef={setNoteSlot}
+            />
           </StrategyColumns>
         </>
       )}
