@@ -451,7 +451,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
     // (v) Dead affordances stay dead in consensus (D6): no Compare toggle,
     // and the status popover offers no divergence jump.
     await expect(
-      page.getByRole("button", { name: "Toggle comparison mode" }),
+      page.getByRole("button", { name: "Compare", exact: true }),
     ).toHaveCount(0);
     await page.getByTestId("run-stage-current").click();
     await expect(page.getByTestId("run-status-popover")).toBeVisible();

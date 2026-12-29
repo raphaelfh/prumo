@@ -1,7 +1,7 @@
 /**
  * The run screens' keyboard bindings, in ONE place.
  *
- * `useRunShortcuts` binds from here and `RunHeader.Help` renders from here, so
+ * `useRunShortcuts` binds from here and the header's `HelpDialog` renders from here, so
  * a binding cannot exist on one screen while the help panel advertises
  * something else — which is exactly what happened before this file: the help
  * panel promised next/prev on both run screens while only extraction bound them.

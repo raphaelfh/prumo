@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { IconButton } from '@/components/patterns/IconButton';
 import {
@@ -13,20 +13,14 @@ interface MenuProps {
   children: ReactNode;
   /** A dot on the kebab: something inside it (unread notifications) wants attention. */
   attention?: boolean;
+  /** The trigger, for a dialog opened from an item: the item is gone when it closes. */
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
-export function Menu({ children, attention }: MenuProps) {
-  // Conditional MenuItems collapse to `false`/`null` when their gate is off
-  // (e.g. extraction with no comparison + cannot reopen). An always-mounted
-  // trigger over an empty content set is a dead affordance — the kebab opened
-  // to nothing. Children.toArray drops booleans/null, so when nothing survives
-  // we render no trigger at all rather than an empty dropdown.
-  if (Children.toArray(children).length === 0) {
-    return null;
-  }
+export function Menu({ children, attention, triggerRef }: MenuProps) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger ref={triggerRef} asChild>
         <IconButton
           label={t('runs', 'more')}
           icon={

@@ -1,4 +1,5 @@
 import type { ExtractionRunStage } from '@/types/ai-extraction';
+import type { RunHeaderValue } from './RunHeaderContext';
 
 type StageNodeState = 'done' | 'current' | 'future' | 'cancelled';
 export type StageKey = 'extract' | 'consensus' | 'finalized';
@@ -62,4 +63,34 @@ export function stageNodeStates(stage: ExtractionRunStage | null): StageNode[] {
             ? 'current'
             : 'future',
   }));
+}
+
+export type ChipFigure =
+  | { kind: 'required' | 'ready'; done: number; total: number }
+  | { kind: 'toResolve'; count: number };
+
+/**
+ * The one figure the status chip carries: the count this person works by.
+ * Gated on `role`, never on the data being empty: an unknown role gets none,
+ * and a reviewer or viewer gets nothing about the others (blind review).
+ */
+export function chipFigure({
+  stage,
+  role,
+  progress,
+  reviewers,
+}: Pick<RunHeaderValue, 'stage' | 'role' | 'progress' | 'reviewers'>): ChipFigure | null {
+  if (role === 'reviewer') {
+    return stage === 'extract' && progress.total > 0
+      ? { kind: 'required', done: progress.completed, total: progress.total }
+      : null;
+  }
+  if (role !== 'manager' && role !== 'consensus') return null;
+  if (stage === 'extract' && reviewers.ready != null && reviewers.readyTotal) {
+    return { kind: 'ready', done: reviewers.ready, total: reviewers.readyTotal };
+  }
+  if (stage === 'consensus' && reviewers.unresolved > 0) {
+    return { kind: 'toResolve', count: reviewers.unresolved };
+  }
+  return null;
 }

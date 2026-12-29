@@ -102,6 +102,7 @@ export function makeConsensusDecision(
 /** A blind reviewer — the default caller of both screens. */
 export const BLIND_PERMISSIONS: ComparisonPermissions = {
   userRole: "reviewer",
+  roleKnown: true,
   isBlindMode: true,
   canSeeOthers: false,
   canResolveConflicts: false,
@@ -120,6 +121,21 @@ export const ARBITRATOR: ComparisonPermissions = {
   isBlindMode: false,
   canSeeOthers: true,
   canResolveConflicts: true,
+};
+
+/** What the hook reports until its first read succeeds: a role it does not know. */
+export const LOADING_PERMISSIONS: ComparisonPermissions = {
+  ...BLIND_PERMISSIONS,
+  roleKnown: false,
+  isBlindMode: false,
+  loading: true,
+};
+
+/** The same after that read failed. */
+export const FAILED_PERMISSIONS: ComparisonPermissions = {
+  ...BLIND_PERMISSIONS,
+  roleKnown: false,
+  error: "Error loading permissions",
 };
 
 // =================== SUPABASE ===================

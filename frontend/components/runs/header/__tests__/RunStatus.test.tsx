@@ -2,16 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RunHeader } from '@/components/runs/header';
+import { runs } from '@/lib/copy/runs';
 import { makeRunHeaderValue } from './_headerTestUtils';
 import type { RunHeaderValue } from '../RunHeaderContext';
-
-vi.mock('@/lib/copy', () => ({ t: (_n: string, k: string) => k }));
 
 const base = makeRunHeaderValue({
   role: 'reviewer',
   isBlind: true,
   progress: { completed: 3, total: 30, pct: 10 },
-  reviewers: { count: 2, required: 2, divergent: 0 },
+  reviewers: { count: 2, required: 2, unresolved: 0 },
 });
 
 function renderStatus(value: Partial<RunHeaderValue>, props?: { open?: boolean; onOpenChange?: (o: boolean) => void }) {
@@ -28,29 +27,107 @@ describe('RunStatus chip', () => {
   it('shows the kind-aware current stage with the e2e testid', () => {
     renderStatus({ stage: 'extract' });
     const chip = screen.getByTestId('run-stage-current');
-    expect(chip).toHaveTextContent('stageExtract');
+    expect(chip).toHaveTextContent(runs.stageExtract);
     expect(chip).toHaveAttribute('data-stage', 'extract');
   });
-  it('keeps the stage label visible on the phone (never display:none by default), folding only at 40-58rem', () => {
+  it('keeps the stage label visible on the phone (never display:none by default), folding only at 40-64rem', () => {
     renderStatus({ stage: 'extract' });
-    const label = screen.getByText('stageExtract');
-    const cls = label.className.split(/\s+/);
+    const cls = screen.getByText(runs.stageExtract).className.split(/\s+/);
     expect(cls).not.toContain('hidden');
-    expect(cls).toEqual(expect.arrayContaining(['@[40rem]/headerbar:hidden', '@[58rem]/headerbar:inline']));
+    expect(cls).toEqual(expect.arrayContaining(['@[40rem]/headerbar:hidden', '@[64rem]/headerbar:inline']));
   });
   it('QA runs label the extract stage as Assessment', () => {
     renderStatus({ kind: 'qa', stage: 'extract' });
-    expect(screen.getByTestId('run-stage-current')).toHaveTextContent('stageAssessment');
+    expect(screen.getByTestId('run-stage-current')).toHaveTextContent(runs.stageAssessment);
   });
   it('pending is its own muted state, never Extraction', () => {
     renderStatus({ stage: null });
     const chip = screen.getByTestId('run-stage-current');
-    expect(chip).toHaveTextContent('stagePending');
+    expect(chip).toHaveTextContent(runs.stagePending);
     expect(chip).toHaveAttribute('data-stage', 'pending');
   });
   it('finalized reads Finalized (e2e text contract)', () => {
     renderStatus({ stage: 'finalized' });
-    expect(screen.getByTestId('run-stage-current')).toHaveTextContent('stageFinalized');
+    expect(screen.getByTestId('run-stage-current')).toHaveTextContent(runs.stageFinalized);
+  });
+});
+
+describe('RunStatus chip figure', () => {
+  const PROGRESS = { completed: 21, total: 33, pct: 64 };
+  const READY = { count: 2, required: 2, unresolved: 0, ready: 2, readyTotal: 2 };
+  const chip = () => screen.getByTestId('run-stage-current');
+  const classes = (text: string) => screen.getByText(text).className.split(/\s+/);
+
+  it("shows a reviewer's required fields, hidden only from 40 to 64rem", () => {
+    renderStatus({ progress: PROGRESS });
+    const cls = classes('21 of 33');
+    expect(cls).not.toContain('hidden');
+    expect(cls).not.toContain('text-warning');
+    expect(cls).toEqual(expect.arrayContaining(['@[40rem]/headerbar:hidden', '@[64rem]/headerbar:inline']));
+    expect(chip()).toHaveAccessibleName('Run status: Extraction, 21 of 33 required fields, 2 of 2 reviewers');
+  });
+
+  it('pads the digits, so the chip keeps its width while the form is filled', () => {
+    renderStatus({ progress: { completed: 3, total: 33, pct: 9 } });
+    expect(chip().textContent).toContain('\u20073 of 33');
+    // The padding is visual: the name reads the plain number.
+    expect(chip()).toHaveAccessibleName('Run status: Extraction, 3 of 33 required fields, 2 of 2 reviewers');
+  });
+
+  it('shows an arbitrator the ready count, from 64rem, in place of the plain reviewer count', () => {
+    renderStatus({ role: 'manager', reviewers: READY });
+    expect(classes('2/2 ready')).toEqual(expect.arrayContaining(['hidden', '@[64rem]/headerbar:inline']));
+    expect(chip()).toHaveAccessibleName('Run status: Extraction, 2 of 2 reviewers ready');
+  });
+
+  it('shows an arbitrator in consensus what is left to resolve, in the warning tone', () => {
+    renderStatus({ role: 'consensus', stage: 'consensus', reviewers: { count: 2, required: 2, unresolved: 4 } });
+    expect(classes('4 to resolve')).toEqual(
+      expect.arrayContaining(['hidden', '@[64rem]/headerbar:inline', 'text-warning']),
+    );
+    expect(chip()).toHaveAccessibleName('Run status: Consensus, 4 to resolve, 2 of 2 reviewers');
+  });
+
+  it('puts the amber dot into words where no figure says it', () => {
+    renderStatus({ role: 'manager', reviewers: { ...READY, unresolved: 4 } });
+    expect(chip()).toHaveAccessibleName('Run status: Extraction, 2 of 2 reviewers ready, 4 differ');
+  });
+
+  it('names only the stage when there is nothing else', () => {
+    renderStatus({ role: 'viewer', reviewers: { count: 0, required: 0, unresolved: 0 } });
+    expect(chip()).toHaveAccessibleName('Run status: Extraction');
+  });
+});
+
+describe('RunStatus dots', () => {
+  it('sit inside the chip from 80rem, with two or more reviewers', () => {
+    renderStatus({});
+    const dots = screen.getByTestId('run-status-dots');
+    expect(screen.getByTestId('run-stage-current')).toContainElement(dots);
+    expect(dots.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', '@[80rem]/headerbar:flex']));
+  });
+
+  it('are absent with one reviewer', () => {
+    renderStatus({ reviewers: { count: 1, required: 2, unresolved: 0 } });
+    expect(screen.queryByTestId('run-status-dots')).toBeNull();
+  });
+
+  it('add no second button', () => {
+    renderStatus({ role: 'manager', reviewers: { count: 3, required: 3, unresolved: 1 } });
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it.each(['manager', 'consensus'] as const)('%s: the amber dot is in the chip, at every width', (role) => {
+    renderStatus({ role, reviewers: { count: 2, required: 2, unresolved: 1 } });
+    const dot = screen.getByTestId('run-status-divergent');
+    expect(screen.getByTestId('run-stage-current')).toContainElement(dot);
+    expect(dot.className).not.toMatch(/hidden/);
+  });
+
+  it.each(['reviewer', 'viewer', undefined] as const)('role %s: nothing about divergence, whatever the data says', (role) => {
+    renderStatus({ role, reviewers: { count: 2, required: 2, unresolved: 3 } });
+    expect(screen.queryByTestId('run-status-divergent')).toBeNull();
+    expect(screen.getByTestId('run-stage-current')).not.toHaveAccessibleName(/differ|resolve/);
   });
 });
 
@@ -59,64 +136,54 @@ describe('RunStatus popover', () => {
     renderStatus({ stage: 'extract' });
     await userEvent.click(screen.getByTestId('run-stage-current'));
     const pop = await screen.findByTestId('run-status-popover');
-    expect(pop).toHaveTextContent('stageExplainExtract');
-    expect(pop).toHaveTextContent('statusRequiredFields');
-    expect(pop).toHaveTextContent('reviewersOfExpected');
-    expect(pop).toHaveTextContent('statusYouReviewAs');
+    expect(pop).toHaveTextContent(runs.stageExplainExtract);
+    expect(pop).toHaveTextContent('3 of 30 required fields');
+    expect(pop).toHaveTextContent('2 of 2 reviewers');
+    expect(pop).toHaveTextContent(/you review as reviewer/i);
   });
   it('arbitrator voice + divergence View for managers', async () => {
     const onJump = vi.fn();
-    renderStatus({ role: 'manager', isBlind: false, reviewers: { count: 2, required: 2, divergent: 3 }, onJumpToDivergence: onJump });
+    renderStatus({ role: 'manager', isBlind: false, reviewers: { count: 2, required: 2, unresolved: 3 }, onJumpToDivergence: onJump });
     await userEvent.click(screen.getByTestId('run-stage-current'));
     const pop = await screen.findByTestId('run-status-popover');
-    expect(pop).toHaveTextContent('stageExplainExtractArbiter');
-    await userEvent.click(screen.getByRole('button', { name: 'statusViewDivergence' }));
+    expect(pop).toHaveTextContent(runs.stageExplainExtractArbiter);
+    await userEvent.click(screen.getByRole('button', { name: runs.statusViewDivergence }));
     expect(onJump).toHaveBeenCalledOnce();
   });
   it('reviewers never see divergence rows or the amber dot', async () => {
-    renderStatus({ role: 'reviewer', reviewers: { count: 2, required: 2, divergent: 3 } });
+    renderStatus({ role: 'reviewer', reviewers: { count: 2, required: 2, unresolved: 3 } });
     expect(screen.queryByTestId('run-status-divergent')).toBeNull();
     await userEvent.click(screen.getByTestId('run-stage-current'));
     const pop = await screen.findByTestId('run-status-popover');
-    expect(pop).not.toHaveTextContent('reviewersDiffer');
-  });
-  it('avatar button opens the same popover; amber dot for arbitrators', async () => {
-    renderStatus({ role: 'consensus', isBlind: false, reviewers: { count: 3, required: 2, divergent: 1 } });
-    expect(screen.getByTestId('run-status-divergent')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('run-status-reviewers'));
-    expect(await screen.findByTestId('run-status-popover')).toBeInTheDocument();
-  });
-  it('no avatars when there are no reviewers', () => {
-    renderStatus({ reviewers: { count: 0, required: 0, divergent: 0 } });
-    expect(screen.queryByTestId('run-status-reviewers')).toBeNull();
+    expect(pop).not.toHaveTextContent(/\d differ/);
   });
   it('hides the progress row when there is no per-field completeness (QA)', async () => {
     renderStatus({ kind: 'qa', progress: { completed: 0, total: 0, pct: 0 } });
     await userEvent.click(screen.getByTestId('run-stage-current'));
-    expect(await screen.findByTestId('run-status-popover')).not.toHaveTextContent('statusRequiredFields');
+    expect(await screen.findByTestId('run-status-popover')).not.toHaveTextContent('required fields');
   });
   it('ready hint renders when provided', async () => {
-    renderStatus({ reviewers: { count: 2, required: 2, divergent: 0, ready: 1, readyTotal: 2 } });
+    renderStatus({ reviewers: { count: 2, required: 2, unresolved: 0, ready: 1, readyTotal: 2 } });
     await userEvent.click(screen.getByTestId('run-stage-current'));
-    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent('reviewersReadyHint');
+    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent('1/2 ready');
   });
   it('blind reveal + explainer live in the popover when canReveal', async () => {
     const onReveal = vi.fn();
     renderStatus({ role: 'manager', isBlind: true, canReveal: true, onReveal });
     await userEvent.click(screen.getByTestId('run-stage-current'));
-    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent('blindExplainer');
-    await userEvent.click(await screen.findByRole('button', { name: 'reveal' }));
+    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent(runs.blindExplainer);
+    await userEvent.click(await screen.findByRole('button', { name: runs.reveal }));
     expect(onReveal).toHaveBeenCalledOnce();
   });
   it('revision note renders when isRevision', async () => {
     renderStatus({ isRevision: true });
     await userEvent.click(screen.getByTestId('run-stage-current'));
-    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent('statusRevisionNote');
+    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent(runs.statusRevisionNote);
   });
   it('finalized explainer bridges to the published banner vocabulary', async () => {
     renderStatus({ stage: 'finalized' });
     await userEvent.click(screen.getByTestId('run-stage-current'));
-    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent('stageExplainFinalized');
+    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent(runs.stageExplainFinalized);
   });
   it('controlled mode: open prop drives visibility, changes route through onOpenChange', async () => {
     const onOpenChange = vi.fn();
