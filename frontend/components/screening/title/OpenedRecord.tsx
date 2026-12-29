@@ -25,6 +25,7 @@ import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
+import {criterionOfAi} from '@/lib/screening/aiDecides';
 import {unfitText} from '@/lib/screening/aiView';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
@@ -334,7 +335,7 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
       </div>
     );
   } else if (read && row && read.outcome?.kind === 'ai') {
-    const criterion = row.ai_decision?.criterion;
+    const criterion = criterionOfAi(row, config);
     line = (
       <div className="flex min-w-0 flex-col text-[13px] leading-5 @[50rem]/answerbar:items-end">
         <AiDecided decision={read.outcome.decision} />

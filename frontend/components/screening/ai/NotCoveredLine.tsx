@@ -22,7 +22,7 @@ export function NotCoveredLine({projectId, config, onOpen}: NotCoveredLineProps)
   const said = n === 1 ? t('screeningAiOnly', 'uncoveredOne') : fill(t('screeningAiOnly', 'uncovered'), {n: count(n)});
   const mayCheck = check?.can_start === true;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div data-news={mayCheck ? undefined : ''} className="flex flex-wrap items-center gap-2">
       <p>{`${said} ${mayCheck ? fill(t('screeningAiOnly', 'uncoveredCheck'), {answer}) : `${answer}.`}`}</p>
       {mayCheck && (
         <Button type="button" variant="outline" size="xs" onClick={onOpen}>

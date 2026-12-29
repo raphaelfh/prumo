@@ -121,9 +121,9 @@ describe('the page of Title & abstract', () => {
     expect(within(rowOf('Record 1')).getByText('Animal study')).toBeInTheDocument();
   });
 
-  it('while a later check is open the word stays and no criterion is there', async () => {
+  it('while a later check is open the word stays, and the criterion of a list read before it is not there', async () => {
     serveAi();
-    serve([byAi('exclude', {ai_decision: {decision: 'exclude', criterion: null}}), row()], only({}, true));
+    serve([byAi('exclude'), row()], only({}, true));
     renderPage({at: '&show=ai_excluded'});
     expect(await screen.findByText('AI: Excluded')).toBeInTheDocument();
     expect(screen.queryByText('Animal study')).toBeNull();
@@ -143,6 +143,7 @@ describe('records that the check does not cover', () => {
     serve([row()], only(MANAGER));
     const {user, unmount} = renderPage();
     const said = await screen.findByText('240 records are not covered by the check. You answer them, or start a new check.');
+    expect(said.parentElement).not.toHaveAttribute('data-news');
     await user.click(within(said.parentElement!).getByRole('button', {name: 'Open Setup'}));
     expect(onAiMatch).toHaveBeenCalledTimes(1);
     unmount();
@@ -151,6 +152,8 @@ describe('records that the check does not cover', () => {
     renderPage();
     const one = await screen.findByText('1 record is not covered by the check. You answer it.');
     expect(within(one.parentElement!).queryByRole('button')).toBeNull();
+    // It only informs, so one such line shows at a time.
+    expect(one.parentElement).toHaveAttribute('data-news');
   });
 
   it('are not named to others, nor when there are none', async () => {
@@ -181,10 +184,10 @@ describe('a record the AI decided', () => {
     ],
   };
   const CRITERION = 'Animal study';
-  function serveOne(over: object = {}, criterion: string | null = CRITERION) {
+  function serveOne(over: object = {}) {
     const abstract = {...assignmentFor(opened.listRow(1)).article, abstract: 'Adults walked every day.'};
     const served = backend({1: {...AIS, article: abstract, ...over}, 2: {status: 'awaiting_me'}}, {inclusion: ['Adults']});
-    served.state.byAi.set('a1', {decision: 'exclude', criterion});
+    served.state.byAi.set('a1', {decision: 'exclude', criterion: CRITERION});
     const ai = serveAi();
     ai.findings.a1 = AGAINST;
     return {...served, ai};
@@ -245,8 +248,8 @@ describe('a record the AI decided', () => {
     expect(screen.queryByText('This record already has a full-text answer.')).toBeNull();
   });
 
-  it('while a later check is open the word stays, and neither the criterion nor a finding is there', async () => {
-    const {ai} = serveOne({}, null);
+  it('while a later check is open the word stays, and neither the criterion read before it nor a finding is there', async () => {
+    const {ai} = serveOne();
     mount(only({exclusion_reasons: []}, true), OPEN);
     await reading('Barros');
     expect(screen.getByText('AI: Excluded')).toBeInTheDocument();

@@ -5,12 +5,13 @@ import {formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {foundText} from '@/lib/screening/aiOnly';
 import {count, recordCount} from '@/lib/screening/aiView';
-import type {Decides} from '@/lib/screening/home';
+import {isCheckOpen, type Decides} from '@/lib/screening/home';
 import type {
   ScreeningAiAcceptance,
   ScreeningAiCheckRead,
   ScreeningAiDecisionsRead,
 } from '@/services/screeningAiService';
+import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 type Key = keyof typeof screeningAiOnly;
 
@@ -21,6 +22,10 @@ const counted = (n: number, one: Key, many: Key): string[] => {
   if (n === 0) return [];
   return [n === 1 ? say(one) : say(many, {n: count(n), records: recordCount(n)})];
 };
+
+/** The criterion the AI excluded by; none while a random check is open, also of a list that was read before it. */
+export const criterionOfAi = (row: ScreeningRecordRow, config: ScreeningConfigRead): string | null =>
+  isCheckOpen(config) ? null : (row.ai_decision?.criterion ?? null);
 
 /** What an acceptance would do now. `decides`: who does until then. */
 export function acceptanceLines(acceptance: ScreeningAiAcceptance, decides: Decides | null): string[] {

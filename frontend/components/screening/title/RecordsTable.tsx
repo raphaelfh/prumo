@@ -11,6 +11,7 @@ import {useState} from 'react';
 import {useAiResults} from '@/hooks/screening/useScreeningAi';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {criterionOfAi} from '@/lib/screening/aiDecides';
 import {resultState} from '@/lib/screening/aiView';
 import {isAiMatchOn} from '@/lib/screening/home';
 import type {Show} from '@/lib/screening/place';
@@ -144,7 +145,7 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
       cell: (row) => (
         <>
           <Answered row={row} viewer={viewer} />
-          <Under row={row} viewer={viewer} />
+          <Under row={row} config={config} />
         </>
       ),
     });
@@ -177,7 +178,7 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
               {row.first_author ? recordName(row.first_author, row.publication_year, row.title) : row.publication_year}
             </span>
             {hasMatch && matchOf(row, true)}
-            {hasAnswers && <Under row={row} viewer={viewer} />}
+            {hasAnswers && <Under row={row} config={config} />}
             {isFullText && (
               <span className="text-[13px] text-muted-foreground">
                 {t('screeningLists', row.has_pdf ? 'cardPdf' : 'cardNoPdf')}
@@ -199,8 +200,9 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
 }
 
 /** Under an answer: its reason, or the criterion the AI excluded by, and what became of the record. */
-function Under({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
-  return [row.ai_decision?.criterion, reasonOf(row, viewer), viewer ? null : afterMine(row)].map(
+function Under({row, config}: {row: ScreeningRecordRow; config: ScreeningConfigRead}) {
+  const viewer = isReadOnly(config);
+  return [criterionOfAi(row, config), reasonOf(row, viewer), viewer ? null : afterMine(row)].map(
     (text) =>
       text && (
         <span key={text} className="block truncate text-[13px] text-muted-foreground">
