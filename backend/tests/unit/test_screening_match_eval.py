@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -380,6 +382,50 @@ def _start(
     return runner.main(
         argv, environ=KEY if environ is None else environ, ask=say, call=stub.call, build=stub.build
     )
+
+
+SONNET = ("--provider", "anthropic", "--model", "claude-sonnet-5-6")
+
+
+def test_another_effort_is_another_run_and_low_keeps_its_keys(folders: tuple[Path, Path]) -> None:
+    data, out = folders
+    low, medium = Stub(), Stub()
+
+    assert _start(folders, low, *SONNET) == 0
+    before = (out / "replies.jsonl").read_text(encoding="utf-8")
+    assert _start((data, out.with_name("medium")), medium, *SONNET, "--effort", "medium") == 0
+
+    assert low.options is not None and low.options.effort == "low"
+    assert medium.options is not None
+    assert medium.options == dataclasses.replace(low.options, effort="medium")
+    assert len(medium.sent) == len(low.sent) > 0
+    assert (out / "replies.jsonl").read_text(encoding="utf-8") == before
+    report = (out.with_name("medium") / "report.md").read_text(encoding="utf-8")
+    assert "- effort: medium" in report
+    tasks = [
+        runner._tasks(load_set(data), "anthropic", "claude-sonnet-5-6", effort)
+        for effort in ("low", "medium")
+    ]
+    assert not {t.key for t in tasks[0]} & {t.key for t in tasks[1]}
+    asked = ["anthropic", "claude-sonnet-5-6", prompt.VERSION]
+    first = tasks[0][0]
+    asked += [first.record.id, first.copy, first.user_prompt]  # type: ignore[list-item]
+    assert first.key == hashlib.sha256(json.dumps(asked).encode()).hexdigest()
+
+
+def test_each_effort_has_a_report_folder_of_its_own() -> None:
+    args = [*SONNET, "--dry-run"]
+    assert runner._parse(args).out == f"{runner.HOME}/report"
+    assert runner._parse([*args, "--effort", "low"]).out == f"{runner.HOME}/report"
+    assert runner._parse([*args, "--effort", "medium"]).out == f"{runner.HOME}/report-medium"
+    assert runner._parse([*args, "--effort", "medium", "--out", "x"]).out == "x"
+
+
+def test_an_effort_is_refused_for_a_model_that_takes_none(folders: tuple[Path, Path]) -> None:
+    stub = Stub()
+    with pytest.raises(SystemExit, match="takes no effort"):
+        _start(folders, stub, "--effort", "medium")
+    assert stub.sent == []
 
 
 @pytest.mark.parametrize("environ", [{}, {runner.ENV_KEY: "  "}, {"OPENAI_API_KEY": "other"}])

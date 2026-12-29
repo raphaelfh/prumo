@@ -25,13 +25,14 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from pydantic_ai import UsageLimits
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
 
+from app.core.config import ClaudeEffort
 from app.llm.adapters import effort_for
 from app.llm.catalog import find_entry, selectable_catalog
 from app.llm.extractor import (
@@ -104,14 +105,18 @@ class Stopped(Exception):
 # --- what to read ---------------------------------------------------------------------
 
 
-def _tasks(data: EvalSet, provider: str, model: str) -> list[Task]:
+def _tasks(
+    data: EvalSet, provider: str, model: str, effort: ClaudeEffort = prompt.EFFORT
+) -> list[Task]:
     """The trial review, the deciding ones, 100 of their records again, the reported ones."""
+    # The effort of the app is part of prompt.VERSION; only another one needs a word here.
+    other = [] if effort == prompt.EFFORT else [f"effort: {effort}"]
 
     def task(review: EvalReview, record: EvalRecord, copy: int = 0) -> Task:
         text = prompt.render_user_prompt(
             question=review.question, criteria=review.criteria, record=record.sent
         )
-        asked = json.dumps([provider, model, prompt.VERSION, record.id, copy, text])
+        asked = json.dumps([provider, model, prompt.VERSION, record.id, copy, text, *other])
         return Task(review, record, copy, text, hashlib.sha256(asked.encode()).hexdigest())
 
     def of(role: str) -> list[tuple[EvalReview, EvalRecord]]:
@@ -266,7 +271,9 @@ def _alone(folder: Path) -> Iterator[None]:
         yield
 
 
-async def _read(task: Task, *, call: StructuredCall, model: Any) -> dict[str, Any]:
+async def _read(
+    task: Task, *, call: StructuredCall, model: Any, effort: ClaudeEffort = prompt.EFFORT
+) -> dict[str, Any]:
     """One call, as a line of ``replies.jsonl``. A failed one keeps its tokens and its kind.
 
     ``uncounted`` holds what the limit takes for a request that failed without a count: it may
@@ -282,7 +289,7 @@ async def _read(task: Task, *, call: StructuredCall, model: Any) -> dict[str, An
             prompt_name=prompt.NAME,
             prompt_version=prompt.VERSION,
             usage_limits=USAGE_LIMITS,
-            options=OPTIONS,
+            options=replace(OPTIONS, effort=effort),
         )
     except ModelHTTPError as exc:
         usage, error = failed_usage(exc), f"HTTP {exc.status_code}"
@@ -341,7 +348,7 @@ def _run(
                     "tokens. Nothing was sent by this start."
                 )
             built = built or model()
-            row = loop.run(_read(task, call=call, model=built))
+            row = loop.run(_read(task, call=call, model=built, effort=args.effort))
             replies.add(row)
             cost.add(row["tokens_in"], row["tokens_out"])
             spent += row["tokens_in"] + row["tokens_out"] + row["uncounted"]
@@ -430,7 +437,7 @@ def _report(
         about={
             "provider": args.provider,
             "model": args.model,
-            "effort": effort_for(args.provider, args.model, prompt.EFFORT) or "not asked",
+            "effort": effort_for(args.provider, args.model, args.effort) or "not asked",
             "prompt_version": prompt.VERSION,
             "left out before the sample": f"{left_out_words(data.reviews)}. They are in no figure",
             "sources": SOURCES,
@@ -460,7 +467,8 @@ def _parse(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--data", default=f"{HOME}/data")
     parser.add_argument("--provider", required=True)
     parser.add_argument("--model", required=True)
-    parser.add_argument("--out", default=f"{HOME}/report")
+    parser.add_argument("--effort", choices=get_args(ClaudeEffort))
+    parser.add_argument("--out")
     parser.add_argument("--budget-tokens", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
@@ -468,6 +476,12 @@ def _parse(argv: Sequence[str]) -> argparse.Namespace:
     if entry is None or entry.deprecated:
         known = ", ".join(f"{e.provider} {e.model}" for e in selectable_catalog())
         raise SystemExit(f"prumo does not offer {args.provider} {args.model}. It offers: {known}")
+    if args.effort and effort_for(args.provider, args.model) is None:
+        raise SystemExit(f"{args.model} takes no effort. Leave --effort out. Nothing was sent.")
+    args.effort = args.effort or prompt.EFFORT
+    if args.out is None:  # each effort keeps its replies and its report apart
+        same = args.effort == prompt.EFFORT
+        args.out = f"{HOME}/report" if same else f"{HOME}/report-{args.effort}"
     if not args.dry_run and args.budget_tokens <= 0:
         raise SystemExit("Give a limit with --budget-tokens, for example 8000000.")
     return args
@@ -519,7 +533,7 @@ def _go(
     model: Callable[[], Any] | None,
 ) -> int:
     """Show what is to do and what it costs; with a ``model``, ask, read and report."""
-    tasks, replies = _tasks(data, args.provider, args.model), Replies(out)
+    tasks, replies = _tasks(data, args.provider, args.model, args.effort), Replies(out)
     cost = Cost(PRICES.get((args.provider, args.model)))
     for task in tasks:
         if task.key in replies.by_key:
@@ -529,7 +543,9 @@ def _go(
     for review in data.reviews:
         kept = sum(r.kept for r in review.records)
         print(f"{review.role:9} {review.id}: {kept} kept, {len(review.records) - kept} others")
-    print(f"\n{args.provider} {args.model}, prompt {prompt.VERSION}")
+    effort = effort_for(args.provider, args.model, args.effort)
+    asked = f", {effort} effort" if effort else ""
+    print(f"\n{args.provider} {args.model}{asked}, prompt {prompt.VERSION}")
     if any(replies.used):
         print(f"Used so far: {cost.words(*replies.used)}.")
     print(f"{len(tasks) - len(left)} calls are done. {len(left)} calls to make: ", end="")

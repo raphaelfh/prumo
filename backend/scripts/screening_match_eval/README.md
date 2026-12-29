@@ -109,9 +109,24 @@ It stops and asks three times. Type `yes` and Enter to go on; anything else stop
 `--budget-tokens` is a hard limit for one start; each new start has its own. The run stops by itself
 before a record that could pass it. A request that failed without saying what it cost counts as the
 most it can cost. At the prices of step 4, 8,000,000 tokens are never more than US$ 9.60 with Luna,
-US$ 40 with Haiku, US$ 80 with Sonnet and US$ 96 with Terra; what you should expect is in the table. A record is only
-sent while the most it can take is still free, 70,000 to 100,000 tokens, so a smaller limit sends
-nothing.
+US$ 40 with Haiku, US$ 80 with Sonnet and US$ 96 with Terra; what you should expect is in the table.
+A record is only sent while the most it can take is still free, 70,000 to 100,000 tokens, so a
+smaller limit sends nothing.
+
+### Sonnet at medium effort
+
+The app asks Claude at low effort. To see what that loses, run the same line once more with
+`--effort medium` at its end. It reads the same records, is paid apart, and keeps its replies and
+its report in `~/prumo-comparison/report-medium`.
+
+Fixed on 2026-12-28, before any run: the app stays at low, unless one of these is true.
+
+- Low ends in a STOP and medium does not.
+- Of the kept records of the deciding reviews that both runs read, low suggests to exclude at least
+  five more than medium, and medium does not end in a STOP.
+
+If both end in a STOP, neither is used as it is. The way the match is formed is read from the run
+at the effort that stays.
 
 ## 6. Stop and go on
 
