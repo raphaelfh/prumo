@@ -58,7 +58,7 @@ async function start(document: StrategyDocument, concepts: StrategyPageRead['con
   return {strategy, pubmed, view};
 }
 
-const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 const removeConcept = async (name: string) => {
   await openConcept(name);
   await userEvent.click(within(screen.getByRole('group', {name})).getByRole('button', {name: 'Remove concept'}));

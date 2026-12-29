@@ -76,11 +76,7 @@ export function PartRow({part, number, hue, tick}: PartRowProps) {
   }
   return (
     <label
-      className={cn(
-        ROW,
-        'grid-cols-[1rem_1.25rem_1fr] @[36rem]/strategy:grid-cols-[1rem_1.25rem_9rem_1fr]',
-        tick.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
-      )}
+      className={cn(ROW, 'grid-cols-[1rem_1.25rem_1fr] @[36rem]/strategy:grid-cols-[1rem_1.25rem_9rem_1fr]')}
     >
       <Checkbox
         className="mt-0.5"
