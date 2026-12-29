@@ -257,6 +257,19 @@ describe('the reading screen', () => {
     scrolled.mockRestore();
   });
 
+  it('a window made narrow with Criteria open has it under the text, and the toggle is not pressed', async () => {
+    serveFirst();
+    const {choose} = mount(FIRST, QUEUE);
+    await reading('Costa');
+    await screen.findByText('AI suggests: Exclude');
+    const toggle = () => screen.getByRole('button', {name: /right panel|side panel/i});
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    cover.value = true;
+    choose({...FIRST});
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getAllByText('AI suggests: Exclude')).toHaveLength(1);
+  });
+
   it('an order that fails says so over the text, and Retry reads it again', async () => {
     const {ai: held} = serveFirst();
     held.order = null;
