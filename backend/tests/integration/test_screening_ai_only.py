@@ -303,6 +303,17 @@ async def test_accept_is_refused_after_new_criteria_and_open_again_when_they_are
     await accepted(db, project)
 
 
+async def test_an_older_result_is_not_accepted_while_a_check_is_open(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, _, first = await finished_check(db)
+    await start_in(db, project, await _later_imports(db, project, 12))
+    refused = await ask_accept(db, project, check_id=first)
+    assert refused.json()["error"]["details"]["why"] == "check_open"
+    assert await _choices(db, project) == [("one_person", True)]
+
+
 async def test_accept_and_the_batch_ask_for_the_step_again(db_session: AsyncSession) -> None:
     db = db_session
     project, *_ = await finished_check(db)
