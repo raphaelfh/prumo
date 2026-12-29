@@ -60,7 +60,7 @@ import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
 import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
 import {MissingPdfsShortcut} from '../ScreeningToolbarActions';
 import {CriteriaView} from './CriteriaView';
-import {HomeRows, type HomeTerms} from './HomeRows';
+import {HomeRows, type HomeAiOrder, type HomeTerms} from './HomeRows';
 import {LastAnswers} from './LastAnswers';
 import {LastRecord} from './LastRecord';
 import {HeldCopies, NothingLeft} from './NothingLeft';
@@ -243,10 +243,15 @@ function Home({phase, projectId, config, list, order, reading, check, request, o
   const aiReading = phase === 'title_abstract' && isAiMatchOn(config) ? reading : undefined;
   const isFirst = phase === 'title_abstract' && isAiFirst(config);
   const byAi = useAiOrder(projectId, isFirst && config.can_review && left > 0);
-  let orderRow: ScreeningOrderRead | string | undefined;
+  let orderRow: ScreeningOrderRead | HomeAiOrder | undefined;
   // Under AI first nobody reads by their own sorting.
-  if (left > 0 && isFirst) orderRow = config.can_review ? orderLine(byAi.data, byAi.isMissing) : undefined;
-  else if (left > 0) orderRow = order;
+  if (left > 0 && !isFirst) orderRow = order;
+  else if (left > 0 && config.can_review) {
+    orderRow = {
+      text: orderLine(byAi.data, byAi.isMissing),
+      onRetry: byAi.isMissing ? () => void byAi.refetch() : undefined,
+    };
+  }
   const moved = useLineMoved(projectId, aiReading?.line, aiReading !== undefined);
 
   const mounted = useRef(true);

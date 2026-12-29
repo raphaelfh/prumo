@@ -120,6 +120,29 @@ describe('AI first on the home', () => {
     );
   });
 
+  it('Retry in its row asks for the order again, and the row keeps the focus', async () => {
+    const ai = serveAi();
+    ai.order = null;
+    serve([row()], config(FIRST));
+    const {user} = renderHome();
+    const retry = await screen.findByRole('button', {name: 'Retry'}, {timeout: 4000});
+    expect(retry).toHaveAccessibleDescription(/^Reading order Could not load the order by AI match\./);
+    ai.order = {line: null, above: ['x', 'y'], below: [], not_scored: []};
+    await user.click(retry);
+    await waitFor(async () => expect(await orderRow()).toHaveTextContent('2 scored, 0 not scored.'));
+    expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
+    expect(await orderRow()).toHaveFocus();
+  });
+
+  it('has no Retry while the order is there', async () => {
+    const ai = serveAi();
+    ai.order = {line: null, above: ['x'], below: [], not_scored: []};
+    serve([row()], config(FIRST));
+    renderHome();
+    await waitFor(async () => expect(await orderRow()).toHaveTextContent('1 scored'));
+    expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
+  });
+
   it('is not asked for by who does not answer', async () => {
     const ai = serveAi();
     serve([row()], config({...VIEWER, ...FIRST}));
