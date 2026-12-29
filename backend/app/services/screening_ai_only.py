@@ -282,8 +282,7 @@ async def check_state(
     elif newest.ended_at is None:
         read = await _open_read(db, newest, person_id if roles.can_review else None)
     else:
-        read = _ended_read(newest)
-        read.accepted = await _accepted(db, newest)
+        read = await _ended_read(db, newest, for_manager=roles.can_manage)
     if not roles.can_manage:
         return read
     if newest is not None and newest.ended_at is None:
@@ -293,8 +292,6 @@ async def check_state(
         ready = await _readiness(db, project_id)
         why, pool = ready.why_not, None if ready.pool is None else len(ready.pool)
         read.earlier = [ended_check(check) for check in checks]
-        if newest is not None and read.result is not None and read.accepted is None:
-            read.acceptance = await _acceptance(db, newest)
     read.can_start, read.why_not, read.pool = why is None, why, pool
     return read
 
@@ -320,8 +317,12 @@ async def _open_read(
     )
 
 
-def _ended_read(check: ScreeningAiCheck) -> ScreeningAiCheckRead:
+async def _ended_read(
+    db: AsyncSession, check: ScreeningAiCheck, *, for_manager: bool
+) -> ScreeningAiCheckRead:
     result = _result(check)
+    accepted = await _accepted(db, check)
+    can_be = for_manager and result is not None and accepted is None
     return ScreeningAiCheckRead(
         state="closed" if result is None else "result",
         check_id=check.id,
@@ -331,6 +332,8 @@ def _ended_read(check: ScreeningAiCheck) -> ScreeningAiCheckRead:
         kept=check.kept or 0,
         left_the_review=check.left_review or 0,
         result=result,
+        accepted=accepted,
+        acceptance=await _acceptance(db, check) if can_be else None,
     )
 
 

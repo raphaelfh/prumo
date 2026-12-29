@@ -14161,7 +14161,7 @@ export interface components {
             can_accept: boolean;
             /**
              * Exclude
-             * @description Records the AI would exclude, and nobody would read. While two people decide, also one that a single person answered: that answer then stands instead.
+             * @description Records the AI would exclude, and nobody would read. While two people decide, also those they answered without an outcome yet: the answers then stand instead.
              */
             exclude?: number | null;
             /**

@@ -65,7 +65,7 @@ class ScreeningAiAcceptance(BaseModel):
     exclude: int | None = Field(
         default=None,
         description="Records the AI would exclude, and nobody would read. While two people "
-        "decide, also one that a single person answered: that answer then stands instead.",
+        "decide, also those they answered without an outcome yet: the answers then stand instead.",
     )
     include: int | None = Field(
         default=None, description="Records it would keep for full text; counted likewise."
