@@ -340,7 +340,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                   data-row-group=""
                   className="border-b border-border/40 bg-muted/40 px-4 py-1.5"
                 >
-                  <h2 className={HEADING_CLASS}>{item.text}</h2>
+                  <h3 className={HEADING_CLASS}>{item.text}</h3>
                 </div>
               );
             }

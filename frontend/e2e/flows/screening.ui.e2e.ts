@@ -133,7 +133,8 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
 
   await owner.goto(SCREENING_URL);
   await expect(headline(owner)).toHaveText("4 left");
-  await expect(owner.getByRole("tab", { name: "Title & abstract 4", exact: true })).toHaveAttribute("aria-selected", "true");
+  // Beside the open Setup the views are one menu, which names the one that is open.
+  await expect(owner.locator("header").getByRole("button", { name: "Title & abstract 4", exact: true })).toBeVisible();
   await showing(owner, "All").click();
   await expect(owner).toHaveURL(/[?&]show=all\b/);
   await expect(owner.getByRole("button", { name: RECORD_TITLE })).toHaveCount(4);

@@ -106,6 +106,8 @@ export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = 
         <span
           className={cn(
             'truncate',
+            // Over the list, a long name leaves the two buttons their place on the same line.
+            wrap && '@[45rem]/frame:max-w-[26rem]',
             reason && 'max-w-full',
             reason && !wrap && '@[35rem]/answerbar:max-w-[40%] @[35rem]/answerbar:shrink-0',
           )}
