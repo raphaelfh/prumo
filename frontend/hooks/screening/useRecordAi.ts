@@ -145,6 +145,8 @@ export function useRecordAi({projectId, config, hasMatch, read, terms, criteria,
   if (waitsForBoth) top = {is: 'says', lines: [t('screeningAi', 'whenBoth')]};
   else if (isOffered) top = {is: 'offer'};
   else if (findings.isError) top = {is: 'failed'};
+  // The button is gone, so the press needs a sign.
+  else if (isAsked && findings.isPending) top = {is: 'says', lines: [t('screeningAi', 'loading')]};
   else if (found) {
     const lines = [state, isMarked ? t('screeningAi', 'willBeMarked') : null].filter((line) => line !== null);
     if (lines.length > 0) top = {is: 'says', lines};

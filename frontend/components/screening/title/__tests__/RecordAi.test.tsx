@@ -89,6 +89,53 @@ describe('Show now', () => {
     await waitFor(() => expect(live()).toHaveTextContent('AI match 71. AI seen before answering.'));
   });
 
+  it('says that it loads until the reply is there', async () => {
+    const ai = await open();
+    let release = () => {};
+    ai.hold = new Promise<void>((done) => {
+      release = done;
+    });
+    key('r');
+    expect(await screen.findByText('Loading the AI match…')).toBeVisible();
+    release();
+    expect(await screen.findByText('71')).toBeVisible();
+    expect(screen.queryByText('Loading the AI match…')).toBeNull();
+  });
+
+  it('its reply is dropped where another record or answer has come since', async () => {
+    const ai = await open();
+    let release = () => {};
+    ai.hold = new Promise<void>((done) => {
+      release = done;
+    });
+    key('r');
+    await waitFor(() => expect(ai.askedFindings).toEqual(['a1!']));
+    key('e');
+    await reading('Costa');
+    release();
+    await pause(50);
+    expect(screen.queryByText('It is about adults.')).toBeNull();
+    expect(live()).not.toHaveTextContent('AI seen before answering');
+    expect(showNow()).toBeVisible();
+  });
+
+  it('is gone, with what it showed, once two people decide', async () => {
+    backend({1: withText(1, WAITS)}, CRITERIA);
+    const ai = serveAi();
+    ai.findings.a1 = FOUND;
+    const {choose} = mount(AI_ONE, QUEUE);
+    await reading('Barros');
+    key('r');
+    expect(await screen.findByText('71')).toBeVisible();
+    choose(AI_TWO);
+    expect(screen.queryByText('71')).toBeNull();
+    expect(screen.queryByText('It is about adults.')).toBeNull();
+    expect(showNow()).toBeNull();
+    key('r');
+    await pause(50);
+    expect(ai.askedFindings).toEqual(['a1!']);
+  });
+
   it('R with Criteria closed opens it at the button and sends nothing, with Criteria open it presses it', async () => {
     localStorage.setItem(PANEL, JSON.stringify({open: false, view: 'criteria'}));
     const ai = await open();

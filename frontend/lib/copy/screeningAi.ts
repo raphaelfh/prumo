@@ -70,6 +70,7 @@ export const screeningAi = {
   afterAnswer: 'AI match after you answer',
   showNow: 'Show now',
   showNowMarks: 'Show now marks your answer: AI seen before answering.',
+  loading: 'Loading the AI match…',
   willBeMarked: 'Your answer will be marked: AI seen before answering.',
   seenBefore: 'AI seen before answering.',
   inTitle: 'In the title.',
