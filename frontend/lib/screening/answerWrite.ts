@@ -1,9 +1,16 @@
 /** One write of the answer queue: what is sent, and what a read of its record says about it. */
 import {ApiError} from '@/integrations/api/client';
-import type {GivenAnswer} from '@/lib/screening/answerQueue';
 import {SETTLED_BY_COLLEAGUE, SETTLED_DIFFERENTLY} from '@/lib/screening/errors';
 import type {RecordRef} from '@/lib/screening/queueList';
 import type {ScreeningArbitrationCreate, ScreeningAssignmentRead, ScreeningDecisionCreate} from '@/services/screeningService';
+
+export interface GivenAnswer {
+  decision: ScreeningDecisionCreate['decision'];
+  /** Of an Exclude at full text: the server's own text. */
+  exclusionReason?: string | null;
+  /** As it stood on screen; one edited after a failure is read from `notes` by Retry. */
+  note?: string;
+}
 
 export interface Sent {
   record: RecordRef;

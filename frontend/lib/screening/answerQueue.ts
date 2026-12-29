@@ -34,6 +34,7 @@ import {
   rationaleOf,
   settledByColleague,
   type DecisionWrite,
+  type GivenAnswer,
   type Sent,
   type Write,
 } from '@/lib/screening/answerWrite';
@@ -56,14 +57,6 @@ const AHEAD = 3;
 
 type Undoable = NonNullable<ScreeningRecordsRead['undoable']>;
 type Decision = ScreeningDecisionCreate['decision'];
-
-export interface GivenAnswer {
-  decision: Decision;
-  /** Of an Exclude at full text: the server's own text. */
-  exclusionReason?: string | null;
-  /** As it stood on screen; one edited after a failure is read from `notes` by Retry. */
-  note?: string;
-}
 
 /** An answer given outside the queue. */
 export interface GivenAgain extends GivenAnswer {
