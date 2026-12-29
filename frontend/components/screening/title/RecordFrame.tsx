@@ -444,11 +444,14 @@ function Frame({
       <Reading read={read} headingRef={headingRef}>
         {children}
         {isUnderText && (
-          <section aria-labelledby={underTextId} className="flex flex-col gap-2 border-t border-border/40 pt-4">
-            <h2 id={underTextId} ref={criteriaRef} tabIndex={-1} className="px-2 text-sm font-semibold outline-hidden">
-              {t('screeningRead', 'criteria')}
-            </h2>
-            {criteriaIn(false)}
+          <section aria-labelledby={underTextId} className="border-t border-border/40 pt-4">
+            {/* What stands in it keeps the inset of the panel: here it lines up with the text. */}
+            <div className="-mx-2 flex flex-col gap-2">
+              <h2 id={underTextId} ref={criteriaRef} tabIndex={-1} className="px-2 text-sm font-semibold outline-hidden">
+                {t('screeningRead', 'criteria')}
+              </h2>
+              {criteriaIn(false)}
+            </div>
           </section>
         )}
       </Reading>

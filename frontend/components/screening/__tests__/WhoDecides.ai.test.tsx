@@ -201,6 +201,7 @@ describe('one person, AI first', () => {
     return line(FIRST);
   };
   const ONE_PERSON = 'One person decides';
+  const TWO_PEOPLE = "Two people decide, without seeing each other's answers";
 
   it('stands between one person and two, at title and abstract only', async () => {
     serveAi();
@@ -208,8 +209,7 @@ describe('one person, AI first', () => {
     await first();
     const names = screen.getAllByRole('radio').map((one) => document.querySelector(`label[for="${one.id}"]`)!.textContent);
     expect(names).toEqual([
-      ONE_PERSON, FIRST, "Two people decide, without seeing each other's answers",
-      ONE_PERSON, "Two people decide, without seeing each other's answers", 'No full-text step',
+      ONE_PERSON, FIRST, TWO_PEOPLE, ONE_PERSON, TWO_PEOPLE, 'No full-text step',
     ]);
   });
 
@@ -219,7 +219,9 @@ describe('one person, AI first', () => {
     const user = userEvent.setup();
     await user.click(await first());
     expect(screen.getByText(/^The AI reads each record first\. You then read it and answer every one\./)).toBeVisible();
-    await screen.findByText(/^The AI will read 1,648 records/);
+    const offer = await screen.findByText(/^The AI will read 1,648 records/);
+    // Under its own line, before the next choice.
+    expect(offer.compareDocumentPosition(line(TWO_PEOPLE)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
     await user.click(save());
     await waitFor(() => expect(seen.saves).toHaveLength(1));
@@ -258,7 +260,7 @@ describe('one person, AI first', () => {
     const seen = show({cfg: chosen(true, 'before'), match: true, shows: 'before'});
     const user = userEvent.setup();
     await first();
-    await user.click(line("Two people decide, without seeing each other's answers"));
+    await user.click(line(TWO_PEOPLE));
     await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
     await user.click(save());
     await waitFor(() => expect(seen.saves).toHaveLength(1));

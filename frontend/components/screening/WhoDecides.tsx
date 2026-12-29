@@ -76,7 +76,7 @@ interface PhaseChoiceProps {
   read: ScreeningPolicyRead;
   disabled: boolean;
   /** Left out where the server has no AI first. */
-  aiFirst?: {isWithoutCriteria: boolean};
+  aiFirst?: {isWithoutCriteria: boolean; about: ReactNode};
   onChange: (value: Line) => void;
   /** Under the list. */
   children?: ReactNode;
@@ -135,6 +135,7 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, onChange, c
                     <CriteriaLink />
                   </div>
                 )}
+                {option === 'ai_first' && aiFirst?.about && <div className="mt-1.5">{aiFirst.about}</div>}
                 {phase === 'full_text' && option === 'one_person' && value === 'one_person' && !tooFew && (
                   <Button
                     type="button"
@@ -415,6 +416,8 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
       {offer.isFetching && <p className="text-[13px] text-muted-foreground">{t('screeningAi', 'offerLoading')}</p>}
     </div>
   );
+  const firstAbout =
+    offered || (showsChange && <p className="text-[13px] text-foreground">{t('screeningAi', 'firstReads')}</p>);
   const pick = (phase: Phase, line: Line) => {
     if (phase === 'title_abstract') setPickedFirst(line === 'ai_first');
     setPicked((previous) => ({...previous, [phase]: line === 'ai_first' ? 'one_person' : line}));
@@ -430,18 +433,13 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
         stored={storedFirst ? 'ai_first' : read.title_abstract?.decides}
         read={read}
         disabled={save.isPending}
-        aiFirst={hasFirst ? {isWithoutCriteria} : undefined}
+        aiFirst={hasFirst ? {isWithoutCriteria, about: isFirst ? firstAbout : null} : undefined}
         onChange={(line) => pick('title_abstract', line)}
       >
         {config.ai && !isFirst && (
           <AiTick isOn={isAi} isWithoutCriteria={isWithoutCriteria} disabled={save.isPending} onChange={setPickedAi}>
             {offered}
           </AiTick>
-        )}
-        {isFirst && (offered || showsChange) && (
-          <div className="mt-3 pl-6">
-            {offered || <p className="text-[13px] text-foreground">{t('screeningAi', 'firstReads')}</p>}
-          </div>
         )}
       </PhaseChoice>
       <PhaseChoice
