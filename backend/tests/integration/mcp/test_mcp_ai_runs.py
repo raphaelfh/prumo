@@ -24,9 +24,11 @@ from app.utils.compact_json import RESULT_CAP, compact_json
 from app.worker import queue_health
 from tests.integration.conftest import SEED
 from tests.integration.helpers.batch_fixtures import make_agent_batch, make_article, make_batch
+from tests.integration.helpers.screening_fixtures import add_decision, enroll_articles
+from tests.integration.helpers.screening_fixtures import set_policy as set_screening
 from tests.integration.mcp.ai_run_helpers import plan_args as _args
 from tests.integration.mcp.ai_run_helpers import ready_article as _article
-from tests.integration.mcp.ai_run_helpers import ready_env
+from tests.integration.mcp.ai_run_helpers import ready_env, start_args
 from tests.integration.mcp.ai_run_helpers import set_policy as _policy
 from tests.integration.mcp.ai_run_helpers import set_rung as _rung
 from tests.integration.mcp.article_seed import insert_pdf
@@ -90,6 +92,42 @@ async def test_ready_plan_defaults_the_template_and_mints_a_bound_token(
     assert "plan-suite-key" not in json.dumps(plan)
     assert not db_session.new and not db_session.dirty
     assert (await db_session.execute(text(actions))).scalar_one() == before
+
+
+async def test_default_run_follows_screening_and_the_confirmation_says_so(
+    mcp_client, pat_primary_rw_ai_run, db_session: AsyncSession
+) -> None:
+    await _policy(db_session)
+    await set_screening(db_session, SEED.primary_project, title_abstract="one_person")
+    included = await _article(db_session, "screened in")
+    excluded = await _article(db_session, "screened out")
+    waiting = await _article(db_session, "not screened yet")
+    yes, no = await enroll_articles(
+        db_session, SEED.primary_project, [included, excluded], by=SEED.primary_profile
+    )
+    await add_decision(db_session, no, SEED.primary_profile, "exclude", reason="Not ML")
+    default = {"project_id": str(SEED.primary_project)}
+
+    async def plan(args: dict[str, Any]) -> dict:
+        return structured(await call_tool(mcp_client, pat_primary_rw_ai_run, "plan_ai_run", args))
+
+    before = await plan(default)
+    ids = {a["article_id"] for a in before["articles"]}
+    assert {str(included), str(waiting)} <= ids and str(excluded) not in ids
+    assert "No article is included in screening yet" in before["confirmation"]
+
+    await add_decision(db_session, yes, SEED.primary_profile, "include")
+    after = await plan(default)
+    assert [a["article_id"] for a in after["articles"]] == [str(included)]
+    assert "Chosen from the articles included in screening." in after["confirmation"]
+
+    named = await plan(_args(included, excluded))
+    assert named["counts"]["will_run"] == 2
+    assert "1 of them would not be chosen by default" in named["confirmation"]
+    assert "chosen" not in (await plan(_args(included)))["confirmation"].lower()
+
+    stale = await call_tool(mcp_client, pat_primary_rw_ai_run, "start_ai_run", start_args(before))
+    assert error_payload(stale)["code"] == "PLAN_STALE"
 
 
 async def test_no_active_extraction_template_lists_the_templates(

@@ -55,6 +55,7 @@ from app.services.ai_run_plan_service import (
     build_plan,
     will_run_digest,
 )
+from app.services.article_scope_service import AiRunBasis
 from app.services.extraction_batch_service import (
     AgentRunOrigin,
     ExtractionBatchService,
@@ -109,6 +110,13 @@ _WARNING_TEXT: dict[str, str] = {
     ),
     "VERIFIED_MODE_TWO_PASSES": "Verified mode runs every section twice.",
 }
+_BASIS_TEXT: dict[AiRunBasis, str] = {
+    "included": " Chosen from the articles included in screening.",
+    "not_excluded": (
+        " No article is included in screening yet: chosen from those not excluded so far."
+    ),
+    "all": " Screening is not set up: chosen from all articles in the project.",
+}
 _PAYER_PHRASE = {
     "your_key": "your own API key",
     "project_key": "the project's shared API key",
@@ -127,6 +135,18 @@ def _selection_claim(plan: PlanCore) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
+def _scope_text(plan: PlanCore) -> str:
+    """Which articles these are. About named ones: a count only, never why each is out."""
+    if plan.selection == "remaining":
+        return _BASIS_TEXT[plan.basis]
+    if not plan.outside_scope:
+        return ""
+    return (
+        f" {plan.outside_scope} of them would not be chosen by default: "
+        "left out by screening, or a removed duplicate."
+    )
+
+
 def _confirmation(plan: PlanCore, payer: str) -> str:
     engine = plan.engine
     assert engine is not None  # no AI_NOT_CONFIGURED blocker => the engine resolved
@@ -140,7 +160,7 @@ def _confirmation(plan: PlanCore, payer: str) -> str:
         f"Run AI extraction on {len(plan.will_run_ids)} of {plan.requested} articles in "
         f'project "{plan.project_name}" with {engine.label or engine.model} '
         f"({engine.mode} mode, {passes} pass{'es' if passes > 1 else ''} per section), "
-        f"paid with {_PAYER_PHRASE[payer]}.{skip_text} "
+        f"paid with {_PAYER_PHRASE[payer]}.{_scope_text(plan)}{skip_text} "
         "AI only adds suggestions; answers people gave are kept. "
         "Reviewers of these articles will see the suggestions."
     )
@@ -167,7 +187,8 @@ def _skip_counts(plan: PlanCore) -> dict[str, int]:
     description=(
         "Preview an AI extraction run without starting it. Use ONLY when the user explicitly "
         "asked, in this conversation, to run AI extraction. Defaults to the project's active "
-        "extraction template and the articles without AI suggestions yet. Returns what would "
+        "extraction template and, among the articles included in screening, those without AI "
+        "suggestions yet; while none is included, among those not excluded. Returns what would "
         "run, what is skipped and why, the model, who pays, a token estimate, blockers, and a "
         "`confirmation` text to show the user verbatim. Runs no AI and changes nothing."
     ),

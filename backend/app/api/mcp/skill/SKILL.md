@@ -12,13 +12,13 @@ If a tool named here is not in your list, this connection does not include it. E
 ## Find and read
 
 1. `list_projects`, then `get_project`. When several projects fit, ask which one.
-2. `search_project_text` finds where a term appears. It searches only articles whose text prumo has parsed; to find the others, page through `list_articles` without filtering by text and see which ones have none. It matches words as written: try the plural, other spellings and the other language of the articles before you say something is absent, and say which articles were not searched.
+2. `search_project_text` finds where a term appears. It searches only articles whose text prumo has parsed; `list_articles` can list the ones without text. It matches words as written: try the plural, other spellings and the other language of the articles before you say something is absent, and say which articles were not searched.
 3. `list_articles` and `get_article` when the user names an article.
 4. `get_article_text` to read. Text comes in pages: continue until next_cursor is none. If you stopped early, say how far you read.
 5. `get_article_pdf` for figures or a garbled table. It returns a link that expires in 10 minutes. If you cannot open it, give it to the user and say you have not seen the figure.
 6. `get_extractions` for what has been extracted, `get_template` for the questions behind it.
 
-The connector does not show screening. Every list, count and search here can include excluded records and removed duplicates. Never call an article included, or count included studies, from these results: ask the user which articles count.
+The connector does not show screening decisions. Every list, count and search here can include excluded records and removed duplicates. Never call an article included, or count included studies, from these results: ask the user which articles count.
 
 A search snippet is a pointer, not evidence. Open the page before you state a number, a unit or a direction of effect.
 
@@ -54,7 +54,7 @@ If the user prefers a guided start, their client's prompt menu may offer `set_up
 
 ## AI extraction runs
 
-Start a run only when the user asks for one in this conversation. The default selection ignores screening decisions, so ask which articles to run before you plan. `plan_ai_run` shows what would run, the model and who pays, and starts nothing. If it lists blockers, explain them and stop. Show its confirmation word for word, wait for a clear yes, then call `start_ai_run` with the plan's values unchanged. If the plan is stale, plan again and ask again.
+Start a run only when the user asks for one in this conversation. Unless the user names articles, it covers those included in screening or, while none is, those not excluded. `plan_ai_run` shows what would run, the model and who pays, and starts nothing. If it lists blockers, explain them and stop. Tell the user its warnings, show its confirmation word for word, wait for a clear yes, then call `start_ai_run` with the plan's values unchanged. If the plan is stale, plan again and ask again.
 
 Afterwards, check `get_ai_runs` when the user asks, not in a loop. It shows only this user's runs; an empty list does not mean nobody ran AI. `cancel_ai_run` stops the queued articles; up to two already running still finish. The run adds suggestions; reviewers check each one in the app. The prompt menu may also offer `run_ai_extraction`.
 
