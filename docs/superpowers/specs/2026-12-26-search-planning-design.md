@@ -229,6 +229,7 @@ off and says which.
   and why (text strategy only; a concept strategy writes the reason with each limit), reused search or published filter, and peer review of
   the query with **Copy for review**. **No limits used** writes that sentence in the note.
 - A folded row or block keeps what was typed, says "Not finished" while some of it cannot be saved yet, and leaving still asks.
+- A print shows every note that holds something, folded or not. PubMed's reading, like the query, prints when it is open.
 - What each block and row is for is in a hint beside its name: a tooltip with a mouse or the keyboard, a popover on touch.
 - A viewer sees no row that is empty and that they cannot fill; the peer review row stays, for the copy.
 - Tests: `ReportNotes.test.tsx`, `StrategyCheckPane.test.tsx`, `StrategyLook.test.tsx`, `search-planning.ui.e2e.ts`.

@@ -34,16 +34,16 @@ owner: '@raphaelfh'
 
 ### Task 1: the report notes
 
-- [ ] `frontend/test/components/ReportNotes.test.tsx`: closed when nothing is noted and open when something is; the state of each row; Review Focus 1, 2, 3 and 5; "No limits used" writes the note; the note says that it does not limit the search.
-- [ ] `NoteRow.tsx`, `ReportNotes.tsx`; `ReusedSources`, `PeerReview` and the note of `TextStrategyEditor` become bodies of rows; copy.
+- [x] `frontend/test/components/ReportNotes.test.tsx`: closed when nothing is noted and open when something is; the state of each row; Review Focus 1, 2, 3 and 5; "No limits used" writes the note; the note says that it does not limit the search.
+- [x] `NoteRow.tsx`, `ReportNotes.tsx`; `ReusedSources`, `PeerReview` and the note of `TextStrategyEditor` become bodies of rows; copy.
 
 ### Task 2: blocks and widths
 
-- [ ] Tests: the reading is behind "See how PubMed read it" and the warnings are not; the titles; the columns.
-- [ ] `StrategyColumns`, `StrategyView`, `StrategyCheckPane`, `PubmedCheckResult`, `KnownArticles`, `PubmedRecords`, `ConceptList`, `LimitsSection`, `TotalBar`, `ProtocolState`, `PlanLine`, `ProtocolSearchView`.
-- [ ] The old tests and `search-planning.ui.e2e.ts` follow the new words.
+- [x] Tests: the reading is behind "See how PubMed read it" and the warnings are not; the titles; the columns.
+- [x] `StrategyColumns`, `StrategyView`, `StrategyCheckPane`, `PubmedCheckResult`, `KnownArticles`, `PubmedRecords`, `ConceptList`, `LimitsSection`, `TotalBar`, `ProtocolState`, `PlanLine`, `ProtocolSearchView`.
+- [x] The old tests and `search-planning.ui.e2e.ts` follow the new words.
 
 ### Task 3: looked at, then shipped
 
-- [ ] Gates, independent review, screens at 1440, 1280, 820 and 390 px, sidebar open and closed, light and dark.
+- [x] Gates, independent review, screens at 1440, 1280, 820 and 390 px, sidebar open and closed, light and dark.
 - [ ] Dev, promotion, checks in production, status `shipped`.

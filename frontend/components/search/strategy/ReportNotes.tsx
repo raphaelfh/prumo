@@ -72,12 +72,13 @@ export function ReportNotes(props: ReportNotesProps) {
         <FieldHint label={name} hint={t('strategy', 'notesHint')} />
         <NoteState id={`${id}-state`}>{t('strategy', !open && inside.unfinished ? 'notFinished' : 'notesState')}</NoteState>
       </div>
-      <div id={`${id}-body`} hidden={!open} className="pt-2">
+      <div id={`${id}-body`} hidden={!open} data-prints={noted || undefined} className="pt-2">
         {document.mode === 'text' && (canReview || limitsNoted) && (
           <NoteRow
             name={t('strategy', 'textLimits')}
             hint={t('strategy', 'textLimitsHint')}
             state={t('strategy', limitsNoted ? 'noted' : 'notNoted')}
+            noted={limitsNoted}
             onUnfinished={inside.onUnfinished}
           >
             {() => <div ref={limitsRef} />}
@@ -94,6 +95,7 @@ export function ReportNotes(props: ReportNotesProps) {
                   ? t('strategy', 'sourcesOne')
                   : fill(t('strategy', 'sourcesMany'), {n: sources})
             }
+            noted={sources > 0}
             onUnfinished={inside.onUnfinished}
           >
             {(row) => (
@@ -112,6 +114,7 @@ export function ReportNotes(props: ReportNotesProps) {
           name={t('strategy', 'review')}
           hint={t('strategy', 'reviewHint')}
           state={reviewState(document, saved)}
+          noted={Boolean(document.peer_review)}
           onUnfinished={inside.onUnfinished}
         >
           {(row) => (

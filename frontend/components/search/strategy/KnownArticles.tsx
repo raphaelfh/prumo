@@ -128,7 +128,7 @@ export function KnownArticles({projectId, draft, signs, canReview, onUnfinished}
         <h3 id={`${id}-title`} className={SECTION_HEADING}>
           {t('strategy', 'known')}
         </h3>
-        <FieldHint label={t('strategy', 'known')} hint={t('strategy', 'knownHelp')} />
+        {canReview && <FieldHint label={t('strategy', 'known')} hint={t('strategy', 'knownHelp')} />}
       </div>
       {check.isBusy ? (
         <p role="status" className="text-muted-foreground">

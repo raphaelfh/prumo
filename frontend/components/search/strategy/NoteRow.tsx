@@ -25,7 +25,7 @@ export function FoldMark({open}: {open: boolean}) {
 /** How a note stands, in words. */
 export function NoteState({id, children}: {id: string; children: string}) {
   return (
-    <span id={id} className="ml-auto max-w-1/2 truncate rounded-md bg-muted px-1.5 py-0.5 text-xs text-foreground">
+    <span id={id} className="ml-auto max-w-1/2 rounded-md wrap-anywhere bg-muted px-1.5 py-0.5 text-xs text-foreground">
       {children}
     </span>
   );
@@ -35,12 +35,14 @@ interface NoteRowProps {
   name: string;
   hint: string;
   state: string;
+  /** It holds something, which a print shows even while the row is closed. */
+  noted: boolean;
   onUnfinished: OnUnfinished;
   /** `titleId` names the form in it. */
   children: (row: {titleId: string; onUnfinished: OnUnfinished}) => ReactNode;
 }
 
-export function NoteRow({name, hint, state, onUnfinished, children}: NoteRowProps) {
+export function NoteRow({name, hint, state, noted, onUnfinished, children}: NoteRowProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const inside = useUnfinishedInside(onUnfinished);
@@ -64,7 +66,7 @@ export function NoteRow({name, hint, state, onUnfinished, children}: NoteRowProp
         <FieldHint label={name} hint={hint} />
         <NoteState id={`${id}-state`}>{!open && inside.unfinished ? t('strategy', 'notFinished') : state}</NoteState>
       </div>
-      <div id={`${id}-body`} hidden={!open} className="py-2 pl-5">
+      <div id={`${id}-body`} hidden={!open} data-prints={noted || undefined} className="py-2 pl-5">
         {children({titleId, onUnfinished: inside.onUnfinished})}
       </div>
     </section>

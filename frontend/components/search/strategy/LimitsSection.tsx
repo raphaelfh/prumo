@@ -90,7 +90,7 @@ export function LimitsSection(props: LimitsSectionProps) {
                 <div className="min-w-0 flex-1">
                   <p className="text-foreground">{name}</p>
                   {detail && <p className="text-muted-foreground">{detail}</p>}
-                  <p className="text-muted-foreground">{limits[kind]?.reason}</p>
+                  <p className="max-w-[36em] text-muted-foreground">{limits[kind]?.reason}</p>
                 </div>
                 {canReview && (
                   <IconButton
