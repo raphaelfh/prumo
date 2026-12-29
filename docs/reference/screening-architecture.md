@@ -33,7 +33,13 @@ The frontend is under `frontend/components/screening/`; the design is
   groups to compare lands on Duplicates, everybody else on Title & abstract. A read that fails or is late
   means Title & abstract. The decision replaces the history entry.
 - `title/RecordsPage.tsx` is the page of both phases. Its counts and filters read only the caller's own rows. The
-  list asks for AI matches only for answered rows in sight. The order by match comes only under AI first.
+  list asks for AI matches only once the person chose Answered or All, and only for answered rows in sight. The order
+  by match comes only under AI first. Counts of missing PDFs, and their filter (`pdf`), are of the records shown.
+- An answer given on a record opened from a list goes back to that list. `title/listMemory.ts` keeps its search and
+  the place of the row until it shows again; if the row has left, the next one takes the focus. Another tab or
+  section forgets both. Only the queue goes on by itself.
+- Lines over the rows come and go. While the pointer or the focus is in the rows, `ListFrame` keeps the rows still. Of
+  the lines that only inform (`data-news`) it shows one at a time.
 - "Second look" is a word of the code, the API and the database. A person reads "To resolve".
 
 ## Tables
@@ -123,7 +129,7 @@ beforehand, and no key or button takes its suggestion.
   the three lists, answered ones too. Without a line all scored ones are in `above`. `not_scored`
   is in the shared starting order and never says why. It is a reply of its own because it hashes
   every text; nothing of it comes with the records. To screen shows that order as groups with a heading: Above
-  the line, Below the line, Not scored. No match stands beside a record that waits for an answer.
+  the line, Below the line, Not read by the AI. Without a line a single group has none. No match stands beside a record that waits for an answer.
 - With any other choice it answers 409 `SCREENING_AI_NOT_IN_PHASE`. One person may ask 30 times a
   minute.
 - Of each record it places it stores the view `order`: the AI gave the record its place, and nothing

@@ -50,8 +50,16 @@ simplest flow. Today the list hides behind a row called "All records", under six
 - **`second_look` stays** as the address value, API field and stored word: links in e-mails, bookmarks and the
   database use it. Only what a person reads changes: tab, page, buttons, Overview, Methods, notifications, the MCP guide.
 - **To resolve** keeps its list, reasons and answers. Under its title, one sentence: what comes here (people differed,
-  a Maybe, a removed copy answered differently, an exclusion the AI found no reason for). It names the AI only where the
+  an exclusion the AI found no reason for, a Maybe, copies answered differently). It names the AI only where the
   AI is on. The empty page says the same in the future tense, not just "nothing".
+- **An answer on a record opened from the list returns to the list**, with its filter and search, on the row that took
+  its place. Only Start goes on from record to record.
+- **Rows do not move under the person.** What is checked is said in the head of the table, and the list makes up for a
+  line that comes or goes over it. Lines that only inform show one at a time.
+- **The duplicate check has its line on Title & abstract only.** Missing PDFs are counted, and shown, among the records of
+  the filter.
+- **AI matches wait for a choice.** A list that shows All because nothing is left asks for none until Answered or All
+  is pressed: what is asked for counts as shown.
 - **The Duplicates tab has its count** of groups that wait, from the read the tab already makes.
 - **Landing must not flicker** nor move somebody who already went elsewhere: decide once per entry, when the check has
   been read; a failed read means Title & abstract. It replaces the history entry, so Back leaves Screening.
