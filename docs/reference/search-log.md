@@ -75,7 +75,8 @@ await identified_by_source(db, project_id) -> list[PrismaSourceCount]
 comes first, and the counts add up to `identified_total`. No other code derives these figures.
 
 `unsearched_count` is the part of `count` that no live logged search of that source found: the records with no search
-recorded. `first_unsearched_import` and `last_unsearched_import` are the import dates of the articles among them.
+recorded. In the diagram, once a search is logged, RIS and Zotero records without one are the line "Source not recorded",
+outside the databases. `first_unsearched_import` and `last_unsearched_import` are the import dates of the articles among them.
 
 ## Who reads it
 

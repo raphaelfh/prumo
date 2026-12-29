@@ -1,7 +1,8 @@
 /**
  * PRISMA 2020 flow model: a pure layout over the server's counts. It prints the
- * numbers it is given and does no arithmetic of its own; whether they add up is
- * the server's `invariant_violations`, checked before this runs.
+ * numbers it is given and, but for the one line that joins the records without a
+ * recorded source, does no arithmetic of its own; whether they add up is the
+ * server's `invariant_violations`, checked before this runs.
  */
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -89,12 +90,12 @@ const GROUPS = [
   ['other', 'groupOther'],
 ] as const;
 
-/** Without a logged search these are taken for databases; the rest go under Other. */
-const UNLOGGED_DATABASES = ['pubmed', 'ris', 'zotero'];
+/** Files and libraries: without a logged search nobody said where their records were found. */
+const UNNAMED = ['ris', 'zotero'];
 
 function groupOf({source, kind}: Identified[number]): (typeof GROUPS)[number][0] {
   if (isRegister(source, kind)) return 'register';
-  return kind || UNLOGGED_DATABASES.includes(source) ? 'database' : 'other';
+  return kind || source === 'pubmed' ? 'database' : 'other';
 }
 
 /** One line per source, under a heading per kind once a logged search names a source of the project. */
@@ -102,13 +103,16 @@ function identifiedLines(identified: Identified): Line[] {
   const lines = (rows: Identified) => rows.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count));
   // No logged search names a source of the project, or an older server sends no kind.
   if (!identified.some((s) => s.kind)) return lines(identified);
-  return GROUPS.flatMap(([group, key]) => {
-    const rows = identified.filter((s) => groupOf(s) === group);
+  const isUnnamed = ({source, kind}: Identified[number]) => !kind && UNNAMED.includes(source);
+  const unnamed = identified.filter(isUnnamed).reduce((sum, s) => sum + s.count, 0);
+  const grouped = GROUPS.flatMap(([group, key]) => {
+    const rows = identified.filter((s) => !isUnnamed(s) && groupOf(s) === group);
     if (rows.length === 0) return [];
     const heading = t('reporting', key);
     // The text alternative ends each line with a full stop, so its heading has no colon.
     return [{box: heading, full: heading.replace(/:$/, '')}, ...lines(rows)];
   });
+  return unnamed > 0 ? [...grouped, sourceLine(t('reporting', 'sourceNotRecorded'), unnamed)] : grouped;
 }
 
 function specs(c: PrismaCountsRead): Spec[] {

@@ -143,9 +143,10 @@ describe('buildFlow', () => {
       {source: 'zotero', count: 1},
     ]);
     expect(byId(c).identification.lines).toEqual([
-      'Databases:', 'PubMed: 9', 'Embase: 7', 'PsycINFO: 4', 'RIS: 2', 'Zotero: 1',
+      'Databases:', 'PubMed: 9', 'Embase: 7', 'PsycINFO: 4',
       'Registers:', 'ClinicalTrials.gov: 8', 'ICTRP: 6', 'ReBEC: 3',
       'Other sources:', 'Manual: 5',
+      'Source not recorded: 3',
       'Total: 99',
     ]);
   });
@@ -155,6 +156,16 @@ describe('buildFlow', () => {
       {source: 'pubmed', count: 4}, {source: 'manual', count: 3}, {source: 'ris', count: 2}, {source: 'zotero', kind: null, count: 1},
     ]);
     expect(byId(c).identification.lines).toEqual(['PubMed: 4', 'Manual: 3', 'RIS: 2', 'Zotero: 1', 'Total: 99']);
+  });
+
+  it('the alternative text says the source is not recorded as well', () => {
+    const c = identified([{source: 'embase', kind: 'database', count: 7}, {source: 'ris', count: 2}]);
+    expect(buildFlow(c).alt[0]).toBe('Identification. Databases. Embase: 7. Source not recorded: 2. Total: 99.');
+  });
+
+  it('a file whose search names its source stands under that source\'s kind', () => {
+    const c = identified([{source: 'ris', kind: 'database', count: 2}]);
+    expect(byId(c).identification.lines).toEqual(['Databases:', 'RIS: 2', 'Total: 99']);
   });
 
   it('has no heading without rows', () => {

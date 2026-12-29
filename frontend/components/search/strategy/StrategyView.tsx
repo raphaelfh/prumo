@@ -1,5 +1,5 @@
 /** The search strategy: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
-import {useRef, useState, type ReactNode} from 'react';
+import {useId, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -12,11 +12,13 @@ import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
 import {StrategyColumns} from '@/components/search/strategy/StrategyColumns';
 import {StrategyConflictDialog} from '@/components/search/strategy/StrategyConflictDialog';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
-import {StrategyStart} from '@/components/search/strategy/StrategyStart';
+import {StrategyReader} from '@/components/search/strategy/StrategyReader';
+import {StrategyStart, type QuestionState} from '@/components/search/strategy/StrategyStart';
 import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEditor';
 import {TotalBar} from '@/components/search/strategy/TotalBar';
 import {Button} from '@/components/ui/button';
 import {useConceptCounts} from '@/hooks/search/useConceptCounts';
+import type {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
 import {isOutdated, useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useSuggestions} from '@/hooks/search/useSuggestions';
@@ -28,7 +30,7 @@ import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {assignHues, NO_HUES} from '@/lib/search/conceptHues';
 import {conceptSigns} from '@/lib/search/conceptSigns';
 import {isRateLimited, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
-import {conceptsWithTerm, newBlocksStrategy} from '@/lib/search/strategyDocument';
+import {conceptsWithTerm, inPlaceOf, newBlocksStrategy} from '@/lib/search/strategyDocument';
 
 interface StrategyViewProps {
   projectId: string;
@@ -36,11 +38,14 @@ interface StrategyViewProps {
   visible: boolean;
   /** Opens the protocol's own field, to write the strategy there. Absent for who cannot edit the protocol. */
   onWrite?: () => void;
-  /** The protocol page has a review question that is not saved yet. */
-  questionUnsaved: boolean;
+  /** Opens the protocol where the question, or its parts, are written. Absent as `onWrite`. */
+  onWriteQuestion?: () => void;
+  question: QuestionState;
+  /** What the protocol has of the search. */
+  protocolQuery: ReturnType<typeof useProtocolQuery>;
   /** A box here holds a text that cannot be saved yet, or no longer does. */
   onUnfinished: OnUnfinished;
-  /** What the protocol has of it: under the total, or under the start screen while there is no strategy. */
+  /** What the protocol has of it: under the total, or under the title of the start screen while there is no strategy. */
   protocolSlot?: ReactNode;
   /** Where the bar with the total is drawn: under what scrolls. */
   barSlot: HTMLElement | null;
@@ -50,10 +55,9 @@ interface StrategyViewProps {
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, barSlot} = props;
+  const {projectId, draft, visible, onWrite, onWriteQuestion, question, protocolQuery, onUnfinished, protocolSlot, barSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
-  // *Paste a PubMed query*: an editor with no document until a good query is in it.
-  const [pasting, setPasting] = useState<number | null>(null);
+  const conflictId = useId();
   const [startingOver, setStartingOver] = useState(false);
   // The conflict whose dialog was closed without a choice.
   const [dismissed, setDismissed] = useState<StrategyDraft['conflict']>(null);
@@ -130,47 +134,69 @@ export function StrategyView(props: StrategyViewProps) {
 
   const canReview = page.can_review;
   const textDocument = strategyDocument?.mode === 'text' ? strategyDocument : null;
-  const writing = strategyDocument !== null || pasting === revision;
   const focusRoot = () => focusableUntilBlur(root.current);
   const status =
     state === 'saving' || state === 'waiting'
       ? t('strategy', 'saving')
       : state !== 'saved' || draft.unsaved
         ? t('strategy', 'notSaved')
-        : saved && strategyDocument
-          ? t('strategy', 'savedNow')
-          : t('strategy', 'noStrategy');
+        : t('strategy', 'savedNow');
 
   return (
     // Long text without spaces wraps anywhere, so that no column grows past the view.
     <div ref={root} className="space-y-3 p-2 text-[13px] wrap-anywhere">
-      {!canReview && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
+      {!canReview && strategyDocument && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
-          <p>{t('strategy', 'conflictBar')}</p>
+          <p id={conflictId}>{t('strategy', 'conflictBar')}</p>
           <Button ref={bar} variant="outline" size="xs" onClick={() => setDismissed(null)}>
             {t('strategy', 'conflictOpen')}
           </Button>
         </div>
       )}
-      {!writing && canReview ? (
-        <StrategyStart
-          disabled={conflict !== null}
-          onBuild={() => {
-            draft.edit(newBlocksStrategy(page.concepts));
-            focusRoot()?.focus();
-          }}
-          onPaste={() => setPasting(revision)}
-          onWrite={onWrite}
-          fromQuestion={page.concepts.length > 0}
-          questionUnsaved={questionUnsaved}
-        />
+      {!strategyDocument ? (
+        canReview ? (
+          <StrategyStart
+            parts={page.concepts}
+            protocol={protocolQuery.data}
+            reading={protocolQuery.isPending}
+            question={question}
+            startedOver={saved !== null}
+            disabled={conflict !== null}
+            disabledBy={conflictId}
+            visible={visible}
+            notice={protocolSlot}
+            onBuild={(parts) => {
+              draft.edit(newBlocksStrategy(parts));
+              focusRoot()?.focus();
+            }}
+            onUseText={(query_text) => {
+              draft.edit({version: 1, mode: 'text', query_text, limits_note: null, known_articles: [], reused: []});
+              // After the edit, which is over the version the text was typed on.
+              draft.holdText(false);
+              focusRoot()?.focus();
+            }}
+            onUseProtocol={(document) => {
+              draft.replace(inPlaceOf(saved?.document ?? null, document));
+              focusRoot()?.focus();
+            }}
+            onHold={draft.holdText}
+            onWrite={onWrite}
+            onWriteQuestion={onWriteQuestion}
+          />
+        ) : (
+          <StrategyReader
+            protocolText={protocolQuery.data ? (protocolQuery.data.query_text ?? protocolQuery.data.protocol_text) : ''}
+            parts={page.concepts}
+            notice={protocolSlot}
+          />
+        )
       ) : (
         <>
           <div className="flex max-w-[36em] flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2">
               <div ref={statusLine} role="status" className="min-w-0 text-muted-foreground">
-                <p>{canReview ? status : !writing && t('strategy', 'noStrategy')}</p>
+                <p>{canReview && status}</p>
                 {state === 'failed' && <p className="text-destructive">{strategySaveMessage(draft.failure)}</p>}
               </div>
               {state === 'failed' && (
@@ -187,7 +213,7 @@ export function StrategyView(props: StrategyViewProps) {
                 </Button>
               )}
             </div>
-            {canReview && strategyDocument && (
+            {canReview && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -245,13 +271,12 @@ export function StrategyView(props: StrategyViewProps) {
                 onUnfinished={onUnfinished}
               />
             ) : (
-              writing && (
+              textDocument && (
                 <TextStrategyEditor
                   key={revision}
                   document={textDocument}
                   saved={saved}
                   readOnly={!canReview || conflict !== null}
-                  autoFocus={pasting === revision}
                   onEdit={draft.edit}
                   onRefused={draft.holdText}
                 />
@@ -312,7 +337,6 @@ export function StrategyView(props: StrategyViewProps) {
           </StrategyColumns>
         </>
       )}
-      {!strategyDocument && protocolSlot}
       {barSlot &&
         canReview &&
         strategyDocument &&
@@ -334,12 +358,11 @@ export function StrategyView(props: StrategyViewProps) {
         onClose={() => setStartingOver(false)}
         onConfirm={() => {
           setStartingOver(false);
-          setPasting(null);
           setChosen(undefined);
           draft.startOver();
         }}
         onCloseAutoFocus={(event) =>
-          returnFocus(event, opener.current, () => root.current?.querySelector<HTMLElement>('[data-start-build]'))
+          returnFocus(event, opener.current, () => root.current?.querySelector<HTMLElement>('[data-start-build]:not(:disabled)') ?? focusRoot())
         }
       />
       {conflict && (
@@ -349,7 +372,6 @@ export function StrategyView(props: StrategyViewProps) {
           open={visible && dismissed !== conflict}
           onClose={() => setDismissed(conflict)}
           onUseTheirs={() => {
-            setPasting(null);
             takeTheirs(draft);
             // The dialog goes with the conflict, before it can give the focus back itself.
             queueMicrotask(() => focusRoot()?.focus());

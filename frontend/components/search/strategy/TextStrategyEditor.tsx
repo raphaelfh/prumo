@@ -3,7 +3,7 @@
  * from the server is shown only in a box that is not being typed in, and a
  * query the server refuses stays in its box while the last good one is kept.
  */
-import {useEffect, useId, useRef, useState} from 'react';
+import {useId, useState} from 'react';
 
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
@@ -17,36 +17,27 @@ import type {StrategyRead} from '@/services/strategyService';
 const MAX_NOTE_LENGTH = 2_000;
 
 interface TextStrategyEditorProps {
-  /** `null`: a new one, not written yet. */
-  document: TextStrategy | null;
+  document: TextStrategy;
   saved: StrategyRead | null;
   readOnly: boolean;
-  /** Focus the query box on mounting. */
-  autoFocus: boolean;
   onEdit: (next: TextStrategy, from?: StrategyRead | null) => void;
   onRefused: (refused: boolean, writtenOn?: StrategyRead | null) => void;
 }
 
-const boxesOf = (document: TextStrategy | null) => ({
-  query: document?.query_text ?? '',
-  note: document?.limits_note ?? '',
-});
+const boxesOf = (document: TextStrategy) => ({query: document.query_text, note: document.limits_note ?? ''});
 
 /** Counted in code points, as the server does. */
 const tooLong = (query: string) => [...query].length > MAX_QUERY_LENGTH;
 
-export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit, onRefused}: TextStrategyEditorProps) {
+export function TextStrategyEditor({document, saved, readOnly, onEdit, onRefused}: TextStrategyEditorProps) {
   const id = useId();
-  const queryBox = useRef<HTMLTextAreaElement>(null);
   const source = boxesOf(document);
   const [box, setBox] = useState(source);
   /** What the boxes already account for, and the version it came from or was last saved as. */
   const [seen, setSeen] = useState({...source, saved});
   const [typing, setTyping] = useState(false);
 
-  const isRefused = (next: typeof box) =>
-    tooLong(next.query) ||
-    (next.query.trim() === '' && (document !== null || next.query !== '' || next.note.trim() !== ''));
+  const isRefused = (next: typeof box) => tooLong(next.query) || next.query.trim() === '';
   const refused = !readOnly && isRefused(box);
   const stale = seen.query !== source.query || seen.note !== source.note;
   if (stale && (readOnly || (!typing && !refused))) {
@@ -56,20 +47,15 @@ export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit
     setSeen({...seen, saved});
   }
 
-  useEffect(() => {
-    if (autoFocus) queryBox.current?.focus();
-  }, [autoFocus]);
-
   const change = (next: typeof box) => {
     setBox(next);
-    const good = next.query.trim() !== '' && !tooLong(next.query);
-    const query = good ? next.query : document?.query_text;
-    // A new strategy starts at its first good query. Over a newer version nothing is
-    // written until the text can be sent: the last good query is that version's.
-    if (query !== undefined && (good || !stale)) {
+    const good = !isRefused(next);
+    const query = good ? next.query : document.query_text;
+    // Over a newer version nothing is written until the text can be sent: the last good query is that version's.
+    if (good || !stale) {
       onEdit(
         {
-          ...(document ?? {version: 1, mode: 'text', known_articles: [], reused: []}),
+          ...document,
           query_text: query,
           limits_note: next.note || null,
         },
@@ -89,7 +75,6 @@ export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit
         <Label htmlFor={`${id}-query`}>{t('strategy', 'textLabel')}</Label>
         <Textarea
           {...field}
-          ref={queryBox}
           id={`${id}-query`}
           className="min-h-24"
           value={box.query}

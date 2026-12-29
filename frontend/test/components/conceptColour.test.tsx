@@ -141,7 +141,7 @@ describe('the colour of a concept', () => {
     expect(fillOf('Extra')).toBe('bg-pico-outcomes-soft');
     await press('Start over');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: 'Start over'}));
-    await press('Build from your question');
+    await press(/^Build with/);
     await press('Add a concept');
     expect(fillOf('Population')).toBe('bg-pico-population-soft');
     expect(fillOf('Concept 2')).toBe('bg-pico-outcomes-soft');
