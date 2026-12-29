@@ -161,7 +161,9 @@ class ScreeningAiOnlyRepository:
             )
             .order_by(row.position)
         )
-        return list((await self.db.execute(stmt)).tuples())
+        found = (await self.db.execute(stmt)).tuples()
+        # ``finish`` marks none without a reading; the column alone does not say so.
+        return [(i, reading_id) for i, reading_id in found if reading_id is not None]
 
     async def titles(self, project_id: UUID, assignment_ids: Sequence[UUID]) -> dict[UUID, str]:
         """The titles of these records, of the live ones only."""

@@ -388,7 +388,8 @@ async def finish(db: AsyncSession, *, project_id: UUID, person_id: UUID, check_i
         judged.append((record.assignment_id, snapshot.state.outcome.decision, would_drop))
         dropped += would_drop and is_kept(snapshot.state)
     reached = {record.assignment_id: snapshot.reached_at for record, snapshot in run.counted}
-    placed, seen = set(), set()
+    placed: set[UUID] = set()
+    seen: set[UUID] = set()
     for view in await ScreeningAiRepository(db).views(project_id, TITLE_ABSTRACT, ids):
         if view.first_seen_at <= reached[view.assignment_id]:
             (placed if view.what == "order" else seen).add(view.assignment_id)
