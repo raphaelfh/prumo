@@ -90,7 +90,13 @@ export function useComparisonPermissions(
   // to blind mode despite a successful reveal. Mirrors useQAAssessmentSession.
   const generationRef = useRef(0);
 
+  // A `refresh` handed out for earlier ids (a Reveal still in flight while the
+  // project changes) must not read, let alone commit, the old project's role.
+  const idsKey = `${projectId}|${userId}|${kind}`;
+  const currentIdsRef = useRef(idsKey);
+
   const fetchPermissions = async () => {
+    if (currentIdsRef.current !== idsKey) return;
     const myGeneration = ++generationRef.current;
     setPermissions(prev => ({ ...prev, loading: true, error: null }));
 
@@ -121,6 +127,7 @@ export function useComparisonPermissions(
   };
 
   useEffect(() => {
+    currentIdsRef.current = idsKey;
     if (!projectId || !userId) {
       return;
     }
@@ -131,7 +138,7 @@ export function useComparisonPermissions(
       // component unmounts, so its late resolve is dropped, not committed.
       generationRef.current += 1;
     };
-  }, [projectId, userId, kind, fetchPermissions]);
+  }, [projectId, userId, idsKey, fetchPermissions]);
 
   // Return refresh function to reload permissions
   return {

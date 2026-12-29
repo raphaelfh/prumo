@@ -160,5 +160,21 @@ describe('useComparisonPermissions', () => {
       await reads.answer(okResult(false));
       expect(seen.at(-1)).toEqual(['p2', true, true]);
     });
+
+    it('ignores a refresh handed out for the old ids', async () => {
+      const reads = deferredReads();
+      const {result, rerender} = renderPermissions();
+      await reads.started(1);
+      await reads.answer(okResult(false));
+      const oldRefresh = result.current.refresh;
+
+      rerender({projectId: 'p2'});
+      await reads.started(2);
+      await act(() => oldRefresh());
+      expect(loadComparisonPermissions).toHaveBeenCalledTimes(2);
+      expect(loadComparisonPermissions).toHaveBeenLastCalledWith('p2', 'u1', 'extraction');
+      await reads.answer(okResult(true));
+      expect(result.current).toMatchObject({roleKnown: true, canSeeOthers: true});
+    });
   });
 });
