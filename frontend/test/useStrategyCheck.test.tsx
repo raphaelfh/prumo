@@ -11,6 +11,8 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 import {
   blocksStrategy,
   checkRead,
+  LIMITS_NOTE,
+  openNote,
   renderSearch,
   sentence,
   servePubmed,
@@ -58,7 +60,8 @@ describe('the check of a strategy', () => {
     vi.useFakeTimers({shouldAdvanceTime: true});
     const {api, pubmed} = start();
     await waitFor(() => expect(pubmed.checks).toHaveLength(1));
-    fireEvent.change(screen.getByRole('textbox', {name: 'Limits in this query, and why (optional)'}), {
+    await openNote(LIMITS_NOTE);
+    fireEvent.change(screen.getByRole('textbox', {name: LIMITS_NOTE}), {
       target: {value: 'why'},
     });
     await wait(2000);

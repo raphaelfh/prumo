@@ -27,6 +27,8 @@ import {
   strategyRead,
   termCount,
   word,
+  openNote,
+  REVIEW_NOTE,
 } from '@/test/helpers/searchHarness';
 import {useConceptCounts} from '@/hooks/search/useConceptCounts';
 import {queryDefaultOptions} from '@/lib/query-client';
@@ -376,6 +378,7 @@ describe('whose figures', () => {
     await settle();
     expect(pubmed.concepts).toHaveLength(2);
     expect(header('People all').getByText('500 records')).toBeVisible();
+    await openNote(REVIEW_NOTE);
     await press('Record a review');
     await userEvent.type(screen.getByRole('textbox', {name: 'Reviewer'}), 'Ana');
     await press('Save');

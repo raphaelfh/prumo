@@ -51,8 +51,10 @@ describe('StrategyCheckPane', () => {
     const said = await screen.findByText(sentence(/^812 records on/));
     expect(said).toHaveTextContent(`812 records on ${formatLocalDate(new Date().toISOString())}`);
     expect(said).toBeInTheDocument();
-    // A pasted query has no concepts to speak of.
-    expect(screen.getByRole('heading', {name: 'PubMed, your query'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Your PubMed query'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'PubMed finds'})).toBeInTheDocument();
+    expect(screen.queryByText('read by PubMed')).toBeNull();
+    await press('See how PubMed read it');
     expect(screen.getByText('read by PubMed')).toBeInTheDocument();
     await press('Show the query');
     expect(screen.getByText('asthma', {selector: 'p'})).toBeInTheDocument();
@@ -408,7 +410,7 @@ describe('StrategyCheckPane', () => {
     await pane.findByText(sentence(/^812 records on/));
     expect(pubmed.checks).toEqual(['asthma']);
     await userEvent.click(pane.getByRole('button', {name: 'Best match'}));
-    expect((await within(pane.getByRole('region', {name: 'Records'})).findAllByRole('listitem')).length).toBeGreaterThan(0);
+    expect((await within(pane.getByRole('region', {name: 'Look at some records'})).findAllByRole('listitem')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', {name: /^(Run|Log it as zero)/})).toBeNull();
     // Save to protocol is the one filled button, for who can press it.
     const filled = screen.getAllByRole('button').filter((one) => one.classList.contains('bg-primary'));
@@ -437,9 +439,9 @@ describe('StrategyCheckPane', () => {
     expect(screen.getByText(/Data from PubMed/)).toBeInTheDocument();
   });
 
-  it('a strategy in blocks is titled by its concepts', async () => {
+  it('a strategy in concepts is titled by them', async () => {
     start(blocksStrategy(word('asthma')));
-    expect(await screen.findByRole('heading', {name: 'PubMed, all concepts together'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Your concepts'})).toBeInTheDocument();
   });
 
   it('in two columns the pane is never taller than the view, and scrolls by itself', async () => {

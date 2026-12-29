@@ -38,7 +38,7 @@ const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const best = () => screen.getByRole('button', {name: 'Best match'});
 const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
 /** The section of the heading "Records". */
-const list = () => within(screen.getByRole('region', {name: 'Records'}));
+const list = () => within(screen.getByRole('region', {name: 'Look at some records'}));
 const said = () => list().getByRole('status');
 const row = (title: string | RegExp) => list().getByRole('button', {name: title});
 const wait = (ms = 100) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -177,7 +177,7 @@ describe('the records of a strategy', () => {
     const abstract = 'BACKGROUND: Why.\n\nMETHODS: How.';
     await shown((p) => (p.recordsAnswer = () => ({...read, records: [{...read.records[0], abstract}]})));
     await userEvent.click(row(/^Record 1\b/));
-    expect(list().getByRole('heading', {name: 'Records', level: 3})).toBeInTheDocument();
+    expect(list().getByRole('heading', {name: 'Look at some records', level: 3})).toBeInTheDocument();
     expect(list().getAllByRole('heading', {level: 4}).map((one) => one.textContent)).toEqual(['BACKGROUND', 'METHODS']);
   });
 
@@ -187,7 +187,7 @@ describe('the records of a strategy', () => {
     pubmed.recordsAnswer = () => ({...read, records: [{...read.records[0], title: 'A <img src=x> title'}]});
     await pressBest();
     expect(await list().findByText('A <img src=x> title')).toBeInTheDocument();
-    expect(screen.getByRole('region', {name: 'Records'}).querySelector('img')).toBeNull();
+    expect(screen.getByRole('region', {name: 'Look at some records'}).querySelector('img')).toBeNull();
   });
 
   it('says how many cannot be shown', async () => {
@@ -300,7 +300,7 @@ describe('of which query', () => {
     act(() => row(/^Record 2\b/).focus());
     records();
     await isPresent('asthma more 1');
-    expect(screen.getByRole('region', {name: 'Records'})).toHaveFocus();
+    expect(screen.getByRole('region', {name: 'Look at some records'})).toHaveFocus();
   });
 
   it('a new query with no records takes the buttons away: the section takes the focus', async () => {
@@ -311,7 +311,7 @@ describe('of which query', () => {
     act(() => best().focus());
     check();
     await screen.findByText('No records.', {}, SLOW);
-    expect(screen.getByRole('region', {name: 'Records'})).toHaveFocus();
+    expect(screen.getByRole('region', {name: 'Look at some records'})).toHaveFocus();
   });
 
   it.each([
@@ -326,7 +326,7 @@ describe('of which query', () => {
     leave();
     records();
     await list().findByText('Record 11');
-    expect(taken ? screen.getByRole('region', {name: 'Records'}) : document.body).toHaveFocus();
+    expect(taken ? screen.getByRole('region', {name: 'Look at some records'}) : document.body).toHaveFocus();
   });
 
   it('a late page of an earlier query never shows', async () => {
@@ -416,7 +416,7 @@ describe('records that do not come', () => {
     await screen.findByText(/You can read the strategy/);
     await wait();
     expect(screen.queryByRole('button', {name: 'Best match'})).toBeNull();
-    expect(screen.queryByRole('heading', {name: 'Records'})).toBeNull();
+    expect(screen.queryByRole('heading', {name: 'Look at some records'})).toBeNull();
     expect(pubmed.records).toEqual([]);
   });
 
