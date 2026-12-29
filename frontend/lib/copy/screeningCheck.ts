@@ -7,6 +7,7 @@ export const screeningCheck = {
 
   // How far it is
   short: 'Random check: {{kept}} of 10 kept',
+  skipped: '{{short}}, {{n}} skipped',
   progress: '{{short}}, {{answered}} answered.',
   passedOne: 'The check waits for 1 record you have not answered.',
   passedMany: 'The check waits for {{n}} records you have not answered.',

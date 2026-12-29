@@ -46,9 +46,13 @@ export function checkLine(check: ScreeningAiCheckRead, canManage: boolean): Chec
   return {text: check.waits_for_others ? `${progress} ${say('waitsForOthers')}` : progress, step: null};
 }
 
-/** Said once after an answer, and in the answer bar. */
+/** Said once after an answer, and in the answer bar. The count stands still while the person left out a record. */
 export function saidAfterAnswer(check: ScreeningAiCheckRead, canManage: boolean): string {
-  if (check.state !== 'ready') return check.state === 'paused' ? say('paused') : short(check);
+  if (check.state === 'paused') return say('paused');
+  if (check.state !== 'ready') {
+    const skipped = check.waiting_for_me?.length ?? 0;
+    return skipped > 0 ? say('skipped', {short: short(check), n: count(skipped)}) : short(check);
+  }
   if (check.kept < NEEDED) return say('tooFew');
   return `${say('tenKept')} ${say(canManage ? 'youSee' : 'managerSees')}`;
 }
