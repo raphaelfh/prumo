@@ -96,7 +96,7 @@ export function serveAi(
     offer: {offer: OFFER, outdated: 0, not_read: 0, ...offer} as ScreeningAiOfferRead,
     /** What the next request for the offer, or the next write, meets. */
     refuseOffer: null as (() => Response) | null,
-    refuseWrite: null as (() => Response) | null,
+    refuseWrite: null as (() => Response | null) | null,
     /** By assignment id; a record without one is `hidden`. */
     results: {} as Record<string, Partial<ScreeningAiResultRead>>,
     findings: {} as Record<string, ScreeningAiFindingsRead>,
@@ -108,6 +108,8 @@ export function serveAi(
     hold: null as Promise<void> | null,
     /** The random check as each read gives it, what a write makes of it, and the missed records. */
     check: checkRead({state: 'none', check_id: null, number: null}),
+    /** What a write of the check waits for. */
+    holdWrite: null as Promise<void> | null,
     afterWrite: {} as Partial<Record<'start' | 'finish' | 'give_up', ScreeningAiCheckRead>>,
     missed: [] as ScreeningAiMissedRead[],
     /** The next request for what the AI found fails. */
@@ -167,6 +169,7 @@ export function serveAi(
     http.post(`${AI}/check`, async ({request}) => {
       const body = (await request.json()) as {action: 'start' | 'finish' | 'give_up'};
       held.writes.push(body);
+      if (held.holdWrite) await held.holdWrite;
       const no = held.refuseWrite?.();
       if (no) return no;
       held.check = held.afterWrite[body.action] ?? held.check;

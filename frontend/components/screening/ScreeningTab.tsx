@@ -5,8 +5,8 @@
  * fails leaves the view on screen. Going to another view reads the config again: this tab stays
  * mounted, and records enter full text with no write from this browser.
  *
- * What outlives a view is held here: the live region of the record screens, and a
- * manager's watch on the project's duplicate check.
+ * What outlives a view is held here: the live region of the record screens, a manager's watch on the
+ * project's duplicate check, and the step that follows an answer of the server (`useTakeSteps`).
  *
  * Opened with no view named, it is a manager's duplicates while some wait, else Title & abstract (`Landing`).
  *
@@ -24,6 +24,7 @@ import {useDuplicateCheck, type DuplicateCheck} from '@/hooks/screening/useDupli
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {screeningRecordsQueryOptions} from '@/hooks/screening/useScreeningRecords';
+import {useTakeSteps} from '@/hooks/screening/useStepAfterAnswer';
 import {useHomePanel} from '@/hooks/screening/useTermPanel';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useOwnRedirect} from '@/hooks/useOwnRedirect';
@@ -137,6 +138,8 @@ function CurrentView({projectId, config, check}: ViewProps) {
     // What the entry says about a record that is gone stays with it.
     if (replaceWith !== null) setSearchParams(replaceWith, {replace: true, state: historyState});
   });
+
+  useTakeSteps();
 
   // A list comes back as it was left only from a record of its own.
   let list: string | null = null;

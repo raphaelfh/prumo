@@ -6,6 +6,7 @@ import {Button} from '@/components/ui/button';
 import {useAiCheck, useWriteAiCheck} from '@/hooks/screening/useAiCheck';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
+import {useStepAfterAnswer} from '@/hooks/screening/useStepAfterAnswer';
 import {t} from '@/lib/copy';
 import {checkErrorMessage, checkLine, isEndedElsewhere, saidAfterAnswer} from '@/lib/screening/aiOnly';
 import {isCheckOpen} from '@/lib/screening/home';
@@ -21,6 +22,7 @@ interface CheckLineProps {
 
 export function CheckLine({projectId, config, isShort = false}: CheckLineProps) {
   const go = useScreeningGo();
+  const leadTo = useStepAfterAnswer();
   const checking = isCheckOpen(config);
   const {data: check, isMissing, refetch} = useAiCheck(projectId, config, checking);
   const rows = useScreeningRecords(projectId, 'title_abstract', checking).data?.rows;
@@ -42,7 +44,7 @@ export function CheckLine({projectId, config, isShort = false}: CheckLineProps) 
   const passed = check.waiting_for_me ?? [];
   const first = rows?.find((row) => row.assignment_id === passed[0]);
   // The result is a page of its own, which says also that there is none: this line goes with the check.
-  const toResult = () => go('ai_check');
+  const toResult = () => leadTo('ai_check');
   const end = () =>
     write.mutate(
       {action: 'finish', checkId: check.check_id ?? undefined},

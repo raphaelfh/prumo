@@ -2,7 +2,7 @@
 import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -18,7 +18,21 @@ import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAiCheckRead} from '@/services/screeningAiService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 import {checkRead, refused, serveAi} from '@/test/helpers/screeningAi';
-import {address, backend, button, FULL_TEXT, open, press, SCREENS, setupButton, setupPanel} from '@/test/helpers/screeningTab';
+import {held} from '@/test/helpers/held';
+import {
+  address,
+  backend,
+  button,
+  client,
+  drawing,
+  FULL_TEXT,
+  navigate,
+  open,
+  press,
+  SCREENS,
+  setupButton,
+  setupPanel,
+} from '@/test/helpers/screeningTab';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
@@ -387,5 +401,85 @@ describe('the end', () => {
     await waitFor(() => expect(ai.writes).toEqual([{phase: 'title_abstract', action: 'give_up', check_id: 'c1'}]));
     await waitFor(() => expect(screen.getByRole('heading', {name: '1 left'})).toHaveFocus());
     expect(screen.queryByText(/^Random check:/)).toBeNull();
+  });
+});
+
+describe('left before the server has answered', () => {
+  afterEach(() => {
+    drawing.held = null;
+  });
+  const GIVEN_UP = checkRead({state: 'closed', ended_how: 'given_up'});
+  const seeResult = async () => user.click(await screen.findByRole('button', {name: 'See the result'}));
+  const start = async () => {
+    const setup = await openSetup();
+    await user.click(await setup.findByText('Check the AI on random records'));
+    await user.click(setup.getByRole('button', {name: 'Start the check'}));
+  };
+  const giveUp = async () => {
+    const setup = await openSetup();
+    await user.click(await setup.findByRole('button', {name: 'Give up the check'}));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Give up the check'}));
+  };
+  const READY = checkRead({state: 'ready', kept: 10, answered: 187});
+
+  /** `act` is pressed, and its answer comes when it is let go. */
+  async function pressed(
+    isOpenFirst: boolean,
+    first: ScreeningAiCheckRead,
+    then: ScreeningAiCheckRead,
+    step: () => Promise<void>,
+    refusal?: () => Response,
+  ) {
+    const {ai, follow} = serve(chosen(MANAGER, isOpenFirst), first);
+    const answer = held();
+    ai.holdWrite = answer.promise;
+    ai.refuseWrite = () => {
+      ai.check = then;
+      follow(!isOpenFirst);
+      return refusal?.() ?? null;
+    };
+    open(LIST);
+    await SCREENS.list();
+    await step();
+    await waitFor(() => expect(ai.writes).toHaveLength(1));
+    return answer;
+  }
+
+  it.each([
+    ['the result', true, READY, FINISHED, seeResult],
+    [
+      'the end that somebody else made', true, READY, GIVEN_UP, seeResult,
+      () => refused('SCREENING_AI_CHECK_NOT_READY', {why: 'ended'}),
+    ],
+    ['the start', false, NONE, checkRead({next: ['a1']}), start],
+    ['giving up', true, checkRead({state: 'paused'}), GIVEN_UP, giveUp],
+  ] as const)('%s: the answer does not undo a press on another section', async (_name, ...asked) => {
+    const answer = await pressed(...asked);
+    const drawn = held();
+    drawing.held = drawn.promise;
+    await act(async () => navigate('/projects/p1?tab=extraction'));
+    expect(screen.queryByText('Another section')).toBeNull();
+    answer.release();
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => drawn.release());
+    expect(await screen.findByText('Another section')).toBeInTheDocument();
+    expect(address()).toBe('?tab=extraction');
+  });
+
+  it('nor one on another view of Screening, also when the person comes back to where they pressed', async () => {
+    const answer = await pressed(false, NONE, checkRead({next: ['a1']}), start);
+    await act(async () => navigate('/projects/p1?tab=screening&screeningTab=second_look'));
+    await SCREENS['to resolve']();
+    answer.release();
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(address()).toBe('?tab=screening&screeningTab=second_look');
+    await act(async () => navigate(-1));
+    await SCREENS.list();
+    // A step taken now would have cut off the way forward.
+    await act(async () => navigate(1));
+    await SCREENS['to resolve']();
+    expect(address()).toBe('?tab=screening&screeningTab=second_look');
   });
 });

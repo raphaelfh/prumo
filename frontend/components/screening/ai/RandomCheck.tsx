@@ -10,6 +10,7 @@ import {SettingsGroup} from '@/components/settings';
 import {Button} from '@/components/ui/button';
 import {useAiCheck, useWriteAiCheck} from '@/hooks/screening/useAiCheck';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
+import {useStepAfterAnswer} from '@/hooks/screening/useStepAfterAnswer';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {checkErrorMessage, whyNotText} from '@/lib/screening/aiOnly';
@@ -29,6 +30,7 @@ interface RandomCheckProps {
 export function RandomCheck({projectId, config}: RandomCheckProps) {
   const {isOpen, leave} = useSetupPlace();
   const go = useScreeningGo();
+  const leadTo = useStepAfterAnswer();
   const checking = isCheckOpen(config);
   const {data: check} = useAiCheck(projectId, config, isOpen && (checking || isAiMatchChosen(config)));
   const write = useWriteAiCheck(projectId);
@@ -37,7 +39,7 @@ export function RandomCheck({projectId, config}: RandomCheckProps) {
   /** The controls go: the page says how it is now. */
   const toPage = () => {
     leave();
-    go('title_abstract', {}, {state: {toHeading: true}});
+    leadTo('title_abstract', {toHeading: true});
   };
   const failed = write.isError && (
     <p role="alert" className="text-destructive">
