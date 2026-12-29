@@ -242,8 +242,9 @@ class Settings(BaseSettings):
     PROTOCOL_DRAFT_ANTHROPIC_API_KEY: str | None = Field(default=None, repr=False)
     # The model those drafts run on; it must be in the catalogue.
     PROTOCOL_DRAFT_MODEL: str = "claude-sonnet-5-6"
-    # How hard Claude works on a draft, on an own key too. Extraction and screening
-    # keep the medium of app.llm.adapters; a model that takes no effort is sent none.
+    # How hard Claude works on a draft, on an own key too. Extraction keeps
+    # the medium of app.llm.adapters, the AI match has its own (prompts/screening_match);
+    # a model that takes no effort is sent none.
     PROTOCOL_DRAFT_EFFORT: ClaudeEffort = "low"
     # How many such drafts one person may start in any 24 hours, over all their
     # projects. 0: drafts never use that key.

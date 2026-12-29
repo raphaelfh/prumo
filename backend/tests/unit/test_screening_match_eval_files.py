@@ -18,10 +18,12 @@ from screening_match_eval.manifest import SYNERGY, EvalReview, load_set
 
 from tests.unit.test_screening_match_eval import (
     CRITERIA_TEXT,
+    FILL,
     _cochrane,
     _csv,
     _prepare,
     _synergy,
+    typed,  # noqa: F401 - the fixture that gives made-up reviews their criteria
 )
 
 HEAD = ["review_id", "title", "abstract", "label"]
@@ -32,7 +34,7 @@ Lines = list[list[Any]]
 def _lines(review: Any, kept: int = 20, others: int = 60) -> Lines:
     labels: list[Any] = ([1, 0.5] * kept)[:kept] + [0] * others
     return [
-        [review, f"{review} study {i}", f"Text {i} of {review}", label]
+        [review, f"{review} study {i}", f"Text {i} of {review} {FILL}", label]
         for i, label in enumerate(labels)
     ]
 
@@ -215,7 +217,7 @@ def test_a_json_gap_and_half_a_letter_do_not_reach_a_record(tmp_path: Path, made
     folder.mkdir(parents=True)
     for name in NAMES:
         rows: list[dict[str, Any]] = [dict(zip(HEAD, line, strict=True)) for line in _lines(name)]
-        rows[0]["abstract"] = "Half \ud83d a letter"
+        rows[0]["abstract"] = f"Half \ud83d a letter {FILL}"
         rows.append({"review_id": name, "title": "Gap", "abstract": float("nan"), "label": 0})
         rows.append({"review_id": name, "selection_criteria": CRITERIA_TEXT})
         # one row on each line, though it is called .json
