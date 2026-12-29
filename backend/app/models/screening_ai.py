@@ -249,7 +249,8 @@ class ScreeningAiView(Base, UUIDMixin):
         ForeignKey("public.screening_ai_suggestions.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # ``earlier``: copied by 0121 from an answer given beside an old suggestion.
+    # ``earlier``: copied by 0121 from an answer given beside an old suggestion. ``order``: the
+    # match gave the record its place in the person's list; nothing of it was shown.
     what: Mapped[str] = mapped_column(Text, nullable=False)
     # The person asked for it before answering.
     show_now: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
@@ -258,7 +259,9 @@ class ScreeningAiView(Base, UUIDMixin):
     )
 
     __table_args__ = (
-        CheckConstraint("what IN ('match', 'findings', 'second_look', 'earlier')", name="what"),
+        CheckConstraint(
+            "what IN ('match', 'findings', 'second_look', 'earlier', 'order')", name="what"
+        ),
         UniqueConstraint(
             "suggestion_id", "person_id", "what", name="uq_screening_ai_views_person_result_what"
         ),
