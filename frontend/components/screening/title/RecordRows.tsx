@@ -28,8 +28,9 @@ import {forgetRow, leftRow, listKey, putAt, rememberRow} from './listMemory';
 const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground first:pl-4 last:pr-4');
 const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px] first:pl-4 last:pr-4');
 // A box shows where one may want it: under the pointer, with the focus in its row, and on all once one is checked.
+// A block: the line it would stand on is higher with a check in it, and the row with it.
 const BOX_CLASS =
-  'relative z-10 h-3.5 w-3.5 rounded-sm opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:after:-inset-4';
+  'relative z-10 block h-3.5 w-3.5 rounded-sm opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:after:-inset-4';
 const OPEN_CLASS =
   'block w-full min-w-0 rounded-sm text-left text-foreground after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring';
 // What the window estimates with; a mounted row is measured.

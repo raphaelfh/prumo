@@ -245,8 +245,9 @@ describe("ArticlesList with 5,000 articles", () => {
 
     it("keeps a measured height with its article when the order changes", async () => {
         // The first 20 rows measure tall; every other element has no layout.
-        const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-            return /^Article 00[01]\d/.test(this.querySelector("button[type=button]:not([role])")?.textContent ?? "") ? 200 : 0;
+        const height = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            const isTall = /^Article 00[01]\d/.test(this.querySelector("button[type=button]:not([role])")?.textContent ?? "");
+            return new DOMRect(0, 0, 0, isTall ? 200 : 0);
         });
         renderList(makeArticles(5000));
         await screen.findByRole("button", {name: name(0)});

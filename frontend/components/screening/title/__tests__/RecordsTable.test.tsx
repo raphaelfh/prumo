@@ -399,6 +399,23 @@ describe('The records of a phase', () => {
     expect(scroller().scrollTop).toBe(scrolled);
   });
 
+  it('a window takes the height of a row as it is, not rounded: else rows drift from where they are thought to be', async () => {
+    serveLists(many(300));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const height = this.hasAttribute('data-record-row') ? 31.5 : 600;
+      return {top: 0, bottom: height, height, width: 800, left: 0, right: 800, x: 0, y: 0, toJSON: () => ({})};
+    });
+    show();
+    const table = await screen.findByRole('table');
+    const measured = table.querySelectorAll('[data-record-row]').length;
+    act(() => document.querySelector('[data-record-scroller]')!.scrollTo({top: 9600}));
+    await screen.findByRole('button', {name: 'Record 205'});
+    const first = Number(table.querySelector('[data-record-row]')!.getAttribute('data-index'));
+    const above = table.querySelector<HTMLElement>('tbody > [aria-hidden]')!;
+    // Those that were never mounted are taken for 48.
+    expect(parseFloat(above.style.height)).toBe(measured * 31.5 + (first - measured) * 48);
+  });
+
   it('a long title has two lines', async () => {
     serveLists([ALPHA]);
     show();

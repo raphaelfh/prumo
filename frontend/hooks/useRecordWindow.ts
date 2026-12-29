@@ -11,7 +11,6 @@
 import {
   defaultKeyExtractor,
   defaultRangeExtractor,
-  measureElement as measureDomElement,
   observeElementRect,
   useVirtualizer,
   type Virtualizer,
@@ -107,8 +106,9 @@ export function useRecordWindow({
     paddingStart: headerHeight,
     scrollPaddingStart: isPlaced ? cursorTop : headerHeight,
     observeElementRect: observeRect,
-    // An element with no layout measures 0; keep the estimate for it.
-    measureElement: (element, entry, instance) => measureDomElement(element, entry, instance) || rowHeight,
+    // The library's own measure rounds: over a window of rows the list then stands some px from where it is thought to
+    // be. An element with no layout measures 0; keep the estimate for it.
+    measureElement: (element) => element.getBoundingClientRect().height || rowHeight,
   });
 
   // A new row height (table ↔ cards) re-reads every size.
