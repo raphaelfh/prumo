@@ -63,7 +63,6 @@ export const extraction = {
     // ExtractionInterface dashboard
     dashboardArticles: 'Articles',
     dashboardInProject: 'in project',
-    dashboardExtractionsStarted: 'Extractions Started',
     // Dense stat strip + completeness distribution bar
     dashboardStatInExtraction: 'In extraction',
     dashboardStatCompleted: 'Completed',
@@ -571,7 +570,6 @@ export const extraction = {
     instructionCustomizeWarning:
       '{{n}} unfilled [customize:] slot(s) — the AI receives the placeholder text as written.',
     // QualityAssessmentInterface / dashboard
-    dashboardProgress: 'Progress',
     // AddSectionDialog – auto-generated technical name toggle
     autoNameLabel: 'Auto',
     autoNameAriaLabel: 'Auto-generate the technical name',

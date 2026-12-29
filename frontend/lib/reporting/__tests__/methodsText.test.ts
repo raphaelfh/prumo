@@ -238,7 +238,8 @@ describe('buildMethodsText', () => {
       counts: {...COUNTS, duplicates_removed: 0}} as unknown as MethodsFacts;
     const text = buildMethodsText(f, null);
     expect(text).toContain('Deduplication: no duplicates were removed.');
-    expect(text).toContain('Full-text retrieval: every report sought was retrieved.');
+    expect(text).toContain('Full-text retrieval: no report had been recorded as not retrieved.');
+    expect(text).not.toContain('every report sought was retrieved');
     expect(text).toContain('Full-text screening was still in progress');
   });
 

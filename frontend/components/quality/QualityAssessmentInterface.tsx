@@ -171,7 +171,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
             <Card className="border-border/40 shadow-elev-popover">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 px-4 pb-1 pt-4">
                 <CardTitle className="text-[13px] font-medium">
-                  {t("extraction", "dashboardExtractionsStarted")}
+                  {t("qa", "dashboardAssessmentsStarted")}
                 </CardTitle>
                 <CheckCircle className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
               </CardHeader>
@@ -185,7 +185,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
             <Card className="border-border/40 shadow-elev-popover">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 px-4 pb-1 pt-4">
                 <CardTitle className="text-[13px] font-medium">
-                  {t("extraction", "dashboardProgress")}
+                  {t("qa", "dashboardShareStarted")}
                 </CardTitle>
                 <ShieldCheck className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
               </CardHeader>
