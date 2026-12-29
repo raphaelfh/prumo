@@ -173,6 +173,25 @@ async def test_no_reply_holds_an_ai_result_while_a_check_is_open(
     assert (await check_read(db, project))["state"] == state
 
 
+async def test_the_setup_says_that_a_check_is_open_to_everybody(db_session: AsyncSession) -> None:
+    db = db_session
+    project, _, drawn = await _project(db, before=0)
+    viewer = await add_member(db, project, "viewer")
+
+    async def says() -> list[tuple[bool, bool]]:
+        found = [
+            (await _get(db, who, project, "config"))["ai"]["title_abstract"]
+            for who in (MANAGER, viewer)
+        ]
+        return [(of["match"], of["checking"]) for of in found]
+
+    assert await says() == [(True, False)] * 2
+    check = await start_in(db, project, drawn)
+    assert await says() == [(True, True)] * 2
+    await _end(db, project, check, drawn, "give_up")
+    assert await says() == [(True, False)] * 2
+
+
 # --- each place, during and after ----------------------------------------------------------------
 
 

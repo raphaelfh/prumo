@@ -14377,6 +14377,12 @@ export interface components {
         /** ScreeningAiPhaseConfigRead */
         ScreeningAiPhaseConfigRead: {
             /**
+             * Checking
+             * @description A random check is open: until it ends nothing the AI found is shown to anybody, and who decides cannot be changed.
+             * @default false
+             */
+            checking: boolean;
+            /**
              * Match
              * @description The AI also reads every record of the phase.
              */

@@ -24763,6 +24763,12 @@
       },
       "ScreeningAiPhaseConfigRead": {
         "properties": {
+          "checking": {
+            "default": false,
+            "description": "A random check is open: until it ends nothing the AI found is shown to anybody, and who decides cannot be changed.",
+            "title": "Checking",
+            "type": "boolean"
+          },
           "match": {
             "description": "The AI also reads every record of the phase.",
             "title": "Match",
