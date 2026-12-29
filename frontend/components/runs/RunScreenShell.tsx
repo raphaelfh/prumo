@@ -135,7 +135,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
           kind,
           stage,
           isRevision: !!lifecycle.parentRunId,
-          role: permissions.userRole,
+          // Until a read succeeds the hook reports `reviewer`, which is a guess.
+          role: permissions.roleKnown ? permissions.userRole : undefined,
           isBlind: permissions.isBlindMode,
           canReveal: reveal.canReveal,
           onReveal: reveal.onReveal,

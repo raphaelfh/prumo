@@ -9,7 +9,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const expected = vi.hoisted(() => ({ count: 1 }));
+const expected = vi.hoisted(() => ({ count: 1, members: [] as unknown[] | undefined }));
 
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -18,6 +18,9 @@ vi.mock("@/services/hitlConfigService", () => ({ setManagerReviewVisibility: vi.
 // The role-derived denominator reaches the supabase client (project members).
 vi.mock("@/hooks/runs/useExpectedReviewerCount", () => ({
   useExpectedReviewerCount: () => expected.count,
+}));
+vi.mock("@/hooks/hitl/useProjectMembers", () => ({
+  useProjectMembers: () => ({ data: expected.members }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -110,6 +113,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   order.length = 0;
   expected.count = 1;
+  expected.members = [];
   routeApi();
 });
 
@@ -434,6 +438,21 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
       readyTotal: 1,
     });
     expect(renderLifecycle("qa", { view }).result.current.reviewers.header).not.toHaveProperty("ready");
+  });
+
+  it("shows no ready count until the project's members are read", () => {
+    expected.members = undefined;
+    const { header } = renderLifecycle("extraction", { view: makeRunView({ ready_count: 1 }) }).result.current.reviewers;
+    expect(header).not.toHaveProperty("ready");
+    expect(header).not.toHaveProperty("readyTotal");
+  });
+
+  it("never reports more reviewers ready than expected", () => {
+    const view = makeRunView({ ready_count: 2 });
+    expect(renderLifecycle("extraction", { view }).result.current.reviewers.header).toMatchObject({
+      ready: 2,
+      readyTotal: 2,
+    });
   });
 
   it("extraction: a separately-found finalized run is the reopen target when no run is open", async () => {

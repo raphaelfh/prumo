@@ -28,15 +28,15 @@ import { CommandPalette } from './CommandPalette';
  *
  * RESPONSIVE CASCADE, by header container width:
  *
- *   >= 64rem  everything visible; pager on the exact centre.
- *   48-64rem  RunStatus reviewer avatars drop (RunStatus.tsx) — they can only
- *             hide, never shrink, so they fold first in the packed consensus
- *             config.
- *   42-48rem  Breadcrumb back arrow drops (Breadcrumb.tsx). The stage chip
- *             folds to its dot < 58rem but NEVER drops — it is the status
- *             anchor.
+ *   >= 80rem  everything visible; pager on the exact centre.
+ *   64-80rem  The reviewer dots inside the stage chip drop (RunStatus.tsx).
+ *   48-64rem  The stage chip folds to its dot, stage word and figure with it.
+ *             It NEVER drops — it is the status anchor.
+ *   42-48rem  Breadcrumb back arrow drops (Breadcrumb.tsx).
  *   < 42rem   The pager stays INTACT — it is the highest-priority navigation.
  *             The article title truncates; it is the designated flex cushion.
+ *   < 40rem   The controls take a second row, where the chip has room for the
+ *             stage word and a reviewer's own figure again.
  *
  *   Single-article worklist: Worklist renders null and the centre is empty.
  */

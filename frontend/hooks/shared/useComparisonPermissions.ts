@@ -20,12 +20,29 @@ import {t} from '@/lib/copy';
  * Full permission state
  */
 export interface ComparisonPermissions extends PermissionRules {
+  /** `reviewer` while `roleKnown` is false: the safe minimum, not a fact. */
   userRole: UserRole;
+  /** A read succeeded for these ids. Stays true during `refresh()`; false after an error. */
+  roleKnown: boolean;
   isBlindMode: boolean;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
 }
+
+/** Minimum permissions, before the first read of a set of ids answers. */
+const unread = (loading: boolean): Omit<ComparisonPermissions, 'refresh'> => ({
+  userRole: 'reviewer',
+  roleKnown: false,
+  isBlindMode: false,
+  canSeeOthers: false,
+  canResolveConflicts: false,
+  canManageBlindMode: false,
+  canExport: false,
+  canEditTemplate: false,
+  loading,
+  error: null,
+});
 
 /**
  * Hook to load and manage comparison permissions
@@ -53,26 +70,17 @@ export function useComparisonPermissions(
   userId: string,
   kind: ReviewKind
 ): ComparisonPermissions {
-  const [permissions, setPermissions] = useState<Omit<ComparisonPermissions, 'refresh'>>({
-    userRole: 'reviewer',
-    isBlindMode: false,
-    canSeeOthers: false,
-    canResolveConflicts: false,
-    canManageBlindMode: false,
-    canExport: false,
-    canEditTemplate: false,
+  const [permissions, setPermissions] = useState(() =>
     // Only show the loader when there is actually something to load.
-    loading: Boolean(projectId && userId),
-    error: null
-  });
+    unread(Boolean(projectId && userId)),
+  );
 
-  // Params cleared after mount: stop the loader (during render, not via effect).
+  // New ids: what the old ones allowed says nothing about them (during render,
+  // not via effect, so no frame shows the old role).
   const [prevKey, setPrevKey] = useState({ projectId, userId, kind });
   if (prevKey.projectId !== projectId || prevKey.userId !== userId || prevKey.kind !== kind) {
     setPrevKey({ projectId, userId, kind });
-    if (!projectId || !userId) {
-      setPermissions(prev => ({ ...prev, loading: false }));
-    }
+    setPermissions(unread(Boolean(projectId && userId)));
   }
 
   // Monotonic generation token: only the most-recent fetch may commit. Without
@@ -95,6 +103,7 @@ export function useComparisonPermissions(
     if (result.ok) {
       setPermissions({
         userRole: result.data.userRole,
+        roleKnown: true,
         isBlindMode: result.data.isBlindMode,
         ...result.data.rules,
         loading: false,
@@ -104,14 +113,8 @@ export function useComparisonPermissions(
       console.error('Error loading comparison permissions:', result.error);
       // Error state: assume minimum permissions (safe)
       setPermissions({
-        userRole: 'reviewer',
+        ...unread(false),
         isBlindMode: true, // Assume blind mode on error (safer)
-        canSeeOthers: false,
-        canResolveConflicts: false,
-        canManageBlindMode: false,
-        canExport: false,
-        canEditTemplate: false,
-        loading: false,
         error: result.error.message || t('common', 'errors_loadPermissions'),
       });
     }

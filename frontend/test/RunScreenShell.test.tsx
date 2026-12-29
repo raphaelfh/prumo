@@ -12,7 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 vi.mock("@/services/hitlConfigService", () => ({ setManagerReviewVisibility: vi.fn() }));
-vi.mock("@/hooks/runs/useExpectedReviewerCount", () => ({ useExpectedReviewerCount: () => 1 }));
+vi.mock("@/hooks/runs/useExpectedReviewerCount", () => ({
+  useExpectedReviewerCount: (_project: string, participants: number) => Math.max(participants, 1),
+}));
+vi.mock("@/hooks/hitl/useProjectMembers", () => ({ useProjectMembers: () => ({ data: [] }) }));
 // Utility mounts NotificationCenter, whose import graph reaches the supabase
 // client; it makes no supabase call here. Its AI-batch hooks are not under test.
 vi.mock("@/integrations/supabase/client", () => ({
@@ -44,7 +47,15 @@ import { useRunLifecycleScreen, type RunWorklist } from "@/hooks/runs/useRunLife
 import { useRunReader } from "@/hooks/runs/useRunReader";
 import type { RunViewResponse } from "@/hooks/runs/types";
 import type { RunScreenKind } from "@/lib/runs/runScreenKind";
-import { ARBITRATOR, BLIND_PERMISSIONS, makeRunView } from "./helpers/runScreenFixtures";
+import {
+  ARBITRATOR,
+  BLIND_PERMISSIONS,
+  FAILED_PERMISSIONS,
+  LOADING_PERMISSIONS,
+  makeConsensusDecision,
+  makeDecision,
+  makeRunView,
+} from "./helpers/runScreenFixtures";
 
 // cmdk scrolls the active item into view, which jsdom does not implement.
 Element.prototype.scrollIntoView = vi.fn();
@@ -60,9 +71,10 @@ interface HarnessProps {
   view: RunViewResponse;
   permissions: typeof BLIND_PERMISSIONS;
   worklist: RunWorklist;
+  progress: { completed: number; total: number; pct: number };
 }
 
-function Harness({ kind, view, permissions, worklist }: HarnessProps) {
+function Harness({ kind, view, permissions, worklist, progress }: HarnessProps) {
   const kindTerms =
     kind === "extraction"
       ? ({ kind, formProgress: { isComplete: true, completed: 1, total: 1 } } as const)
@@ -92,7 +104,7 @@ function Harness({ kind, view, permissions, worklist }: HarnessProps) {
       articleId={worklist.currentId}
       title="Article title"
       titleAdornment={<span data-testid="title-adornment" />}
-      progress={{ completed: 0, total: 0, pct: 0 }}
+      progress={progress}
       save={{ state: "idle", lastSavedAt: null }}
       ai={{ pendingCount: 0, canExtract: false, extracting: false, onExtract: vi.fn(), onOpenSuggestions: vi.fn() }}
       formPanel={<div data-testid="form-panel" />}
@@ -121,6 +133,7 @@ function renderShell(
     view = makeRunView(),
     permissions = BLIND_PERMISSIONS,
     worklist = makeWorklist(),
+    progress = { completed: 0, total: 0, pct: 0 },
   }: Partial<HarnessProps> = {},
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -128,7 +141,7 @@ function renderShell(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <SidebarProvider>
-          <Harness kind={kind} view={view} permissions={permissions} worklist={worklist} />
+          <Harness kind={kind} view={view} permissions={permissions} worklist={worklist} progress={progress} />
         </SidebarProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -236,6 +249,56 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
       expect(screen.queryByRole("button", { name: /previous article/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /next article/i })).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("RunScreenShell — the status chip", () => {
+  const progress = { completed: 21, total: 33, pct: 64 };
+  const decisions = [
+    makeDecision({ id: "dec-a", reviewer_id: "peer-a", value: { value: "Yes" } }),
+    makeDecision({ id: "dec-b", reviewer_id: "peer-b", value: { value: "No" } }),
+  ];
+  const chip = () => screen.getByTestId("run-stage-current");
+
+  it.each([
+    ["the first permissions read is in flight", LOADING_PERMISSIONS],
+    ["that read failed", FAILED_PERMISSIONS],
+  ])("shows no figure and no dot while %s", (_when, permissions) => {
+    renderShell("extraction", { view: makeRunView({ decisions, ready_count: 1 }), permissions, progress });
+    expect(chip()).toHaveAccessibleName("Run status: Extraction, 2 of 2 reviewers");
+    expect(chip()).toHaveTextContent(/^Extraction$/);
+    expect(screen.queryByTestId("run-status-divergent")).not.toBeInTheDocument();
+  });
+
+  it("shows the reviewer's figure once the role is known", () => {
+    renderShell("extraction", { progress });
+    expect(chip()).toHaveTextContent("21 of 33");
+  });
+
+  it("counts a diverging field until a consensus decision settles it", async () => {
+    renderShell("extraction", {
+      view: makeRunView({ run: { stage: "consensus" }, decisions }),
+      permissions: ARBITRATOR,
+    });
+    expect(chip()).toHaveTextContent("1 to resolve");
+    expect(screen.getByTestId("run-status-divergent")).toBeInTheDocument();
+    await userEvent.click(chip());
+    expect(await screen.findByTestId("run-status-popover")).toHaveTextContent("1 differ");
+  });
+
+  it("says nothing about divergence once it is resolved", async () => {
+    renderShell("extraction", {
+      view: makeRunView({
+        run: { stage: "consensus" },
+        decisions,
+        consensus_decisions: [makeConsensusDecision()],
+      }),
+      permissions: ARBITRATOR,
+    });
+    expect(chip()).toHaveTextContent(/^Consensus$/);
+    expect(screen.queryByTestId("run-status-divergent")).not.toBeInTheDocument();
+    await userEvent.click(chip());
+    expect(await screen.findByTestId("run-status-popover")).not.toHaveTextContent(/\d differ/);
   });
 });
 

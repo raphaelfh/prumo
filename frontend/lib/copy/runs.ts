@@ -29,6 +29,9 @@ export const runs = {
   // RunStatus chip + popover chrome
   runStatusLabel: 'Run status',
   runStatusChipLabel: 'Run status: {{stage}}',
+  chipRequired: '{{done}} of {{total}}',
+  chipReadyLabel: '{{done}} of {{total}} reviewers ready',
+  chipToResolve: '{{count}} to resolve',
   statusRequiredFields: '{{done}} of {{total}} required fields',
   statusViewDivergence: 'View',
   statusYouReviewAs: 'You review as {{role}}',
@@ -39,7 +42,7 @@ export const runs = {
   finalize: 'Finalize',
   // Reviewers
   reviewersDiffer: '{{count}} differ',
-  reviewersReadyHint: '{{ready}}/{{total}} ready',
+  reviewersReadyHint: '{{done}}/{{total}} ready',
   reviewersOfExpected: '{{count}} of {{required}} reviewers',
   // Status popover (role / blind reveal)
   blindSuffix: 'blind',
@@ -99,7 +102,7 @@ export const runs = {
   glossaryConsensus: 'Consensus — reconcile diverging reviewer values.',
   glossaryFinalize: 'Finalize — lock and publish the agreed values.',
   glossaryBlind: 'Blind — you cannot see other reviewers’ values.',
-  glossaryDiffer: '"N differ" — fields where reviewers disagree.',
+  glossaryDiffer: '"N differ" — fields where reviewers disagree, still unresolved.',
 
   // Published / read-only state (shared HITLStatusBadges + sub-header banner)
   published: 'Published',

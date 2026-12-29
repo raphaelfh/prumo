@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import { ChevronDown, Circle, CircleCheck, GitFork, ListChecks, Lock, UserRound } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/copy';
 import { useRunHeader } from './RunHeaderContext';
-import { chipState, stageNodeStates, type ChipState, type StageKey, type StageNode } from './stage';
+import {
+  chipFigure,
+  chipState,
+  stageNodeStates,
+  type ChipFigure,
+  type ChipState,
+  type StageKey,
+  type StageNode,
+} from './stage';
 
 const AVATAR = ['bg-reviewer-1', 'bg-reviewer-2', 'bg-reviewer-3', 'bg-reviewer-4', 'bg-reviewer-5'];
 
@@ -46,17 +53,15 @@ const ROLE_COPY = {
   viewer: 'roleViewer',
 } as const;
 
-function AvatarStack({ count, shown, size }: { count: number; shown: number; size: 'bar' | 'popover' }) {
-  const dot = size === 'bar' ? 'h-[18px] w-[18px] border-2 border-background' : 'h-3.5 w-3.5 border border-popover';
-  const overlap = size === 'bar' ? '-space-x-2' : '-space-x-1.5';
+/** Anonymous reviewer dots. `className` sets the edge that separates them, which follows the surface. */
+function ReviewerDots({ count, className, testId }: { count: number; className?: string; testId?: string }) {
+  const shown = Math.min(count, 3);
   return (
-    <span className={cn('flex shrink-0', overlap)} aria-hidden="true">
+    <span className={cn('flex shrink-0 items-center -space-x-1.5', className)} data-testid={testId} aria-hidden="true">
       {Array.from({ length: shown }).map((_, i) => (
-        <span key={i} className={cn('rounded-full', dot, AVATAR[i % AVATAR.length])} />
+        <span key={i} className={cn('h-3.5 w-3.5 rounded-full border border-inherit', AVATAR[i % AVATAR.length])} />
       ))}
-      {size === 'bar' && count > shown && (
-        <span className="flex h-[18px] items-center rounded-full border-2 border-background bg-muted px-1 text-[10px] text-muted-foreground">+{count - shown}</span>
-      )}
+      {count > shown && <span className="pl-2 text-[10px] text-muted-foreground">+{count - shown}</span>}
     </span>
   );
 }
@@ -68,15 +73,37 @@ function NodeIcon({ node }: { node: StageNode }) {
   return <Circle className={cn('h-3.5 w-3.5', node.state === 'cancelled' ? 'text-destructive' : 'text-muted-foreground/50')} aria-hidden="true" />;
 }
 
+const fill = (copy: string, done: number | string, total: number) =>
+  copy.replace('{{done}}', String(done)).replace('{{total}}', String(total));
+
+/** The figure as the chip prints it. */
+function figureText(figure: ChipFigure): string {
+  if (figure.kind === 'toResolve') return t('runs', 'chipToResolve').replace('{{count}}', String(figure.count));
+  // FIGURE SPACE (U+2007) is one digit wide, so with `tabular-nums` the chip
+  // keeps its width while the form is filled. An escape on purpose: the literal
+  // character is invisible in source.
+  const done = String(figure.done).padStart(String(figure.total).length, '\u2007');
+  return fill(t('runs', figure.kind === 'required' ? 'chipRequired' : 'reviewersReadyHint'), done, figure.total);
+}
+
+/** The figure in full words, for the chip's accessible name. */
+function figureLabel(figure: ChipFigure): string {
+  if (figure.kind === 'toResolve') return figureText(figure);
+  return fill(t('runs', figure.kind === 'required' ? 'statusRequiredFields' : 'chipReadyLabel'), figure.done, figure.total);
+}
+
 /**
- * RunHeader.RunStatus — the unified status cluster (spec 2026-07-02).
+ * RunHeader.RunStatus — the unified status cluster (spec 2026-07-02, figure
+ * and dots per spec 2026-12-29).
  *
- * One stage chip (never drops; folds to its dot <58rem) + anonymous reviewer
- * avatars (drop <64rem), both opening a single status popover: kind-aware
- * 3-node timeline with role-voiced explainers, field progress, reviewer
- * counts, arbitrator-only divergences, the caller's role with the blind
- * reveal, and the revision note. Replaces the former stage rail, reviewer
- * cluster and role chip leaves.
+ * One stage chip, which never drops, carrying the one figure that matters to
+ * this person (`chipFigure`) and the anonymous reviewer dots. It opens the
+ * status popover: kind-aware 3-node timeline with role-voiced explainers, field
+ * progress, reviewer counts, arbitrator-only divergences, the caller's role
+ * with the blind reveal, and the revision note.
+ *
+ * The chip's `aria-label` replaces its content, so it must say everything the
+ * chip can show at ANY width.
  *
  * Divergence UI keys off the arbitrator capability derived from the context
  * `role` — never off divergence data merely arriving empty (blind reviewers'
@@ -98,9 +125,9 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
   const chipLabel = t('runs', labelKeyFor(cs, kind));
   const isArbiter = role === 'manager' || role === 'consensus';
   const nodes = stageNodeStates(stage);
-  const showAvatars = reviewers.count > 0;
-  const shown = Math.min(reviewers.count, 3);
-  const showDivergent = isArbiter && reviewers.divergent > 0;
+  const hasReviewers = reviewers.count > 0;
+  const showDivergent = isArbiter && reviewers.unresolved > 0;
+  const figure = chipFigure({ stage, role, progress, reviewers });
   const explainFor = (key: StageKey): string => {
     if (key === 'finalized') return t('runs', 'stageExplainFinalized');
     if (key === 'consensus') return t('runs', isArbiter ? 'stageExplainConsensusArbiter' : 'stageExplainConsensus');
@@ -110,61 +137,67 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
     .replace('{{count}}', String(reviewers.count))
     .replace('{{required}}', String(reviewers.required));
 
+  const differLabel = t('runs', 'reviewersDiffer').replace('{{count}}', String(reviewers.unresolved));
+  const chipName = [
+    t('runs', 'runStatusChipLabel').replace('{{stage}}', chipLabel),
+    figure && figureLabel(figure),
+    showDivergent && figure?.kind !== 'toResolve' && differLabel,
+    hasReviewers && figure?.kind !== 'ready' && reviewersLabel,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <Popover open={actualOpen} onOpenChange={setOpen}>
-      <div className="mr-auto flex min-w-0 shrink-0 items-center gap-2 @[40rem]/headerbar:mr-0">
+      <div className="mr-auto flex min-w-0 shrink-0 items-center @[40rem]/headerbar:mr-0">
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="sm"
-            aria-label={t('runs', 'runStatusChipLabel').replace('{{stage}}', chipLabel)}
+            aria-label={chipName}
             data-testid="run-stage-current"
             data-stage={cs}
             className="shrink-0 gap-1.5 font-medium"
           >
             <span className={cn('h-[7px] w-[7px] rounded-full', DOT_BG[cs])} aria-hidden="true" />
-            {/* The label is always shown on the phone's second row (status sits alone on its
-                left) and on the wide bar (58rem+); it folds away only on the one-row mid
-                widths (40-58rem) where the bar is full. */}
-            <span className="@[40rem]/headerbar:hidden @[58rem]/headerbar:inline">{chipLabel}</span>
-            <ChevronDown className="hidden h-3 w-3 text-muted-foreground @[58rem]/headerbar:block" aria-hidden="true" />
+            {/* Shown on the phone's second row (status sits alone on its left) and
+                on the wide bar; folded only at 40-64rem, where one row holds it all. */}
+            <span className="@[40rem]/headerbar:hidden @[64rem]/headerbar:inline">{chipLabel}</span>
+            {figure && (
+              <span
+                className={cn(
+                  'font-normal tabular-nums @[64rem]/headerbar:inline',
+                  // The phone's row has room for a reviewer's own count only.
+                  figure.kind === 'required' ? '@[40rem]/headerbar:hidden' : 'hidden',
+                  figure.kind === 'toResolve' ? 'text-warning' : 'text-muted-foreground',
+                )}
+              >
+                {figureText(figure)}
+              </span>
+            )}
+            {reviewers.count > 1 && (
+              <ReviewerDots
+                count={reviewers.count}
+                testId="run-status-dots"
+                className="hidden border-background @[80rem]/headerbar:flex"
+              />
+            )}
+            <ChevronDown className="hidden h-3 w-3 text-muted-foreground @[64rem]/headerbar:block" aria-hidden="true" />
+            {showDivergent && (
+              <span
+                className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-warning ring-2 ring-background"
+                data-testid="run-status-divergent"
+                aria-hidden="true"
+              />
+            )}
           </Button>
         </PopoverTrigger>
-        {showAvatars && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => setOpen(!actualOpen)}
-                aria-label={`${reviewersLabel} — ${t('runs', 'runStatusLabel')}`}
-                aria-haspopup="dialog"
-                aria-expanded={actualOpen}
-                data-testid="run-status-reviewers"
-                className="relative hidden shrink-0 items-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-ring @[64rem]/headerbar:flex"
-              >
-                <AvatarStack count={reviewers.count} shown={shown} size="bar" />
-                {showDivergent && (
-                  <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-warning" data-testid="run-status-divergent" aria-hidden="true" />
-                )}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{reviewersLabel}</TooltipContent>
-          </Tooltip>
-        )}
       </div>
       <PopoverContent
         align="start"
         className="w-72 p-0 text-[13px]"
         aria-label={t('runs', 'runStatusLabel')}
         data-testid="run-status-popover"
-        // The avatar cluster is a second opener OUTSIDE the PopoverTrigger:
-        // without this guard Radix's outside-pointerdown closes the popover
-        // before the button's click toggles it back open (flicker).
-        onPointerDownOutside={(e) => {
-          if ((e.target as Element | null)?.closest?.('[data-testid="run-status-reviewers"]')) {
-            e.preventDefault();
-          }
-        }}
       >
         <ol className="flex flex-col gap-2.5 border-b px-4 py-3">
           {nodes.map((node) => (
@@ -191,22 +224,18 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
           {progress.total > 0 && (
             <div className="flex items-center gap-2">
               <ListChecks className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-              {t('runs', 'statusRequiredFields')
-                .replace('{{done}}', String(progress.completed))
-                .replace('{{total}}', String(progress.total))}
+              {fill(t('runs', 'statusRequiredFields'), progress.completed, progress.total)}
             </div>
           )}
-          {showAvatars && (
+          {hasReviewers && (
             <div className="flex items-center gap-2">
-              <AvatarStack count={reviewers.count} shown={shown} size="popover" />
+              <ReviewerDots count={reviewers.count} className="border-popover" />
               <span>
                 {reviewersLabel}
                 {reviewers.ready != null && reviewers.readyTotal != null && (
                   <>
                     {' · '}
-                    {t('runs', 'reviewersReadyHint')
-                      .replace('{{ready}}', String(reviewers.ready))
-                      .replace('{{total}}', String(reviewers.readyTotal))}
+                    {fill(t('runs', 'reviewersReadyHint'), reviewers.ready, reviewers.readyTotal)}
                   </>
                 )}
               </span>
@@ -215,7 +244,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
           {showDivergent && (
             <div className="flex items-center gap-2">
               <GitFork className="h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={1.5} aria-hidden="true" />
-              {t('runs', 'reviewersDiffer').replace('{{count}}', String(reviewers.divergent))}
+              {differLabel}
               {onJumpToDivergence && (
                 <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setOpen(false); onJumpToDivergence(); }}>
                   {t('runs', 'statusViewDivergence')}
