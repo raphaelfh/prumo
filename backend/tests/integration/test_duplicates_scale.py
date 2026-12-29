@@ -40,7 +40,7 @@ from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.outdated_statistics import (
     POINTING_TABLES,
-    a_few_removals_known,
+    a_few_rows_known,
     outdated_statistics,
     rereads,
 )
@@ -277,7 +277,7 @@ async def test_a_read_does_not_depend_on_the_statistics(
     project. The others are page reads.
 
     The limit is per statement. The slowest one here takes 90 ms; joined to the articles on
-    the id, which reads every article once per row, the fastest takes 7 s. With a few removals
+    the id, which reads every article once per row, the fastest takes 7 s. With a few rows
     known and no ``by_index``, most take 2 to 9 s.
     """
     async with outdated_statistics(_engine, _fill_pairs) as (db, project_id):
@@ -286,8 +286,8 @@ async def test_a_read_does_not_depend_on_the_statistics(
             return await _count(db, project_id, read)
 
         assert await read_within(db, "1s", count) == expected, "no table is known"
-        async with a_few_removals_known(_engine):
-            assert await read_within(db, "1s", count) == expected, "a few removals are known"
+        async with a_few_rows_known(_engine):
+            assert await read_within(db, "1s", count) == expected, "a few rows are known"
         await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
         assert await read_within(db, "1s", count) == expected, "only the articles are unknown"
 
@@ -481,6 +481,10 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "flag_reads",
             "removals",
             "merged_answers",
+            "current_decisions",
+            "latest_rulings",
+            "answered_assignments",
+            "ever_answered",
         }
         found = {}
 
@@ -492,8 +496,8 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
                     found[f"{name}, {known}"] = steps
 
         await ask("no table is known")
-        async with a_few_removals_known(_engine):
-            await ask("a few removals are known")
+        async with a_few_rows_known(_engine):
+            await ask("a few rows are known")
     assert found == {}
 
 
@@ -777,8 +781,8 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
             project_id,
         ):
             over = await reads(db, project_id, "no table is known")
-            async with a_few_removals_known(_engine):
-                over += await reads(db, project_id, "a few removals are known")
+            async with a_few_rows_known(_engine):
+                over += await reads(db, project_id, "a few rows are known")
             await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
             over += await reads(db, project_id, "only the articles are unknown")
     finally:

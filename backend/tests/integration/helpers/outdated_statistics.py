@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import event, insert, text
+from sqlalchemy import event, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.models.article import Article
@@ -18,6 +18,7 @@ from app.models.external_selection import ExternalSelection
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.models.study import Study, StudyOverlapFlag, StudyReport
+from tests.integration.conftest import SEED
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 # The tables that point at articles, or at what does, in the reads under test.
@@ -60,7 +61,7 @@ async def outdated_statistics(
     Rows committed by others do count, and hide the worst: with none or one in a table, a lookup
     in its index costs as much as reading all of it, and with a few that depends on how large the
     index has grown. An empty database (CI) and a used one therefore plan differently: time is
-    not enough, ask :func:`rereads` too, and ask again where :func:`a_few_removals_known`.
+    not enough, ask :func:`rereads` too, and ask again where :func:`a_few_rows_known`.
     """
     try:
         async with engine.connect() as conn:
@@ -80,12 +81,12 @@ _KNOWN = 3
 
 
 @asynccontextmanager
-async def a_few_removals_known(engine: AsyncEngine) -> AsyncIterator[None]:
-    """The worst case for a lookup of verdicts: the statistics know of three rows, not of none.
+async def a_few_rows_known(engine: AsyncEngine) -> AsyncIterator[None]:
+    """The worst case for a lookup of verdicts or answers: the statistics know of three rows.
 
     To Postgres an index of many pages and a few rows costs several pages for each lookup, two
-    times that for the two sides of a pair, and more than reading the whole table. With none, or
-    with twenty, the index is the cheaper one.
+    times that for the two sides of a pair, and more than reading the whole table. With no row
+    known, or with a hundred, the index is the cheaper one.
 
     Use it inside :func:`outdated_statistics`, and before an ANALYZE there: that one holds the
     lock a vacuum waits for. What it commits is a project of its own, deleted at the end, and
@@ -94,8 +95,9 @@ async def a_few_removals_known(engine: AsyncEngine) -> AsyncIterator[None]:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     async with throwaway_project(sessions) as project_id:
         async with sessions() as db:
-            there = await db.scalar(text("SELECT count(*) FROM public.article_duplicate_verdicts"))
-            ids = [uuid4() for _ in range(max(0, _KNOWN - there) + 1)]
+            removals = await _missing(db, ArticleDuplicateVerdict)
+            answers = await _missing(db, ScreeningDecision)
+            ids = [uuid4() for _ in range(_KNOWN + 1)]
             await db.execute(
                 insert(Article),
                 [{"id": i, "project_id": project_id, "title": "A known record"} for i in ids],
@@ -111,11 +113,32 @@ async def a_few_removals_known(engine: AsyncEngine) -> AsyncIterator[None]:
                     rule_version=1,
                     score=1.0,
                 )
-                for copy in ids[1:]
+                for copy in ids[1 : removals + 1]
+            )
+            entered = await db.scalars(
+                select(ScreeningAssignment.id)
+                .where(ScreeningAssignment.project_id == project_id)
+                .limit(answers)
+            )
+            db.add_all(
+                ScreeningDecision(
+                    assignment_id=assignment,
+                    reviewer_id=SEED.primary_profile,
+                    decision="include",
+                )
+                for assignment in entered
             )
             await db.commit()
         await _vacuum(engine)
         yield
+
+
+async def _missing(
+    db: AsyncSession, model: type[ArticleDuplicateVerdict | ScreeningDecision]
+) -> int:
+    """How many rows the table lacks to hold ``_KNOWN``."""
+    there = await db.scalar(select(func.count()).select_from(model))
+    return max(0, _KNOWN - (there or 0))
 
 
 async def rereads(db: AsyncSession, read: Callable[[], Awaitable[Any]]) -> list[str]:

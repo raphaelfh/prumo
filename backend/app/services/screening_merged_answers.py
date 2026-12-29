@@ -20,7 +20,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningArbitration, ScreeningDecision
 from app.repositories.duplicate_repository import DuplicateRepository, PairVerdict
-from app.repositories.row_lookup import by_index
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.screening import ScreeningPhase
 from app.services.duplicate_rules import live_record
@@ -86,28 +85,13 @@ async def load_merged_answers(db: AsyncSession, project_id: UUID) -> MergedAnswe
     (``duplicate_repository.protected``).
     """
     duplicates, screening = DuplicateRepository(db), ScreeningRepository(db)
-    async with by_index(db):
-        removed = await duplicates.removed_by_person(project_id=project_id)
-        if not removed:
-            return {}
-        copies = await screening.answered_assignments(
-            project_id=project_id, article_ids=list(removed)
-        )
+    removed = await duplicates.removed_by_person(project_id=project_id)
+    if not removed:
+        return {}
+    copies = await screening.answered_assignments(project_id=project_id, article_ids=list(removed))
     if not copies:
         return {}
     into = await duplicates.removed_into(project_id=project_id)
-    async with by_index(db):
-        return await _said_of_the_kept(duplicates, screening, project_id, copies, into)
-
-
-async def _said_of_the_kept(
-    duplicates: DuplicateRepository,
-    screening: ScreeningRepository,
-    project_id: UUID,
-    copies: dict[UUID, tuple[UUID, ScreeningPhase]],
-    into: dict[UUID, UUID],
-) -> MergedAnswers:
-    """What the answered ``copies`` say, by the record that stands for each."""
     ways = {
         article: _way(article, into)
         for article, _ in copies.values()

@@ -378,7 +378,7 @@ class DuplicateRepository:
         return {row.article_id: row.kept_article_id for row in rows}
 
     async def removed_by_person(self, *, project_id: UUID) -> set[UUID]:
-        """The removed project articles that a person removed. Ask it inside ``by_index``."""
+        """The removed project articles that a person removed."""
         verdict = ArticleDuplicateVerdict
         stmt = select(verdict.article_id).where(
             verdict.project_id == project_id,
@@ -386,7 +386,8 @@ class DuplicateRepository:
             in_project(verdict.article_id, project_id),
             current_duplicate_verdict(verdict),
         )
-        return set((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars().all())
 
     async def pair_history(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
@@ -402,7 +403,8 @@ class DuplicateRepository:
             )
             .order_by(verdict.created_at, verdict.id)
         )
-        return [PairVerdict(*row) for row in (await self.db.execute(stmt)).all()]
+        async with by_index(self.db, among=article_ids):
+            return [PairVerdict(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def removed_page(
         self, *, project_id: UUID, offset: int, limit: int

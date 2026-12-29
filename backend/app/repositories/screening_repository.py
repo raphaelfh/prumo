@@ -294,7 +294,8 @@ class ScreeningRepository:
             any_of(ScreeningAssignment.article_id, article_ids),
             answered_or_ruled(),
         )
-        return {row[0]: (row[1], row[2]) for row in (await self.db.execute(stmt)).all()}
+        async with by_index(self.db, among=article_ids):
+            return {row[0]: (row[1], row[2]) for row in (await self.db.execute(stmt)).all()}
 
     async def answered_at_full_text(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
@@ -355,7 +356,9 @@ class ScreeningRepository:
             )
         )
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
-        return list((await self.db.execute(stmt)).tuples().all())
+        # Of one record too: ``_answered_past`` reads the whole project.
+        async with by_index(self.db):
+            return list((await self.db.execute(stmt)).tuples().all())
 
     def _answered_past(self, project_id: UUID, cutoff: ColumnElement[datetime]) -> Select[Any]:
         """The ids of answers newer than ``cutoff`` whose reviewer has since answered another
@@ -419,7 +422,8 @@ class ScreeningRepository:
                 ScreeningDecision.decision != _WITHDRAWN,
             ),
         )
-        return set((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db, among=assignment_ids):
+            return set((await self.db.execute(stmt)).scalars().all())
 
     async def first_answer(
         self, *, assignment_id: UUID, reviewer_id: UUID
@@ -468,7 +472,8 @@ class ScreeningRepository:
             )
         )
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
-        rows = (await self.db.execute(stmt)).scalars().all()
+        async with by_index(self.db, among=assignment_ids):
+            rows = (await self.db.execute(stmt)).scalars().all()
         return {row.assignment_id: row for row in rows}
 
     async def assignments_with_articles(
