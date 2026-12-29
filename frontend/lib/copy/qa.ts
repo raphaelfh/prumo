@@ -90,6 +90,10 @@ export const qa = {
   toneLow: 'Low',
   toneNone: 'Not judged',
 
+  // Dashboard cards
+  dashboardAssessmentsStarted: 'Assessments started',
+  dashboardShareStarted: 'Share of articles started',
+
   // Tab descriptions
   dashboardDesc: 'Project-level quality-assessment progress',
   dashboardLoadError: 'Couldn’t load quality-assessment progress.',

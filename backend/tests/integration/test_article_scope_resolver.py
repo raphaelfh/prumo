@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT
+from app.services.article_scope_service import ai_run_scope
 from app.services.prisma_service import prisma_counts
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
@@ -22,6 +23,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
+    remove_duplicate,
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
@@ -153,3 +155,36 @@ async def test_awaiting_full_text_counts_every_record_without_an_outcome_alike(
     for reviewer in (r1, r2):
         await add_decision(db, pending, reviewer, "include")
     assert await awaiting() == 0
+
+
+async def test_ai_run_scope_is_the_included_set_once_there_is_one(db_session: AsyncSession) -> None:
+    scope = await build_review_scope(db_session)
+    assert await ai_run_scope(db_session, scope.project_id) == ("included", scope.included)
+
+
+async def test_ai_run_scope_leaves_the_excluded_out_while_none_is_included(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="one_person")
+    passed, excluded, pending, duplicate = [
+        await make_screening_article(db_session, project_id) for _ in range(4)
+    ]
+    yes, no, _ = await enroll_articles(
+        db_session, project_id, [passed, excluded, pending], by=MANAGER
+    )
+    await add_decision(db_session, yes, MANAGER, "include")
+    await add_decision(db_session, no, MANAGER, "exclude", reason="Not ML")
+    await remove_duplicate(db_session, project_id, duplicate, passed)
+
+    assert await ai_run_scope(db_session, project_id) == ("not_excluded", {passed, pending})
+
+
+async def test_ai_run_scope_without_screening_is_every_live_article(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    kept, duplicate = [await make_screening_article(db_session, project_id) for _ in range(2)]
+    await remove_duplicate(db_session, project_id, duplicate, kept)
+
+    assert await ai_run_scope(db_session, project_id) == ("all", {kept})

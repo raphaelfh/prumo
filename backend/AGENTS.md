@@ -103,6 +103,8 @@ guard that drifted or was never made.
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
+  What an agent's AI run covers when nobody names the articles is
+  `article_scope_service.ai_run_scope`.
 - **Who decides** is read through `screening_policy.load_policy` and written only by
   `ScreeningPolicyService.set` and, for the default, by the first title/abstract answer
   (`ScreeningReviewService.decide`); `set_line` adds a row that repeats who decides.

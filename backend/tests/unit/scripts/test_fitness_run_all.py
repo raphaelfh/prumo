@@ -26,7 +26,7 @@ def test_run_all_exits_zero_on_current_tree() -> None:
         capture_output=True,
         text=True,
         cwd=REPO_ROOT,
-        timeout=60,
+        timeout=180,  # about 55 s on a busy machine
     )
     assert proc.returncode == 0, (
         f"scripts/fitness/run_all.sh failed (rc={proc.returncode})\n"

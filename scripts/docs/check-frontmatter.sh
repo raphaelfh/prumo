@@ -9,54 +9,50 @@
 
 set -euo pipefail
 
-REQUIRED_KEYS=("status" "last_reviewed" "owner")
-FAIL=0
+# Only files that should carry frontmatter: docs/**, root AGENTS.md and llms.txt.
+in_scope() {
+  git ls-files -z 'docs/*.md' AGENTS.md llms.txt \
+    ':!:*node_modules*' ':!:*playwright-report*' ':!:*test-results*' ':!:*.pytest_cache*' \
+    ':!:docs/superpowers/specs/archive*' ':!:docs/superpowers/plans/archive*' \
+    ':!:docs/superpowers/quality-runs*'
+}
 
-while IFS= read -r -d '' file; do
-  case "$file" in
-    *node_modules*|*playwright-report*|*test-results*|*.pytest_cache*|*backend/alembic/versions/archive*|*docs/superpowers/specs/archive*|*docs/superpowers/plans/archive*|*docs/superpowers/quality-runs*) continue ;;
-  esac
-
-  # Only enforce on files that should carry frontmatter: docs/**, root AGENTS.md
-  # (the root README.md is the GitHub landing page and carries none)
-  case "$file" in
-    docs/*.md|docs/**/*.md|AGENTS.md|llms.txt) : ;;
-    *) continue ;;
-  esac
-
-  if ! head -1 "$file" | grep -q '^---$'; then
-    echo "MISSING frontmatter delimiter: $file"
-    FAIL=1
-    continue
-  fi
-
-  for key in "${REQUIRED_KEYS[@]}"; do
-    if ! awk '/^---$/{c++; next} c==1' "$file" | grep -q "^${key}:"; then
-      echo "MISSING key '${key}': $file"
-      FAIL=1
-    fi
-  done
-
-  # --- value checks: status enum (scoped by layer) + owner format ---
-  status_val="$(awk '/^---$/{c++; next} c==1 && /^status:/{sub(/^status:[[:space:]]*/,""); print; exit}' "$file")"
-  owner_val="$(awk '/^---$/{c++; next} c==1 && /^owner:/{sub(/^owner:[[:space:]]*/,""); print; exit}' "$file")"
-  case "$file" in
-    docs/adr/*) allowed_status="proposed accepted rejected deprecated superseded template" ;;
-    docs/superpowers/specs/*|docs/superpowers/plans/*) allowed_status="draft approved in_progress shipped superseded frozen" ;;
-    *) allowed_status="stable draft deprecated" ;;
-  esac
-  if [[ -n "$status_val" && " $allowed_status " != *" $status_val "* ]]; then
-    echo "BAD status '${status_val}' (layer allows: ${allowed_status}): $file"
-    FAIL=1
-  fi
-  owner_re="^'?@[A-Za-z0-9_-]+'?$"
-  if [[ -n "$owner_val" && ! "$owner_val" =~ $owner_re ]]; then
-    echo "BAD owner '${owner_val}' (want an @handle): $file"
-    FAIL=1
-  fi
-done < <(git ls-files -z '*.md' 'llms.txt')
-
-if [[ $FAIL -ne 0 ]]; then
+# One awk pass over every file: a process per file and key took 7 s, and this
+# runs in scripts/fitness/run_all.sh.
+if ! in_scope | xargs -0 awk -v q="'" '
+  function fail(msg) { print msg; bad = 1 }
+  function finish(   i, allowed) {
+    if (file == "" || !opened) return
+    for (i = 1; i <= 3; i++) if (!(keys[i] in found)) fail("MISSING key " q keys[i] q ": " file)
+    if (file ~ /^docs\/adr\//) allowed = "proposed accepted rejected deprecated superseded template"
+    else if (file ~ /^docs\/superpowers\/(specs|plans)\//) allowed = "draft approved in_progress shipped superseded frozen"
+    else allowed = "stable draft deprecated"
+    if (found["status"] != "" && index(" " allowed " ", " " found["status"] " ") == 0)
+      fail("BAD status " q found["status"] q " (layer allows: " allowed "): " file)
+    if (found["owner"] != "" && found["owner"] !~ ("^" q "?@[A-Za-z0-9_-]+" q "?$"))
+      fail("BAD owner " q found["owner"] q " (want an @handle): " file)
+  }
+  BEGIN { split("status last_reviewed owner", keys, " ") }
+  FNR == 1 {
+    finish()
+    file = FILENAME; seen[file] = 1; split("", found); marks = 0
+    opened = ($0 == "---")
+    if (!opened) fail("MISSING frontmatter delimiter: " file)
+  }
+  $0 == "---" { marks++; next }
+  opened && marks == 1 && match($0, /^(status|last_reviewed|owner):/) {
+    key = substr($0, 1, RLENGTH - 1)
+    if (key in found) next
+    value = substr($0, RLENGTH + 1); sub(/^[[:space:]]*/, "", value)
+    found[key] = value
+  }
+  END {
+    finish()
+    # An empty file has no first line, so nothing above saw it.
+    for (i = 1; i < ARGC; i++) if (!(ARGV[i] in seen)) fail("MISSING frontmatter delimiter: " ARGV[i])
+    exit bad
+  }
+'; then
   echo
   echo "Frontmatter check FAILED. See docs/adr/0001-use-madr.md (or docs/README.md) for the required format."
   exit 1

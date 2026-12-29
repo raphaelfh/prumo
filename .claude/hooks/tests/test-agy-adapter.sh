@@ -126,7 +126,8 @@ for tool in mcp_supabase_execute_sql mcp__supabase__execute_sql call_mcp_tool; d
 done
 
 echo "# --deny and --deny-mcp-tool (eager & lazy MCP tools)"
-out="$(bash "$ADAPTER" --deny 'Use Alembic migrations under backend/alembic/versions/.')"
+# The adapter drains its stdin: an open one inherited from the caller would hang here.
+out="$(bash "$ADAPTER" --deny 'Use Alembic migrations under backend/alembic/versions/.' </dev/null)"
 ok "--deny → deny" "$(decision_of "$out")" "deny"
 check_strict_keys "--deny" "$out" "decision,reason"
 ok "--deny reason mentions Alembic" "$(printf '%s' "$out" | jq -r '.reason | contains("Alembic")')" "true"
