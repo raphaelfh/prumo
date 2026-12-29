@@ -102,14 +102,24 @@ describe('a text typed in the protocol', () => {
     expect(document.body).not.toHaveFocus();
   });
 
-  it('Back drops what was typed and returns to its button', async () => {
+  it('Back asks before it drops what was typed, and returns to its button', async () => {
     open({read: TYPED});
     await press('Check it as a PubMed query');
     await userEvent.type(box(), ' too');
     await press('Back');
-    expect(await button('Check it as a PubMed query')).toHaveFocus();
+    const asked = async () => within(await screen.findByRole('alertdialog', {name: 'Discard this query?'}));
+    await userEvent.click((await asked()).getByRole('button', {name: 'Cancel'}));
+    expect(box()).toHaveValue('asthma, by hand too');
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Back'})).toHaveFocus());
+    await press('Back');
+    await userEvent.click((await asked()).getByRole('button', {name: 'Discard'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Check it as a PubMed query'})).toHaveFocus());
     await press('Check it as a PubMed query');
     expect(box()).toHaveValue('asthma, by hand');
+    // Nothing of the person's: it does not ask.
+    await press('Back');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await button('Check it as a PubMed query')).toHaveFocus();
   });
 
   it('a reviewer has no way to a field they cannot edit', async () => {
@@ -143,6 +153,8 @@ describe('a strategy saved to the protocol', () => {
     await userEvent.click(dialog.getByRole('button', {name: 'Use it'}));
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0]).toEqual({row_version: 1, document: {...WHEEZE, known_articles: known}});
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.body).not.toHaveFocus();
   });
 });
 

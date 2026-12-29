@@ -112,7 +112,8 @@ function identifiedLines(identified: Identified): Line[] {
     // The text alternative ends each line with a full stop, so its heading has no colon.
     return [{box: heading, full: heading.replace(/:$/, '')}, ...lines(rows)];
   });
-  return unnamed > 0 ? [...grouped, sourceLine(t('reporting', 'sourceNotRecorded'), unnamed)] : grouped;
+  // Before the first heading: after a group it would read as one of its sources.
+  return unnamed > 0 ? [sourceLine(t('reporting', 'sourceNotRecorded'), unnamed), ...grouped] : grouped;
 }
 
 function specs(c: PrismaCountsRead): Spec[] {

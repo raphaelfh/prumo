@@ -4,6 +4,7 @@ import {useId, type ReactNode} from 'react';
 import {ClampedText} from '@/components/patterns/ClampedText';
 import {ConceptChip} from '@/components/search/strategy/ConceptChip';
 import {Checkbox} from '@/components/ui/checkbox';
+import {Skeleton} from '@/components/ui/skeleton';
 import type {Hue} from '@/lib/search/conceptHues';
 import {cn} from '@/lib/utils';
 import type {StrategyPageRead} from '@/services/strategyService';
@@ -35,6 +36,17 @@ export function ProtocolText({text}: {text: string}) {
   return (
     <div className="min-w-0 rounded-md border bg-background px-3 py-2">
       <ClampedText text={text} className="font-mono text-xs/5 wrap-anywhere" />
+    </div>
+  );
+}
+
+/** What the protocol has is still being read. */
+export function StartSkeleton() {
+  return (
+    <div data-testid="start-skeleton" aria-hidden="true" className="grid gap-3 rounded-lg border p-4">
+      <Skeleton className="h-4 w-48" />
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-8 w-40" />
     </div>
   );
 }

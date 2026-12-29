@@ -4,9 +4,8 @@ import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
 import {QUIET_LINK} from '@/components/protocol/draftCopy';
 import {UseProtocolStrategyDialog} from '@/components/protocol/search/UseProtocolStrategyDialog';
 import {CheckQuery} from '@/components/search/strategy/CheckQuery';
-import {PartRow, ProtocolText, StartBlock, type QuestionPart} from '@/components/search/strategy/StartParts';
+import {PartRow, ProtocolText, StartBlock, StartSkeleton, type QuestionPart} from '@/components/search/strategy/StartParts';
 import {Button} from '@/components/ui/button';
-import {Skeleton} from '@/components/ui/skeleton';
 import {t} from '@/lib/copy';
 import {returnFocus} from '@/lib/dialogOpener';
 import {formatLocalDate} from '@/lib/format-date';
@@ -36,6 +35,8 @@ interface StrategyStartProps {
   /** It is still being read: which way comes first is not known. */
   reading: boolean;
   question: QuestionState;
+  /** The protocol's search text has edits that are not saved: here is the saved one. */
+  textUnsaved: boolean;
   /** A saved strategy was put aside by *Start over*, and is kept until another one is saved. */
   startedOver: boolean;
   /** A conflict waits for its answer: nothing can be started before it. */
@@ -43,6 +44,8 @@ interface StrategyStartProps {
   /** What says why. */
   disabledBy: string;
   visible: boolean;
+  /** The view, made able to take the focus when this screen is gone. */
+  region: () => HTMLElement | null;
   /** Said under the title. */
   notice: ReactNode;
   onBuild: (parts: QuestionPart[]) => void;
@@ -55,7 +58,7 @@ interface StrategyStartProps {
 }
 
 export function StrategyStart(props: StrategyStartProps) {
-  const {parts, protocol, reading, question, startedOver, disabled, disabledBy, visible, notice} = props;
+  const {parts, protocol, reading, question, textUnsaved, startedOver, disabled, disabledBy, visible, region, notice} = props;
   const {onBuild, onUseText, onUseProtocol, onHold, onWrite, onWriteQuestion} = props;
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -81,6 +84,7 @@ export function StrategyStart(props: StrategyStartProps) {
           seed={checking.seed}
           disabled={disabled}
           disabledBy={disabledBy}
+          visible={visible}
           onHold={onHold}
           onUse={onUseText}
           onBack={() => {
@@ -106,15 +110,12 @@ export function StrategyStart(props: StrategyStartProps) {
         <h2 className="text-lg font-semibold text-foreground">{t('strategy', 'startTitle')}</h2>
         <p className="text-muted-foreground">{t('strategy', holdsText ? 'startFromProtocol' : 'startBody')}</p>
         {startedOver && <p className="text-muted-foreground">{t('strategy', 'startKept')}</p>}
+        {textUnsaved && <p className="text-muted-foreground">{t('strategy', 'textUnsaved')}</p>}
         {notice}
       </div>
 
       {reading ? (
-        <div data-testid="start-skeleton" aria-hidden="true" className="grid gap-3 rounded-lg border p-4">
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-8 w-40" />
-        </div>
+        <StartSkeleton />
       ) : (
         <>
           {holdsText && (
@@ -140,7 +141,7 @@ export function StrategyStart(props: StrategyStartProps) {
               }
             >
               <ProtocolText text={text} />
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {frozen ? (
                   <Button
                     ref={useButton}
@@ -158,7 +159,7 @@ export function StrategyStart(props: StrategyStartProps) {
                   </Button>
                 )}
                 {onWrite && (
-                  <Button variant="link" size="sm" className={QUIET_LINK} onClick={onWrite}>
+                  <Button variant="link" size="sm" className={LINK} onClick={onWrite}>
                     {t('strategy', 'editInProtocol')}
                   </Button>
                 )}
@@ -258,7 +259,7 @@ export function StrategyStart(props: StrategyStartProps) {
           if (offered) onUseProtocol(offered);
           setOffered(null);
         }}
-        onCloseAutoFocus={(event) => returnFocus(event, useButton.current)}
+        onCloseAutoFocus={(event) => returnFocus(event, useButton.current, region)}
       />
     </div>
   );

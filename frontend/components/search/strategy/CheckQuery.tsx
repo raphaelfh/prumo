@@ -1,10 +1,12 @@
 /** A query to look at before it becomes the strategy: nothing is saved nor sent before *Use this query*. */
 import {useEffect, useId, useRef, useState} from 'react';
 
+import {DropTextDialog} from '@/components/search/strategy/DropTextDialog';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {t} from '@/lib/copy';
+import {returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import {MAX_QUERY_LENGTH} from '@/lib/search/sources';
 
@@ -15,19 +17,23 @@ interface CheckQueryProps {
   disabled: boolean;
   /** What says why. */
   disabledBy: string;
+  visible: boolean;
   /** Whether the box holds something of the person's, which leaving would lose. */
   onHold: (typed: boolean) => void;
   onUse: (query: string) => void;
   onBack: () => void;
 }
 
-export function CheckQuery({seed, disabled, disabledBy, onHold, onUse, onBack}: CheckQueryProps) {
+export function CheckQuery({seed, disabled, disabledBy, visible, onHold, onUse, onBack}: CheckQueryProps) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(seed);
   const [tried, setTried] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const back = useRef<HTMLButtonElement>(null);
   useEffect(() => box.current?.focus(), []);
 
+  const isTheirs = (written: string) => written !== seed && written.trim() !== '';
   // Counted in code points, as the server does.
   const tooLong = [...text].length > MAX_QUERY_LENGTH;
   const empty = text.trim() === '';
@@ -53,7 +59,7 @@ export function CheckQuery({seed, disabled, disabledBy, onHold, onUse, onBack}: 
             const next = event.target.value.replaceAll('\u0000', '');
             setText(next);
             setTried(false);
-            onHold(next !== seed && next.trim() !== '');
+            onHold(isTheirs(next));
           }}
         />
         {refused && (
@@ -78,10 +84,18 @@ export function CheckQuery({seed, disabled, disabledBy, onHold, onUse, onBack}: 
         >
           {t('strategy', 'checkUse')}
         </Button>
-        <Button variant="outline" size="sm" onClick={onBack}>
+        <Button ref={back} variant="outline" size="sm" onClick={() => (isTheirs(text) ? setLeaving(true) : onBack())}>
           {t('strategy', 'checkBack')}
         </Button>
       </div>
+      <DropTextDialog
+        // A dialog is not hidden with the view: it waits.
+        open={visible && leaving}
+        onClose={() => setLeaving(false)}
+        onConfirm={onBack}
+        // Confirmed, this box is gone, and the start screen takes the focus.
+        onCloseAutoFocus={(event) => returnFocus(event, back.current)}
+      />
     </>
   );
 }

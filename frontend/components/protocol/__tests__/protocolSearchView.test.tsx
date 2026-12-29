@@ -319,6 +319,18 @@ describe('the Search view: its start screen and its pane', () => {
     await waitFor(() => expect(document.getElementById(fieldId(key))).toHaveFocus());
   });
 
+  it.each([
+    ['edited and not saved', 'asthma', 1],
+    ['untouched', null, 0],
+  ])('the search text of the protocol, %s: said only when it has edits', async (_, typed, times) => {
+    open({path: DOCUMENT_PATH, strategy: null, protocol: createProtocolServer({})});
+    const field = await screen.findByLabelText('Search strategy');
+    if (typed) fireEvent.change(field, {target: {value: typed}});
+    await press('Strategy view');
+    await screen.findByRole('region', {name: NO_QUESTION});
+    expect(screen.queryAllByText(/^The search text in the protocol has changes that are not saved/)).toHaveLength(times);
+  });
+
   it('a reviewer is not sent to a protocol they cannot edit', async () => {
     open({strategy: null, read: (stored) => ({...stored, can_edit: false})});
     const block = within(await screen.findByRole('region', {name: NO_QUESTION}));

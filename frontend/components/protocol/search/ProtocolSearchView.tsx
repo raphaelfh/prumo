@@ -69,6 +69,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const saveButton = useRef<HTMLButtonElement>(null);
   const canEdit = doc.ledger.read.can_edit;
   const question = useProtocolFact(doc, questionState);
+  const textUnsaved = useProtocolFact(doc, (edits) => 'search_strategy' in edits);
 
   const concepts = draft.document?.mode === 'blocks' ? draft.document : null;
   const loading = !draft.page && !draft.loadError;
@@ -147,7 +148,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
       {/* It scrolls by itself, and the results pane measures its own height from it. On paper both are as high as what they hold. */}
       <div ref={container} className="min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size] print:overflow-visible print:[container-type:normal]">
         {/* Without a strategy, a column to read; with one, the whole width. */}
-        <div className={cn(starting && 'mx-auto max-w-4xl py-4 @[40rem]/strategy:px-4 @[40rem]/strategy:py-8')}>
+        <div className={cn(starting && 'mx-auto max-w-4xl space-y-1.5 py-4 @[40rem]/strategy:px-4 @[40rem]/strategy:py-8')}>
           <PlanLine
             doc={doc}
             concepts={concepts}
@@ -164,6 +165,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
             draft={draft}
             visible={visible}
             question={question}
+            textUnsaved={textUnsaved}
             protocolQuery={query}
             onWrite={canEdit ? () => goTo('search_strategy') : undefined}
             onWriteQuestion={canEdit ? () => goTo(question === 'saved' ? FIRST_PART : QUESTION) : undefined}

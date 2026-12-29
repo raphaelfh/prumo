@@ -41,6 +41,8 @@ interface StrategyViewProps {
   /** Opens the protocol where the question, or its parts, are written. Absent as `onWrite`. */
   onWriteQuestion?: () => void;
   question: QuestionState;
+  /** The protocol's search text has edits that are not saved. */
+  textUnsaved: boolean;
   /** What the protocol has of the search. */
   protocolQuery: ReturnType<typeof useProtocolQuery>;
   /** A box here holds a text that cannot be saved yet, or no longer does. */
@@ -55,7 +57,7 @@ interface StrategyViewProps {
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, onWriteQuestion, question, protocolQuery, onUnfinished, protocolSlot, barSlot} = props;
+  const {projectId, draft, visible, onWrite, onWriteQuestion, question, textUnsaved, protocolQuery, onUnfinished, protocolSlot, barSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   const conflictId = useId();
   const [startingOver, setStartingOver] = useState(false);
@@ -161,10 +163,12 @@ export function StrategyView(props: StrategyViewProps) {
             protocol={protocolQuery.data}
             reading={protocolQuery.isPending}
             question={question}
+            textUnsaved={textUnsaved}
             startedOver={saved !== null}
             disabled={conflict !== null}
             disabledBy={conflictId}
             visible={visible}
+            region={focusRoot}
             notice={protocolSlot}
             onBuild={(parts) => {
               draft.edit(newBlocksStrategy(parts));
@@ -187,6 +191,7 @@ export function StrategyView(props: StrategyViewProps) {
         ) : (
           <StrategyReader
             protocolText={protocolQuery.data ? (protocolQuery.data.query_text ?? protocolQuery.data.protocol_text) : ''}
+            reading={protocolQuery.isPending}
             parts={page.concepts}
             notice={protocolSlot}
           />
