@@ -55,6 +55,11 @@ class OverviewTeamProgress(BaseModel):
     decided: int = Field(
         description="Records with an outcome; pending and conflict count as not decided."
     )
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    decided_by_ai: int = Field(
+        default_factory=lambda: 0,
+        description="Of `decided`, those that the AI alone decided: no person answered them.",
+    )
 
 
 class OverviewPersonalWork(BaseModel):

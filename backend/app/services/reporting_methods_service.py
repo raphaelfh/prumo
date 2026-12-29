@@ -136,7 +136,10 @@ def _phase_facts(
             untouched = not snapshot.decisions and snapshot.ruling is None
             counted["waiting"] += not (untouched and snapshot.article_id in selected)
             continue
-        counted["decided_by_one" if len(snapshot.decisions) == 1 else "decided_by_two"] += 1
+        if outcome.kind == "ai":
+            continue  # nobody answered it: ``screening_ai`` counts what the AI decided
+        # A ruling with no answer beside it is one person's too.
+        counted["decided_by_one" if len(snapshot.decisions) < 2 else "decided_by_two"] += 1
         # A ruling can also settle a Maybe or a report found later, where nobody differed.
         answers = {
             (d.decision, d.exclusion_reason if phase == FULL_TEXT else None)

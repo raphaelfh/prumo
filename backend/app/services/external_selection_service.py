@@ -28,6 +28,7 @@ from app.repositories.row_lookup import by_index
 from app.repositories.screening_repository import (
     ScreeningRepository,
     answered_or_ruled,
+    any_of,
     live_assignments,
 )
 from app.schemas.external_selection import (
@@ -101,10 +102,11 @@ async def active_count(db: AsyncSession, project_id: UUID) -> int:
 
 
 async def unanswered_groups(
-    db: AsyncSession, project_id: UUID
+    db: AsyncSession, project_id: UUID, *, but: Sequence[UUID] = ()
 ) -> list[tuple[str, date | None, int]]:
     """Active live selections of reports with no title/abstract answer or ruling, grouped by
-    ``(source, selected_on)``; PRISMA's external box."""
+    ``(source, selected_on)``; PRISMA's external box. ``but``: the articles counted as screened
+    because the AI alone decided them."""
     answered = (
         live_assignments(project_id, TITLE_ABSTRACT)
         .with_only_columns(ScreeningAssignment.article_id)
@@ -112,7 +114,10 @@ async def unanswered_groups(
     )
     stmt = (
         _active_live(project_id)
-        .where(ExternalSelection.article_id.notin_(answered))
+        .where(
+            ExternalSelection.article_id.notin_(answered),
+            ~any_of(ExternalSelection.article_id, but),
+        )
         .with_only_columns(ExternalSelection.source, ExternalSelection.selected_on, func.count())
         .group_by(ExternalSelection.source, ExternalSelection.selected_on)
         .order_by(ExternalSelection.selected_on.asc().nulls_last(), ExternalSelection.source)

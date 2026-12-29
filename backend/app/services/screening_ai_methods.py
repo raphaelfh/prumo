@@ -44,7 +44,7 @@ from app.services.screening_ai_line import line_now
 from app.services.screening_ai_reading import identity_now
 from app.services.screening_ai_results import Reading, Standing, check_open, readings_of, standing
 from app.services.screening_assignment_states import AssignmentSnapshot, LoadedAssignments
-from app.services.screening_outcome import is_kept
+from app.services.screening_outcome import by_people, is_kept
 from app.services.screening_policy import PhasePolicy, ProjectPolicy
 
 _Views = dict[UUID, list[ViewRow]]
@@ -88,7 +88,8 @@ async def _title_abstract(
     repo = ScreeningAiRepository(db)
     records = loaded.states(TITLE_ABSTRACT, policy)
     ids = list(records)
-    decided = {i: s for i, s in records.items() if s.state.outcome is not None}
+    # By people: the AI alone neither agrees with itself nor answers.
+    decided = {i: s for i, s in records.items() if by_people(s.state)}
     identity = await identity_now(db, project_id, TITLE_ABSTRACT)
     readings = await readings_of(db, project_id, TITLE_ABSTRACT, ids)
     texts = await repo.input_hashes(project_id, TITLE_ABSTRACT, list(readings))
@@ -116,7 +117,8 @@ async def _title_abstract(
         or await check_open(db, project_id)
         or any(
             reading.outcome == "read"
-            for i in records.keys() - decided.keys()
+            for i, snapshot in records.items()
+            if snapshot.state.outcome is None
             for reading in readings.get(i, ())
         )
     )
