@@ -1,7 +1,8 @@
 /**
  * The AI match of title/abstract screening. As every service: the typed client, `ErrorResult<T>`, no
- * throw and no toast. What the AI found travels only in `fetchAiResults`, `fetchAiDifferences` and
- * `fetchAiFindings`; the server keeps a mark for every result it sends, so none is asked for unseen.
+ * throw and no toast. What the AI found travels only in `fetchAiResults`, `fetchAiDifferences`,
+ * `fetchAiFindings` and, as a list, `fetchAiOrder`; the server keeps a mark for all it sends, so
+ * nothing is asked for unseen.
  */
 import {apiClient} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
@@ -16,7 +17,8 @@ export type ScreeningAiOfferRead = Schemas['ScreeningAiOfferRead'];
 export type ScreeningAiResultRead = Schemas['ScreeningAiResultRead'];
 export type ScreeningAiFindingsRead = Schemas['ScreeningAiFindingsRead'];
 export type ScreeningAiDifferenceRead = Schemas['ScreeningAiDifferenceRead'];
-/** How a record that the AI put in Second look is settled: by the answer named, or by a ruling. */
+export type ScreeningAiOrderRead = Schemas['ScreeningAiOrderRead'];
+/** How a record that the AI put in To resolve is settled: by the answer named, or by a ruling. */
 export type ScreeningAiSettle = ScreeningAiDifferenceRead['settle'];
 
 /** The one phase the AI reads. */
@@ -100,6 +102,14 @@ export function fetchAiDifferences(projectId: string): Promise<ErrorResult<Scree
     () =>
       apiClient<ScreeningAiDifferenceRead[]>(path(projectId, '/differences'), {method: 'POST', body: {phase: PHASE}}),
     'screeningAiService.fetchAiDifferences',
+  );
+}
+
+/** Under AI first only: every record of the phase once, by match from high to low. Else 409 SCREENING_AI_NOT_IN_PHASE. */
+export function fetchAiOrder(projectId: string): Promise<ErrorResult<ScreeningAiOrderRead>> {
+  return toResult(
+    () => apiClient<ScreeningAiOrderRead>(path(projectId, '/order'), {method: 'POST', body: {phase: PHASE}}),
+    'screeningAiService.fetchAiOrder',
   );
 }
 

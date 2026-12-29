@@ -46,8 +46,8 @@ from tests.integration.helpers.shared_fixtures import make_project, throwaway_pr
 from tests.integration.helpers.statement_limit import read_within
 
 #: ``prisma_counts`` on a project with no choice of who decides: two of them ask whether it
-#: has begun.
-PRISMA_STATEMENTS = 14
+#: has begun, and fourteen are the two of ``by_index`` around each of seven reads.
+PRISMA_STATEMENTS = 28
 BUDGET_MS = 1_500
 
 

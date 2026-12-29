@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
@@ -14,13 +14,41 @@ under `backend/app/`.
 The AI is off until a manager turns it on. It reads beside the people who decide. It changes no
 outcome, no count, no PRISMA box and no list of included records. Full text has no AI.
 
+## The screens
+
+The frontend is under `frontend/components/screening/`; the design is
+[Screening: the list is the page](../superpowers/specs/2026-12-29-screening-list-design.md).
+
+| Tab | Address (`screeningTab`) | What it is |
+| --- | --- | --- |
+| Duplicates | `duplicates` | groups of copies to compare; managers only |
+| Title & abstract | `title_abstract` | the records of the phase, with Start |
+| Full text | `full_text` | the same for full text |
+| To resolve | `second_look` | what needs one more decision, of both phases |
+
+- `lib/screening/place.ts` is the one reader of the address. `show=to_screen|answered|all` is the filter of a
+  list; without it a list shows what is left to screen, and all records once nothing is. `read=1` is the
+  queue and `article` one record. Older addresses (`all_records`, `list=1`, `status`) are replaced once.
+- Screening opened without a view decides where to go once (`Landing` in `ScreeningTab.tsx`): a manager with
+  groups to compare lands on Duplicates, everybody else on Title & abstract. A read that fails or is late
+  means Title & abstract. The decision replaces the history entry.
+- `title/RecordsPage.tsx` is the page of both phases. Its counts and filters read only the caller's own rows. The
+  list asks for AI matches only once the person chose Answered or All, and only for answered rows in sight. The order
+  by match comes only under AI first. Counts of missing PDFs, and their filter (`pdf`), are of the records shown.
+- An answer given on a record opened from a list goes back to that list. `title/listMemory.ts` keeps its search and
+  the place of the row until it shows again; if the row has left, the next one takes the focus. Another tab or
+  section forgets both. Only the queue goes on by itself.
+- Lines over the rows come and go. While the pointer or the focus is in the rows, `ListFrame` keeps the rows still. Of
+  the lines that only inform (`data-news`) it shows one at a time.
+- "Second look" is a word of the code, the API and the database. A person reads "To resolve".
+
 ## Tables
 
 All are backend-only: no client reads them.
 
 | Table | One row is | Changes |
 | --- | --- | --- |
-| `screening_policies` | one choice of a phase: who decides, `ai_match`, `line` | append-only |
+| `screening_policies` | one choice of a phase: who decides, `ai_match`, `match_shows`, `line` | append-only |
 | `screening_ai_consents` | one time a manager let the AI read: engine, whose key, `identity`, `record_limit` | once, when it ends (`ended_at`, `ended_why`) |
 | `screening_ai_runs` | one list of records to read under a consent | only `cancelled_at` |
 | `screening_ai_suggestions` | what one run found on one record: `criteria`, `match`, `input_hash`, `generation_snapshot` | append-only |
@@ -74,10 +102,10 @@ readings back, and a line set by hand with them.
 
 `screening_ai_results.may_see` is the only rule.
 
-| | One person decides | Two people decide |
-| --- | --- | --- |
-| Before the person's own answer | only that record, on Show now, marked | never |
-| After it | yes, also when the answer was withdrawn | once the record is decided or in conflict |
+| | One person decides | One person, AI first | Two people decide |
+| --- | --- | --- | --- |
+| Before the person's own answer | only that record, on Show now, marked | yes | never |
+| After it | yes, also when the answer was withdrawn | yes | once the record is decided or in conflict |
 
 - Never for a viewer, never while the AI is off, never in the minutes an answer is held. A manager
   has no other right than a reviewer.
@@ -90,6 +118,30 @@ readings back, and a line set by hand with them.
 - How far the reading is, and the line, are served to every member. Why a reading stopped is told to
   a manager only.
 
+## One person, AI first
+
+A choice of who decides at title and abstract: `match_shows` is `before`, which needs the AI and one
+person. A choice of two people stores `after`. Nothing is answered by the AI: no answer is chosen
+beforehand, and no key or button takes its suggestion.
+
+- **The order.** `services/screening_ai_order.py` (`read_order`) gives the caller's records by match,
+  from high to low, as assignment ids: `{line, above, below, not_scored}`. Every record is in one of
+  the three lists, answered ones too. Without a line all scored ones are in `above`. `not_scored`
+  is in the shared starting order and never says why. It is a reply of its own because it hashes
+  every text; nothing of it comes with the records. To screen shows that order as groups with a heading: Above
+  the line, Below the line, Not read by the AI. Without a line a single group has none. No match stands beside a record that waits for an answer.
+- With any other choice it answers 409 `SCREENING_AI_NOT_IN_PHASE`. One person may ask 30 times a
+  minute.
+- Of each record it places it stores the view `order`: the AI gave the record its place, and nothing
+  of the result was shown.
+- The page ignores an id it does not know, and puts a record that the order lacks after the others. A
+  new order never moves the open record. When the order fails, records come in the shared starting
+  order and the page says so. The person's own sorting is not used, and what it stored stays.
+- **The suggestion.** `side` in the findings is `include`, `exclude` or `unsure`; it is null under
+  every other choice. Sending it stores the view `suggestion` beside `findings`. On screen it stands
+  in Criteria, never on an answer button and never in a list.
+- After a change of the choice the page drops every match, finding, suggestion and order it holds.
+
 ## The line
 
 `services/screening_ai_line.py`. It parts more from less relevant records, and exists only while the
@@ -98,12 +150,13 @@ AI is on and one person decides.
 - Suggested from 10 kept records on (include or maybe), of those with a reading of today: at most 5
   in 100 of them fall below it. A match at the line is above it.
 - A manager may set it by hand. That counts while the AI is asked what it was asked then.
-- It labels records that the person may see. It hides and excludes nothing.
+- It labels records that the person may see, and under AI first it cuts the list in two. It hides and
+  excludes nothing.
 - How many kept records are above it is not given while fewer than 10 are kept.
 
 ## Second look
 
-`services/screening_ai_differences.py`. A record excluded at title and abstract is listed when a
+A person reads it as To resolve. `services/screening_ai_differences.py`. A record excluded at title and abstract is listed when a
 reading found nothing that speaks against it (a verdict against that lost its quote counts as
 against), nobody behind the outcome had seen a result before, and
 nobody answered its full text. The reading is the newest one at the time of the answer, or a later one.
@@ -121,6 +174,11 @@ gets the same figures: what was read, answers before and after seeing a result, 
 the line, and how often the outcome fitted the findings.
 
 - An answer counts only on a record that has an outcome.
+- `ai_first` is null while nobody chose it. Of the answers given while it was the choice it counts those
+  after the findings were shown, those where the match only gave the record its place, and those with
+  neither: together all of them. `followed` and `not_followed` compare the answer with the last
+  suggestion shown, Maybe as Include; an unsure AI counts in neither. Both are null whenever the second
+  look is.
 - The second look and the agreement are null, for everybody, while a title and abstract record waits
   for an answer, or while a record that the AI read has no outcome, such as one selected elsewhere.
   The Methods text then says nothing of them.
@@ -137,8 +195,7 @@ the line, and how often the outcome fitted the findings.
 | `PUT /projects/{project_id}/screening/ai/line` | manager | set the line, or go back to the suggested one |
 | `POST /projects/{project_id}/screening/ai/results` | member | the match beside answered records |
 | `POST /projects/{project_id}/screening/ai/differences` | member | the records for a second look |
+| `POST /projects/{project_id}/screening/ai/order` | reviewer | the caller's records by AI match, under AI first only |
 | `POST /screening/assignments/{assignment_id}/ai-findings` | member | the findings and quotes of one record |
 
 The AI is turned on and off with who decides: `PUT /projects/{project_id}/screening/policy`.
-`GET /projects/{project_id}/screening/ai-run` and `GET /projects/{project_id}/screening/calibration`
-give a fixed reply to pages loaded before the AI match.

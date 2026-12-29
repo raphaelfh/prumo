@@ -1,15 +1,16 @@
-/** The home of a phase with the real queue, and a server that answers with what `held` has now. */
+/** The page of a phase with the real queue, and a server that answers with what `held` has now. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
-import {MemoryRouter, useLocation} from 'react-router';
+import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
 import {vi} from 'vitest';
 
-import {TitleHome} from '@/components/screening/title/TitleHome';
+import {RecordsPage} from '@/components/screening/title/RecordsPage';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
+import {screeningPlace} from '@/lib/screening/place';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {
   ScreeningConfigRead,
@@ -122,7 +123,6 @@ export function serve(rows: ScreeningRecordRow[], cfg = config(), overrides: Par
 
 export const onSetup = vi.fn();
 export const onAiMatch = vi.fn();
-export const onMethods = vi.fn();
 export const request: DuplicateCheckRequest = {
   requesting: false,
   requestFailed: false,
@@ -137,37 +137,51 @@ function LocationProbe() {
 export const address = () => screen.getByTestId('address').textContent;
 export let client: QueryClient;
 
-export interface HomeOptions {
+export interface PageOptions {
   phase?: ScreeningPhase;
   check?: DuplicateCheckRead;
   stopped?: boolean;
-  /** Stands beside the home, with the same client. */
+  /** Stands beside the page, with the same client. */
   beside?: ReactNode;
   at?: string;
+  /** What the browser holds already. */
+  cache?: QueryClient;
 }
-export function renderHome({phase = 'title_abstract', check, stopped = false, beside, at = ''}: HomeOptions = {}) {
-  client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
+interface PageProps {
+  phase: ScreeningPhase;
+  check?: DuplicateCheckRead;
+  stopped: boolean;
+}
+function Page({phase, check, stopped}: PageProps) {
+  const [params] = useSearchParams();
+  return (
+    <RecordsPage
+      phase={phase}
+      projectId="p1"
+      config={held.config}
+      show={screeningPlace(params, {canManage: false}).show}
+      check={check}
+      request={{...request, stopped}}
+      onSetup={onSetup}
+      onAiMatch={onAiMatch}
+    />
+  );
+}
+
+export function renderPage({phase = 'title_abstract', check, stopped = false, beside, at = '', cache}: PageOptions = {}) {
+  client = cache ?? new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
   const user = userEvent.setup();
   const view = render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
-        <MemoryRouter initialEntries={[`/projects/p1?tab=screening${at}`]}>
-          <TitleHome
-            phase={phase}
-            projectId="p1"
-            config={held.config}
-            check={check}
-            request={{...request, stopped}}
-            onSetup={onSetup}
-            onAiMatch={onAiMatch}
-            onMethods={onMethods}
-          />
+        <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${phase}${at}`]}>
+          <Page phase={phase} check={check} stopped={stopped} />
           {beside}
           <LocationProbe />
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,
   );
-  return {user, ...view};
+  return {user, client, ...view};
 }
-export const heading = (name: string | RegExp) => screen.findByRole('heading', {level: 1, name});
+export const heading = (name: string | RegExp) => screen.findByRole('heading', {level: 2, name});

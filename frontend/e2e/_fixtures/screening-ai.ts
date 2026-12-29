@@ -26,6 +26,8 @@ interface StoredReading {
   match: number;
   /** In the order of `AI_CRITERIA`. Left out: nothing speaks against the record. */
   verdicts?: [Verdict, Verdict, Verdict];
+  /** What it suggests under AI first. Left out: it is unsure. */
+  side?: "include" | "exclude" | "unsure";
 }
 
 async function send(token: string, method: "POST" | "PUT", path: string, body: unknown): Promise<Response> {
@@ -120,7 +122,7 @@ export async function storeReadings(token: string, projectId: string, readings: 
   );
   await adminInsert(
     "screening_ai_suggestions",
-    readings.map(({ assignmentId, match, verdicts = ["met", "unclear", "not_mentioned"] }) => {
+    readings.map(({ assignmentId, match, verdicts = ["met", "unclear", "not_mentioned"], side = "unsure" }) => {
       expect(run.assignment_ids, "the run covers the record").toContain(assignmentId);
       const articleId = rows.find((row) => row.assignment_id === assignmentId)!.article_id;
       const article = articles.find(({ id }) => id === articleId)!;
@@ -136,7 +138,7 @@ export async function storeReadings(token: string, projectId: string, readings: 
           return { id, verdict: verdicts[index], quotes: needsQuote ? [quote] : [], lost: false, said: null };
         }),
         reason: AI_WORDS,
-        side: "unsure",
+        side,
         match,
         input_text: article.abstract,
         input_hash: hashOf(article),
@@ -181,7 +183,7 @@ export async function viewsOf(projectId: string): Promise<{ person: string; assi
 
 /**
  * The records the page asks AI results of from now on, and the replies of the server that held one. The
- * list for Second look is asked for by the home too: it names no record, and its reply counts as served.
+ * list for To resolve is asked for by every list of Screening: it names no record, and its reply counts as served.
  */
 export function watchAi(page: Page) {
   const asked: string[] = [];

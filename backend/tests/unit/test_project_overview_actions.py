@@ -56,7 +56,7 @@ MANAGER_STEPS = [
     ({"total_references": 0}, ("import_references", "?tab=articles")),
     ({"inclusion_criteria": 0}, ("plan_eligibility", "?tab=protocol&section=eligibility")),
     ({"screening_configured": False}, ("set_up_screening", _TA)),
-    ({"missing_pdfs": 2}, ("attach_missing_pdfs", f"{_FT}&list=1&pdf=missing")),
+    ({"missing_pdfs": 2}, ("attach_missing_pdfs", f"{_FT}&show=all&pdf=missing")),
     (
         {"in_scope": 5, "extraction_templates": 0},
         ("set_up_extraction", "?tab=extraction&extractionTab=configuration"),
@@ -155,7 +155,7 @@ def test_a_viewer_gets_no_action_whatever_the_project_needs() -> None:
 
 def test_overview_links_point_to_the_full_text_views() -> None:
     assert HREFS["screen_full_text"] == _FT
-    assert HREFS["attach_missing_pdfs"] == f"{_FT}&list=1&pdf=missing"
+    assert HREFS["attach_missing_pdfs"] == f"{_FT}&show=all&pdf=missing"
     for phase in ("title_abstract", "full_text"):
         conflict = facts(**{f"conflicts_{phase}": 1})
         assert pick(conflict) == ("resolve_conflicts", _SECOND_LOOK)

@@ -26,9 +26,9 @@ from app.schemas.screening import (
     ScreeningPolicyRead,
     ScreeningPolicyWrite,
 )
-from app.schemas.screening_ai import ScreeningAiLineWrite
+from app.schemas.screening_ai import MatchShows, ScreeningAiLineWrite
 from app.services.external_selection_service import select_articles
-from app.services.screening_ai_line import line_now
+from app.services.screening_ai_line import line_by_hand, line_now
 from app.services.screening_ai_reading import (
     end_open_consent,
     give_consent,
@@ -52,21 +52,33 @@ def _choice(policy: PhasePolicy) -> ScreeningPhaseChoice | None:
         return None
     assert latest.id is not None  # stored rows only, never a previewed one
     return ScreeningPhaseChoice(
-        id=latest.id, decides=latest.decides, ai_match=latest.ai_match, line=latest.line
+        id=latest.id,
+        decides=latest.decides,
+        ai_match=latest.ai_match,
+        line=latest.line,
+        match_shows=latest.match_shows,
     )
 
 
-def _ai_match(policy: ProjectPolicy, body: ScreeningPolicyWrite) -> bool:
-    """Whether the AI also reads title and abstract after the save: as stored when the body
-    says nothing of it."""
+def _ai_choice(policy: ProjectPolicy, body: ScreeningPolicyWrite) -> tuple[bool, MatchShows]:
+    """Whether the AI also reads title and abstract after the save, and when it shows: as stored
+    where the body says nothing of it. Before the answer only while one person decides."""
+    stored: MatchShows = "before" if policy.title_abstract.ai_first else "after"
     asked = body.title_abstract_ai
     if asked is None:
-        return policy.title_abstract.ai_match
-    if asked.match and asked.consent is None and not policy.title_abstract.ai_match:
+        match, shows = policy.title_abstract.ai_match, stored
+    else:
+        match, shows = asked.match, asked.shows or stored
+    if (
+        asked is not None
+        and asked.match
+        and asked.consent is None
+        and not policy.title_abstract.ai_match
+    ):
         raise ValidationError(
             "The AI reads only what a manager consented to.", field="title_abstract_ai.consent"
         )
-    return asked.match
+    return match, shows if match and body.title_abstract == "one_person" else "after"
 
 
 class ScreeningPolicyService:
@@ -167,7 +179,7 @@ class ScreeningPolicyService:
                 "Articles are marked as selected only when screening starts.",
                 field="mark_selected",
             )
-        ai_match = _ai_match(policy, body)
+        ai_match, shows = _ai_choice(policy, body)
         if body.title_abstract_ai is not None and body.title_abstract_ai.consent is not None:
             assert engine is not None  # the endpoint's gate
             # Against the state the offer was read in: before this save changes anything.
@@ -215,14 +227,21 @@ class ScreeningPolicyService:
                     "list. Confirm the change.",
                     details={"affected": affected},
                 )
-        if TITLE_ABSTRACT in changes or ai_match != policy.title_abstract.ai_match:
-            # Without a line: a change of either starts or ends the one-person AI match it is of.
+        now = policy.title_abstract
+        other = TITLE_ABSTRACT in changes or ai_match != now.ai_match
+        if other or (shows == "before") != now.ai_first:
+            line = None
+            if not other:  # else the change starts or ends the one-person AI match it is of
+                identity = await identity_now(self.db, project_id, TITLE_ABSTRACT)
+                line = await line_by_hand(self.db, project_id, policy, identity)
             await self.policies.add(
                 project_id=project_id,
                 phase=TITLE_ABSTRACT,
                 decides=body.title_abstract,
                 set_by=user_id,
                 ai_match=ai_match,
+                line=line,
+                match_shows=shows,
             )
         if FULL_TEXT in changes:
             await self.policies.add(
@@ -267,6 +286,7 @@ class ScreeningPolicyService:
             set_by=user_id,
             ai_match=True,
             line=body.value,
+            match_shows=latest.match_shows,
         )
 
     async def _mark_selected(self, project_id: UUID, user_id: UUID) -> None:

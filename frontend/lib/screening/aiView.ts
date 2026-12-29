@@ -6,9 +6,11 @@ import type {
   ScreeningAiFindingsRead,
   ScreeningAiOffer,
   ScreeningAiOfferRead,
+  ScreeningAiOrderRead,
   ScreeningAiProgressRead,
   ScreeningAiResultRead,
 } from '@/services/screeningAiService';
+import type {ScreeningRecordRow} from '@/services/screeningService';
 
 type Key = keyof typeof screeningAi;
 type Verdict = ScreeningAiFindingsRead['findings'][number]['verdict'];
@@ -82,13 +84,47 @@ export function countLine(n: number, key: 'noAbstract' | 'notRead'): string | nu
   return say(key, {n: count(n)});
 }
 
-/** What the home's row says. `isShared`: two people decide, so there is no line. */
-export function homeLine(progress: ScreeningAiProgressRead, isShared: boolean): string {
-  const {state, read, total, line} = progress;
+/** What the page says of the reading; nothing once it is done. */
+export function readingLine(progress: ScreeningAiProgressRead): string | null {
+  const {state, read, total} = progress;
   if (state === 'reading') return readLine(progress);
-  if (state === 'stopped') return say('homeStopped', {n: count(read), total: count(total)});
-  if (isShared || line === null) return say('homeBoth');
-  return line.value === null ? say('lineNone') : say('homeLine', {n: line.value});
+  return state === 'stopped' ? say('readingStopped', {n: count(read), total: count(total)}) : null;
+}
+
+/** What Setup says of the order while records come by match. */
+export function orderLine(order: ScreeningAiOrderRead | undefined, isMissing: boolean): string {
+  if (isMissing) return say('orderFailed');
+  if (!order) return say('order');
+  const {line, above, below} = order;
+  const without = count(order.not_scored.length);
+  const cut =
+    line === null
+      ? say('orderScored', {n: count(above.length + below.length), without})
+      : say('orderCut', {above: count(above.length), below: count(below.length), without});
+  return `${say('order')} ${cut}`;
+}
+
+/**
+ * The rows by AI match, in groups. A row the order does not know was not read, as far as anybody knows. One group
+ * over every row says something only beside a line: on which side all of them stand.
+ */
+export function groupsByMatch(
+  rows: readonly ScreeningRecordRow[],
+  {line, above, below}: ScreeningAiOrderRead,
+): {name: string | null; rows: ScreeningRecordRow[]}[] {
+  const byId = new Map(rows.map((row) => [row.assignment_id, row]));
+  const placed = (ids: readonly string[]) =>
+    ids.flatMap((id) => {
+      const row = byId.get(id);
+      byId.delete(id);
+      return row ? [row] : [];
+    });
+  const groups = [
+    {name: line === null ? say('groupScored') : say('aboveLine'), rows: placed(above)},
+    {name: say('belowLine'), rows: placed(below)},
+  ];
+  const filled = [...groups, {name: say('groupNotScored'), rows: [...byId.values()]}].filter((group) => group.rows.length > 0);
+  return filled.length === 1 && line === null ? [{name: null, rows: filled[0].rows}] : filled;
 }
 
 export type AiStep =

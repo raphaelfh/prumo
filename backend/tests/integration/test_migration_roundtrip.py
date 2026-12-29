@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0121_screening_ai_match"
+    expected_head = "0122_screening_ai_first"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4424,13 +4424,14 @@ _R114_ASSIGNMENTS = text(
     "SELECT to_jsonb(a) FROM public.screening_assignments a "
     f"WHERE project_id IN {_R114_IDS} ORDER BY id"
 )
-# Everything the migration must leave as it is, as JSON text; 0119 adds ``sorting_version``
-# and 0121 the AI columns of a policy.
+# Everything the migration must leave as it is, as JSON text; 0119 adds ``sorting_version``,
+# 0121 and 0122 the AI columns of a policy.
 _R114_REST = text(
     "SELECT (to_jsonb(d) - 'sorting_version')::text FROM public.screening_decisions d "
     "JOIN public.screening_assignments a ON a.id = d.assignment_id "
     f"WHERE a.project_id IN {_R114_IDS} "
-    "UNION ALL SELECT (to_jsonb(p) - 'ai_match' - 'line')::text FROM public.screening_policies p "
+    "UNION ALL SELECT (to_jsonb(p) - 'ai_match' - 'line' - 'match_shows')::text "
+    "FROM public.screening_policies p "
     f"WHERE p.project_id IN {_R114_IDS} "
     "UNION ALL SELECT to_jsonb(v)::text FROM public.article_duplicate_verdicts v "
     f"WHERE v.project_id IN {_R114_IDS} "
@@ -5110,7 +5111,7 @@ _R121_OLD_ROWS = text(
     "JOIN public.screening_assignments a ON a.id = d.assignment_id WHERE a.project_id = :p "
     "UNION ALL SELECT to_jsonb(r)::text FROM public.screening_arbitrations r "
     "JOIN public.screening_assignments a ON a.id = r.assignment_id WHERE a.project_id = :p "
-    "UNION ALL SELECT (to_jsonb(p) - 'ai_match' - 'line')::text "
+    "UNION ALL SELECT (to_jsonb(p) - 'ai_match' - 'line' - 'match_shows')::text "
     "FROM public.screening_policies p WHERE p.project_id = :p "
     "UNION ALL SELECT (to_jsonb(r) - 'phase' - 'identity' - 'consent_id')::text "
     "FROM public.screening_ai_runs r WHERE r.project_id = :p AND r.id = :run "
@@ -5261,3 +5262,78 @@ async def test_a_marked_answer_gets_one_earlier_view(
             datetime(2026, 11, 3, 12, tzinfo=UTC),
         ),
     ]
+
+
+# --- 0122: one person, AI first ----------------------------------------------------------
+_R122_ROWS = text(
+    "SELECT (to_jsonb(p) - 'match_shows')::text FROM public.screening_policies p "
+    "WHERE p.project_id = :p "
+    "UNION ALL SELECT to_jsonb(v)::text FROM public.screening_ai_views v "
+    "JOIN public.screening_assignments a ON a.id = v.assignment_id WHERE a.project_id = :p "
+    "ORDER BY 1"
+)
+_R122_SHOWS = text(
+    "SELECT array_agg(DISTINCT match_shows) FROM public.screening_policies WHERE project_id = :p"
+)
+_R122_CHECKS = text(
+    "SELECT conname, pg_get_constraintdef(oid) LIKE '%order%' FROM pg_constraint "
+    "WHERE conrelid IN ('public.screening_policies'::regclass, "
+    " 'public.screening_ai_views'::regclass) "
+    "AND conname IN ('ck_screening_ai_views_what', 'ck_screening_policies_match_shows', "
+    " 'ck_screening_policies_before_needs_ai') ORDER BY 1"
+)
+# What the new server stores: the choice of AI first, a record it placed, and a side shown.
+_R122_NEW_ROWS = (
+    "INSERT INTO public.screening_policies (project_id, phase, decides, ai_match, match_shows, "
+    f"line) VALUES ('{_R121_PROJECT}', 'title_abstract', 'one_person', true, 'before', 45)",
+    "INSERT INTO public.screening_ai_views (assignment_id, person_id, suggestion_id, what) VALUES "
+    f"({_r121_record(5)}, '{_R121_PROFILE}', '{_R121_ID(10)}', 'order'), "
+    f"({_r121_record(5)}, '{_R121_PROFILE}', '{_R121_ID(10)}', 'suggestion')",
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("match_0121")
+async def test_ai_first_goes_up_and_down_over_the_rows_of_the_ai_match(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """Up changes no row, and every choice shows the match after the answer. Down takes the
+    marks of both new kinds alone, and an AI first choice stays as the tick with its line."""
+    session, project = migration_session, {"p": _R121_PROJECT}
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        found = [
+            tuple(row)
+            for row in await session.execute(statement, project if ":p" in statement.text else {})
+        ]
+        await session.rollback()
+        return found
+
+    _run_alembic("upgrade", "0121_screening_ai_match", database_url=migration_db_url)
+    for statement in _R121_NEW_ROWS:
+        await session.execute(text(statement))
+    await session.commit()
+    before = await rows(_R122_ROWS)
+    assert await rows(_R122_CHECKS) == [("ck_screening_ai_views_what", False)]
+
+    head = [
+        ("ck_screening_ai_views_what", True),
+        ("ck_screening_policies_before_needs_ai", False),
+        ("ck_screening_policies_match_shows", False),
+    ]
+    _run_alembic("upgrade", "0122_screening_ai_first", database_url=migration_db_url)
+    assert await rows(_R122_CHECKS) == head
+    assert await rows(_R122_ROWS) == before
+    assert await rows(_R122_SHOWS) == [(["after"],)]
+
+    for statement in _R122_NEW_ROWS:
+        await session.execute(text(statement))
+    await session.commit()
+    _run_alembic("downgrade", "0121_screening_ai_match", database_url=migration_db_url)
+    assert await rows(_R122_CHECKS) == [("ck_screening_ai_views_what", False)]
+    left = await rows(text(_R122_ROWS.text.replace(" - 'match_shows'", "")))
+    assert [row for row in left if row in before] == before
+    assert len(left) == len(before) + 1, "only the choice stays, without what it showed"
+
+    _run_alembic("upgrade", "0122_screening_ai_first", database_url=migration_db_url)
+    assert await rows(_R122_SHOWS) == [(["after"],)]

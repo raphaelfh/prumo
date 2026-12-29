@@ -47,8 +47,8 @@ const NONE_STORED: ScreeningPolicyRead = {
 function stored(overrides: Partial<ScreeningPolicyRead> = {}): ScreeningPolicyRead {
   return {
     ...NONE_STORED,
-    title_abstract: {id: 'ta-1', decides: 'two_people', ai_match: false},
-    full_text: {id: 'ft-1', decides: 'two_people', ai_match: false},
+    title_abstract: {id: 'ta-1', decides: 'two_people', ai_match: false, match_shows: 'after'},
+    full_text: {id: 'ft-1', decides: 'two_people', ai_match: false, match_shows: 'after'},
     ...overrides,
   };
 }
@@ -245,19 +245,19 @@ describe('WhoDecides', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Full text: 1 decided record stays. 1 no longer waits for a second person. 3 go to Second look.',
+        'Full text: 1 decided record stays. 1 no longer waits for a second person. 3 will wait under To resolve.',
       ),
     ).toBeInTheDocument();
   });
 
-  it('says one record goes to Second look, and nothing for a phase nothing happens to', async () => {
+  it('says one record will wait under To resolve, and nothing for a phase nothing happens to', async () => {
     serve({reads: [stored()], result: preview({title_abstract: {...NOTHING, reopen: 1}})});
     const user = userEvent.setup();
     renderWho();
 
     await user.click(await radio(FT, NO_FT));
 
-    expect(await screen.findByText('Title and abstract: 1 goes to Second look.')).toBeInTheDocument();
+    expect(await screen.findByText('Title and abstract: 1 will wait under To resolve.')).toBeInTheDocument();
     expect(screen.queryByText(/^Full text:/)).toBeNull();
   });
 
@@ -526,7 +526,7 @@ describe('WhoDecides', () => {
   });
 
   it('reloads the choices on a stale save and keeps the selection', async () => {
-    const newer = stored({full_text: {id: 'ft-2', decides: 'one_person', ai_match: false}});
+    const newer = stored({full_text: {id: 'ft-2', decides: 'one_person', ai_match: false, match_shows: 'after'}});
     const seen = serve({reads: [stored(), newer]});
     server.use(
       http.put(POLICY_URL, async ({request}) => {

@@ -4,7 +4,6 @@ import {
   hasFullTextStep,
   homeCounts,
   isNewRecords,
-  lastAnswers,
   lastRecord,
   rememberDone,
   whoDecides,
@@ -32,20 +31,17 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
 beforeEach(() => localStorage.clear());
 
 describe('homeCounts', () => {
-  it('counts my answers while nothing is decided', () => {
+  it('counts what is left for me and what waits for a colleague', () => {
     const numbers = homeCounts([row({status: 'waiting', my_decision: 'include'}), row()]);
-    expect(numbers).toMatchObject({total: 2, answered: 1, left: 1, waiting: 1});
+    expect(numbers).toMatchObject({total: 2, decided: 0, left: 1, waiting: 1});
   });
 
-  it("is not moved by a colleague's answer that still waits", () => {
-    const before = homeCounts([row(), row()]);
-    const after = homeCounts([row(), row({status: 'in_review'})]);
-    expect(after.answered).toBe(before.answered);
+  it('counts a record that others are answering neither as decided nor as waiting', () => {
+    expect(homeCounts([row(), row({status: 'in_review'})])).toMatchObject({total: 2, decided: 0, left: 1, waiting: 0});
   });
 
-  it('counts an outcome or a difference I may see', () => {
+  it('counts an outcome as decided, a difference not', () => {
     const rows = [row({status: 'included'}), row({status: 'conflict'}), row({status: 'maybe'}), row()];
-    expect(homeCounts(rows).answered).toBe(3);
     expect(homeCounts(rows).decided).toBe(2);
   });
 
@@ -55,7 +51,7 @@ describe('homeCounts', () => {
       row({status: 'to_screen', selected_elsewhere: true, held_as_duplicate: true}),
       row(),
     ];
-    expect(homeCounts(rows)).toMatchObject({total: 1, answered: 0, waiting: 0, held: []});
+    expect(homeCounts(rows)).toMatchObject({total: 1, decided: 0, waiting: 0, held: []});
   });
 
   it('names the records kept out as possible duplicates', () => {
@@ -64,15 +60,8 @@ describe('homeCounts', () => {
   });
 });
 
-describe('the last answers', () => {
+describe('my last answer', () => {
   const at = (day: number) => `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`;
-
-  it('lists the newest ten, newest first', () => {
-    const rows = Array.from({length: 12}, (_, i) => row({my_decision: 'include', my_answered_at: at(i + 1)}));
-    const list = lastAnswers([...rows, row()]);
-    expect(list).toHaveLength(10);
-    expect(list[0].my_answered_at).toBe(at(12));
-  });
 
   it('takes the record Undo would take back as the last one', () => {
     const older = row({my_decision: 'exclude', my_answered_at: at(1)});

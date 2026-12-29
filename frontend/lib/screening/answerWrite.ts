@@ -29,7 +29,7 @@ type RulingWrite = Sent & {
   body: ScreeningArbitrationCreate & {decision: ScreeningDecisionCreate['decision']};
   /** An earlier try had another note. A read never shows a ruling's note, so this one is sent anyway. */
   renoted: boolean;
-  /** Second look from the AI opened it: the record itself does not say that it takes one. */
+  /** To resolve from the AI opened it: the record itself does not say that it takes one. */
   door: boolean;
 };
 export type Write = DecisionWrite | RulingWrite;

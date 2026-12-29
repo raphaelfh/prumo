@@ -1,6 +1,6 @@
 /**
- * The protocol's screening criteria, numbered as full text numbers its reasons: what the home shows
- * on a first visit, and the reading screen's panel view. On a record (`terms`) each lists its key
+ * The protocol's screening criteria, numbered as full text numbers its reasons: what the panel of the list shows,
+ * and the reading screen's panel view. On a record (`terms`) each lists its key
  * terms found in the open text, and a press lights them there. With what the AI found (`findings`) each
  * has its verdict and quotes too. At full text the panel has `ReasonQuestion` in its place.
  */

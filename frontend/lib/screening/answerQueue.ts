@@ -16,9 +16,10 @@
  * A ruling names the one its author saw, and the server refuses it when a colleague has made another
  * since: theirs is said, and stands until the person, who now sees it, decides again.
  *
- * At title and abstract the list may be the person's own sorted one, and a new one can come with any
- * read (`queueList`). It changes what comes next, never the open record. An answer says whether a
- * sorted list brought its record, as it was when that record opened.
+ * At title and abstract the list may be the person's own sorted one, or by AI match, and a new one can
+ * come at any time (`queueList`). It changes what comes next, never the open record; only one that no
+ * screen has `shown` and no Undo brought gives way as the records start or stop to go by AI match. An answer says
+ * whether the person's own sorted list brought its record, as it was when that record opened.
  *
  * An undo, a change and a ruling run alone: from the press no answer is taken, what is pending ends,
  * then they are sent. The first answer of a project keeps its record open until it is stored,
@@ -71,7 +72,7 @@ export interface GivenAgain extends GivenAnswer {
    * was, unless that other one did arrive.
    */
   keeps?: boolean;
-  /** Second look from the AI: the answer of this id is kept, and stored anew. */
+  /** To resolve from the AI: the answer of this id is kept, and stored anew. */
   confirms?: string;
 }
 
@@ -81,7 +82,7 @@ export interface RuledOn {
   ruledOn: string[];
   /** The ruling that stood, null for none; left out when the server did not say. */
   seen?: string | null;
-  /** Second look from the AI opened it. */
+  /** To resolve from the AI opened it. */
   door?: boolean;
 }
 
@@ -176,16 +177,19 @@ export interface AnswerQueue {
   /** Opens the next record, from the first one skipped again at the end. Stores nothing; the only one left stays. */
   skip(): void;
   keepNote(assignmentId: string, note: string): void;
+  /** The open record is on the reading screen. */
+  shown(): void;
   /** While a note is typed the open record is not replaced. */
   hold(typing: boolean): void;
   /** The last Screening screen is gone. */
   leave(): void;
   /** A point in time, for `begun`. `ofList`: a read of the list begins. */
   mark(ofList?: boolean): number;
-  /** The list, true to every write so far; `begun` is the mark of when its read began, `order` that of its records. */
+  /** The list, true to every write so far; `begun` is the mark of when its read began, `order` that of its records, `isByAi` as theirs. */
   list(read: {
     records: ListedRecord[];
     order: string | null;
+    isByAi?: boolean;
     undoable: Undoable | null;
     started: boolean;
     begun: number;
@@ -593,6 +597,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (note !== undefined && notes[undone.id] === undefined) notes = {...notes, [undone.id]: note};
       if (open && open.id !== undone.id) resume.push(open);
       go(undone);
+      listed.shown();
       notice = {kind: 'undone', record: undone};
       deps.wrote({read: assignment, undoable: result.undoable});
       // Only the list knows the answer before it.
@@ -627,7 +632,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         return false;
       }
       const write = decisionWrite('answer', open, given);
-      if (open.order !== null) write.body.from_sorted_list = true;
+      if (open.order !== null && !open.isByAi) write.body.from_sorted_list = true;
       if (failed) {
         if (failed.write.kind !== 'answer' || failed.write.record.id !== assignmentId) return false;
         void resend(write);
@@ -710,6 +715,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       notes = {...notes, [assignmentId]: note};
       emit();
     },
+    shown: listed.shown,
     hold(next) {
       if (typing === next) return;
       typing = next;
@@ -728,7 +734,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     list(read) {
       if (closed) return;
-      listed.read(read.records, read.order);
+      const givesWay = listed.read(read.records, read.order, read.isByAi);
+      // The first of the new list takes its place.
+      if (givesWay && !typing && !failed && !alone && !sending) open = null;
       loaded = true;
       listStale = false;
       undoable = read.undoable;

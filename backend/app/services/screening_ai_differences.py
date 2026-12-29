@@ -47,8 +47,10 @@ class Difference:
 
 def had_seen(views: Iterable[ViewRow], person_id: UUID, before: datetime) -> bool:
     """THE "after seeing the AI" test, over the marks of one record: whether the person was
-    shown any result of it by then."""
-    return any(v.person_id == person_id and v.first_seen_at <= before for v in views)
+    shown any result of it by then. A place in the order of AI first shows none."""
+    return any(
+        v.person_id == person_id and v.what != "order" and v.first_seen_at <= before for v in views
+    )
 
 
 def speaking_against_the_exclusion(

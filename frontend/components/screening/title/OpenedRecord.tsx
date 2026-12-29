@@ -1,8 +1,8 @@
 /**
- * One record opened by its address: Look again, a record of All records, or settling one of Second
- * look, in either phase. `recordMode` says what it offers. "Keep Exclude" writes nothing and goes back,
+ * One record opened by its address: Look again, a record of the list, or settling one of To resolve,
+ * in either phase. `recordMode` says what it offers. "Keep Exclude" writes nothing and goes back,
  * unless the note was changed, or the AI's reason to look again was served: then it is stored once more; at full text the same reason picked again does the same. Another answer,
- * or that note, waits for its save, then goes back too, or in Second look on to the next record. Only the phase of the address is read, and it never changes while the record
+ * or that note, waits for its save, then goes back too, or in To resolve on to the next record. Only the phase of the address is read, and it never changes while the record
  * is open: the same article may get a record in the other one.
  *
  * What was not stored stays on screen, with its note, why, and Retry, whether the queue still holds
@@ -30,7 +30,7 @@ import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {LEFT_FULL_TEXT} from '@/lib/screening/errors';
 import {hasFullTextStep} from '@/lib/screening/home';
 import {readPdfFilter} from '@/lib/screening/pdfFilter';
-import type {ScreeningView} from '@/lib/screening/place';
+import type {ScreeningView, Show} from '@/lib/screening/place';
 import {listedReasons} from '@/lib/screening/reasons';
 import {isDoorOf, recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
@@ -51,7 +51,6 @@ import {NotesGiven, ReasonsGiven, reasonsInUse, SettleAnswers, SettleNotes, whyR
 function backLabel(view: ScreeningView, phase: ScreeningPhase): string {
   if (view === 'queue') return t('screeningRead', 'backToReading');
   if (view === 'second_look') return t('navigation', 'tabSecondLook');
-  if (view === 'all_records') return t('screeningLists', 'allRecordsTitle');
   return phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract');
 }
 
@@ -62,7 +61,7 @@ interface Tried {
   exclusionReason: string | null;
   /** What it was a ruling on; null for an answer of mine. */
   on: RuledOn | null;
-  /** The answer of mine that it kept, through the door Second look opens. */
+  /** The answer of mine that it kept, through the door To resolve opens. */
   confirms?: string;
   /** Null when it was not sent, because another one had to be saved first. */
   error: unknown;
@@ -72,9 +71,11 @@ interface OpenedRecordProps extends RecordScreenProps {
   articleId: string;
   /** Where Back goes. */
   view: ScreeningView;
+  /** What the list it was opened from shows; null for what it shows by itself. */
+  show: Show | null;
 }
 
-export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
+export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProps) {
   const {projectId, config} = props;
   const screen = useRecordScreen(props, articleId);
   const {phase, queue, state, records, go, lastShown} = screen;
@@ -121,10 +122,9 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
 
   const back = (options?: {replace: boolean; state?: unknown}) => {
     if (view === 'queue') go(phase, {read: '1'}, options);
-    else if (view === 'home') go(phase, {}, options);
-    else if (view === 'all_records' && isFullText) {
+    else if (view === 'list') {
       const pdf = readPdfFilter(searchParams);
-      go(phase, {list: '1', ...(pdf && {pdf})}, options);
+      go(phase, {...(show && {show}), ...(pdf && {pdf})}, options);
     } else go(view, {}, options);
   };
   useSetHeaderBack({label: backLabel(view, phase), onBack: () => back()});
@@ -170,7 +170,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   /** Keep changes nothing: the note is as it was, or was typed for another answer, which is dropped. */
   const onlyKeeps = note.trim() === kept.trim() || (unsaved !== undefined && !isUnsavedKept);
 
-  /** In Second look the record after this one, as listed now. */
+  /** In To resolve the record after this one, as listed now. */
   const looks = secondLookRows(titleList.data?.rows, textList.data?.rows, differences.data);
   const at = looks.findIndex((look) => look.assignment_id === id);
   const next = inSecondLook && at >= 0 ? looks[at + 1] : undefined;
@@ -209,7 +209,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const ended = (isStored: boolean, sent: Omit<Tried, 'error'>) => {
     if (!mounted.current) return;
     if (isStored) {
-      if (next) openRow(next, {replace: true});
+      if (next) openRow(next, looks, {replace: true});
       else back({replace: true});
       return;
     }

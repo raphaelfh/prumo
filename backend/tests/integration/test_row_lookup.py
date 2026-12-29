@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
@@ -50,3 +51,11 @@ async def test_the_settings_end_with_the_block(
     """The transaction goes on after each of these, and its next statements plan as usual."""
     await read(db_session)
     assert await _settings(db_session) == ["on", "auto"]
+
+
+@pytest.mark.parametrize(("ids", "seqscan"), [(1, "on"), (20, "on"), (21, "off")])
+async def test_a_read_among_a_few_ids_is_planned_as_usual(
+    db_session: AsyncSession, ids: int, seqscan: str
+) -> None:
+    async with by_index(db_session, among=[uuid4() for _ in range(ids)]):
+        assert (await _settings(db_session))[0] == seqscan

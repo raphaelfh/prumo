@@ -67,7 +67,7 @@ describe('useScreeningCounts', () => {
     await waitFor(() => expect(result.current).toEqual({title_abstract: 2, full_text: 1, second_look: 0}));
   });
 
-  it('Second look counts my differences of both phases', async () => {
+  it('To resolve counts my differences of both phases', async () => {
     served.rows = {title_abstract: [row('conflict'), row('in_review')], full_text: [row('conflict'), row('conflict')]};
     const {result} = render();
     await waitFor(() => expect(result.current.second_look).toBe(3));

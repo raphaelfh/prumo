@@ -83,7 +83,7 @@ export const navigation = {
     viewsReportingAria: 'Reporting views',
     tabTitleAbstract: 'Title & abstract',
     tabTitleAbstractShort: 'Title',
-    tabSecondLook: 'Second look',
+    tabSecondLook: 'To resolve',
     setup: 'Setup',
     sectionDescriptionExtraction: 'Extract structured data using standard templates',
     sectionDescriptionReporting: 'Report the review: flow diagram, methods text and audit log',
