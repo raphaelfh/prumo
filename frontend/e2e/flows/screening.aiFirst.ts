@@ -99,7 +99,7 @@ export function aiFirstTests() {
       const first = "With one person, AI first, 1 answer came";
       for (const sentence of [
         `${first} after the person saw what the AI found in the record.`,
-        `${first} from a list ordered by AI match, without what the AI found in the record.`,
+        `${first} from the list in order of AI match, before the person saw what the AI found in the record.`,
         `${first} without any AI result of the record.`,
         "1 answer agreed with the suggestion of the AI, a Maybe counted as Include.",
       ]) {

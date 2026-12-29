@@ -135,7 +135,7 @@ export const screeningAi = {
   mChangedAfterOne: '1 of them changed an earlier answer.',
   mFirstShown: 'With one person, AI first, {{answers}} came after the person saw what the AI found in the record.',
   mFirstPlaced:
-    'With one person, AI first, {{answers}} came from a list ordered by AI match, without what the AI found in the record.',
+    'With one person, AI first, {{answers}} came from the list in order of AI match, before the person saw what the AI found in the record.',
   mFirstNeither: 'With one person, AI first, {{answers}} came without any AI result of the record.',
   mFollowed: '{{answers}} agreed with the suggestion of the AI, a Maybe counted as Include.',
   mNotFollowed: '{{answers}} went against the suggestion of the AI, a Maybe counted as Include.',

@@ -97,7 +97,7 @@ describe('what Methods says of the AI in screening', () => {
     const NONE = {findings_shown: 0, placed: 0, neither: 0, followed: 0, not_followed: 0};
     const SAID = {
       findings_shown: 'With one person, AI first, 3 answers came after the person saw what the AI found in the record.',
-      placed: 'With one person, AI first, 3 answers came from a list ordered by AI match, without what the AI found in the record.',
+      placed: 'With one person, AI first, 3 answers came from the list in order of AI match, before the person saw what the AI found in the record.',
       neither: 'With one person, AI first, 3 answers came without any AI result of the record.',
       followed: '3 answers agreed with the suggestion of the AI, a Maybe counted as Include.',
       not_followed: '3 answers went against the suggestion of the AI, a Maybe counted as Include.',
