@@ -261,6 +261,7 @@ async def test_nothing_of_a_check_is_read_whole_for_each_row(_engine: AsyncEngin
             "unhandled": lambda: only.unhandled(earlier.id, among=drawn),
             "covered": lambda: only.covered(project),
             "left": lambda: only.left(project),
+            "to_go": lambda: only.to_go(project),
             "judged": lambda: only.judged([earlier.id]),
             "decisions_state": lambda: decisions_state(db, project),
             "missed": lambda: only.missed(earlier.id),

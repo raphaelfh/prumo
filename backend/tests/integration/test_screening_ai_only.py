@@ -732,6 +732,34 @@ async def test_nothing_is_decided_while_a_later_check_is_open(
     assert not await decide_batch(db, project)
 
 
+async def test_records_a_later_check_handled_are_not_to_go_for_the_first(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """New criteria stopped the first check halfway; the check under them drew the rest."""
+    db = db_session
+    monkeypatch.setattr(screening_ai_decisions, "BATCH", 12)
+    project, records, _ = await finished_check(db, 24, against=[])
+    await accepted(db, project)
+    assert await decide_batch(db, project)
+    await set_criteria(db, project, OTHER_CRITERIA)
+    await db.commit()
+    await turn_on(db, project)
+    run = await new_run(db, project)
+    for record in records:
+        await store_reading(db, run, record)
+    await db.commit()
+    second = await start_in(db, project, records[12:])
+    await answer_all(db, MANAGER, records[12:22])
+    await finished(db, project, second)
+    assert (await deciding(db, project))["to_go"] == 12
+    await accepted(db, project)
+    assert (await deciding(db, project))["to_go"] == 12  # each record once
+    await decide_all(db, project)
+    state = await deciding(db, project)
+    assert (state["to_go"], state["paused"], state["stalled"]) == (0, False, False)
+    assert set(await _made(db, project)) == {*records[10:12], *records[22:]}
+
+
 # --- Methods -----------------------------------------------------------------------------------
 
 

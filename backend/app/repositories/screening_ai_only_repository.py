@@ -343,6 +343,22 @@ class ScreeningAiOnlyRepository:
             if i in counted
         ]
 
+    async def to_go(self, project_id: UUID) -> int:
+        """How many records the checks that may still decide have left, each once. One that
+        another accepted check handled is not among them."""
+        check, row = ScreeningAiCheck, ScreeningAiCheckRecord
+        may_decide = _of_checks(
+            row.check_id, check.project_id == project_id, _ACCEPTED, check.stopped_at.is_(None)
+        )
+        left = (
+            select(row.assignment_id)
+            .where(_of_checks(row.check_id, check.project_id == project_id, _ACCEPTED))
+            .group_by(row.assignment_id)
+            .having(func.bool_or(may_decide), func.bool_and(row.handled_at.is_(None)))
+            .subquery()
+        )
+        return (await self.db.execute(select(func.count()).select_from(left))).scalar_one()
+
     async def unhandled(
         self,
         check_id: UUID,

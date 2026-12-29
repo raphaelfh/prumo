@@ -333,12 +333,12 @@ async def decisions_state(db: AsyncSession, project_id: UUID) -> ScreeningAiDeci
     snapshots = await assignment_states(
         db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
     )
-    left = await only.deciding(project_id)
     now = await deciding_now(db, project_id, policy)
+    to_go = now.to_go if now is not None else await only.to_go(project_id)
     made = await decided_alone(db, project_id, snapshots)
     return ScreeningAiDecisionsRead(
-        to_go=sum(check.to_go for check in left),
-        paused=bool(left) and now is None,
+        to_go=to_go,
+        paused=to_go > 0 and now is None,
         stalled=now is not None and await _stalled(db, now.last_at),
         excluded=made.excluded,
         kept=made.kept,
