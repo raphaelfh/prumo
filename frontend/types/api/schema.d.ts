@@ -1809,6 +1809,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Ai Check
+         * @description The open random check of the project, else the newest.
+         */
+        get: operations["get_screening_ai_check_api_v1_projects__project_id__screening_ai_check_get"];
+        put?: never;
+        /**
+         * Post Screening Ai Check
+         * @description Start a random check, finish it with its result, or give it up.
+         */
+        post: operations["post_screening_ai_check_api_v1_projects__project_id__screening_ai_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai/check/missed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Screening Ai Check Missed
+         * @description The records people kept and the AI would have dropped. What it shows is stored as seen.
+         */
+        post: operations["post_screening_ai_check_missed_api_v1_projects__project_id__screening_ai_check_missed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/ai/differences": {
         parameters: {
             query?: never;
@@ -5586,6 +5630,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ScreeningAiCheckRead] */
+        ApiResponse_ScreeningAiCheckRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningAiCheckRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ScreeningAiFindingsRead] */
         ApiResponse_ScreeningAiFindingsRead_: {
             /** @description Response data */
@@ -6476,6 +6537,26 @@ export interface components {
              * @description Response data
              */
             data?: components["schemas"]["ScreeningAiDifferenceRead"][] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[list[ScreeningAiMissedRead]] */
+        ApiResponse_list_ScreeningAiMissedRead__: {
+            /**
+             * Data
+             * @description Response data
+             */
+            data?: components["schemas"]["ScreeningAiMissedRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -13829,6 +13910,132 @@ export interface components {
             integration_id: string;
         };
         /**
+         * ScreeningAiCheckRead
+         * @description The open random check, else the newest. Nothing here tells what the AI found before the
+         *     check is finished.
+         */
+        ScreeningAiCheckRead: {
+            /**
+             * Answered
+             * @description Records with an outcome, from the first drawn one to the first that waits.
+             * @default 0
+             */
+            answered: number;
+            /**
+             * Can Start
+             * @description For managers.
+             */
+            can_start?: boolean | null;
+            /** Check Id */
+            check_id?: string | null;
+            /**
+             * Earlier
+             * @description For managers, while no check is open; newest first.
+             */
+            earlier?: components["schemas"]["ScreeningAiEarlierCheck"][];
+            /** Ended How */
+            ended_how?: ("finished" | "given_up" | "too_few") | null;
+            /**
+             * Kept
+             * @default 0
+             */
+            kept: number;
+            /**
+             * Left The Review
+             * @default 0
+             */
+            left_the_review: number;
+            /**
+             * Next
+             * @description The next records the caller may answer, in the order of the draw.
+             */
+            next?: string[];
+            /** Number */
+            number?: number | null;
+            /**
+             * Pool
+             * @description For managers: the records drawn, or that a check would draw.
+             */
+            pool?: number | null;
+            result?: components["schemas"]["ScreeningAiCheckResult"] | null;
+            /**
+             * State
+             * @description paused: the AI would be asked something else now. ready: 10 records are kept, or none is left to answer. closed: given up, or fewer than 10 kept.
+             * @enum {string}
+             */
+            state: "none" | "open" | "paused" | "ready" | "result" | "closed";
+            /**
+             * Waiting For Me
+             * @description The drawn records the caller passed.
+             */
+            waiting_for_me?: string[];
+            /**
+             * Waits For Others
+             * @description Some records before the caller's last answer still wait for an outcome, and none of them for the caller.
+             * @default false
+             */
+            waits_for_others: boolean;
+            /** Why Not */
+            why_not?: ("check_open" | "ai_off" | "no_full_text" | "no_criteria" | "not_read" | "too_few") | null;
+        };
+        /**
+         * ScreeningAiCheckResult
+         * @description What a finished check found; stored once and never changed.
+         */
+        ScreeningAiCheckResult: {
+            /** Answered */
+            answered: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Dropped
+             * @description How many of the kept records the AI would have dropped.
+             */
+            dropped: number;
+            /** Kept */
+            kept: number;
+            /**
+             * Placed Before
+             * @description Answers on records that the AI match had given a place in somebody's list.
+             */
+            placed_before: number;
+            /**
+             * Seen Before
+             * @description Answers on records of which somebody had been shown an AI result.
+             */
+            seen_before: number;
+            /**
+             * Shown Percent
+             * @description With 95% confidence, the AI could drop up to so many in a hundred of the records people would keep; rounded up.
+             */
+            shown_percent: number;
+        };
+        /**
+         * ScreeningAiCheckWrite
+         * @description Start a random check, or end the one named.
+         */
+        ScreeningAiCheckWrite: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "start" | "finish" | "give_up";
+            /**
+             * Check Id
+             * @description The check to finish or give up; none for a start.
+             */
+            check_id?: string | null;
+            /**
+             * Phase
+             * @default title_abstract
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /**
          * ScreeningAiChoiceWrite
          * @description Whether the AI also reads every record. Turning it on needs the consent.
          */
@@ -13871,6 +14078,50 @@ export interface components {
              * @enum {string}
              */
             phase: "title_abstract" | "full_text";
+        };
+        /**
+         * ScreeningAiEarlierCheck
+         * @description An ended check beside the start of another one.
+         */
+        ScreeningAiEarlierCheck: {
+            /** Answered */
+            answered: number;
+            /**
+             * Check Id
+             * Format: uuid
+             */
+            check_id: string;
+            /** Drawn */
+            drawn: number;
+            /**
+             * Dropped
+             * @description Of a finished check only.
+             */
+            dropped: number | null;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * Ended How
+             * @enum {string}
+             */
+            ended_how: "finished" | "given_up" | "too_few";
+            /** Kept */
+            kept: number;
+            /** Number */
+            number: number;
+            /**
+             * Shown Percent
+             * @description Of a finished check only.
+             */
+            shown_percent: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
         };
         /** ScreeningAiFindingRead */
         ScreeningAiFindingRead: {
@@ -13996,6 +14247,34 @@ export interface components {
             phase: "title_abstract" | "full_text";
             /** Value */
             value: number | null;
+        };
+        /**
+         * ScreeningAiMissedAsk
+         * @description Which finished check to show the missed records of.
+         */
+        ScreeningAiMissedAsk: {
+            /**
+             * Check Id
+             * Format: uuid
+             */
+            check_id: string;
+        };
+        /**
+         * ScreeningAiMissedRead
+         * @description A record people kept and the AI would have dropped, with what spoke against it.
+         */
+        ScreeningAiMissedRead: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /** Criterion */
+            criterion: string;
+            /** Quote */
+            quote: string;
+            /** Title */
+            title: string;
         };
         /**
          * ScreeningAiOffer
@@ -21303,6 +21582,156 @@ export interface operations {
                 content?: never;
             };
             /** @description The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_screening_ai_check_api_v1_projects__project_id__screening_ai_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiCheckRead_"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_screening_ai_check_api_v1_projects__project_id__screening_ai_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiCheckWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiCheckRead_"];
+                };
+            };
+            /** @description Only project managers start and end a random check */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such random check in the project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A check is already open (SCREENING_AI_CHECK_OPEN), or it cannot start or finish now (SCREENING_AI_CHECK_NOT_READY; details.why says why) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_screening_ai_check_missed_api_v1_projects__project_id__screening_ai_check_missed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiMissedAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_ScreeningAiMissedRead__"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such random check in the project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A check is open (SCREENING_AI_CHECK_OPEN), the check has no result (SCREENING_AI_CHECK_NOT_READY), or the AI is off (SCREENING_AI_NOT_IN_PHASE) */
             409: {
                 headers: {
                     [name: string]: unknown;
