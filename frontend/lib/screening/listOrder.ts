@@ -30,11 +30,15 @@ export function rankInQueue(row: Row, {isOwn, places}: QueueOrder): number {
   return (isOwn ? row.my_place : null) ?? row.queue_rank;
 }
 
-/** What each filter of the list holds, from the person's own answers only. */
+/** The AI excluded it alone, and no person has answered it. */
+export const isExcludedByAi = (row: Row) => row.outcome_kind === 'ai' && row.outcome === 'exclude';
+
+/** What each filter of the list holds: never what a colleague answered. */
 export const HOLDS: Record<Show, (row: Row) => boolean> = {
   to_screen: inMyQueue,
   answered: (row) => row.my_decision !== null,
   all: () => true,
+  ai_excluded: isExcludedByAi,
 };
 
 /** My answers, newest first. */
@@ -48,6 +52,6 @@ export function answeredFirst(rows: readonly Row[]): Row[] {
 
 export function recordsOf(rows: Row[], show: Show, order: QueueOrder): Row[] {
   if (show === 'answered') return answeredFirst(rows);
-  if (show === 'all') return inQueueOrder(rows);
+  if (show !== 'to_screen') return inQueueOrder(rows.filter(HOLDS[show]));
   return rows.filter(HOLDS.to_screen).sort((a, b) => rankInQueue(a, order) - rankInQueue(b, order));
 }

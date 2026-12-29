@@ -158,6 +158,11 @@ describe('recordsToCsv', () => {
     expect(RECORD_CSV_COLUMNS).not.toContain('abstract');
   });
 
+  it('names the AI as who decided, with no answer of a person', () => {
+    const [, line] = recordsToCsv([row({status: 'excluded', outcome: 'exclude', outcome_kind: 'ai'})]).split('\r\n');
+    expect(line).toContain(',excluded,,,exclude,,ai,');
+  });
+
   it('writes a header, quotes per RFC 4180, null as empty, CRLF lines', () => {
     const r = row({
       article_id: 'x1',

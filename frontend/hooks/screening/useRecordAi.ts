@@ -1,7 +1,7 @@
 /**
  * What the AI found in the open record, as its screen uses it. It is asked for only while Criteria is
  * open, once the person's answer is stored and no colleague's is waited for, or when they press Show now.
- * Under AI first it is asked for before the answer, and there is no Show now.
+ * Under AI first it is asked for before the answer, and there is no Show now; so it is where the AI decided alone.
  * Nothing here answers a record or waits for one.
  */
 import {useEffect, useRef, useState, type RefObject} from 'react';
@@ -56,8 +56,11 @@ export function useRecordAi({projectId, config, hasMatch, read, terms, criteria,
 
   const [askedIds, setAskedIds] = useState<ReadonlySet<string>>(() => new Set());
   const isAsked = mayAsk && id !== null && askedIds.has(id);
-  const mayShow = hasMatch && isAnswered && status !== 'waiting';
-  const stands = read && isAnswered ? `${answerOf(read)}:${read.ruling_id ?? ''}` : null;
+  /** Decided by the AI alone: what it found shows to whoever may answer over it, before they do. */
+  const isAis = read?.outcome?.kind === 'ai' && config.can_review;
+  const mayShow = hasMatch && (isAis || (isAnswered && status !== 'waiting'));
+  let stands = read && isAnswered ? `${answerOf(read)}:${read.ruling_id ?? ''}` : null;
+  if (isAis) stands = 'ai';
   const findings = useAiFindings({
     projectId,
     assignmentId: mayShow || isAsked || isFirst ? id : null,
@@ -68,7 +71,7 @@ export function useRecordAi({projectId, config, hasMatch, read, terms, criteria,
   });
   const result = useAiResults(
     projectId,
-    mayShow && id !== null && stands !== null ? [{id, answer: stands}] : [],
+    mayShow && !isAis && id !== null && stands !== null ? [{id, answer: stands}] : [],
     hasMatch && isOpen,
   ).get(id ?? '');
   const found = findings.data && findings.data.state !== 'hidden' ? findings.data : null;

@@ -68,6 +68,15 @@ describe('articleScreeningStage', () => {
     expect(stage?.tone).toContain('text-destructive');
   });
 
+  it.each([
+    ['excluded', 'aiExcluded'],
+    ['included', 'aiKept'],
+  ] as const)('names the AI over a record it %s, without the colour of an answer', (status, label) => {
+    const outcome = status === 'excluded' ? 'exclude' : 'include';
+    const stage = articleScreeningStage({...row('title_abstract', status), outcome, outcome_kind: 'ai'}, ON);
+    expect(stage).toEqual({label, prefix: null, tone: 'bg-muted text-muted-foreground'});
+  });
+
   it('shows title/abstract inclusion bare when full text is off', () => {
     const stage = articleScreeningStage(row('title_abstract', 'included'), OFF);
     expect(stage).toMatchObject({label: 'statusIncluded', prefix: null});

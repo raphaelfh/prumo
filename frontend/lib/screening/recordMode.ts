@@ -7,6 +7,8 @@
  * `settle` is how a record that the AI put in To resolve is settled, which the record itself never says.
  * There Keep has to be stored. Served before the record changed, it counts no more.
  *
+ * What the AI decided alone is no answer: over it the person gives a first one, until full text has one.
+ *
  * Full text passes whether the record has a PDF. It has no Maybe; without a PDF the one new answer
  * is Not retrieved, and what stands can still be kept. There every closed record says why.
  */
@@ -57,11 +59,11 @@ function whyClosedAtFullText(read: ScreeningAssignmentRead, config: ScreeningCon
 }
 
 function whyClosed(read: ScreeningAssignmentRead, config: ScreeningConfigRead): string | null {
-  if (!read.my_decision) return null;
-  const decides = whoDecides(config).title_abstract;
-  if (config.can_review && decides === 'two_people') return t('screeningRead', 'closedTwoPeople');
   const kind = read.outcome?.kind;
-  if (config.can_review && decides === 'one_person' && (kind === 'solo' || kind === 'arbitrated')) {
+  if (config.can_review && kind === 'ai') return t('screeningRead', 'closedFullText');
+  if (!read.my_decision) return null;
+  if (config.can_review && whoDecides(config).title_abstract === 'two_people') return t('screeningRead', 'closedTwoPeople');
+  if (config.can_review && (kind === 'solo' || kind === 'arbitrated')) {
     return t('screeningRead', 'closedFullText');
   }
   return t('screeningRead', 'closedAnswer');
@@ -105,7 +107,8 @@ export function recordMode(
     else if (hasFullTextStep(config)) offered = TITLE_ANSWERS;
     return {is: 'settle', keep, offered, on, ...(fullText && withReason(keep, read.outcome?.exclusion_reason))};
   }
-  if (read.status === 'awaiting_me' && config.can_review) {
+  const isOverAi = read.outcome?.kind === 'ai' && read.can_answer;
+  if ((read.status === 'awaiting_me' || isOverAi) && config.can_review) {
     return fullText ? {is: 'answer', offered: atFullText(fullText.hasPdf)} : {is: 'answer'};
   }
   const why = fullText ? whyClosedAtFullText : whyClosed;

@@ -34,6 +34,15 @@ export const screeningAiOnly = {
   done: 'The AI excluded {{excluded}} that nobody has read, kept {{kept}} for full text and left {{left}} to you.',
   continue: 'Continue deciding',
 
+  // Over the list
+  unread: 'The AI excluded {{n}} records. Nobody has read them.',
+  unreadOne: 'The AI excluded 1 record. Nobody has read it.',
+  uncovered: '{{n}} records are not covered by the check.',
+  uncoveredOne: '1 record is not covered by the check.',
+  uncoveredAnswer: 'You answer them',
+  uncoveredAnswerOne: 'You answer it',
+  uncoveredCheck: '{{answer}}, or start a new check.',
+
   // Who decides
   about: 'Not accepted for a review presented as systematic.',
   stepStays: 'People read there what the AI keeps, so the step stays',

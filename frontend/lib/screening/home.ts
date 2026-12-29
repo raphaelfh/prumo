@@ -13,8 +13,10 @@ const DECIDED: ReadonlySet<Row['status']> = new Set(['included', 'excluded', 'ma
 export interface HomeCounts {
   /** Records somebody is asked about: the ones selected elsewhere are left out. */
   total: number;
-  /** With an outcome; all a viewer counts. */
+  /** With an outcome of people; with the next one, all a viewer counts. */
   decided: number;
+  /** Decided by the AI alone, which is no answer of anybody. */
+  decidedByAi: number;
   /** Waiting for my answer in the queue. */
   left: number;
   /** I answered, and a second person has not. */
@@ -25,9 +27,12 @@ export interface HomeCounts {
 
 export function homeCounts(rows: Row[]): HomeCounts {
   const asked = rows.filter((row) => !row.selected_elsewhere);
+  const decided = asked.filter((row) => DECIDED.has(row.status));
+  const decidedByAi = decided.filter((row) => row.outcome_kind === 'ai').length;
   return {
     total: asked.length,
-    decided: asked.filter((row) => DECIDED.has(row.status)).length,
+    decided: decided.length - decidedByAi,
+    decidedByAi,
     left: asked.filter(inMyQueue).length,
     waiting: asked.filter((row) => row.status === 'waiting').length,
     held: asked.filter((row) => row.status === 'to_screen' && row.held_as_duplicate).map((row) => row.article_id),

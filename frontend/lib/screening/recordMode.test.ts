@@ -32,6 +32,24 @@ describe('recordMode', () => {
     expect(recordMode(read({status: 'awaiting_me'}), ONE)).toEqual({is: 'answer'});
   });
 
+  const byAi = read({status: 'decided', outcome: outcome('ai'), can_answer: true});
+  const ONLY = config({title_abstract_decides: 'ai_only', reviewer_count: 1, full_text_reviewer_count: 1});
+
+  it('answers over a decision of the AI, which is no answer that could be kept', () => {
+    expect(recordMode(byAi, ONLY)).toEqual({is: 'answer'});
+  });
+
+  it('a decision of the AI whose record has a full-text answer takes none, and says why; a viewer is told nothing', () => {
+    const closed = {...byAi, can_answer: false};
+    expect(recordMode(closed, ONLY)).toEqual({is: 'read_only', sentence: 'This record already has a full-text answer.'});
+    expect(recordMode(closed, {...ONLY, ...VIEWER})).toEqual({is: 'read_only', sentence: null});
+  });
+
+  it('under AI only my answer closed by full text says so', () => {
+    const solo = read({status: 'decided', my_decision: mine, outcome: outcome('solo')});
+    expect(recordMode(solo, ONLY)).toEqual({is: 'read_only', sentence: 'This record already has a full-text answer.'});
+  });
+
   it('changes my answer where I may, and keeps the one that stands', () => {
     const changeable = read({status: 'decided', my_decision: mine, can_change: true, outcome: outcome('solo')});
     expect(recordMode(changeable, ONE)).toEqual({is: 'change', keep: 'exclude'});

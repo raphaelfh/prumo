@@ -92,5 +92,6 @@ export function canTake(write: Write, read: ScreeningAssignmentRead): boolean {
   if (write.kind === 'ruling') {
     return read.can_resolve || (write.door && (read.ruling_id ?? null) === (write.body.seen_ruling_id ?? null));
   }
-  return read.can_change || read.status === 'awaiting_me';
+  // Over a decision of the AI a first answer can be given, though the record has its outcome.
+  return read.can_change || read.can_answer || read.status === 'awaiting_me';
 }

@@ -61,6 +61,8 @@ export const screening = {
   decisionExclude: 'Exclude',
   decisionMaybe: 'Maybe',
   decisionNotRetrieved: 'Not retrieved',
+  aiExcluded: 'AI: Excluded',
+  aiKept: 'AI: Kept',
 
   noAbstract: 'No abstract available',
   pmidLabel: 'PMID',
