@@ -217,11 +217,14 @@ async def read_findings(
         shown=[(ref.id, reading.id)],
         show_now=asked and not answered,
     )
+    side = reading.suggested if choice.ai_first and now.state == "shown" else None
+    if side is not None:
+        await repo.store_views(person_id=person_id, what="suggestion", shown=[(ref.id, reading.id)])
     return ScreeningAiFindingsRead(
         state=now.state,
         outdated_by=now.outdated_by,
         match=reading.match,
-        side=reading.suggested if choice.ai_first and now.state == "shown" else None,
+        side=side,
         place=place,
         sentence=sentence,
         model=model_label(reading.run.provider, reading.run.model),

@@ -145,7 +145,7 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
 
     def saw(record: UUID, person: UUID, at: datetime, *what: str) -> bool:
         """A result: a place in the order is none."""
-        kinds = what or ("match", "findings", "second_look", "earlier")
+        kinds = what or ("match", "findings", "second_look", "earlier", "suggestion")
         return any(
             v.record == record and v.person_id == person and v.at <= at and v.what in kinds
             for v in views
@@ -156,13 +156,11 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
         return bool(before) and before[-1] == "before"
 
     def suggested(record: UUID, person: UUID, at: datetime) -> str | None:
-        """What the findings the person had opened last under AI first said."""
+        """What the person had last been shown as the AI's suggestion."""
         opened = [
             v.suggestion_id
             for v in views
-            if (v.record, v.person_id, v.what) == (record, person, "findings")
-            and v.at <= at
-            and ai_first(v.at)
+            if (v.record, v.person_id, v.what) == (record, person, "suggestion") and v.at <= at
         ]
         row = next((r for r in rows if opened and r.id == opened[-1]), None)
         if row is None or 2 * sum(f["verdict"] == "unclear" for f in row.criteria) > len(
@@ -628,6 +626,47 @@ async def test_followed_and_not_followed_leave_out_unsure(db_session: AsyncSessi
     # The last one was placed only, so its suggestion was never shown.
     assert (counts["followed"], counts["not_followed"]) == (2, 2)
     assert (counts["findings_shown"], counts["placed"], counts["neither"]) == (5, 1, 0)
+
+
+async def test_findings_opened_without_a_suggestion_are_neither_followed_nor_not(
+    db_session: AsyncSession,
+) -> None:
+    """An outdated reading suggests nothing, so no answer follows it or goes against it."""
+    db = db_session
+    project, (shown, outdated), run = await reading_project(db, [ABSTRACT] * 2)
+    for record in (shown, outdated):
+        await store_reading(db, run, record)
+    await db.commit()
+    await _first(db, project)
+    assert (await findings(db, MANAGER, shown))["side"] == "include"
+    await answer(db, MANAGER, shown, "include")
+    await set_criteria(db, project, {"inclusion": ["Children"], "exclusion": []})
+    await db.commit()
+    assert (await findings(db, MANAGER, outdated))["side"] is None
+    await answer(db, MANAGER, outdated, "exclude")
+
+    counts = (await _match(db, project))["ai_first"]
+
+    assert counts["findings_shown"] == 2
+    assert (counts["followed"], counts["not_followed"]) == (1, 0)
+
+
+async def test_a_suggestion_counts_though_the_findings_were_seen_before_it(
+    db_session: AsyncSession,
+) -> None:
+    """Shown now under the tick, then opened again under AI first, which adds the side."""
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    await store_reading(db, run, record)
+    await db.commit()
+    assert (await findings(db, MANAGER, record, show_now=True))["side"] is None
+    await _first(db, project)
+    assert (await findings(db, MANAGER, record))["side"] == "include"
+    await answer(db, MANAGER, record, "exclude")
+
+    counts = (await _match(db, project))["ai_first"]
+
+    assert (counts["followed"], counts["not_followed"]) == (0, 1)
 
 
 async def test_an_answer_after_ai_first_and_the_tick_is_not_after_seeing_the_ai(

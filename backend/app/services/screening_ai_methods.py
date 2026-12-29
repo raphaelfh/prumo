@@ -196,7 +196,7 @@ def _ai_first(
                 counted["findings"] += 1
             else:
                 counted["placed" if had else "neither"] += 1
-            side = _suggested(had, choice, readings.get(i, []))
+            side = _suggested(had, readings.get(i, []))
             if side in ("include", "exclude"):
                 followed = (side == "exclude") == (answer.decision == "exclude")
                 counted["followed" if followed else "not"] += 1
@@ -209,15 +209,12 @@ def _ai_first(
     )
 
 
-def _suggested(
-    had: Sequence[ViewRow], choice: PhasePolicy, readings: Sequence[Reading]
-) -> MatchSide | None:
-    """What the findings the person opened last said. Opened first under another choice, they
-    came without a side, and no mark tells that they were opened again."""
-    opened = [v for v in had if v.what == "findings" and choice.ai_first_at(v.first_seen_at)]
-    if not opened:
+def _suggested(had: Sequence[ViewRow], readings: Sequence[Reading]) -> MatchSide | None:
+    """The last suggestion the person was shown."""
+    suggestions = [v for v in had if v.what == "suggestion"]
+    if not suggestions:
         return None
-    last = max(opened, key=lambda v: v.first_seen_at)
+    last = max(suggestions, key=lambda v: v.first_seen_at)
     return next((r.suggested for r in readings if r.id == last.suggestion_id), None)
 
 

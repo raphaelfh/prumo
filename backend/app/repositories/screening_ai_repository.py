@@ -477,7 +477,7 @@ class ScreeningAiRepository:
         self,
         *,
         person_id: UUID,
-        what: Literal["match", "findings", "second_look", "order"],
+        what: Literal["match", "findings", "second_look", "order", "suggestion"],
         shown: Sequence[tuple[UUID, UUID]],
         show_now: bool = False,
     ) -> None:

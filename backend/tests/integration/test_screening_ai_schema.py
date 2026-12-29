@@ -607,7 +607,7 @@ async def test_one_view_for_a_person_a_result_and_what_was_shown(
     _, assignment, run_id = await _reading_place(db_session)
     suggestion = await add_reading(db_session, run_id, assignment)
     person = SEED.primary_profile
-    for what in ("match", "findings", "second_look", "earlier", "order"):
+    for what in ("match", "findings", "second_look", "earlier", "order", "suggestion"):
         await add_view(db_session, suggestion, assignment, person, what=what)
     with pytest.raises(IntegrityError, match="uq_screening_ai_views_person_result_what"):
         async with db_session.begin_nested():

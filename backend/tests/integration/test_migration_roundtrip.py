@@ -5282,12 +5282,13 @@ _R122_CHECKS = text(
     "AND conname IN ('ck_screening_ai_views_what', 'ck_screening_policies_match_shows', "
     " 'ck_screening_policies_before_needs_ai') ORDER BY 1"
 )
-# What the new server stores: the choice of AI first, and a record it placed.
+# What the new server stores: the choice of AI first, a record it placed, and a side shown.
 _R122_NEW_ROWS = (
     "INSERT INTO public.screening_policies (project_id, phase, decides, ai_match, match_shows, "
     f"line) VALUES ('{_R121_PROJECT}', 'title_abstract', 'one_person', true, 'before', 45)",
     "INSERT INTO public.screening_ai_views (assignment_id, person_id, suggestion_id, what) VALUES "
-    f"({_r121_record(5)}, '{_R121_PROFILE}', '{_R121_ID(10)}', 'order')",
+    f"({_r121_record(5)}, '{_R121_PROFILE}', '{_R121_ID(10)}', 'order'), "
+    f"({_r121_record(5)}, '{_R121_PROFILE}', '{_R121_ID(10)}', 'suggestion')",
 )
 
 
@@ -5297,7 +5298,7 @@ async def test_ai_first_goes_up_and_down_over_the_rows_of_the_ai_match(
     migration_db_url: str, migration_session: AsyncSession
 ) -> None:
     """Up changes no row, and every choice shows the match after the answer. Down takes the
-    marks of the order alone, and an AI first choice stays as the tick with its line."""
+    marks of both new kinds alone, and an AI first choice stays as the tick with its line."""
     session, project = migration_session, {"p": _R121_PROJECT}
 
     async def rows(statement: TextClause) -> list[tuple[object, ...]]:

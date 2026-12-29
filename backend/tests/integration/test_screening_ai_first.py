@@ -12,6 +12,7 @@ from httpx import Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints import screening_ai as endpoint
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
@@ -253,8 +254,13 @@ async def test_what_ai_first_showed_opens_nothing_after_it(db_session: AsyncSess
     await db.commit()
     assert (await findings(db, MANAGER, record))["state"] == "shown"
     assert (await findings(db, MANAGER, asked, show_now=True))["state"] == "shown"
-    marks = {v.assignment_id: (v.what, v.show_now) for v in await views(db, project)}
-    assert marks == {record: ("findings", False), asked: ("findings", True)}
+    marks = {(v.assignment_id, v.what, v.show_now) for v in await views(db, project)}
+    assert marks == {
+        (record, "findings", False),
+        (record, "suggestion", False),
+        (asked, "findings", True),
+        (asked, "suggestion", False),
+    }
 
     await _save(db, project, {"match": True, "shows": "after"})
 
@@ -425,6 +431,35 @@ async def test_the_order_is_by_match_then_the_unread_and_stores_a_view_for_each_
     await db.commit()
     assert await _order(db, project, reviewer) == first
     assert len(await views(db, project)) == 6
+
+
+async def test_the_marks_are_stored_before_the_reply(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reply is lost: the place and the suggestion stand as marks."""
+    db = db_session
+    project, (record,), run = await _first_project(db)
+    await store_reading(db, run, record)
+    await db.commit()
+    stored: list[int] = []
+    commit = db.commit
+
+    async def committing() -> None:
+        await commit()
+        stored.append(len(await views(db, project)))
+
+    def lost(*_a: Any, **_k: Any) -> None:
+        raise RuntimeError("the connection is gone")
+
+    monkeypatch.setattr(db, "commit", committing)
+    monkeypatch.setattr(endpoint.ApiResponse, "success", lost)
+    with pytest.raises(RuntimeError, match="gone"):
+        await _ask_order(db, project)
+    assert stored == [1]
+    with pytest.raises(RuntimeError, match="gone"):
+        await ask_findings(db, MANAGER, record)
+    assert stored == [1, 3]
+    assert [v.what for v in await views(db, project)] == ["order", "findings", "suggestion"]
 
 
 async def test_an_outdated_match_gives_no_place(db_session: AsyncSession) -> None:

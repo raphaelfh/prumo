@@ -113,7 +113,7 @@ class MethodsAiFirst(BaseModel):
     )
     neither: int = Field(description="Neither, as of a record the AI had not read.")
     followed: int | None = Field(
-        description="Answers as the findings they had opened suggested; Maybe follows Include. "
+        description="Answers as the last suggestion they had been shown; Maybe follows Include. "
         "Null while `second_look` is."
     )
     not_followed: int | None = Field(

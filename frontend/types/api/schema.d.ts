@@ -9461,7 +9461,7 @@ export interface components {
             findings_shown: number;
             /**
              * Followed
-             * @description Answers as the findings they had opened suggested; Maybe follows Include. Null while `second_look` is.
+             * @description Answers as the last suggestion they had been shown; Maybe follows Include. Null while `second_look` is.
              */
             followed: number | null;
             /**
