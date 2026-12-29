@@ -69,6 +69,7 @@ It shows the number of calls, the tokens and, for the models below, the price in
 |---|---|---|
 | GPT-5.6 Luna | `--provider openai --model gpt-5.6-luna` | about US$ 2 |
 | Claude Haiku 4.5 | `--provider anthropic --model claude-haiku-4-5` | about US$ 9 |
+| Claude Sonnet 5.6, low effort | `--provider anthropic --model claude-sonnet-5-6` | about US$ 16, more with its thinking |
 | GPT-5.6 Terra | `--provider openai --model gpt-5.6-terra` | about US$ 20 |
 
 Prices were noted on 2026-12-27. Look at your provider's page today. A model that thinks first can
@@ -100,7 +101,7 @@ It stops and asks three times. Type `yes` and Enter to go on; anything else stop
 `--budget-tokens` is a hard limit for one start; each new start has its own. The run stops by itself
 before a record that could pass it. A request that failed without saying what it cost counts as the
 most it can cost. At the prices of step 4, 8,000,000 tokens are never more than US$ 9.60 with Luna,
-US$ 40 with Haiku and US$ 96 with Terra; what you should expect is in the table. A record is only
+US$ 40 with Haiku, US$ 80 with Sonnet and US$ 96 with Terra; what you should expect is in the table. A record is only
 sent while the most it can take is still free, 70,000 to 100,000 tokens, so a smaller limit sends
 nothing.
 

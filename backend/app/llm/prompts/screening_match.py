@@ -13,10 +13,14 @@ import json
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from app.core.config import ClaudeEffort
 from app.llm.prompts import content_version, render_review_question_section
 from app.schemas.screening_match import MatchCriterion, MatchOutput, MatchRecord, QuoteSource
 
 NAME = "screening_match"
+#: How hard a Claude model that takes an effort works on one record; the others are sent none.
+#: Part of ``VERSION``: another effort is another reading.
+EFFORT: ClaudeEffort = "low"
 
 #: A longer text is cut, never refused. Quotes are looked for in the cut text.
 MAX_TITLE_CHARS = 1_000
@@ -95,7 +99,7 @@ def render_user_prompt(
 
 
 def version_parts() -> tuple[str, ...]:
-    """Every text of ours that the model reads."""
+    """Every text of ours that the model reads, and the effort it is asked for."""
     example = render_user_prompt(
         question="{question}",
         criteria=[
@@ -110,7 +114,8 @@ def version_parts() -> tuple[str, ...]:
             article_type="{type}",
         ),
     )
-    return SYSTEM_PROMPT, example, json.dumps(MatchOutput.model_json_schema(), sort_keys=True)
+    schema = json.dumps(MatchOutput.model_json_schema(), sort_keys=True)
+    return SYSTEM_PROMPT, example, schema, f"effort: {EFFORT}"
 
 
 VERSION = content_version(*version_parts())
