@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-27 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-29 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
@@ -64,11 +64,11 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
 
 ### Nested groups
 
-A nested group (Planning & Protocol) opens and closes by its label, a button with a chevron and
+A nested group (Planning & Protocol, the first of Review) opens and closes by its label, a button with a chevron and
 `aria-expanded` that goes nowhere. It starts open, and what the person closed is kept in the browser for
-the rail and the drawer (`stores/sidebarNests.ts`). The label is small muted text in sentence case
-(`text-[11px] font-medium text-muted-foreground`), and its children are ordinary nav items (§4)
-hung on a hairline under it (`border-l border-border`). The child whose view is shown carries the
+the rail and the drawer (`stores/sidebarNests.ts`). Its row looks like a nav item's (§4),
+icon first, with the chevron at the end, and its children are ordinary nav items hung on a hairline
+under the icon (`border-l border-border`). The child whose view is shown carries the
 active state; the group takes the active look only while it is closed over that child. The children of Planning & Protocol are Research
 question, Eligibility, Search, Methods and Registration, all of `?tab=protocol`, which stays one routable
 section. Four are places of the document; Search opens a view of its own (`protocolTab=search`), where the
