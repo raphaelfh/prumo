@@ -334,7 +334,12 @@ async def decisions_state(db: AsyncSession, project_id: UUID) -> ScreeningAiDeci
         db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
     )
     now = await deciding_now(db, project_id, policy)
-    to_go = now.to_go if now is not None else await only.to_go(project_id)
+    # While it pauses, a record that people answered since is not to go any more.
+    to_go = (
+        now.to_go
+        if now is not None
+        else len(await only.to_go(project_id) & await _waiting(db, project_id, snapshots))
+    )
     made = await decided_alone(db, project_id, snapshots)
     return ScreeningAiDecisionsRead(
         to_go=to_go,

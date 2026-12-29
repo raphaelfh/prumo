@@ -14410,7 +14410,7 @@ export interface components {
             take_back: components["schemas"]["ScreeningAiTakeBack"];
             /**
              * To Go
-             * @description Records of accepted checks that the AI has not handled yet.
+             * @description Records of the accepted check that the AI has not handled yet. While it is paused, those that still wait.
              */
             to_go: number;
         };

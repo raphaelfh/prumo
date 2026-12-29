@@ -214,7 +214,10 @@ class ScreeningAiTakeBack(BaseModel):
 class ScreeningAiDecisionsRead(BaseModel):
     """For managers: what the AI decides alone."""
 
-    to_go: int = Field(description="Records of accepted checks that the AI has not handled yet.")
+    to_go: int = Field(
+        description="Records of the accepted check that the AI has not handled yet. While it is "
+        "paused, those that still wait."
+    )
     paused: bool = Field(
         description="Some are to go, but none can be handled now: the AI would be asked "
         "something else than in the check, or a later random check is open."

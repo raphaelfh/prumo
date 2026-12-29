@@ -343,21 +343,27 @@ class ScreeningAiOnlyRepository:
             if i in counted
         ]
 
-    async def to_go(self, project_id: UUID) -> int:
-        """How many records the checks that may still decide have left, each once. One that
-        another accepted check handled is not among them."""
+    async def to_go(self, project_id: UUID) -> set[UUID]:
+        """The records the checks that may still decide have left. The newest accepted check that
+        drew a record speaks for it, so that an older one says nothing after that one is done."""
         check, row = ScreeningAiCheck, ScreeningAiCheckRecord
-        may_decide = _of_checks(
-            row.check_id, check.project_id == project_id, _ACCEPTED, check.stopped_at.is_(None)
-        )
-        left = (
-            select(row.assignment_id)
-            .where(_of_checks(row.check_id, check.project_id == project_id, _ACCEPTED))
-            .group_by(row.assignment_id)
-            .having(func.bool_or(may_decide), func.bool_and(row.handled_at.is_(None)))
+        accepted = (check.project_id == project_id, _ACCEPTED)
+        in_order = select(check.id).where(*accepted).order_by(check.number).scalar_subquery()
+        newest = (
+            select(row.assignment_id, row.check_id, row.handled_at)
+            .where(_of_checks(row.check_id, *accepted))
+            .distinct(row.assignment_id)
+            .order_by(
+                row.assignment_id,
+                func.array_position(func.array(in_order), row.check_id).desc(),
+            )
             .subquery()
         )
-        return (await self.db.execute(select(func.count()).select_from(left))).scalar_one()
+        live = select(check.id).where(*accepted, check.stopped_at.is_(None)).scalar_subquery()
+        stmt = select(newest.c.assignment_id).where(
+            newest.c.handled_at.is_(None), newest.c.check_id == func.any(func.array(live))
+        )
+        return set((await self.db.execute(stmt)).scalars())
 
     async def unhandled(
         self,

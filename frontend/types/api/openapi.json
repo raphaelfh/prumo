@@ -24683,7 +24683,7 @@
             "$ref": "#/components/schemas/ScreeningAiTakeBack"
           },
           "to_go": {
-            "description": "Records of accepted checks that the AI has not handled yet.",
+            "description": "Records of the accepted check that the AI has not handled yet. While it is paused, those that still wait.",
             "title": "To Go",
             "type": "integer"
           }

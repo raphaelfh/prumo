@@ -82,6 +82,7 @@ from tests.integration.helpers.screening_fixtures import (
     remove_duplicate,
     withdraw_decision,
 )
+from tests.integration.test_duplicate_answers import _wait as possible_duplicate
 
 NOT_READY, CHANGED = "SCREENING_AI_CHECK_NOT_READY", "SCREENING_AI_CHECK_CHANGED"
 OTHER_CRITERIA = {"inclusion": ["Children"], "exclusion": ["Animal study"]}
@@ -448,6 +449,22 @@ async def test_every_reason_leaves_the_record_to_people(db_session: AsyncSession
     assert (await deciding(db, project))["to_go"] == 0
 
 
+async def test_a_possible_duplicate_waits_for_people(db_session: AsyncSession) -> None:
+    """Nobody has said whether it is the record beside it; that one the AI decides."""
+    db = db_session
+    project, records, _ = await finished_check(db)
+    copy, kept = records[14:]
+    await possible_duplicate(db, project, (await _article(db, copy), await _article(db, kept)))
+    await db.commit()
+    shown = (await check_read(db, project))["acceptance"]
+    assert (shown["exclude"], shown["include"], shown["person"]) == (2, 3, 1)
+    await accepted(db, project)
+    await decide_all(db, project)
+    assert await _left(db, copy) == "duplicate"
+    assert set(await _made(db, project)) == {*records[10:14], kept}
+    assert (await deciding(db, project))["left_to_people"] == 1
+
+
 async def test_a_record_outside_the_pool_is_never_decided(db_session: AsyncSession) -> None:
     db = db_session
     project, _, _ = await finished_check(db)
@@ -751,13 +768,52 @@ async def test_records_a_later_check_handled_are_not_to_go_for_the_first(
     second = await start_in(db, project, records[12:])
     await answer_all(db, MANAGER, records[12:22])
     await finished(db, project, second)
-    assert (await deciding(db, project))["to_go"] == 12
+    paused = await deciding(db, project)
+    assert (paused["to_go"], paused["paused"]) == (2, True)  # people answered ten of them
     await accepted(db, project)
-    assert (await deciding(db, project))["to_go"] == 12  # each record once
+    running = await deciding(db, project)
+    assert (running["to_go"], running["paused"]) == (12, False)  # each record once
     await decide_all(db, project)
     state = await deciding(db, project)
     assert (state["to_go"], state["paused"], state["stalled"]) == (0, False, False)
     assert set(await _made(db, project)) == {*records[10:12], *records[22:]}
+
+
+async def test_a_record_left_by_the_first_check_is_to_go_for_the_second(
+    db_session: AsyncSession,
+) -> None:
+    """The newest check that drew a record says whether it is to go, also while it pauses."""
+    db = db_session
+    project, records, run = await check_project(db, 14, read=False)
+    for i, record in enumerate(records):
+        await store_reading(db, run, record, **(UNSURE if i >= 10 else {}))
+    await db.commit()
+    first = await start_in(db, project, records)
+    await answer_all(db, MANAGER, records[:10])
+    await finished(db, project, first)
+    await accepted(db, project)
+    await decide_all(db, project)
+    assert await _made(db, project) == {}  # all four are left to people
+    later = await _later_imports(db, project, 10)
+    await set_criteria(db, project, OTHER_CRITERIA)
+    await db.commit()
+    await turn_on(db, project)
+    run = await new_run(db, project)
+    for record in (*records, *later):
+        await store_reading(db, run, record)
+    await db.commit()
+    second = await start_in(db, project, [*later, *records[10:]])
+    await answer_all(db, MANAGER, later)
+    await finished(db, project, second)
+    await accepted(db, project)
+    assert (await deciding(db, project))["to_go"] == 14
+    await set_criteria(db, project, CRITERIA)
+    await db.commit()
+    state = await deciding(db, project)
+    assert (state["to_go"], state["paused"]) == (4, True)  # people answered the others
+    await answer_all(db, MANAGER, records[10:])
+    state = await deciding(db, project)
+    assert (state["to_go"], state["paused"]) == (0, False)
 
 
 # --- Methods -----------------------------------------------------------------------------------
