@@ -8,8 +8,8 @@ export const screeningCheck = {
   // How far it is
   short: 'Random check: {{kept}} of 10 kept',
   progress: '{{short}}, {{answered}} answered.',
-  passedOne: 'You passed 1 record. The check waits for it.',
-  passedMany: 'You passed {{n}} records. The check waits for them.',
+  passedOne: 'The check waits for 1 record you have not answered.',
+  passedMany: 'The check waits for {{n}} records you have not answered.',
   openOne: 'Open it',
   openFirst: 'Open the first',
   waitsForOthers: 'Some records before these still wait for an outcome.',
@@ -46,6 +46,8 @@ export const screeningCheck = {
   droppedAll: 'The AI would have dropped all {{n}} of them.',
   bound: 'With 95% confidence, it could drop up to {{percent}}% of the records you would keep.',
   boundNone: 'With 95% confidence, it could still drop up to {{percent}}% of the records you would keep.',
+  holdsFor:
+    'It holds for the criteria and AI model of {{date}}. It compares the AI with your answers, not with the truth.',
   placedOne: '1 answer was on a record that the AI match had placed before.',
   placedMany: '{{n}} answers were on records that the AI match had placed before.',
   seenOne: '1 answer came after an AI result was seen.',

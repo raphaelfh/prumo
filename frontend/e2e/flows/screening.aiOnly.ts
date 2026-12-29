@@ -68,7 +68,7 @@ export function aiOnlyTests() {
       await expect(recordTitle(page, drawn[2].title)).toBeFocused();
       await answerWith(page, "i");
       await openTitleList(page, projectId);
-      await expect(line).toHaveText("Random check: 0 of 10 kept, 1 answered. You passed 1 record. The check waits for it.");
+      await expect(line).toHaveText("Random check: 0 of 10 kept, 1 answered. The check waits for 1 record you have not answered.");
       await page.getByRole("button", { name: "Open it", exact: true }).click();
       await expect(recordTitle(page, drawn[1].title)).toBeFocused();
       await answerWith(page, "e");

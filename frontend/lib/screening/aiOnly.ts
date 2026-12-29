@@ -2,6 +2,7 @@
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import type {screeningCheck} from '@/lib/copy/screeningCheck';
+import {formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {count} from '@/lib/screening/aiView';
 import {screeningErrorMessage} from '@/lib/screening/errors';
@@ -55,7 +56,7 @@ export function saidAfterAnswer(check: ScreeningAiCheckRead, canManage: boolean)
 /** What a finished check found, and what stands beside it only when it is so. Empty without a result. */
 export function resultLines({result, number, left_the_review: left}: ScreeningAiCheckRead): string[] {
   if (!result) return [];
-  const {answered, kept, dropped, shown_percent: percent, placed_before: placed, seen_before: seen} = result;
+  const {answered, kept, dropped, shown_percent: percent, placed_before: placed, seen_before: seen, at} = result;
   let droppedKey: Key = 'dropped';
   if (dropped === 0) droppedKey = 'droppedNone';
   else if (dropped === kept) droppedKey = 'droppedAll';
@@ -65,6 +66,7 @@ export function resultLines({result, number, left_the_review: left}: ScreeningAi
       say(droppedKey, {n: count(dropped)}),
       say(dropped === 0 ? 'boundNone' : 'bound', {percent}),
     ].join(' '),
+    say('holdsFor', {date: formatLocalDate(at)}),
     ...(placed > 0 ? [counted(placed, 'placedOne', 'placedMany')] : []),
     ...(seen > 0 ? [counted(seen, 'seenOne', 'seenMany')] : []),
     ...(left > 0 ? [counted(left, 'leftOne', 'leftMany')] : []),

@@ -103,7 +103,7 @@ describe('while a check is open', () => {
     serve(chosen(), checkRead({kept: 6, answered: 112, waiting_for_me: ['a1'], next: ['a1']}));
     open(LIST);
     await SCREENS.list();
-    expect(await screen.findByText(/You passed 1 record\. The check waits for it\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/The check waits for 1 record you have not answered\.$/)).toBeInTheDocument();
     await user.click(button('Open it'));
     await SCREENS.queue();
     expect(address()).toContain('article=art1');

@@ -32,11 +32,11 @@ describe('how far a random check is', () => {
 
   it('names the gap of the person, else only that some records wait', () => {
     expect(checkLine(read({waiting_for_me: ['a']}), false)).toEqual({
-      text: 'Random check: 6 of 10 kept, 112 answered. You passed 1 record. The check waits for it.',
+      text: 'Random check: 6 of 10 kept, 112 answered. The check waits for 1 record you have not answered.',
       step: 'gap',
     });
     expect(checkLine(read({waiting_for_me: ['a', 'b'], waits_for_others: true}), false).text).toMatch(
-      /You passed 2 records\. The check waits for them\.$/,
+      /The check waits for 2 records you have not answered\.$/,
     );
     expect(checkLine(read({waits_for_others: true}), false)).toEqual({
       text: 'Random check: 6 of 10 kept, 112 answered. Some records before these still wait for an outcome.',
@@ -83,12 +83,19 @@ describe('what a finished check found', () => {
     [10, 100, 'You kept 10 of 187. The AI would have dropped all 10 of them. With 95% confidence, it could drop up to 100% of the records you would keep.'],
   ])('with %i dropped', (dropped, shown_percent, text) => {
     const done = read({state: 'result', result: {...result, dropped, shown_percent}});
-    expect(resultLines(done)).toEqual([text]);
+    expect(resultLines(done)[0]).toBe(text);
+  });
+
+  it('says of what day it is and what it cannot tell, whatever it found', () => {
+    expect(resultLines(read({state: 'result', result}))).toEqual([
+      expect.stringMatching(/^You kept 10 of 187/),
+      'It holds for the criteria and AI model of Dec 28, 2026. It compares the AI with your answers, not with the truth.',
+    ]);
   });
 
   it('names what may have swayed the answers, what left the review, and that it is not the first check', () => {
     const done = read({state: 'result', number: 3, left_the_review: 2, result: {...result, placed_before: 1, seen_before: 4}});
-    expect(resultLines(done).slice(1)).toEqual([
+    expect(resultLines(done).slice(2)).toEqual([
       '1 answer was on a record that the AI match had placed before.',
       '4 answers came after an AI result was seen.',
       '2 records left the review.',
