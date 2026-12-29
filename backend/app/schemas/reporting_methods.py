@@ -102,6 +102,26 @@ class MethodsAiAnswers(BaseModel):
     )
 
 
+class MethodsAiFirst(BaseModel):
+    """The answers that count now on records with an outcome and were given while the team had
+    chosen AI first. The first three add up to all of them."""
+
+    findings_shown: int = Field(description="The person had seen the AI's findings before it.")
+    placed: int = Field(
+        description="They had not, but the AI match had given the record its place in their "
+        "list, or they had seen the match alone."
+    )
+    neither: int = Field(description="Neither, as of a record the AI had not read.")
+    followed: int | None = Field(
+        description="Answers as the findings they had opened suggested; Maybe follows Include. "
+        "Null while `second_look` is."
+    )
+    not_followed: int | None = Field(
+        description="Answers against that suggestion. In neither figure when the AI was unsure. "
+        "Null while `second_look` is."
+    )
+
+
 class MethodsAiSecondLook(BaseModel):
     """Excluded records in which the AI found nothing that speaks against them, by what became
     of each."""
@@ -125,8 +145,8 @@ class MethodsAiLine(BaseModel):
 
 
 class MethodsAiAgreement(BaseModel):
-    """Records whose outcome was reached before anybody had seen a result, against today's
-    findings: kept fits nothing against, excluded fits something against."""
+    """Records whose outcome was reached before anybody had seen a result or a list by AI
+    match, against today's findings: kept fits nothing against, excluded fits something against."""
 
     fitted: int
     not_fitted: int
@@ -144,6 +164,9 @@ class MethodsAiPhase(BaseModel):
     not_scored: MethodsAiNotScored
     outdated: int = Field(description="Records read only with earlier criteria, model or text.")
     answers: MethodsAiAnswers
+    ai_first: MethodsAiFirst | None = Field(
+        default=None, description="Null while the team never chose AI first."
+    )
     rulings_after: int = Field(
         description="Rulings that stand on records with an outcome, made by somebody who had "
         "seen a result of the record."

@@ -50,6 +50,11 @@ class PhasePolicy:
         """One person decides and is shown what the AI found before they answer."""
         return self.latest is not None and self.latest.match_shows == "before"
 
+    def ai_first_at(self, moment: datetime) -> bool:
+        """Whether AI first was the choice in force at ``moment``."""
+        before = [choice.match_shows for choice in self.history if choice.created_at <= moment]
+        return before[-1:] == ["before"]
+
     @property
     def decided_anew(self) -> tuple[datetime, ...]:
         """When another choice of who decides replaced the one before. A row that changes only

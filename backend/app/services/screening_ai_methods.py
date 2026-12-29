@@ -3,7 +3,7 @@
 The same for every member. An answer, a second look or an agreement counts only on a record that
 has an outcome, so no figure tells that a colleague answered one that still waits. Agreement and
 the second look are held back from everybody while a record waits: read before and after one
-answer, they would tell what the AI found there.
+answer, they would tell what the AI found there; so would what was followed under AI first.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from app.schemas.reporting_methods import (
     MethodsAiAgreement,
     MethodsAiAnswers,
     MethodsAiEarlierRun,
+    MethodsAiFirst,
     MethodsAiLine,
     MethodsAiLineMove,
     MethodsAiNotScored,
@@ -34,6 +35,7 @@ from app.schemas.reporting_methods import (
     MethodsAiSecondLook,
     MethodsScreeningAi,
 )
+from app.schemas.screening_match import MatchSide
 from app.services.ai_start import model_label
 from app.services.screening_ai_differences import had_seen, speaking_against_the_exclusion
 from app.services.screening_ai_line import line_now
@@ -127,6 +129,7 @@ async def _title_abstract(
         not_scored=MethodsAiNotScored(no_abstract=why["no_abstract"], failed=why["failed"]),
         outdated=states["outdated"],
         answers=_answers(decided, given, views),
+        ai_first=_ai_first(decided, policy.title_abstract, readings, views, held_back=held_back),
         rulings_after=sum(
             s.ruling is not None and had_seen(views[i], s.ruling.decided_by, s.ruling.created_at)
             for i, s in decided.items()
@@ -165,6 +168,57 @@ def _answers(
     return MethodsAiAnswers(
         before=counted["before"], after=counted["after"], changed_after=counted["changed"]
     )
+
+
+def _ai_first(
+    decided: dict[UUID, AssignmentSnapshot],
+    choice: PhasePolicy,
+    readings: dict[UUID, list[Reading]],
+    views: _Views,
+    *,
+    held_back: bool,
+) -> MethodsAiFirst | None:
+    """The answers that count now and were given while AI first was the choice, each in one of
+    three counts by what the AI had shown the person of the record."""
+    if not any(c.match_shows == "before" for c in choice.history):
+        return None
+    counted: Counter[str] = Counter()
+    for i, snapshot in decided.items():
+        for answer in snapshot.decisions:
+            if not choice.ai_first_at(answer.created_at):
+                continue
+            had = [
+                v
+                for v in views[i]
+                if v.person_id == answer.reviewer_id and v.first_seen_at <= answer.created_at
+            ]
+            if any(v.what in ("findings", "second_look") for v in had):
+                counted["findings"] += 1
+            else:
+                counted["placed" if had else "neither"] += 1
+            side = _suggested(had, choice, readings.get(i, []))
+            if side in ("include", "exclude"):
+                followed = (side == "exclude") == (answer.decision == "exclude")
+                counted["followed" if followed else "not"] += 1
+    return MethodsAiFirst(
+        findings_shown=counted["findings"],
+        placed=counted["placed"],
+        neither=counted["neither"],
+        followed=None if held_back else counted["followed"],
+        not_followed=None if held_back else counted["not"],
+    )
+
+
+def _suggested(
+    had: Sequence[ViewRow], choice: PhasePolicy, readings: Sequence[Reading]
+) -> MatchSide | None:
+    """What the findings the person opened last said. Opened first under another choice, they
+    came without a side, and no mark tells that they were opened again."""
+    opened = [v for v in had if v.what == "findings" and choice.ai_first_at(v.first_seen_at)]
+    if not opened:
+        return None
+    last = max(opened, key=lambda v: v.first_seen_at)
+    return next((r.suggested for r in readings if r.id == last.suggestion_id), None)
 
 
 def _second_look(
@@ -206,7 +260,8 @@ def _full_text_after(
 def _agreement(
     decided: dict[UUID, AssignmentSnapshot], today: dict[UUID, Standing], views: _Views
 ) -> MethodsAiAgreement:
-    """Of the outcomes reached before anybody saw a result, whether today's findings fit."""
+    """Of the outcomes reached before anybody saw a result, whether today's findings fit. A
+    record AI first had placed for somebody is left out too: its place told where it stood."""
     counted: Counter[str] = Counter()
     for i, snapshot in decided.items():
         now = today.get(i)
@@ -243,9 +298,10 @@ async def _line(
 
 def line_moves(choice: PhasePolicy) -> list[MethodsAiLineMove]:
     """Each time a manager set the line, or went back to the suggested one. Nothing else
-    writes a choice that changes neither who decides nor the AI."""
+    writes a choice that changes neither who decides nor the AI nor when it shows."""
     return [
         MethodsAiLineMove(at=after.created_at, value=after.line)
         for before, after in pairwise(choice.history)
-        if (before.decides, before.ai_match) == (after.decides, after.ai_match)
+        if (before.decides, before.ai_match, before.match_shows)
+        == (after.decides, after.ai_match, after.match_shows)
     ]

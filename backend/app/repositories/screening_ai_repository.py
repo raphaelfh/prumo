@@ -132,9 +132,10 @@ class RunRow:
 
 @dataclass(frozen=True, slots=True)
 class ViewRow:
-    """That a person was shown a result of a record, and when first."""
+    """That a person was shown a result of a record, or its place by it, and when first."""
 
     assignment_id: UUID
+    suggestion_id: UUID
     person_id: UUID
     what: str
     show_now: bool
@@ -511,7 +512,12 @@ class ScreeningAiRepository:
             live_assignments(project_id, phase)
             .join(view, true())
             .with_only_columns(
-                view.assignment_id, view.person_id, view.what, view.show_now, view.first_seen_at
+                view.assignment_id,
+                view.suggestion_id,
+                view.person_id,
+                view.what,
+                view.show_now,
+                view.first_seen_at,
             )
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
