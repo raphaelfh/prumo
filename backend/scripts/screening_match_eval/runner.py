@@ -48,6 +48,7 @@ from app.services.screening_ai_checks import (
     InvalidFindingsError,
     checked_findings,
     mean_of_criteria,
+    shown_side,
 )
 from screening_match_eval.manifest import (
     FIRST_LOOK,
@@ -65,7 +66,6 @@ from screening_match_eval.manifest import (
     reviews_hash,
 )
 from screening_match_eval.scoring import Reading, build_report, report_markdown, trial_text
-from screening_match_eval.side import shown_side
 
 ENV_KEY = "SCREENING_MATCH_EVAL_API_KEY"
 TOKENS_OUT = 600  # what one reply is expected to take, until real ones are there

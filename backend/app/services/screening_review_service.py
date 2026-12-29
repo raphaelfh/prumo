@@ -747,7 +747,6 @@ class ScreeningReviewService:
             ),
             peer_decisions=[_peer_read(d, names) for d in peers],
             exclusion_reasons=await exclusion_reasons_for(self.db, project_id, ref.phase),
-            ai_suggestion=None,
             can_change=may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id),
             can_resolve=can_resolve,
             ruling_id=snapshot.ruling.id if can_resolve and snapshot.ruling else None,

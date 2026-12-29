@@ -122,3 +122,9 @@ def test_the_version_changes_with_any_text_of_the_prompt() -> None:
 def test_the_effort_is_low_and_part_of_the_version() -> None:
     assert prompt.EFFORT == "low"
     assert "effort: low" in prompt.version_parts()
+
+
+def test_the_version_is_the_one_that_was_compared() -> None:
+    """The comparison in ``docs/reference/screening-match-comparison.md`` holds for this prompt
+    and effort only: another version needs another comparison."""
+    assert prompt.VERSION == "d1aded69b330"

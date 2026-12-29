@@ -385,28 +385,11 @@ async def test_the_kick_does_not_block_the_event_loop(monkeypatch: pytest.Monkey
     await kick
 
 
-async def test_the_old_run_read_says_a_run_exists_and_is_not_active(
-    db_session: AsyncSession,
-) -> None:
-    """A page from before the AI match asks for it in Methods and in PRISMA."""
-    project_id, assignments = await match_project(db_session, [ABSTRACT])
-    none = await request(db_session, MANAGER, "GET", url(project_id, "ai-run"))
-    assert none.json()["data"] == {"run": None, "ai_visible": False, "ai_visible_since": None}
-
-    run_id = await make_run(db_session, project_id, MANAGER, assignments)
-    await add_suggestion(db_session, run_id, assignments[0])
-    await db_session.commit()
-    for _ in range(2):
-        response = await request(db_session, MANAGER, "GET", url(project_id, "ai-run"))
-        read = response.json()["data"]
-        assert (read["ai_visible"], read["ai_visible_since"]) == (False, None)
-        assert read["run"]["active"] is False
-        assert set(read["run"]["counts"].values()) == {0}
-        await turn_on(db_session, project_id)  # and with a run of today
-
-
 async def test_the_old_routes_are_gone(db_session: AsyncSession) -> None:
     project_id, _ = await match_project(db_session, [ABSTRACT])
+    for path in ("ai-run", "calibration"):
+        gone = await request(db_session, MANAGER, "GET", url(project_id, path))
+        assert gone.status_code == 404
     for path in ("ai-prescreen", "ai-run/cancel"):
         gone = await request(db_session, MANAGER, "POST", url(project_id, path))
         assert gone.status_code == 404

@@ -22,8 +22,8 @@ from app.schemas.screening_ai import (
     NotScoredWhy,
     OutdatedBy,
 )
-from app.schemas.screening_match import CheckedFinding, FindingVerdict, MatchCriterion
-from app.services.screening_ai_checks import speaks_against
+from app.schemas.screening_match import CheckedFinding, FindingVerdict, MatchCriterion, MatchSide
+from app.services.screening_ai_checks import shown_side, speaks_against
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
 )
@@ -44,13 +44,14 @@ def may_see(
     """THE rule: whether an AI result of the title/abstract record may be served to the person.
 
     ``answered``: they ever answered it, withdrawn or not. ``asked``: they pressed Show now
-    on it, which counts only while one person decides. Nobody sees one while the record is
-    held, or while the AI is off; a manager is nobody special.
+    on it, which counts only while one person decides. Under AI first whoever can review sees
+    it, answered or not. Nobody sees one while the record is held, or while the AI is off; a
+    manager is nobody special.
     """
     if not choice.ai_match or not roles.can_review or snapshot.state.phase == "held":
         return False
     if choice.current == "one_person":
-        return answered or asked
+        return choice.ai_first or answered or asked
     status = caller_status(
         snapshot.state,
         seated=snapshot.seats(person_id),
@@ -73,6 +74,7 @@ class Reading:
     outcome: str
     input_hash: str
     match: int | None
+    side: MatchSide | None  # as the model named it: never served, ``suggested`` is
     run: RunRow
     findings: tuple[tuple[CheckedFinding, MatchCriterion], ...]  # without their quotes
 
@@ -99,6 +101,15 @@ class Reading:
         """A verdict lost its quotes, so the reading as a whole says neither."""
         return any(f.lost for f, _ in self.findings)
 
+    @property
+    def suggested(self) -> MatchSide | None:
+        """The side AI first shows, which its findings and match never contradict."""
+        if self.side is None or self.match is None:
+            return None
+        return shown_side(
+            self.side, [f for f, _ in self.findings], [c for _, c in self.findings], self.match
+        )
+
 
 async def readings_of(
     db: AsyncSession, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
@@ -124,6 +135,7 @@ async def readings_of(
                 outcome=row.outcome,
                 input_hash=row.input_hash,
                 match=row.match,
+                side=cast("MatchSide | None", row.side),
                 run=runs[row.run_id],
                 findings=tuple(
                     (

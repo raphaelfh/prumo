@@ -133,11 +133,46 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
     )
     undone = {a.withdraws_id for a in answers if a.withdraws_id}
 
-    def saw(record: UUID, person: UUID, at: datetime, what: str | None = None) -> bool:
+    choices = (
+        await db.execute(
+            text(
+                "SELECT match_shows, created_at AS at FROM screening_policies "
+                "WHERE project_id = :p AND phase = 'title_abstract' ORDER BY created_at"
+            ),
+            {"p": str(project)},
+        )
+    ).all()
+
+    def saw(record: UUID, person: UUID, at: datetime, *what: str) -> bool:
+        """A result: a place in the order is none."""
+        kinds = what or ("match", "findings", "second_look", "earlier", "suggestion")
         return any(
-            v.record == record and v.person_id == person and v.at <= at and what in (None, v.what)
+            v.record == record and v.person_id == person and v.at <= at and v.what in kinds
             for v in views
         )
+
+    def ai_first(at: datetime) -> bool:
+        before = [c.match_shows for c in choices if c.at <= at]
+        return bool(before) and before[-1] == "before"
+
+    def suggested(record: UUID, person: UUID, at: datetime) -> str | None:
+        """What the person had last been shown as the AI's suggestion."""
+        opened = [
+            v.suggestion_id
+            for v in views
+            if (v.record, v.person_id, v.what) == (record, person, "suggestion") and v.at <= at
+        ]
+        row = next((r for r in rows if opened and r.id == opened[-1]), None)
+        if row is None or 2 * sum(f["verdict"] == "unclear" for f in row.criteria) > len(
+            row.criteria
+        ):
+            return None
+        if row.side == "exclude" and _against(row) and row.match < 50:
+            return "exclude"
+        lost = any(f["lost"] for f in row.criteria)
+        if row.side == "include" and not _against(row) and not lost and row.match >= 50:
+            return "include"
+        return None
 
     n: Counter[str] = Counter()
     for record in records:
@@ -158,6 +193,17 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
         given = [a for a in answers if a.record == record and a.withdraws_id is None]
         ruled = [r for r in rulings if r.record == record]
         for d in s.decisions:
+            if ai_first(d.created_at):
+                about = (record, d.reviewer_id, d.created_at)
+                if saw(*about, "findings", "second_look"):
+                    n["findings_shown"] += 1
+                elif saw(*about, "match", "earlier", "order"):
+                    n["placed"] += 1
+                else:
+                    n["neither"] += 1
+                if side := suggested(*about):
+                    same = (side == "exclude") == (d.decision == "exclude")
+                    n["followed" if same else "not_followed"] += 1
             if not saw(record, d.reviewer_id, d.created_at):
                 n["before"] += 1
                 continue
@@ -211,6 +257,10 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
         "not_scored": {"no_abstract": n["no_abstract"], "failed": n["failed"]},
         "outdated": n["outdated"],
         "answers": {k: n[k] for k in ("before", "after", "changed_after")},
+        "ai_first": {k: n[k] for k in ("findings_shown", "placed", "neither")}
+        | {k: None if open_ else n[k] for k in ("followed", "not_followed")}
+        if any(c.match_shows == "before" for c in choices)
+        else None,
         "rulings_after": n["rulings_after"],
         "second_look": None if open_ else {k: n[k] for k in ("kept", "changed", "waiting")},
         "full_text_answers_after": sum(
@@ -236,6 +286,8 @@ READINGS: list[dict[str, Any]] = [
     {"verdicts": ("met", "unclear")},
     {"verdicts": ("not_met", "not_mentioned")},
     {"verdicts": ("met", "met")},
+    {"verdicts": ("not_met", "not_mentioned"), "side": "exclude", "match": 18},
+    {"verdicts": ("met", "met"), "side": "exclude", "match": 50},
     {"verdicts": ("unclear", "not_mentioned"), "said": ("not_met", None)},
     {"outcome": "failed"},
     {"outcome": "no_abstract"},
@@ -267,6 +319,7 @@ class _Story:
         steps += [self.read, self.undo, self.rule, self.full_text] * 2
         steps += [self.rule, self.rule, self.decides, self.decides]
         steps += [self.tick, self.criteria, self.line, self.leave]
+        steps += [self.shows] * 2 + [self.order] * 2
         step = self.chance.choice(steps)
         await step()
         return step.__name__
@@ -366,6 +419,17 @@ class _Story:
             assert (await save_choice(self.db, self.project, {"match": False})).status_code == 200
         else:
             await turn_on(self.db, self.project)
+
+    async def shows(self) -> None:
+        """To AI first and back, where one person decides and the AI is on."""
+        policy = (await load_policy(self.db, self.project)).title_abstract
+        if policy.ai_match and policy.current == "one_person":
+            ai = {"match": True, "shows": "after" if policy.ai_first else "before"}
+            assert (await save_choice(self.db, self.project, ai)).status_code == 200
+
+    async def order(self) -> None:
+        body = {"phase": TITLE_ABSTRACT}
+        await self._post(self.chance.choice(self.people), url(self.project, "ai/order"), body)
 
     async def decides(self) -> None:
         now = (await load_policy(self.db, self.project)).title_abstract.current
@@ -490,6 +554,171 @@ async def test_second_look_and_full_text_are_told(db_session: AsyncSession) -> N
     )
     await answer(db, MANAGER, report, "include")
     assert (await _match(db, project))["full_text_answers_after"] == 1
+
+
+async def _first(db: AsyncSession, project: UUID, shows: str = "before") -> None:
+    ai = {"match": True, "shows": shows}
+    assert (await save_choice(db, project, ai)).status_code == 200
+
+
+async def _place(db: AsyncSession, project: UUID, who: UUID = MANAGER) -> None:
+    body = {"phase": TITLE_ABSTRACT}
+    response = await request(db, who, "POST", url(project, "ai/order"), body)
+    assert response.status_code == 200, response.text
+
+
+async def test_three_counts_findings_placed_unread_add_up(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records, run = await reading_project(db, [ABSTRACT] * 6)
+    before, opened, listed, placed, unread, later = records
+    for record in (before, opened, listed, placed, later):
+        await store_reading(db, run, record)
+    await db.commit()
+    await answer(db, MANAGER, before, "include")
+    assert (await _match(db, project))["ai_first"] is None
+    await _first(db, project)
+    await _place(db, project)
+    await findings(db, MANAGER, opened)
+    await results(db, MANAGER, project, listed)
+    for record in (opened, listed, placed, unread):
+        await answer(db, MANAGER, record, "include")
+    facts = await _match(db, project)
+    counts = facts["ai_first"]
+    assert counts == {
+        "findings_shown": 1,
+        "placed": 2,
+        "neither": 1,
+        "followed": None,  # a record still waits
+        "not_followed": None,
+    }
+    assert facts["answers"] == {"before": 3, "after": 2, "changed_after": 0}
+
+    # Left, the answers given under it stay counted, and one given under the tick is not.
+    await _first(db, project, "after")
+    await answer(db, MANAGER, later, "include")
+    facts = await _match(db, project)
+    assert facts["ai_first"] == counts | {"followed": 1, "not_followed": 0}
+    assert facts["answers"] == {"before": 4, "after": 2, "changed_after": 0}
+
+
+async def test_followed_and_not_followed_leave_out_unsure(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records = await match_project(db, [ABSTRACT] * 6, decides=None)
+    await set_policy(db, project, title_abstract="one_person", full_text="one_person")
+    await db.commit()
+    await turn_on(db, project)
+    run = (await runs(db, project))[0].id
+    out = {"side": "exclude", "verdicts": ("not_met", "not_mentioned"), "match": 5}
+    unsure = {"side": "unsure", "verdicts": ("met", "not_mentioned")}
+    given = zip(records, (out, out, {}, {}, unsure, out), strict=True)
+    for record, reading in given:
+        await store_reading(db, run, record, **reading)
+    await db.commit()
+    await _first(db, project)
+    await _place(db, project)
+    for record in records[:5]:
+        await findings(db, MANAGER, record)
+    decisions = ("exclude", "include", "maybe", "exclude", "exclude", "include")
+    for record, decision in zip(records, decisions, strict=True):
+        await answer(db, MANAGER, record, decision)
+    counts = (await _match(db, project))["ai_first"]
+    # Followed: the first, and the third, as Maybe keeps the record. Not: the second and fourth.
+    # The last one was placed only, so its suggestion was never shown.
+    assert (counts["followed"], counts["not_followed"]) == (2, 2)
+    assert (counts["findings_shown"], counts["placed"], counts["neither"]) == (5, 1, 0)
+
+
+async def test_findings_opened_without_a_suggestion_are_neither_followed_nor_not(
+    db_session: AsyncSession,
+) -> None:
+    """An outdated reading suggests nothing, so no answer follows it or goes against it."""
+    db = db_session
+    project, (shown, outdated), run = await reading_project(db, [ABSTRACT] * 2)
+    for record in (shown, outdated):
+        await store_reading(db, run, record)
+    await db.commit()
+    await _first(db, project)
+    assert (await findings(db, MANAGER, shown))["side"] == "include"
+    await answer(db, MANAGER, shown, "include")
+    await set_criteria(db, project, {"inclusion": ["Children"], "exclusion": []})
+    await db.commit()
+    assert (await findings(db, MANAGER, outdated))["side"] is None
+    await answer(db, MANAGER, outdated, "exclude")
+
+    counts = (await _match(db, project))["ai_first"]
+
+    assert counts["findings_shown"] == 2
+    assert (counts["followed"], counts["not_followed"]) == (1, 0)
+
+
+async def test_a_suggestion_counts_though_the_findings_were_seen_before_it(
+    db_session: AsyncSession,
+) -> None:
+    """Shown now under the tick, then opened again under AI first, which adds the side."""
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    await store_reading(db, run, record)
+    await db.commit()
+    assert (await findings(db, MANAGER, record, show_now=True))["side"] is None
+    await _first(db, project)
+    assert (await findings(db, MANAGER, record))["side"] == "include"
+    await answer(db, MANAGER, record, "exclude")
+
+    counts = (await _match(db, project))["ai_first"]
+
+    assert (counts["followed"], counts["not_followed"]) == (0, 1)
+
+
+async def test_ai_first_counts_what_was_shown_before_the_answer(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (opened_after, read_twice, listed), run = await reading_project(db, [ABSTRACT] * 3)
+    out: dict[str, Any] = {"side": "exclude", "verdicts": ("not_met", "not_mentioned"), "match": 5}
+    for record in (opened_after, read_twice, listed):
+        await store_reading(db, run, record)
+    await db.commit()
+    await _first(db, project)
+    # Opened only once it was answered: nothing was shown before, and nothing was followed.
+    await answer(db, MANAGER, opened_after, "include")
+    await findings(db, MANAGER, opened_after)
+    # Two readings opened: the answer goes with the later one.
+    assert (await findings(db, MANAGER, read_twice))["side"] == "include"
+    await store_reading(db, await new_run(db, project), read_twice, **out)
+    await db.commit()
+    assert (await findings(db, MANAGER, read_twice))["side"] == "exclude"
+    await answer(db, MANAGER, read_twice, "exclude")
+    # Listed in Second look, which says what the AI found, and answered again.
+    await answer(db, MANAGER, listed, "exclude")
+    body = {"phase": TITLE_ABSTRACT}
+    shown = await request(db, MANAGER, "POST", url(project, "ai/differences"), body)
+    assert [d["assignment_id"] for d in shown.json()["data"]] == [str(listed)]
+    await answer(db, MANAGER, listed, "exclude", rationale="again")
+
+    assert (await _match(db, project))["ai_first"] == {
+        "findings_shown": 2,
+        "placed": 0,
+        "neither": 1,
+        "followed": 1,
+        "not_followed": 0,
+    }
+
+
+async def test_an_answer_after_ai_first_and_the_tick_is_not_after_seeing_the_ai(
+    db_session: AsyncSession,
+) -> None:
+    """Only placed under AI first, then answered under the tick: it may come to Second look."""
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    await store_reading(db, run, record)
+    await db.commit()
+    await _first(db, project)
+    await _place(db, project)
+    await _first(db, project, "after")
+    await answer(db, MANAGER, record, "exclude")
+    facts = await _match(db, project)
+    assert facts["answers"] == {"before": 1, "after": 0, "changed_after": 0}
+    assert facts["second_look"]["waiting"] == 1
+    assert sum(facts["ai_first"][k] for k in ("findings_shown", "placed", "neither")) == 0
+    assert facts == facts | await _recount(db, project)
 
 
 def _hour(n: int) -> datetime:

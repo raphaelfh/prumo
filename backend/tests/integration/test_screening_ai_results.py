@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app as app_package
-from app.models.screening import ScreeningAssignment, ScreeningDecision
+from app.models.screening import ScreeningAssignment
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.worker.tasks import screening_ai_tasks
 from tests.integration.helpers.ai_match import (
@@ -526,7 +526,7 @@ async def test_place_counts_the_lower_ones_from_twenty_readings_on(
     assert (await findings(db, MANAGER, records[18]))["place"] == {"percent": 75, "read": 20}
 
 
-async def test_the_model_side_is_never_served(db_session: AsyncSession) -> None:
+async def test_the_tick_never_serves_a_side(db_session: AsyncSession) -> None:
     db = db_session
     project, (record,), run = await reading_project(db, [ABSTRACT])
     await store_reading(db, run, record)
@@ -536,8 +536,9 @@ async def test_the_model_side_is_never_served(db_session: AsyncSession) -> None:
         await results(db, MANAGER, project, record),
         await findings(db, MANAGER, record),
     ):
-        keys = {key for key, _ in _leaves(reply)}
-        assert not {"side", "suggestion", "confidence", "lost", "said"} & keys
+        leaves = _leaves(reply)
+        assert not {"suggestion", "confidence", "lost", "said"} & {key for key, _ in leaves}
+        assert all(value is None for key, value in leaves if key == "side")
 
 
 async def test_an_old_suggestion_is_never_served(db_session: AsyncSession) -> None:
@@ -549,18 +550,7 @@ async def test_an_old_suggestion_is_never_served(db_session: AsyncSession) -> No
     await db.commit()
     assert await _state(db, MANAGER, project, record) == "not_read"
     path = f"/api/v1/screening/assignments/{record}"
-    assert (await request(db, MANAGER, "GET", path)).json()["data"]["ai_suggestion"] is None
-
-
-async def test_an_old_page_may_still_send_ai_suggestion_id(db_session: AsyncSession) -> None:
-    db = db_session
-    _project, (record,), _run = await reading_project(db, [ABSTRACT])
-    read = await answer(db, MANAGER, record, "include", ai_suggestion_id=str(uuid4()))
-    assert read["ai_suggestion"] is None
-    row = (
-        await db.execute(select(ScreeningDecision).where(ScreeningDecision.assignment_id == record))
-    ).scalar_one()
-    assert (row.ai_suggestion_id, row.ai_visible_at_decision) == (None, False)
+    assert "ai_suggestion" not in (await request(db, MANAGER, "GET", path)).json()["data"]
 
 
 async def test_a_foreign_other_phase_or_removed_record_reads_hidden(

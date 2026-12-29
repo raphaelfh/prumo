@@ -22,18 +22,19 @@ import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
 import {useLineMoved} from '@/hooks/screening/useLineMoved';
-import {useAiReading} from '@/hooks/screening/useScreeningAi';
+import {useAiOrder, useAiReading} from '@/hooks/screening/useScreeningAi';
 import {useScreeningOrder} from '@/hooks/screening/useScreeningOrder';
 import {screeningRecordsQueryOptions, useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
-import {homeLine} from '@/lib/screening/aiView';
+import {homeLine, orderLine} from '@/lib/screening/aiView';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
   hasFullTextStep,
   homeCounts,
+  isAiFirst,
   isAiMatchOn,
   isNewRecords,
   lastAnswers,
@@ -59,7 +60,7 @@ import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
 import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
 import {MissingPdfsShortcut} from '../ScreeningToolbarActions';
 import {CriteriaView} from './CriteriaView';
-import {HomeRows, type HomeTerms} from './HomeRows';
+import {HomeRows, type HomeAiOrder, type HomeTerms} from './HomeRows';
 import {LastAnswers} from './LastAnswers';
 import {LastRecord} from './LastRecord';
 import {HeldCopies, NothingLeft} from './NothingLeft';
@@ -240,6 +241,17 @@ function Home({phase, projectId, config, list, order, reading, check, request, o
 
   // Off, or read only for another view, it is not of this home.
   const aiReading = phase === 'title_abstract' && isAiMatchOn(config) ? reading : undefined;
+  const isFirst = phase === 'title_abstract' && isAiFirst(config);
+  const byAi = useAiOrder(projectId, isFirst && config.can_review && left > 0);
+  let orderRow: ScreeningOrderRead | HomeAiOrder | undefined;
+  // Under AI first nobody reads by their own sorting.
+  if (left > 0 && !isFirst) orderRow = order;
+  else if (left > 0 && config.can_review) {
+    orderRow = {
+      text: orderLine(byAi.data, byAi.isMissing),
+      onRetry: byAi.isMissing ? () => void byAi.refetch() : undefined,
+    };
+  }
   const moved = useLineMoved(projectId, aiReading?.line, aiReading !== undefined);
 
   const mounted = useRef(true);
@@ -392,7 +404,8 @@ function Home({phase, projectId, config, list, order, reading, check, request, o
           {config.can_manage && <DuplicateCheckLine check={check} request={request} />}
           <HomeRows
             decides={whoDecides(config)[phase]}
-            order={left > 0 ? order : undefined}
+            isAiFirst={isFirst}
+            order={orderRow}
             ai={
               aiReading && {
                 text: moved ?? homeLine(aiReading, whoDecides(config).title_abstract === 'two_people'),

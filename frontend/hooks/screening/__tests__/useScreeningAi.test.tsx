@@ -36,7 +36,9 @@ const wrapper = ({children}: {children: ReactNode}) => (
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 30))));
 
 describe('useAiFindings', () => {
-  const place = (over = {}) => ({assignmentId: 'a1', answer: 'mine', isOpen: true, showNow: false, ...over});
+  const place = (over = {}) => ({
+    projectId: 'p1', assignmentId: 'a1', answer: 'mine', isOpen: true, showNow: false, isFirst: false, ...over,
+  });
   function findings(reply: (id: string) => Promise<Response> | Response) {
     const asked: {id: string; body: unknown}[] = [];
     server.use(

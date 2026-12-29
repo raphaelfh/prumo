@@ -414,7 +414,6 @@ async def _reads(
                 "screening/records?phase=title_abstract",
                 "screening/records?phase=full_text",
                 "screening/config",
-                "screening/calibration",
                 "prisma",
                 "overview",
                 "articles/scope",

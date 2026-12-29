@@ -1809,26 +1809,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/screening/ai-run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Screening Ai Run
-         * @description For a page from before the AI match: whether a run exists. Never active, never counts.
-         */
-        get: operations["get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{project_id}/screening/ai/differences": {
         parameters: {
             query?: never;
@@ -1890,6 +1870,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Screening Ai Order
+         * @description The caller's records by AI match, under AI first. What it places is stored as placed.
+         */
+        post: operations["post_screening_ai_order_api_v1_projects__project_id__screening_ai_order_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/ai/reading": {
         parameters: {
             query?: never;
@@ -1924,26 +1924,6 @@ export interface paths {
          * @description The AI match beside records the caller answered. What it shows is stored as seen.
          */
         post: operations["post_screening_ai_results_api_v1_projects__project_id__screening_ai_results_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_id}/screening/calibration": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Screening Calibration
-         * @description For a page from before the AI match: always empty. Methods compares the AI's findings.
-         */
-        get: operations["get_screening_calibration_api_v1_projects__project_id__screening_calibration_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5640,6 +5620,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ScreeningAiOrderRead] */
+        ApiResponse_ScreeningAiOrderRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningAiOrderRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ScreeningAiProgressRead] */
         ApiResponse_ScreeningAiProgressRead_: {
             /** @description Response data */
@@ -5657,44 +5654,10 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[ScreeningAiStateRead] */
-        ApiResponse_ScreeningAiStateRead_: {
-            /** @description Response data */
-            data?: components["schemas"]["ScreeningAiStateRead"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
         /** ApiResponse[ScreeningAssignmentRead] */
         ApiResponse_ScreeningAssignmentRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningAssignmentRead"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
-        /** ApiResponse[ScreeningCalibrationRead] */
-        ApiResponse_ScreeningCalibrationRead_: {
-            /** @description Response data */
-            data?: components["schemas"]["ScreeningCalibrationRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6910,67 +6873,6 @@ export interface components {
             version: 1 | 2;
         };
         /**
-         * CalibrationFigure
-         * @description A proportion with its 95% Wilson interval; ``n`` is the denominator.
-         */
-        CalibrationFigure: {
-            /** High */
-            high: number;
-            /** Low */
-            low: number;
-            /** N */
-            n: number;
-            /** Value */
-            value: number;
-        };
-        /**
-         * CalibrationKeyRead
-         * @description One run key (engine, prompt version, protocol revision).
-         *
-         *     Provenance is visible to every member. Every other field is ``None`` unless the caller
-         *     is a project manager: the prefix boundary would reveal which queue position is pending,
-         *     in conflict or AI-exposed.
-         */
-        CalibrationKeyRead: {
-            /** Disagreements */
-            disagreements: components["schemas"]["DisagreementRead"][] | null;
-            /**
-             * Disagreements Withheld
-             * @description Disagreements not listed because the record can still be changed (a solo decision, or a ruling that can be redone).
-             */
-            disagreements_withheld: number | null;
-            engine: components["schemas"]["ScreeningAiEngineRead"];
-            /** Failed */
-            failed: number | null;
-            /**
-             * First Run At
-             * Format: date-time
-             */
-            first_run_at: string;
-            /** Fn */
-            fn: number | null;
-            /** Fp */
-            fp: number | null;
-            /** Human Positive */
-            human_positive: number | null;
-            /**
-             * Last Run At
-             * Format: date-time
-             */
-            last_run_at: string;
-            /** No Abstract */
-            no_abstract: number | null;
-            /** Not Run */
-            not_run: number | null;
-            prompt: components["schemas"]["ScreeningAiPromptRead"];
-            recall: components["schemas"]["CalibrationFigure"] | null;
-            specificity: components["schemas"]["CalibrationFigure"] | null;
-            /** Tn */
-            tn: number | null;
-            /** Tp */
-            tp: number | null;
-        };
-        /**
          * ChangeTier
          * @description Severity tier (D2) — what a reviewer stands to lose.
          * @enum {string}
@@ -7297,34 +7199,6 @@ export interface components {
          * @enum {string}
          */
         DiffStatus: "available" | "initial_version" | "baseline_too_old";
-        /**
-         * DisagreementRead
-         * @description A prefix record where the human outcome and the AI suggestion differ (managers only).
-         *
-         *     Listed only once nobody can still change the outcome.
-         */
-        DisagreementRead: {
-            /** Ai Reason */
-            ai_reason: string;
-            /** Ai Suggestion */
-            ai_suggestion: string;
-            /**
-             * Article Id
-             * Format: uuid
-             */
-            article_id: string;
-            /**
-             * Assignment Id
-             * Format: uuid
-             */
-            assignment_id: string;
-            /** Human Decision */
-            human_decision: string;
-            /** Human Reasons */
-            human_reasons: string[];
-            /** Title */
-            title: string;
-        };
         /** DiscardDraftRequest */
         DiscardDraftRequest: {
             /**
@@ -9524,8 +9398,8 @@ export interface components {
         };
         /**
          * MethodsAiAgreement
-         * @description Records whose outcome was reached before anybody had seen a result, against today's
-         *     findings: kept fits nothing against, excluded fits something against.
+         * @description Records whose outcome was reached before anybody had seen a result or a list by AI
+         *     match, against today's findings: kept fits nothing against, excluded fits something against.
          */
         MethodsAiAgreement: {
             /** Fitted */
@@ -9574,6 +9448,38 @@ export interface components {
             /** Records */
             records: number;
         };
+        /**
+         * MethodsAiFirst
+         * @description The answers that count now on records with an outcome and were given while the team had
+         *     chosen AI first. The first three add up to all of them.
+         */
+        MethodsAiFirst: {
+            /**
+             * Findings Shown
+             * @description The person had seen the AI's findings before it.
+             */
+            findings_shown: number;
+            /**
+             * Followed
+             * @description Answers as the last suggestion they had been shown; Maybe follows Include. Null while `second_look` is.
+             */
+            followed: number | null;
+            /**
+             * Neither
+             * @description Neither, as of a record the AI had not read.
+             */
+            neither: number;
+            /**
+             * Not Followed
+             * @description Answers against that suggestion. In neither figure when the AI was unsure. Null while `second_look` is.
+             */
+            not_followed: number | null;
+            /**
+             * Placed
+             * @description They had not, but the AI match had given the record its place in their list, or they had seen the match alone.
+             */
+            placed: number;
+        };
         /** MethodsAiLine */
         MethodsAiLine: {
             /** By Hand */
@@ -9620,6 +9526,8 @@ export interface components {
         MethodsAiPhase: {
             /** @description Null while `second_look` is. */
             agreement: components["schemas"]["MethodsAiAgreement"] | null;
+            /** @description Null while the team never chose AI first. */
+            ai_first?: components["schemas"]["MethodsAiFirst"] | null;
             answers: components["schemas"]["MethodsAiAnswers"];
             /** First Read At */
             first_read_at: string | null;
@@ -13928,50 +13836,15 @@ export interface components {
             consent?: components["schemas"]["ScreeningAiOffer"] | null;
             /** Match */
             match: boolean;
+            /**
+             * Shows
+             * @description before: one person, AI first. Left out: what is stored stays, and is after when two people decide.
+             */
+            shows?: ("after" | "before") | null;
         };
         /** ScreeningAiConfigRead */
         ScreeningAiConfigRead: {
             title_abstract: components["schemas"]["ScreeningAiPhaseConfigRead"];
-        };
-        /**
-         * ScreeningAiCountsRead
-         * @description Always zero: the counts of the old pre-screen.
-         */
-        ScreeningAiCountsRead: {
-            /** Failed */
-            failed: number;
-            /** No Abstract */
-            no_abstract: number;
-            /** Ok */
-            ok: number;
-            /** Total */
-            total: number;
-            /** Unprocessed */
-            unprocessed: number;
-        };
-        /**
-         * ScreeningAiCriterionRead
-         * @description One criterion's verdict, with its text from the run's frozen snapshot.
-         */
-        ScreeningAiCriterionRead: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "inclusion" | "exclusion";
-            /** N */
-            n: number;
-            /** Quote */
-            quote: string | null;
-            /** Quote Verified */
-            quote_verified: boolean;
-            /** Text */
-            text: string;
-            /**
-             * Verdict
-             * @enum {string}
-             */
-            verdict: "met" | "not_met" | "unclear";
         };
         /**
          * ScreeningAiDifferenceRead
@@ -13998,16 +13871,6 @@ export interface components {
              * @enum {string}
              */
             phase: "title_abstract" | "full_text";
-        };
-        /**
-         * ScreeningAiEngineRead
-         * @description The engine a run was pinned to (never the connection or the key).
-         */
-        ScreeningAiEngineRead: {
-            /** Model */
-            model: string;
-            /** Provider */
-            provider: string;
         };
         /** ScreeningAiFindingRead */
         ScreeningAiFindingRead: {
@@ -14073,6 +13936,11 @@ export interface components {
              * @description How the caller keeps or changes an exclusion the AI found nothing for.
              */
             settle?: (components["schemas"]["SettleByAnswer"] | components["schemas"]["SettleByRuling"]) | null;
+            /**
+             * Side
+             * @description What the AI suggests, under AI first only and for today's reading only. unsure: the findings and the match do not agree on a side.
+             */
+            side?: ("include" | "exclude" | "unsure") | null;
             /**
              * State
              * @description hidden: not for the caller, or not yet, and never why. outdated: read before the protocol, the AI or the text changed.
@@ -14196,6 +14064,37 @@ export interface components {
              */
             outdated: number;
         };
+        /** ScreeningAiOrderAsk */
+        ScreeningAiOrderAsk: {
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /**
+         * ScreeningAiOrderRead
+         * @description Every record of the phase once, by AI match from high to low, under AI first only.
+         */
+        ScreeningAiOrderRead: {
+            /**
+             * Above
+             * @description At the line or above it; all of them without a line.
+             */
+            above: string[];
+            /** Below */
+            below: string[];
+            /**
+             * Line
+             * @description Null: no line yet, and below is then empty.
+             */
+            line: number | null;
+            /**
+             * Not Scored
+             * @description Without a match of today, in the order of the queue, and never why.
+             */
+            not_scored: string[];
+        };
         /** ScreeningAiPhaseConfigRead */
         ScreeningAiPhaseConfigRead: {
             /**
@@ -14203,6 +14102,13 @@ export interface components {
              * @description The AI also reads every record of the phase.
              */
             match: boolean;
+            /**
+             * Shows
+             * @description before: the match and the suggestion come before the answer.
+             * @default after
+             * @enum {string}
+             */
+            shows: "after" | "before";
         };
         /** ScreeningAiPlaceRead */
         ScreeningAiPlaceRead: {
@@ -14247,15 +14153,6 @@ export interface components {
              * @description Why it stopped; null for a caller who does not manage the project.
              */
             why: ("no_progress" | "criteria_changed" | "limit_met" | "key_lost" | "not_manager") | null;
-        };
-        /** ScreeningAiPromptRead */
-        ScreeningAiPromptRead: {
-            /** Name */
-            name: string;
-            /** Protocol Revision */
-            protocol_revision: number;
-            /** Version */
-            version: string;
         };
         /** ScreeningAiQuoteRead */
         ScreeningAiQuoteRead: {
@@ -14336,70 +14233,6 @@ export interface components {
             phase: "title_abstract" | "full_text";
         };
         /**
-         * ScreeningAiRunRead
-         * @description The latest run, never active. ``created_by`` is deliberately absent.
-         */
-        ScreeningAiRunRead: {
-            /** Active */
-            active: boolean;
-            /** Cancelled At */
-            cancelled_at: string | null;
-            counts: components["schemas"]["ScreeningAiCountsRead"];
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            engine: components["schemas"]["ScreeningAiEngineRead"];
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            prompt: components["schemas"]["ScreeningAiPromptRead"];
-        };
-        /**
-         * ScreeningAiStateRead
-         * @description What a page from before the AI match still asks for: that a run exists, and no more.
-         */
-        ScreeningAiStateRead: {
-            /** Ai Visible */
-            ai_visible: boolean;
-            /** Ai Visible Since */
-            ai_visible_since: string | null;
-            run: components["schemas"]["ScreeningAiRunRead"] | null;
-        };
-        /**
-         * ScreeningAiSuggestionRead
-         * @description The AI's suggestion for one record, as a reviewer who may see it reads it.
-         */
-        ScreeningAiSuggestionRead: {
-            /** Confidence */
-            confidence: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Criteria */
-            criteria: components["schemas"]["ScreeningAiCriterionRead"][];
-            engine: components["schemas"]["ScreeningAiEngineRead"];
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Prompt Version */
-            prompt_version: string;
-            /** Reason */
-            reason: string;
-            /**
-             * Suggestion
-             * @enum {string}
-             */
-            suggestion: "include" | "exclude" | "maybe";
-        };
-        /**
          * ScreeningAiUnfit
          * @description How the findings do not fit the caller's own answer.
          */
@@ -14422,11 +14255,6 @@ export interface components {
          *     A new ruling is always a new row; the latest one stands.
          */
         ScreeningArbitrationCreate: {
-            /**
-             * Ai Suggestion Id
-             * @description Of a page from before the AI match: accepted and ignored.
-             */
-            ai_suggestion_id?: string | null;
             /** Decision */
             decision?: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Exclusion Reason */
@@ -14481,8 +14309,6 @@ export interface components {
          * @description One record as the caller may see it: peers stay hidden until there is an outcome.
          */
         ScreeningAssignmentRead: {
-            /** @description Always null; for a page from before the AI match. */
-            ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
             /**
              * Can Change
@@ -14527,19 +14353,6 @@ export interface components {
             status: "awaiting_me" | "awaiting_others" | "conflict" | "decided";
         };
         /**
-         * ScreeningCalibrationRead
-         * @description Calibration of the AI against the human outcome of the blind prefix of the queue.
-         *
-         *     A report only: nothing here writes a decision. ``prefix_size`` is
-         *     ``None`` unless the caller is a project manager.
-         */
-        ScreeningCalibrationRead: {
-            /** Keys */
-            keys: components["schemas"]["CalibrationKeyRead"][];
-            /** Prefix Size */
-            prefix_size: number | null;
-        };
-        /**
          * ScreeningConfigRead
          * @description Screening setup of a project plus the caller's roles in it.
          */
@@ -14573,11 +14386,6 @@ export interface components {
          * @description One reviewer decision; an exclusion reason only on ``exclude``.
          */
         ScreeningDecisionCreate: {
-            /**
-             * Ai Suggestion Id
-             * @description Of a page from before the AI match: accepted and ignored.
-             */
-            ai_suggestion_id?: string | null;
             /**
              * Confirms Decision Id
              * @description Keeps the caller's answer of this id on a record of Second look: the same answer is stored again. Without effect anywhere else.
@@ -14694,6 +14502,12 @@ export interface components {
              * @description Set by hand; null: the suggested one. It stops counting when what the AI is asked changes.
              */
             line?: number | null;
+            /**
+             * Match Shows
+             * @default after
+             * @enum {string}
+             */
+            match_shows: "after" | "before";
         };
         /**
          * ScreeningPhasePreview
@@ -21506,44 +21320,6 @@ export interface operations {
             };
         };
     };
-    get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
-                };
-            };
-            /** @description Not a member of the project */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     post_screening_ai_differences_api_v1_projects__project_id__screening_ai_differences_post: {
         parameters: {
             query?: never;
@@ -21689,6 +21465,55 @@ export interface operations {
             };
         };
     };
+    post_screening_ai_order_api_v1_projects__project_id__screening_ai_order_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiOrderAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiOrderRead_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The team did not choose AI first (SCREENING_AI_NOT_IN_PHASE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_screening_ai_reading_api_v1_projects__project_id__screening_ai_reading_post: {
         parameters: {
             query?: never;
@@ -21771,44 +21596,6 @@ export interface operations {
             };
             /** @description The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE) */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_screening_calibration_api_v1_projects__project_id__screening_calibration_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningCalibrationRead_"];
-                };
-            };
-            /** @description Not a member of the project */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

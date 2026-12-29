@@ -30,9 +30,10 @@ from app.models.screening import (
     ScreeningDecision,
     ScreeningPolicy,
 )
-from app.models.screening_ai import ScreeningAiRun, ScreeningAiView
+from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion, ScreeningAiView
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateAnswerCreate
 from app.schemas.external_selection import ExternalSelectionResult, ExternalSelectionWrite
@@ -2002,3 +2003,32 @@ async def test_a_result_read_twice_at_once_is_marked_once(session_factory: Facto
                 )
             )
         assert marks.count("second_look") == 1 and len(marks) == len(set(marks))
+
+
+async def test_a_mark_waits_for_a_deletion_under_way_and_is_not_stored(
+    session_factory: Factory,
+) -> None:
+    async with _screening(session_factory, reviewers=1, reviewer_count=1) as (project, us, record):
+        await _excluded_with_nothing_against(session_factory, project, us, record)
+        async with session_factory() as deleting, session_factory() as s:
+            reading = await s.scalar(
+                select(ScreeningAiSuggestion.id).where(
+                    ScreeningAiSuggestion.assignment_id == record
+                )
+            )
+            assert reading is not None
+            await deleting.execute(sql_delete(Article).where(Article.project_id == project))
+            marking = asyncio.create_task(
+                ScreeningAiRepository(s).store_views(
+                    person_id=us[0], what="order", shown=[(record, reading)]
+                )
+            )
+            await asyncio.sleep(0.3)
+            assert not marking.done()
+            await deleting.commit()
+            await marking
+            await s.commit()
+            assert (
+                await s.scalar(select(func.count()).where(ScreeningAiView.assignment_id == record))
+                == 0
+            )

@@ -72,6 +72,7 @@ import {
   whoDecides,
 } from "../_fixtures/screening-title";
 import { aiTests } from "./screening.ai";
+import { aiFirstTests } from "./screening.aiFirst";
 import { duplicatesTests } from "./screening.duplicates";
 import { fullTextTests } from "./screening.fulltext";
 import { sortingTests } from "./screening.sorting";
@@ -311,6 +312,7 @@ sortingTests();
 termsTests();
 
 aiTests();
+aiFirstTests();
 
 fullTextTests();
 

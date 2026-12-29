@@ -83,12 +83,18 @@ export const screeningKeys = {
   /** What the AI would read. Outside `project`: the server goes through every text for it. */
   aiOffer: (projectId: string) => [...screeningKeys.all, 'ai-offer', projectId] as const,
   /**
-   * What the AI found, by the record and by where its answer stands (`id:answer`). Outside `project`:
-   * the server marks a result as seen each time it sends one, so no write elsewhere asks again.
+   * The list by AI match, under AI first. Outside `project`: the server goes through every text for it,
+   * and marks each record it places.
    */
-  aiResults: (projectId: string, records: readonly string[]) =>
-    [...screeningKeys.all, 'ai-results', projectId, records] as const,
-  aiFindings: (record: string | null) => [...screeningKeys.all, 'ai-findings', record] as const,
+  aiOrder: (projectId: string) => [...screeningKeys.all, 'ai-order', projectId] as const,
+  /**
+   * What the AI found, by the choice in force (`aiChoice`), the record and where its answer stands
+   * (`id:answer`): another choice shows nothing of the last one. Outside `project`: the server marks a
+   * result as seen each time it sends one, so no write elsewhere asks again.
+   */
+  aiResults: (projectId: string, choice: string, records: readonly string[]) =>
+    [...screeningKeys.all, 'ai-results', projectId, choice, records] as const,
+  aiFindings: (choice: string, record: string | null) => [...screeningKeys.all, 'ai-findings', choice, record] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
   duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>

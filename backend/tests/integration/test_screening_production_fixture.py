@@ -335,7 +335,6 @@ def _assignment(n: int, *, mine: bool) -> dict[str, Any]:
         else None,
         "peer_decisions": [peer] if decision and not mine else [],
         "exclusion_reasons": ["Wrong population"],
-        "ai_suggestion": None,
     }
 
 

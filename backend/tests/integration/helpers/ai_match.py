@@ -251,6 +251,7 @@ async def store_reading(
     said: Sequence[str | None] = (None, None),
     quotes: Sequence[Sequence[dict[str, Any]]] = ((), ()),
     sentence: str = "because",
+    side: str = "include",
     outcome: str = "read",
     at: datetime | None = None,
 ) -> UUID:
@@ -267,6 +268,7 @@ async def store_reading(
         ],
         "match": match,
         "reason": sentence,
+        "side": side,
     }
     if outcome != "read":
         values |= dict.fromkeys(("criteria", "match", "reason", "side"))

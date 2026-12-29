@@ -69,10 +69,10 @@ async def line_now(
             assignment_ids=list(matches),
         )
         kept = [match for i, match in matches.items() if i in states and is_kept(states[i].state)]
-    return line_of(kept, await _by_hand(db, project_id, policy, identity))
+    return line_of(kept, await line_by_hand(db, project_id, policy, identity))
 
 
-async def _by_hand(
+async def line_by_hand(
     db: AsyncSession, project_id: UUID, policy: ProjectPolicy, identity: str | None
 ) -> int | None:
     """The line a manager set, while the AI is asked what it was asked then."""

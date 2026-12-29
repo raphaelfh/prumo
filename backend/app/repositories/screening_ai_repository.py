@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     cast,
     func,
+    literal,
     or_,
     select,
     text,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -112,6 +114,7 @@ class ResultRow:
     outcome: str
     input_hash: str
     match: int | None
+    side: str | None
     verdicts: list[str] | None
     said: list[str | None] | None
 
@@ -131,9 +134,10 @@ class RunRow:
 
 @dataclass(frozen=True, slots=True)
 class ViewRow:
-    """That a person was shown a result of a record, and when first."""
+    """That a person was shown a result of a record, or its place by it, and when first."""
 
     assignment_id: UUID
+    suggestion_id: UUID
     person_id: UUID
     what: str
     show_now: bool
@@ -384,6 +388,7 @@ class ScreeningAiRepository:
                 row.outcome,
                 row.input_hash,
                 row.match,
+                row.side,
                 func.jsonb_path_query_array(row.criteria, cast("$[*].verdict", JSONPATH)),
                 func.jsonb_path_query_array(row.criteria, cast("$[*].said", JSONPATH)),
             )
@@ -480,29 +485,36 @@ class ScreeningAiRepository:
         self,
         *,
         person_id: UUID,
-        what: Literal["match", "findings", "second_look"],
+        what: Literal["match", "findings", "second_look", "order", "suggestion"],
         shown: Sequence[tuple[UUID, UUID]],
         show_now: bool = False,
     ) -> None:
-        """Mark each ``(assignment, suggestion)`` as shown to the person; the first time stands.
-        The caller commits before it replies."""
+        """Mark each ``(assignment, suggestion)`` as shown to the person, or for ``order`` as
+        placed in their list; the first time stands. A record deleted since it was read takes
+        no mark. The caller commits before it replies."""
         if not shown:
             return
-        rows = [
-            {
-                "assignment_id": assignment_id,
-                "suggestion_id": suggestion_id,
-                "person_id": person_id,
-                "what": what,
-                "show_now": show_now,
-            }
-            for assignment_id, suggestion_id in sorted(shown)  # one order: no deadlock
-        ]
+        still_there = (
+            select(
+                func.gen_random_uuid(),
+                ScreeningAssignment.id,
+                literal(person_id, PG_UUID(as_uuid=True)),
+                ScreeningAiSuggestion.id,
+                literal(what, Text),
+                literal(show_now),
+            )
+            .join(
+                ScreeningAssignment, ScreeningAssignment.id == ScreeningAiSuggestion.assignment_id
+            )
+            .where(any_of(ScreeningAiSuggestion.id, [reading for _, reading in shown]))
+            .order_by(ScreeningAssignment.id, ScreeningAiSuggestion.id)  # one order: no deadlock
+            .with_for_update(read=True, key_share=True, of=ScreeningAssignment)
+        )
+        columns = ["id", "assignment_id", "person_id", "suggestion_id", "what", "show_now"]
         await self.db.execute(
-            pg_insert(ScreeningAiView).on_conflict_do_nothing(
-                constraint="uq_screening_ai_views_person_result_what"
-            ),
-            rows,
+            pg_insert(ScreeningAiView)
+            .from_select(columns, still_there, include_defaults=False)
+            .on_conflict_do_nothing(constraint="uq_screening_ai_views_person_result_what")
         )
 
     async def views(
@@ -514,7 +526,12 @@ class ScreeningAiRepository:
             live_assignments(project_id, phase)
             .join(view, true())
             .with_only_columns(
-                view.assignment_id, view.person_id, view.what, view.show_now, view.first_seen_at
+                view.assignment_id,
+                view.suggestion_id,
+                view.person_id,
+                view.what,
+                view.show_now,
+                view.first_seen_at,
             )
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
@@ -632,12 +649,3 @@ class ScreeningAiRepository:
         self.db.add(run)
         await self.db.flush()
         return run
-
-    async def latest_run(self, project_id: UUID) -> ScreeningAiRun | None:
-        stmt = (
-            select(ScreeningAiRun)
-            .where(ScreeningAiRun.project_id == project_id)
-            .order_by(ScreeningAiRun.created_at.desc(), ScreeningAiRun.id.desc())
-            .limit(1)
-        )
-        return (await self.db.execute(stmt)).scalar_one_or_none()

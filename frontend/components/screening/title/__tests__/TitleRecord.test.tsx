@@ -70,18 +70,6 @@ const ROWS = NAMES.map((name, n) =>
 );
 const TEXT = 'Adults walked every day.';
 
-type Suggestion = NonNullable<ScreeningAssignmentRead['ai_suggestion']>;
-const SUGGESTION = {
-  id: 's1',
-  suggestion: 'include',
-  confidence: 0.8,
-  reason: 'It is a trial in adults.',
-  criteria: [],
-  created_at: '2026-12-01T00:00:00Z',
-  prompt_version: '1',
-  engine: {},
-} as unknown as Suggestion;
-
 function backend(size = NAMES.length) {
   const rows = ROWS.slice(0, size);
   const state = {
@@ -97,7 +85,6 @@ function backend(size = NAMES.length) {
     gone: new Set<string>(),
     broken: new Set<string>(),
     failLists: false,
-    suggestion: null as Suggestion | null,
   };
   const read = (id: string): ScreeningAssignmentRead => {
     const mine = state.answers.get(id) ?? null;
@@ -116,7 +103,6 @@ function backend(size = NAMES.length) {
       status: mine ? 'decided' : 'awaiting_me',
       my_decision: mine,
       can_change: mine !== null,
-      ai_suggestion: state.suggestion,
       outcome: mine && {kind: 'solo', decision: mine.decision, exclusion_reason: null, reasons_differ: false, settled_by_me: false},
     };
   };
@@ -631,18 +617,6 @@ describe('TitleRecord: what is said', () => {
     await waitFor(() => expect(live()).toHaveTextContent(text));
     expect(within(document.querySelector('main')!).getByText(text)).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Costa title'})).toBeInTheDocument();
-  });
-
-  it('an answer carries no suggestion id', async () => {
-    const state = backend();
-    // A server of before the AI match still sends one.
-    state.suggestion = SUGGESTION;
-    mount();
-    await reading('Barros');
-    expect(screen.queryByText(SUGGESTION.reason)).toBeNull();
-    key('i');
-    await waitFor(() => expect(state.bodies).toHaveLength(1));
-    expect(state.bodies[0]).not.toHaveProperty('ai_suggestion_id');
   });
 });
 

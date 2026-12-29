@@ -489,6 +489,11 @@ going back past 0121, which every step above now does first, drops every consent
 who saw an AI result and every reading made under a consent, and turns the AI off. The answers and
 who decides stay, but Methods can no longer say which answers came after seeing the AI.
 
+**After AI first** (migration 0122), roll forward: an older web image exits at boot, and going back
+past 0122, which every step above now does first, turns each choice of One person, AI first into the
+AI match after the answer and drops the marks of which records it had placed and which suggestions
+people had seen. The answers and the readings stay.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service

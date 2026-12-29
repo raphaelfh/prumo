@@ -65,7 +65,7 @@ async def read_results(
     person_id: UUID,
     assignment_ids: Sequence[UUID],
 ) -> list[ScreeningAiResultRead]:
-    """The match beside each record the person answered; flushes the marks of what it gives.
+    """The match beside each record the person may see it for; flushes the marks of what it gives.
     An id of another project or phase, or of a record that left, reads as any other hidden."""
     refuse_phase(phase)
     policy = await load_policy(db, project_id)
@@ -161,7 +161,8 @@ async def read_findings(
     """What the AI found in one record; flushes the mark of what it gives.
 
     ``show_now`` asks for it before answering. It is refused whatever the record is while
-    two people decide, and is nothing on a record that takes no answer of the person."""
+    two people decide, and is nothing on a record that takes no answer of the person. Under
+    AI first it is not needed; the suggested side is served there only, of today's reading."""
     refuse_phase(ref.phase)
     project_id, phase = ref.project_id, ref.phase
     policy = await load_policy(db, project_id)
@@ -185,14 +186,9 @@ async def read_findings(
     asked = any(
         view.show_now and view.person_id == person_id
         for view in await repo.views(project_id, phase, [ref.id])
-    )
+    ) or (show_now and snapshot is not None and may_join(snapshot, person_id))
     if snapshot is None or not may_see(
-        snapshot,
-        choice,
-        roles,
-        person_id,
-        answered=answered,
-        asked=asked or (show_now and may_join(snapshot, person_id)),
+        snapshot, choice, roles, person_id, answered=answered, asked=asked
     ):
         return ScreeningAiFindingsRead(state="hidden")
     listed = await differences_for(
@@ -219,12 +215,16 @@ async def read_findings(
         person_id=person_id,
         what="findings",
         shown=[(ref.id, reading.id)],
-        show_now=not answered,
+        show_now=asked and not answered,
     )
+    side = reading.suggested if choice.ai_first and now.state == "shown" else None
+    if side is not None:
+        await repo.store_views(person_id=person_id, what="suggestion", shown=[(ref.id, reading.id)])
     return ScreeningAiFindingsRead(
         state=now.state,
         outdated_by=now.outdated_by,
         match=reading.match,
+        side=side,
         place=place,
         sentence=sentence,
         model=model_label(reading.run.provider, reading.run.model),

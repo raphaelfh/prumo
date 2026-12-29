@@ -12,6 +12,7 @@ import {count, unfitText, verdictWord} from '@/lib/screening/aiView';
 import {cn} from '@/lib/utils';
 import type {ScreeningAiFindingsRead, ScreeningAiResultRead} from '@/services/screeningAiService';
 
+import {decisionLabel} from '../ScreeningParts';
 import {CRITERION_BUTTON} from '../title/criterionRow';
 import {Fold} from './Fold';
 import {MatchFigure} from './MatchFigure';
@@ -62,7 +63,18 @@ interface AboutMatchProps {
   result?: ScreeningAiResultRead;
 }
 
-export function AboutMatch({found: {match, place, sentence, model, read_at: readAt}, result}: AboutMatchProps) {
+/** What the AI would answer, under AI first: words, in the colour of text. Nothing takes it over. */
+function Suggestion({side}: {side: NonNullable<ScreeningAiFindingsRead['side']>}) {
+  return (
+    <p className="text-foreground">
+      {side === 'unsure'
+        ? t('screeningAi', 'unsure')
+        : fill(t('screeningAi', 'suggests'), {answer: decisionLabel(side)})}
+    </p>
+  );
+}
+
+export function AboutMatch({found: {match, place, side, sentence, model, read_at: readAt}, result}: AboutMatchProps) {
   const why = unfitText(result?.unfit);
   return (
     <div className="flex flex-col gap-3 px-2 text-[13px] wrap-anywhere empty:hidden">
@@ -80,6 +92,7 @@ export function AboutMatch({found: {match, place, sentence, model, read_at: read
           )}
         </div>
       )}
+      {side && match !== null && match !== undefined && <Suggestion side={side} />}
       {sentence && (
         <Fold label={t('screeningAi', 'ownWords')}>
           <p className="select-text">{sentence}</p>
