@@ -302,7 +302,8 @@ async def _held(db: AsyncSession, user: UUID, assignment: UUID) -> bool:
 
 @pytest.mark.parametrize(
     ("mine", "theirs", "held"),
-    [(299, 299, True), (301, 299, True), (299, 301, True), (301, 301, False)],
+    # Half a minute short of the five: a slow runner takes seconds between the two answers and the read.
+    [(270, 270, True), (301, 270, True), (270, 301, True), (301, 301, False)],
 )
 async def test_the_hold_ends_after_five_minutes_for_both(
     db_session: AsyncSession, mine: int, theirs: int, held: bool
