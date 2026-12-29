@@ -4,6 +4,7 @@
  * and differ only in chrome. Testing it here is what lets Task 4's component
  * tests stay small.
  */
+import {BookOpen} from 'lucide-react';
 import {describe, expect, it} from 'vitest';
 import {deriveSidebarNav, sidebarItems, workspaceSectionTitle, type SidebarNavGroup} from './sidebarConfig';
 
@@ -49,11 +50,11 @@ describe('deriveSidebarNav', () => {
     expect(groups.some((g) => g.title === workspaceSectionTitle)).toBe(false);
   });
 
-  it('opens the Review group with Articles, which holds Sources', () => {
+  it('opens the Review group with Planning & Protocol, then Articles, which holds Sources', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: '?tab=articles&articlesTab=sources'});
 
-    expect(groups[1].items.map((i) => i.id)).toEqual(['articles', 'screening', 'extraction', 'quality', 'prisma']);
-    expect(groups[1].items[0]).toMatchObject({label: 'Articles', path: '/projects/p1?tab=articles', active: true});
+    expect(groups[1].items.map((i) => i.id)).toEqual(['planning', 'articles', 'screening', 'extraction', 'quality', 'prisma']);
+    expect(groups[1].items[1]).toMatchObject({label: 'Articles', path: '/projects/p1?tab=articles', active: true});
   });
 
   it('keeps the project items on the G prefix, but for these', () => {
@@ -70,11 +71,12 @@ describe('deriveSidebarNav', () => {
   it('nests the five sections of the protocol under Planning & Protocol, open', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: ''});
 
-    expect(groups[0].items.map((i) => i.id)).toEqual(['overview', 'planning', 'settings']);
-    const planning = groups[0].items[1];
+    expect(groups[0].items.map((i) => i.id)).toEqual(['overview', 'settings']);
+    const planning = groups[1].items[0];
     expect('children' in planning).toBe(true);
     if (!('children' in planning)) throw new Error('planning is not a group');
     expect(planning.label).toBe('Planning & Protocol');
+    expect(planning.icon).toBe(BookOpen);
     expect(planning.children.map((c) => [c.label, c.path, c.shortcut])).toEqual([
       ['Research question', '/projects/p1?tab=protocol&section=overview', 'P'],
       ['Eligibility', '/projects/p1?tab=protocol&section=eligibility', undefined],
@@ -87,7 +89,7 @@ describe('deriveSidebarNav', () => {
   it('marks the child, never the group, as active', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'protocol', pathname: '/projects/p1', search: ''});
 
-    const planning = groups[0].items[1];
+    const planning = groups[1].items[0];
     if (!('children' in planning)) throw new Error('planning is not a group');
     expect(planning.children[0].active).toBe(true);
     expect('active' in planning).toBe(false);
@@ -138,8 +140,8 @@ describe('deriveSidebarNav', () => {
   it('keeps every section routable: a part of the protocol is not a section of its own', () => {
     expect(sidebarItems.map((i) => i.id)).toEqual([
       'overview',
-      'protocol',
       'settings',
+      'protocol',
       'articles',
       'screening',
       'extraction',

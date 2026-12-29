@@ -1,10 +1,11 @@
 /**
- * A labelled group of nav items, shared by the rail and the drawer. Its label
- * opens and closes it and goes nowhere: only the children navigate, hung on a
- * hairline under it. Closed with the open page inside, it still shows where the
- * person is: the label takes the active look.
+ * A labelled group of nav items, shared by the rail and the drawer. Its row looks like an
+ * item's, icon first, with a chevron at the end; it opens and closes the group and goes
+ * nowhere: only the children navigate, hung on a hairline under the icon. Closed with the
+ * open page inside, it still shows where the person is: the row takes the active look.
  */
 import React, {useId} from 'react';
+import type {LucideIcon} from 'lucide-react';
 import {ChevronDown} from 'lucide-react';
 
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -14,13 +15,14 @@ import {ROW_BASE} from './sidebarRow';
 
 interface SidebarNavNestProps {
   id: string;
+  icon: LucideIcon;
   label: string;
   /** Whether one of the children is the open page. */
   active: boolean;
   children: React.ReactNode;
 }
 
-export const SidebarNavNest: React.FC<SidebarNavNestProps> = ({id, label, active, children}) => {
+export const SidebarNavNest: React.FC<SidebarNavNestProps> = ({id, icon: Icon, label, active, children}) => {
   const labelId = useId();
   const open = !useSidebarNests((state) => state.closed.includes(id));
   const toggle = useSidebarNests((state) => state.toggle);
@@ -29,11 +31,12 @@ export const SidebarNavNest: React.FC<SidebarNavNestProps> = ({id, label, active
       <CollapsibleTrigger
         className={cn(
           ROW_BASE,
-          'h-7 w-full gap-1 px-2.5 text-[11px] transition-colors duration-75 hover:bg-muted/50 hover:text-foreground',
+          'h-7 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75 hover:bg-muted/50 hover:text-foreground',
           active && !open ? 'bg-muted text-foreground' : 'text-muted-foreground',
         )}
       >
-        <span id={labelId} className="min-w-0 truncate">
+        <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+        <span id={labelId} className="min-w-0 flex-1 truncate text-left text-[13px]">
           {label}
         </span>
         <ChevronDown
@@ -42,7 +45,7 @@ export const SidebarNavNest: React.FC<SidebarNavNestProps> = ({id, label, active
           aria-hidden="true"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className="ml-3 border-l border-border pl-1.5 space-y-0.5">{children}</CollapsibleContent>
+      <CollapsibleContent className="ml-[18px] border-l border-border pl-1.5 space-y-0.5">{children}</CollapsibleContent>
     </Collapsible>
   );
 };

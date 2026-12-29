@@ -136,6 +136,16 @@ describe('ProjectSidebar', () => {
     expect(screen.getByRole('button', {name: /^sectionQuestion/})).toBeInTheDocument();
   });
 
+  it('the group has an icon before its name, in a row like the other items', () => {
+    renderSidebar('p1', '/projects/p1?tab=articles');
+    const group = screen.getByRole('button', {name: 'navPlanning'});
+    const item = screen.getByRole('button', {name: /^navArticles/});
+    expect(group.firstElementChild?.tagName).toBe('svg');
+    expect(group.firstElementChild).toHaveClass('h-4', 'w-4');
+    expect(within(group).getByText('navPlanning')).toHaveClass('text-[13px]');
+    expect(within(item).getByText('navArticles')).toHaveClass('text-[13px]');
+  });
+
   it('closed with the open page inside, the group shows where the person is', async () => {
     renderSidebar('p1', '/projects/p1?tab=protocol', 'protocol');
     const toggle = screen.getByRole('button', {name: 'navPlanning'});
