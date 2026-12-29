@@ -256,7 +256,7 @@ class ScreeningPolicyService:
             if identity is None or consent is None or consent.identity != identity:
                 raise ScreeningStateError(
                     ApiErrorCode.SCREENING_AI_OFFER_CHANGED,
-                    "Your criteria changed. Let the AI read again before you set a line.",
+                    "What the AI is asked has changed. Let it read again before you set a line.",
                 )
         if body.value == (line.value if line.by_hand else None):
             return

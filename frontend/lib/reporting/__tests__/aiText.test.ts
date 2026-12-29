@@ -70,7 +70,7 @@ describe('what Methods says of the AI in screening', () => {
     expect(said).toEqual([
       'At title and abstract, AI (Claude Haiku 4.5, GPT-5 mini; prompt version ab12) compared records with the criteria, from Dec 1, 2026 to Dec 5, 2026 (UTC).',
       '1,648 records have a reading with the present criteria and text.',
-      '2 records were read only with earlier criteria, model or text.',
+      '2 records were read only before the protocol, the AI or their text changed.',
       '16 records were not scored, as they had no abstract.',
       '1 record was not scored, as the AI gave no usable answer.',
       'On decided records, 1,500 answers came before the person saw the AI result.',

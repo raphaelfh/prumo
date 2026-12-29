@@ -9639,7 +9639,7 @@ export interface components {
             not_scored: components["schemas"]["MethodsAiNotScored"];
             /**
              * Outdated
-             * @description Records read only with earlier criteria, model or text.
+             * @description Records read only before the protocol, the AI or their text changed.
              */
             outdated: number;
             /** Prompt Versions */
@@ -14075,7 +14075,7 @@ export interface components {
             settle?: (components["schemas"]["SettleByAnswer"] | components["schemas"]["SettleByRuling"]) | null;
             /**
              * State
-             * @description hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.
+             * @description hidden: not for the caller, or not yet, and never why. outdated: read before the protocol, the AI or the text changed.
              * @enum {string}
              */
             state: "hidden" | "not_read" | "not_scored" | "outdated" | "shown";
@@ -14192,7 +14192,7 @@ export interface components {
             offer: components["schemas"]["ScreeningAiOffer"];
             /**
              * Outdated
-             * @description Records read with earlier criteria, text or model only.
+             * @description Records read only before the protocol, the AI or their text changed.
              */
             outdated: number;
         };
@@ -14314,7 +14314,7 @@ export interface components {
             outdated_by?: ("criteria" | "text") | null;
             /**
              * State
-             * @description hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.
+             * @description hidden: not for the caller, or not yet, and never why. outdated: read before the protocol, the AI or the text changed.
              * @enum {string}
              */
             state: "hidden" | "not_read" | "not_scored" | "outdated" | "shown";

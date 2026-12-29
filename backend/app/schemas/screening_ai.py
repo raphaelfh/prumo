@@ -137,7 +137,9 @@ class ScreeningAiOfferRead(BaseModel):
     """The offer of a new consent, and what the readings there are leave open."""
 
     offer: ScreeningAiOffer
-    outdated: int = Field(description="Records read with earlier criteria, text or model only.")
+    outdated: int = Field(
+        description="Records read only before the protocol, the AI or their text changed."
+    )
     not_read: int = Field(
         description="What Read them would read now under the open consent, failed ones included."
     )
@@ -225,8 +227,8 @@ ResultState = Literal["hidden", "not_read", "not_scored", "outdated", "shown"]
 OutdatedBy = Literal["criteria", "text"]
 
 _STATE = (
-    "hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria "
-    "or an earlier text."
+    "hidden: not for the caller, or not yet, and never why. outdated: read before the "
+    "protocol, the AI or the text changed."
 )
 
 

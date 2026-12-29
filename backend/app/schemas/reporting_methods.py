@@ -142,7 +142,9 @@ class MethodsAiPhase(BaseModel):
     last_read_at: datetime | None
     read: int = Field(description="Records read with today's criteria, model and text.")
     not_scored: MethodsAiNotScored
-    outdated: int = Field(description="Records read only with earlier criteria, model or text.")
+    outdated: int = Field(
+        description="Records read only before the protocol, the AI or their text changed."
+    )
     answers: MethodsAiAnswers
     rulings_after: int = Field(
         description="Rulings that stand on records with an outcome, made by somebody who had "

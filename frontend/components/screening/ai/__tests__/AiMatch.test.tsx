@@ -123,7 +123,7 @@ describe('the reading', () => {
     );
     show();
     expect(
-      await screen.findByText('Your criteria changed. 1,648 records were read with the earlier ones.'),
+      await screen.findByText('What the AI is asked has changed. 1,648 records were read before.'),
     ).toBeVisible();
     expect(screen.getByText(/^The AI will read 1,648 records with Claude Haiku 4.5, on your key/)).toBeVisible();
     expect(buttons()).toEqual(['Read them']);
@@ -187,7 +187,7 @@ describe('the line', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Set line at 38'}));
     expect(await screen.findByRole('button', {name: 'Back to 45'})).toBeVisible();
     expect(ai.writes).toEqual([{phase: 'title_abstract', value: 38, expected_policy_id: 'ta-1'}]);
-    expect(screen.getByText(/A line set by hand ends when your criteria change\./)).toBeVisible();
+    expect(screen.getByText(/A line set by hand ends when what the AI is asked changes\./)).toBeVisible();
   });
 
   it('has no slider while the criteria are other ones', async () => {

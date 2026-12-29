@@ -35,7 +35,7 @@ describe('resultState', () => {
     [{state: 'not_read'}, 'The AI has not read this record.'],
     [{state: 'not_scored', why_not_scored: 'no_abstract'}, 'Not scored: no abstract'],
     [{state: 'not_scored', why_not_scored: 'failed'}, 'Not scored: the AI gave no usable answer'],
-    [{state: 'outdated', outdated_by: 'criteria'}, 'Read with earlier criteria'],
+    [{state: 'outdated', outdated_by: 'criteria'}, 'Read before the protocol or the AI changed'],
     [{state: 'outdated', outdated_by: 'text'}, 'Read with an earlier text'],
   ] as const)('says each state in one sentence: %o', (result, said) => {
     expect(resultState(result)).toBe(said);
@@ -119,13 +119,13 @@ describe('stateLine', () => {
     expect(stateLine(progress({state: 'stopped', why}), READ)).toBe(said);
   });
 
-  it('says that the criteria changed, with how many were read before', () => {
+  it('says that what the AI is asked changed, as the question or the designs may have, with how many were read before', () => {
     const stopped = progress({state: 'stopped', why: 'criteria_changed'});
     expect(stateLine(stopped, {...READ, outdated: 1648})).toBe(
-      'Your criteria changed. 1,648 records were read with the earlier ones.',
+      'What the AI is asked has changed. 1,648 records were read before.',
     );
-    expect(stateLine(stopped, READ)).toBe('Your criteria changed.');
-    expect(stateLine(stopped, undefined)).toBe('Your criteria changed.');
+    expect(stateLine(stopped, READ)).toBe('What the AI is asked has changed.');
+    expect(stateLine(stopped, undefined)).toBe('What the AI is asked has changed.');
   });
 
   it('is empty while nothing stopped', () => {

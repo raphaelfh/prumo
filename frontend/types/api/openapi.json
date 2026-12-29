@@ -14795,7 +14795,7 @@
             "$ref": "#/components/schemas/MethodsAiNotScored"
           },
           "outdated": {
-            "description": "Records read only with earlier criteria, model or text.",
+            "description": "Records read only before the protocol, the AI or their text changed.",
             "title": "Outdated",
             "type": "integer"
           },
@@ -24283,7 +24283,7 @@
             "title": "Settle"
           },
           "state": {
-            "description": "hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.",
+            "description": "hidden: not for the caller, or not yet, and never why. outdated: read before the protocol, the AI or the text changed.",
             "enum": [
               "hidden",
               "not_read",
@@ -24511,7 +24511,7 @@
             "$ref": "#/components/schemas/ScreeningAiOffer"
           },
           "outdated": {
-            "description": "Records read with earlier criteria, text or model only.",
+            "description": "Records read only before the protocol, the AI or their text changed.",
             "title": "Outdated",
             "type": "integer"
           }
@@ -24814,7 +24814,7 @@
             "title": "Outdated By"
           },
           "state": {
-            "description": "hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.",
+            "description": "hidden: not for the caller, or not yet, and never why. outdated: read before the protocol, the AI or the text changed.",
             "enum": [
               "hidden",
               "not_read",
