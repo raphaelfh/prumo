@@ -1,8 +1,9 @@
 """Turns the two downloads into ``reviews.json``: nine reviews, sampled. No model, no key.
 
-The page of the Cochrane set does not say how its files look inside. So this reads tables
-(csv, tsv, xlsx) and json (``tables.py``), knows the usual names of a column, and stops with
-the names it found when it cannot tell. It never guesses a label.
+The simulated searches of the Cochrane set hold one file for each review, with several facts in
+one cell behind marks such as ``[TIT]``; see ``_unmarked``. Other tables (csv, tsv, xlsx) and
+json (``tables.py``) are read by the usual names of a column, and it stops with the names it found
+when it cannot tell. It never guesses a label.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from screening_match_eval.manifest import (
     EvalRecord,
     EvalReview,
     EvalSet,
+    KeptMeans,
     Role,
     SynergyReview,
     outside_the_code,
@@ -90,7 +92,19 @@ _GAPS = frozenset(
 _SPREADSHEET_ERRORS = ("#NAME?", "#VALUE!", "#REF!", "#N/A", "#NULL!", "#NUM!", "#DIV/0!")
 _FILES_ABOUT_NOTHING = {"metadata", "meta", "review", "reviews", "studies", "data", "info"}
 
-Step = Literal["included", "full_text", "title_abstract", "excluded"]
+#: The marks inside the two cells of a simulated search, and the fact behind each.
+_MARKS = {
+    "RTI": "review_title",
+    "BG": "background",
+    "OBJ": "objective",
+    "SEL": "selection_criteria",
+    "TIT": "title",
+    "ABS": "abstract",
+}
+_MARKED = {"review_data": "[RTI]", "title_abstract": "[TIT]"}  # the columns, and how they begin
+_SIMULATED_FILE = "_data_cleaned"  # the end of each file's name
+
+Step = Literal["included", "full_text", "title_abstract", "excluded", "not_included"]
 
 
 def step_of(value: object) -> Step | None:
@@ -134,6 +148,7 @@ class _Found:
         self.criteria_texts: set[str] = set()
         self.studies: list[tuple[MatchRecord, Step]] = []
         self.labels: Counter[tuple[str, Step | None]] = Counter()  # as written, and as read
+        self.only_included = False  # the labels say no more than "in the review" or not
 
 
 # --- reading the Cochrane files -----------------------------------------------------------
@@ -145,6 +160,27 @@ def _is_gap(value: object) -> bool:
     return isinstance(value, str) and (
         value.strip() in _SPREADSHEET_ERRORS or (len(value) < 40 and plain_name(value) in _GAPS)
     )
+
+
+def _unmarked(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """A row of a simulated search with a cell for each fact; None for any other row."""
+    cells = {plain_name(key): value for key, value in row.items()}
+    if not _MARKED.keys() <= cells.keys():
+        return None
+    facts = {key: value for key, value in cells.items() if key not in _MARKED}
+    for column, start in _MARKED.items():
+        text = str(cells[column] or "").strip()
+        if not text.startswith(start):
+            raise UnreadableError(
+                f"a cell of {column} does not begin with {start}. Send this text to whoever helps "
+                "you with prumo."
+            )
+        parts = re.split(rf"\[({'|'.join(_MARKS)})\]", text)
+        for mark, part in zip(parts[1::2], parts[2::2], strict=True):
+            fact = _MARKS[mark]
+            # A mark that comes again is part of the text it stands in.
+            facts[fact] = f"{facts[fact]}[{mark}]{part}" if fact in facts else part
+    return {key: v.strip() if isinstance(v, str) else v for key, v in facts.items()}
 
 
 def _facts(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -187,15 +223,19 @@ def _collect(node: Any, review: str, label: object, into: dict[str, _Found]) -> 
         return
     if not isinstance(node, Mapping):
         return
-    facts = _facts(node)
+    marked = _unmarked(node)
+    facts = _facts(marked or node)
     review = _review_name(facts["review"]) if "review" in facts else review
     label = facts.get("label", label)
     own = step_of(label)
+    if marked and own == "title_abstract":  # "False" there: at which step it fell is not said
+        own = "not_included"
     if "abstract" in facts or ("title" in facts and ("label" in facts or "criteria" not in facts)):
         if own is not None:
             into[review].studies.append((_record(facts), own))
         if own is not None or "label" in facts:
             into[review].labels[str(label), own] += 1
+        into[review].only_included |= marked is not None
     if "criteria" in facts:
         found = into[review]
         found.criteria_texts.add(str([facts["criteria"], facts.get("exclusion")]))
@@ -271,7 +311,7 @@ def _named_by_file(path: Path) -> tuple[str, str | None]:
         return path.parent.name, path.stem
     if plain_name(path.stem) in _FILES_ABOUT_NOTHING:
         return path.parent.name, None
-    return path.stem, None
+    return path.stem.removesuffix(_SIMULATED_FILE), None
 
 
 def _studies_without_review(part: Part) -> bool:
@@ -344,19 +384,25 @@ def _label_lines(found: Sequence[_Found]) -> list[str]:
     shown = sorted(labels.most_common(20), key=lambda pair: pair[0][0])
     lines = []
     for (written, step), n in shown:
-        how = {None: "not understood, left out", "title_abstract": "not kept"}.get(step, "kept")
+        hows = {None: "not understood, left out", "title_abstract": "not kept"}
+        hows["not_included"] = "not kept (not in the review, at whatever step it fell)"
+        how = hows.get(step, "kept")
         lines.append(f"  {written[:60]} = {how} ({n} records)")
     if len(labels) > len(shown):
         lines.append(f"  and {len(labels) - len(shown)} more")
     return lines
 
 
-def _cochrane(folder: Path) -> tuple[list[EvalReview], list[str]]:
+def _cochrane(folder: Path) -> tuple[list[EvalReview], KeptMeans, list[str]]:
     hidden = (".", "~$")  # the second: a workbook that is open in Excel
     files = sorted(p for p in folder.rglob("*") if p.is_file() and not p.name.startswith(hidden))
     files = [p for p in files if "__MACOSX" not in p.parts]
     readable = [p for p in files if p.suffix.lower() in KINDS]
-    simulated = [p for p in readable if "manual" in str(p.relative_to(folder.parent)).lower()]
+    simulated = [
+        p
+        for p in readable
+        if "manual" in str(p.relative_to(folder.parent)).lower() or p.stem.endswith(_SIMULATED_FILE)
+    ]
     notes = [] if simulated else ["No simulated searches in the download: taken from the main set."]
 
     found: dict[str, _Found] = defaultdict(_Found)
@@ -409,7 +455,15 @@ def _cochrane(folder: Path) -> tuple[list[EvalReview], list[str]]:
     print("\n".join(_label_lines([found[review.id] for review in chosen])))
     for reason, n in why.most_common():
         print(f"Not used: {n} reviews {reason}.")
-    return chosen, notes
+    only = {found[review.id].only_included for review in chosen}
+    if len(only) > 1:
+        raise SystemExit(
+            "Some reviews say at which step a record fell and others do not. Put only one of the "
+            "two Cochrane downloads in the folder. Nothing was written, nothing was sent."
+        )
+    means: KeptMeans = "included in the review" if only == {True} else "kept at title and abstract"
+    print(f"Kept means {means}.")
+    return chosen, means, notes
 
 
 def _cochrane_review(name: str, found: _Found) -> EvalReview:
@@ -424,9 +478,11 @@ def _cochrane_review(name: str, found: _Found) -> EvalReview:
     steps = {step for _, step in found.studies}
     if "excluded" in steps and "title_abstract" not in steps:
         raise ValueError("do not say at which step a record was excluded")
-    if not steps & {"full_text", "excluded"}:
+    if not found.only_included and not steps & {"full_text", "excluded"}:
         raise ValueError("name no record excluded at full text, so which step is not known")
-    records = [(record, step != "title_abstract") for record, step in found.studies]
+    records = [
+        (record, step not in ("title_abstract", "not_included")) for record, step in found.studies
+    ]
     return _sampled(name, found.title, "deciding", found.question, found.criteria, records)
 
 
@@ -570,9 +626,9 @@ def main(argv: Sequence[str]) -> int:
             f"The reviews in {out} are ready and were already read. Go on with step 5. For a "
             "changed prompt they cannot be used again, in another folder either."
         )
-    reviews, notes = _cochrane(Path(args.cochrane).expanduser().resolve())
+    reviews, means, notes = _cochrane(Path(args.cochrane).expanduser().resolve())
     reviews += [_synergy(Path(args.synergy).expanduser(), source) for source in SYNERGY]
-    save_set(out, EvalSet(notes=notes, reviews=reviews))
+    save_set(out, EvalSet(notes=notes, kept_means=means, reviews=reviews))
     for review in reviews:
         kept = sum(record.kept for record in review.records)
         print(f"\n{review.role.upper()} {review.id}: {review.title}")

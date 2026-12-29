@@ -43,13 +43,14 @@ PYTHONPATH=scripts uv run python -m screening_match_eval.prepare
 - For the two marked REPORTED, open the link and compare the criteria with the method section of
   the paper. We typed them from the abstracts. If one is wrong, say so now: after the first run
   they may not change.
-- At the top stand the labels of the Cochrane files and how they were read. Kept must mean kept at
-  title and abstract, whatever happened at full text. A label marked `not understood` was left out,
-  with its records. If a line looks wrong to you, stop and ask: every figure rests on it.
+- At the top stand the labels of the Cochrane files, how they were read, and what kept means. The
+  simulated searches only say whether the review included a record (`True`) or not (`False`), so
+  there kept means included in the review: what was kept at title and abstract and fell at full text
+  counts among the others. A label marked `not understood` was left out, with its records. If a line looks wrong to you, stop and ask: every figure rests on it.
 - If it names a file, a sheet or a line and says what is wrong there, do what it says in a copy, put
   the copy in place of the file, and run step 3 again. Keep the first file outside `cochrane`.
-- If it says `Only ... usable Cochrane reviews were found`, nothing is broken. The page does not
-  say how its files look inside, so the tool may not know a column. If the text names something to
+- If it says `Only ... usable Cochrane reviews were found`, nothing is broken: the tool may not know
+  a column. If the text names something to
   do, such as a zip file that is not unzipped, do that first. Else send the whole text to whoever
   helps you with prumo. If it says that the reviews `have no selection criteria`, first download the
   other file of that page too (`20240827_Systematic_Review_Data.zip`, 467 MB), unzip it inside
@@ -137,7 +138,7 @@ with it.
 - The commands use the folders of step 1. Others: `--cochrane`, `--synergy` and `--out` of
   `prepare`, `--data` and `--out` of `runner`.
 - The SYNERGY half was run on the real files on 2026-12-28; the Cochrane half only on made-up ones.
-- The inside of the Cochrane files was not known when this was written. An unknown column is one
-  more name in `NAMES` of `prepare.py`.
+- The Cochrane files of 2024-08-27 were read on 2026-12-28: 22 reviews, 18 of them usable. An
+  unknown column of another table is one more name in `NAMES` of `prepare.py`.
 - The run uses the prompt, checks and match functions of the app, opens no database, reads no
   `.env`, and refuses to run in CI.

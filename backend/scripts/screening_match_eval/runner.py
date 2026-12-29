@@ -427,6 +427,7 @@ def _report(
             "records without an abstract": f"{sum(r.without_abstract for r in data.reviews)} in "
             "these reviews, left out before the sample and in no figure",
             "sources": SOURCES,
+            "kept_means": data.kept_means,
             "note": " ".join(data.notes) or "none",
         },
     )

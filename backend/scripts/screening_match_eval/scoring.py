@@ -320,6 +320,8 @@ def report_markdown(report: Mapping[str, Any]) -> str:
         for role in get_args(Role)
     }
     twice = report["read_twice"]
+    means = about["kept_means"]
+    same = means == "included in the review"
     lines = [
         "# Comparison of the two match rules",
         "",
@@ -331,13 +333,21 @@ def report_markdown(report: Mapping[str, Any]) -> str:
         "",
         "## The reviews that decide",
         "",
-        "Kept means kept at title and abstract.",
+        f"Kept means {means}."
+        + (
+            " A record that was kept at title and abstract and fell at full text counts among the "
+            "others, so the two figures say nothing about those."
+            if same
+            else ""
+        ),
         "",
         *_table([("**All**", report["deciding"]), *of["deciding"]]),
         "",
         "## Reported only (SYNERGY)",
         "",
-        "Kept means included in the review: another question. These decide nothing.",
+        "Kept means included in the review"
+        + ("." if same else ": another question.")
+        + " These decide nothing.",
         "",
         *_table(of["reported"]),
         "",

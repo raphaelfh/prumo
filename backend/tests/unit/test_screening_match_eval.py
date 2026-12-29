@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -51,6 +52,7 @@ from app.llm.provider import build_model
 from app.schemas.screening_match import MatchCriterion, MatchFinding, MatchOutput, MatchRecord
 
 BACKEND = Path(__file__).parents[2]
+ABOUT = {"kept_means": "included in the review"}
 
 
 # --- figures worked by hand -------------------------------------------------------------
@@ -150,7 +152,7 @@ def test_the_two_stop_figures_worked_by_hand() -> None:
     rows += _readings("reported", [(0, True, "exclude")] * 50, "s")
     rows += _readings("trial", [(0, True, "exclude")] * 50, "t")
 
-    report = scoring.build_report(rows, repeats=[], failed=[], about={})
+    report = scoring.build_report(rows, repeats=[], failed=[], about=ABOUT)
 
     # 4 of 120 kept records under 30, and the same 4 suggested Exclude
     assert report["rule"] == "overall"
@@ -167,12 +169,12 @@ def test_the_two_stop_figures_worked_by_hand() -> None:
             [*[(80, True, "include")] * 8, (29, True, "exclude"), (29, True, "unsure")],
             f"r{i}",
         ) + _readings("deciding", [(10, False, "exclude")], f"r{i}")
-    stops = scoring.build_report(worse, repeats=[], failed=[], about={})["stops"]
+    stops = scoring.build_report(worse, repeats=[], failed=[], about=ABOUT)["stops"]
     assert (stops["kept_under_30"]["stop"], stops["kept_suggested_exclude"]["stop"]) == (True, True)
 
 
 def test_a_figure_without_a_record_is_not_called_fine() -> None:
-    text = scoring.report_markdown(scoring.build_report([], repeats=[], failed=[], about={}))
+    text = scoring.report_markdown(scoring.build_report([], repeats=[], failed=[], about=ABOUT))
 
     assert "Fine." not in text
     assert text.count("Not known") == 2
@@ -182,7 +184,7 @@ def test_the_report_names_the_records_that_were_not_read_and_how_many_were_kept(
     rows = _readings("deciding", [(80, True, "include"), (10, False, "exclude")], "r")
     failed = [("r", True), ("r", True), ("r", False), ("t", True)]
 
-    report = scoring.build_report(rows, repeats=[], failed=failed, about={})
+    report = scoring.build_report(rows, repeats=[], failed=failed, about=ABOUT)
 
     assert report["failed"] == 4
     (review,) = report["reviews"]
@@ -1017,3 +1019,78 @@ def test_prepare_refuses_labels_that_only_say_included_or_not(tmp_path: Path) ->
 
     with pytest.raises(SystemExit, match="which step"):
         _prepare(folder, _synergy(tmp_path / "s"), tmp_path / "data")
+
+
+def _simulated(folder: Path, reviews: int = 8, kept: int = 12, others: int = 60) -> Path:
+    """As the simulated searches of the Cochrane set look inside."""
+    folder.mkdir(parents=True)
+    for i in range(reviews):
+        about = (
+            f"[RTI] Review {i} [BG] Why it matters. [OBJ] To assess. [SEL] We included randomised "
+            "trials [RCTs]. We excluded children."
+        )
+        rows = [
+            {
+                "": n,
+                "Publication Year": "2021",
+                "Author": "Doe, J",
+                "Review_data": about,
+                "Title_Abstract": f"[TIT] R{i} study {n} [ABS] Text {n} with [ABS] in it",
+                "included": n < kept,
+            }
+            for n in range(kept + others)
+        ]
+        rows.append({**rows[0], "Title_Abstract": f"[TIT] R{i} no text [ABS] ", "included": True})
+        (folder / f"CD01{i:04}_data_cleaned.csv").write_text(_csv(rows), encoding="utf-8")
+    return folder
+
+
+def test_prepare_reads_the_simulated_searches_and_says_what_kept_means(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _simulated(tmp_path / "c")
+    assert _prepare(folder, _synergy(tmp_path / "s"), tmp_path / "data") == 0
+
+    data = load_set(tmp_path / "data")
+    assert data.kept_means == "included in the review"
+    assert data.notes == []
+    review = next(r for r in data.reviews if r.role == "deciding")
+    assert re.fullmatch(r"CD01000\d", review.id)
+    assert review.title == f"Review {review.id[-1]}" and review.question == "To assess."
+    assert [(c.kind, c.text) for c in review.criteria] == [
+        ("inclusion", "We included randomised trials [RCTs]."),
+        ("exclusion", "We excluded children."),
+    ]
+    assert (review.kept_total, review.others_total, review.without_abstract) == (12, 60, 1)
+    sent = review.records[0].sent
+    assert sent.title.startswith(f"R{review.id[-1]} study") and sent.publication_year == 2021
+    assert sent.abstract is not None and sent.abstract.endswith("with [ABS] in it")
+    shown = capsys.readouterr().out
+    assert "Kept means included in the review." in shown
+    assert "True = kept (" in shown and "False = not kept (not in the review" in shown
+
+
+def test_prepare_stops_when_a_cell_of_a_simulated_search_looks_different(tmp_path: Path) -> None:
+    folder = _simulated(tmp_path / "c")
+    one = folder / "CD010000_data_cleaned.csv"
+    one.write_text(one.read_text(encoding="utf-8").replace("[TIT] R0 study 3", "R0 study 3"))
+
+    with pytest.raises(SystemExit, match=r"does not begin with \[TIT\]"):
+        _prepare(folder, _synergy(tmp_path / "s"), tmp_path / "data")
+    assert not (tmp_path / "data").exists()
+
+
+@pytest.mark.parametrize(
+    ("means", "said", "not_said"),
+    [
+        ("kept at title and abstract", "another question", "fell at full text"),
+        ("included in the review", "fell at full text", "another question"),
+    ],
+)
+def test_the_report_says_what_kept_means(means: str, said: str, not_said: str) -> None:
+    rows = _readings("deciding", [(80, True, "include"), (10, False, "exclude")], "A")
+    text = scoring.report_markdown(
+        scoring.build_report(rows, repeats=[], failed=[], about={"kept_means": means})
+    )
+    assert f"Kept means {means}." in text
+    assert said in text and not_said not in text

@@ -60,8 +60,14 @@ class EvalReview(_Shape):
     records: list[EvalRecord]
 
 
+#: What the labels of the Cochrane reviews can say. Most sets give the step at which a record
+#: fell; the simulated searches only say whether the review included it.
+KeptMeans = Literal["kept at title and abstract", "included in the review"]
+
+
 class EvalSet(_Shape):
     notes: list[str]
+    kept_means: KeptMeans = "kept at title and abstract"
     reviews: list[EvalReview]
 
 
