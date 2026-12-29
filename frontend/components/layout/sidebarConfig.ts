@@ -58,17 +58,17 @@ export const sidebarSections: SidebarSection[] = [
         title: t('layout', 'sectionProject'),
         items: [
             {id: 'overview', label: t('layout', 'navOverview'), icon: LayoutDashboard, shortcut: 'O'},
-            {
-                nest: 'planning',
-                label: t('layout', 'navPlanning'),
-                section: {id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'},
-            },
             {id: 'settings', label: t('layout', 'navSettings'), icon: Settings, shortcut: 'C'},
         ],
     },
     {
         title: t('layout', 'sectionReview'),
         items: [
+            {
+                nest: 'planning',
+                label: t('layout', 'navPlanning'),
+                section: {id: 'protocol', label: t('layout', 'navProtocol'), icon: BookOpen, shortcut: 'P'},
+            },
             {id: 'articles', label: t('layout', 'navArticles'), icon: FileText, shortcut: 'A'},
             {id: 'screening', label: t('layout', 'navScreening'), icon: ListChecks, shortcut: 'T'},
             {id: 'extraction', label: t('layout', 'navDataExtraction'), icon: ClipboardCheck, shortcut: 'E'},
@@ -137,6 +137,7 @@ export interface SidebarNavEntry {
 interface SidebarNavNestEntry {
     id: string;
     label: string;
+    icon: LucideIcon;
     children: SidebarNavEntry[];
 }
 
@@ -230,7 +231,7 @@ export function deriveSidebarNav({
     return sidebarSections.map((section) => ({
         title: section.title,
         items: section.items.map((item) =>
-            'nest' in item ? {id: item.nest, label: item.label, children: parts(item.section)} : entry(item),
+            'nest' in item ? {id: item.nest, label: item.label, icon: item.section.icon, children: parts(item.section)} : entry(item),
         ),
     }));
 }
