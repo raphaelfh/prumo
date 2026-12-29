@@ -8,7 +8,7 @@ import {
   answers,
   answerWith,
   headline,
-  openHome,
+  openTitleList,
   openSetup,
   panelView,
   readyToAnswer,
@@ -37,7 +37,7 @@ export function aiFirstTests() {
       const page = await windowOf(browser, OWNER_EMAIL);
       const token = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
       const projectId = await projectWithKey(page, token, "AI first", 3);
-      await openHome(page, projectId);
+      await openTitleList(page, projectId);
       const setup = await openSetup(page);
       await whoDecides(page, "title and abstract", "One person, AI first");
       await expect(setup.getByText(/^The AI reads each record first\. You then read it and answer every one\./)).toBeVisible();
@@ -50,11 +50,13 @@ export function aiFirstTests() {
         { assignmentId: low.assignment_id, match: 18, side: "exclude", verdicts: ["not_met", "unclear", "not_mentioned"] },
         { assignmentId: high.assignment_id, match: 71, side: "include" },
       ]);
-      await openHome(page, projectId);
-      await expect(page.getByRole("button", { name: /^Reading order/ })).toContainText(
-        "Records come by AI match. 2 scored, 1 not scored.",
-      );
-      await expect(page.getByRole("button", { name: /^Who decides/ })).toContainText("One person decides, AI first.");
+      await openTitleList(page, projectId);
+      // The list has the order in which the records are read, and tells no match before the answer.
+      await expect(page.getByRole("button", { name: high.title, exact: true })).toBeVisible();
+      const titles = page.locator("[data-row-open]");
+      await expect(titles).toHaveText([high.title, low.title, notRead.title]);
+      await expect(page.getByText("Not scored, 1", { exact: true })).toBeVisible();
+      await expect(page.getByText(/AI match \d/)).toHaveCount(0);
 
       // 1. The highest match, with what the AI found and no answer taken for it.
       await startButton(page).click();

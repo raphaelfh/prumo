@@ -183,7 +183,7 @@ export async function viewsOf(projectId: string): Promise<{ person: string; assi
 
 /**
  * The records the page asks AI results of from now on, and the replies of the server that held one. The
- * list for Second look is asked for by the home too: it names no record, and its reply counts as served.
+ * list for To resolve is asked for by every list of Screening: it names no record, and its reply counts as served.
  */
 export function watchAi(page: Page) {
   const asked: string[] = [];

@@ -11,7 +11,8 @@ import {
   headline,
   idOf,
   onePersonDecides,
-  openHome,
+  openSetup,
+  openTitleList,
   panelView,
   projectToScreen,
   recordsOf,
@@ -21,7 +22,8 @@ import {
 } from "../_fixtures/screening-title";
 import { adminInsert, adminSelect } from "../_fixtures/supabase-admin";
 
-const readingOrder = (page: Page) => page.getByRole("button", { name: /^Reading order/ });
+const sortingOf = (page: Page) =>
+  panelView(page, "Setup").getByRole("region", { name: "Title & abstract: sorting", exact: true });
 
 /**
  * Stores a person's order as a learning would. `learned_through` lies far ahead: no answer is newer,
@@ -84,8 +86,9 @@ export function sortingTests() {
       await onePersonDecides(token, projectId);
       const queue = await recordsOf(token, projectId, "title_abstract");
       const learned = [...queue].reverse();
-      await openHome(page, projectId);
-      await expect(readingOrder(page)).toContainText("Random. Sorted after you keep 5 and exclude 5. So far: 0 kept, 0 excluded.");
+      await openTitleList(page, projectId);
+      await openSetup(page);
+      await expect(sortingOf(page)).toContainText("Random. Sorted after you keep 5 and exclude 5. So far: 0 kept, 0 excluded.");
       await startButton(page).click();
       await expect(recordTitle(page, queue[0].title)).toBeFocused({ timeout: 30_000 });
 
@@ -114,37 +117,34 @@ export function sortingTests() {
         [learned[0].assignment_id, 1],
       ]);
 
-      await openHome(page, projectId);
+      await openTitleList(page, projectId);
       await expect(headline(page)).toHaveText("9 left");
-      await expect(readingOrder(page)).toContainText("Likely relevant first, learned from 10 of your answers. No record is left out.");
-      await readingOrder(page).click();
-      const sorting = panelView(page, "Setup").getByRole("switch", { name: "Likely relevant first" });
+      await expect(sortingOf(page)).toContainText("Likely relevant first, learned from 10 of your answers. No record is left out.");
+      const sorting = sortingOf(page).getByRole("switch", { name: "Likely relevant first" });
       await expect(sorting).toBeChecked();
       // The list follows the switch at its next read.
       const unsortedRead = recordsRead(page, { isSorted: false });
       await sorting.click();
       await unsortedRead;
-      await expect(readingOrder(page)).toContainText("Random. Sorting is off.");
-      // The home had the next record ready, and that one stays; the one after it is of the starting order.
+      await expect(sortingOf(page)).toContainText("Random. Sorting is off.");
+      // The list had the next record ready, and that one stays; the one after it is of the starting order.
       await startButton(page).click();
       await expect(recordTitle(page, learned[1].title)).toBeFocused();
       await page.keyboard.press("j");
       await expect(recordTitle(page, queue[2].title)).toBeFocused();
 
-      await openHome(page, projectId);
-      await readingOrder(page).click();
+      await openTitleList(page, projectId);
       await expect(sorting).not.toBeChecked();
       const sortedAgain = recordsRead(page, { isSorted: true });
       await sorting.click();
       await sortedAgain;
-      await expect(readingOrder(page)).toContainText("Likely relevant first");
+      await expect(sortingOf(page)).toContainText("Likely relevant first");
       await startButton(page).click();
       for (const { title } of [queue[2], ...learned.slice(1, -3)]) {
         await expect(recordTitle(page, title)).toBeFocused();
         await answerWith(page, "i");
       }
-      await expect(headline(page)).toHaveText("12 screened.");
-      await expect(readingOrder(page)).toHaveCount(0);
+      await expect(headline(page)).toHaveText("None left"); // full text has them now
     });
 
     test("two people: each reads by their own order, and Methods gives its figures once nothing waits", async ({ browser }) => {
@@ -163,7 +163,7 @@ export function sortingTests() {
       for (const { token, order } of people) await storeOrder(projectId, idOf(token), order);
 
       for (const { page, order } of people) {
-        await openHome(page, projectId);
+        await openTitleList(page, projectId);
         await startButton(page).click();
         for (const { title } of order.slice(0, 3)) {
           await expect(recordTitle(page, title)).toBeFocused({ timeout: 30_000 });
@@ -183,7 +183,7 @@ export function sortingTests() {
       // The last answer of a pair is held for five minutes, or until each gives a later one. Both give
       // it here and take it back; then the record is chosen elsewhere, so that nothing waits.
       for (const { page } of people) {
-        await openHome(page, projectId);
+        await openTitleList(page, projectId);
         await startButton(page).click();
         await expect(recordTitle(page, last.title)).toBeFocused({ timeout: 30_000 });
         await answerWith(page, "i");

@@ -1,13 +1,13 @@
 /**
  * Screening end to end, on its own project (SCREENING_PROJECT_ID): the owner lands on the
- * home, picks two people at title/abstract and no full-text step in Setup, removes the exact-PMID
+ * list of title and abstract, picks two people at title/abstract and no full-text step in Setup, removes the exact-PMID
  * copy on the Duplicates view by keyboard (S, U, S again), which leaves
  * four records in the queue (nobody enrolls: an article is in screening from the
  * moment it exists); reviewer B includes all four with `I`, stepping over Delta with `J` so
  * that it comes last (the next record opens by itself), takes the last
- * answer back from the home and gives it again;
+ * answer back from the list and gives it again;
  * reviewer C decides by API, Delta last (agreeing on Alpha and Gamma, disagreeing
- * on Beta); reviewer B, one of the pair, opens Second look and settles Beta with `E`, reviewer
+ * on Beta); reviewer B, one of the pair, opens To resolve and settles Beta with `E`, reviewer
  * C's answer. Alpha, Beta and Gamma are released by their authors' later answer;
  * Delta still reads waiting. Then the owner turns full text on (one person) in
  * Setup, and the two title/abstract includes are already there; reviewer B reads the
@@ -47,7 +47,6 @@ import {
   answerByKey,
   apiGet,
   decideByApi,
-  DUPLICATES_URL,
   groupHeading,
   pastKeyGuard,
   PRISMA_URL,
@@ -62,13 +61,14 @@ import {
   fullTextTitle,
   headline,
   onePersonDecides,
-  openHome,
+  openTitleList,
   openSetup,
   panelView,
   queueOf,
   recordsOf,
   recordTitle,
   saveWhoDecides,
+  showing,
   whoDecides,
 } from "../_fixtures/screening-title";
 import { aiTests } from "./screening.ai";
@@ -101,24 +101,26 @@ test.beforeAll(async () => {
   await resetScreeningProject();
 });
 
-test("screens as a pair, settles a second look and reads PRISMA", async ({ browser }) => {
+test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }) => {
   test.setTimeout(180_000);
 
-  // 1. Owner: the first run lands on the home, with nothing to set up first; in Setup, two people
+  // 1. Owner: the first run opens the list, with nothing to set up first; in Setup, two people
   //    at title/abstract, no full-text step; merge the duplicate pair (Alpha is the oldest, so
   //    the suggested keeper), which leaves four records in the queue.
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();
   await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
-  await openHome(owner, SCREENING_PROJECT_ID);
+  await openTitleList(owner, SCREENING_PROJECT_ID);
   await expect(headline(owner)).toHaveText("4 left"); // the copy waits as a possible duplicate
   await openSetup(owner);
   await whoDecides(owner, "title and abstract", "Two people decide, without seeing each other's answers");
   await whoDecides(owner, "full text", "No full-text step");
   await saveWhoDecides(owner);
 
-  await owner.goto(DUPLICATES_URL);
-  await expect(owner.getByRole("tab", { name: "Duplicates 1", exact: true })).toBeVisible();
+  // Screening opens on the duplicates while a manager has some to compare, and on the list after them.
+  await owner.goto(SCREENING_URL);
+  await expect(owner).toHaveURL(/[?&]screeningTab=duplicates\b/);
+  await expect(owner.getByRole("tab", { name: "Duplicates 1", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(groupHeading(owner, 1, 1)).toBeVisible();
   await expect(owner.getByRole("group", { name: "Kept, Manual" })).toContainText(ALPHA.title);
   await answerByKey(owner, "s");
@@ -131,8 +133,9 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
 
   await owner.goto(SCREENING_URL);
   await expect(headline(owner)).toHaveText("4 left");
-  await owner.getByRole("button", { name: /^All records/ }).click();
-  await expect(owner.getByRole("heading", { name: "All records", exact: true })).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "Title & abstract 4", exact: true })).toHaveAttribute("aria-selected", "true");
+  await showing(owner, "All").click();
+  await expect(owner).toHaveURL(/[?&]show=all\b/);
   await expect(owner.getByRole("button", { name: RECORD_TITLE })).toHaveCount(4);
 
   // 2. Reviewer B: Start opens the first record of the queue. Its order is md5 of the
@@ -144,8 +147,10 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   const reviewerContext = await browser.newContext();
   const reviewer = await reviewerContext.newPage();
   await loginViaUiAs(reviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
-  await openHome(reviewer, SCREENING_PROJECT_ID);
-  await reviewer.getByRole("button", { name: /^Start screening/ }).click();
+  await reviewer.goto(SCREENING_URL);
+  await expect(reviewer).toHaveURL(/[?&]screeningTab=title_abstract\b/, { timeout: 30_000 });
+  await expect(headline(reviewer)).toHaveText("4 left");
+  await reviewer.getByRole("button", { name: /^Start/ }).click();
   const fromDelta = queue.indexOf(DELTA.title);
   for (const title of queue.filter((name) => name !== DELTA.title)) {
     if (title === queue[fromDelta + 1]) {
@@ -158,12 +163,14 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await expect(recordTitle(reviewer, DELTA.title)).toBeFocused();
   await expect(reviewer.getByText("You: Include.")).toBeVisible();
   await answerWith(reviewer, "i");
-  await expect(headline(reviewer)).toHaveText("You are done. 4 wait for a second person.");
-  // The home takes the last answer back and opens its record; B gives the same answer again.
+  await expect(headline(reviewer)).toHaveText("You are done");
+  await expect(reviewer.getByText("4 wait for a second person.")).toBeVisible();
+  // The list takes the last answer back and opens its record; B gives the same answer again.
   await reviewer.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(recordTitle(reviewer, DELTA.title)).toBeFocused();
   await answerWith(reviewer, "i");
-  await expect(headline(reviewer)).toHaveText("You are done. 4 wait for a second person.");
+  await expect(headline(reviewer)).toHaveText("You are done");
+  await expect(reviewer.getByText("4 wait for a second person.")).toBeVisible();
 
   // 3. Reviewer C by API: agrees on Alpha and Gamma, disagrees on Beta, Delta last.
   const reviewerCToken = await login(REVIEWER_C_EMAIL, FIXTURE_PASSWORD);
@@ -192,24 +199,24 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
     "waiting",
   ]);
 
-  // 4. Reviewer B, one of the pair: the home sends them to Second look, where both answers
+  // 4. Reviewer B, one of the pair: the list sends them to To resolve, where both answers
   //    show; B settles the record with C's answer, and nothing is left there.
-  await openHome(reviewer, SCREENING_PROJECT_ID);
-  await reviewer.getByRole("button", { name: /^Go to Second look/ }).click();
+  await openTitleList(reviewer, SCREENING_PROJECT_ID);
+  await reviewer.getByRole("button", { name: /^Resolve 1 record/ }).click();
   await expect(reviewer).toHaveURL(/[?&]screeningTab=second_look\b/);
-  await expect(reviewer.getByRole("tab", { name: "Second look 1", exact: true })).toBeVisible();
+  await expect(reviewer.getByRole("tab", { name: "To resolve 1", exact: true })).toBeVisible();
   await reviewer.getByRole("button", { name: BETA.title, exact: true }).click();
   await expect(recordTitle(reviewer, BETA.title)).toBeFocused();
   await expect(reviewer.getByText("You: Include")).toBeVisible();
   await expect(reviewer.getByText(`${REVIEWER_C_NAME}: Exclude`)).toBeVisible();
   await pastKeyGuard(reviewer);
   await reviewer.keyboard.press("e");
-  await expect(reviewer.getByText("Nothing needs a second look.")).toBeVisible();
+  await expect(reviewer.getByRole("heading", { name: "Nothing to resolve", exact: true })).toBeVisible();
   await reviewerContext.close();
 
   // 5. Owner: the full-text step turns on in Setup; the two
   //    title/abstract includes are in full text by themselves.
-  await openHome(owner, SCREENING_PROJECT_ID);
+  await openTitleList(owner, SCREENING_PROJECT_ID);
   await expect(panelView(owner, "Setup")).toBeVisible(); // the panel of step 1, remembered
   await whoDecides(owner, "full text", "One person decides");
   await saveWhoDecides(owner);
@@ -217,8 +224,8 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await owner.getByRole("button", { name: "Toggle side panel" }).click();
   await owner.getByRole("tab", { name: "Full text 2", exact: true }).click();
   await expect(owner).toHaveURL(/[?&]screeningTab=full_text\b/);
-  await expect(headline(owner)).toHaveText("2 full texts left");
-  await expect(owner.getByText("1 to read, 1 without a PDF.")).toBeVisible();
+  await expect(headline(owner)).toHaveText("2 left");
+  await expect(owner.getByText("1 has no PDF.")).toBeVisible();
 
   // 6. Reviewer B at full text: Start opens the first report. The one with a PDF shows it and is
   //    excluded with a criterion by key; the one without says so and is answered Not retrieved.
@@ -226,7 +233,7 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   const ftReviewer = await ftContext.newPage();
   await loginViaUiAs(ftReviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
   await ftReviewer.goto(FULL_TEXT_URL);
-  await ftReviewer.getByRole("button", { name: /^Start screening/ }).click({ timeout: 30_000 });
+  await ftReviewer.getByRole("button", { name: /^Start/ }).click({ timeout: 30_000 });
   const reports = await recordsOf(reviewerToken, SCREENING_PROJECT_ID, "full_text");
   expect(reports.map(({ title }) => title).sort()).toEqual([ALPHA.title, GAMMA.title]);
   for (const { title } of reports) {
@@ -249,16 +256,14 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
       expect((await saved).status()).toBe(200);
     }
   }
-  await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (1)", exact: true })).toBeVisible();
+  await expect(ftReviewer.getByText("1 has no PDF.")).toBeVisible();
 
   // 6b. The old Missing PDFs address lists Gamma alone, though it is answered; a PDF added from
   //     its page leaves the outcome alone. Nothing is asserted on the page while the upload
   //     dialog is open (Radix hides it from role queries).
   await ftReviewer.goto(`${FULL_TEXT_URL}&pdf=missing&status=all`);
-  await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (1)", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(ftReviewer).toHaveURL(/[?&]show=all&pdf=missing\b|[?&]pdf=missing&show=all\b/);
+  await expect(ftReviewer.getByRole("button", { name: "Show all reports", exact: true })).toBeVisible();
   await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
   await expect(ftReviewer.getByRole("button", { name: ALPHA.title, exact: true })).toHaveCount(0);
   await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
@@ -266,7 +271,9 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await addPdfInDialog(ftReviewer, "gamma.pdf");
   await expect(ftReviewer.getByText(/The outcome stays Not retrieved/)).toBeVisible();
   await ftReviewer.goto(`${FULL_TEXT_URL}&list=1`);
-  await expect(ftReviewer.getByRole("button", { name: "Missing PDFs (0)", exact: true })).toBeVisible();
+  await expect(ftReviewer).toHaveURL(/[?&]show=all\b/);
+  await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
+  await expect(ftReviewer.getByText(/no PDF/)).toHaveCount(0);
   await ftContext.close();
 
   // 7. Owner: PRISMA counts the outcomes of both phases.
@@ -394,7 +401,7 @@ test("marks a report as selected outside prumo, shows it, and removes it", async
 /**
  * An article typed in the browser form is written straight to the database, past the API: the
  * database itself puts it in screening. A project that screens (one person, set here) counts it in
- * the home's number on the next load, with no other step. The copy of the waiting duplicate pair is held
+ * the list's number on the next load, with no other step. The copy of the waiting duplicate pair is held
  * out of the queue, so the five fixture articles leave four there, and the typed one is the fifth.
  */
 for (const [width, height, touch] of [
@@ -411,7 +418,7 @@ for (const [width, height, touch] of [
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
     const page = await context.newPage();
     await loginViaUiAs(page, OWNER_EMAIL, FIXTURE_PASSWORD);
-    await openHome(page, SCREENING_PROJECT_ID);
+    await openTitleList(page, SCREENING_PROJECT_ID);
     await expect(headline(page)).toHaveText("4 left");
     await page.goto(`/projects/${SCREENING_PROJECT_ID}?tab=articles`);
     await page.getByRole("button", { name: "Add article", exact: true }).click();
@@ -425,9 +432,9 @@ for (const [width, height, touch] of [
     else await expect(panel).toContainText("No article selected", saved);
     await expect(page.getByTestId("articles-shell-list").getByText(title, { exact: true })).toBeVisible();
 
-    await openHome(page, SCREENING_PROJECT_ID);
+    await openTitleList(page, SCREENING_PROJECT_ID);
     await expect(headline(page)).toHaveText("5 left");
-    await page.getByRole("button", { name: /^All records/ }).click();
+    await showing(page, "All").click();
     await expect(page.getByRole("button", { name: title, exact: true })).toBeVisible();
     await context.close();
     await resetScreeningProject();

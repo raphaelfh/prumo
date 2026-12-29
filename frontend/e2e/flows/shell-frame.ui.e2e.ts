@@ -13,7 +13,7 @@ import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { adminInsert } from "../_fixtures/supabase-admin";
-import { answerWith, openHome, openSetup, saveWhoDecides } from "../_fixtures/screening-title";
+import { answerWith, openTitleList, openSetup, saveWhoDecides } from "../_fixtures/screening-title";
 import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 const SIZES = [
@@ -88,7 +88,7 @@ async function projectWithArticles(page: Page): Promise<string> {
 async function projectWithScreening(page: Page): Promise<string> {
   const projectId = await createProject(page, uniqueName("frame screening"));
   await adminInsert("articles", [{ project_id: projectId, title: "Frame record" }]);
-  await openHome(page, projectId);
+  await openTitleList(page, projectId);
   await openSetup(page);
   await saveWhoDecides(page); // one person, which is preselected
   await panelToggle(page).click();
@@ -302,7 +302,7 @@ async function manyWaiting(page: Page): Promise<void> {
     const phase = new URL(route.request().url()).searchParams.get("phase");
     if (row) {
       body.data.rows = ["to_screen", "conflict"].flatMap((status) =>
-        // Second look adds up the two phases.
+        // To resolve adds up the two phases.
         Array.from({ length: status === "conflict" ? 988 : 1976 }, (_, index) => ({
           ...row, phase, status, assignment_id: `${phase}-${status}-${index}`, article_id: `${status}-${index}`,
         })),
@@ -328,14 +328,14 @@ test("the views of Screening keep their names and room with 1,976 waiting in eac
   for (const [pointer, window] of [["mouse", page], ["touch", finger]] as const) {
     await manyWaiting(window);
     await window.setViewportSize({ width: 390, height: 800 });
-    await open(window, projectId, "screening");
+    await open(window, projectId, "screening", "&screeningTab=title_abstract");
     await expect(header(window).getByRole("button", { name: "Title & abstract 1,976", exact: true })).toBeVisible();
     for (const width of [390, 600, 640, 739, 740, 800, 810, 826, 1024]) {
       await setBarWidth(window, width);
       expect(await barFaults(window), `${pointer}, bar of ${width}`).toEqual([]);
       await expect(header(window).getByRole("button", { name: "Setup", exact: true })).toBeVisible();
       if (width < 740) continue;
-      for (const view of ["Title & abstract", "Full text", "Duplicates", "Second look"]) {
+      for (const view of ["Title & abstract", "Full text", "Duplicates", "To resolve"]) {
         const tab = header(window).getByRole("tab", { name: `${view} 1,976`, exact: true });
         await expect(tab, `${pointer}, bar of ${width}`).toBeVisible();
         expect(await isCut(tab.getByText(view, { exact: true })), `${pointer}, bar of ${width}: "${view}" is cut`).toBe(false);
@@ -378,7 +378,7 @@ test("the views start at one place, whatever the view, and come back to it when 
       if (pressed === "true") expect(start, `Screening at ${size}, panel open`).toBeLessThanOrEqual(screening);
       else expect(start, `Screening at ${size}, panel closed`).toBe(screening);
     }
-    for (const [view, value] of [["Full text", "full_text"], ["Duplicates", "duplicates"], ["Second look", "second_look"], ["Title & abstract 1", "title_abstract"]]) {
+    for (const [view, value] of [["Full text", "full_text"], ["Duplicates", "duplicates"], ["To resolve", "second_look"], ["Title & abstract 1", "title_abstract"]]) {
       await chooseView(window, view);
       await expect(window).toHaveURL(new RegExp(`screeningTab=${value}`));
       expect(await viewsStart(window), `Screening at ${size}, ${view}`).toBe(screening);
