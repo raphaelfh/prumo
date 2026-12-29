@@ -35,7 +35,7 @@ This record gives the rule for all of it. The [screening design](../superpowers/
 
 Chosen: **A**. Section IX of the [constitution](../reference/constitution.md) holds the rule, and it takes the place of the two anti-goals above.
 
-**The roles.** The AI is off until a manager turns it on, sees what will be sent, how many records, which model and whose key, and agrees. It then reads the titles and abstracts beside one person or two people. It answers nothing: no outcome, no count of the review and no list of included records changes because of it.
+**The roles.** The AI is off until a manager turns it on, sees what will be sent, how many records, which model and whose key, and agrees. It then reads the titles and abstracts beside one person or two people. It answers nothing: no outcome, no count of the review and no list of included records changes because of it. The one exception is AI only, at title and abstract, with conditions of its own: [ADR 0033](0033-ai-only-after-a-random-check.md).
 
 **Hidden until the answer.** With one person deciding, a result is shown once that person has answered the record. With two, once they have answered and the record is decided or in conflict. A manager is no exception.
 
@@ -96,4 +96,5 @@ A team that wants this can choose it by name (One person, AI first). It is not w
 
 ## More Information
 
+- [ADR 0033](0033-ai-only-after-a-random-check.md): when the AI may decide alone.
 - [ADR 0027](0027-protocol-versions.md): the versions of the protocol the criteria come from.
