@@ -26,7 +26,7 @@ function* strings(value: unknown): Iterable<string> {
 describe('user-facing copy does not leak the internal "Run" entity', () => {
   it('phrases the consensus banner around "article", never "Run"', () => {
     expect(consensus.runsBannerTitle).toBe(
-      'These settings only affect articles started from now on',
+      'These settings only affect articles started from now on.',
     );
     expect(consensus.runsBannerBody).toBe(
       'Articles already in progress keep the settings they started with. Changes here apply the next time an article is opened for extraction or assessment.',

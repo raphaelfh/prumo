@@ -21,6 +21,14 @@ from app.services.screening_assignment_states import AssignmentSnapshot, load_as
 from app.services.screening_policy import load_policy
 from app.utils.rate_limiter import limiter
 from app.worker.tasks import screening_ai_tasks
+from tests.integration.helpers.ai_check import (
+    AGAINST,
+    answer_all,
+    ask_check,
+    check_project,
+    finished,
+    started,
+)
 from tests.integration.helpers.ai_match import (
     ABSTRACT,
     CRITERIA,
@@ -50,6 +58,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     add_ruling,
     enroll_articles,
+    make_screening_article,
     set_policy,
     withdraw_decision,
 )
@@ -143,6 +152,8 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
         )
     ).all()
 
+    checks = await _checks(db, project)
+
     def saw(record: UUID, person: UUID, at: datetime, *what: str) -> bool:
         """A result: a place in the order is none."""
         kinds = what or ("match", "findings", "second_look", "earlier", "suggestion")
@@ -193,7 +204,8 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
         given = [a for a in answers if a.record == record and a.withdraws_id is None]
         ruled = [r for r in rulings if r.record == record]
         for d in s.decisions:
-            if ai_first(d.created_at):
+            drawn = any(c.at <= d.created_at <= (c.ended_at or d.created_at) for c in checks)
+            if ai_first(d.created_at) and not drawn:
                 about = (record, d.reviewer_id, d.created_at)
                 if saw(*about, "findings", "second_look"):
                     n["findings_shown"] += 1
@@ -250,7 +262,7 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
                 excluded = s.state.outcome.decision == "exclude"
                 n["fitted" if excluded == _against(last) else "not_fitted"] += 1
 
-    open_ = len(records) > len(decided)
+    open_ = len(records) > len(decided) or any(c.ended_at is None for c in checks)
     of_article = {s.article_id: i for i, s in records.items()}
     return {
         "read": n["read"],
@@ -277,6 +289,50 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
             "lost_finding": n["lost"],
         },
     }
+
+
+async def _checks(db: AsyncSession, project: UUID) -> list[Any]:
+    sql = (
+        "SELECT *, started_at AS at FROM screening_ai_checks WHERE project_id = :p ORDER BY number"
+    )
+    return list((await db.execute(text(sql), {"p": str(project)})).all())
+
+
+async def _recount_checks(db: AsyncSession, project: UUID) -> list[dict[str, Any]]:
+    """Each check from the records it judged; one that is open or was given up judged none."""
+    loaded = await load_assignments(db, project_id=project, phase=TITLE_ABSTRACT)
+    records = loaded.states(TITLE_ABSTRACT, await load_policy(db, project))
+    counted = []
+    for check in await _checks(db, project):
+        rows = (
+            await db.execute(
+                text("SELECT * FROM screening_ai_check_records WHERE check_id = :c"),
+                {"c": str(check.id)},
+            )
+        ).all()
+        judged = {r.assignment_id: r for r in rows if r.person_outcome is not None}
+        kept = [r for r in judged.values() if r.person_outcome != "exclude"]
+        now = {i: records[i].state.outcome for i in judged if i in records}
+        told = check.ended_how in ("finished", "too_few")
+        counted.append(
+            {
+                "number": check.number,
+                "ended_how": check.ended_how,
+                "people": check.needed,
+                "drawn": len(rows),
+                "answered": len(judged) if told else check.answered,
+                "kept": len(kept) if told else check.kept,
+                "dropped": sum(r.would_drop for r in kept)
+                if check.ended_how == "finished"
+                else None,
+                "changed_later": sum(
+                    o is not None and o.decision != judged[i].person_outcome for i, o in now.items()
+                )
+                if told
+                else None,
+            }
+        )
+    return counted
 
 
 # --- any order of changes -----------------------------------------------------------------------
@@ -974,3 +1030,130 @@ async def test_it_stays_told_after_the_tick_is_off(db_session: AsyncSession) -> 
     off = await _match(db, project)
     assert on["agreement"] == {"fitted": 1, "not_fitted": 0, "lost_finding": 0}
     assert off | {"line": None} == on | {"line": None}
+
+
+# --- the random check -----------------------------------------------------------------------------
+
+
+async def _import(db: AsyncSession, project: UUID) -> list[UUID]:
+    """Eleven more records, as of now: the whole test is one transaction."""
+    articles = [
+        await make_screening_article(db, project, title=f"New {i}", abstract=ABSTRACT)
+        for i in range(11)
+    ]
+    return await enroll_articles(db, project, articles, by=MANAGER, enrolled_at=datetime.now(UTC))
+
+
+async def test_every_check_is_named_given_up_ones_too(db_session: AsyncSession) -> None:
+    project, records, run = await check_project(db_session, 12, against=[0, 1])
+    first = await started(db_session, project)
+    facts = await _facts(db_session, project)
+    assert facts is not None
+    (open_,) = facts["checks"]
+    figures = ("answered", "kept", "dropped", "shown_percent", "placed_before", "seen_before")
+    assert {open_[k] for k in (*figures, "left_the_review", "changed_later", "ended_at")} == {None}
+    assert (open_["number"], open_["drawn"], open_["people"]) == (1, 12, 1)
+
+    await answer_all(db_session, MANAGER, first["next"][:2])
+    assert (await ask_check(db_session, project, "give_up", first["check_id"])).status_code == 200
+
+    more = await _import(db_session, project)
+    for at, record in enumerate(more):
+        await store_reading(db_session, run, record, **(AGAINST if at == 0 else {}))
+    await db_session.commit()
+    second = await started(db_session, project)
+    await answer_all(db_session, MANAGER, second["next"])
+    result = (await finished(db_session, project, second["check_id"]))["result"]
+
+    facts = await _facts(db_session, project)
+    assert facts is not None
+    given_up, done = facts["checks"]
+    assert (given_up["ended_how"], given_up["answered"], given_up["kept"]) == ("given_up", 2, 2)
+    assert given_up["dropped"] is None and given_up["shown_percent"] is None
+    assert (done["number"], done["ended_how"], done["drawn"]) == (2, "finished", 11)
+    assert {k: done[k] for k in figures} == {k: result[k] for k in figures}
+    assert done["changed_later"] == 0
+    assert done["model"] == facts["title_abstract"]["models"][0]
+    assert done["prompt_version"] == facts["title_abstract"]["prompt_versions"][0]
+
+
+async def test_an_answer_changed_after_the_check_is_told_not_counted_anew(
+    db_session: AsyncSession,
+) -> None:
+    project, records, _ = await check_project(db_session, 10)
+    check = await started(db_session, project)
+    await answer_all(db_session, MANAGER, records)
+    await finished(db_session, project, check["check_id"])
+    await answer(db_session, MANAGER, records[0], "exclude")
+
+    facts = await _facts(db_session, project)
+    assert facts is not None
+    (told,) = facts["checks"]
+    assert (told["kept"], told["changed_later"]) == (10, 1)
+
+
+async def test_an_answer_taken_back_after_the_check_is_not_told(db_session: AsyncSession) -> None:
+    project, records, _ = await check_project(db_session, 10)
+    check = await started(db_session, project)
+    await answer_all(db_session, MANAGER, records[:-1])
+    last = (await answer(db_session, MANAGER, records[-1], "include"))["my_decision"]["id"]
+    await finished(db_session, project, check["check_id"])
+    body = {"phase": TITLE_ABSTRACT, "decision_id": last}
+    undone = await request(db_session, MANAGER, "POST", url(project, "undo"), body)
+    assert undone.status_code == 200, undone.text
+
+    facts = await _facts(db_session, project)
+    assert facts is not None
+    (told,) = facts["checks"]
+    assert (told["kept"], told["changed_later"]) == (10, 0)
+
+
+async def test_a_review_without_a_check_names_none(db_session: AsyncSession) -> None:
+    project, _, _ = await check_project(db_session, 1)
+    facts = await _facts(db_session, project)
+    assert facts is not None and facts["checks"] == []
+
+
+@pytest.mark.parametrize("seed", range(6))
+async def test_methods_equal_a_recount_with_checks_in_the_sequence(
+    db_session: AsyncSession, seed: int
+) -> None:
+    chance = random.Random(seed)
+    decides = chance.choice(["one_person", "two_people"])
+    project, _, run = await check_project(db_session, 11, against=[2, 5], decides=decides)
+    people = [MANAGER]
+    if decides == "two_people":
+        people.append(await add_member(db_session, project, "reviewer"))
+    await db_session.commit()
+
+    async def same(told: str) -> None:
+        facts = await _facts(db_session, project)
+        assert facts is not None
+        counted = await _recount(db_session, project)
+        phase = facts["title_abstract"]
+        assert {k: phase[k] for k in counted} == counted, (seed, told)
+        by_hand = await _recount_checks(db_session, project)
+        assert [{k: c[k] for k in by_hand[0]} for c in facts["checks"]] == by_hand, (seed, told)
+
+    for part in range(2):
+        limiter.reset()
+        check = await started(db_session, project)
+        await same("started")
+        for record in check["next"]:
+            said = chance.choice(["include", "maybe", "include", "exclude"])
+            for person in people:
+                await answer_all(db_session, person, [UUID(record)], said)
+        await same("answered")
+        end = "give_up" if chance.random() < 0.4 else "finish"
+        response = await ask_check(db_session, project, end, check["check_id"])
+        assert response.status_code == 200, response.text
+        await same(end)
+        for record in chance.sample(check["next"], 4):
+            now = chance.choice(["include", "exclude"])
+            await add_ruling(db_session, UUID(record), MANAGER, now)
+        await db_session.commit()
+        await same("changed")
+        if part == 0:
+            for record in await _import(db_session, project):
+                await store_reading(db_session, run, record, **chance.choice([AGAINST, {}]))
+            await db_session.commit()

@@ -4,7 +4,7 @@
 export const consensus = {
     // Tab + section
     tabConsensus: 'Review consensus',
-    runsBannerTitle: 'These settings only affect articles started from now on',
+    runsBannerTitle: 'These settings only affect articles started from now on.',
     runsBannerBody:
         'Articles already in progress keep the settings they started with. Changes here apply the next time an article is opened for extraction or assessment.',
 

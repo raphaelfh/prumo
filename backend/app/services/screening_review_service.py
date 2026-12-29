@@ -64,6 +64,7 @@ from app.services.duplicate_read_service import held_copies
 from app.services.profile_names import profile_names
 from app.services.project_ai_context import exclusion_reasons_for, load_inclusion_criteria
 from app.services.screening_ai_differences import shown_difference
+from app.services.screening_ai_results import check_open
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
     assignment_states,
@@ -241,7 +242,8 @@ class ScreeningReviewService:
         phase's snapshot. The phase reads share no snapshot: a
         transition committed between them can show an overlap for one fetch;
         read-only, it self-heals on the next fetch. While nobody has chosen who decides,
-        every record is pending.
+        every record is pending. During a random check nobody has an order of their own: all
+        read in the order of the draw.
         """
         policy = await load_policy(self.db, project_id)
         reviewer_count = policy.phase(phase or TITLE_ABSTRACT).required
@@ -252,7 +254,9 @@ class ScreeningReviewService:
         held = await held_copies(self.db, project_id) if roles.can_review else {}
         mine = (
             await ScreeningOrderService(self.db).order_for(project_id, viewer_id)
-            if phase == TITLE_ABSTRACT and roles.can_review
+            if phase == TITLE_ABSTRACT
+            and roles.can_review
+            and not await check_open(self.db, project_id)
             else None
         )
         rows = await self._phase_rows(
@@ -438,11 +442,12 @@ class ScreeningReviewService:
         """What sorted the list that brought the record to the caller's first answer on it.
 
         The client says only that a sorted list did; the version is the server's own. A later
-        answer repeats the first one's, which alone tells how the record came.
+        answer repeats the first one's, which alone tells how the record came. During a random
+        check the draw brings it, whatever a page opened before says.
         """
         if ref.phase != TITLE_ABSTRACT:
             return None
-        if not body.from_sorted_list:
+        if not body.from_sorted_list or await check_open(self.db, ref.project_id):
             return 0
         return await ScreeningOrderService(self.db).stored_version(ref.project_id, reviewer_id)
 

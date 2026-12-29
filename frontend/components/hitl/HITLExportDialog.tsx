@@ -239,11 +239,6 @@ export function HITLExportDialog({
     const modeReady =
         mode !== "single_user" ||
         (reviewerId !== null && reviewers.some((r) => r.id === reviewerId));
-    // A Codebook carries no article data, so it needs no articles in scope (§3).
-    const canSubmit =
-        (articleCount > 0 || shape === "dictionary") &&
-        modeReady && selectedTemplateIds.length > 0 && !submitting;
-
     // "N of M reports": what the server would export for the first selected
     // tool in this scope. A Codebook carries no article data, so it has none.
     const previewTemplateId = selectedTemplateIds[0] ?? null;
@@ -260,6 +255,17 @@ export function HITLExportDialog({
             }
             : null,
     );
+    // The preview counts the first tool only: with several, another may have reports.
+    // A failed or running refetch keeps the old figure, which must not block.
+    const nothingToExport =
+        shape !== "dictionary" &&
+        selectedTemplateIds.length === 1 &&
+        !scopePreview.isError && !scopePreview.isFetching &&
+        scopePreview.data?.exportable_count === 0;
+    // A Codebook carries no article data, so it needs no articles in scope (§3).
+    const canSubmit =
+        (articleCount > 0 || shape === "dictionary") && !nothingToExport &&
+        modeReady && selectedTemplateIds.length > 0 && !submitting;
     const omittedByReason = (() => {
         const counts = new Map<ExportOmitReason, number>();
         for (const row of scopePreview.data?.omitted ?? []) {

@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0122_screening_ai_first"
+    expected_head = "0123_ai_random_check"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -5337,3 +5337,83 @@ async def test_ai_first_goes_up_and_down_over_the_rows_of_the_ai_match(
 
     _run_alembic("upgrade", "0122_screening_ai_first", database_url=migration_db_url)
     assert await rows(_R122_SHOWS) == [(["after"],)]
+
+
+# --- 0123: the random check -----------------------------------------------------------------
+_R123_STATE = text(
+    "SELECT to_regclass('public.screening_ai_checks') IS NOT NULL, "
+    "to_regclass('public.screening_ai_check_records') IS NOT NULL, "
+    "(SELECT count(*) FROM pg_proc WHERE proname IN "
+    " ('refuse_screening_ai_check_change', 'refuse_ai_check_record_change'))"
+)
+_R123_ROWS = text(
+    "SELECT to_jsonb(p)::text FROM public.screening_policies p WHERE p.project_id = :p "
+    "UNION ALL SELECT to_jsonb(a)::text FROM public.screening_assignments a "
+    "WHERE a.project_id = :p "
+    "UNION ALL SELECT to_jsonb(d)::text FROM public.screening_decisions d "
+    "JOIN public.screening_assignments a ON a.id = d.assignment_id WHERE a.project_id = :p "
+    "UNION ALL SELECT to_jsonb(s)::text FROM public.screening_ai_suggestions s "
+    "JOIN public.screening_assignments a ON a.id = s.assignment_id WHERE a.project_id = :p "
+    "UNION ALL SELECT to_jsonb(v)::text FROM public.screening_ai_views v "
+    "JOIN public.screening_assignments a ON a.id = v.assignment_id WHERE a.project_id = :p "
+    "ORDER BY 1"
+)
+_R123_COUNTS = text(
+    "SELECT (SELECT count(*) FROM public.screening_ai_checks), "
+    "(SELECT count(*) FROM public.screening_ai_check_records)"
+)
+# What the new server stores: a finished check with a judged record and one whose reading failed,
+# and an open one.
+_R123_NEW_ROWS = (
+    "INSERT INTO public.screening_ai_checks (id, project_id, number, identity, needed, drawn, "
+    f"started_by) VALUES ('{_R121_ID(11)}', '{_R121_PROJECT}', 1, 'i', 1, 2, '{_R121_PROFILE}')",
+    "INSERT INTO public.screening_ai_check_records (check_id, position, assignment_id, "
+    f"suggestion_id) VALUES ('{_R121_ID(11)}', 1, {_r121_record(5)}, '{_R121_ID(10)}'), "
+    f"('{_R121_ID(11)}', 2, {_r121_record(7)}, NULL)",
+    "UPDATE public.screening_ai_check_records SET person_outcome = 'include', would_drop = true "
+    f"WHERE check_id = '{_R121_ID(11)}' AND position = 1",
+    "UPDATE public.screening_ai_checks SET ended_at = now(), ended_by = started_by, "
+    "ended_how = 'too_few', answered = 2, kept = 1, left_review = 0, dropped = 1, "
+    f"placed_before = 0, seen_before = 0 WHERE id = '{_R121_ID(11)}'",
+    "INSERT INTO public.screening_ai_checks (project_id, number, identity, needed, drawn, "
+    f"started_by) VALUES ('{_R121_PROJECT}', 2, 'j', 2, 1, '{_R121_PROFILE}')",
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("match_0121")
+async def test_the_random_check_goes_up_and_down_over_the_rows_of_the_ai(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """Up changes no row; down takes the checks and nothing else; up again starts empty."""
+    session = migration_session
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        params = {"p": _R121_PROJECT} if ":p" in statement.text else {}
+        found = [tuple(row) for row in await session.execute(statement, params)]
+        await session.rollback()
+        return found
+
+    async def store(statements: tuple[str, ...]) -> None:
+        for statement in statements:
+            await session.execute(text(statement))
+        await session.commit()
+
+    _run_alembic("upgrade", "0122_screening_ai_first", database_url=migration_db_url)
+    await store(_R121_NEW_ROWS + _R122_NEW_ROWS)
+    before = await rows(_R123_ROWS)
+    assert await rows(_R123_STATE) == [(False, False, 0)]
+
+    _run_alembic("upgrade", "0123_ai_random_check", database_url=migration_db_url)
+    assert await rows(_R123_STATE) == [(True, True, 2)]
+    assert await rows(_R123_ROWS) == before
+    await store(_R123_NEW_ROWS)
+    assert await rows(_R123_COUNTS) == [(2, 2)]
+
+    _run_alembic("downgrade", "0122_screening_ai_first", database_url=migration_db_url)
+    assert await rows(_R123_STATE) == [(False, False, 0)]
+    assert await rows(_R123_ROWS) == before
+
+    _run_alembic("upgrade", "0123_ai_random_check", database_url=migration_db_url)
+    assert await rows(_R123_STATE) == [(True, True, 2)]
+    assert await rows(_R123_COUNTS) == [(0, 0)]

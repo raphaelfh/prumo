@@ -1,5 +1,5 @@
-"""Schema contract of the screening AI tables (``0099_screening_ai``, ``0121_screening_ai_match``):
-posture (deny_all, no client privilege), the ``shape`` CHECK of each outcome, the consent that a
+"""Schema contract of the screening AI tables (``0099_screening_ai``, ``0121_screening_ai_match``,
+``0123_ai_random_check``): posture (deny_all, no client privilege), the ``shape`` CHECK of each outcome, the consent that a
 reading needs, what a policy may say about the AI, the append-only triggers and the deletes.
 """
 
@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.screening import ScreeningAssignment, ScreeningDecision, ScreeningPolicy
 from app.models.screening_ai import (
+    ScreeningAiCheck,
+    ScreeningAiCheckRecord,
     ScreeningAiConsent,
     ScreeningAiRun,
     ScreeningAiSuggestion,
@@ -35,6 +37,8 @@ _TABLES = [
     "screening_ai_suggestions",
     "screening_ai_consents",
     "screening_ai_views",
+    "screening_ai_checks",
+    "screening_ai_check_records",
 ]
 _APPEND_ONLY = ["screening_ai_suggestions", "screening_ai_views"]
 _SNAPSHOT = {
@@ -684,3 +688,192 @@ async def test_deleting_an_article_or_project_takes_its_views(
         await delete_project_row(db, pid)
         await db.commit()
         assert await left() == (0, 0, 0, 0, 0)
+
+
+# --- the random check (0123) ----------------------------------------------------------------
+
+_CHECKS = "public.screening_ai_checks"
+_DRAWN = "public.screening_ai_check_records"
+_FINISHED = (
+    "ended_at = now(), ended_by = started_by, ended_how = 'finished', answered = 12, kept = 10, "
+    "left_review = 0, dropped = 1, placed_before = 0, seen_before = 0"
+)
+
+
+def _check(project_id: UUID, **values: Any) -> ScreeningAiCheck:
+    fields: dict[str, Any] = {
+        "phase": "title_abstract",
+        "number": 1,
+        "identity": "identity",
+        "needed": 1,
+        "drawn": 1,
+        "started_by": SEED.primary_profile,
+    } | values
+    return ScreeningAiCheck(project_id=project_id, **fields)
+
+
+async def _open_check(db: AsyncSession) -> tuple[UUID, UUID, UUID, UUID]:
+    """(project_id, assignment_id, check_id, record_id) of a check with one drawn record."""
+    project_id, assignment, run_id = await _reading_place(db)
+    check = _check(project_id)
+    db.add(check)
+    await db.flush()
+    record = ScreeningAiCheckRecord(
+        check_id=check.id,
+        position=1,
+        assignment_id=assignment,
+        suggestion_id=await add_reading(db, run_id, assignment),
+    )
+    db.add(record)
+    await db.flush()
+    return project_id, assignment, check.id, record.id
+
+
+async def _change(db: AsyncSession, statement: str, row_id: UUID) -> None:
+    await db.execute(text(f"{statement} WHERE id = :id"), {"id": str(row_id)})  # noqa: S608
+
+
+async def _change_refused(db: AsyncSession, statement: str, row_id: UUID) -> None:
+    with pytest.raises(DBAPIError, match="screening_ai_check") as caught:
+        async with db.begin_nested():
+            await _change(db, statement, row_id)
+    assert getattr(caught.value.orig, "sqlstate", None) == "42501", statement
+
+
+async def test_a_second_open_check_is_refused(db_session: AsyncSession) -> None:
+    project_id, _, check, _ = await _open_check(db_session)
+    await _refused(db_session, _check(project_id, number=2), "uq_screening_ai_checks_open")
+    await _change(db_session, f"UPDATE {_CHECKS} SET {_FINISHED}", check)
+    await _refused(db_session, _check(project_id), "uq_screening_ai_checks_number")
+    db_session.add(_check(project_id, number=2))
+    await db_session.flush()
+
+
+async def test_full_text_is_refused(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await _refused(
+        db_session, _check(project_id, phase="full_text"), "ck_screening_ai_checks_phase"
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "constraint"),
+    [
+        ("ended_at = now()", "ended_together"),
+        (_FINISHED.replace("answered = 12", "answered = 3"), "result"),
+        (_FINISHED.replace("kept = 10", "kept = 9"), "result"),
+        (_FINISHED.replace("dropped = 1", "dropped = 11"), "result"),
+        (_FINISHED.replace("'finished'", "'too_few'"), "result"),
+        (_FINISHED.replace("'finished'", "'given_up'"), "result"),
+        (_FINISHED.replace("'finished'", "'stopped'"), "ended_how"),
+    ],
+)
+async def test_a_check_ends_with_the_figures_of_its_kind(
+    db_session: AsyncSession, change: str, constraint: str
+) -> None:
+    _, _, check, _ = await _open_check(db_session)
+    with pytest.raises(IntegrityError, match=f"ck_screening_ai_checks_{constraint}"):
+        await _change(db_session, f"UPDATE {_CHECKS} SET {change}", check)
+
+
+async def test_a_stored_result_cannot_be_changed(db_session: AsyncSession) -> None:
+    """The backend writes as the owner, so these triggers hold for the owner too."""
+    _, _, check, record = await _open_check(db_session)
+    for change in ("identity = 'other'", "drawn = 9", "started_at = now()", "number = 7"):
+        await _change_refused(db_session, f"UPDATE {_CHECKS} SET {change}", check)
+    await _change_refused(db_session, f"DELETE FROM {_CHECKS}", check)
+
+    await _change(db_session, f"UPDATE {_CHECKS} SET {_FINISHED}", check)
+    outcome = "person_outcome = 'include', would_drop = true"
+    await _change(db_session, f"UPDATE {_DRAWN} SET {outcome}", record)
+    for change in ("dropped = 0", "ended_at = NULL", "ended_how = 'given_up'", "seen_before = 1"):
+        await _change_refused(db_session, f"UPDATE {_CHECKS} SET {change}", check)
+    for change in ("would_drop = false", "person_outcome = 'exclude'", "person_outcome = NULL"):
+        await _change_refused(db_session, f"UPDATE {_DRAWN} SET {change}", record)
+
+    accepted = "accepted_by = started_by, accepted_at = now()"
+    await _change(db_session, f"UPDATE {_CHECKS} SET {accepted}", check)
+    for change in (accepted, "accepted_by = NULL, accepted_at = NULL"):
+        await _change_refused(db_session, f"UPDATE {_CHECKS} SET {change}", check)
+
+
+async def test_a_position_cannot_be_changed(db_session: AsyncSession) -> None:
+    _, _, check, record = await _open_check(db_session)
+    for change in (
+        "position = 2",
+        "suggestion_id = NULL",
+        "assignment_id = gen_random_uuid()",
+        "position = 2, person_outcome = 'include', would_drop = false",
+    ):
+        await _change_refused(db_session, f"UPDATE {_DRAWN} SET {change}", record)
+    await _change_refused(db_session, f"DELETE FROM {_DRAWN}", record)
+
+
+async def test_a_record_and_a_position_stand_once_in_a_check(db_session: AsyncSession) -> None:
+    project_id, assignment, check, _ = await _open_check(db_session)
+    again = ScreeningAiCheckRecord(check_id=check, position=2, assignment_id=assignment)
+    await _refused(db_session, again, "uq_screening_ai_check_records_assignment")
+    article = await make_screening_article(db_session, project_id, title="C", abstract="D")
+    (other,) = await enroll_articles(db_session, project_id, [article], by=SEED.primary_profile)
+    same_place = ScreeningAiCheckRecord(check_id=check, position=1, assignment_id=other)
+    await _refused(db_session, same_place, "uq_screening_ai_check_records_position")
+
+
+async def test_the_reading_of_a_drawn_record_is_deferred_no_action(
+    db_session: AsyncSession,
+) -> None:
+    key = await db_session.execute(
+        text(
+            "SELECT confdeltype::text, condeferrable, condeferred FROM pg_constraint "
+            "WHERE conname = 'fk_screening_ai_check_records_suggestion_id'"
+        )
+    )
+    assert tuple(key.one()) == ("a", True, True)
+
+
+async def test_deleting_an_article_or_project_with_a_check(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Committed, so that the deferred key of the reading is checked."""
+    async with throwaway_project(session_factory) as pid, session_factory() as db:
+        articles = [await make_screening_article(db, pid) for _ in range(2)]
+        assignments = await enroll_articles(db, pid, articles, by=SEED.primary_profile)
+        run = ScreeningAiRun(
+            project_id=pid,
+            created_by=SEED.primary_profile,
+            engine={},
+            prompt={},
+            assignment_ids=assignments,
+            identity="identity",
+            consent_id=await make_consent(db, pid, SEED.primary_profile),
+        )
+        check = _check(pid, drawn=2)
+        db.add_all([run, check])
+        await db.flush()
+        for position, assignment in enumerate(assignments, start=1):
+            suggestion = await add_reading(db, run.id, assignment)
+            db.add(
+                ScreeningAiCheckRecord(
+                    check_id=check.id,
+                    position=position,
+                    assignment_id=assignment,
+                    suggestion_id=suggestion,
+                )
+            )
+        await db.commit()
+
+        async def left() -> tuple[int, int]:
+            checks = select(func.count()).where(ScreeningAiCheck.project_id == pid)
+            drawn = select(func.count()).where(
+                ScreeningAiCheckRecord.assignment_id.in_(assignments)
+            )
+            return await db.scalar(checks) or 0, await db.scalar(drawn) or 0
+
+        assert await left() == (1, 2)
+        await db.execute(text("DELETE FROM public.articles WHERE id = :a"), {"a": str(articles[0])})
+        await db.commit()
+        assert await left() == (1, 1)
+
+        await delete_project_row(db, pid)
+        await db.commit()
+        assert await left() == (0, 0)

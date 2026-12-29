@@ -18,6 +18,7 @@ export interface RunHeaderValue {
   kind: RunKind;
   stage: ExtractionRunStage | null;
   isRevision: boolean;
+  /** Omitted until the caller's role is known. */
   role?: UserRole;
   isBlind: boolean;
   canReveal: boolean;
@@ -26,8 +27,9 @@ export interface RunHeaderValue {
   reviewers: {
     count: number;
     required: number;
-    divergent: number;
-    /** "N/M reviewers ready" advisory hint (extract stage). Omitted when N/A. */
+    /** Diverging fields without a consensus decision. */
+    unresolved: number;
+    /** "N/M reviewers ready" advisory count (extract stage). Omitted when N/A or not known yet. */
     ready?: number;
     readyTotal?: number;
   };

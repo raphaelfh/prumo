@@ -1,9 +1,10 @@
-"""The AI in screening: consents, runs, results, and who was shown which result.
+"""The AI in screening: consents, runs, results, who was shown which result, and random checks.
 
 Backend-only tables (RLS deny-all, no PostgREST read path): a result shown to a
 person before their team's choice allows it would defeat blind screening, so the
 API alone decides who may read one (``screening_ai_results.may_see``).
-A consent changes once, when it ends; a run only through ``cancelled_at``. Results
+A consent changes once, when it ends; a run only through ``cancelled_at``; a random check when
+it ends and when its result is accepted. Results
 and views are INSERT-only (``refuse_append_only_change``, constitution §IX): "no
 information" is a recorded ``outcome``, never a missing row. A scored result
 carries its generation snapshot (provider/model, prompt, sampling parameters,
@@ -60,6 +61,18 @@ _SHAPE = (
     "OR (outcome IN ('no_abstract', 'no_pdf', 'unreadable', 'too_long') "
     f"AND {_NO_RESULT} AND error_code IS NULL "
     "AND input_text IS NULL AND generation_snapshot IS NULL)"
+)
+# What each end of a random check stores. A CHECK passes on NULL, so every column is named.
+_CHECK_RESULT = (
+    "(ended_how IS NULL AND num_nonnulls(answered, kept, left_review, dropped, placed_before, "
+    "seen_before) = 0) "
+    "OR (ended_how IS NOT NULL AND num_nulls(answered, kept, left_review) = 0 "
+    "AND 0 <= kept AND kept <= answered AND left_review >= 0 AND ("
+    "(ended_how = 'given_up' AND num_nonnulls(dropped, placed_before, seen_before) = 0) "
+    "OR (num_nulls(dropped, placed_before, seen_before) = 0 "
+    "AND dropped BETWEEN 0 AND kept AND placed_before BETWEEN 0 AND answered "
+    "AND seen_before BETWEEN 0 AND answered "
+    "AND ((ended_how = 'finished' AND kept = 10) OR (ended_how = 'too_few' AND kept < 10)))))"
 )
 
 
@@ -269,5 +282,123 @@ class ScreeningAiView(Base, UUIDMixin):
         ),
         Index("ix_screening_ai_views_assignment_id", "assignment_id"),
         Index("ix_screening_ai_views_person_id", "person_id"),
+        {"schema": "public"},
+    )
+
+
+class ScreeningAiCheck(Base, UUIDMixin):
+    """One random check: people answer records drawn at random with the AI hidden, and its end
+    counts how many of those they kept the AI would have dropped."""
+
+    __tablename__ = "screening_ai_checks"
+
+    project_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("public.projects.id", ondelete="CASCADE"), nullable=False
+    )
+    phase: Mapped[str] = mapped_column(Text, nullable=False, server_default="title_abstract")
+    # 1, 2, 3 in the project: each new check makes it likelier that one looks good by chance.
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    # ``screening_ai_checks.reading_identity`` at the start: another one pauses the check.
+    identity: Mapped[str] = mapped_column(Text, nullable=False)
+    # How many people answered each record under the choice in force at the start.
+    needed: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # How many records were drawn: a deleted article takes its row along.
+    drawn: Mapped[int] = mapped_column(Integer, nullable=False)
+    started_by: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="RESTRICT")
+    )
+    ended_how: Mapped[str | None] = mapped_column(Text)
+    # Written once, at the end, over the unbroken run from position 1. A check that was given
+    # up holds the first three: what the AI would have dropped is not told of it.
+    answered: Mapped[int | None] = mapped_column(Integer)
+    kept: Mapped[int | None] = mapped_column(Integer)
+    left_review: Mapped[int | None] = mapped_column(Integer)
+    dropped: Mapped[int | None] = mapped_column(Integer)
+    placed_before: Mapped[int | None] = mapped_column(Integer)
+    seen_before: Mapped[int | None] = mapped_column(Integer)
+    # Empty until a manager lets the AI decide on the strength of this result.
+    accepted_by: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="RESTRICT")
+    )
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("phase = 'title_abstract'", name="phase"),
+        CheckConstraint("number > 0", name="number"),
+        CheckConstraint("needed IN (1, 2)", name="needed"),
+        CheckConstraint("drawn > 0", name="drawn"),
+        CheckConstraint("ended_how IN ('finished', 'given_up', 'too_few')", name="ended_how"),
+        CheckConstraint(
+            "(ended_at IS NULL) = (ended_how IS NULL) AND (ended_at IS NULL) = (ended_by IS NULL)",
+            name="ended_together",
+        ),
+        CheckConstraint(_CHECK_RESULT, name="result"),
+        CheckConstraint(
+            "(accepted_at IS NULL) = (accepted_by IS NULL) "
+            "AND (accepted_at IS NULL OR ended_how IS NOT DISTINCT FROM 'finished')",
+            name="accepted",
+        ),
+        Index(
+            "uq_screening_ai_checks_open",
+            "project_id",
+            unique=True,
+            postgresql_where=sql_text("ended_at IS NULL"),
+        ),
+        UniqueConstraint("project_id", "number", name="uq_screening_ai_checks_number"),
+        Index("ix_screening_ai_checks_started_by", "started_by"),
+        Index("ix_screening_ai_checks_ended_by", "ended_by"),
+        Index("ix_screening_ai_checks_accepted_by", "accepted_by"),
+        {"schema": "public"},
+    )
+
+
+class ScreeningAiCheckRecord(Base, UUIDMixin):
+    """One drawn record: its place in the order, stored before the first answer, and the reading
+    the check judges it by. The last two columns are written once, at the end."""
+
+    __tablename__ = "screening_ai_check_records"
+
+    check_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("public.screening_ai_checks.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    assignment_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("public.screening_assignments.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # NULL when the reading failed: the AI leaves such a record to a person.
+    suggestion_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        # Deferred NO ACTION: a delete takes the reading and this row in an order of its own.
+        ForeignKey(
+            "public.screening_ai_suggestions.id",
+            name="fk_screening_ai_check_records_suggestion_id",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+    )
+    person_outcome: Mapped[str | None] = mapped_column(Text)
+    would_drop: Mapped[bool | None] = mapped_column(Boolean)
+
+    __table_args__ = (
+        CheckConstraint("position > 0", name="position"),
+        CheckConstraint("person_outcome IN ('include', 'exclude', 'maybe')", name="person_outcome"),
+        CheckConstraint("(person_outcome IS NULL) = (would_drop IS NULL)", name="judged"),
+        UniqueConstraint("check_id", "position", name="uq_screening_ai_check_records_position"),
+        UniqueConstraint(
+            "check_id", "assignment_id", name="uq_screening_ai_check_records_assignment"
+        ),
+        Index("ix_screening_ai_check_records_assignment_id", "assignment_id"),
+        Index("ix_screening_ai_check_records_suggestion_id", "suggestion_id"),
         {"schema": "public"},
     )

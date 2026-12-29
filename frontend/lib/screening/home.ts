@@ -98,15 +98,25 @@ export function whoDecides(config: ScreeningConfigRead): {title_abstract: Decide
   };
 }
 
-/** The AI also reads every title/abstract record. An older server sends no such field. */
-export const isAiMatchOn = (config: ScreeningConfigRead): boolean => config.ai?.title_abstract.match === true;
+/** A random check is open: until it ends nothing the AI found is shown to anybody. */
+export const isCheckOpen = (config: ScreeningConfigRead): boolean => config.ai?.title_abstract.checking === true;
 
-/** One person decides, and reads what the AI found before the answer: records come by its match. */
-export const isAiFirst = (config: ScreeningConfigRead): boolean =>
-  isAiMatchOn(config) && config.ai?.title_abstract.shows === 'before' && whoDecides(config).title_abstract === 'one_person';
+/** The stored choice: the AI also reads every title/abstract record. An older server sends no such field. */
+export const isAiMatchChosen = (config: ScreeningConfigRead): boolean => config.ai?.title_abstract.match === true;
+
+/** The stored choice: one person decides, and reads what the AI found before the answer. */
+export const isAiFirstChosen = (config: ScreeningConfigRead): boolean =>
+  isAiMatchChosen(config) && config.ai?.title_abstract.shows === 'before' && whoDecides(config).title_abstract === 'one_person';
+
+/** The AI match may show. */
+export const isAiMatchOn = (config: ScreeningConfigRead): boolean => isAiMatchChosen(config) && !isCheckOpen(config);
+
+/** AI first is in force: records come by its match. */
+export const isAiFirst = (config: ScreeningConfigRead): boolean => isAiFirstChosen(config) && !isCheckOpen(config);
 
 /** What the choice in force lets the AI show this person, as one word: with another one nothing it showed counts any more. */
 export function aiChoice(config: ScreeningConfigRead | undefined): string {
+  if (config && isCheckOpen(config)) return 'check';
   if (!config || !config.can_review || !isAiMatchOn(config)) return 'off';
   return isAiFirst(config) ? 'first' : `after:${whoDecides(config).title_abstract}`;
 }

@@ -52,7 +52,7 @@ function renderSetup(cfg: ScreeningConfigRead, isOpen = true) {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
         <TooltipProvider>
-          <SetupPlaceContext value={{isOpen: open, lineAsked: 0}}>
+          <SetupPlaceContext value={{isOpen: open, lineAsked: 0, leave: () => {}}}>
             <SetupView projectId="p1" config={cfg} />
           </SetupPlaceContext>
         </TooltipProvider>

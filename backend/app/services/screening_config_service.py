@@ -12,6 +12,7 @@ from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.screening import ScreeningConfigRead
 from app.schemas.screening_ai import ScreeningAiConfigRead, ScreeningAiPhaseConfigRead
 from app.services.project_ai_context import load_exclusion_reasons
+from app.services.screening_ai_results import check_open
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from app.services.screening_settings import screening_roles
@@ -46,6 +47,7 @@ class ScreeningConfigService:
                 title_abstract=ScreeningAiPhaseConfigRead(
                     match=policy.title_abstract.ai_match,
                     shows="before" if policy.title_abstract.ai_first else "after",
+                    checking=await check_open(self.db, project_id),
                 )
             ),
         )

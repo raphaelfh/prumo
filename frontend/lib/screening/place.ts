@@ -12,7 +12,8 @@ const VIEW = 'screeningTab';
 /** What says where in a view. All who write another address clear these first; `list` and `status` are old ones. */
 export const PLACE_PARAMS = ['article', 'phase', 'read', 'show', 'pdf', 'list', 'status'] as const;
 
-export type ScreeningView = 'list' | 'queue' | 'second_look' | 'duplicates';
+/** `ai_check`: the result of the last random check. */
+export type ScreeningView = 'list' | 'queue' | 'second_look' | 'duplicates' | 'ai_check';
 
 export const SHOWS = ['to_screen', 'answered', 'all'] as const;
 /** Which records the list of a phase shows. */
@@ -52,6 +53,8 @@ export function screeningPlace(params: URLSearchParams, {canManage}: {canManage:
   const asked = params.get(VIEW);
   const nowhere = {show: null, record: null, setup: false, replaceWith: null};
   if (canManage && asked === 'duplicates') return {...nowhere, view: asked, phase: 'title_abstract'};
+
+  if (asked === 'ai_check') return {...nowhere, view: asked, phase: 'title_abstract'};
 
   // `calibration` was a view of its own: what it held is chosen in Setup.
   const setup = asked === 'settings' || asked === 'calibration';

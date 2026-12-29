@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RunHeader } from '@/components/runs/header';
@@ -93,5 +93,41 @@ describe('RunHeader.PanelToggle (mirror)', () => {
     );
     await userEvent.keyboard('{Control>}{Shift>}b{/Shift}{/Control}');
     expect(onToggle).not.toHaveBeenCalled();
+  });
+});
+
+describe('RunHeader.CompareToggle', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  function renderCompare(width: number, active: boolean) {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width } as DOMRect);
+    const onToggle = vi.fn();
+    render(
+      <RunHeader value={base}>
+        <RunHeader.Right><RunHeader.CompareToggle active={active} onToggle={onToggle} label="Compare" /></RunHeader.Right>
+      </RunHeader>,
+    );
+    return { onToggle, button: screen.getByRole('button', { name: 'Compare' }) };
+  }
+
+  it.each([
+    [1200, true], [1200, false], [900, true], [900, false],
+  ])('%ipx, active %s: same name and pressed state, and it toggles', async (width, active) => {
+    const { button, onToggle } = renderCompare(width, active);
+    expect(button).toHaveAttribute('aria-pressed', String(active));
+    await userEvent.click(button);
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it('shows the word on a wide header', () => {
+    expect(renderCompare(1200, false).button).toHaveTextContent('Compare');
+  });
+
+  it('is an icon whose tooltip says the word below 64rem', async () => {
+    const { button } = renderCompare(900, false);
+    expect(button.textContent).toBe('');
+    await userEvent.hover(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Compare');
   });
 });

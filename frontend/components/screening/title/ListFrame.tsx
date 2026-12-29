@@ -7,6 +7,7 @@
  * are: a line that comes scrolls them by its height, and one that goes leaves its room until the person is out.
  */
 import {useEffect, useRef, type ReactNode} from 'react';
+import {useLocation} from 'react-router';
 
 import type {ScreeningPhase} from '@/services/screeningService';
 
@@ -39,6 +40,14 @@ export function ListFrame({projectId, title, beside, lines, unsavedOf, children}
     holder.current = null;
     if (document.activeElement === document.body) headingRef.current?.focus();
   });
+
+  // Something in Setup led here, and what was pressed is gone.
+  const {state, key} = useLocation();
+  const isLed = (state as {toHeading?: true} | null)?.toHeading === true;
+  useEffect(() => {
+    // After a covering panel has given the page back.
+    if (isLed) headingRef.current?.focus();
+  }, [isLed, key]);
 
   const roomRef = useRef<HTMLDivElement>(null);
   const linesRef = useRef<HTMLDivElement>(null);

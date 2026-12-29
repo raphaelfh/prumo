@@ -53,6 +53,7 @@ const mockedPermissions = vi.mocked(useComparisonPermissions);
 
 const BASE = {
   userRole: "reviewer" as const,
+  roleKnown: true,
   isBlindMode: true,
   canSeeOthers: false,
   canResolveConflicts: false,

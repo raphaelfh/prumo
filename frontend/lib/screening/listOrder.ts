@@ -1,28 +1,33 @@
 /** The one order of the records to screen, shared by the answer queue and the list, and what each filter of the list holds. */
 import type {Show} from '@/lib/screening/place';
 import {inMyQueue, inQueueOrder} from '@/lib/screening/records';
-import type {ScreeningAiOrderRead} from '@/services/screeningAiService';
+import type {ScreeningAiCheckRead, ScreeningAiOrderRead} from '@/services/screeningAiService';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 
 type Row = ScreeningRecordRow;
 
 export interface QueueOrder {
-  isAiFirst: boolean;
-  /** By AI match; null while there is no such order. */
+  /** The person's own sorting counts: neither AI first nor a random check is on. */
+  isOwn: boolean;
+  /** By AI match, or as a random check drew them; null while there is no such order. */
   places: ReadonlyMap<string, number> | null;
 }
+
+/** The next records of the draw, the ones the person passed first. */
+export const placesByDraw = ({next}: ScreeningAiCheckRead): ReadonlyMap<string, number> =>
+  new Map((next ?? []).map((id, place) => [id, place]));
 
 export function placesByMatch({above, below, not_scored}: ScreeningAiOrderRead): ReadonlyMap<string, number> {
   return new Map([...above, ...below, ...not_scored].map((id, place) => [id, place]));
 }
 
 /**
- * By AI match under AI first, and in the starting order while there is no order by match; else the person's own
+ * By the places given, and in the starting order while they are not read; else the person's own
  * sorting; else the starting order. A record that came since the order was read stands behind the others.
  */
-export function rankInQueue(row: Row, {isAiFirst, places}: QueueOrder): number {
+export function rankInQueue(row: Row, {isOwn, places}: QueueOrder): number {
   if (places) return places.get(row.assignment_id) ?? places.size + row.queue_rank;
-  return (isAiFirst ? null : row.my_place) ?? row.queue_rank;
+  return (isOwn ? row.my_place : null) ?? row.queue_rank;
 }
 
 /** What each filter of the list holds, from the person's own answers only. */

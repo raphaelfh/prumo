@@ -22,6 +22,7 @@ import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
+import {useAiCheck} from '@/hooks/screening/useAiCheck';
 import {useAiOrder} from '@/hooks/screening/useScreeningAi';
 import {screeningRecordsQueryOptions, useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
@@ -36,12 +37,13 @@ import {
   homeCounts,
   isAiFirst,
   isAiMatchOn,
+  isCheckOpen,
   isNewRecords,
   rememberDone,
   whoDecides,
   type HomeCounts,
 } from '@/lib/screening/home';
-import {HOLDS, placesByMatch, recordsOf} from '@/lib/screening/listOrder';
+import {HOLDS, placesByDraw, placesByMatch, recordsOf} from '@/lib/screening/listOrder';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {SHOWS, type Show} from '@/lib/screening/place';
 import {filterRecords, inMyQueue, isReadOnly} from '@/lib/screening/records';
@@ -50,6 +52,7 @@ import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 
 import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
+import {CheckLine} from '../ai/CheckLine';
 import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
 import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
 import {ExportExcludedReportsButton, OpenIncludedReportsLink} from '../ScreeningToolbarActions';
@@ -209,7 +212,12 @@ function Page({
   // Which records show, and in which order.
   const isFirst = !isFullText && isAiFirst(config) && config.can_review;
   const byAi = useAiOrder(projectId, isFirst && left > 0);
-  const order = {isAiFirst: isFirst, places: isFirst && byAi.data ? placesByMatch(byAi.data) : null};
+  const isChecking = !isFullText && isCheckOpen(config);
+  const draw = useAiCheck(projectId, config, isChecking);
+  let places: ReadonlyMap<string, number> | null = null;
+  if (isFirst && byAi.data) places = placesByMatch(byAi.data);
+  else if (draw.data) places = placesByDraw(draw.data);
+  const order = {isOwn: !isFirst && !isChecking, places};
   const holds = countEach(rows);
   let show: Show = left > 0 ? 'to_screen' : 'all';
   if (viewer) show = 'all';
@@ -388,6 +396,7 @@ function Page({
           </Link>
         </p>
       )}
+      {isChecking && <CheckLine projectId={projectId} config={config} />}
       {!isFullText && isAiMatchOn(config) && (
         <AiReadingLines projectId={projectId} onOpen={config.can_manage ? onAiMatch : undefined} />
       )}
@@ -427,7 +436,7 @@ function Page({
   const isElsewhere = !isComplete && show !== 'all' && found.length > 0;
   let body: ReactNode;
   // Start works meanwhile.
-  if (show === 'to_screen' && byAi.isLoading) body = <LoadingState />;
+  if (show === 'to_screen' && (byAi.isLoading || draw.isLoading)) body = <LoadingState />;
   else if (shown.length > 0) {
     body = (
       <RecordsTable

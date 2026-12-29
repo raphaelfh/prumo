@@ -103,6 +103,8 @@ guard that drifted or was never made.
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
+  What an agent's AI run covers when nobody names the articles is
+  `article_scope_service.ai_run_scope`.
 - **Who decides** is read through `screening_policy.load_policy` and written only by
   `ScreeningPolicyService.set` and, for the default, by the first title/abstract answer
   (`ScreeningReviewService.decide`); `set_line` adds a row that repeats who decides.
@@ -153,6 +155,8 @@ guard that drifted or was never made.
   decisions in their assignment), `duplicate_answer_service.owned_verdicts` (duplicate
   rulings in their author and their project, an Undo's own rows left out; any missing,
   foreign or another person's raises `NotFoundError`, answered 404),
+  `screening_ai_only.owned_ai_check` (a random check of the AI match in its project; missing
+  or foreign raise `NotFoundError`, answered 404),
   `external_selection_service.owned_selections`
   (ACTIVE external selections of articles in their project; any missing, foreign
   or removed raises `ExternalSelectionNotFoundError`, answered 404),
@@ -265,6 +269,15 @@ guard that drifted or was never made.
   door, is `differences_for`. `decide` (the same answer, with `confirms_decision_id`) and `arbitrate`
   open that door only for `shown_difference`;
   `may_rule`, `may_redecide` and `can_resolve` know nothing of it, and nobody else is told.
+- **"Is a random check open"** → `screening_ai_results.check_open`. Until it ends nobody, managers
+  included, learns anything the AI found, nor any count of it: whatever would tell asks it and says
+  "hidden" or raises `screening_errors.hidden_by_check`. A reply that sends an AI result takes the
+  project row for share first and keeps it until its mark is committed; `screening_ai_only.start_check`
+  takes it for update. The pool, the run and the result are decided only in `screening_ai_only`; the
+  order drawn and the reading each record is judged by are stored at the start and never change.
+  `checking` of the screening config tells the client, which then asks for no AI result.
+- **What the AI alone would decide of a record** → `screening_ai_rule.ai_decision`, never the match nor
+  the line. A figure of a check comes from its row, through `screening_ai_only.result_of`.
 - **What Methods says of the AI** → `screening_ai_methods.methods_counts`, a recount of rows
   on records with an outcome; `test_screening_ai_methods.py` counts them a second way. The second
   look and the agreement are null for everybody while a title/abstract record waits, or while one

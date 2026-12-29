@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import TITLE_ABSTRACT
 from app.repositories.screening_ai_repository import ScreeningAiRepository
+from app.services.screening_ai_results import check_open
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import is_kept
 from app.services.screening_policy import ProjectPolicy
@@ -54,9 +55,9 @@ async def line_now(
     db: AsyncSession, project_id: UUID, policy: ProjectPolicy, identity: str | None
 ) -> Line | None:
     """THE line of title/abstract under today's ``identity``; ``None`` where there can be none:
-    the AI is off, or two people decide. It compares no article text."""
+    the AI is off, two people decide, or a random check is open. It compares no article text."""
     choice = policy.title_abstract
-    if not choice.ai_match or choice.current != "one_person":
+    if not choice.ai_match or choice.current != "one_person" or await check_open(db, project_id):
         return None
     matches = await ScreeningAiRepository(db).kept_candidates(project_id, TITLE_ABSTRACT, identity)
     kept: list[int] = []

@@ -31,7 +31,7 @@ import {t} from '@/lib/copy';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
-import {isAiFirst, isAiMatchOn, lastRecord, whoDecides} from '@/lib/screening/home';
+import {isAiFirst, isAiMatchOn, isCheckOpen, lastRecord, whoDecides} from '@/lib/screening/home';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
@@ -126,6 +126,8 @@ export function useRecordScreen(
   const hasLine = phase === 'title_abstract' && isAiMatchOn(config);
   /** What the AI found may be for this person. */
   const hasMatch = hasLine && config.can_review;
+  /** A random check is open: it gives the order, and says how far it is. */
+  const isChecking = phase === 'title_abstract' && isCheckOpen(config);
   /** AI first: what the AI found comes with the record. */
   const isFirst = hasMatch && isAiFirst(config);
   /** Where the panel would cover the text, Criteria stands under it then, on the page. */
@@ -230,6 +232,7 @@ export function useRecordScreen(
     lastShown,
     hasMatch,
     isFirst,
+    isChecking,
     isUnderText,
     criteriaRef,
     /** Criteria, for what the AI found there. */
@@ -249,8 +252,8 @@ interface RecordFrameProps {
    * list, so no line over the text says it too.
    */
   unread?: {text: string; focus?: boolean; isList?: boolean; onRetry: () => void};
-  /** Records could not be put in order by AI match: said over the text. */
-  onOrderAgain?: () => Promise<{isSuccess: boolean}>;
+  /** The order of the records did not load, so they come in the usual one: said over the text. */
+  noOrder?: {text: string; onRetry: () => Promise<{isSuccess: boolean}>};
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
   terms: RecordTerms;
@@ -298,7 +301,7 @@ function Frame({
   screen,
   read,
   unread,
-  onOrderAgain,
+  noOrder,
   turn,
   terms,
   ai,
@@ -482,12 +485,12 @@ function Frame({
           />
         </div>
       )}
-      {onOrderAgain && !unread && (
+      {noOrder && !unread && (
         <div className="shrink-0 border-b border-border/40">
           <NotRead
-            text={t('screeningAi', 'orderFailed')}
+            text={noOrder.text}
             onRetry={() =>
-              void onOrderAgain().then(({isSuccess}) => {
+              void noOrder.onRetry().then(({isSuccess}) => {
                 if (isSuccess) headingRef.current?.focus();
               })
             }

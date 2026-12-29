@@ -113,6 +113,10 @@ run_check "check_protocol_boundary.py" \
 run_check "check_queue_calls.py" \
   python3 "${SCRIPT_DIR}/check_queue_calls.py"
 
+# Here and not only in docs-ci, whose jobs do not block a merge.
+run_check "check-frontmatter.sh" \
+  bash "${REPO_ROOT}/scripts/docs/check-frontmatter.sh"
+
 # The /ship-spec ceiling guard is a PreToolUse hook; its rules are the only
 # thing standing between a dev-ceiling run and a promotion, so they are gated
 # like any other fitness function. Deterministic, no network (~3 s).

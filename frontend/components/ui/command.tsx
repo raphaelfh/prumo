@@ -25,12 +25,19 @@ interface CommandDialogProps extends DialogProps {
   /** The dialog's accessible name (rendered sr-only) — a copy key from the
    * caller, never hardcoded here. */
   title: string;
+  /** For a palette opened from a control: `Dialog` has no trigger to give the focus back to. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
-const CommandDialog = ({ children, title, ...props }: CommandDialogProps) => {
+const CommandDialog = ({ children, title, onCloseAutoFocus, ...props }: CommandDialogProps) => {
   return (
     <Dialog {...props}>
-      <DialogContent size="md" showCloseButton={false} aria-describedby={undefined}>
+      <DialogContent
+        size="md"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <Command className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5">
           {children}

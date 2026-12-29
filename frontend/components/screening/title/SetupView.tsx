@@ -1,5 +1,6 @@
 /**
- * Setup, a view of the right panel: who decides; the AI match while it is on, with the order it gives under AI first;
+ * Setup, a view of the right panel: who decides; the AI match while it is on, with the order it gives under AI first,
+ * and its random check, which while it is open locks who decides and hides the rest of the AI and the sorting;
  * the switch of a person's own sorting, for whoever can review, but under AI first; the way to the key terms, where
  * the page has them; and for a manager the way to the protocol's criteria. It says when the usual reasons stand in
  * for exclusion criteria.
@@ -9,11 +10,12 @@ import {useAiOrder} from '@/hooks/screening/useScreeningAi';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {count, orderLine} from '@/lib/screening/aiView';
-import {hasFullTextStep, isAiFirst, isAiMatchOn} from '@/lib/screening/home';
+import {hasFullTextStep, isAiFirst, isAiMatchOn, isCheckOpen} from '@/lib/screening/home';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {AiMatch} from '../ai/AiMatch';
 import {CriteriaLink} from '../ai/OfferProblem';
+import {RandomCheck} from '../ai/RandomCheck';
 import {WhoDecides, WhoDecidesRead} from '../WhoDecides';
 import {useSetupPlace} from './setupPlace';
 import {SortingSwitch} from './SortingSwitch';
@@ -35,15 +37,17 @@ export function SetupView({projectId, config, terms}: SetupViewProps) {
   const usual = hasFullTextStep(config) && config.exclusion_reasons.length === 0 && (
     <p className="text-[13px] text-muted-foreground">{t('screeningHome', 'usualReasons')}</p>
   );
+  const checking = isCheckOpen(config);
   return (
     <div className="flex flex-col gap-4 p-3">
       <div>
-        {config.can_manage ? <WhoDecides projectId={projectId} config={config} /> : <WhoDecidesRead config={config} />}
+        {config.can_manage && !checking ? <WhoDecides projectId={projectId} config={config} /> : <WhoDecidesRead config={config} />}
       </div>
       {!config.can_manage && usual}
       {isAiMatchOn(config) && <AiMatch projectId={projectId} config={config} />}
+      <RandomCheck projectId={projectId} config={config} />
       {/* Nobody reads by their own sorting while records come by AI match. What it holds stays. */}
-      {config.can_review && (isAiFirst(config) ? <OrderByMatch projectId={projectId} /> : <SortingSwitch projectId={projectId} />)}
+      {config.can_review && !checking && (isAiFirst(config) ? <OrderByMatch projectId={projectId} /> : <SortingSwitch projectId={projectId} />)}
       {terms && <KeyTerms terms={terms} />}
       {config.can_manage && (
         <div className="flex flex-col items-start gap-1 border-t border-border/40 pt-3 text-[13px]">

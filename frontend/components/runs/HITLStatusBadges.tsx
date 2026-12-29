@@ -94,6 +94,8 @@ function HITLReopenButton({
 interface HITLPublishedBannerProps {
   kind: HITLBadgeKind;
   finalized: boolean;
+  /** The server would accept a reopen from this caller (a viewer's it refuses). */
+  canReopen: boolean;
   parentRunId?: string | null;
   onReopen: () => void;
   reopening: boolean;
@@ -101,12 +103,13 @@ interface HITLPublishedBannerProps {
 
 /**
  * Sub-header banner between RunHeader and the panels: status badges plus,
- * on a published run, the read-only notice and an inline Reopen button
+ * on a published run, the read-only notice and, for who may, an inline Reopen button
  * (spec 2026-07-02 D4). Shared verbatim by both session screens.
  */
 export function HITLPublishedBanner({
   kind,
   finalized,
+  canReopen,
   parentRunId,
   onReopen,
   reopening,
@@ -118,11 +121,11 @@ export function HITLPublishedBanner({
       {finalized && (
         <>
           <span className="text-muted-foreground">
-            {t("runs", "publishedReadOnlyNotice")}
+            {t("runs", canReopen ? "publishedReadOnlyNotice" : "publishedReadOnlyNoticeViewer")}
           </span>
           <HITLReopenButton
             kind={kind}
-            visible
+            visible={canReopen}
             onClick={onReopen}
             reopening={reopening}
           />

@@ -91,7 +91,11 @@ async def test_ai_first_is_saved_with_its_consent(
     assert saved.json()["data"]["title_abstract"]["match_shows"] == "before", saved.text
     assert len(kicks) == 1
     config = await request(db_session, MANAGER, "GET", url(project_id, "config"))
-    assert config.json()["data"]["ai"]["title_abstract"] == {"match": True, "shows": "before"}
+    assert config.json()["data"]["ai"]["title_abstract"] == {
+        "match": True,
+        "shows": "before",
+        "checking": False,
+    }
 
 
 async def test_moving_from_the_tick_reads_nothing_again(

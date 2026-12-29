@@ -21,3 +21,12 @@ def not_configured() -> ScreeningStateError:
     return ScreeningStateError(
         ApiErrorCode.SCREENING_NOT_CONFIGURED, "Screening is not set up for this project."
     )
+
+
+def check_open_error(message: str) -> ScreeningStateError:
+    """Refused for the open random check, which every member knows of."""
+    return ScreeningStateError(ApiErrorCode.SCREENING_AI_CHECK_OPEN, message)
+
+
+def hidden_by_check() -> ScreeningStateError:
+    return check_open_error("The AI match is hidden during the random check.")

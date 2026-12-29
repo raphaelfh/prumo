@@ -12,15 +12,16 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.screening import ScreeningPhase
 from app.schemas.screening_ai import ScreeningAiOrderRead
 from app.services.screening_ai_line import line_now
 from app.services.screening_ai_reading import identity_now, refuse_phase
-from app.services.screening_ai_results import may_see, readings_of, standing
+from app.services.screening_ai_results import check_open, may_see, readings_of, standing
 from app.services.screening_assignment_states import assignment_states
-from app.services.screening_errors import ScreeningStateError
+from app.services.screening_errors import ScreeningStateError, hidden_by_check
 from app.services.screening_policy import ProjectPolicy, load_policy
 from app.services.screening_settings import screening_roles
 
@@ -32,6 +33,8 @@ async def _under_ai_first(db: AsyncSession, project_id: UUID) -> ProjectPolicy:
             ApiErrorCode.SCREENING_AI_NOT_IN_PHASE,
             "Records come by AI match only under AI first.",
         )
+    if await check_open(db, project_id):
+        raise hidden_by_check()
     return policy
 
 
@@ -50,7 +53,9 @@ async def read_order(
         i
         for i, snapshot in snapshots.items()
         # Under AI first it does not matter who answered.
-        if may_see(snapshot, policy.title_abstract, roles, person_id, answered=False)
+        if may_see(
+            snapshot, policy.title_abstract, roles, person_id, checking=False, answered=False
+        )
     ]
     identity = await identity_now(db, project_id, phase)
     readings = await readings_of(db, project_id, phase, visible)
@@ -66,7 +71,9 @@ async def read_order(
     placed.sort(key=lambda p: -p[0])  # stable: a tie stays in the order of the queue
     line = await line_now(db, project_id, policy, identity)
     cut = line.value if line else None
-    await _under_ai_first(db, project_id)  # still: all of this takes seconds in a large project
+    # Still? All of this takes seconds in a large project, so its row is held only from here.
+    await ProjectRepository(db).settings_for_share(project_id)
+    await _under_ai_first(db, project_id)
     await repo.store_views(
         person_id=person_id, what="order", shown=[(i, reading) for _, i, reading in placed]
     )

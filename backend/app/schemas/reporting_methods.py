@@ -10,10 +10,12 @@ is named beside those figures and is in none of them.
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup, PrismaSourceCount
+from app.schemas.screening_ai_only import CheckEndedHow
 from app.schemas.search_report import SearchAiUse
 from app.schemas.search_run import SearchSource
 
@@ -194,11 +196,43 @@ class MethodsAiEarlierRun(BaseModel):
     records: int
 
 
+class MethodsAiCheck(BaseModel):
+    """A random check: people answered records drawn at random with the AI hidden. Its figures are
+    those stored at its end; an open one has none."""
+
+    number: int
+    started_at: datetime
+    ended_at: datetime | None = Field(description="Null while it is open.")
+    ended_how: CheckEndedHow | None
+    people: Literal[1, 2] = Field(description="How many people answered each record.")
+    model: str
+    prompt_version: str
+    drawn: int = Field(description="How many records its random order was drawn from.")
+    answered: int | None
+    kept: int | None
+    left_the_review: int | None
+    dropped: int | None = Field(
+        description="Of the kept ones, those the AI would have dropped. Null without a result."
+    )
+    shown_percent: int | None = Field(
+        description="The upper 95% bound of that share, as a whole percent, rounded up."
+    )
+    placed_before: int | None = Field(description="Answers on records the AI match had placed.")
+    seen_before: int | None = Field(description="Answers after an AI result was seen.")
+    changed_later: int | None = Field(
+        description="Counted records whose outcome is another one now. Null while the check is "
+        "open, and when it was given up."
+    )
+
+
 class MethodsScreeningAi(BaseModel):
     title_abstract: MethodsAiPhase | None = Field(
         description="Null while the AI match was never turned on."
     )
     earlier_runs: list[MethodsAiEarlierRun]
+    checks: list[MethodsAiCheck] = Field(
+        description="Every random check, given up or not, the oldest first."
+    )
 
 
 class MethodsSearchWithoutRecords(BaseModel):
