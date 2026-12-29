@@ -151,7 +151,7 @@ export function ConceptList(props: ConceptListProps) {
   const comparable = canCompare(document) && canCompare(saved?.document ?? null);
 
   return (
-    <div ref={root} className="grid max-w-[36em] gap-3">
+    <div ref={root} className="grid gap-3">
       <ul>
         {document.concepts.map((concept, index) => (
           <li key={concept.id}>

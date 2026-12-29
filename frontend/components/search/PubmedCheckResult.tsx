@@ -24,10 +24,12 @@ interface PubmedCheckResultProps {
   outdatedId?: string;
   /** Said of a count above the limit, where nothing is run: in place of how to split the text. */
   overLimit?: string;
+  /** The reading is shown elsewhere, on demand. */
+  withoutReading?: boolean;
 }
 
 export function PubmedCheckResult(props: PubmedCheckResultProps) {
-  const {result, askedAt, outdated, outdatedId, overLimit} = props;
+  const {result, askedAt, outdated, outdatedId, overLimit, withoutReading} = props;
   const {count, limit, reading, skipped, warnings} = result;
   return (
     <div role="status" className="max-w-[36em] space-y-1 wrap-anywhere">
@@ -75,7 +77,7 @@ export function PubmedCheckResult(props: PubmedCheckResultProps) {
             </ul>
           </div>
         )}
-        {reading && (
+        {reading && !withoutReading && (
           <div>
             <p className="text-muted-foreground">{t('search', 'readAs')}</p>
             <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{reading}</p>

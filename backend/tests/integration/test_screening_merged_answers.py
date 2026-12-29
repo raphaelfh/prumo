@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.repositories.screening_repository import ScreeningRepository
 from app.services.prisma_service import prisma_counts
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
@@ -29,7 +30,11 @@ from app.services.screening_merged_answers import load_merged_answers
 from app.services.screening_policy import load_policy
 from app.services.screening_review_service import included_article_ids
 from tests.integration.conftest import SEED
-from tests.integration.helpers.outdated_statistics import outdated_statistics
+from tests.integration.helpers.outdated_statistics import (
+    a_few_rows_known,
+    outdated_statistics,
+    rereads,
+)
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -568,8 +573,35 @@ async def test_the_copies_are_read_fast_before_the_tables_are_analyzed(
     """
     async with outdated_statistics(_engine, _many_copies) as (db, project_id):
         merged = await read_within(db, "1s", lambda: load_merged_answers(db, project_id))
+        async with a_few_rows_known(_engine):
+            again = await rereads(db, lambda: load_merged_answers(db, project_id))
 
     assert len(merged) == 1000
+    assert again == []
+
+
+async def test_the_states_are_read_fast_when_a_few_answers_are_known(_engine: AsyncEngine) -> None:
+    """With two to twenty answers known, a lookup of the answers of a record read all 10,000
+    each time. One record is no better: which answers are settled is asked of the project."""
+    async with outdated_statistics(_engine, _many_copies) as (db, project_id):
+        policy = await load_policy(db, project_id)
+        phase = {"project_id": project_id, "phase": TITLE_ABSTRACT}
+        live = await ScreeningRepository(db).live_assignment_ids_by_article(**phase)
+        one = [next(iter(live.values()))]
+
+        async with a_few_rows_known(_engine):
+            every = await read_within(
+                db, "2s", lambda: assignment_states(db, **phase, policy=policy), pauses=()
+            )
+            of_one = await read_within(
+                db,
+                "2s",
+                lambda: assignment_states(db, **phase, policy=policy, assignment_ids=one),
+                pauses=(),
+            )
+
+    assert set(every) == set(live.values())
+    assert list(of_one) == one
 
 
 # --- PRISMA and Methods -------------------------------------------------------------

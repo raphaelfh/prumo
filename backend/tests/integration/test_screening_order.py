@@ -33,7 +33,11 @@ from app.worker.celery_app import celery_app
 from app.worker.off_loop import QueueNotAnsweringError
 from app.worker.tasks import screening_order_tasks
 from tests.integration.conftest import SEED
-from tests.integration.helpers.outdated_statistics import outdated_statistics, rereads
+from tests.integration.helpers.outdated_statistics import (
+    a_few_rows_known,
+    outdated_statistics,
+    rereads,
+)
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -1138,3 +1142,6 @@ async def test_no_read_depends_on_the_statistics(_engine: AsyncEngine) -> None:
         for read, expected in reads:
             assert await read_within(db, "5s", read) == expected
             assert await rereads(db, read) == [], read.__name__
+        async with a_few_rows_known(_engine):
+            for read, _ in reads:
+                assert await rereads(db, read) == [], f"{read.__name__}, a few rows are known"

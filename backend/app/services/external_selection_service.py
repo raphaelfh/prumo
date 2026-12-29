@@ -24,6 +24,7 @@ from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.repositories.in_use_predicates import ACTIVE_SELECTION
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.row_lookup import by_index
 from app.repositories.screening_repository import (
     ScreeningRepository,
     answered_or_ruled,
@@ -89,12 +90,14 @@ def _active_live(project_id: UUID) -> Select[tuple[ExternalSelection]]:
 
 async def active_ids(db: AsyncSession, project_id: UUID) -> list[UUID]:
     stmt = _active_live(project_id).with_only_columns(ExternalSelection.article_id)
-    return sorted((await db.execute(stmt)).scalars().all())
+    async with by_index(db):
+        return sorted((await db.execute(stmt)).scalars().all())
 
 
 async def active_count(db: AsyncSession, project_id: UUID) -> int:
     stmt = _active_live(project_id).with_only_columns(func.count())
-    return int((await db.execute(stmt)).scalar_one())
+    async with by_index(db):
+        return int((await db.execute(stmt)).scalar_one())
 
 
 async def unanswered_groups(
@@ -114,7 +117,8 @@ async def unanswered_groups(
         .group_by(ExternalSelection.source, ExternalSelection.selected_on)
         .order_by(ExternalSelection.selected_on.asc().nulls_last(), ExternalSelection.source)
     )
-    return [(source, on, int(n)) for source, on, n in (await db.execute(stmt)).all()]
+    async with by_index(db):
+        return [(source, on, int(n)) for source, on, n in (await db.execute(stmt)).all()]
 
 
 async def external_scope_ids(db: AsyncSession, project_id: UUID) -> list[UUID]:
@@ -262,7 +266,8 @@ async def read(
         )
         .order_by(ExternalSelection.created_at.desc(), ExternalSelection.article_id)
     )
-    rows = (await db.execute(stmt)).all()
+    async with by_index(db):
+        rows = (await db.execute(stmt)).all()
     excluded = await excluded_article_ids(db, project_id) if include_overlap else None
     items = [
         ExternalSelectionItem(
