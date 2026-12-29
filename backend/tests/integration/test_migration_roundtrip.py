@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0123_ai_random_check"
+    expected_head = "0124_ai_only"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -5417,3 +5417,91 @@ async def test_the_random_check_goes_up_and_down_over_the_rows_of_the_ai(
     _run_alembic("upgrade", "0123_ai_random_check", database_url=migration_db_url)
     assert await rows(_R123_STATE) == [(True, True, 2)]
     assert await rows(_R123_COUNTS) == [(0, 0)]
+
+
+# --- 0124: AI only ---------------------------------------------------------------------------
+_R124_STATE = text(
+    "SELECT to_regclass('public.screening_ai_decisions') IS NOT NULL, "
+    "to_regprocedure('public.refuse_screening_ai_decision_change()') IS NOT NULL, "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND "
+    " (table_name, column_name) IN (('screening_ai_checks', 'stopped_at'), "
+    " ('screening_ai_checks', 'stopped_why'), ('screening_ai_check_records', 'handled_at'), "
+    " ('screening_ai_check_records', 'left_because'))), "
+    "(SELECT pg_get_constraintdef(oid) LIKE '%ai_only%' FROM pg_constraint "
+    " WHERE conname = 'ck_screening_policies_decides'), "
+    "(SELECT count(*) FROM pg_proc WHERE proname IN ('refuse_screening_ai_check_change', "
+    " 'refuse_ai_check_record_change') AND prosrc ~ 'stopping|handled_at')"
+)
+_R124_ROWS = text(
+    _R123_ROWS.text.replace(
+        "ORDER BY 1",
+        "UNION ALL SELECT (to_jsonb(c) - 'stopped_at' - 'stopped_why')::text "
+        "FROM public.screening_ai_checks c WHERE c.project_id = :p "
+        "UNION ALL SELECT (to_jsonb(r) - 'handled_at' - 'left_because')::text "
+        "FROM public.screening_ai_check_records r "
+        "JOIN public.screening_ai_checks c ON c.id = r.check_id WHERE c.project_id = :p "
+        "ORDER BY 1",
+    )
+)
+_R124_CHOICES = text(
+    "SELECT decides, ai_match, line FROM public.screening_policies "
+    "WHERE project_id = :p AND phase = 'title_abstract' ORDER BY created_at DESC LIMIT 1"
+)
+# What the new server stores: the choice, a decision, its withdrawal and a record left to a person.
+_R124_NEW_ROWS = (
+    "INSERT INTO public.screening_policies (project_id, phase, decides, ai_match) VALUES "
+    f"('{_R121_PROJECT}', 'title_abstract', 'ai_only', true)",
+    "INSERT INTO public.screening_ai_decisions (id, check_id, assignment_id, suggestion_id, "
+    f"decision, criterion, quote) VALUES ('{_R121_ID(12)}', '{_R121_ID(11)}', {_r121_record(5)}, "
+    f"'{_R121_ID(10)}', 'exclude', 'Adults', 'in mice')",
+    "INSERT INTO public.screening_ai_decisions (check_id, assignment_id, suggestion_id, decision, "
+    f"withdraws_id, withdrawn_by) VALUES ('{_R121_ID(11)}', {_r121_record(5)}, '{_R121_ID(10)}', "
+    f"'withdrawn', '{_R121_ID(12)}', '{_R121_PROFILE}')",
+    "UPDATE public.screening_ai_check_records SET handled_at = now(), left_because = 'rule' "
+    f"WHERE check_id = '{_R121_ID(11)}' AND position = 2",
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("match_0121")
+async def test_ai_only_goes_up_and_down_over_a_check_and_its_result(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The results of the checks survive both ways. Down takes what the AI decided, and the
+    choice of AI only stays as one person with the AI match."""
+    session = migration_session
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        params = {"p": _R121_PROJECT} if ":p" in statement.text else {}
+        found = [tuple(row) for row in await session.execute(statement, params)]
+        await session.rollback()
+        return found
+
+    async def store(statements: tuple[str, ...]) -> None:
+        for statement in statements:
+            await session.execute(text(statement))
+        await session.commit()
+
+    old, new = [(False, False, 0, False, 0)], [(True, True, 4, True, 2)]
+    _run_alembic("upgrade", "0123_ai_random_check", database_url=migration_db_url)
+    await store(_R121_NEW_ROWS + _R122_NEW_ROWS + _R123_NEW_ROWS)
+    before = await rows(_R124_ROWS)
+    assert await rows(_R124_STATE) == old
+
+    _run_alembic("upgrade", "0124_ai_only", database_url=migration_db_url)
+    assert await rows(_R124_STATE) == new
+    assert await rows(_R124_ROWS) == before
+    await store(_R124_NEW_ROWS)
+    assert await rows(_R124_CHOICES) == [("ai_only", True, None)]
+
+    _run_alembic("downgrade", "0123_ai_random_check", database_url=migration_db_url)
+    assert await rows(_R124_STATE) == old
+    assert await rows(_R124_CHOICES) == [("one_person", True, None)]
+    left = await rows(_R124_ROWS)
+    assert [row for row in left if row in before] == before
+    assert len(left) == len(before) + 1, "only the choice stays, as one person"
+
+    _run_alembic("upgrade", "0124_ai_only", database_url=migration_db_url)
+    assert await rows(_R124_STATE) == new
+    count = text("SELECT count(*) FROM public.screening_ai_decisions")
+    assert await rows(count) == [(0,)]
