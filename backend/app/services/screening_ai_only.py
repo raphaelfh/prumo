@@ -301,7 +301,7 @@ async def _open_read(
 
 
 def _ended_read(check: ScreeningAiCheck) -> ScreeningAiCheckRead:
-    result = _result(check)
+    result = result_of(check)
     return ScreeningAiCheckRead(
         state="closed" if result is None else "result",
         check_id=check.id,
@@ -314,7 +314,7 @@ def _ended_read(check: ScreeningAiCheck) -> ScreeningAiCheckRead:
     )
 
 
-def _result(check: ScreeningAiCheck) -> ScreeningAiCheckResult | None:
+def result_of(check: ScreeningAiCheck) -> ScreeningAiCheckResult | None:
     """The result of a finished check. One that was given up, or that kept too few, tells
     nothing of the AI."""
     if check.ended_how != "finished":
@@ -335,7 +335,7 @@ def _result(check: ScreeningAiCheck) -> ScreeningAiCheckResult | None:
 
 
 def _earlier(check: ScreeningAiCheck) -> ScreeningAiEarlierCheck:
-    result = _result(check)
+    result = result_of(check)
     assert check.ended_at is not None  # listed only while none is open
     return ScreeningAiEarlierCheck(
         check_id=check.id,

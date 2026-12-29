@@ -1,11 +1,12 @@
 /**
  * What the reports say of AI, from the stored facts only: Methods in its "AI use" line, and the PRISMA
- * page as a statement of its own. Plain numbers, never a share. A sentence whose figure is zero is left
+ * page as a statement of its own. Plain numbers, never a share but the bound of a random check. A sentence whose figure is zero is left
  * out, and so is one the server holds back (null), because the figure would tell what the AI found in a
  * record that still waits.
  */
 import {t} from '@/lib/copy';
 import type {screeningAi} from '@/lib/copy/screeningAi';
+import type {screeningCheck} from '@/lib/copy/screeningCheck';
 import {formatCalendarDate} from '@/lib/format-date';
 import {answers, grouped} from '@/lib/reporting/counts';
 import {fill} from '@/lib/reporting/fill';
@@ -27,13 +28,19 @@ function ofRecords(n: number, one: Key, many: Key): string | null {
 const ofAnswers = (n: number, key: Key): string | null =>
   n === 0 ? null : fill(t('screeningAi', key), {answers: answers(n)});
 
-function opening({models, prompt_versions: versions, first_read_at: first, last_read_at: last}: Phase): string | null {
-  if (first === null || last === null) return null;
+function between(first: string, last: string): string {
   const from = formatCalendarDate(first);
   const to = formatCalendarDate(last);
-  const dates =
-    from === to ? fill(t('screeningAi', 'mOn'), {date: from}) : fill(t('screeningAi', 'mBetween'), {from, to});
-  return fill(t('screeningAi', 'mRead'), {models: models.join(', '), versions: versions.join(', '), dates});
+  return from === to ? fill(t('screeningAi', 'mOn'), {date: from}) : fill(t('screeningAi', 'mBetween'), {from, to});
+}
+
+function opening({models, prompt_versions: versions, first_read_at: first, last_read_at: last}: Phase): string | null {
+  if (first === null || last === null) return null;
+  return fill(t('screeningAi', 'mRead'), {
+    models: models.join(', '),
+    versions: versions.join(', '),
+    dates: between(first, last),
+  });
 }
 
 function changedSentence(n: number): string | null {
@@ -118,11 +125,49 @@ function phaseSentences(phase: Phase): (string | null)[] {
   ];
 }
 
+type Check = NonNullable<ScreeningAi['checks']>[number];
+
+const ofCheck = (key: keyof typeof screeningCheck, vars: Record<string, string | number> = {}) =>
+  fill(t('screeningCheck', key), vars);
+
+/** `n` answers; null for none, and for what an end without a result does not tell. */
+const checkAnswers = (n: number | null, one: keyof typeof screeningCheck, many: keyof typeof screeningCheck) =>
+  n ? ofCheck(n === 1 ? one : many, {n: grouped(n)}) : null;
+
+/** How a check ended, with its figures as they were stored then. */
+function endSentences({ended_how: how, answered, kept, dropped, shown_percent: percent}: Check): string[] {
+  const vars = {answered: grouped(answered ?? 0), kept: grouped(kept ?? 0)};
+  if (how === null) return [ofCheck('mOpen')];
+  if (how === 'given_up') return [ofCheck('mGivenUp', vars)];
+  if (dropped === null || percent === null) return [ofCheck('mTooFew', vars)];
+  return [ofCheck('mFinished', {...vars, dropped: grouped(dropped)}), ofCheck('mBound', {percent})];
+}
+
+function checkSentences(check: Check): (string | null)[] {
+  return [
+    ofCheck('mCheck', {
+      number: check.number,
+      model: check.model,
+      version: check.prompt_version,
+      dates: between(check.started_at, check.ended_at ?? check.started_at),
+      people: ofCheck(check.people === 1 ? 'mOnePerson' : 'mTwoPeople'),
+      drawn: grouped(check.drawn),
+    }),
+    ...endSentences(check),
+    checkAnswers(check.placed_before, 'placedOne', 'placedMany'),
+    checkAnswers(check.seen_before, 'seenOne', 'seenMany'),
+    checkAnswers(check.left_the_review, 'leftOne', 'leftMany'),
+    checkAnswers(check.changed_later, 'mChangedOne', 'mChangedMany'),
+  ];
+}
+
 /** Null while no AI was ever let read here. An older server sends no such field. */
 export function screeningAiSentences({screening_ai: ai}: MethodsFactsRead): string[] {
   if (!ai) return [];
   return [
     ...(ai.title_abstract ? phaseSentences(ai.title_abstract) : []),
+    // An older server sends no such field.
+    ...(ai.checks ?? []).flatMap(checkSentences),
     ...ai.earlier_runs.map(({ran_at: at, model, records: n}) =>
       fill(t('screeningAi', 'mEarlier'), {records: records(n), date: formatCalendarDate(at), model}),
     ),

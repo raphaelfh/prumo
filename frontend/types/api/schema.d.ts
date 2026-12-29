@@ -9515,6 +9515,73 @@ export interface components {
             changed_after: number;
         };
         /**
+         * MethodsAiCheck
+         * @description A random check: people answered records drawn at random with the AI hidden. Its figures are
+         *     those stored at its end; an open one has none.
+         */
+        MethodsAiCheck: {
+            /** Answered */
+            answered: number | null;
+            /**
+             * Changed Later
+             * @description Counted records whose outcome is another one now. Null while the check is open, and when it was given up.
+             */
+            changed_later: number | null;
+            /**
+             * Drawn
+             * @description How many records its random order was drawn from.
+             */
+            drawn: number;
+            /**
+             * Dropped
+             * @description Of the kept ones, those the AI would have dropped. Null without a result.
+             */
+            dropped: number | null;
+            /**
+             * Ended At
+             * @description Null while it is open.
+             */
+            ended_at: string | null;
+            /** Ended How */
+            ended_how: ("finished" | "given_up" | "too_few") | null;
+            /** Kept */
+            kept: number | null;
+            /** Left The Review */
+            left_the_review: number | null;
+            /** Model */
+            model: string;
+            /** Number */
+            number: number;
+            /**
+             * People
+             * @description How many people answered each record.
+             * @enum {integer}
+             */
+            people: 1 | 2;
+            /**
+             * Placed Before
+             * @description Answers on records the AI match had placed.
+             */
+            placed_before: number | null;
+            /** Prompt Version */
+            prompt_version: string;
+            /**
+             * Seen Before
+             * @description Answers after an AI result was seen.
+             */
+            seen_before: number | null;
+            /**
+             * Shown Percent
+             * @description The upper 95% bound of that share, as a whole percent, rounded up.
+             */
+            shown_percent: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
+        /**
          * MethodsAiEarlierRun
          * @description A run of the earlier AI pre-screen. None of it is in the figures of the AI match.
          */
@@ -9815,6 +9882,11 @@ export interface components {
         };
         /** MethodsScreeningAi */
         MethodsScreeningAi: {
+            /**
+             * Checks
+             * @description Every random check, given up or not, the oldest first.
+             */
+            checks: components["schemas"]["MethodsAiCheck"][];
             /** Earlier Runs */
             earlier_runs: components["schemas"]["MethodsAiEarlierRun"][];
             /** @description Null while the AI match was never turned on. */

@@ -16,7 +16,7 @@ from app.models.screening import (
     ScreeningAssignment,
     ScreeningDecision,
 )
-from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord
+from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord, ScreeningAiRun
 from app.repositories.duplicate_repository import extraction_work
 from app.repositories.row_lookup import by_index, looked_up
 from app.repositories.screening_ai_repository import shown_a_result
@@ -138,6 +138,40 @@ class ScreeningAiOnlyRepository:
             .order_by(row.position)
         )
         return [DrawnRecord(*found) for found in (await self.db.execute(stmt)).all()]
+
+    async def judged(self, project_id: UUID) -> list[tuple[UUID, UUID, str]]:
+        """(check, assignment, what people had decided) of every record an ended check of the
+        project counted."""
+        row = ScreeningAiCheckRecord
+        stmt = (
+            select(row.check_id, row.assignment_id, row.person_outcome)
+            .join(ScreeningAiCheck, ScreeningAiCheck.id == row.check_id)
+            .where(ScreeningAiCheck.project_id == project_id, row.person_outcome.is_not(None))
+        )
+        found = (await self.db.execute(stmt)).tuples()
+        return [(check, record, said) for check, record, said in found if said is not None]
+
+    async def asked_with(
+        self, project_id: UUID, identities: Sequence[str]
+    ) -> dict[str, tuple[str, str, str]]:
+        """(provider, model, prompt version) behind each identity: it covers all three."""
+        run = ScreeningAiRun
+        stmt = (
+            select(
+                run.identity,
+                run.engine["provider"].astext,
+                run.engine["model"].astext,
+                run.prompt["version"].astext,
+            )
+            .where(run.project_id == project_id, run.identity.in_(identities))
+            .distinct()
+        )
+        found = (await self.db.execute(stmt)).tuples()
+        return {
+            identity: (provider, model, version)
+            for identity, provider, model, version in found
+            if identity is not None
+        }
 
     async def end(
         self,

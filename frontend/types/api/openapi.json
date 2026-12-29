@@ -14411,6 +14411,184 @@
         "title": "MethodsAiAnswers",
         "type": "object"
       },
+      "MethodsAiCheck": {
+        "description": "A random check: people answered records drawn at random with the AI hidden. Its figures are\nthose stored at its end; an open one has none.",
+        "properties": {
+          "answered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered"
+          },
+          "changed_later": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Counted records whose outcome is another one now. Null while the check is open, and when it was given up.",
+            "title": "Changed Later"
+          },
+          "drawn": {
+            "description": "How many records its random order was drawn from.",
+            "title": "Drawn",
+            "type": "integer"
+          },
+          "dropped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the kept ones, those the AI would have dropped. Null without a result.",
+            "title": "Dropped"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while it is open.",
+            "title": "Ended At"
+          },
+          "ended_how": {
+            "anyOf": [
+              {
+                "enum": [
+                  "finished",
+                  "given_up",
+                  "too_few"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended How"
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept"
+          },
+          "left_the_review": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left The Review"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "people": {
+            "description": "How many people answered each record.",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "People",
+            "type": "integer"
+          },
+          "placed_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Answers on records the AI match had placed.",
+            "title": "Placed Before"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "seen_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Answers after an AI result was seen.",
+            "title": "Seen Before"
+          },
+          "shown_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The upper 95% bound of that share, as a whole percent, rounded up.",
+            "title": "Shown Percent"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "started_at",
+          "ended_at",
+          "ended_how",
+          "people",
+          "model",
+          "prompt_version",
+          "drawn",
+          "answered",
+          "kept",
+          "left_the_review",
+          "dropped",
+          "shown_percent",
+          "placed_before",
+          "seen_before",
+          "changed_later"
+        ],
+        "title": "MethodsAiCheck",
+        "type": "object"
+      },
       "MethodsAiEarlierRun": {
         "description": "A run of the earlier AI pre-screen. None of it is in the figures of the AI match.",
         "properties": {
@@ -15028,6 +15206,14 @@
       },
       "MethodsScreeningAi": {
         "properties": {
+          "checks": {
+            "description": "Every random check, given up or not, the oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsAiCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
           "earlier_runs": {
             "items": {
               "$ref": "#/components/schemas/MethodsAiEarlierRun"
@@ -15049,7 +15235,8 @@
         },
         "required": [
           "title_abstract",
-          "earlier_runs"
+          "earlier_runs",
+          "checks"
         ],
         "title": "MethodsScreeningAi",
         "type": "object"

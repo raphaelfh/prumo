@@ -11,13 +11,14 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-from datetime import datetime
 from itertools import pairwise
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.models.screening_ai import ScreeningAiCheck
 from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import (
     GivenAnswer,
@@ -28,6 +29,7 @@ from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.reporting_methods import (
     MethodsAiAgreement,
     MethodsAiAnswers,
+    MethodsAiCheck,
     MethodsAiEarlierRun,
     MethodsAiFirst,
     MethodsAiLine,
@@ -37,12 +39,14 @@ from app.schemas.reporting_methods import (
     MethodsAiSecondLook,
     MethodsScreeningAi,
 )
+from app.schemas.screening_ai_only import CheckEndedHow
 from app.schemas.screening_match import MatchSide
 from app.services.ai_start import model_label
 from app.services.screening_ai_differences import had_seen, speaking_against_the_exclusion
 from app.services.screening_ai_line import line_now
+from app.services.screening_ai_only import result_of
 from app.services.screening_ai_reading import identity_now
-from app.services.screening_ai_results import Reading, Standing, check_open, readings_of, standing
+from app.services.screening_ai_results import Reading, Standing, readings_of, standing
 from app.services.screening_assignment_states import AssignmentSnapshot, LoadedAssignments
 from app.services.screening_outcome import is_kept
 from app.services.screening_policy import PhasePolicy, ProjectPolicy
@@ -69,12 +73,63 @@ async def methods_counts(
     used = any(choice.ai_match for choice in policy.title_abstract.history)
     if not used and not earlier:
         return None
+    checks = await ScreeningAiOnlyRepository(db).checks(project_id)
     return MethodsScreeningAi(
-        title_abstract=await _title_abstract(db, project_id, loaded, policy, waiting=waiting)
+        title_abstract=await _title_abstract(
+            db, project_id, loaded, policy, checks, waiting=waiting
+        )
         if used
         else None,
         earlier_runs=earlier,
+        checks=await _checks(db, project_id, loaded, policy, checks),
     )
+
+
+async def _checks(
+    db: AsyncSession,
+    project_id: UUID,
+    loaded: LoadedAssignments,
+    policy: ProjectPolicy,
+    checks: Sequence[ScreeningAiCheck],
+) -> list[MethodsAiCheck]:
+    """Every check, the oldest first, with the figures of its end. An open one tells only that
+    it is there. An answer counts as changed later only by an outcome that stands: one taken back
+    would tell that a record waits again."""
+    if not checks:
+        return []
+    only = ScreeningAiOnlyRepository(db)
+    asked = await only.asked_with(project_id, [check.identity for check in checks])
+    records = loaded.states(TITLE_ABSTRACT, policy)
+    changed: Counter[UUID] = Counter()
+    for check_id, record, said in await only.judged(project_id):
+        outcome = records[record].state.outcome if record in records else None
+        changed[check_id] += outcome is not None and outcome.decision != said
+    told = []
+    for check in reversed(checks):
+        provider, model, version = asked[check.identity]
+        result = result_of(check)
+        judged = check.ended_how in ("finished", "too_few")
+        told.append(
+            MethodsAiCheck(
+                number=check.number,
+                started_at=check.started_at,
+                ended_at=check.ended_at,
+                ended_how=cast("CheckEndedHow | None", check.ended_how),
+                people=2 if check.needed == 2 else 1,
+                model=model_label(provider, model),
+                prompt_version=version,
+                drawn=check.drawn,
+                answered=check.answered,
+                kept=check.kept,
+                left_the_review=check.left_review,
+                dropped=result.dropped if result else None,
+                shown_percent=result.shown_percent if result else None,
+                placed_before=check.placed_before,
+                seen_before=check.seen_before,
+                changed_later=changed[check.id] if judged else None,
+            )
+        )
+    return told
 
 
 async def _title_abstract(
@@ -82,6 +137,7 @@ async def _title_abstract(
     project_id: UUID,
     loaded: LoadedAssignments,
     policy: ProjectPolicy,
+    checks: Sequence[ScreeningAiCheck],
     *,
     waiting: int,
 ) -> MethodsAiPhase:
@@ -113,17 +169,13 @@ async def _title_abstract(
     # One selected elsewhere waits for nobody, but whoever answers it would move the figures too.
     held_back = (
         waiting > 0
-        or await check_open(db, project_id)
+        or any(check.ended_at is None for check in checks)
         or any(
             reading.outcome == "read"
             for i in records.keys() - decided.keys()
             for reading in readings.get(i, ())
         )
     )
-    checks = [
-        (check.started_at, check.ended_at)
-        for check in await ScreeningAiOnlyRepository(db).checks(project_id)
-    ]
     states = Counter(now.state for now in today.values())
     why = Counter(now.why_not_scored for now in today.values())
     read = sorted(
@@ -187,13 +239,13 @@ def _ai_first(
     choice: PhasePolicy,
     readings: dict[UUID, list[Reading]],
     views: _Views,
-    checks: Sequence[tuple[datetime, datetime | None]],
+    checks: Sequence[ScreeningAiCheck],
     *,
     held_back: bool,
 ) -> MethodsAiFirst | None:
     """The answers that count now and were given while AI first was the choice, each in one of
     three counts by what the AI had shown the person of the record. One given during a random
-    check (``checks``, from when to when) is in none: the draw brought the record."""
+    check is in none: the draw brought the record."""
     if not any(c.match_shows == "before" for c in choice.history):
         return None
     counted: Counter[str] = Counter()
@@ -201,7 +253,8 @@ def _ai_first(
         for answer in snapshot.decisions:
             at = answer.created_at
             if not choice.ai_first_at(at) or any(
-                start <= at and (end is None or at <= end) for start, end in checks
+                check.started_at <= at and (check.ended_at is None or at <= check.ended_at)
+                for check in checks
             ):
                 continue
             had = [

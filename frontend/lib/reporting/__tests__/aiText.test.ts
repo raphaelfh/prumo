@@ -27,7 +27,7 @@ const OPENING =
 
 const facts = (screening_ai?: ScreeningAi | null) =>
   ({screening_ai, search_term_suggestions: [], term_suggestions: null}) as unknown as MethodsFacts;
-const phase = (over: Partial<Phase>) => screeningAiSentences(facts({title_abstract: {...NOTHING, ...over}, earlier_runs: []}));
+const phase = (over: Partial<Phase>) => screeningAiSentences(facts({title_abstract: {...NOTHING, ...over}, earlier_runs: [], checks: []}));
 
 describe('what Methods says of the AI in screening', () => {
   it('says nothing about AI when screening_ai is missing', () => {
@@ -125,14 +125,77 @@ describe('what Methods says of the AI in screening', () => {
 
   it('names an earlier pre-screen once per run', () => {
     const said = screeningAiSentences(
-      facts({title_abstract: null, earlier_runs: [{ran_at: '2026-11-03T10:00:00Z', model: 'Claude Haiku 4.5', records: 40}]}),
+      facts({title_abstract: null, earlier_runs: [{ran_at: '2026-11-03T10:00:00Z', model: 'Claude Haiku 4.5', records: 40}], checks: []}),
     );
     expect(said).toEqual(['An earlier AI pre-screen read 40 records on Nov 3, 2026 (Claude Haiku 4.5).']);
   });
 
+  describe('random checks', () => {
+    const CHECK = {
+      number: 1,
+      started_at: '2026-12-26T10:00:00Z',
+      ended_at: '2026-12-28T10:00:00Z',
+      ended_how: 'finished' as const,
+      people: 1 as const,
+      model: 'Claude Haiku 4.5',
+      prompt_version: 'ab12',
+      drawn: 1664,
+      answered: 187,
+      kept: 10,
+      left_the_review: 0,
+      dropped: 1,
+      shown_percent: 40,
+      placed_before: 0,
+      seen_before: 0,
+      changed_later: 0,
+    };
+    const NO_RESULT = {dropped: null, shown_percent: null, placed_before: null, seen_before: null, changed_later: null};
+    const said = (...checks: NonNullable<ScreeningAi['checks']>) =>
+      screeningAiSentences(facts({title_abstract: null, earlier_runs: [], checks}));
+    const FIRST =
+      'Random check 1 (Claude Haiku 4.5; prompt version ab12), from Dec 26, 2026 to Dec 28, 2026 (UTC): one person answered records in an order drawn at random from 1,664, with the AI hidden.';
+
+    it('says what a finished one found', () => {
+      expect(said(CHECK)).toEqual([
+        FIRST,
+        'Of 187 answered records, 10 were kept, and the AI would have dropped 1 of these.',
+        'With 95% confidence, it could drop up to 40% of the records people would keep.',
+      ]);
+    });
+
+    it('says what may have swayed it, and what was changed since', () => {
+      expect(said({...CHECK, placed_before: 3, seen_before: 1, left_the_review: 2, changed_later: 2}).slice(3)).toEqual([
+        '3 answers were on records that the AI match had placed before.',
+        '1 answer came after an AI result was seen.',
+        '2 records left the review.',
+        '2 of these answers were changed later.',
+      ]);
+    });
+
+    it('names one that was given up, and one that kept too few, with no figure of the AI', () => {
+      const ended = {...CHECK, ...NO_RESULT, answered: 12, kept: 3};
+      expect(said({...ended, ended_how: 'given_up'}, {...ended, number: 2, ended_how: 'too_few'}).filter((_, at) => at % 2 === 1)).toEqual([
+        'It was given up after 12 answered records, 3 of them kept, and has no result.',
+        'All were answered and only 3 kept, so it has no result.',
+      ]);
+    });
+
+    it('says of an open one only that it is there', () => {
+      const open = {...CHECK, ...NO_RESULT, people: 2 as const, ended_at: null, ended_how: null, answered: null, kept: null, left_the_review: null};
+      expect(said(open)).toEqual([
+        FIRST.replace('from Dec 26, 2026 to Dec 28, 2026', 'on Dec 26, 2026').replace('one person', 'two people'),
+        'It is not finished.',
+      ]);
+    });
+
+    it('an older server names none', () => {
+      expect(screeningAiSentences(facts({title_abstract: null, earlier_runs: []} as unknown as ScreeningAi))).toEqual([]);
+    });
+  });
+
   it('joins the AI use line of Methods, after the search terms', () => {
     const all = {
-      ...facts({title_abstract: NOTHING, earlier_runs: []}),
+      ...facts({title_abstract: NOTHING, earlier_runs: [], checks: []}),
       search_term_suggestions: [{model: 'Claude Haiku 4.5', offered: 5, accepted: 2}],
       sources: [],
       counts: {duplicates_removed: 0, identified_total: 0, screened: 0, externally_selected: 0},
