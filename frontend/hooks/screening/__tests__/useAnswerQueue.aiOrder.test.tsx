@@ -174,10 +174,30 @@ it('an order that fails to load leaves the usual one and says so', async () => {
   state.sortedAt = '2026-12-28T10:00:00Z';
   const {result, reads, answer, shown} = show();
   await waitFor(() => expect(result.current.order.isMissing).toBe(true));
-  await reads('a4 a3 a2 a1');
+  // The usual order is the shared one: the person's own sorting is not of this choice, and nothing says it is on.
+  await reads('a1 a2 a3 a4');
   shown();
-  answer('a4');
-  await waitFor(() => expect(state.bodies).toEqual([{id: 'a4', decision: 'include', from_sorted_list: true}]));
+  answer('a1');
+  await waitFor(() => expect(state.bodies).toEqual([{id: 'a1', decision: 'include'}]));
+});
+
+it('after a failed order another choice goes by the own sorted list again', async () => {
+  const state = backend(null);
+  state.sortedAt = '2026-12-28T10:00:00Z';
+  const {result, choose, reads, shown} = show();
+  await waitFor(() => expect(result.current.order.isMissing).toBe(true));
+  await reads('a1 a2 a3 a4');
+  shown();
+  choose(chosen('after'));
+  await reads('a1 a4 a3 a2');
+});
+
+it('nothing of the order stays for who may review no more', async () => {
+  backend(placed(['a4', 'a3', 'a2', 'a1']));
+  const {choose, reads} = show();
+  await reads('a4 a3 a2 a1');
+  choose({...FIRST, can_review: false});
+  expect(client.getQueryData(screeningKeys.aiOrder('p1'))).toBeUndefined();
 });
 
 it.each([

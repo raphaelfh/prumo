@@ -23,7 +23,7 @@ import {screeningKeys} from '@/lib/query-keys/screening';
 import {createAnswerQueue, type AnswerQueue, type AnswerQueueState, type RecordChange} from '@/lib/screening/answerQueue';
 import {answerQueueOf} from '@/lib/screening/answerQueues';
 import {answerErrorMessage, LEFT_FULL_TEXT} from '@/lib/screening/errors';
-import {aiChoice, hasFullTextStep, isAiFirst} from '@/lib/screening/home';
+import {aiChoice, hasFullTextStep} from '@/lib/screening/home';
 import {noticeText} from '@/lib/screening/notices';
 import {isDoorOf, recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
@@ -207,12 +207,12 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
 
   const readConfig = () => queryClient.getQueryData<ScreeningConfigRead>(configKey);
   let choice = aiChoice(readConfig());
+  const isAiFirst = () => phase === 'title_abstract' && choice === 'first';
   /** The places by AI match, as last read; the name of the list grows with each new one. */
   let byAi: AiList | null = null;
   let aiLists = 0;
   const readByAi = () => {
-    const config = phase === 'title_abstract' ? readConfig() : undefined;
-    const read = config && isAiFirst(config) ? queryClient.getQueryData<ScreeningAiOrderRead>(orderKey) : undefined;
+    const read = isAiFirst() ? queryClient.getQueryData<ScreeningAiOrderRead>(orderKey) : undefined;
     if (read === byAi?.read) return byAi;
     aiLists += 1;
     const ids = read ? [...read.above, ...read.below, ...read.not_scored] : [];
@@ -222,16 +222,22 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
 
   let fedSince = 0;
   let fedByAi: AiList | null = null;
+  let fedChoice = choice;
   const feed = (data: ScreeningRecordsRead, since: number) => {
     fedSince = since;
     const ai = readByAi();
     fedByAi = ai;
-    // By AI match under AI first; else the person's own sorted list, at title and abstract only; else the starting order.
-    const order = ai?.name ?? data.my_order_at ?? null;
+    fedChoice = choice;
+    // By AI match under AI first, and in the starting order while there is no list by match; else the
+    // person's own sorted list, at title and abstract only; else the starting order.
+    const isOwn = !isAiFirst();
+    const order = ai?.name ?? (isOwn ? data.my_order_at : null) ?? null;
     const isByAi = ai !== null;
     // A record that came since the order was read stands behind the others.
     const rankOf = (row: ScreeningRecordRow) =>
-      ai ? (ai.places.get(row.assignment_id) ?? ai.places.size + row.queue_rank) : (row.my_place ?? row.queue_rank);
+      ai
+        ? (ai.places.get(row.assignment_id) ?? ai.places.size + row.queue_rank)
+        : ((isOwn ? row.my_place : null) ?? row.queue_rank);
     queue.list({
       records: data.rows.map((row) => ({
         id: row.assignment_id,
@@ -254,7 +260,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
 
   /** The same records, in the order that is true now. */
   const feedAgain = () => {
-    if (readByAi() === fedByAi) return;
+    if (readByAi() === fedByAi && choice === fedChoice) return;
     const data = queryClient.getQueryData<ScreeningRecordsRead>(listKey);
     if (data) feed(data, fedSince);
   };

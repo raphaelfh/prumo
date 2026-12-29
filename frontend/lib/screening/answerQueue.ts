@@ -18,7 +18,7 @@
  *
  * At title and abstract the list may be the person's own sorted one, or by AI match, and a new one can
  * come at any time (`queueList`). It changes what comes next, never the open record; only one that no
- * screen has `shown` yet gives way as the records start or stop to go by AI match. An answer says
+ * screen has `shown` and no Undo brought gives way as the records start or stop to go by AI match. An answer says
  * whether the person's own sorted list brought its record, as it was when that record opened.
  *
  * An undo, a change and a ruling run alone: from the press no answer is taken, what is pending ends,
@@ -597,6 +597,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (note !== undefined && notes[undone.id] === undefined) notes = {...notes, [undone.id]: note};
       if (open && open.id !== undone.id) resume.push(open);
       go(undone);
+      listed.shown();
       notice = {kind: 'undone', record: undone};
       deps.wrote({read: assignment, undoable: result.undoable});
       // Only the list knows the answer before it.
@@ -735,7 +736,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (closed) return;
       const givesWay = listed.read(read.records, read.order, read.isByAi);
       // The first of the new list takes its place.
-      if (givesWay && !failed && !alone && !sending) open = null;
+      if (givesWay && !typing && !failed && !alone && !sending) open = null;
       loaded = true;
       listStale = false;
       undoable = read.undoable;

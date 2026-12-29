@@ -117,9 +117,9 @@ export const isAiMatchOn = (config: ScreeningConfigRead): boolean => config.ai?.
 export const isAiFirst = (config: ScreeningConfigRead): boolean =>
   isAiMatchOn(config) && config.ai?.title_abstract.shows === 'before' && whoDecides(config).title_abstract === 'one_person';
 
-/** What the choice in force lets the AI show, as one word: with another one nothing it showed counts any more. */
+/** What the choice in force lets the AI show this person, as one word: with another one nothing it showed counts any more. */
 export function aiChoice(config: ScreeningConfigRead | undefined): string {
-  if (!config || !isAiMatchOn(config)) return 'off';
+  if (!config || !config.can_review || !isAiMatchOn(config)) return 'off';
   return isAiFirst(config) ? 'first' : `after:${whoDecides(config).title_abstract}`;
 }
 
