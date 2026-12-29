@@ -218,6 +218,45 @@ describe('the reading screen', () => {
     expect(held.askedFindings).toEqual(['a2']);
   });
 
+  it('on a phone the toggle of the panel, the button in the bar and the menu of the panel lead to Criteria on the page', async () => {
+    cover.value = true;
+    serveFirst();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    mount(FIRST, QUEUE);
+    const title = await reading('Costa');
+    await screen.findByText('AI suggests: Exclude');
+    const heading = () => screen.getByRole('heading', {name: 'Criteria'});
+    const toggle = () => screen.getByRole('button', {name: 'Toggle side panel'});
+    const goes = (press: () => void) => {
+      act(() => title.focus());
+      scrolled.mockClear();
+      press();
+      expect(heading()).toHaveFocus();
+      // To the top: at the bottom edge only its name would show.
+      expect(scrolled).toHaveBeenCalledWith({block: 'start'});
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    };
+    goes(() => fireEvent.click(toggle()));
+    goes(() => fireEvent.click(toggle()));
+    goes(() => fireEvent.click(within(screen.getByRole('main')).getByRole('button', {name: 'Criteria'})));
+    // Another view still opens over the page, and the toggle closes it.
+    const openKeys = async () => {
+      fireEvent.keyDown(document.activeElement!, {key: '?', shiftKey: true});
+      expect(await screen.findByText('Show or hide the lines under key terms')).toBeVisible();
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    };
+    await openKeys();
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    act(() => title.focus());
+    await openKeys();
+    await userEvent.click(screen.getByRole('button', {name: 'Keys'}));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Criteria'}));
+    await waitFor(() => expect(heading()).toHaveFocus());
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    scrolled.mockRestore();
+  });
+
   it('an order that fails says so over the text, and Retry reads it again', async () => {
     const {ai: held} = serveFirst();
     held.order = null;

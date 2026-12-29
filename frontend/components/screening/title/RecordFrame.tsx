@@ -28,6 +28,7 @@ import {useHeldWhile} from '@/hooks/useHeldWhile';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
+import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {isAiFirst, isAiMatchOn, lastRecord, whoDecides} from '@/lib/screening/home';
@@ -137,11 +138,33 @@ export function useRecordScreen(
   if (wasAnswered === null && openedRow) {
     setWasAnswered(openedRow.my_decision !== null && openedRow.status !== 'waiting');
   }
-  const panel = useSidePanel('screening-record', {
+  const held = useSidePanel('screening-record', {
     start: CRITERIA_VIEW,
     openFirst: true,
     needsStart: isFirst ? !cover : hasMatch && wasAnswered === true,
   });
+  const [criteriaAsked, setCriteriaAsked] = useState(0);
+  const criteriaRef = useRef<HTMLHeadingElement>(null);
+  // After the panel has given the page back.
+  useEffect(() => {
+    if (criteriaAsked === 0 || !criteriaRef.current) return;
+    criteriaRef.current.focus({preventScroll: true});
+    scrollIntoPane(criteriaRef.current);
+  }, [criteriaAsked]);
+  const isVisiting = held.open && held.view !== CRITERIA_VIEW;
+  const showUnderText = () => {
+    if (isVisiting) held.close();
+    setCriteriaAsked((asked) => asked + 1);
+  };
+  /** With Criteria under the text the panel has only the other views, and what asks for Criteria goes there. */
+  const panel = isUnderText
+    ? {
+        ...held,
+        open: isVisiting,
+        show: (view: string) => (view === CRITERIA_VIEW ? showUnderText() : held.show(view)),
+        toggle: isVisiting ? held.close : showUnderText,
+      }
+    : held;
   const setup = useSetupPanel(panel);
 
   const criteria = records.data?.inclusion_criteria && {
@@ -180,7 +203,6 @@ export function useRecordScreen(
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const criteriaRef = useRef<HTMLHeadingElement>(null);
   /** The menu over selected words, where there is one. */
   const openMenuRef = useRef<() => boolean>(null);
   /** What the scroll keys move: the PDF or its text, while the focus is on the title or nowhere. */
@@ -399,6 +421,7 @@ function Frame({
     label: t('screeningRead', 'criteria'),
     icon: ListChecks,
     inPage: true,
+    onChosenInPage: isUnderText ? () => criteriaRef.current?.focus({preventScroll: true}) : undefined,
     heading: isInPanel ? heading : undefined,
     content: <div className="p-3">{criteriaIn(asked && isInPanel)}</div>,
   };
@@ -414,11 +437,6 @@ function Frame({
       {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms.panel} />}
     </KeyTermsView>
   );
-
-  const openCriteria = () => {
-    if (isUnderText) criteriaRef.current?.focus();
-    else toggleView(CRITERIA_VIEW);
-  };
 
   let body: ReactNode = <LoadingState />;
   if (read && fullText) {
@@ -508,7 +526,7 @@ function Frame({
       {read && !asked && terms.targets.length > 0 && (
         <SelectionMenu key={`menu-${read.id}`} targets={terms.targets} onPick={terms.onAdd} bodyRef={bodyRef} openRef={openMenuRef} />
       )}
-      {((cover && isOpen(CRITERIA_VIEW) && !isUnderText) || (asked && !isInPanel)) && (
+      {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
         <CriteriaSheet
           ref={sheetRef}
           question={heading && {id: questionId, heading}}
@@ -534,7 +552,7 @@ function Frame({
         hasReasons={phase === 'full_text'}
         asking={question?.asked ? {above: !isInPanel, isRefused: question.isRefused, onCancel: question.onCancel} : undefined}
         note={note && {open: noteOpen, disabled: note.closed, onToggle: toggleNote}}
-        onCriteria={cover ? openCriteria : undefined}
+        onCriteria={cover ? () => toggleView(CRITERIA_VIEW) : undefined}
         notSaved={
           notSaved && {
             record: notSaved.record,

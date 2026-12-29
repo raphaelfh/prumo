@@ -51,6 +51,8 @@ export interface SidePanelView {
   shortcut?: KbdKey[];
   /** Where the panel would cover the page, the page draws this view itself: the panel neither shows nor blocks. */
   inPage?: boolean;
+  /** Drawn by the page and chosen in the view menu, it takes the focus itself. */
+  onChosenInPage?: () => void;
   /** The heading while the view asks something: in the place of the view menu, and it takes the focus itself. */
   heading?: ReactNode;
   content: ReactNode;
@@ -254,7 +256,8 @@ function PagePanel({panel, views}: SidePanelProps) {
                     if (!picked.current) return;
                     picked.current = false;
                     event.preventDefault();
-                    focusHeading();
+                    if (shown) focusHeading();
+                    else view.onChosenInPage?.();
                   }}
                 >
                   <DropdownMenuRadioGroup
