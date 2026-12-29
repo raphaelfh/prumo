@@ -2,7 +2,7 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {http} from 'msw';
-import {useEffect} from 'react';
+import {use, useEffect} from 'react';
 import {MemoryRouter, useLocation, useNavigate, useSearchParams, type NavigateFunction} from 'react-router';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
@@ -79,7 +79,10 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
     groups: [group('k1', ['b1'])],
     /** What the read of the duplicate check waits for. */
     holdCheck: null as Promise<void> | null,
+    /** What the read of the records waits for. */
+    holdRecords: null as Promise<void> | null,
     configReads: 0,
+    checkReads: 0,
     recordReads: [] as (string | null)[],
     answers: [] as unknown[],
     /** The person's own sorting; null: an API that does not know it. */
@@ -105,9 +108,10 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
       state.configReads += 1;
       return ok(state.config);
     }),
-    http.get(RECORDS_URL, ({request}) => {
+    http.get(RECORDS_URL, async ({request}) => {
       const phase = new URL(request.url).searchParams.get('phase');
       state.recordReads.push(phase);
+      await state.holdRecords;
       return ok(ofPhase(phase));
     }),
     http.get('*/api/v1/screening/assignments/:assignmentId', ({params}) => {
@@ -121,6 +125,7 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
       return ok({verdict_ids: ['v1'], removed: 1, remaining: []});
     }),
     http.get(CHECK_URL, async () => {
+      state.checkReads += 1;
       await state.holdCheck;
       return ok({check: checkRead(), groups: state.groups.length, removed: 0});
     }),
@@ -166,9 +171,15 @@ function Navigator() {
   }, [go]);
   return null;
 }
+/** While set, another section cannot be drawn: the press is made and Screening is still on screen. */
+export const drawing = {held: null as Promise<void> | null};
 /** Another section of the project has none of Screening. */
+function AnotherSection() {
+  if (drawing.held) use(drawing.held);
+  return <p>Another section</p>;
+}
 function Section() {
-  return useSearchParams()[0].get('tab') === 'screening' ? <ScreeningTab projectId="p1" /> : <p>Another section</p>;
+  return useSearchParams()[0].get('tab') === 'screening' ? <ScreeningTab projectId="p1" /> : <AnotherSection />;
 }
 const Address = () => <output data-testid="address">{useLocation().search}</output>;
 
