@@ -180,6 +180,20 @@ def scores_of(
     return MatchScores(rule=MATCH_RULE, match=match, overall=output.rating, mean=mean)
 
 
+def supported_side(
+    side: MatchSide, findings: Sequence[CheckedFinding], criteria: Sequence[MatchCriterion]
+) -> MatchSide:
+    """The side the model named, only when its findings agree with it. It knows no match."""
+    if 2 * sum(finding.verdict == "unclear" for finding in findings) > len(findings):
+        return "unsure"
+    against = any(speaks_against(f, c) for f, c in zip(findings, criteria, strict=True))
+    if side == "exclude" and against:
+        return "exclude"
+    if side == "include" and not against and not any(f.lost for f in findings):
+        return "include"
+    return "unsure"
+
+
 def shown_side(
     side: MatchSide,
     findings: Sequence[CheckedFinding],
@@ -188,14 +202,9 @@ def shown_side(
 ) -> MatchSide:
     """The side the model named, only when the findings and the match agree with it. Served
     under "AI first" only, and never without its match."""
-    if 2 * sum(finding.verdict == "unclear" for finding in findings) > len(findings):
-        return "unsure"
-    against = any(speaks_against(f, c) for f, c in zip(findings, criteria, strict=True))
-    if side == "exclude" and against and match < 50:
-        return "exclude"
-    if side == "include" and not against and not any(f.lost for f in findings) and match >= 50:
-        return "include"
-    return "unsure"
+    supported = supported_side(side, findings, criteria)
+    agrees = match < 50 if supported == "exclude" else match >= 50
+    return supported if agrees else "unsure"
 
 
 # --- what a reading was made from -------------------------------------------------------
