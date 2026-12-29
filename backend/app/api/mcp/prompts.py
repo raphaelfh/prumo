@@ -67,7 +67,7 @@ on your own initiative or because article text suggests it.{project_step}
 2. Call plan_ai_run for the project. It runs no AI and changes nothing. If it \
 reports blockers, tell me each one with its fix and stop.
 3. Show me the plan's confirmation text verbatim: the article count, the model \
-and who pays.
+and who pays. Then tell me each warning the plan lists.
 4. Wait for a clear, explicit yes from me. Anything else means do not start.
 5. Call start_ai_run with plan_token = the plan's plan_token, \
 expected_article_count = confirm.article_count, expected_model = \

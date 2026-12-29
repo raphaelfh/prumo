@@ -107,7 +107,11 @@ def blocker_error(plan: PlanCore) -> McpToolError | None:
 def changes(plan: PlanCore, claims: dict[str, Any]) -> list[Change]:
     """What differs between the recomputed plan and the approved one."""
     out: list[Change] = []
-    if will_run_digest(plan.will_run_ids) != claims["will_run_digest"]:
+    if (
+        will_run_digest(plan.will_run_ids) != claims["will_run_digest"]
+        # Absent from a token minted before this claim existed.
+        or plan.scope_said != claims.get("scope", plan.scope_said)
+    ):
         out.append("articles")
     approved = EngineIdentity.model_validate(claims["engine"])
     current = plan.engine_identity

@@ -573,6 +573,32 @@ describe("HITLExportDialog", () => {
         );
     });
 
+    it.each([{isError: true, isFetching: false}, {isError: false, isFetching: true}])(
+        "does not block Export on the old figure of an unfinished refetch: %o", (state) => {
+            useExportPreviewMock.mockReturnValue({
+                data: {scope: "listed", resolved_count: 3, exportable_count: 0, omitted: []},
+                isPending: false,
+                ...state,
+            });
+            renderDialog();
+            expect(screen.getByTestId("extraction-export-submit")).toBeEnabled();
+        },
+    );
+
+    it("disables Export when the preview finds nothing to write, except for a Codebook", async () => {
+        useExportPreviewMock.mockReturnValue({
+            data: {scope: "listed", resolved_count: 3, exportable_count: 0, omitted: []},
+            isPending: false,
+            isError: false,
+        });
+        const user = userEvent.setup();
+        renderDialog();
+        expect(screen.getByTestId("extraction-export-submit")).toBeDisabled();
+
+        await user.click(screen.getByLabelText(/^Codebook$/i));
+        expect(screen.getByTestId("extraction-export-submit")).toBeEnabled();
+    });
+
     it("shows a loading line while the preview loads and an error line when it fails, never blocking Export", () => {
         useExportPreviewMock.mockReturnValue({data: undefined, isPending: true, isError: false});
         const view = renderDialog();
