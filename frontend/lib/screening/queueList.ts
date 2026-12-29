@@ -1,6 +1,6 @@
 /**
  * The list the answer queue reads by, in its order: at title and abstract it may be the person's own
- * sorted one, or by AI match, and a new one can come at any time. A place in another list means
+ * sorted one, by AI match, or as a random check drew it, and a new one can come at any time. A place in another list means
  * nothing, so after a new order the next record is the first of the new list, and the way back is
  * through the records passed. What is open is the queue's own: nothing here moves it.
  */
@@ -14,8 +14,8 @@ export interface RecordRef {
   rank: number;
   /** When that list was sorted for this person; null for the starting order, and for a record from another screen. */
   order: string | null;
-  /** That list goes by AI match (AI first), not by the person's own answers. */
-  isByAi?: boolean;
+  /** That list goes by AI match (AI first) or as a random check drew it, not by the person's own answers. */
+  by?: 'match' | 'draw';
 }
 
 export interface ListedRecord extends RecordRef {
@@ -29,8 +29,7 @@ export function createQueueList() {
   let records: ListedRecord[] = [];
   /** Of the list as last read. */
   let order: string | null = null;
-  /** It goes by AI match. */
-  let goesByAi = false;
+  let goesBy: RecordRef['by'];
   /** The open record was on the reading screen. */
   let isShown = false;
   /** The records left without an answer to go to the next, as they were open, the newest last. */
@@ -49,12 +48,12 @@ export function createQueueList() {
 
   return {
     find,
-    /** True when the open record gives way: no screen has shown it, and the list starts or stops to go by AI match. */
-    read(next: ListedRecord[], at: string | null, isByAi = false): boolean {
+    /** True when the open record gives way: no screen has shown it, and the list starts or stops to go by AI match or a draw. */
+    read(next: ListedRecord[], at: string | null, by?: RecordRef['by']): boolean {
       records = next;
       order = at;
-      const turned = isByAi !== goesByAi;
-      goesByAi = isByAi;
+      const turned = by !== goesBy;
+      goesBy = by;
       return turned && !isShown;
     },
     shown() {

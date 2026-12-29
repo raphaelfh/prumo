@@ -181,6 +181,14 @@ def _input_hash(article: type[Article]) -> ColumnElement[str]:
     return func.encode(func.sha256(func.convert_to(joined, "UTF8")), "hex")
 
 
+def shown_a_result() -> ColumnElement[bool]:
+    """Anybody was ever shown what the AI found in the assignment. A place in the order of AI
+    first shows none."""
+    return looked_up(
+        ScreeningAiView.assignment_id == ScreeningAssignment.id, ScreeningAiView.what != "order"
+    )
+
+
 class ScreeningAiRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db

@@ -95,6 +95,14 @@ export const screeningKeys = {
   aiResults: (projectId: string, choice: string, records: readonly string[]) =>
     [...screeningKeys.all, 'ai-results', projectId, choice, records] as const,
   aiFindings: (choice: string, record: string | null) => [...screeningKeys.all, 'ai-findings', choice, record] as const,
+  /**
+   * The random check, by whether one is open. Outside `project`: with none open the server goes through every
+   * text for a manager. The answer queue has an open one read again after each answer.
+   */
+  aiCheck: (projectId: string, isOpen?: boolean) =>
+    [...screeningKeys.all, 'ai-check', projectId, ...(isOpen === undefined ? [] : [isOpen])] as const,
+  /** The kept records that the AI would have dropped: marked as seen when sent, so asked for by the result alone. */
+  aiMissed: (projectId: string, checkId: string) => [...screeningKeys.all, 'ai-missed', projectId, checkId] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
   duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>

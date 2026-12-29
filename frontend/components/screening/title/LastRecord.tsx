@@ -6,8 +6,10 @@
  * draws; the answer bar and the list both use it. In the bar's one line only the
  * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
  * Where the AI reads too (`ai`), its number and why it does not fit stand on a second line, so that the
- * name keeps its room. Both lines have their place before they come: nothing moves.
+ * name keeps its room. While a random check is open, how far that is has that line (`beside`). Both lines have their place before they come: nothing moves.
  */
+import type {ReactNode} from 'react';
+
 import {Button} from '@/components/ui/button';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
@@ -61,17 +63,26 @@ interface LastRecordProps {
   wrap?: boolean;
   /** `match`: null while there is none to show. */
   ai?: {match: number | null; why: string | null};
+  beside?: ReactNode;
 }
 
-export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = false, ai}: LastRecordProps) {
+export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = false, ai, beside}: LastRecordProps) {
+  if (beside) {
+    return (
+      <div className="flex w-full min-w-0 items-center gap-x-3 text-[13px]">
+        <div className="flex min-h-10 min-w-0 flex-1 flex-col leading-5 @[50rem]/answerbar:items-end">
+          <NameAndAnswer record={record} answer={answer} />
+          {beside}
+        </div>
+        <Buttons onLookAgain={onLookAgain} onUndo={onUndo} />
+      </div>
+    );
+  }
   if (ai) {
     return (
       <div className="flex w-full min-w-0 items-center gap-x-3 text-[13px]">
         <p className="flex min-h-10 min-w-0 flex-1 flex-col leading-5 @[50rem]/answerbar:items-end">
-          <span className="flex max-w-full min-w-0 items-center gap-1">
-            <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
-            <span className="truncate">{record}.</span> <Said words={t('screeningRead', 'lastAnswer')} answer={answer} />
-          </span>
+          <NameAndAnswer record={record} answer={answer} />
           {ai.match !== null && (
             <>
               {' '}
@@ -118,6 +129,16 @@ export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = 
       </p>
       <Buttons onLookAgain={onLookAgain} onUndo={onUndo} />
     </div>
+  );
+}
+
+/** The first of two lines. */
+function NameAndAnswer({record, answer}: Pick<LastRecordProps, 'record' | 'answer'>) {
+  return (
+    <span className="flex max-w-full min-w-0 items-center gap-1">
+      <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
+      <span className="truncate">{record}.</span> <Said words={t('screeningRead', 'lastAnswer')} answer={answer} />
+    </span>
   );
 }
 

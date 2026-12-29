@@ -5,13 +5,13 @@
  * fails leaves the view on screen. Going to another view reads the config again: this tab stays
  * mounted, and records enter full text with no write from this browser.
  *
- * What outlives a view is held here: the live region of the record screens, and a
- * manager's watch on the project's duplicate check.
+ * What outlives a view is held here: the live region of the record screens, a manager's watch on the
+ * project's duplicate check, and the step that follows an answer of the server (`useTakeSteps`).
  *
  * Opened with no view named, it is a manager's duplicates while some wait, else Title & abstract (`Landing`).
  *
  * A view has one right panel at most. The lists share one (`PanelViews`), a record screen and
- * Duplicates hold their own. Full text goes through the same views as Title & abstract.
+ * Duplicates hold their own; the result of the random check has none. Full text goes through the same views as Title & abstract.
  */
 import {Keyboard, ListChecks, SlidersHorizontal, Underline} from 'lucide-react';
 import {useQuery} from '@tanstack/react-query';
@@ -24,6 +24,7 @@ import {useDuplicateCheck, type DuplicateCheck} from '@/hooks/screening/useDupli
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {screeningRecordsQueryOptions} from '@/hooks/screening/useScreeningRecords';
+import {useTakeSteps} from '@/hooks/screening/useStepAfterAnswer';
 import {useHomePanel} from '@/hooks/screening/useTermPanel';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useOwnRedirect} from '@/hooks/useOwnRedirect';
@@ -35,6 +36,7 @@ import {isLanding, screeningPlace, type ScreeningPlace} from '@/lib/screening/pl
 import {isReadOnly} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 
+import {CheckResult} from './ai/CheckResult';
 import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState} from './ScreeningParts';
 import {SetupButton} from './SetupButton';
@@ -137,6 +139,8 @@ function CurrentView({projectId, config, check}: ViewProps) {
     if (replaceWith !== null) setSearchParams(replaceWith, {replace: true, state: historyState});
   });
 
+  useTakeSteps();
+
   // A list comes back as it was left only from a record of its own.
   let list: string | null = null;
   if (place.view === 'second_look') list = listKey(projectId, 'second_look');
@@ -156,6 +160,15 @@ function CurrentView({projectId, config, check}: ViewProps) {
           <DuplicatesView projectId={projectId} config={config} check={check} />
         </div>
       </div>
+    );
+  }
+
+  if (place.view === 'ai_check') {
+    return (
+      <>
+        <GoToSetup />
+        <CheckResult projectId={projectId} config={config} />
+      </>
     );
   }
 

@@ -20,6 +20,8 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import type {ErrorResult} from '@/lib/error-utils';
 import {screeningKeys} from '@/lib/query-keys/screening';
+import {saidAfterAnswer} from '@/lib/screening/aiOnly';
+import {announce} from '@/lib/screening/announce';
 import {createAnswerQueue, type AnswerQueue, type AnswerQueueState, type RecordChange} from '@/lib/screening/answerQueue';
 import {answerQueueOf} from '@/lib/screening/answerQueues';
 import {answerErrorMessage, LEFT_FULL_TEXT} from '@/lib/screening/errors';
@@ -29,7 +31,12 @@ import {noticeText} from '@/lib/screening/notices';
 import {isDoorOf, recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
-import type {ScreeningAiDifferenceRead, ScreeningAiOrderRead, ScreeningAiProgressRead} from '@/services/screeningAiService';
+import type {
+  ScreeningAiCheckRead,
+  ScreeningAiDifferenceRead,
+  ScreeningAiOrderRead,
+  ScreeningAiProgressRead,
+} from '@/services/screeningAiService';
 import {
   fetchAssignment,
   submitArbitration,
@@ -106,11 +113,23 @@ function withWrites(data: ScreeningRecordsRead, {phase, reads, undoable}: Writte
 
 const startsWith = (key: readonly unknown[], prefix: readonly unknown[]) => prefix.every((part, at) => key[at] === part);
 
-interface AiList {
-  read: ScreeningAiOrderRead;
+/** An order that is not the person's own: by AI match, or as the random check drew it. */
+interface GivenOrder {
+  /** What it was made from. */
+  read: ScreeningAiOrderRead | ScreeningAiCheckRead;
+  by: 'match' | 'draw';
   places: ReadonlyMap<string, number>;
   name: string;
 }
+
+/** Every reply that holds something the AI found, but for the order. */
+const aiSaid = (projectId: string): (readonly unknown[])[] => [
+  screeningKeys.aiDifferences(projectId),
+  screeningKeys.aiProgress(projectId),
+  screeningKeys.aiResults(projectId, '', []).slice(0, 3),
+  // Of every record, in any project.
+  screeningKeys.aiFindings('', null).slice(0, 2),
+];
 
 /** The screens that show a queue: how many are mounted, and the way back to them. */
 interface Visits {
@@ -128,6 +147,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
   const configKey = screeningKeys.config(projectId);
   const orderKey = screeningKeys.aiOrder(projectId);
   const progressKey = screeningKeys.aiProgress(projectId);
+  const checkKey = screeningKeys.aiCheck(projectId, true);
   const written: Written = {phase, reads: new Map(), undoable: null};
   /** When the read of a query began, by its hash. */
   const begun = new Map<string, number>();
@@ -182,6 +202,11 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
         {queryKey: recordsKey},
         (data) => data && withWrites(data, written, before),
       );
+      if (phase === 'title_abstract' && choice === 'check') {
+        // Of an answer or a ruling, not of an undo.
+        saysProgress ||= read.my_decision !== null || read.outcome !== null;
+        void queryClient.invalidateQueries({queryKey: checkKey});
+      }
       // Settled again, the record leaves what the AI put in To resolve. A read on its way does not know it yet.
       if (queryClient.getQueryData(differencesKey) === undefined) return;
       void queryClient.cancelQueries({queryKey: differencesKey});
@@ -209,31 +234,57 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
   const readConfig = () => queryClient.getQueryData<ScreeningConfigRead>(configKey);
   let choice = aiChoice(readConfig());
   const isAiFirst = () => phase === 'title_abstract' && choice === 'first';
-  /** The places by AI match, as last read; the name of the list grows with each new one. */
-  let byAi: AiList | null = null;
+  const isChecking = () => phase === 'title_abstract' && choice === 'check';
+  /** The order that is given, as last read; the name of a list by match grows with each new one. */
+  let given: GivenOrder | null = null;
   let aiLists = 0;
-  const readByAi = () => {
+  const readGiven = (): GivenOrder | null => {
+    if (isChecking()) {
+      const read = queryClient.getQueryData<ScreeningAiCheckRead>(checkKey);
+      if (read === given?.read) return given;
+      const name = `check-${read?.check_id}`;
+      // Each read names only the next records of the draw: the ones it named before keep their place.
+      const places = new Map(given?.name === name ? given.places : []);
+      read?.next?.forEach((id) => places.has(id) || places.set(id, places.size));
+      given = read ? {read, by: 'draw', places, name} : null;
+      return given;
+    }
     const read = isAiFirst() ? queryClient.getQueryData<ScreeningAiOrderRead>(orderKey) : undefined;
-    if (read === byAi?.read) return byAi;
+    if (read === given?.read) return given;
     aiLists += 1;
-    byAi = read ? {read, places: placesByMatch(read), name: `ai-${aiLists}`} : null;
-    return byAi;
+    given = read ? {read, by: 'match', places: placesByMatch(read), name: `ai-${aiLists}`} : null;
+    return given;
+  };
+
+  /** An answer was stored, and how far the check is now was not said yet. */
+  let saysProgress = false;
+  /** The check of which it was said that enough are kept. */
+  let toldReady: string | null = null;
+  const readCheck = (check: ScreeningAiCheckRead | undefined) => {
+    feedAgain();
+    if (!check) return;
+    if (check.state !== 'ready') toldReady = null;
+    if (!saysProgress) return;
+    saysProgress = false;
+    if (toldReady !== null) return;
+    if (check.state === 'ready') toldReady = check.check_id ?? '';
+    announce(saidAfterAnswer(check, readConfig()?.can_manage === true));
   };
 
   let fedSince = 0;
-  let fedByAi: AiList | null = null;
+  let fedOrder: GivenOrder | null = null;
   let fedChoice = choice;
   const feed = (data: ScreeningRecordsRead, since: number) => {
     fedSince = since;
-    const ai = readByAi();
-    fedByAi = ai;
+    const other = readGiven();
+    fedOrder = other;
     fedChoice = choice;
-    // By AI match under AI first, and in the starting order while there is no list by match; else the
-    // person's own sorted list, at title and abstract only; else the starting order.
-    const isOwn = !isAiFirst();
-    const order = ai?.name ?? (isOwn ? data.my_order_at : null) ?? null;
-    const isByAi = ai !== null;
-    const queueOrder = {isAiFirst: !isOwn, places: ai?.places ?? null};
+    // As drawn while a random check is open, by AI match under AI first, and in the starting order while
+    // that is not read; else the person's own sorted list, at title and abstract only; else the starting order.
+    const isOwn = !isAiFirst() && !isChecking();
+    const order = other?.name ?? (isOwn ? data.my_order_at : null) ?? null;
+    const by = other?.by;
+    const queueOrder = {isOwn, places: other?.places ?? null};
     queue.list({
       records: data.rows.map((row) => ({
         id: row.assignment_id,
@@ -241,12 +292,12 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
         name: recordName(row.first_author, row.publication_year, row.title),
         rank: rankInQueue(row, queueOrder),
         order,
-        isByAi,
+        by,
         awaitsMe: row.status === 'to_screen',
         queued: inMyQueue(row),
       })),
       order,
-      isByAi,
+      by,
       undoable: data.undoable ?? null,
       // No choice of who decides is stored before the first answer.
       started: data.reviewer_count !== null,
@@ -256,7 +307,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
 
   /** The same records, in the order that is true now. */
   const feedAgain = () => {
-    if (readByAi() === fedByAi && choice === fedChoice) return;
+    if (readGiven() === fedOrder && choice === fedChoice) return;
     const data = queryClient.getQueryData<ScreeningRecordsRead>(listKey);
     if (data) feed(data, fedSince);
   };
@@ -265,7 +316,10 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
     const now = aiChoice(readConfig());
     if (now === choice) return;
     choice = now;
+    saysProgress = false;
     queryClient.removeQueries({queryKey: orderKey});
+    // Nothing the AI said stays while a random check is open.
+    if (now === 'check') aiSaid(projectId).forEach((queryKey) => queryClient.removeQueries({queryKey}));
     feedAgain();
   };
   let isAiReading = queryClient.getQueryData<ScreeningAiProgressRead>(progressKey)?.state === 'reading';
@@ -273,7 +327,10 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
   const readProgress = (progress: ScreeningAiProgressRead | undefined) => {
     const wasReading = isAiReading;
     isAiReading = progress?.state === 'reading';
-    if (wasReading && !isAiReading) void queryClient.invalidateQueries({queryKey: orderKey});
+    if (!wasReading || isAiReading) return;
+    void queryClient.invalidateQueries({queryKey: orderKey});
+    // Whether a check can start may have waited for it.
+    void queryClient.invalidateQueries({queryKey: screeningKeys.aiCheck(projectId)});
   };
 
   const stop = cache.subscribe((event) => {
@@ -283,6 +340,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
     if (phase === 'title_abstract' && action.type === 'success') {
       if (startsWith(queryKey, configKey)) readChoice();
       else if (startsWith(queryKey, orderKey)) feedAgain();
+      else if (startsWith(queryKey, checkKey)) readCheck(query.state.data as ScreeningAiCheckRead | undefined);
       else if (startsWith(queryKey, progressKey)) readProgress(query.state.data as ScreeningAiProgressRead | undefined);
     }
     if (action.type === 'fetch' && startsWith(queryKey, differencesKey)) {

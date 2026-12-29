@@ -309,15 +309,17 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
       {t('screeningRead', 'undo')}
     </Button>
   );
-  let line: ReactNode = lastShown && (
+  let line: ReactNode = (lastShown || screen.isChecking) && (
     <LastInBar
       projectId={projectId}
+      config={config}
+      isChecking={screen.isChecking}
       last={lastShown}
       hasMatch={screen.hasMatch}
       notice={state.notice}
       hasReason={isFullText}
       onLookAgain={lookAgain}
-      onUndo={lastShown.undo ? undo : undefined}
+      onUndo={lastShown?.undo ? undo : undefined}
     />
   );
   if (settles) line = settles;

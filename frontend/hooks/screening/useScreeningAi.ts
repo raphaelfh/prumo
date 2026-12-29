@@ -39,7 +39,9 @@ const ORDER_FRESH_MS = 30_000;
 const ORDER_POLL_MS = 60_000;
 
 const isRefused = (error: Error | null) => error instanceof ApiError && error.status >= 400 && error.status < 500;
-const retryOnce = (failures: number, error: Error) => !isRefused(error) && failures < 1;
+const isMoved = (error: unknown) =>
+  error instanceof ApiError && ['SCREENING_AI_NOT_IN_PHASE', 'SCREENING_AI_CHECK_OPEN'].includes(error.code);
+export const retryOnce = (failures: number, error: Error) => !isRefused(error) && failures < 1;
 
 /** `isShown`: something on the screen says it. It is read again while the AI reads. */
 export function useAiReading(projectId: string, isShown: boolean) {
@@ -140,8 +142,8 @@ function useAiChoice(projectId: string): string {
   return aiChoice(data);
 }
 
-/** The server refused what the choice, as read here, allows: it is another one now. */
-function readChoiceAgain(queryClient: QueryClient, projectId: string) {
+/** The server refused what the choice, as read here, allows: it is another one now, or a random check opened. */
+export function readChoiceAgain(queryClient: QueryClient, projectId: string) {
   void queryClient.invalidateQueries({queryKey: screeningKeys.config(projectId)});
 }
 
@@ -170,7 +172,7 @@ export function useAiOrder(projectId: string, isFirst: boolean) {
       const result = await fetchAiOrder(projectId);
       if (result.ok) return result.data;
       const {error} = result;
-      if (error instanceof ApiError && error.code === 'SCREENING_AI_NOT_IN_PHASE') readChoiceAgain(queryClient, projectId);
+      if (isMoved(error)) readChoiceAgain(queryClient, projectId);
       throw error;
     },
   });
@@ -273,7 +275,10 @@ export function useAiFindings({projectId, assignmentId, answer, isOpen, showNow,
     retry: false,
     queryFn: async (): Promise<ScreeningAiFindingsRead> => {
       const result = await fetchAiFindings(record!.id, isEarly && !isFirst);
-      if (!result.ok) throw result.error;
+      if (!result.ok) {
+        if (isMoved(result.error)) readChoiceAgain(queryClient, projectId);
+        throw result.error;
+      }
       if (isEarly && isFirst && result.data.state === 'hidden') readChoiceAgain(queryClient, projectId);
       return result.data;
     },

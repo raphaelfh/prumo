@@ -27,7 +27,7 @@ from app.schemas.screening_ai import (
     SettleByAnswer,
     SettleByRuling,
 )
-from app.services.screening_ai_results import Reading, may_see, readings_of
+from app.services.screening_ai_results import Reading, check_open, may_see, readings_of
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
     may_redecide,
@@ -100,6 +100,7 @@ async def differences_for(
     excluded = [i for i, s in snapshots.items() if is_exclude(s.state)]
     if not choice.ai_match or not excluded:
         return {}
+    checking = await check_open(db, project_id)
     roles = await screening_roles(db, project_id, person_id)
     screening = ScreeningRepository(db)
     answered = await screening.ever_answered(
@@ -107,7 +108,9 @@ async def differences_for(
     )
     doors = {}
     for i in excluded:
-        if not may_see(snapshots[i], choice, roles, person_id, answered=i in answered):
+        if not may_see(
+            snapshots[i], choice, roles, person_id, checking=checking, answered=i in answered
+        ):
             continue
         if (door := _settle(snapshots[i], choice, roles, person_id)) is not None:
             doors[i] = door

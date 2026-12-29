@@ -6,7 +6,7 @@
  * The tick that lets the AI also read every record shows its offer, which the save agrees to. "One person,
  * AI first" is one person with the AI, whose match and suggestion come before the answer: the tick goes.
  * A refused save refetches, and what the person picked stays picked.
- * Who cannot manage reads the same sentences from the config (`WhoDecidesRead`):
+ * Who cannot manage, and everybody while a random check is open, reads the same sentences from the config (`WhoDecidesRead`):
  * the policy endpoints are a manager's.
  */
 import {useId, useState, type FormEvent, type ReactNode} from 'react';
@@ -29,7 +29,7 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {isAiFirst, isAiMatchOn, whoDecides} from '@/lib/screening/home';
+import {isAiFirstChosen, isAiMatchChosen, whoDecides} from '@/lib/screening/home';
 import {cn} from '@/lib/utils';
 import type {
   ScreeningConfigRead,
@@ -170,7 +170,7 @@ export function WhoDecidesRead({config}: {config: ScreeningConfigRead}) {
   }
   return (['title_abstract', 'full_text'] as const).map((phase) => {
     const {title} = PHASES[phase];
-    const isFirst = phase === 'title_abstract' && isAiFirst(config);
+    const isFirst = phase === 'title_abstract' && isAiFirstChosen(config);
     const value: Line = isFirst ? 'ai_first' : (decides[phase] ?? 'none');
     const about = lineAbout(phase, value);
     return (
@@ -178,7 +178,7 @@ export function WhoDecidesRead({config}: {config: ScreeningConfigRead}) {
         <SettingsGroup title={t('screening', title)}>
           <p className="text-[13px] text-foreground">{lineText(value)}</p>
           {about && <p className="text-xs text-muted-foreground">{about}</p>}
-          {phase === 'title_abstract' && !isFirst && isAiMatchOn(config) && (
+          {phase === 'title_abstract' && !isFirst && isAiMatchChosen(config) && (
             <p className="text-[13px] text-foreground">{t('screeningAi', 'tick')}</p>
           )}
         </SettingsGroup>

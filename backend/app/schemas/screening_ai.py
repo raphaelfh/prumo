@@ -335,6 +335,11 @@ class ScreeningAiPhaseConfigRead(BaseModel):
     shows: MatchShows = Field(
         default="after", description="before: the match and the suggestion come before the answer."
     )
+    checking: bool = Field(
+        default=False,
+        description="A random check is open: until it ends nothing the AI found is shown to anybody, "
+        "and who decides cannot be changed.",
+    )
 
 
 class ScreeningAiConfigRead(BaseModel):

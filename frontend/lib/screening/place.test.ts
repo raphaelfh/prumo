@@ -89,6 +89,7 @@ const FOR_ALL: [string, Omit<ScreeningPlace, 'replaceWith'>, string | null][] = 
   ['screeningTab=full_text&article=a1&list=1&pdf=missing', {...FULL_ALL, record: 'a1'}, 'screeningTab=full_text&article=a1&pdf=missing&show=all'],
   ['screeningTab=full_text&article=a1&read=1&list=1&pdf=missing', {...FULL, view: 'queue', record: 'a1'}, 'screeningTab=full_text&article=a1&read=1'],
   ['screeningTab=full_text&article=', FULL, 'screeningTab=full_text'],
+  ['screeningTab=ai_check', {...LIST, view: 'ai_check'}, null],
 ];
 
 it('names every parameter that says where in a view', () => {

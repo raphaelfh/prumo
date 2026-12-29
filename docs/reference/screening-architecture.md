@@ -26,6 +26,8 @@ The frontend is under `frontend/components/screening/`; the design is
 | Full text | `full_text` | the same for full text |
 | To resolve | `second_look` | what needs one more decision, of both phases |
 
+`screeningTab=ai_check` is the result of the last random check. It is no tab: Setup and the end of a check lead to it.
+
 - `lib/screening/place.ts` is the one reader of the address. `show=to_screen|answered|all` is the filter of a
   list; without it a list shows what is left to screen, and all records once nothing is. `read=1` is the
   queue and `article` one record. Older addresses (`all_records`, `list=1`, `status`) are replaced once.
@@ -53,6 +55,9 @@ All are backend-only: no client reads them.
 | `screening_ai_runs` | one list of records to read under a consent | only `cancelled_at` |
 | `screening_ai_suggestions` | what one run found on one record: `criteria`, `match`, `input_hash`, `generation_snapshot` | append-only |
 | `screening_ai_views` | one result shown to one person: `what`, `show_now`, `first_seen_at` | append-only; the first time stands |
+
+| `screening_ai_checks` | one random check: `identity`, how many were drawn, its figures | once, at its end |
+| `screening_ai_check_records` | one drawn record: its place in the order and the reading it is judged by | once, at the end (`person_outcome`, `would_drop`) |
 
 The outcomes of a reading are `read`, `no_abstract` and `failed`. Rows with the outcome `ok` come
 from the pre-screen that prumo had before; they are counted in Methods as earlier runs and never
@@ -167,6 +172,25 @@ nobody answered its full text. The reading is the newest one at the time of the 
 - `decide` and `arbitrate` in `services/screening_review_service.py` accept it only from somebody
   who was shown it there (`shown_difference`).
 
+## The random check
+
+It tells how many of the records people keep the AI alone would drop. The AI still decides nothing.
+`services/screening_ai_only.py` holds the pool, the run and the result; `ai_decision` in
+`services/screening_ai_rule.py` is the one rule of what the AI alone would decide.
+
+- A manager starts it in Setup, once the AI has read every record and there is a full-text step. The
+  order of all records nobody touched is drawn and stored at once, with the reading of each.
+- What counts is the unbroken run from the first drawn record to the tenth that is kept. A record
+  passed over stops it.
+- While it is open nobody is told an AI result, managers too (`check_open`), and who decides cannot
+  change. `ai.title_abstract.checking` of the screening config says so to every screen: the client then
+  asks for no AI result, and lists the records in the order drawn (`GET .../ai/check`).
+- Other criteria or another model pause it. The earlier ones put it back.
+- Its end stores the figures once. One that was given up, or kept fewer than 10, tells nothing of the AI.
+- A record drawn once is in no other check with the same criteria and model.
+- The client asks for the check when Setup is open or a check is. While none is open a manager's read hashes
+  every abstract, so it is not asked again after each answer. `pool` null means not counted, not zero.
+
 ## Methods
 
 `services/screening_ai_methods.py` counts rows at each read; nothing is kept as a total. Every member
@@ -181,7 +205,9 @@ the line, and how often the outcome fitted the findings.
   look is.
 - The second look and the agreement are null, for everybody, while a title and abstract record waits
   for an answer, or while a record that the AI read has no outcome, such as one selected elsewhere.
-  The Methods text then says nothing of them.
+  The Methods text then says nothing of them. An open random check holds them back too.
+- `checks` names every random check, given up or not, with the figures of its end. An open one has none.
+  `changed_later` counts the records whose outcome is another one now.
 
 ## Endpoints
 
@@ -196,6 +222,9 @@ the line, and how often the outcome fitted the findings.
 | `POST /projects/{project_id}/screening/ai/results` | member | the match beside answered records |
 | `POST /projects/{project_id}/screening/ai/differences` | member | the records for a second look |
 | `POST /projects/{project_id}/screening/ai/order` | reviewer | the caller's records by AI match, under AI first only |
+| `GET /projects/{project_id}/screening/ai/check` | member | how far the random check is, or its last result |
+| `POST /projects/{project_id}/screening/ai/check` | manager | start, finish or give up a check |
+| `POST /projects/{project_id}/screening/ai/check/missed` | reviewer | the kept records the AI would have dropped |
 | `POST /screening/assignments/{assignment_id}/ai-findings` | member | the findings and quotes of one record |
 
 The AI is turned on and off with who decides: `PUT /projects/{project_id}/screening/policy`.
