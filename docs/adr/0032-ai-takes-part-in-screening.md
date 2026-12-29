@@ -56,7 +56,8 @@ The reason is independence and honest reporting. It is not that hiding is proven
 ### Why a rating, and why this one
 
 - Graded overall ratings ranked abstracts better than yes or no answers, and better than a baseline that asks a question for each criterion ([LGAR](https://doi.org/10.18653/v1/2025.findings-acl.412)). The figures come from the authors' own tuning set, and nobody there compared the overall rating with a mean of the criteria from the same reply.
-- So prumo compares the two on public labelled reviews, with a rule fixed before the run: `backend/scripts/screening_match_eval/README.md`. **It has not been run yet.** The overall rating is the starting choice, not a finding.
+- So prumo compares the two on public labelled reviews, with a rule fixed before the run: `backend/scripts/screening_match_eval/README.md`. It ran once, on 2026-12-29, with Claude Sonnet 5.6 at low effort: over six reviews the overall rating ranked better than the mean of the criteria (average precision 0.687 against 0.306), so it stays. Of 161 studies included in the end, the AI would have suggested Exclude for 2. The [report](../reference/screening-match-comparison.md) names its limits: it says nothing of records that pass title and abstract and fall at full text, and nothing of other models.
+- The AI reads at low effort, the setting that was compared. The effort is part of the prompt version, so another effort makes a reading outdated.
 
 ### What the field asks
 
