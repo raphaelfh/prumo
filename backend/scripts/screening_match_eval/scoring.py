@@ -15,7 +15,7 @@ from statistics import median
 from typing import Any, get_args
 
 from app.schemas.screening_match import MatchRule, MatchSide
-from screening_match_eval.manifest import DECIDING_REVIEWS, SEED, Role
+from screening_match_eval.manifest import COCHRANE, DECIDING_REVIEWS, SEED, Role
 
 RULES: tuple[MatchRule, ...] = get_args(MatchRule)
 RULE_NAMES: dict[MatchRule, str] = {"overall": "Overall rating", "mean": "Mean of the criteria"}
@@ -236,6 +236,7 @@ def build_report(
     repeats: Sequence[tuple[Reading, Reading]],
     failed: Sequence[tuple[str, bool]],
     about: Mapping[str, Any],
+    names: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     deciding = [row for row in rows if row.role == "deciding"]
     reviews = [
@@ -253,11 +254,12 @@ def build_report(
             if r["role"] == "deciding"
         ]
     )
-    names = {row.review for row in deciding}
-    overall = _block(deciding, [kept for review, kept in failed if review in names])
+    decide = {row.review for row in deciding}
+    overall = _block(deciding, [kept for review, kept in failed if review in decide])
     by = rule or "overall"
     return {
         "about": dict(about),
+        "names": dict(names or {}),
         "rule": rule,
         "stops": {
             "kept_under_30": _stop_figure(
@@ -277,6 +279,10 @@ def build_report(
 
 def _number(value: float | None) -> str:
     return "none" if value is None else f"{value:.3f}"
+
+
+def _points(value: float | None) -> str:
+    return "none" if value is None else f"{value:.1f}"
 
 
 def _percent(value: float | None) -> str:
@@ -328,6 +334,30 @@ def _table(blocks: Sequence[tuple[str, Mapping[str, Any]]]) -> list[str]:
     ]
 
 
+def _named(report: Mapping[str, Any], review: str) -> str:
+    title = report["names"].get(review)
+    return f"{review}, {title}" if title else review
+
+
+def _behind_the_rule(report: Mapping[str, Any]) -> list[str]:
+    """What the rule was decided on, so that a near miss is seen as one."""
+    pairs = [
+        (r["overall"]["average_precision"], r["mean"]["average_precision"])
+        for r in report["reviews"]
+        if r["role"] == "deciding"
+    ]
+    if report["rule"] is None:
+        return []
+    overall, mean = (sum(side) / len(pairs) for side in zip(*pairs, strict=True))
+    better = sum(round(b - a, 9) > 0 for a, b in pairs)
+    return [
+        "",
+        f"Average precision: overall rating {overall:.3f}, mean of the criteria {mean:.3f}, "
+        f"difference {mean - overall:+.3f}. The mean did better in {better} of {len(pairs)} "
+        f"reviews. A reason to change needs at least +{BETTER_BY:.2f} and {BETTER_IN} reviews.",
+    ]
+
+
 def _verdict(report: Mapping[str, Any]) -> list[str]:
     rule: MatchRule | None = report["rule"]
     if rule is None:
@@ -357,7 +387,7 @@ def _verdict(report: Mapping[str, Any]) -> list[str]:
             f"- {name}: {figure['count']} of {figure['kept']}, {_percent(figure['share'])} (limit "
             f"{limit:.0%}; one-sided 95% upper limit {_percent(figure['upper'])}). {verdict}",
             *(
-                f"  - {one['review']}: {one['count']} of {one['kept']}, {_percent(one['share'])} "
+                f"  - {_named(report, one['review'])}: {one['count']} of {one['kept']}, {_percent(one['share'])} "
                 f"(upper limit {_percent(one['upper'])})"
                 for one in figure["reviews"]
                 if one["kept"]
@@ -366,6 +396,7 @@ def _verdict(report: Mapping[str, Any]) -> list[str]:
 
     return [
         first,
+        *_behind_the_rule(report),
         "",
         *said(
             f"Kept records with a match under {LOW_MATCH}",
@@ -429,7 +460,7 @@ def report_markdown(report: Mapping[str, Any]) -> str:
         "which is not shared. The labels stay as they are.",
         "",
         *(
-            f"- {one['review']}, above {one['median']:g}: {', '.join(one['records']) or 'none'}"
+            f"- {_named(report, one['review'])}, above {one['median']:g}: {', '.join(one['records']) or 'none'}"
             for one in report["others_above"]
         ),
         "",
@@ -452,14 +483,38 @@ def report_markdown(report: Mapping[str, Any]) -> str:
         f"{twice['records']} records.",
         "",
         *(
-            f"- {RULE_NAMES[rule]}: {_number(twice[rule]['mean_difference'])} points apart on "
+            f"- {RULE_NAMES[rule]}: {_points(twice[rule]['mean_difference'])} points apart on "
             f"average, {twice[rule]['more_than_10_apart']} more than 10 apart, "
             f"{twice[rule]['another_side']} with another side."
             for rule in RULES
         ),
         "",
+        "## The criteria",
+        "",
+        "They were typed by hand from the published text of each review, by rules fixed before any "
+        "record was read by a model; `manifest.py` holds them and the rules. Whoever fixed the "
+        "rules knew reports on the kept records of the reviews drawn first. What is not as "
+        "published:",
+        "",
+        *(
+            f"- {review}: {change}"
+            for review in dict.fromkeys(r["review"] for r in report["reviews"])
+            if review in COCHRANE
+            for change in COCHRANE[review].changes
+        ),
+        "",
         "## How to read this",
         "",
+        "- **Average precision**: how well the kept records stand above the others when the list "
+        "is sorted by match. 1 is perfect. It decides the rule. One other record stands for many, "
+        "so a few of them ranked high can lower it a lot.",
+        "- **Left unread at 95% of kept**: reading from the highest match down until 95% of the "
+        "kept records are found, the share of the list that need not be read.",
+        "- **Kept above the line**: the line is the match that about 95% of the kept records "
+        "found so far reach. The figure is the share of all kept records at or above it.",
+        "- **AI is unsure**: the share of all records shown on neither side.",
+        "- **Findings that lost their quote**: the AI gave a quote that is not in the text, so the "
+        "finding counts as unclear.",
         "- Every share counts each record for as many as it stands for in its review.",
         "- In **All**, average precision, records left unread and the line are means over the "
         "reviews. The other figures pool the records.",

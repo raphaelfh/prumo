@@ -217,6 +217,44 @@ def test_the_others_above_the_median_kept_record_are_named_by_id_only() -> None:
     assert "- r, above 70: r:5, r:4" in scoring.report_markdown(report)
 
 
+def test_the_report_can_be_read_without_the_code() -> None:
+    names = {"CD013042": "Lateral elbow pain", "CD015432": "Ibuprofen in children"}
+    rows: list[Reading] = []
+    for name in names:
+        rows += _readings("deciding", [(80, True, "include"), (10, False, "exclude")], name)
+
+    text = scoring.report_markdown(
+        scoring.build_report(rows, repeats=[], failed=[], about=ABOUT, names=names)
+    )
+
+    assert "  - CD013042, Lateral elbow pain: 0 of 1, 0.0%" in text
+    assert "- CD015432, Ibuprofen in children, above 80: none" in text
+    # What was typed by hand is said, for the reviews of this report only.
+    assert COCHRANE["CD013042"].changes[0] in text
+    assert COCHRANE["CD012268"].changes[0] not in text
+    # The columns that decide are explained.
+    for column in ("Average precision", "Left unread at 95% of kept", "Kept above the line"):
+        assert f"- **{column}**" in text
+
+
+def test_the_report_shows_the_numbers_behind_the_rule() -> None:
+    rows: list[Reading] = []
+    for i in range(6):
+        for n, (kept, overall, mean) in enumerate([(True, 50, 90), (False, 60 if i else 10, 20)]):
+            sides: Any = {"overall": "unsure", "mean": "unsure"}
+            match: Any = {"overall": overall, "mean": mean}
+            rows.append(Reading(f"r{i}", f"r{i}:{n}", "deciding", kept, 1.0, match, sides, 1, 0))
+
+    report = scoring.build_report(rows, repeats=[], failed=[], about=ABOUT)
+
+    # Overall puts the kept one second (0.5) in five reviews and first in one; the mean always first.
+    assert report["rule"] == "mean"
+    text = scoring.report_markdown(report)
+    assert "overall rating 0.583, mean of the criteria 1.000, difference +0.417" in text
+    assert "The mean did better in 5 of 6 reviews" in text
+    assert "at least +0.03 and 5 reviews" in text
+
+
 def test_a_figure_without_a_record_is_not_called_fine() -> None:
     text = scoring.report_markdown(scoring.build_report([], repeats=[], failed=[], about=ABOUT))
 

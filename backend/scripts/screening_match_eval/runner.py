@@ -431,15 +431,17 @@ def _report(
             "kept_means": data.kept_means,
             "note": " ".join(data.notes) or "none",
         },
+        names={review.id: review.title for review in data.reviews},
     )
 
 
 def _titles_to_judge(data: EvalSet, report: Mapping[str, Any]) -> str:
     """For the person alone: the report that is kept in the repository names only the ids."""
     titles = {record.id: record.sent.title for r in data.reviews for record in r.records}
+    names = {review.id: review.title for review in data.reviews}
     lines = ["# Others that stand above the median kept record", "", "Do not share this file."]
     for one in report["others_above"]:
-        lines += ["", f"## {one['review']}, above {one['median']:g}", ""]
+        lines += ["", f"## {one['review']}, {names[one['review']]}, above {one['median']:g}", ""]
         lines += [f"- {name}: {titles[name]}" for name in one["records"]] or ["None."]
     return "\n".join(lines) + "\n"
 

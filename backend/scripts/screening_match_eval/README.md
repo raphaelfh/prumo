@@ -128,7 +128,8 @@ It ends with `Done` and the place of `report.md`. Open that file. At the top sta
 
 - whether there is a reason to change the way the match is formed, by the rule fixed before the
   run. It says "no clear reason to change" or "a reason to change". Neither is a proof: six reviews
-  are few;
+  are few. The line below gives the numbers behind it, so you see a near miss. The words are
+  explained at the end of the report, under "How to read this";
 - the two figures with their limits, and under each the figure of every review that decides, so you
   see when one review alone causes it. If one says **STOP**, do not merge: talk about it first.
   "Fine" speaks only of studies that were included in the end, not of all that a person would keep
