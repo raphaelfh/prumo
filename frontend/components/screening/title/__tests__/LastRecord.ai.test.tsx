@@ -210,6 +210,8 @@ describe('The match of the last record', () => {
     await reading('Costa');
     expect(await screen.findByText(new RegExp(`speaks against it: ${LONG.slice(0, 40)}`))).toHaveClass('truncate');
     expect(screen.getByText('71').closest('.shrink-0')).not.toBeNull();
+    // The name has the first line without the number.
+    expect(screen.getByText('Barros 2020.').parentElement).not.toHaveTextContent('71');
     for (const name of ['Look again', 'Undo']) expect(button(name)).toHaveClass('shrink-0');
   });
 
@@ -226,7 +228,7 @@ describe('The match of the last record', () => {
     await waitFor(() => expect(ai.askedResults).toEqual(['a1']));
     // The words take all the room there is before it comes, so the buttons stand at the end already.
     const before = [last(), button('Undo')];
-    expect(last()).toHaveClass('flex-1');
+    expect(last()).toHaveClass('flex-1', 'min-h-10');
     await wait.release();
     await waitFor(() => expect(last()).toHaveTextContent('AI match 71'));
     expect([last(), button('Undo')]).toEqual(before);

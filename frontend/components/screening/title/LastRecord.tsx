@@ -5,8 +5,8 @@
  * The last record a person answered: its name, their answer, Look again and Undo. It only
  * draws; the answer bar and the home both use it. In the bar's one line only the
  * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
- * Where the AI reads too (`ai`), its number stands after the answer and why it does not fit under both. The
- * words then take all the room before they come, so that the buttons never move.
+ * Where the AI reads too (`ai`), its number and why it does not fit stand on a second line, so that the
+ * name keeps its room. Both lines have their place before they come: nothing moves.
  */
 import {Button} from '@/components/ui/button';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
@@ -67,23 +67,25 @@ export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = 
   if (ai) {
     return (
       <div className="flex w-full min-w-0 items-center gap-x-3 text-[13px]">
-        <p className="flex min-w-0 flex-1 flex-col leading-5 @[50rem]/answerbar:items-end">
+        <p className="flex min-h-10 min-w-0 flex-1 flex-col leading-5 @[50rem]/answerbar:items-end">
           <span className="flex max-w-full min-w-0 items-center gap-1">
             <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
             <span className="truncate">{record}.</span> <Said words={t('screeningRead', 'lastAnswer')} answer={answer} />
-            {ai.match !== null && (
-              <>
-                {' '}
+          </span>
+          {ai.match !== null && (
+            <>
+              {' '}
+              <span className="flex max-w-full min-w-0 gap-1">
                 <span className="shrink-0">
                   {t('screeningAi', 'title')} <span className="font-semibold tabular-nums">{ai.match}</span>
                 </span>
-              </>
-            )}
-          </span>
-          {ai.why && (
-            <>
-              {' '}
-              <span className="max-w-full truncate text-muted-foreground">{ai.why}</span>
+                {ai.why && (
+                  <>
+                    {' '}
+                    <span className="truncate text-muted-foreground">{ai.why}</span>
+                  </>
+                )}
+              </span>
             </>
           )}
         </p>

@@ -61,7 +61,8 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     return (
       <>
         {row.second_look && <span className="block text-foreground">{why(row.second_look)}</span>}
-        {ofAi && <span className="block text-foreground wrap-anywhere">{ofAi}</span>}
+        {/* Whole in Criteria of the record. */}
+        {ofAi && <span className="line-clamp-2 text-foreground wrap-anywhere">{ofAi}</span>}
       </>
     );
   };

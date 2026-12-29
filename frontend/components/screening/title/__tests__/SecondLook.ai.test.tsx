@@ -52,7 +52,10 @@ describe('Second look from the AI', () => {
     ai.differences = [byAnswer(1), {...byAnswer(2), settle: {by: 'ruling', seen_ruling_id: null} as never}];
     mount(AI_ONE, 'second_look');
     const count = counted();
-    expect(await screen.findAllByText(WHY)).toHaveLength(2);
+    const whys = await screen.findAllByText(WHY);
+    expect(whys).toHaveLength(2);
+    // A long criterion takes no more of the list than this.
+    whys.forEach((why) => expect(why).toHaveClass('line-clamp-2'));
     expect(screen.getAllByText(/You: Exclude/)).toHaveLength(2);
     expect(screen.queryByText('Dias title')).toBeNull();
     await waitFor(() => expect(count.current.second_look).toBe(2));
