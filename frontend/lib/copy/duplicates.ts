@@ -82,7 +82,7 @@ export const duplicates = {
   confirmSelected: 'selected outside this review',
   confirmInStudy: 'part of a study',
   confirmDataStays: 'Their data stays.',
-  confirmKeptMayLeave: 'The kept record may go to Second look and leave the included list until it is settled.',
+  confirmKeptMayLeave: 'The kept record may wait under To resolve and leave the included list until it is settled.',
 
   // The side panel
   keysView: 'Keys',

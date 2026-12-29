@@ -174,7 +174,7 @@ export function useRecordAi({projectId, config, hasMatch, read, terms, criteria,
     onCriterion,
     /** What it does to the text of the record. */
     light: {quote: lit?.place ?? null, isGrey: criteriaFindings !== undefined},
-    /** The way to settle the record, where the AI put it in Second look. */
+    /** The way to settle the record, where the AI put it in To resolve. */
     settle: hasMatch && served !== null && served.id === id ? (served.found.settle ?? null) : null,
     why: unfitText(result?.unfit),
   };

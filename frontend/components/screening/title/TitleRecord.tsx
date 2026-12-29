@@ -28,12 +28,12 @@ import {OpenedRecord} from './OpenedRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {goneText, useRecordGone} from './RecordGone';
 
-type TitleRecordProps = RecordScreenProps & Pick<ScreeningPlace, 'view' | 'record'>;
+type TitleRecordProps = RecordScreenProps & Pick<ScreeningPlace, 'view' | 'record' | 'show'>;
 
-export function TitleRecord({view, record, ...props}: TitleRecordProps) {
+export function TitleRecord({view, record, show, ...props}: TitleRecordProps) {
   // Each phase has its own queue, failure and turn, and an article may have a record in both.
   if (record === null) return <QueueRecord key={props.phase} {...props} />;
-  return <OpenedRecord key={`${props.phase}:${record}`} articleId={record} view={view} {...props} />;
+  return <OpenedRecord key={`${props.phase}:${record}`} articleId={record} view={view} show={show} {...props} />;
 }
 
 function QueueRecord(props: RecordScreenProps) {
@@ -65,7 +65,7 @@ function QueueRecord(props: RecordScreenProps) {
   const gone = useRecordGone();
   /** As this screen opened. */
   const [arrived] = useState({notice, turn, open});
-  // The home says that nothing is left. The empty queue is no place to come back to. After a record
+  // The list says that nothing is left. The empty queue is no place to come back to. After a record
   // was open here that is known at once. Before, the list may be an older one: its read, on its way
   // since this screen opened, is waited for.
   const hadRecord = arrived.open !== null || turn !== arrived.turn;

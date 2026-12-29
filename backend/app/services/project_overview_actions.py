@@ -24,7 +24,7 @@ HREFS: dict[OverviewActionKey, str] = {
     "screen_title_abstract": _TA,
     "screen_full_text": _FT,
     "resolve_conflicts": "?tab=screening&screeningTab=second_look",
-    "attach_missing_pdfs": f"{_FT}&list=1&pdf=missing",
+    "attach_missing_pdfs": f"{_FT}&show=all&pdf=missing",
     "set_up_extraction": "?tab=extraction&extractionTab=configuration",
     "open_included_reports": "?tab=extraction&scope=included",
 }

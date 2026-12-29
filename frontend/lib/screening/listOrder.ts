@@ -1,0 +1,48 @@
+/** The one order of the records to screen, shared by the answer queue and the list, and what each filter of the list holds. */
+import type {Show} from '@/lib/screening/place';
+import {inMyQueue, inQueueOrder} from '@/lib/screening/records';
+import type {ScreeningAiOrderRead} from '@/services/screeningAiService';
+import type {ScreeningRecordRow} from '@/services/screeningService';
+
+type Row = ScreeningRecordRow;
+
+export interface QueueOrder {
+  isAiFirst: boolean;
+  /** By AI match; null while there is no such order. */
+  places: ReadonlyMap<string, number> | null;
+}
+
+export function placesByMatch({above, below, not_scored}: ScreeningAiOrderRead): ReadonlyMap<string, number> {
+  return new Map([...above, ...below, ...not_scored].map((id, place) => [id, place]));
+}
+
+/**
+ * By AI match under AI first, and in the starting order while there is no order by match; else the person's own
+ * sorting; else the starting order. A record that came since the order was read stands behind the others.
+ */
+export function rankInQueue(row: Row, {isAiFirst, places}: QueueOrder): number {
+  if (places) return places.get(row.assignment_id) ?? places.size + row.queue_rank;
+  return (isAiFirst ? null : row.my_place) ?? row.queue_rank;
+}
+
+/** What each filter of the list holds, from the person's own answers only. */
+export const HOLDS: Record<Show, (row: Row) => boolean> = {
+  to_screen: inMyQueue,
+  answered: (row) => row.my_decision !== null,
+  all: () => true,
+};
+
+/** My answers, newest first. */
+export function answeredFirst(rows: readonly Row[]): Row[] {
+  return rows
+    .filter(HOLDS.answered)
+    .map((row) => ({row, at: row.my_answered_at ? Date.parse(row.my_answered_at) : 0}))
+    .sort((a, b) => b.at - a.at || a.row.queue_rank - b.row.queue_rank)
+    .map(({row}) => row);
+}
+
+export function recordsOf(rows: Row[], show: Show, order: QueueOrder): Row[] {
+  if (show === 'answered') return answeredFirst(rows);
+  if (show === 'all') return inQueueOrder(rows);
+  return rows.filter(HOLDS.to_screen).sort((a, b) => rankInQueue(a, order) - rankInQueue(b, order));
+}

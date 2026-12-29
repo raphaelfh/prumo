@@ -234,7 +234,7 @@ describe('Full text: Skip, the end and Undo', () => {
     expect(heading).toBeInTheDocument();
   });
 
-  it('the last record: the home, with the last record and Undo, which opens it with its note and no question', async () => {
+  it('the last record: the list, with the last record and Undo, which opens it with its note and no question', async () => {
     const state = backend(1);
     mount();
     await reading('Barros');
@@ -244,7 +244,7 @@ describe('Full text: Skip, the end and Undo', () => {
     quiet();
     ask();
     key('2');
-    expect(await screen.findByRole('heading', {name: '1 screened.'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'You are done'})).toBeInTheDocument();
     expect(address()).toBe('?tab=screening&screeningTab=full_text');
     expect(screen.getByText('Barros 2020.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Undo'}).parentElement!.parentElement).toHaveTextContent('Exclude, Animal study');
@@ -256,7 +256,7 @@ describe('Full text: Skip, the end and Undo', () => {
     expect(state.answers.size).toBe(0);
   });
 
-  it('Back goes to the full-text home', async () => {
+  it('Back goes to the full-text list', async () => {
     backend();
     mount();
     await reading('Barros');
@@ -350,7 +350,7 @@ describe('Full text: saving, and the other phase', () => {
     },
   );
 
-  it('a changed answer refused because the record left: the home says that, and nothing else', async () => {
+  it('a changed answer refused because the record left: the list says that, and nothing else', async () => {
     const state = backend();
     state.answers.set('ft1', {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-01-01T00:00:00Z'});
     state.refusals = [

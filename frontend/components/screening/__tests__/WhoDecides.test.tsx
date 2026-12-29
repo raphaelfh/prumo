@@ -245,19 +245,19 @@ describe('WhoDecides', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Full text: 1 decided record stays. 1 no longer waits for a second person. 3 go to Second look.',
+        'Full text: 1 decided record stays. 1 no longer waits for a second person. 3 will wait under To resolve.',
       ),
     ).toBeInTheDocument();
   });
 
-  it('says one record goes to Second look, and nothing for a phase nothing happens to', async () => {
+  it('says one record will wait under To resolve, and nothing for a phase nothing happens to', async () => {
     serve({reads: [stored()], result: preview({title_abstract: {...NOTHING, reopen: 1}})});
     const user = userEvent.setup();
     renderWho();
 
     await user.click(await radio(FT, NO_FT));
 
-    expect(await screen.findByText('Title and abstract: 1 goes to Second look.')).toBeInTheDocument();
+    expect(await screen.findByText('Title and abstract: 1 will wait under To resolve.')).toBeInTheDocument();
     expect(screen.queryByText(/^Full text:/)).toBeNull();
   });
 

@@ -1,88 +1,90 @@
 /**
- * The one reader of Screening's address: which view it opens, of which phase, on which record, and
- * whether Setup opens with it. Addresses of before the new views keep working: `replaceWith` is the
- * address that takes their place, once, or null when the address is already the current one.
+ * The one reader of Screening's address: which view it opens, of which phase, with which filter, on
+ * which record, and whether Setup opens with it. Addresses of before these views keep working:
+ * `replaceWith` is the address that takes their place, once, or null when the address is already the
+ * current one.
  */
 import {readPdfFilter} from '@/lib/screening/pdfFilter';
 import type {ScreeningPhase} from '@/services/screeningService';
 
 const VIEW = 'screeningTab';
 
-/** What says where in a view. All who write another address clear these first. */
-export const PLACE_PARAMS = ['article', 'phase', 'read', 'list', 'pdf', 'status'] as const;
+/** What says where in a view. All who write another address clear these first; `list` and `status` are old ones. */
+export const PLACE_PARAMS = ['article', 'phase', 'read', 'show', 'pdf', 'list', 'status'] as const;
 
-export type ScreeningView = 'home' | 'queue' | 'all_records' | 'second_look' | 'duplicates';
+export type ScreeningView = 'list' | 'queue' | 'second_look' | 'duplicates';
+
+export const SHOWS = ['to_screen', 'answered', 'all'] as const;
+/** Which records the list of a phase shows. */
+export type Show = (typeof SHOWS)[number];
 
 export interface ScreeningPlace {
   /** The view; with a `record` open, where its Back goes. */
   view: ScreeningView;
-  /** The phase of the view or of the record. A Second look list holds both and says title/abstract. */
+  /** The phase of the view or of the record. A To resolve list holds both and says title/abstract. */
   phase: ScreeningPhase;
+  /** The filter of the list; null while nobody chose one. */
+  show: Show | null;
   /** The article whose record is open. Duplicates reads its own. */
   record: string | null;
   setup: boolean;
   replaceWith: URLSearchParams | null;
 }
 
-/** What `title_abstract`, no view and an unknown one mean. */
-function titlePlace(params: URLSearchParams, record: string | null): ScreeningView {
-  if (params.get('read') === '1') return 'queue';
-  const status = params.get('status');
-  if (record !== null || status === null || status === 'to_screen') return 'home';
-  return status === 'conflict' ? 'second_look' : 'all_records';
+/** Screening was opened, and no place in it named. */
+export function isLanding(params: URLSearchParams): boolean {
+  return !params.has(VIEW) && !PLACE_PARAMS.some((name) => params.has(name));
 }
 
-/** What `full_text` means: the first that fits wins. */
-function fullTextPlace(params: URLSearchParams, record: string | null): ScreeningView {
-  if (params.get('read') === '1') return 'queue';
-  if (params.get('list') === '1') return 'all_records';
-  if (record !== null) return 'home';
-  const status = params.get('status');
+/** The filter, also of the addresses that named it in another way. `second_look` was one of them. */
+function readShow(params: URLSearchParams, asked: string | null, record: string | null): Show | 'second_look' | null {
+  const isFullText = asked === 'full_text';
+  const show = SHOWS.find((one) => one === params.get('show'));
+  if (show) return show;
+  if (asked === 'all_records' || (isFullText && params.get('list') === '1')) return 'all';
+  const status = record === null ? params.get('status') : null;
   if (status === 'conflict') return 'second_look';
-  if (status === 'to_screen') return 'home';
-  return status !== null || readPdfFilter(params) ? 'all_records' : 'home';
+  if (status === 'to_screen') return status;
+  return status !== null || (isFullText && readPdfFilter(params)) ? 'all' : null;
 }
 
 export function screeningPlace(params: URLSearchParams, {canManage}: {canManage: boolean}): ScreeningPlace {
   const asked = params.get(VIEW);
-  if (canManage && asked === 'duplicates') {
-    return {view: asked, phase: 'title_abstract', record: null, setup: false, replaceWith: null};
-  }
+  const nowhere = {show: null, record: null, setup: false, replaceWith: null};
+  if (canManage && asked === 'duplicates') return {...nowhere, view: asked, phase: 'title_abstract'};
 
   // `calibration` was a view of its own: what it held is chosen in Setup.
   const setup = asked === 'settings' || asked === 'calibration';
-  const homeOnly = setup || asked === 'duplicates';
-  const record = homeOnly ? null : params.get('article') || null;
-  const fromSecondLook = asked === 'second_look' && record !== null && params.get('phase') === 'full_text';
-  const phase: ScreeningPhase = asked === 'full_text' || fromSecondLook ? 'full_text' : 'title_abstract';
-  let view: ScreeningView = 'home';
-  if (asked === 'second_look' || asked === 'all_records') view = asked;
-  else if (asked === 'full_text') view = fullTextPlace(params, record);
-  else if (!homeOnly) view = titlePlace(params, record);
+  const listOnly = setup || asked === 'duplicates';
+  const record = listOnly ? null : params.get('article') || null;
+  let view: ScreeningView = 'list';
+  let show: Show | null = null;
+  if (asked === 'second_look') view = asked;
+  else if (!listOnly && params.get('read') === '1') view = 'queue';
+  else if (!listOnly) {
+    const read = readShow(params, asked, record);
+    if (read === 'second_look') view = read;
+    else show = read;
+  }
 
-  // Second look without a record is one list for both phases.
-  const bothPhases = view === 'second_look' && record === null;
-  let value: string = view === 'home' || view === 'queue' ? 'title_abstract' : view;
-  if (asked === 'full_text' && !bothPhases) value = 'full_text';
+  const fromToResolve = asked === 'second_look' && record !== null && params.get('phase') === 'full_text';
+  // To resolve without a record is one list for both phases.
+  const isFullText = fromToResolve || (asked === 'full_text' && view !== 'second_look');
+  const phase: ScreeningPhase = isFullText ? 'full_text' : 'title_abstract';
 
   const next = new URLSearchParams(params);
+  const value = view === 'second_look' ? view : phase;
   if (asked !== null || value !== 'title_abstract') next.set(VIEW, value);
   const keeps = new Set<string>();
   if (record !== null) keeps.add('article');
   if (view === 'queue') keeps.add('read');
-  if (fromSecondLook) keeps.add('phase');
-  if (asked === 'full_text' && view === 'all_records') {
-    next.set('list', '1');
-    keeps.add('list');
-    if (readPdfFilter(params)) keeps.add('pdf');
+  if (fromToResolve) keeps.add('phase');
+  if (show !== null) {
+    next.set('show', show);
+    keeps.add('show');
   }
+  if (isFullText && show !== null && readPdfFilter(params)) keeps.add('pdf');
   PLACE_PARAMS.filter((name) => !keeps.has(name)).forEach((name) => next.delete(name));
 
-  return {
-    view,
-    phase: bothPhases ? 'title_abstract' : phase,
-    record,
-    setup,
-    replaceWith: next.toString() === params.toString() ? null : next,
-  };
+  return {view, phase, show, record, setup, replaceWith: next.toString() === params.toString() ? null : next};
 }

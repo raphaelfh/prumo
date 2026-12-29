@@ -47,7 +47,7 @@ export function inQueueOrder(rows: Row[]): Row[] {
   return [...rows].sort((a, b) => a.queue_rank - b.queue_rank);
 }
 
-/** What needs a second look, in both phases, title/abstract first and each in the queue's order. */
+/** What is to resolve, in both phases, title/abstract first and each in the queue's order. */
 export function secondLookRows(
   titleAbstract: Row[] = [],
   fullText: Row[] = [],

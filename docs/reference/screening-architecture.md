@@ -14,6 +14,34 @@ under `backend/app/`.
 The AI is off until a manager turns it on. It reads beside the people who decide. It changes no
 outcome, no count, no PRISMA box and no list of included records. Full text has no AI.
 
+## The screens
+
+The frontend is under `frontend/components/screening/`; the design is
+[Screening: the list is the page](../superpowers/specs/2026-12-29-screening-list-design.md).
+
+| Tab | Address (`screeningTab`) | What it is |
+| --- | --- | --- |
+| Duplicates | `duplicates` | groups of copies to compare; managers only |
+| Title & abstract | `title_abstract` | the records of the phase, with Start |
+| Full text | `full_text` | the same for full text |
+| To resolve | `second_look` | what needs one more decision, of both phases |
+
+- `lib/screening/place.ts` is the one reader of the address. `show=to_screen|answered|all` is the filter of a
+  list; without it a list shows what is left to screen, and all records once nothing is. `read=1` is the
+  queue and `article` one record. Older addresses (`all_records`, `list=1`, `status`) are replaced once.
+- Screening opened without a view decides where to go once (`Landing` in `ScreeningTab.tsx`): a manager with
+  groups to compare lands on Duplicates, everybody else on Title & abstract. A read that fails or is late
+  means Title & abstract. The decision replaces the history entry.
+- `title/RecordsPage.tsx` is the page of both phases. Its counts and filters read only the caller's own rows. The
+  list asks for AI matches only once the person chose Answered or All, and only for answered rows in sight. The order
+  by match comes only under AI first. Counts of missing PDFs, and their filter (`pdf`), are of the records shown.
+- An answer given on a record opened from a list goes back to that list. `title/listMemory.ts` keeps its search and
+  the place of the row until it shows again; if the row has left, the next one takes the focus. Another tab or
+  section forgets both. Only the queue goes on by itself.
+- Lines over the rows come and go. While the pointer or the focus is in the rows, `ListFrame` keeps the rows still. Of
+  the lines that only inform (`data-news`) it shows one at a time.
+- "Second look" is a word of the code, the API and the database. A person reads "To resolve".
+
 ## Tables
 
 All are backend-only: no client reads them.
@@ -100,7 +128,8 @@ beforehand, and no key or button takes its suggestion.
   from high to low, as assignment ids: `{line, above, below, not_scored}`. Every record is in one of
   the three lists, answered ones too. Without a line all scored ones are in `above`. `not_scored`
   is in the shared starting order and never says why. It is a reply of its own because it hashes
-  every text; nothing of it comes with the records.
+  every text; nothing of it comes with the records. To screen shows that order as groups with a heading: Above
+  the line, Below the line, Not read by the AI. Without a line a single group has none. No match stands beside a record that waits for an answer.
 - With any other choice it answers 409 `SCREENING_AI_NOT_IN_PHASE`. One person may ask 30 times a
   minute.
 - Of each record it places it stores the view `order`: the AI gave the record its place, and nothing
@@ -127,7 +156,7 @@ AI is on and one person decides.
 
 ## Second look
 
-`services/screening_ai_differences.py`. A record excluded at title and abstract is listed when a
+A person reads it as To resolve. `services/screening_ai_differences.py`. A record excluded at title and abstract is listed when a
 reading found nothing that speaks against it (a verdict against that lost its quote counts as
 against), nobody behind the outcome had seen a result before, and
 nobody answered its full text. The reading is the newest one at the time of the answer, or a later one.

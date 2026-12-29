@@ -1,7 +1,7 @@
 import {act, cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {useEffect} from 'react';
+import {useSearchParams} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -10,23 +10,20 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
-  assignmentFor,
   config,
-  DECIDE_URL,
   FT,
   ftConfig,
-  ok,
   RECORDS_URL,
   row,
   VIEWER,
 } from '@/components/screening/__tests__/screening.fixtures';
-import {AllRecords} from '@/components/screening/title/AllRecords';
+import {RecordsPage} from '@/components/screening/title/RecordsPage';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
-import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
-import type {AnswerQueue} from '@/lib/screening/answerQueue';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
+import {screeningPlace} from '@/lib/screening/place';
 import {setSingleKeys} from '@/lib/singleKeys';
+import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
 import {address, fakeScrolling, renderList, serveLists, windowWidth} from './listHarness';
@@ -36,8 +33,25 @@ const BETA = row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title:
 /** A colleague answered; the server says nothing of it to me. */
 const GAMMA = row({article_id: 'art3', assignment_id: 'a3', queue_rank: 3, title: 'Gamma review'});
 
+const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
+function List({phase, cfg}: {phase: ScreeningPhase; cfg: ScreeningConfigRead}) {
+  const [params] = useSearchParams();
+  return (
+    <RecordsPage
+      phase={phase}
+      projectId="p1"
+      config={cfg}
+      show={screeningPlace(params, {canManage: false}).show}
+      check={undefined}
+      request={request}
+      onSetup={vi.fn()}
+      onAiMatch={vi.fn()}
+    />
+  );
+}
+
 const show = (overrides: Parameters<typeof config>[0] = {}) =>
-  renderList(<AllRecords phase="title_abstract" projectId="p1" config={config(overrides)} />, 'all_records');
+  renderList(<List phase="title_abstract" cfg={config(overrides)} />, 'title_abstract');
 
 const many = (count: number) =>
   Array.from({length: count}, (_, n) =>
@@ -50,7 +64,8 @@ function ShellKeys() {
   return null;
 }
 
-const opener = (name: string) => screen.getByRole('button', {name});
+const button = (name: string) => screen.getByRole('button', {name});
+const opener = button;
 
 let restoreScrolling: () => void;
 let width: ReturnType<typeof windowWidth>;
@@ -69,7 +84,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('AllRecords', () => {
+describe('The records of a phase', () => {
   it('lists record, year, source and my answer in queue order', async () => {
     serveLists([BETA, ALPHA]);
     show();
@@ -129,7 +144,7 @@ describe('AllRecords', () => {
     show();
     await screen.findByRole('table');
     await user.click(opener('Beta cohort'));
-    expect(address().get('screeningTab')).toBe('all_records');
+    expect(address().get('screeningTab')).toBe('title_abstract');
     expect(address().get('article')).toBe('art2');
     await user.click(screen.getByRole('button', {name: 'Back to the list'}));
     await waitFor(() => expect(document.activeElement).toBe(opener('Beta cohort')));
@@ -180,13 +195,13 @@ describe('AllRecords', () => {
   it('opening a record keeps which list it is, and nothing else of the place', async () => {
     const user = userEvent.setup();
     serveLists([ALPHA, BETA]);
-    renderList(<AllRecords phase="title_abstract" projectId="p1" config={config()} />, 'all_records', '&list=1&pdf=missing&read=1&phase=x&status=all');
+    renderList(<List phase="title_abstract" cfg={config()} />, 'title_abstract', '&show=all&pdf=missing&read=1&phase=x&status=all');
     await screen.findByRole('table');
     await user.click(opener('Beta cohort'));
     expect(Object.fromEntries(address())).toEqual({
       tab: 'screening',
-      screeningTab: 'all_records',
-      list: '1',
+      screeningTab: 'title_abstract',
+      show: 'all',
       pdf: 'missing',
       article: 'art2',
     });
@@ -234,9 +249,9 @@ describe('AllRecords', () => {
     renderList(
       <>
         <ShellKeys />
-        <AllRecords phase="title_abstract" projectId="p1" config={config()} />
+        <List phase="title_abstract" cfg={config()} />
       </>,
-      'all_records',
+      'title_abstract',
     );
     await screen.findByRole('table');
     opener('Alpha trial').focus();
@@ -338,6 +353,75 @@ describe('AllRecords', () => {
     expect(screen.getByText('5 selected')).toBeInTheDocument();
   });
 
+  it('what is checked is said in the head of the table, so that no row moves', async () => {
+    const user = userEvent.setup();
+    serveLists(many(3));
+    show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Record 1'}));
+    expect(screen.getByText('1 selected').closest('thead')).not.toBeNull();
+    expect(button('Export selected').closest('thead')).not.toBeNull();
+    // The column keeps its name.
+    expect(screen.getByRole('columnheader', {name: /^Record\b/})).toBeInTheDocument();
+  });
+
+  it('another search unchecks: nothing out of sight is exported', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Alpha trial'}));
+    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    expect(screen.queryByText(/selected/)).toBeNull();
+    await user.clear(screen.getByPlaceholderText('Search records…'));
+    expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).not.toBeChecked();
+  });
+
+  it.each([
+    ['a short list', 60, 1500, 'Record 35'],
+    ['a list of which a window is mounted', 300, 9600, 'Record 205'],
+  ])('Back puts the row of %s where it stood', async (_, length, scrolled, name) => {
+    const user = userEvent.setup();
+    serveLists(many(length));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const at = this.closest('[data-index]')?.getAttribute('data-index');
+      const top = 100 + (at ? 32 + Number(at) * 48 - (this.closest('[data-record-scroller]')?.scrollTop ?? 0) : 0);
+      const height = this.hasAttribute('data-record-scroller') ? 600 : 48;
+      return {top, bottom: top + height, height, width: 800, left: 0, right: 800, x: 0, y: top, toJSON: () => ({})};
+    });
+    show();
+    const scroller = () => document.querySelector<HTMLElement>('[data-record-scroller]')!;
+    await screen.findByRole('table');
+    act(() => scroller().scrollTo({top: scrolled}));
+    await user.click(await screen.findByRole('button', {name}));
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    await waitFor(() => expect(opener(name)).toHaveFocus());
+    expect(scroller().scrollTop).toBe(scrolled);
+  });
+
+  it('a window takes the height of a row as it is, not rounded: else rows drift from where they are thought to be', async () => {
+    serveLists(many(300));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const height = this.hasAttribute('data-record-row') ? 31.5 : 600;
+      return {top: 0, bottom: height, height, width: 800, left: 0, right: 800, x: 0, y: 0, toJSON: () => ({})};
+    });
+    show();
+    const table = await screen.findByRole('table');
+    const measured = table.querySelectorAll('[data-record-row]').length;
+    act(() => document.querySelector('[data-record-scroller]')!.scrollTo({top: 9600}));
+    await screen.findByRole('button', {name: 'Record 205'});
+    const first = Number(table.querySelector('[data-record-row]')!.getAttribute('data-index'));
+    const above = table.querySelector<HTMLElement>('tbody > [aria-hidden]')!;
+    // Those that were never mounted are taken for 48.
+    expect(parseFloat(above.style.height)).toBe(measured * 31.5 + (first - measured) * 48);
+  });
+
+  it('a long title has two lines', async () => {
+    serveLists([ALPHA]);
+    show();
+    expect(await screen.findByRole('button', {name: 'Alpha trial'})).toHaveClass('line-clamp-2');
+  });
+
   it('⌘A checks only what the search shows, and Esc unchecks it', async () => {
     const user = userEvent.setup();
     serveLists([ALPHA, BETA, GAMMA]);
@@ -391,7 +475,7 @@ describe('AllRecords', () => {
     await screen.findByRole('table');
     await user.type(screen.getByPlaceholderText('Search records…'), 'zzz');
     expect(screen.getByText('No records match')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Clear filters'}));
+    await user.click(screen.getByRole('button', {name: 'Clear search'}));
     expect(opener('Alpha trial')).toBeInTheDocument();
   });
 
@@ -399,42 +483,6 @@ describe('AllRecords', () => {
     serveLists([]);
     show();
     expect(await screen.findByRole('link', {name: 'Import records'})).toBeInTheDocument();
-  });
-
-  it('an answer not saved shows with Retry, which opens that record', async () => {
-    const user = userEvent.setup();
-    serveLists([ALPHA, BETA]);
-    server.use(
-      http.get('*/api/v1/screening/assignments/:assignmentId', () => ok(assignmentFor(BETA))),
-      http.post(DECIDE_URL, () => HttpResponse.error()),
-    );
-    let queue: AnswerQueue | undefined;
-    function Holder() {
-      const held = useAnswerQueue('p1', 'title_abstract');
-      useEffect(() => {
-        queue = held.queue;
-      }, [held.queue]);
-      return null;
-    }
-    renderList(
-      <>
-        <Holder />
-        <AllRecords phase="title_abstract" projectId="p1" config={config()} />
-      </>,
-      'all_records',
-      '&list=1&pdf=missing&phase=full_text&status=all',
-    );
-    await screen.findByRole('table');
-    expect(screen.queryByText('Title & abstract, not saved: Barros 2021.')).toBeNull();
-    await act(async () => {
-      void queue!.change(
-        {id: 'a2', articleId: 'art2', name: 'Barros 2021', rank: 2, order: null},
-        {decision: 'include'},
-      );
-    });
-    const line = await screen.findByText('Title & abstract, not saved: Barros 2021.', {}, {timeout: 5000});
-    await user.click(within(line).getByRole('button', {name: 'Retry'}));
-    expect(Object.fromEntries(address())).toEqual({tab: 'screening', screeningTab: 'title_abstract', article: 'art2'});
   });
 
   it('keeps the list, its search and its focus when a later read fails', async () => {
@@ -485,16 +533,16 @@ describe('AllRecords', () => {
   });
 });
 
-describe('AllRecords at full text', () => {
+describe('The records of a phase at full text', () => {
   const READ = row({...FT, title: 'Alpha trial', has_pdf: true, my_decision: 'exclude', status: 'excluded', outcome: 'exclude', my_exclusion_reason: 'Animal study', outcome_exclusion_reason: 'Animal study'});
   const LOST = row({...FT, article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort', status: 'not_retrieved', my_decision: 'not_retrieved'});
   const LEFT = row({...FT, article_id: 'art3', assignment_id: 'a3', queue_rank: 3, title: 'Gamma review'});
   const FULL_ROWS = [READ, LOST, LEFT];
 
-  function showFull(rest = '&list=1', overrides: Parameters<typeof config>[0] = {}) {
+  function showFull(rest = '&show=all', overrides: Parameters<typeof config>[0] = {}) {
     return renderList(
       <TooltipProvider>
-        <AllRecords phase="full_text" projectId="p1" config={ftConfig(overrides)} />
+        <List phase="full_text" cfg={ftConfig(overrides)} />
       </TooltipProvider>,
       'full_text',
       rest,
@@ -540,7 +588,7 @@ describe('AllRecords at full text', () => {
   });
 
   it('without an author the PDF state starts where the title starts', async () => {
-    serveLists([], [{...READ, first_author: null}]);
+    serveLists([], [{...READ, first_author: null, journal_title: null}]);
     showFull();
     const line = (await screen.findByText('PDF added')).parentElement!;
     expect(line.children).toHaveLength(1);
@@ -561,67 +609,76 @@ describe('AllRecords at full text', () => {
 
   it('a viewer reads the outcome with its reason, and adds nothing', async () => {
     serveLists([], [{...READ, my_decision: null, my_exclusion_reason: null}]);
-    showFull('&list=1', VIEWER);
+    showFull('&show=all', VIEWER);
     const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent(/Exclude.*Animal study/);
     expect(screen.queryByRole('button', {name: /Add PDF/})).toBeNull();
     expect(screen.getByRole('button', {name: 'Export excluded reports'})).toBeInTheDocument();
   });
 
-  it('the filter and the search work together, and Back keeps both', async () => {
+  it('the PDF filter and the search work together, and Back keeps both', async () => {
     const user = userEvent.setup();
     serveLists([], FULL_ROWS);
     showFull();
     await screen.findByRole('table');
-    const filter = () => screen.getByRole('button', {name: 'Missing PDFs (2)'});
-    expect(filter()).toHaveAttribute('aria-pressed', 'false');
-    await user.click(filter());
-    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&list=1&pdf=missing');
-    expect(filter()).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', {name: 'Show them'}));
+    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&show=all&pdf=missing');
     expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
     await user.type(screen.getByPlaceholderText('Search records…'), 'gamma');
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
 
     await user.click(opener('Gamma review'));
-    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&list=1&pdf=missing&article=art3');
+    expect(Object.fromEntries(address())).toMatchObject({show: 'all', pdf: 'missing', article: 'art3'});
     await user.click(screen.getByRole('button', {name: 'Back to the list'}));
     await waitFor(() => expect(opener('Gamma review')).toHaveFocus());
     expect(screen.getByPlaceholderText('Search records…')).toHaveValue('gamma');
-    expect(filter()).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
 
-    await user.click(filter());
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(address().has('pdf')).toBe(false);
   });
 
-  it('nothing matches: Clear filters takes the search and the PDF filter away', async () => {
+  it('Show them unchecks: nothing out of sight is exported', async () => {
     const user = userEvent.setup();
     serveLists([], FULL_ROWS);
-    showFull('&list=1&pdf=missing');
+    showFull();
+    await user.click(await screen.findByRole('checkbox', {name: 'Select Alpha trial'}));
+    await user.click(button('Show them'));
+    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(address().get('pdf')).toBe('missing');
+  });
+
+  it('nothing matches: Clear search leaves the PDF filter, which has its own way out', async () => {
+    const user = userEvent.setup();
+    serveLists([], FULL_ROWS);
+    showFull('&show=all&pdf=missing');
     await screen.findByRole('table');
     await user.type(screen.getByPlaceholderText('Search records…'), 'alpha');
     expect(screen.getByText('No records match')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Clear filters'}));
+    await user.click(screen.getByRole('button', {name: 'Clear search'}));
+    expect(opener('Beta cohort')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(opener('Alpha trial')).toBeInTheDocument();
-    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&list=1');
+    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&show=all');
   });
 
   it('nothing without a PDF: one sentence, and the way to every record', async () => {
     const user = userEvent.setup();
     serveLists([], [READ]);
-    showFull('&list=1&pdf=missing');
+    showFull('&show=all&pdf=missing');
     expect(await screen.findByText('Every full text has a PDF.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(opener('Alpha trial')).toBeInTheDocument();
   });
 
   it('an address with only the ones that have a PDF can be left', async () => {
     const user = userEvent.setup();
     serveLists([], FULL_ROWS);
-    showFull('&list=1&pdf=attached');
+    showFull('&show=all&pdf=attached');
     await screen.findByRole('table');
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
-    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(opener('Beta cohort')).toBeInTheDocument();
   });
 
@@ -642,7 +699,7 @@ describe('AllRecords at full text', () => {
     const user = userEvent.setup();
     const blobs = downloads();
     serveLists([], FULL_ROWS);
-    showFull('&list=1&pdf=missing');
+    showFull('&show=all&pdf=missing');
     await screen.findByRole('table');
     expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
     await user.click(screen.getByRole('button', {name: 'Export excluded reports'}));
@@ -655,7 +712,7 @@ describe('AllRecords at full text', () => {
   it('nothing kept yet: the way back to Title & abstract', async () => {
     const user = userEvent.setup();
     serveLists([ALPHA], []);
-    showFull('&list=1&pdf=missing');
+    showFull('&show=all&pdf=missing');
     await user.click(await screen.findByRole('button', {name: 'Title & abstract'}));
     expect(address().toString()).toBe('tab=screening&screeningTab=title_abstract');
   });
@@ -664,7 +721,7 @@ describe('AllRecords at full text', () => {
     const user = userEvent.setup();
     server.use(http.get(RECORDS_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'Broke'}}, {status: 400})));
     showFull();
-    expect(await screen.findByText('Could not load screening')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
     serveLists([], FULL_ROWS);
     await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await screen.findByRole('table')).toBeInTheDocument();

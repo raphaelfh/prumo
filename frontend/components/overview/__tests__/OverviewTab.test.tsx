@@ -119,7 +119,7 @@ describe('OverviewTab next action', () => {
     set_up_screening: 'Start screening',
     screen_title_abstract: 'Screen titles and abstracts',
     screen_full_text: 'Screen full texts',
-    resolve_conflicts: 'Open Second look',
+    resolve_conflicts: 'Resolve records',
     attach_missing_pdfs: 'Attach missing PDFs',
     set_up_extraction: 'Set up data extraction',
     open_included_reports: 'Open included reports',
@@ -189,8 +189,8 @@ describe('OverviewTab next step reason', () => {
   };
 
   it.each<[Key, number, string, string]>([
-    ['resolve_conflicts', 1, '1 record needs a second look', 'Full text'],
-    ['resolve_conflicts', 3, '3 records need a second look', 'Full text'],
+    ['resolve_conflicts', 1, '1 record to resolve', 'Full text'],
+    ['resolve_conflicts', 3, '3 records to resolve', 'Full text'],
     ['screen_title_abstract', 1, '1 record to screen', 'Title and abstract'],
     ['screen_title_abstract', 9, '9 records to screen', 'Title and abstract'],
     ['screen_full_text', 1, '1 full text to screen', 'Full text'],
@@ -226,7 +226,7 @@ describe('OverviewTab next step reason', () => {
       full_text: {enabled: true, missing_pdfs: 0, progress: phase(0, 0)},
     });
 
-    expect(panel.getByText('4 records need a second look')).toBeInTheDocument();
+    expect(panel.getByText('4 records to resolve')).toBeInTheDocument();
     expect(panel.getByText('Title and abstract')).toBeInTheDocument();
   });
 
@@ -236,7 +236,7 @@ describe('OverviewTab next step reason', () => {
       full_text: {enabled: true, missing_pdfs: 0, progress: phase(0, 2)},
     });
 
-    expect(panel.getByText('2 records need a second look')).toBeInTheDocument();
+    expect(panel.getByText('2 records to resolve')).toBeInTheDocument();
   });
 });
 

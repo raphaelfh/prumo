@@ -77,7 +77,7 @@ describe('what Methods says of the AI in screening', () => {
       'On decided records, 40 answers came after the person saw the AI result.',
       '1 of them changed an earlier answer.',
       '3 records were settled by somebody who had seen the AI result.',
-      'The AI found nothing against 11 records that had been excluded: 9 stayed excluded after a second look, 2 changed after a second look.',
+      'The AI found nothing against 11 records that had been excluded: 9 stayed excluded when checked again, 2 changed when checked again.',
       'Of 1,490 records decided before anybody saw the AI result, its findings fitted the decision in 1,400 and did not fit in 90.',
       '10 records were left out of this comparison, as a quote of the AI was not in the text.',
       'At full text, 12 answers came from a person who had seen the AI result of that record at title and abstract.',
@@ -90,7 +90,7 @@ describe('what Methods says of the AI in screening', () => {
   });
 
   it('says nothing of figures the server holds back', () => {
-    expect(phase({read: 5, second_look: null, agreement: null}).join(' ')).not.toMatch(/second look|fitted|comparison/);
+    expect(phase({read: 5, second_look: null, agreement: null}).join(' ')).not.toMatch(/checked again|fitted|comparison/);
   });
 
   describe('one person, AI first', () => {

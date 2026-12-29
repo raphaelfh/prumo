@@ -1,4 +1,4 @@
-/** The records the AI puts in Second look: why, how many, and what Keep does with one. */
+/** The records the AI puts in To resolve: why, how many, and what Keep does with one. */
 import {act, cleanup, fireEvent, renderHook, screen, waitFor} from '@testing-library/react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -45,7 +45,7 @@ afterEach(() => {
   clearAnswerQueues();
 });
 
-describe('Second look from the AI', () => {
+describe('To resolve from the AI', () => {
   it("gives the AI's reason and my answer, and the header counts the same", async () => {
     backend({1: CHANGEABLE, 2: DIFFER, 3: CHANGEABLE});
     const ai = serveAi();
@@ -136,7 +136,7 @@ describe('Second look from the AI', () => {
     release();
   });
 
-  it('answer, B, Enter: the number on Second look goes down by one', async () => {
+  it('answer, B, Enter: the number on To resolve goes down by one', async () => {
     const {state} = backend({1: {status: 'awaiting_me'}, 2: {status: 'awaiting_me'}});
     const ai = serveAi();
     mount(AI_ONE, 'title_abstract&read=1');

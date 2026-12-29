@@ -1,4 +1,4 @@
-/** Shared render and server for the All records and Second look suites. */
+/** Shared render and server for the suites of the lists. */
 import {QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import {http} from 'msw';
@@ -48,7 +48,7 @@ function Router({list}: {list: ReactNode}) {
   );
 }
 
-export function renderList(list: ReactNode, view: 'all_records' | 'full_text' | 'second_look', rest = '') {
+export function renderList(list: ReactNode, view: 'title_abstract' | 'full_text' | 'second_look', rest = view === 'second_look' ? '' : '&show=all') {
   const client = new AppQueryClient({defaultOptions: queryDefaultOptions});
   const rendered = render(
     <QueryClientProvider client={client}>

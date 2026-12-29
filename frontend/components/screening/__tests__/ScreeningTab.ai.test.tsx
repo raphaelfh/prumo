@@ -1,4 +1,4 @@
-/** `L`, from the home and from beside a record. */
+/** `L`, from the list and from beside a record. */
 import {fireEvent, screen, waitFor} from '@testing-library/react';
 import {http} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -30,7 +30,7 @@ const ON = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>
 
 describe('L', () => {
   it.each([
-    ['home', 'screeningTab=title_abstract'],
+    ['list', 'screeningTab=title_abstract'],
     ['queue', 'screeningTab=title_abstract&read=1'],
     ['record', 'screeningTab=title_abstract&article=art2'],
   ] as const)('opens Setup at the line, from the %s', async (name, place) => {
@@ -51,7 +51,7 @@ describe('L', () => {
     press('l');
     await setupPanel();
     await waitFor(() => expect(screen.getByRole('slider', {name: 'Line'})).toHaveFocus());
-    // Nothing of one record was asked for: the differences are the number on Second look.
+    // Nothing of one record was asked for: the differences are the number on To resolve.
     expect([...ai.askedResults, ...ai.askedFindings]).toEqual([]);
     expect(new Set(ai.asked)).toEqual(new Set(['progress', 'offer', 'differences']));
     // A slider takes no text: Esc leaves Setup from it.
@@ -63,7 +63,7 @@ describe('L', () => {
     serveAi();
     backend(config({...MANAGER, ...FULL_TEXT, ...ON}));
     const {unmount} = open('screeningTab=title_abstract');
-    await SCREENS.home();
+    await SCREENS.list();
     press('?', {shiftKey: true});
     expect(await screen.findByText('The line of the AI match')).toBeInTheDocument();
     unmount();
@@ -72,7 +72,7 @@ describe('L', () => {
     const ai = serveAi();
     backend(config({...MANAGER, ...FULL_TEXT}));
     open('screeningTab=title_abstract');
-    await SCREENS.home();
+    await SCREENS.list();
     press('l');
     expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull();
     press('?', {shiftKey: true});
