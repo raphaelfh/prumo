@@ -4,7 +4,9 @@ import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {QUIET_LINK} from '@/components/protocol/draftCopy';
+import {FieldHint} from '@/components/patterns/FieldHint';
 import {StructuredAbstract} from '@/components/screening/StructuredAbstract';
+import {BLOCK} from '@/components/search/strategy/block';
 import {ConceptKey} from '@/components/search/strategy/ConceptKey';
 import {MarkedText} from '@/components/search/strategy/MarkedText';
 import {Button} from '@/components/ui/button';
@@ -233,7 +235,8 @@ export function PubmedRecords(props: PubmedRecordsProps) {
     <section
       ref={section}
       aria-labelledby={check.result && titleId}
-      className="space-y-2"
+      // Before the first answer it holds nothing to frame.
+      className={cn(check.result && BLOCK, 'space-y-2')}
       onFocus={(event) => {
         focused.current = event.target;
       }}
@@ -243,9 +246,12 @@ export function PubmedRecords(props: PubmedRecordsProps) {
       }}
     >
       {check.result && (
-        <h3 id={titleId} className={SECTION_HEADING}>
-          {t('strategy', 'records')}
-        </h3>
+        <div className="flex items-center gap-1">
+          <h3 id={titleId} className={SECTION_HEADING}>
+            {t('strategy', 'records')}
+          </h3>
+          <FieldHint label={t('strategy', 'records')} hint={t('strategy', 'recordsHint')} />
+        </div>
       )}
       {count > 0 && (
         // On touch the rows stand apart, so that two targets never overlap once it wraps.

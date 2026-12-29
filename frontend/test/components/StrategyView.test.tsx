@@ -21,12 +21,14 @@ import {
   STRATEGY_URL,
   strategyRead,
   textStrategy,
+  openNote,
+  LIMITS_NOTE,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
-const note = () => screen.getByRole('textbox', {name: 'Limits in this query, and why (optional)'});
+const note = () => screen.getByRole('textbox', {name: LIMITS_NOTE});
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
 /** Pastes a query on the start screen and uses it. */
 const pasteAndUse = async (query: string) => {
@@ -133,8 +135,9 @@ describe('StrategyView', () => {
   });
 
   it('a viewer reads and sees no write control', async () => {
-    const api = start(STRATEGY_PATH, strategyRead(), {canReview: false});
+    const api = start(STRATEGY_PATH, strategyRead(textStrategy('asthma', {limits_note: 'Since 2010'})), {canReview: false});
     expect(await findBox()).toHaveAttribute('readonly');
+    await openNote(LIMITS_NOTE);
     expect(note()).toHaveAttribute('readonly');
     expect(screen.getByText(/Only reviewers and managers can change it/)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start over'})).toBeNull();
@@ -271,6 +274,7 @@ describe('StrategyView', () => {
     await userEvent.click(box());
     await userEvent.paste('a'.repeat(50_001));
     expect(screen.getByRole('alert')).toHaveTextContent('longer than 50,000 characters');
+    await openNote(LIMITS_NOTE);
     await userEvent.type(note(), 'why');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0].document).toMatchObject({query_text: 'asthma', limits_note: 'why'});
@@ -345,6 +349,7 @@ describe('StrategyView', () => {
     const api = start();
     await findBox();
     await userEvent.clear(box());
+    await openNote(LIMITS_NOTE);
     await userEvent.type(note(), 'why');
     await press('Go to PRISMA');
     await leaveAnyway();

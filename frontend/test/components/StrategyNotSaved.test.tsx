@@ -22,6 +22,8 @@ import {
   strategyRead,
   textStrategy,
   word,
+  openNote,
+  REUSED_NOTE,
 } from '@/test/helpers/searchHarness';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {server} from '@/test/mocks/server';
@@ -132,7 +134,9 @@ describe('a save that ends while Sources is shown', () => {
 
 describe('work that is unfinished', () => {
   const writeNote = async () => {
-    await press('Add a source');
+    await openNote(REUSED_NOTE);
+    const another = screen.queryByRole('button', {name: 'Add a source'});
+    if (another) await userEvent.click(another);
     await userEvent.type(field('What you took from it'), 'The trial terms');
   };
   const keepEditing = async () => {
@@ -193,7 +197,7 @@ describe('work that is unfinished', () => {
     const {api} = start();
     await writeNote();
     await userEvent.type(field('Reference'), 'Doe 2020');
-    await userEvent.click(within(screen.getByRole('form')).getByRole('button', {name: 'Add'}));
+    await userEvent.click(within(screen.getByRole('form')).getByRole('button', {name: 'Add this source'}));
     await waitFor(() => expect(api.puts).toHaveLength(1), LATER);
     await writeNote();
     await userEvent.clear(field('What you took from it'));

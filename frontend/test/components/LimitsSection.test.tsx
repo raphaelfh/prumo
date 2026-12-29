@@ -18,6 +18,9 @@ import {
   strategyRead,
   textStrategy,
   word,
+  openNote,
+  REUSED_NOTE,
+  LIMITS_NOTE,
 } from '@/test/helpers/searchHarness';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 
@@ -127,7 +130,7 @@ describe('LimitsSection', () => {
 
   it('half a date in the open panel and half a source in its form are not sent, and a known article added meanwhile is', async () => {
     const api = start();
-    await press('Add a source');
+    await openNote(REUSED_NOTE);
     await userEvent.type(screen.getByRole('textbox', {name: 'What you took from it'}), 'The terms');
     await userEvent.type(screen.getByRole('textbox', {name: 'Add a PMID or DOI'}), '31452104{Enter}');
     await press('Edit where and when to search');
@@ -144,9 +147,10 @@ describe('LimitsSection', () => {
 
   it('text mode has no limits, and an emptied limits note is sent as null', async () => {
     const api = start(textStrategy('asthma', {limits_note: 'Since 2010'}));
-    await userEvent.clear(await screen.findByRole('textbox', {name: /^Limits in this query/}));
+    await openNote(LIMITS_NOTE);
+    await userEvent.clear(await screen.findByRole('textbox', {name: LIMITS_NOTE}));
     expect(screen.queryByRole('button', {name: 'Add a limit'})).toBeNull();
-    expect(screen.getByRole('button', {name: 'Add a source'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: REUSED_NOTE})).toBeInTheDocument();
     expect(screen.getByRole('textbox', {name: 'Add a PMID or DOI'})).toBeInTheDocument();
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0].document).toMatchObject({limits_note: null});
