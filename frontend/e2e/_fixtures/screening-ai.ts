@@ -166,6 +166,11 @@ async function ask<T>(token: string, path: string, body: unknown): Promise<T> {
   return ((await (await send(token, "POST", path, body)).json()) as { data: T }).data;
 }
 
+/** The records an open random check still asks its reader for, in the order drawn. */
+export async function drawOf(token: string, projectId: string): Promise<string[]> {
+  return (await apiGet<{ next: string[] }>(`/projects/${projectId}/screening/ai/check`, token)).next;
+}
+
 /** How many readings the project holds, whoever may see them. */
 export async function storedReadings(projectId: string): Promise<number> {
   const rows = await adminSelect("screening_ai_suggestions", `select=id,screening_ai_runs!inner(project_id)&screening_ai_runs.project_id=eq.${projectId}`);
