@@ -1,5 +1,6 @@
 /**
- * How far the AI is, over the list: only while it reads or has stopped, and that its line moved. On its own, so that
+ * That the line of the AI moved, and how far it is, over the list: only while it reads or has stopped. What nobody has
+ * to act on is news, of which `ListFrame` shows one at a time. On its own, so that
  * its poll does not draw the list again.
  */
 import {Button} from '@/components/ui/button';
@@ -18,19 +19,20 @@ export function AiReadingLines({projectId, onOpen}: AiReadingLinesProps) {
   const {data: reading} = useAiReading(projectId, true);
   const moved = useLineMoved(projectId, reading?.line, true);
   const text = reading ? readingLine(reading) : null;
+  const needsSomebody = onOpen !== undefined && reading?.state === 'stopped';
   return (
     <>
+      {moved && <p data-news="">{moved}</p>}
       {text && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-news={needsSomebody ? undefined : ''} className="flex flex-wrap items-center gap-2">
           <p>{text}</p>
-          {onOpen && reading?.state === 'stopped' && (
+          {needsSomebody && (
             <Button type="button" variant="outline" size="xs" onClick={onOpen}>
               {t('screeningHome', 'openSetup')}
             </Button>
           )}
         </div>
       )}
-      {moved && <p>{moved}</p>}
     </>
   );
 }

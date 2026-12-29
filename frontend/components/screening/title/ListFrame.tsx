@@ -2,6 +2,9 @@
  * What the list of a phase and To resolve share around their rows: the top line, what is worth saying under it, and
  * the heading, which takes the focus that would else fall to the body: when the list opens from something that is
  * gone, and when what had the focus leaves it. `RecordRows` takes it over for the row one comes back to.
+ *
+ * Lines come and go by themselves. While somebody is in the rows, with the pointer or the focus, the rows stay where they
+ * are: a line that comes scrolls them by its height, and one that goes leaves its room until the person is out.
  */
 import {useEffect, useRef, type ReactNode} from 'react';
 
@@ -37,6 +40,15 @@ export function ListFrame({projectId, title, beside, lines, unsavedOf, children}
     if (document.activeElement === document.body) headingRef.current?.focus();
   });
 
+  const roomRef = useRef<HTMLDivElement>(null);
+  const linesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const room = roomRef.current;
+    const said = linesRef.current;
+    const frame = room?.parentElement;
+    return room && said && frame ? keepRowsStill(frame, room, said) : undefined;
+  }, []);
+
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- it hears the focus move inside it, and is no control
     <div
@@ -59,12 +71,54 @@ export function ListFrame({projectId, title, beside, lines, unsavedOf, children}
         </h2>
         {beside}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1 px-4 pb-2 text-[13px] text-muted-foreground empty:hidden">
-        <RecordGoneLine className="text-foreground" />
-        <UnsavedLine projectId={projectId} only={unsavedOf} />
-        {lines}
+      <div ref={roomRef} className="shrink-0">
+        <div
+          ref={linesRef}
+          className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 pb-2 text-[13px] text-muted-foreground empty:hidden [&>[data-news]~[data-news]]:hidden"
+        >
+          <RecordGoneLine className="text-foreground" />
+          <UnsavedLine projectId={projectId} only={unsavedOf} />
+          {lines}
+        </div>
       </div>
       {children}
     </div>
   );
+}
+
+/** `room` holds the lines, `said`, over the rows of `frame`. Returns what ends it. */
+function keepRowsStill(frame: HTMLElement, room: HTMLElement, said: HTMLElement): () => void {
+  const rows = () => frame.querySelector<HTMLElement>('[data-record-scroller]');
+  const isUsed = (list: HTMLElement) => list.matches(':hover') || list.contains(document.activeElement);
+  /** The height the rows stand under. */
+  let height = said.offsetHeight;
+  const fit = () => {
+    const now = said.offsetHeight;
+    const list = rows();
+    if (list && isUsed(list)) {
+      if (now < height) {
+        room.style.minHeight = `${height}px`;
+        return;
+      }
+      if (now > height) list.scrollTop += now - height;
+    }
+    room.style.minHeight = '';
+    height = now;
+  };
+  let frameId = 0;
+  // The focus is between two elements while it moves.
+  const later = () => {
+    cancelAnimationFrame(frameId);
+    frameId = requestAnimationFrame(fit);
+  };
+  const observer = new ResizeObserver(fit);
+  observer.observe(said);
+  frame.addEventListener('focusout', later);
+  frame.addEventListener('pointerout', later);
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frameId);
+    frame.removeEventListener('focusout', later);
+    frame.removeEventListener('pointerout', later);
+  };
 }
