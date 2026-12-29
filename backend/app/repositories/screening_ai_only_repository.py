@@ -16,9 +16,10 @@ from app.models.screening import (
     ScreeningAssignment,
     ScreeningDecision,
 )
-from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord, ScreeningAiView
+from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord
 from app.repositories.duplicate_repository import extraction_work
 from app.repositories.row_lookup import looked_up
+from app.repositories.screening_ai_repository import shown_a_result
 from app.repositories.screening_repository import LIVE_ARTICLE, any_of, live_assignments
 
 CheckEnd = Literal["finished", "given_up", "too_few"]
@@ -35,13 +36,11 @@ class DrawnRecord:
 
 def _touched() -> ColumnElement[bool]:
     """Somebody ever answered the record, withdrawn or not, ruled on it, or was shown what the AI
-    found in it. A place in the order of AI first shows nothing of that."""
+    found in it."""
     return or_(
         looked_up(ScreeningDecision.assignment_id == ScreeningAssignment.id),
         looked_up(ScreeningArbitration.assignment_id == ScreeningAssignment.id),
-        looked_up(
-            ScreeningAiView.assignment_id == ScreeningAssignment.id, ScreeningAiView.what != "order"
-        ),
+        shown_a_result(),
     )
 
 
