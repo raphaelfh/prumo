@@ -9,9 +9,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -30,7 +31,13 @@ from app.models.screening import (
     ScreeningDecision,
     ScreeningPolicy,
 )
-from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion, ScreeningAiView
+from app.models.screening_ai import (
+    ScreeningAiCheck,
+    ScreeningAiCheckRecord,
+    ScreeningAiRun,
+    ScreeningAiSuggestion,
+    ScreeningAiView,
+)
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_ai_repository import ScreeningAiRepository
@@ -56,15 +63,24 @@ from app.services.duplicate_rules import FoundPair
 from app.services.entry_hierarchy_service import EntryHierarchyService
 from app.services.hitl_session_service import HITLSessionService
 from app.services.run_lifecycle_service import RunLifecycleService
-from app.services.screening_ai_show import read_differences, read_results
+from app.services.screening_ai_only import finish, give_up, missed_records, start_check
+from app.services.screening_ai_order import read_order
+from app.services.screening_ai_show import read_differences, read_findings, read_results
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy
 from app.services.screening_policy_service import ScreeningPolicyService
-from app.services.screening_review_service import AssignmentNotFoundError, ScreeningReviewService
+from app.services.screening_review_service import (
+    AssignmentNotFoundError,
+    ScreeningReviewService,
+    get_assignment_ref,
+)
 from app.services.template_versioning import TemplateVersionService
+from app.worker.tasks import screening_ai_tasks
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
+from tests.integration.helpers.ai_check import check_project
+from tests.integration.helpers.ai_match import ABSTRACT, ready_to_read, save_choice, store_reading
 from tests.integration.helpers.screening_ai_fixtures import add_reading, make_consent
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -2032,3 +2048,325 @@ async def test_a_mark_waits_for_a_deletion_under_way_and_is_not_stored(
                 await s.scalar(select(func.count()).where(ScreeningAiView.assignment_id == record))
                 == 0
             )
+
+
+# --- the random check -----------------------------------------------------------------------
+
+
+@contextlib.asynccontextmanager
+async def _to_check(
+    factory: Factory, monkeypatch: pytest.MonkeyPatch, *, ai_first: bool = False
+) -> AsyncIterator[tuple[UUID, list[UUID]]]:
+    """A committed project a check can start in: (project, its 12 records). The first one is
+    excluded and may be listed in Second look, so 11 can be drawn."""
+    ready_to_read(monkeypatch)
+    monkeypatch.setattr(screening_ai_tasks, "kick_ai_reading", AsyncMock())
+    project = None
+    try:
+        async with factory() as s:
+            project, records, _ = await check_project(s)
+            if ai_first:
+                saved = await save_choice(s, project, {"match": True, "shows": "before"})
+                assert saved.status_code == 200, saved.text
+            await add_decision(s, records[0], MANAGER, "exclude", created_at=datetime.now(UTC))
+            await s.commit()
+        yield project, records
+    finally:
+        async with factory() as s:
+            await s.execute(text("DELETE FROM public.projects WHERE id = :p"), {"p": project})
+            await s.commit()
+
+
+Ask = Callable[[AsyncSession, UUID, list[UUID]], Awaitable[Any]]
+
+
+async def _ask_results(s: AsyncSession, project: UUID, records: list[UUID]) -> Any:
+    (read,) = await read_results(
+        s,
+        project_id=project,
+        phase="title_abstract",
+        person_id=MANAGER,
+        assignment_ids=records[1:2],
+    )
+    return read.state
+
+
+def _ask_findings(*, show_now: bool) -> Ask:
+    async def ask(s: AsyncSession, _: UUID, records: list[UUID]) -> Any:
+        ref = await get_assignment_ref(s, records[1])
+        return (await read_findings(s, ref, person_id=MANAGER, show_now=show_now)).state
+
+    return ask
+
+
+async def _ask_differences(s: AsyncSession, project: UUID, _: list[UUID]) -> Any:
+    listed = await read_differences(
+        s, project_id=project, phase="title_abstract", person_id=MANAGER
+    )
+    return "shown" if listed else "hidden"
+
+
+async def _ask_order(s: AsyncSession, project: UUID, _: list[UUID]) -> Any:
+    order = await read_order(s, project_id=project, phase="title_abstract", person_id=MANAGER)
+    return "shown" if order.above or order.below else "hidden"
+
+
+#: What is asked, whether it needs AI first, and how many records a check draws once it was given.
+AI_REPLIES = {
+    "results": (_ask_results, True, 10),
+    "findings": (_ask_findings(show_now=False), True, 10),
+    "show now": (_ask_findings(show_now=True), False, 10),
+    "differences": (_ask_differences, False, 11),
+    "order": (_ask_order, True, 11),
+}
+
+
+async def _drawn_ids(factory: Factory, project: UUID) -> set[UUID]:
+    async with factory() as s:
+        return set(
+            await s.scalars(
+                select(ScreeningAiCheckRecord.assignment_id)
+                .join(ScreeningAiCheck, ScreeningAiCheck.id == ScreeningAiCheckRecord.check_id)
+                .where(ScreeningAiCheck.project_id == project)
+            )
+        )
+
+
+@pytest.mark.parametrize("name", AI_REPLIES)
+async def test_a_result_under_way_is_marked_before_a_check_draws(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """The reply came first: its mark is stored, and the start, which waited, leaves the record
+    out. A place in the order alone does not take it out."""
+    ask, ai_first, left = AI_REPLIES[name]
+    async with _to_check(session_factory, monkeypatch, ai_first=ai_first) as (project, records):
+        asked = asyncio.Event()
+        waited: list[bool] = []
+
+        async def reply() -> None:
+            async with session_factory() as s:
+                assert await ask(s, project, records) == "shown"
+                asked.set()
+                waited.append(await _wait_for_a_lock_waiter(session_factory))
+                await s.commit()
+
+        async def start() -> None:
+            await asked.wait()
+            async with session_factory() as s:
+                await start_check(s, project_id=project, person_id=MANAGER)
+                await s.commit()
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(reply(), start())
+        assert waited == [True]
+        drawn = await _drawn_ids(session_factory, project)
+        assert len(drawn) == left
+        assert (records[1] in drawn) == (left == 11)
+
+
+@pytest.mark.parametrize("name", AI_REPLIES)
+async def test_a_result_asked_while_a_check_starts_is_hidden(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    ask, ai_first, _ = AI_REPLIES[name]
+    async with _to_check(session_factory, monkeypatch, ai_first=ai_first) as (project, records):
+        started = asyncio.Event()
+        waited: list[bool] = []
+        given: list[Any] = []
+
+        async def start() -> None:
+            async with session_factory() as s:
+                await start_check(s, project_id=project, person_id=MANAGER)
+                started.set()
+                waited.append(await _wait_for_a_lock_waiter(session_factory))
+                await s.commit()
+
+        async def reply() -> None:
+            await started.wait()
+            async with session_factory() as s:
+                try:
+                    given.append(await ask(s, project, records))
+                except ScreeningStateError as refused:
+                    given.append(refused.code)
+                await s.commit()
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(start(), reply())
+        assert waited == [True]
+        assert given == ["SCREENING_AI_CHECK_OPEN" if name in ("show now", "order") else "hidden"]
+        assert len(await _drawn_ids(session_factory, project)) == 11
+        async with session_factory() as s:
+            marks = await s.scalar(
+                select(func.count())
+                .select_from(ScreeningAiView)
+                .where(ScreeningAiView.assignment_id.in_(records))
+            )
+        assert marks == 0
+
+
+async def test_two_managers_start_one_check(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _to_check(session_factory, monkeypatch) as (project, _):
+
+        async def start() -> str:
+            async with session_factory() as s:
+                try:
+                    await start_check(s, project_id=project, person_id=MANAGER)
+                except ScreeningStateError as refused:
+                    return refused.code
+                await s.commit()
+                return "started"
+
+        both = await asyncio.gather(start(), start())
+        assert sorted(both) == ["SCREENING_AI_CHECK_OPEN", "started"]
+        assert len(await _drawn_ids(session_factory, project)) == 11
+
+
+async def test_an_answer_under_way_is_seen_by_the_draw(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _to_check(session_factory, monkeypatch) as (project, records):
+        answered = asyncio.Event()
+
+        async def person() -> None:
+            async with session_factory() as s:
+                await ScreeningReviewService(s).decide(records[1], MANAGER, INCLUDE)
+                answered.set()
+                assert await _wait_for_a_lock_waiter(session_factory)
+                await s.commit()
+
+        async def start() -> None:
+            await answered.wait()
+            async with session_factory() as s:
+                await start_check(s, project_id=project, person_id=MANAGER)
+                await s.commit()
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(person(), start())
+        assert records[1] not in await _drawn_ids(session_factory, project)
+
+
+async def _a_check_with_ten_kept(factory: Factory, project: UUID) -> UUID:
+    """The id of an open check whose first ten records are kept."""
+    async with factory() as s:
+        check = await start_check(s, project_id=project, person_id=MANAGER)
+        await s.commit()
+    order = sorted(await _places(factory, check))
+    async with factory() as s:
+        for _, record in order[:10]:
+            await add_decision(s, record, MANAGER, "include", created_at=datetime.now(UTC))
+        await s.commit()
+    return check
+
+
+async def _places(factory: Factory, check: UUID) -> list[tuple[int, UUID]]:
+    row = ScreeningAiCheckRecord
+    async with factory() as s:
+        found = await s.execute(
+            select(row.position, row.assignment_id).where(row.check_id == check)
+        )
+        return [(position, record) for position, record in found]
+
+
+async def test_an_undo_under_way_is_seen_by_the_finish(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _to_check(session_factory, monkeypatch) as (project, records):
+        check = await _a_check_with_ten_kept(session_factory, project)
+        undone = asyncio.Event()
+
+        async def person() -> None:
+            async with session_factory() as s:
+                last = (
+                    await s.scalars(
+                        select(ScreeningDecision)
+                        .where(ScreeningDecision.assignment_id.in_(records))
+                        .order_by(ScreeningDecision.created_at.desc())
+                        .limit(1)
+                    )
+                ).one()
+                body = ScreeningUndo(phase="title_abstract", decision_id=last.id)
+                await ScreeningReviewService(s).undo(project, MANAGER, body)
+                undone.set()
+                assert await _wait_for_a_lock_waiter(session_factory)
+                await s.commit()
+
+        async def manager() -> None:
+            await undone.wait()
+            async with session_factory() as s:
+                with pytest.raises(ScreeningStateError) as refused:
+                    await finish(s, project_id=project, person_id=MANAGER, check_id=check)
+                assert refused.value.details == {"why": "waiting"}
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(person(), manager())
+
+
+async def test_a_check_ends_once_when_two_managers_end_it(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One finishes it and the other gives it up: the second is told that it has ended."""
+    async with _to_check(session_factory, monkeypatch) as (project, records):
+        check = await _a_check_with_ten_kept(session_factory, project)
+        first_done = asyncio.Event()
+
+        async def first() -> None:
+            async with session_factory() as s:
+                await finish(s, project_id=project, person_id=MANAGER, check_id=check)
+                first_done.set()
+                assert await _wait_for_a_lock_waiter(session_factory)
+                await s.commit()
+
+        async def second() -> None:
+            await first_done.wait()
+            async with session_factory() as s:
+                with pytest.raises(ScreeningStateError) as refused:
+                    await give_up(s, project_id=project, person_id=MANAGER, check_id=check)
+                assert refused.value.details == {"why": "ended"}
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(first(), second())
+        async with session_factory() as s:
+            how = select(ScreeningAiCheck.ended_how).where(ScreeningAiCheck.id == check)
+            assert await s.scalar(how) == "finished"
+
+
+async def test_the_missed_records_asked_while_another_check_starts_are_hidden(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _to_check(session_factory, monkeypatch) as (project, records):
+        ended = await _a_check_with_ten_kept(session_factory, project)
+        async with session_factory() as s:
+            await finish(s, project_id=project, person_id=MANAGER, check_id=ended)
+            await s.commit()
+        async with session_factory() as s:
+            run = await s.scalar(
+                select(ScreeningAiRun.id).where(ScreeningAiRun.project_id == project)
+            )
+            assert run is not None
+            articles = [
+                await make_screening_article(s, project, title=f"New {i}", abstract=ABSTRACT)
+                for i in range(10)
+            ]
+            for record in await enroll_articles(s, project, articles, by=MANAGER):
+                await store_reading(s, run, record)
+            await s.commit()
+        started = asyncio.Event()
+
+        async def start() -> None:
+            async with session_factory() as s:
+                await start_check(s, project_id=project, person_id=MANAGER)
+                started.set()
+                assert await _wait_for_a_lock_waiter(session_factory)
+                await s.commit()
+
+        async def ask() -> None:
+            await started.wait()
+            async with session_factory() as s:
+                with pytest.raises(ScreeningStateError) as refused:
+                    await missed_records(s, project_id=project, person_id=MANAGER, check_id=ended)
+                assert refused.value.code == "SCREENING_AI_CHECK_OPEN"
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(start(), ask())

@@ -1,8 +1,8 @@
 """Who is served an AI result, and what it holds.
 
-``may_see`` is THE rule. ``readings_of`` is the only reader of the result rows for a record,
-and its callers ask it only for records that passed ``may_see``, or for a figure that names no
-record. ``screening_ai_show`` makes the replies.
+``may_see`` is THE rule, and ``check_open`` its first question. ``readings_of`` is the
+only reader of the result rows for a record, and its callers ask it only for records that passed
+``may_see``, or for a figure that names no record. ``screening_ai_show`` makes the replies.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import RunRow, ScreeningAiRepository
 from app.schemas.screening import ScreeningPhase
 from app.schemas.screening_ai import (
@@ -32,24 +33,45 @@ from app.services.screening_policy import PhasePolicy
 from app.services.screening_settings import ScreeningRoles
 
 
+async def check_open(db: AsyncSession, project_id: UUID) -> bool:
+    """Whether a random check is open: until it ends, everything the AI found is hidden from
+    everybody, in every phase.
+
+    A reply that sends an AI result takes the project row for share before it asks, and keeps it
+    until its mark is committed. A start holds that row for update, so it sees the mark, or the
+    reply sees the check.
+    """
+    return await ScreeningAiOnlyRepository(db).is_open(project_id)
+
+
 def may_see(
     snapshot: AssignmentSnapshot,
     choice: PhasePolicy,
     roles: ScreeningRoles,
     person_id: UUID,
     *,
+    checking: bool,
     answered: bool,
     asked: bool = False,
+    missed: bool = False,
 ) -> bool:
     """THE rule: whether an AI result of the title/abstract record may be served to the person.
+
+    ``checking``: a random check is open, so nobody sees any. ``missed``: a finished check found
+    that people kept the record and the AI would not have; whoever can review sees that one
+    while the record has an outcome.
 
     ``answered``: they ever answered it, withdrawn or not. ``asked``: they pressed Show now
     on it, which counts only while one person decides. Under AI first whoever can review sees
     it, answered or not. Nobody sees one while the record is held, or while the AI is off; a
     manager is nobody special.
     """
+    if checking:
+        return False
     if not choice.ai_match or not roles.can_review or snapshot.state.phase == "held":
         return False
+    if missed and snapshot.state.outcome is not None:
+        return True
     if choice.current == "one_person":
         return choice.ai_first or answered or asked
     status = caller_status(

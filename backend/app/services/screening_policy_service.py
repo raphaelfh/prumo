@@ -35,8 +35,9 @@ from app.services.screening_ai_reading import (
     identity_now,
     refuse_phase,
 )
+from app.services.screening_ai_results import check_open
 from app.services.screening_assignment_states import load_assignments
-from app.services.screening_errors import ScreeningStateError
+from app.services.screening_errors import ScreeningStateError, check_open_error
 from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
 from app.services.screening_review_service import included_among
 
@@ -180,6 +181,21 @@ class ScreeningPolicyService:
                 field="mark_selected",
             )
         ai_match, shows = _ai_choice(policy, body)
+        wanted: dict[ScreeningPhase, Decides] = {
+            TITLE_ABSTRACT: body.title_abstract,
+            FULL_TEXT: body.full_text,
+        }
+        changes = {p: d for p, d in wanted.items() if d != policy.phase(p).current}
+        now = policy.title_abstract
+        other = TITLE_ABSTRACT in changes or ai_match != now.ai_match
+        shown_anew = other or (shows == "before") != now.ai_first
+        if (shown_anew or changes.get(FULL_TEXT) == "none") and await check_open(
+            self.db, project_id
+        ):
+            raise check_open_error(
+                "Who decides on title and abstract, the AI match and the full-text step cannot "
+                "change during the random check."
+            )
         if body.title_abstract_ai is not None and body.title_abstract_ai.consent is not None:
             assert engine is not None  # the endpoint's gate
             # Against the state the offer was read in: before this save changes anything.
@@ -195,11 +211,6 @@ class ScreeningPolicyService:
             await end_open_consent(
                 self.db, project_id=project_id, phase=TITLE_ABSTRACT, why="turned_off"
             )
-        wanted: dict[ScreeningPhase, Decides] = {
-            TITLE_ABSTRACT: body.title_abstract,
-            FULL_TEXT: body.full_text,
-        }
-        changes = {p: d for p, d in wanted.items() if d != policy.phase(p).current}
         if (
             any(REQUIRED.get(d) == 2 for d in changes.values())
             and await self.members.count_reviewer_capable(project_id) < 2
@@ -227,9 +238,7 @@ class ScreeningPolicyService:
                     "list. Confirm the change.",
                     details={"affected": affected},
                 )
-        now = policy.title_abstract
-        other = TITLE_ABSTRACT in changes or ai_match != now.ai_match
-        if other or (shows == "before") != now.ai_first:
+        if shown_anew:
             line = None
             if not other:  # else the change starts or ends the one-person AI match it is of
                 identity = await identity_now(self.db, project_id, TITLE_ABSTRACT)
@@ -262,6 +271,8 @@ class ScreeningPolicyService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_POLICY_CHANGED, "Who decides changed since you opened it."
             )
+        if await check_open(self.db, project_id):
+            raise check_open_error("The line cannot be moved during the random check.")
         identity = await identity_now(self.db, project_id, TITLE_ABSTRACT)
         line = await line_now(self.db, project_id, policy, identity)
         if line is None:

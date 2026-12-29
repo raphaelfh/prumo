@@ -3,7 +3,8 @@
 The same for every member. An answer, a second look or an agreement counts only on a record that
 has an outcome, so no figure tells that a colleague answered one that still waits. Agreement and
 the second look are held back from everybody while a record waits: read before and after one
-answer, they would tell what the AI found there; so would what was followed under AI first.
+answer, they would tell what the AI found there; so would what was followed under AI first. A
+random check holds them back too, until it ends.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import (
     GivenAnswer,
     ScreeningAiRepository,
@@ -40,7 +42,7 @@ from app.services.ai_start import model_label
 from app.services.screening_ai_differences import had_seen, speaking_against_the_exclusion
 from app.services.screening_ai_line import line_now
 from app.services.screening_ai_reading import identity_now
-from app.services.screening_ai_results import Reading, Standing, readings_of, standing
+from app.services.screening_ai_results import Reading, Standing, check_open, readings_of, standing
 from app.services.screening_assignment_states import AssignmentSnapshot, LoadedAssignments
 from app.services.screening_outcome import is_kept
 from app.services.screening_policy import PhasePolicy, ProjectPolicy
@@ -109,11 +111,19 @@ async def _title_abstract(
         and speaking_against_the_exclusion(snapshot, readings.get(i, []), views[i]) is not None
     }
     # One selected elsewhere waits for nobody, but whoever answers it would move the figures too.
-    held_back = waiting > 0 or any(
-        reading.outcome == "read"
-        for i in records.keys() - decided.keys()
-        for reading in readings.get(i, ())
+    held_back = (
+        waiting > 0
+        or await check_open(db, project_id)
+        or any(
+            reading.outcome == "read"
+            for i in records.keys() - decided.keys()
+            for reading in readings.get(i, ())
+        )
     )
+    checks = [
+        (check.started_at, check.ended_at)
+        for check in await ScreeningAiOnlyRepository(db).checks(project_id)
+    ]
     states = Counter(now.state for now in today.values())
     why = Counter(now.why_not_scored for now in today.values())
     read = sorted(
@@ -129,7 +139,9 @@ async def _title_abstract(
         not_scored=MethodsAiNotScored(no_abstract=why["no_abstract"], failed=why["failed"]),
         outdated=states["outdated"],
         answers=_answers(decided, given, views),
-        ai_first=_ai_first(decided, policy.title_abstract, readings, views, held_back=held_back),
+        ai_first=_ai_first(
+            decided, policy.title_abstract, readings, views, checks, held_back=held_back
+        ),
         rulings_after=sum(
             s.ruling is not None and had_seen(views[i], s.ruling.decided_by, s.ruling.created_at)
             for i, s in decided.items()
@@ -175,17 +187,22 @@ def _ai_first(
     choice: PhasePolicy,
     readings: dict[UUID, list[Reading]],
     views: _Views,
+    checks: Sequence[tuple[datetime, datetime | None]],
     *,
     held_back: bool,
 ) -> MethodsAiFirst | None:
     """The answers that count now and were given while AI first was the choice, each in one of
-    three counts by what the AI had shown the person of the record."""
+    three counts by what the AI had shown the person of the record. One given during a random
+    check (``checks``, from when to when) is in none: the draw brought the record."""
     if not any(c.match_shows == "before" for c in choice.history):
         return None
     counted: Counter[str] = Counter()
     for i, snapshot in decided.items():
         for answer in snapshot.decisions:
-            if not choice.ai_first_at(answer.created_at):
+            at = answer.created_at
+            if not choice.ai_first_at(at) or any(
+                start <= at and (end is None or at <= end) for start, end in checks
+            ):
                 continue
             had = [
                 v
@@ -263,7 +280,7 @@ def _agreement(
     for i, snapshot in decided.items():
         now = today.get(i)
         reading: Reading | None = now.reading if now and now.state == "shown" else None
-        if reading is None or any(v.first_seen_at <= _reached_at(snapshot) for v in views[i]):
+        if reading is None or any(v.first_seen_at <= snapshot.reached_at for v in views[i]):
             continue
         if reading.lost:
             counted["lost"] += 1
@@ -272,12 +289,6 @@ def _agreement(
     return MethodsAiAgreement(
         fitted=counted["fitted"], not_fitted=counted["not"], lost_finding=counted["lost"]
     )
-
-
-def _reached_at(snapshot: AssignmentSnapshot) -> datetime:
-    if snapshot.ruling is not None:
-        return snapshot.ruling.created_at
-    return max(d.created_at for d in snapshot.decisions)
 
 
 async def _line(

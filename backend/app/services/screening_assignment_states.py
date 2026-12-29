@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,6 +59,13 @@ class AssignmentSnapshot:
     def seats(self, reviewer_id: UUID) -> bool:
         """THE seat rule: ``reviewer_id`` has a decision on this record."""
         return any(d.reviewer_id == reviewer_id for d in self.decisions)
+
+    @property
+    def reached_at(self) -> datetime:
+        """When the record got the outcome it has: by its ruling, else by its last answer."""
+        if self.ruling is not None:
+            return self.ruling.created_at
+        return max(d.created_at for d in self.decisions)
 
 
 def may_join(snapshot: AssignmentSnapshot, reviewer_id: UUID) -> bool:

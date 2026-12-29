@@ -79,6 +79,8 @@ from app.models.screening import (
     ScreeningPolicy,
 )
 from app.models.screening_ai import (
+    ScreeningAiCheck,
+    ScreeningAiCheckRecord,
     ScreeningAiConsent,
     ScreeningAiRun,
     ScreeningAiSuggestion,
@@ -150,6 +152,8 @@ __all__ = [
     "ProtocolDraftUse",
     "ProtocolMark",
     "ProtocolVersion",
+    "ScreeningAiCheck",
+    "ScreeningAiCheckRecord",
     "ScreeningAiConsent",
     "ScreeningAiRun",
     "ScreeningAiSuggestion",

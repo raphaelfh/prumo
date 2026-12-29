@@ -5264,6 +5264,54 @@
         "title": "ApiResponse[RunViewResponse]",
         "type": "object"
       },
+      "ApiResponse_ScreeningAiCheckRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiCheckRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningAiCheckRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningAiFindingsRead_": {
         "properties": {
           "data": {
@@ -7782,6 +7830,58 @@
           "ok"
         ],
         "title": "ApiResponse[list[ScreeningAiDifferenceRead]]",
+        "type": "object"
+      },
+      "ApiResponse_list_ScreeningAiMissedRead__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScreeningAiMissedRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data",
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[list[ScreeningAiMissedRead]]",
         "type": "object"
       },
       "ApiResponse_list_ScreeningAiResultRead__": {
@@ -23669,6 +23769,257 @@
         "title": "SaveCredentialsResponse",
         "type": "object"
       },
+      "ScreeningAiCheckRead": {
+        "description": "The open random check, else the newest. Nothing here tells what the AI found before the\ncheck is finished.",
+        "properties": {
+          "answered": {
+            "default": 0,
+            "description": "Records with an outcome, from the first drawn one to the first that waits.",
+            "title": "Answered",
+            "type": "integer"
+          },
+          "can_start": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For managers.",
+            "title": "Can Start"
+          },
+          "check_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id"
+          },
+          "earlier": {
+            "description": "For managers, while no check is open; newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ScreeningAiEarlierCheck"
+            },
+            "title": "Earlier",
+            "type": "array"
+          },
+          "ended_how": {
+            "anyOf": [
+              {
+                "enum": [
+                  "finished",
+                  "given_up",
+                  "too_few"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended How"
+          },
+          "kept": {
+            "default": 0,
+            "title": "Kept",
+            "type": "integer"
+          },
+          "left_the_review": {
+            "default": 0,
+            "title": "Left The Review",
+            "type": "integer"
+          },
+          "next": {
+            "description": "The next records the caller may answer, in the order of the draw.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Next",
+            "type": "array"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For managers: the records drawn, or that a check would draw; none while something else is missing first.",
+            "title": "Pool"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiCheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "description": "paused: the AI would be asked something else now. ready: 10 records are kept, or none is left to answer. closed: given up, or fewer than 10 kept.",
+            "enum": [
+              "none",
+              "open",
+              "paused",
+              "ready",
+              "result",
+              "closed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "waiting_for_me": {
+            "description": "The drawn records the caller passed.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Waiting For Me",
+            "type": "array"
+          },
+          "waits_for_others": {
+            "default": false,
+            "description": "Some records before the caller's last answer still wait for an outcome, and none of them for the caller.",
+            "title": "Waits For Others",
+            "type": "boolean"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check_open",
+                  "ai_off",
+                  "no_full_text",
+                  "no_criteria",
+                  "not_read",
+                  "too_few"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "ScreeningAiCheckRead",
+        "type": "object"
+      },
+      "ScreeningAiCheckResult": {
+        "description": "What a finished check found; stored once and never changed.",
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "dropped": {
+            "description": "How many of the kept records the AI would have dropped.",
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "placed_before": {
+            "description": "Answers on records that the AI match had given a place in somebody's list.",
+            "title": "Placed Before",
+            "type": "integer"
+          },
+          "seen_before": {
+            "description": "Answers on records of which somebody had been shown an AI result.",
+            "title": "Seen Before",
+            "type": "integer"
+          },
+          "shown_percent": {
+            "description": "With 95% confidence, the AI could drop up to so many in a hundred of the records people would keep; rounded up.",
+            "title": "Shown Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answered",
+          "kept",
+          "dropped",
+          "shown_percent",
+          "placed_before",
+          "seen_before",
+          "at"
+        ],
+        "title": "ScreeningAiCheckResult",
+        "type": "object"
+      },
+      "ScreeningAiCheckWrite": {
+        "additionalProperties": false,
+        "description": "Start a random check, or end the one named.",
+        "properties": {
+          "action": {
+            "enum": [
+              "start",
+              "finish",
+              "give_up"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "check_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The check to finish or give up; none for a start.",
+            "title": "Check Id"
+          },
+          "phase": {
+            "const": "title_abstract",
+            "default": "title_abstract",
+            "title": "Phase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ScreeningAiCheckWrite",
+        "type": "object"
+      },
       "ScreeningAiChoiceWrite": {
         "additionalProperties": false,
         "description": "Whether the AI also reads every record. Turning it on needs the consent.",
@@ -23781,6 +24132,89 @@
           "phase"
         ],
         "title": "ScreeningAiDifferencesAsk",
+        "type": "object"
+      },
+      "ScreeningAiEarlierCheck": {
+        "description": "An ended check beside the start of another one.",
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "check_id": {
+            "format": "uuid",
+            "title": "Check Id",
+            "type": "string"
+          },
+          "drawn": {
+            "title": "Drawn",
+            "type": "integer"
+          },
+          "dropped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a finished check only.",
+            "title": "Dropped"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "ended_how": {
+            "enum": [
+              "finished",
+              "given_up",
+              "too_few"
+            ],
+            "title": "Ended How",
+            "type": "string"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "shown_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a finished check only.",
+            "title": "Shown Percent"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_id",
+          "number",
+          "started_at",
+          "ended_at",
+          "ended_how",
+          "drawn",
+          "answered",
+          "kept",
+          "dropped",
+          "shown_percent"
+        ],
+        "title": "ScreeningAiEarlierCheck",
         "type": "object"
       },
       "ScreeningAiFindingRead": {
@@ -24101,6 +24535,52 @@
           "expected_policy_id"
         ],
         "title": "ScreeningAiLineWrite",
+        "type": "object"
+      },
+      "ScreeningAiMissedAsk": {
+        "additionalProperties": false,
+        "description": "Which finished check to show the missed records of.",
+        "properties": {
+          "check_id": {
+            "format": "uuid",
+            "title": "Check Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_id"
+        ],
+        "title": "ScreeningAiMissedAsk",
+        "type": "object"
+      },
+      "ScreeningAiMissedRead": {
+        "description": "A record people kept and the AI would have dropped, with what spoke against it.",
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "criterion": {
+            "title": "Criterion",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "title",
+          "criterion",
+          "quote"
+        ],
+        "title": "ScreeningAiMissedRead",
         "type": "object"
       },
       "ScreeningAiOffer": {
@@ -37779,6 +38259,192 @@
           }
         ],
         "summary": "Get Screening Ai Progress",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai/check": {
+      "get": {
+        "description": "The open random check of the project, else the newest.",
+        "operationId": "get_screening_ai_check_api_v1_projects__project_id__screening_ai_check_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiCheckRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Screening Ai Check",
+        "tags": [
+          "screening"
+        ]
+      },
+      "post": {
+        "description": "Start a random check, finish it with its result, or give it up.",
+        "operationId": "post_screening_ai_check_api_v1_projects__project_id__screening_ai_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiCheckWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiCheckRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers start and end a random check"
+          },
+          "404": {
+            "description": "No such random check in the project"
+          },
+          "409": {
+            "description": "A check is already open (SCREENING_AI_CHECK_OPEN), or it cannot start or finish now (SCREENING_AI_CHECK_NOT_READY; details.why says why)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Ai Check",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai/check/missed": {
+      "post": {
+        "description": "The records people kept and the AI would have dropped. What it shows is stored as seen.",
+        "operationId": "post_screening_ai_check_missed_api_v1_projects__project_id__screening_ai_check_missed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiMissedAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_list_ScreeningAiMissedRead__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "404": {
+            "description": "No such random check in the project"
+          },
+          "409": {
+            "description": "A check is open (SCREENING_AI_CHECK_OPEN), the check has no result (SCREENING_AI_CHECK_NOT_READY), or the AI is off (SCREENING_AI_NOT_IN_PHASE)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Ai Check Missed",
         "tags": [
           "screening"
         ]
