@@ -20,6 +20,7 @@ from app.models.screening import (
     ScreeningArbitration,
     ScreeningDecision,
 )
+from app.services.screening_outcome import HOLD
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run, request
 from tests.integration.helpers.screening_fixtures import (
@@ -302,12 +303,14 @@ async def _held(db: AsyncSession, user: UUID, assignment: UUID) -> bool:
 
 @pytest.mark.parametrize(
     ("mine", "theirs", "held"),
-    # Half a minute short of the five: a slow runner takes seconds between the two answers and the read.
     [(270, 270, True), (301, 270, True), (270, 301, True), (301, 301, False)],
 )
 async def test_the_hold_ends_after_five_minutes_for_both(
     db_session: AsyncSession, mine: int, theirs: int, held: bool
 ) -> None:
+    # The exact length, here: the answers are aged by the database's own clock, which runs on while
+    # a slow runner reads them, so the case inside the hold leaves it half a minute.
+    assert timedelta(minutes=5) == HOLD
     db = db_session
     _, a, b, assignment = await _pair(db)
     await add_decision(db, assignment, a, "include", created_at=_ago(seconds=mine))
