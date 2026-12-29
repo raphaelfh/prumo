@@ -38,7 +38,10 @@ const choose = async (name: string) => {
 };
 const alert = () => screen.getByRole('alertdialog');
 const findAlert = () => screen.findByRole('alertdialog');
-/** Past the focus moves that a closing menu or dialog runs on a timeout. */
+/**
+ * Past the focus moves that a closing menu or dialog runs on a timeout, and past the effects by which a
+ * dialog just opened over another becomes the one that Escape closes.
+ */
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 const type = (label: string, value: string) => userEvent.type(screen.getByLabelText(label), value);
 const downloads = () => vi.mocked(triggerDownload).mock.calls;
@@ -292,6 +295,7 @@ describe('the Export menu', () => {
     expect(beneath).toContainElement(before as HTMLElement);
     release();
     await findAlert();
+    await settle();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await settle();
@@ -435,6 +439,7 @@ describe('the Export menu', () => {
     expect(before).not.toBe(beneath);
     release();
     await findAlert();
+    await settle();
     before.disabled = true;
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
