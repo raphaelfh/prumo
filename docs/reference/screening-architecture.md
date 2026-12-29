@@ -20,7 +20,7 @@ All are backend-only: no client reads them.
 
 | Table | One row is | Changes |
 | --- | --- | --- |
-| `screening_policies` | one choice of a phase: who decides, `ai_match`, `line` | append-only |
+| `screening_policies` | one choice of a phase: who decides, `ai_match`, `match_shows`, `line` | append-only |
 | `screening_ai_consents` | one time a manager let the AI read: engine, whose key, `identity`, `record_limit` | once, when it ends (`ended_at`, `ended_why`) |
 | `screening_ai_runs` | one list of records to read under a consent | only `cancelled_at` |
 | `screening_ai_suggestions` | what one run found on one record: `criteria`, `match`, `input_hash`, `generation_snapshot` | append-only |
@@ -73,10 +73,10 @@ by hand with them.
 
 `screening_ai_results.may_see` is the only rule.
 
-| | One person decides | Two people decide |
-| --- | --- | --- |
-| Before the person's own answer | only that record, on Show now, marked | never |
-| After it | yes, also when the answer was withdrawn | once the record is decided or in conflict |
+| | One person decides | One person, AI first | Two people decide |
+| --- | --- | --- | --- |
+| Before the person's own answer | only that record, on Show now, marked | yes | never |
+| After it | yes, also when the answer was withdrawn | yes | once the record is decided or in conflict |
 
 - Never for a viewer, never while the AI is off, never in the minutes an answer is held. A manager
   has no other right than a reviewer.
@@ -136,8 +136,7 @@ the line, and how often the outcome fitted the findings.
 | `PUT /projects/{project_id}/screening/ai/line` | manager | set the line, or go back to the suggested one |
 | `POST /projects/{project_id}/screening/ai/results` | member | the match beside answered records |
 | `POST /projects/{project_id}/screening/ai/differences` | member | the records for a second look |
+| `POST /projects/{project_id}/screening/ai/order` | reviewer | the caller's records by AI match, under AI first only |
 | `POST /screening/assignments/{assignment_id}/ai-findings` | member | the findings and quotes of one record |
 
 The AI is turned on and off with who decides: `PUT /projects/{project_id}/screening/policy`.
-`GET /projects/{project_id}/screening/ai-run` and `GET /projects/{project_id}/screening/calibration`
-give a fixed reply to pages loaded before the AI match.
