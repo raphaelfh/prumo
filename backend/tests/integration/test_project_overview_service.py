@@ -379,12 +379,13 @@ async def test_an_unknown_project_is_not_found(db_session: AsyncSession) -> None
         await _overview(db_session, MANAGER, uuid4())
 
 
-#: Statements one Overview read may issue. Measured at 33 on a project with TA + full-text screening
+#: Statements one Overview read may issue. Measured at 58 on a project with TA + full-text screening
 #: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is four
 #: reads at title/abstract and five at full text, never one per article, and the protocol numbers
-#: are three (latest version, history, project row).
-# 34, not the measured 33: headroom for a read added later; ``large == small`` is the real guard.
-OVERVIEW_STATEMENT_BOUND = 34
+#: are three (latest version, history, project row). ``by_index`` adds two around each read that
+#: asks for removals, for the answers or for the rulings.
+# 59, not the measured 58: headroom for a read added later; ``large == small`` is the real guard.
+OVERVIEW_STATEMENT_BOUND = 59
 
 
 async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:

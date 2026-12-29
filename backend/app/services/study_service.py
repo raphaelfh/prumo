@@ -23,11 +23,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
 from app.core.integrity import violates_constraint
-from app.models.article import Article
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.repositories.in_use_predicates import LIVE_REPORT_LINK
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.row_lookup import by_index
+from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.study import (
     OverlapFlagCreate,
@@ -93,17 +94,11 @@ async def _live_review_articles(
     """
     await ProjectRepository(db).settings_for_share(project_id)
     article_ids = await owned_articles(db, project_id=project_id, article_ids=list(requested))
-    hidden = (
-        await db.execute(
-            select(Article.id).where(
-                Article.id.in_(article_ids),
-                Article.project_id == project_id,
-                removed_duplicate(Article),
-            )
-        )
-    ).first()
-    if hidden is not None:
-        raise ArticleNotFoundError(f"Article {hidden[0]} not found")
+    hidden = await ScreeningRepository(db).removed_among(
+        project_id=project_id, article_ids=article_ids
+    )
+    if hidden:
+        raise ArticleNotFoundError(f"Article {min(hidden)} not found")
     return article_ids
 
 
@@ -176,39 +171,35 @@ async def _study_reads(
     )
     if not studies:
         return []
+    study_ids = [study.id for study in studies]
     reported = article_of(StudyReport.article_id)
-    rows = (
-        await db.execute(
-            select(StudyReport, reported)
-            .select_from(StudyReport)
-            .join(reported, true())
-            .where(
-                StudyReport.project_id == project_id,
-                reported.project_id == project_id,
-                StudyReport.study_id.in_([study.id for study in studies]),
-                ~removed_duplicate(reported),
-            )
-            .order_by(StudyReport.created_at, StudyReport.id)
+    shown = (
+        select(StudyReport, reported)
+        .select_from(StudyReport)
+        .join(reported, true())
+        .where(
+            StudyReport.project_id == project_id,
+            reported.project_id == project_id,
+            StudyReport.study_id.in_(study_ids),
+            ~removed_duplicate(reported),
         )
-    ).all()
-    hidden_rows = (
-        (
-            await db.execute(
-                select(StudyReport.study_id, func.count())
-                .join(reported, true())
-                .where(
-                    _live_report_where(project_id),
-                    StudyReport.study_id.in_([study.id for study in studies]),
-                    reported.project_id == project_id,
-                    removed_duplicate(reported),
-                )
-                .group_by(StudyReport.study_id)
-            )
-        )
-        .tuples()
-        .all()
+        .order_by(StudyReport.created_at, StudyReport.id)
     )
-    hidden_by_study: dict[UUID, int] = dict(hidden_rows)
+    hidden = (
+        select(StudyReport.study_id, func.count())
+        .join(reported, true())
+        .where(
+            _live_report_where(project_id),
+            StudyReport.study_id.in_(study_ids),
+            reported.project_id == project_id,
+            removed_duplicate(reported),
+        )
+        .group_by(StudyReport.study_id)
+    )
+    # The reports of one study are few.
+    async with by_index(db, among=None if study_id is None else study_ids):
+        rows = (await db.execute(shown)).all()
+        hidden_by_study: dict[UUID, int] = dict((await db.execute(hidden)).tuples().all())
     actors = {study.created_by for study in studies}
     for link, _ in rows:
         actors.add(link.created_by)
@@ -371,22 +362,22 @@ async def _flag_reads(
     db: AsyncSession, project_id: UUID, flag_id: UUID | None = None
 ) -> list[OverlapFlagRead]:
     first, second = article_of(StudyOverlapFlag.article_a), article_of(StudyOverlapFlag.article_b)
-    rows = (
-        await db.execute(
-            select(StudyOverlapFlag, first.title, second.title)
-            .select_from(StudyOverlapFlag)
-            .join(first, true())
-            .join(second, true())
-            .where(
-                _flag_where(project_id, flag_id),
-                first.project_id == project_id,
-                second.project_id == project_id,
-                ~removed_duplicate(first),
-                ~removed_duplicate(second),
-            )
-            .order_by(StudyOverlapFlag.created_at, StudyOverlapFlag.id)
+    stmt = (
+        select(StudyOverlapFlag, first.title, second.title)
+        .select_from(StudyOverlapFlag)
+        .join(first, true())
+        .join(second, true())
+        .where(
+            _flag_where(project_id, flag_id),
+            first.project_id == project_id,
+            second.project_id == project_id,
+            ~removed_duplicate(first),
+            ~removed_duplicate(second),
         )
-    ).all()
+        .order_by(StudyOverlapFlag.created_at, StudyOverlapFlag.id)
+    )
+    async with by_index(db, among=None if flag_id is None else [flag_id]):
+        rows = (await db.execute(stmt)).all()
     actors = {flag.created_by for flag, _, _ in rows} | {
         flag.decided_by for flag, _, _ in rows if flag.decided_by is not None
     }
