@@ -422,14 +422,15 @@ describe('left before the server has answered', () => {
   };
   const READY = checkRead({state: 'ready', kept: 10, answered: 187});
 
-  /** `act` is pressed, and its answer comes when it is let go. */
-  async function pressed(
+  type Press = [
     isOpenFirst: boolean,
     first: ScreeningAiCheckRead,
     then: ScreeningAiCheckRead,
     step: () => Promise<void>,
     refusal?: () => Response,
-  ) {
+  ];
+  /** `step` is pressed, and its answer comes when it is let go. */
+  async function pressed(...[isOpenFirst, first, then, step, refusal]: Press) {
     const {ai, follow} = serve(chosen(MANAGER, isOpenFirst), first);
     const answer = held();
     ai.holdWrite = answer.promise;
@@ -445,7 +446,7 @@ describe('left before the server has answered', () => {
     return answer;
   }
 
-  it.each([
+  it.each<[string, ...Press]>([
     ['the result', true, READY, FINISHED, seeResult],
     [
       'the end that somebody else made', true, READY, GIVEN_UP, seeResult,
@@ -453,7 +454,7 @@ describe('left before the server has answered', () => {
     ],
     ['the start', false, NONE, checkRead({next: ['a1']}), start],
     ['giving up', true, checkRead({state: 'paused'}), GIVEN_UP, giveUp],
-  ] as const)('%s: the answer does not undo a press on another section', async (_name, ...asked) => {
+  ])('%s: the answer does not undo a press on another section', async (_name, ...asked) => {
     const answer = await pressed(...asked);
     const drawn = held();
     drawing.held = drawn.promise;
