@@ -443,7 +443,7 @@ describe('which concept opens', () => {
     await userEvent.click(conceptHeader('People'));
     await press('Start over');
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Start over'}));
-    await userEvent.click(await screen.findByRole('button', {name: 'Build a search'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Start with an empty concept'}));
     expect(opened()).toEqual(['Concept 1']);
   });
 

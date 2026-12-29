@@ -35,6 +35,9 @@ function datesText(from: string, to: string): string {
   return to ? fillCopy(t('protocolSearch', 'untilDate'), {to}) : t('protocolSearch', 'any');
 }
 
+/** Written in the field to say that there is no limit: read as a value it would look like something missing. */
+const NO_LIMIT = /^(none|no (limits?|restrictions?))\.?$/i;
+
 export function PlanLine({doc, concepts, loading, onEdit, editRef}: PlanLineProps) {
   const databases = useFieldText(doc, 'protocol_metadata.databases');
   const fieldFrom = useFieldText(doc, 'protocol_metadata.search_date_from');
@@ -46,7 +49,7 @@ export function PlanLine({doc, concepts, loading, onEdit, editRef}: PlanLineProp
     : datesText(fieldFrom, fieldTo);
   const languages = concepts
     ? (limits?.languages?.languages ?? []).map((name) => t('strategy', name)).join(', ')
-    : fieldLanguages;
+    : fieldLanguages.replace(NO_LIMIT, '');
   const waiting = loading ? <Skeleton className="h-4 w-16" /> : null;
   const parts = [
     {name: t('protocolSearch', 'databases'), value: databases || t('protocolSearch', 'notSet')},

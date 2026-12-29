@@ -14,15 +14,9 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {searchState} from '@/lib/protocol/searchState';
-import {withPeerReview, type StrategyDocument} from '@/lib/search/strategyDocument';
+import {inPlaceOf, type StrategyDocument} from '@/lib/search/strategyDocument';
 
 const WORDS = {none: 'notYet', same: 'same', typed: 'different', different: 'different'} as const;
-
-/** The protocol's document in the place of the current one, whose known articles stay, and its peer review if it has one. */
-function inPlaceOf(current: StrategyDocument | null, frozen: StrategyDocument): StrategyDocument {
-  if (!current) return frozen;
-  return withPeerReview({...frozen, known_articles: current.known_articles}, current.peer_review ?? frozen.peer_review ?? null);
-}
 
 interface ProtocolStateProps {
   draft: StrategyDraft;
@@ -44,8 +38,9 @@ export function ProtocolState({draft, query: held, id, visible, region}: Protoco
   const opener = useRef<HTMLElement | null>(null);
   const replaced = useRef(false);
 
-  const query = working ? (saved?.query_text ?? '') : '';
-  const state = read && !isError ? searchState(read, query) : null;
+  const query = saved?.query_text ?? '';
+  // Without a strategy the start screen says what the protocol has: only a failed read is told here.
+  const state = working && read && !isError ? searchState(read, query) : null;
   // Nothing here and nothing there.
   const words = isError ? 'unread' : state && !(state === 'none' && query === '') ? WORDS[state] : null;
   const usable = page?.can_review && read?.origin === 'saved' ? read.document : null;
