@@ -40,6 +40,17 @@ from app.main import app  # noqa: E402
 from tests.unit.helpers.log_privacy import QUIET_LOGGERS  # noqa: E402
 from tests.unit.helpers.logging_state import logging_state_kept  # noqa: E402
 
+# Longer parameters are named by their length (see tests/unit/test_parametrize_ids.py).
+_MAX_PARAMETER_ID = 200
+
+
+def pytest_make_parametrize_id(val: object, argname: str) -> str | None:
+    """Keep a huge parameter out of the printed test name; ``None`` is pytest's own name."""
+    if isinstance(val, str | bytes) and len(val) > _MAX_PARAMETER_ID:
+        return f"{argname}-{len(val)}-long"
+    return None
+
+
 # =================== LOGGING ===================
 
 
