@@ -182,9 +182,16 @@ class LoadedAssignments:
 
     def _ai_speaks(self, article_id: UUID, assignment_id: UUID) -> AiDecision | None:
         """The standing decision of the AI, where nothing a person did for this report wins: an
-        answer to a removed copy, or, over an exclusion, a selection outside prumo."""
+        answer to a removed copy, or, over an exclusion, a selection outside prumo. A copy's
+        answer stops counting once the record has a full-text answer, as in
+        ``copies_need_second_look``: people read the report because the AI kept it."""
         standing = next((d for d in self.ai.get(assignment_id, ()) if d.withdrawn_at is None), None)
-        if standing is None or (article_id, TITLE_ABSTRACT) in self.merged:
+        if standing is None:
+            return None
+        if (
+            article_id,
+            TITLE_ABSTRACT,
+        ) in self.merged and article_id not in self.answered_at_full_text:
             return None
         if standing.decision == "exclude" and article_id in self.selected:
             return None
@@ -221,17 +228,11 @@ class LoadedAssignments:
                 )
 
             state = derived(ruling)
+            if state.outcome is not None and state.outcome.kind == "ai":
+                return AssignmentSnapshot(assignment_id, article_id, (), None, state, ai=ai)
             merged = self.merged.get((article_id, of), ())
             if not merged or state.outcome is None:
-                decided_by_ai = state.outcome is not None and state.outcome.kind == "ai"
-                return AssignmentSnapshot(
-                    assignment_id,
-                    article_id,
-                    current,
-                    ruling,
-                    state,
-                    ai=ai if decided_by_ai else None,
-                )
+                return AssignmentSnapshot(assignment_id, article_id, current, ruling, state)
             if copies_need_second_look(
                 state.outcome,
                 ruling,

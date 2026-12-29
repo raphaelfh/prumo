@@ -56,6 +56,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     add_ruling,
     remove_duplicate,
+    withdraw_decision,
 )
 
 
@@ -361,6 +362,34 @@ async def test_a_merged_copy_with_a_persons_answer_silences_the_ai(
     snapshot = await _snapshot(db, project, record)
     assert (snapshot.state.phase, snapshot.copies_differ) == ("pending", False)
     assert (await _read(db, MANAGER, record))["can_answer"] is True
+
+
+async def test_a_merged_copy_takes_no_report_away_that_people_read(
+    db_session: AsyncSession,
+) -> None:
+    """People included the report the AI had kept; then a copy that somebody had excluded at
+    title/abstract is removed into it."""
+    db = db_session
+    project, (record, copy, _), check = await ai_only_project(db)
+    await ai_decides(db, check, record, "include")
+    article = await _article(db, record)
+    report = await _report(db, record)
+    assert report is not None
+    await answer(db, MANAGER, report, "include")
+    await answer(db, MANAGER, copy, "exclude")
+    await remove_duplicate(db, project, await _article(db, copy), article)
+    await db.commit()
+    assert await _outcome(db, project, record) == ("ai", "include")
+    assert (await _snapshot(db, project, record)).ai is not None
+    assert (await included_article_ids(db, project)).ids == (article,)
+    read = await _read(db, MANAGER, record)
+    assert (read["status"], read["can_answer"]) == ("decided", False)
+    assert code(await _try(db, MANAGER, record, "exclude")) == "SCREENING_PHASE_ADVANCED"
+    # Without that answer the copy's sends the record back to people.
+    given = UUID((await _read(db, MANAGER, report))["my_decision"]["id"])
+    await withdraw_decision(db, report, MANAGER, given)
+    await db.commit()
+    assert await _outcome(db, project, record) == "pending"
 
 
 async def test_an_ai_decision_is_not_an_answer(db_session: AsyncSession) -> None:
