@@ -60,6 +60,23 @@ describe('buildFlow', () => {
     expect(text(BASE, 'included')).toContain('Reports: 2');
   });
 
+  it('tells the AI\'s exclusions and inclusions apart from people\'s, and drops the lines at zero', () => {
+    const ai = {...BASE, excluded: 3, excluded_by_automation: 2, kept_by_automation: 1};
+    expect(byId(ai).excluded.lines).toEqual([
+      'Records: 3', 'By a person: 1', 'By automation tools (AI): 2', 'wrong population: 3',
+    ]);
+    expect(byId(ai).sought.lines).toEqual(['Reports: 4', 'Kept by automation tools (AI): 1']);
+    expect(buildFlow(ai).alt.join(' ')).toContain('By a person: 1. By automation tools (AI): 2.');
+    expect(byId({...ai, excluded_by_automation: 3}).excluded.lines).toEqual([
+      'Records: 3', 'By automation tools (AI): 3', 'wrong population: 3',
+    ]);
+    for (const none of [BASE, {...BASE, excluded_by_automation: 0, kept_by_automation: 0}]) {
+      expect(buildFlow(none).alt.join(' ')).not.toMatch(/By a person|automation/);
+    }
+    // While full text runs no partial figure stands there.
+    expect(text({...ai, full_text_in_progress: true}, 'sought')).not.toContain('automation');
+  });
+
   it('renders studies as Not verified until the studies slice has verified them', () => {
     expect(text(BASE, 'included')).toContain('Studies: Not verified');
     const verified = {...BASE, studies_included: 2, studies_reconciled_at: '2026-12-10T00:00:00Z'};

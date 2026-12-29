@@ -1,8 +1,8 @@
 /**
  * PRISMA 2020 flow model: a pure layout over the server's counts. It prints the
- * numbers it is given and, but for the one line that joins the records without a
- * recorded source, does no arithmetic of its own; whether they add up is the
- * server's `invariant_violations`, checked before this runs.
+ * numbers it is given; whether they add up is the server's `invariant_violations`,
+ * checked before this runs. Of its own it only joins the records without a recorded
+ * source, and takes the exclusions by AI from the total for those by a person.
  */
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -82,6 +82,19 @@ function sourceLine(source: string, n: number): Line {
   return {wrap: full, full};
 }
 
+/** Who excluded the records, as PRISMA 2020 asks where automation tools did; nothing where people excluded all. */
+export function excludedBy({excluded, excluded_by_automation: ai = 0}: PrismaCountsRead): {key: 'byPerson' | 'byAutomation'; count: number}[] {
+  if (ai === 0) return [];
+  return [
+    {key: 'byPerson' as const, count: excluded - ai},
+    {key: 'byAutomation' as const, count: ai},
+  ].filter(({count}) => count > 0);
+}
+
+/** A named count that is never a reason: it is drawn whole. */
+const namedLine = (key: 'byPerson' | 'byAutomation' | 'keptByAutomation', n: number): Line =>
+  fill(t('reporting', 'lineReasonCount'), {reason: t('reporting', key), n});
+
 type Identified = PrismaCountsRead['identified'];
 
 const GROUPS = [
@@ -158,6 +171,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       id: 'excluded', title: t('reporting', 'boxExcluded'), col: 'right', row: 1,
       lines: [
         fill(t('reporting', 'lineRecords'), {n: c.excluded}),
+        ...excludedBy(c).map(({key, count}) => namedLine(key, count)),
         ...reasonLines(reasonBreakdown.filter((r) => r.count > 0)),
       ],
     },
@@ -167,7 +181,10 @@ function specs(c: PrismaCountsRead): Spec[] {
   if (ftOn) {
     out.push(
       {id: 'sought', title: t('reporting', 'boxSought'), col: 'left', row: 2,
-        lines: [fill(t('reporting', 'lineReports'), {n: ftNum(c.sought_for_retrieval)})]},
+        lines: [
+          fill(t('reporting', 'lineReports'), {n: ftNum(c.sought_for_retrieval)}),
+          ...(!inProgress && c.kept_by_automation ? [namedLine('keptByAutomation', c.kept_by_automation)] : []),
+        ]},
       {id: 'not_retrieved', title: t('reporting', 'boxNotRetrieved'), col: 'right', row: 2,
         lines: [fill(t('reporting', 'lineReports'), {n: ftNum(c.reports_not_retrieved)})]},
       {id: 'assessed', title: t('reporting', 'boxAssessed'), col: 'left', row: 3,
