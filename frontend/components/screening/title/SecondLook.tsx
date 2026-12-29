@@ -21,6 +21,7 @@ import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screening
 import {LoadingState, Notice} from '../ScreeningParts';
 import {EnterButton} from './EnterButton';
 import {ListFrame} from './ListFrame';
+import {listKey} from './listMemory';
 import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
 import {AnswersListed, whyDiffer} from './SettleAnswers';
 
@@ -50,9 +51,9 @@ function holds(config: ScreeningConfigRead): string {
   const decides = whoDecides(config);
   const causes = [
     (decides.title_abstract === 'two_people' || decides.full_text === 'two_people') && t('screeningLists', 'causeDiffer'),
+    isAiMatchOn(config) && config.can_review && t('screeningLists', 'causeAi'),
     !hasFullTextStep(config) && t('screeningLists', 'causeMaybe'),
     t('screeningLists', 'causeCopies'),
-    isAiMatchOn(config) && config.can_review && t('screeningLists', 'causeAi'),
   ].filter((cause) => cause !== false);
   const last = causes.pop() ?? '';
   return fill(t('screeningLists', 'secondLookHolds'), {
@@ -88,7 +89,8 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     return decision && <AnswersListed answers={[{mine: row.my_decision !== null, reviewer_name: null, decision}]} />;
   };
 
-  const open = useOpenRecord(projectId, 'second_look');
+  const openRow = useOpenRecord(projectId, 'second_look');
+  const open = (row: ScreeningRecordRow) => openRow(row, rows);
 
   const columns: RecordColumn[] = [
     {
@@ -122,7 +124,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     if (rows.length === 0) return null;
     return (
       <RecordRows
-        memory={`${projectId}:second_look`}
+        memory={listKey(projectId, 'second_look')}
         rows={rows}
         subtitle={about}
         columns={columns}

@@ -183,17 +183,40 @@ describe('OpenedRecord: look again', () => {
   });
 
   it.each(['title_abstract', 'title_abstract&show=to_screen'])(
-    'a first answer to a record of %s goes on to the next one',
+    'a first answer to a record of %s goes back to the list, on the row that took its place',
     async (list) => {
-      const {state} = backend({1: {}, 2: {}});
-      mount(ONE, `${list}&article=art2`);
+      const {state} = backend({1: {}, 2: {}, 3: {}});
+      mount(ONE, list);
+      await userEvent.click(await screen.findByRole('button', {name: 'Costa title'}));
       await reading('Costa');
       key('e');
-      await waitFor(() => expect(address()).toBe('title_abstract&read=1'));
-      expect(await reading('Barros')).toBeInTheDocument();
+      await waitFor(() => expect(address()).toBe(list));
+      await waitFor(() => expect(button('Dias title')).toHaveFocus());
+      expect(screen.queryByRole('button', {name: 'Costa title'})).toBeNull();
       expect(state.decisions).toMatchObject([{id: 'a2', decision: 'exclude'}]);
+
+      // After the last row stands none: the one before it.
+      key('Enter');
+      await userEvent.click(button('Dias title'));
+      await reading('Dias');
+      key('i');
+      await waitFor(() => expect(button('Barros title')).toHaveFocus());
     },
   );
+
+  it('an answer to a record found by search goes back to what was found', async () => {
+    backend({1: {}, 2: {}, 3: {}});
+    mount(ONE, 'title_abstract');
+    await screen.findByRole('table');
+    await userEvent.type(screen.getByPlaceholderText('Search records…'), 'Costa');
+    await userEvent.click(button('Costa title'));
+    await reading('Costa');
+    key('i');
+    await waitFor(() => expect(address()).toBe('title_abstract'));
+    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('Costa');
+    expect(screen.getByText('No match here.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: '2 left'})).toHaveFocus();
+  });
 
   it('a record that waits for me takes a first answer, and All shows again', async () => {
     const {state} = backend({1: {}, 2: {}});

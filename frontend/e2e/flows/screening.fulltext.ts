@@ -238,7 +238,7 @@ export function fullTextTests() {
 
       await storeWith(page, "i");
       await expect(page.getByText("1 has no PDF.")).toBeVisible();
-      await expect(button(page, "Show all reports")).toBeVisible(); // back in the filtered list
+      await expect(button(page, "Show all")).toBeVisible(); // back in the filtered list
       expect(await reasonsStored(projectId)).toEqual(["not_retrieved", "include"]);
     });
 

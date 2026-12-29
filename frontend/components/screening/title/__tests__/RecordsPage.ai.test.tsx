@@ -12,6 +12,7 @@ vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock([], 'configured'),
 );
 
+import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 import {answered, config, heading, MANAGER, onAiMatch, renderPage, restartRows, row, serve, VIEWER} from '@/test/helpers/recordsPage';
 import {LINE, serveAi} from '@/test/helpers/screeningAi';
@@ -25,6 +26,7 @@ beforeEach(() => {
 });
 
 const ON = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+const titles = () => [...document.querySelectorAll('[data-row-open]')].map((one) => one.textContent);
 const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 describe('the AI match on the page', () => {
@@ -126,6 +128,54 @@ describe('the AI match on the page', () => {
   });
 });
 
+it('of the lines that only inform one shows at a time, what the AI does before the duplicate check', async () => {
+  serveAi({state: 'reading', read: 312});
+  serve([row()], config({...MANAGER, ...ON}));
+  renderPage({check: {records: 12, status: 'running'} as DuplicateCheckRead});
+  const reading = await screen.findByText('AI has read 312 of 1,664.');
+  const check = screen.getByText(/12/, {selector: 'p[data-news]'});
+  // jsdom has no stylesheet: this is the selector that ListFrame hides.
+  const second = '[data-news] ~ [data-news]';
+  expect(reading.closest('[data-news]')!.matches(second)).toBe(false);
+  expect(check.matches(second)).toBe(true);
+  expect(check.parentElement).toHaveClass('[&>[data-news]~[data-news]]:hidden');
+});
+
+describe('AI matches nobody asked for', () => {
+  it.each(['', '&show=to_screen'])('with nothing left the list opens on all, and asks for none (%s)', async (at) => {
+    const ai = serveAi();
+    ai.results.x1 = {state: 'shown', match: 71};
+    serve([answered(1, {assignment_id: 'x1'}), answered(2, {assignment_id: 'x2'})], config({...MANAGER, ...ON}));
+    const {user} = renderPage({at});
+    await screen.findByRole('table');
+    await pause(300);
+    expect(ai.askedResults).toEqual([]);
+    expect(screen.queryByRole('columnheader', {name: 'AI match'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: /^Answered/}));
+    expect(await screen.findByText('71')).toBeInTheDocument();
+  });
+
+  it('only the rows in sight are asked for, more as they come', async () => {
+    const top = (element: HTMLElement) => {
+      const at = element.closest('[data-index]')?.getAttribute('data-index');
+      return at ? Number(at) * 50 - (element.closest('[data-record-scroller]')?.scrollTop ?? 0) : 0;
+    };
+    const layout = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const height = this.hasAttribute('data-record-scroller') ? 150 : 50;
+      return {top: top(this), bottom: top(this) + height, height, width: 800, left: 0, right: 800, x: 0, y: top(this), toJSON: () => ({})};
+    });
+    const ai = serveAi();
+    serve(Array.from({length: 9}, (_, n) => answered(20 - n, {assignment_id: `x${n + 1}`})), config({...MANAGER, ...ON}));
+    renderPage({at: '&show=answered'});
+    await waitFor(() => expect(ai.askedResults).toEqual(['x1', 'x2', 'x3']));
+    const scroller = document.querySelector<HTMLElement>('[data-record-scroller]')!;
+    scroller.scrollTop = 100;
+    act(() => void scroller.dispatchEvent(new Event('scroll')));
+    await waitFor(() => expect([...new Set(ai.askedResults)]).toEqual(['x1', 'x2', 'x3', 'x4', 'x5']));
+    layout.mockRestore();
+  });
+});
+
 describe('AI first on the page', () => {
   const FIRST = {ai: {title_abstract: {match: true, shows: 'before'}}} as Partial<ScreeningConfigRead>;
 
@@ -139,8 +189,17 @@ describe('AI first on the page', () => {
     expect(screen.getByRole('button', {name: 'Record 1'})).toBeInTheDocument();
     ai.order = {line: null, above: ['y', 'x'], below: [], not_scored: []};
     await user.click(screen.getByRole('button', {name: 'Retry'}));
-    expect(await screen.findByText('Scored, 2')).toBeInTheDocument();
-    expect(screen.queryByText(said)).toBeNull();
+    await waitFor(() => expect(screen.queryByText(said)).toBeNull());
+    expect(titles()).toEqual(['Record 2', 'Record 1']);
+    // One group over every row would say nothing.
+    expect(document.querySelector('[data-row-group]')).toBeNull();
+  });
+
+  it('one group beside a line keeps its name: it says on which side all that is left stands', async () => {
+    serveAi().order = {line: 45, above: [], below: ['x'], not_scored: []};
+    serve([row({assignment_id: 'x'})], config(FIRST));
+    renderPage();
+    expect(await screen.findByText('Below the line, 1')).toBeInTheDocument();
   });
 
   it('is not asked for by who does not answer, nor with nothing left', async () => {

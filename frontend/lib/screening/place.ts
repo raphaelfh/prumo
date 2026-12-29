@@ -83,7 +83,7 @@ export function screeningPlace(params: URLSearchParams, {canManage}: {canManage:
     next.set('show', show);
     keeps.add('show');
   }
-  if (isFullText && show === 'all' && readPdfFilter(params)) keeps.add('pdf');
+  if (isFullText && show !== null && readPdfFilter(params)) keeps.add('pdf');
   PLACE_PARAMS.filter((name) => !keeps.has(name)).forEach((name) => next.delete(name));
 
   return {view, phase, show, record, setup, replaceWith: next.toString() === params.toString() ? null : next};

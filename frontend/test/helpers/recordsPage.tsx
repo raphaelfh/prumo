@@ -144,6 +144,8 @@ export interface PageOptions {
   /** Stands beside the page, with the same client. */
   beside?: ReactNode;
   at?: string;
+  /** What the browser holds already. */
+  cache?: QueryClient;
 }
 interface PageProps {
   phase: ScreeningPhase;
@@ -166,8 +168,8 @@ function Page({phase, check, stopped}: PageProps) {
   );
 }
 
-export function renderPage({phase = 'title_abstract', check, stopped = false, beside, at = ''}: PageOptions = {}) {
-  client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
+export function renderPage({phase = 'title_abstract', check, stopped = false, beside, at = '', cache}: PageOptions = {}) {
+  client = cache ?? new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
   const user = userEvent.setup();
   const view = render(
     <QueryClientProvider client={client}>
@@ -180,6 +182,6 @@ export function renderPage({phase = 'title_abstract', check, stopped = false, be
       </TooltipProvider>
     </QueryClientProvider>,
   );
-  return {user, ...view};
+  return {user, client, ...view};
 }
 export const heading = (name: string | RegExp) => screen.findByRole('heading', {level: 2, name});

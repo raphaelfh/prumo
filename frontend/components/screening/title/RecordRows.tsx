@@ -1,7 +1,7 @@
 /**
  * The rows of the list of a phase and of To resolve: a table, and a card per record on a phone. The list is
- * one tab stop: arrows and J / K move, Enter opens, Space or `x` checks. Coming back from a record gives
- * its row the focus. Above 100 rows only a window of them mounts. A list in groups has a heading over the
+ * one tab stop: arrows and J / K move, Enter opens, Space or `x` checks; the head says how many are checked. Coming
+ * back from a record gives its row the focus, where it stood, or the row that took its place. Above 100 rows only a window of them mounts. A list in groups has a heading over the
  * first row of each. Also the line both lists show
  * while an answer is not saved, or when one was refused.
  */
@@ -22,6 +22,9 @@ import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
 import type {ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
+import {RecordBulkBar} from '../RecordBulkBar';
+import {forgetRow, leftRow, listKey, putAt, rememberRow} from './listMemory';
+
 const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground first:pl-4 last:pr-4');
 const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px] first:pl-4 last:pr-4');
 // A box shows where one may want it: under the pointer, with the focus in its row, and on all once one is checked.
@@ -35,18 +38,16 @@ const HEADER_HEIGHT = 32;
 const CARD_HEIGHT = 80;
 const SCROLL_REST_MS = 150;
 
-/** The row last opened from each list, until that list shows again. */
-const opened = new Map<string, string>();
-
 /**
  * Opens a record with a history step, so that the browser's Back returns to the list. To resolve holds both phases,
  * so its address says which one the row is of. The list of a phase keeps what it shows, so that Back returns to it.
+ * `rows` is the list as it stands.
  */
 export function useOpenRecord(projectId: string, list: ScreeningPhase | 'second_look') {
   const [searchParams] = useSearchParams();
   const go = useScreeningGo();
-  return (row: ScreeningRecordRow, options?: {replace: boolean}) => {
-    opened.set(`${projectId}:${list}`, row.assignment_id);
+  return (row: ScreeningRecordRow, rows: readonly ScreeningRecordRow[], options?: {replace: boolean}) => {
+    rememberRow(listKey(projectId, list), row, rows);
     const place: Record<string, string> = {article: row.article_id};
     if (list === 'second_look') {
       if (row.phase === 'full_text') place.phase = row.phase;
@@ -141,7 +142,8 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
   const checks = isNarrow ? undefined : given;
   // State, not a ref: the row window reads the scroller during render.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [returned] = useState(() => opened.get(memory) ?? null);
+  const [left] = useState(() => leftRow(memory));
+  const [returned] = useState(() => left?.ids.find((id) => rows.some((row) => row.assignment_id === id)) ?? null);
   const [cursor, setCursor] = useState(returned);
   const [anchor, setAnchor] = useState<string | null>(null);
   /** The row that takes the focus once it is mounted. */
@@ -163,7 +165,9 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
     },
     cursorIndex: scroller ? items.findIndex((item) => item.is === 'row' && item.index === cursorIndex) : -1,
     cursorKey: cursor,
+    cursorTop: left?.top ?? null,
   });
+  const isWindowed = rowWindow.indexes !== null;
   const mountedItems = rowWindow.indexes ?? items.map((_, at) => at);
   const mounted = mountedItems.flatMap((at) => {
     const item = items[at];
@@ -173,7 +177,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
   const stop = mounted.includes(cursorIndex) ? cursorIndex : mounted[0];
 
   useEffect(() => {
-    opened.delete(memory);
+    forgetRow(memory);
   }, [memory]);
 
   useEffect(() => {
@@ -189,7 +193,14 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
     );
     if (!target) return;
     toFocus.current = null;
-    target.focus();
+    const top = key === returned ? (left?.top ?? null) : null;
+    if (top === null) {
+      target.focus();
+      return;
+    }
+    // Above the window's threshold the window itself puts it there.
+    if (!isWindowed) putAt(target, top);
+    target.focus({preventScroll: true});
   });
 
   const mountedKey = onSeen ? mounted.map((index) => rows[index].assignment_id).join() : '';
@@ -269,6 +280,8 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
     move(event.key === 'ArrowDown' ? 1 : -1);
   };
 
+  const checkedShown = checks ? rows.filter((row) => checks.ids.has(row.article_id)).length : 0;
+
   const box = (row: ScreeningRecordRow) => (
     <Checkbox
       tabIndex={-1}
@@ -278,7 +291,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
         check(row, event.shiftKey);
       }}
       aria-label={t('screening', 'selectRecord').replace('{{title}}', () => row.title)}
-      className={cn(BOX_CLASS, checks && checks.ids.size > 0 && 'opacity-100')}
+      className={cn(BOX_CLASS, checkedShown > 0 && 'opacity-100')}
     />
   );
 
@@ -306,7 +319,6 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
     'data-cursor': row.assignment_id === cursor || undefined,
   });
 
-  const checkedShown = checks ? rows.filter((row) => checks.ids.has(row.article_id)).length : 0;
   const allChecked = rows.length > 0 && checkedShown === rows.length;
   const checkAll = () => {
     if (!checks) return;
@@ -376,11 +388,22 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                     checked={allChecked ? true : checkedShown > 0 ? 'indeterminate' : false}
                     onCheckedChange={checkAll}
                     aria-label={t('screening', 'selectAllRecords')}
-                    className={cn(BOX_CLASS, checks.ids.size > 0 && 'opacity-100')}
+                    className={cn(BOX_CLASS, checkedShown > 0 && 'opacity-100')}
                   />
                 </TableHead>
               )}
-              <TableHead className={HEAD_CLASS}>{t('screeningLists', 'columnRecord')}</TableHead>
+              {/* In the head, whose height is fixed: checking a row moves none. */}
+              <TableHead className={cn(HEAD_CLASS, 'py-0')}>
+                <span className={cn(checkedShown > 0 && 'sr-only')}>{t('screeningLists', 'columnRecord')}</span>
+                {checks && checkedShown > 0 && (
+                  <>
+                    {' '}
+                    <span className="flex items-center gap-2 normal-case tracking-normal">
+                      <RecordBulkBar rows={rows} checkedIds={checks.ids} />
+                    </span>
+                  </>
+                )}
+              </TableHead>
               {columns.map((column) => (
                 <TableHead key={column.header} className={cn(HEAD_CLASS, column.className)}>
                   {column.header}
@@ -425,7 +448,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                 >
                   {checks && <TableCell className={cn(CELL_CLASS, 'relative z-10')}>{box(row)}</TableCell>}
                   <TableCell className={cn(CELL_CLASS, 'min-w-0')}>
-                    {opener(row, index, 'truncate font-medium')}
+                    {opener(row, index, 'line-clamp-2 font-medium')}
                     <span className="block truncate text-muted-foreground">{subtitle(row)}</span>
                   </TableCell>
                   {columns.map((column) => (

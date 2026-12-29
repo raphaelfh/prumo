@@ -203,29 +203,29 @@ describe('SecondLook', () => {
     serveLists([row()]);
     show();
     expect(await screen.findByRole('heading', {name: 'Nothing to resolve'})).toBeInTheDocument();
-    expect(screen.getByText(/^A record comes here when /)).toBeInTheDocument();
+    expect(screen.getByText(/^A record comes here when it needs one more decision: /)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start'})).toBeNull();
   });
 
-  const COPIES = 'a removed copy was answered differently';
+  const COPIES = 'two copies of the same article got different answers';
   const MAYBE = 'an answer is Maybe with no full text to follow';
-  const DIFFERENT = 'two people answer differently';
+  const DIFFERENT = 'two people answered differently';
   const TWO = {title_abstract_decides: 'two_people', reviewer_count: 2} as const;
   const ONE = {title_abstract_decides: 'one_person', reviewer_count: 1} as const;
   const AI = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
-  const NOT_FOUND = 'the AI finds no reason for an exclusion';
+  const NOT_FOUND = 'the AI found no reason for an exclusion';
   it.each<[string, Partial<ScreeningConfigRead>, string]>([
-    ['one person, no full text', ONE, `${MAYBE} or ${COPIES}`],
+    ['one person, no full text', ONE, `${MAYBE}, or ${COPIES}`],
     ['one person, full text', {...ONE, full_text_reviewer_count: 1}, COPIES],
-    ['two people, no full text', TWO, `${DIFFERENT}, ${MAYBE} or ${COPIES}`],
-    ['two at full text only', {...ONE, full_text_reviewer_count: 2, full_text_decides: 'two_people'}, `${DIFFERENT} or ${COPIES}`],
-    ['the AI match on', {...ONE, ...AI, full_text_reviewer_count: 1}, `${COPIES} or ${NOT_FOUND}`],
+    ['two people, no full text', TWO, `${DIFFERENT}, ${MAYBE}, or ${COPIES}`],
+    ['two at full text only', {...ONE, full_text_reviewer_count: 2, full_text_decides: 'two_people'}, `${DIFFERENT}, or ${COPIES}`],
+    ['the AI match on', {...ONE, ...AI, full_text_reviewer_count: 1}, `${NOT_FOUND}, or ${COPIES}`],
     ['the AI match on, for who does not review', {...ONE, ...AI, can_review: false, can_arbitrate: true, full_text_reviewer_count: 1}, COPIES],
   ])('names what comes here with %s, from the choice alone', async (_, overrides, causes) => {
     server.use(http.get('*/api/v1/projects/:projectId/screening/ai/differences', () => HttpResponse.error()));
     serveLists([conflict(1, differ)]);
     show(overrides);
-    expect(await screen.findByText(`A record comes here when ${causes}.`)).toBeInTheDocument();
+    expect(await screen.findByText(`A record comes here when it needs one more decision: ${causes}.`)).toBeInTheDocument();
   });
 
   it('tells a viewer who sees it here', async () => {

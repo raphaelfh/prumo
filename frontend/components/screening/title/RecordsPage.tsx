@@ -51,13 +51,13 @@ import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow, ScreeningR
 
 import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
 import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
-import {RecordBulkBar} from '../RecordBulkBar';
 import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
 import {ExportExcludedReportsButton, OpenIncludedReportsLink} from '../ScreeningToolbarActions';
 import {AiReadingLines} from './AiReadingLines';
 import {EnterButton} from './EnterButton';
 import {LastRecord} from './LastRecord';
 import {ListFrame} from './ListFrame';
+import {forgetSearch, leftSearch, listKey, rememberSearch} from './listMemory';
 import {lastAnswered} from './RecordFrame';
 import {useOpenRecord} from './RecordRows';
 import {RecordsTable} from './RecordsTable';
@@ -84,9 +84,6 @@ const countEach = (rows: ScreeningRecordRow[]): Record<Show, number> => ({
   answered: rows.filter(HOLDS.answered).length,
   all: rows.length,
 });
-
-/** The search text a record was opened with, by list, until the list shows again. */
-const leftAs = new Map<string, string>();
 
 interface RecordsPageProps {
   phase: ScreeningPhase;
@@ -220,11 +217,14 @@ function Page({
   else if (asked && holds[asked] > 0) show = asked;
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const pdf = isFullText && show === 'all' ? readPdfFilter(searchParams) : null;
-  const memory = `${projectId}:${phase}`;
-  const [search, setSearch] = useState(() => leftAs.get(memory) ?? '');
+  // Of the records of the filter: a PDF filter that finds nothing in it is none, but for All, which says so.
+  const missing = isFullText ? missingPdfCount(show === 'all' ? rows : rows.filter(HOLDS[show])) : 0;
+  const pdfAsked = isFullText ? readPdfFilter(searchParams) : null;
+  const pdf = pdfAsked === 'missing' && missing === 0 && show !== 'all' ? null : pdfAsked;
+  const memory = listKey(projectId, phase);
+  const [search, setSearchText] = useState(() => leftSearch(memory));
   useEffect(() => {
-    leftAs.delete(memory);
+    forgetSearch(memory);
   }, [memory]);
   const found = filterRecords(rows, {search, pdf: null});
   const matching = search ? countEach(found) : holds;
@@ -234,27 +234,34 @@ function Page({
   const headings =
     groups &&
     new Map(
-      groups.map(({name, rows: of}) => [
-        of[0].assignment_id,
-        fill(t('screeningAi', 'group'), {name, n: count(of.length)}),
-      ]),
+      groups.flatMap(({name, rows: of}) =>
+        name === null ? [] : [[of[0].assignment_id, fill(t('screeningAi', 'group'), {name, n: count(of.length)})]],
+      ),
     );
 
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const uncheck = () => setCheckedIds(new Set());
+  // What is checked goes with what is in the list: nothing out of sight is exported.
+  const setSearch = (text: string) => {
+    uncheck();
+    setSearchText(text);
+  };
   const setShow = (next: Show) => {
-    setCheckedIds(new Set());
+    uncheck();
     go(phase, {show: next}, {replace: true});
   };
-  const setPdf = (value: PdfFilter | null) =>
+  const setPdf = (value: PdfFilter | null) => {
+    uncheck();
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
-        next.set('show', 'all');
+        next.set('show', show);
         writePdfFilter(next, value);
         return next;
       },
       {replace: true},
     );
+  };
 
   const searchRef = useRef<HTMLInputElement>(null);
   const selectShown = () => setCheckedIds(new Set(shown.map((row) => row.article_id)));
@@ -264,7 +271,7 @@ function Page({
     filterPopoverOpen: false,
     setFilterPopoverOpen: () => {},
     selectedCount: checkedIds.size,
-    deselectAll: () => setCheckedIds(new Set()),
+    deselectAll: uncheck,
     selectAll: selectShown,
     selectFiltered: selectShown,
   });
@@ -288,8 +295,8 @@ function Page({
 
   const openRow = useOpenRecord(projectId, phase);
   const open = (row: ScreeningRecordRow) => {
-    leftAs.set(memory, search);
-    openRow(row);
+    rememberSearch(memory, search);
+    openRow(row, shown);
   };
   const openQueue = () => go(phase, {read: '1'});
   const openArticle = (articleId: string) => {
@@ -336,16 +343,10 @@ function Page({
   } else if (nothingLeft) title = t('screeningHome', isDone ? 'youAreDone' : 'noneLeft');
 
   const last = viewer ? null : lastAnswered({rows, undoable}, state.given);
-  const missing = isFullText ? missingPdfCount(rows) : 0;
   const hasCriteria = inclusion.length + config.exclusion_reasons.length > 0;
 
   const lines = (
     <>
-      {checkedIds.size > 0 && (
-        <div className="flex items-center gap-2">
-          <RecordBulkBar rows={rows} checkedIds={checkedIds} />
-        </div>
-      )}
       {state.failed && (
         <NotSaved
           failed={state.failed}
@@ -387,10 +388,10 @@ function Page({
           </Link>
         </p>
       )}
-      {config.can_manage && <DuplicateCheckLine check={check} request={request} />}
       {!isFullText && isAiMatchOn(config) && (
         <AiReadingLines projectId={projectId} onOpen={config.can_manage ? onAiMatch : undefined} />
       )}
+      {!isFullText && config.can_manage && <DuplicateCheckLine check={check} request={request} />}
       {!viewer && (
         <HeldCopies
           held={held.length}
@@ -436,6 +437,7 @@ function Page({
         projectId={projectId}
         config={config}
         show={show}
+        isChosen={asked === show}
         rows={shown}
         headings={headings ?? undefined}
         checks={{ids: checkedIds, onChange: setCheckedIds}}

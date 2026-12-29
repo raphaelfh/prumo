@@ -323,11 +323,11 @@ describe('the list of what is left', () => {
     );
   const LIST = 'title_abstract';
 
-  it('comes by match, with Above the line, Below the line and Not scored and their counts, and one scored group while there is no line', async () => {
+  it('comes by match, with Above the line, Below the line and Not read and their counts, and in two groups while there is no line', async () => {
     const {ai: held} = serveFirst();
     const {unmount} = mount(FIRST, LIST);
     await waitFor(() =>
-      expect(rows()).toEqual(['Above the line, 1', 'Costa title', 'Below the line, 1', 'Barros title', 'Not scored, 1', 'Dias title']),
+      expect(rows()).toEqual(['Above the line, 1', 'Costa title', 'Below the line, 1', 'Barros title', 'Not read by the AI, 1', 'Dias title']),
     );
     // Beside an unanswered record stands no match, and none is asked for.
     expect(screen.getByText('Costa title').closest('[data-record-row]')).not.toHaveTextContent(/match|line|scored/i);
@@ -337,7 +337,7 @@ describe('the list of what is left', () => {
 
     held.order = {line: null, above: ['a2', 'a1'], below: [], not_scored: ['a3']};
     mount(FIRST, LIST);
-    await waitFor(() => expect(rows()).toEqual(['Scored, 2', 'Costa title', 'Barros title', 'Not scored, 1', 'Dias title']));
+    await waitFor(() => expect(rows()).toEqual(['Read by the AI, 2', 'Costa title', 'Barros title', 'Not read by the AI, 1', 'Dias title']));
   });
 
   it('All has the usual order, with no group', async () => {

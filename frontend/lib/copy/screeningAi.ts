@@ -76,8 +76,8 @@ export const screeningAi = {
   orderScored: '{{n}} scored, {{without}} not scored.',
   orderFailed: 'Could not load the order by AI match. Records come in the usual order.',
   group: '{{name}}, {{n}}',
-  groupScored: 'Scored',
-  groupNotScored: 'Not scored',
+  groupScored: 'Read by the AI',
+  groupNotScored: 'Not read by the AI',
 
   // A record
   said: '{{record}}. AI match {{match}}.',

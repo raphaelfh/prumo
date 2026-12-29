@@ -64,10 +64,10 @@ const FOR_ALL: [string, Omit<ScreeningPlace, 'replaceWith'>, string | null][] = 
   ['screeningTab=full_text&show=all&pdf=missing', FULL_ALL, null],
   ['screeningTab=full_text&show=all&pdf=nonsense', FULL_ALL, 'screeningTab=full_text&show=all'],
   // Which PDFs are there is asked of every report only.
-  ['screeningTab=full_text&show=to_screen&pdf=missing', {...FULL, show: 'to_screen'}, 'screeningTab=full_text&show=to_screen'],
-  ['screeningTab=full_text&show=answered&pdf=missing', {...FULL, show: 'answered'}, 'screeningTab=full_text&show=answered'],
+  ['screeningTab=full_text&show=to_screen&pdf=missing', {...FULL, show: 'to_screen'}, null],
+  ['screeningTab=full_text&show=answered&pdf=missing', {...FULL, show: 'answered'}, null],
   ['screeningTab=full_text&status=to_screen', {...FULL, show: 'to_screen'}, 'screeningTab=full_text&show=to_screen'],
-  ['screeningTab=full_text&status=to_screen&pdf=missing', {...FULL, show: 'to_screen'}, 'screeningTab=full_text&show=to_screen'],
+  ['screeningTab=full_text&status=to_screen&pdf=missing', {...FULL, show: 'to_screen'}, 'screeningTab=full_text&pdf=missing&show=to_screen'],
   ['screeningTab=full_text&read=1', {...FULL, view: 'queue'}, null],
   ['screeningTab=full_text&list=1', FULL_ALL, 'screeningTab=full_text&show=all'],
   ['screeningTab=full_text&list=1&pdf=missing', FULL_ALL, 'screeningTab=full_text&pdf=missing&show=all'],

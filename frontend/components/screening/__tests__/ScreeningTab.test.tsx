@@ -2,7 +2,7 @@
  * The Screening tab as the person meets it: the real tab, queue, panel, header slots and view
  * switch, for each address and role. Only the API is mocked. Real English copy.
  */
-import {cleanup, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -47,6 +47,7 @@ import {
   client,
   CONFIG_URL,
   FULL_TEXT,
+  navigate,
   NO_CHOICE,
   open,
   press,
@@ -56,6 +57,7 @@ import {
   setupPanel,
   togglePanel,
 } from '@/test/helpers/screeningTab';
+import {group} from '@/test/helpers/duplicateGroups';
 import {HOME, keepTerms, serveTerms} from '@/test/helpers/keyTerms';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
@@ -174,13 +176,37 @@ describe('ScreeningTab: opened with no view named', () => {
     expect(await SCREENS.duplicates()).toBeInTheDocument();
     expect(address()).toBe(`${BARE}&screeningTab=duplicates`);
     expect(selectedTab()).toHaveAccessibleName(/^Duplicates/);
+    act(() => void navigate(-1));
+    expect(await screen.findByText('Another section')).toBeInTheDocument();
+    expect(address()).toBe('?tab=articles');
   });
 
-  it('a manager lands on Title & abstract with no group', async () => {
+  it('a manager lands on Title & abstract with no group, and Back does not come here again', async () => {
     manager().groups = [];
     open();
     expect(await SCREENS.list()).toBeInTheDocument();
     expect(address()).toBe(`${BARE}&screeningTab=title_abstract`);
+    act(() => void navigate(-1));
+    await screen.findByText('Another section');
+    expect(address()).toBe('?tab=articles');
+  });
+
+  it.each([
+    ['groups were known and none is left', 1, 0, 'title_abstract'],
+    ['none was known and groups wait now', 0, 1, 'duplicates'],
+  ])('%s: what the browser kept decides nothing', async (_, before, now, view) => {
+    const state = manager();
+    state.groups = before ? [group('k1', ['b1'])] : [];
+    open('screeningTab=full_text');
+    await SCREENS['full text']();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    state.groups = now ? [group('k1', ['b1'])] : [];
+    const release = hold(state);
+    act(() => void navigate('/projects/p1?tab=articles'));
+    act(() => void navigate(`/projects/p1${BARE}`));
+    await screen.findByRole('region', {name: 'Loading screening…'});
+    release();
+    await waitFor(() => expect(address()).toBe(`${BARE}&screeningTab=${view}`));
   });
 
   it('until it is known no list flickers, no tab is marked, and Setup is there', async () => {
@@ -198,8 +224,11 @@ describe('ScreeningTab: opened with no view named', () => {
   it('a check that cannot be read leads to Title & abstract', async () => {
     manager();
     server.use(http.get(CHECK_URL, () => fail(400, 'BROKE')));
+    const began = Date.now();
     open();
     expect(await SCREENS.list()).toBeInTheDocument();
+    // At once, not when the wait for an answer ends.
+    expect(Date.now() - began).toBeLessThan(1500);
     expect(address()).toBe(`${BARE}&screeningTab=title_abstract`);
   });
 
@@ -242,6 +271,56 @@ describe('ScreeningTab: opened with no view named', () => {
     expect(await SCREENS.list()).toBeInTheDocument();
     await screen.findByRole('tab', {name: /^Duplicates.*1/});
     expect(address()).toBe(`${BARE}&screeningTab=title_abstract`);
+  });
+});
+
+describe('ScreeningTab: how a list was left', () => {
+  const field = () => screen.getByPlaceholderText('Search records…');
+  async function openFound() {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=title_abstract');
+    await SCREENS.list();
+    await userEvent.type(field(), 'left');
+    await userEvent.click(button('Left to read'));
+    await SCREENS.queue();
+  }
+
+  it('Back from the record finds the search again', async () => {
+    await openFound();
+    act(() => void navigate(-1));
+    await SCREENS.list();
+    expect(field()).toHaveValue('left');
+    await waitFor(() => expect(button('Left to read')).toHaveFocus());
+  });
+
+  it.each([
+    ['another tab', async () => {
+      await userEvent.click(screen.getByRole('tab', {name: /^Full text/}));
+      await SCREENS['full text']();
+      await userEvent.click(screen.getByRole('tab', {name: /^Title & abstract/}));
+    }],
+    ['another section', async () => {
+      act(() => void navigate('/projects/p1?tab=articles'));
+      await screen.findByText('Another section');
+      act(() => void navigate('/projects/p1?tab=screening&screeningTab=title_abstract'));
+    }],
+  ])('after %s the list opens anew', async (_, leave) => {
+    await openFound();
+    await leave();
+    await SCREENS.list();
+    expect(field()).toHaveValue('');
+    expect(button('Left to read')).not.toHaveFocus();
+  });
+
+  it('a filter is no step: Back leaves the list', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=title_abstract');
+    await SCREENS.list();
+    await userEvent.click(button(/^All \d/));
+    await userEvent.click(button(/^Answered \d/));
+    expect(address()).toContain('show=answered');
+    act(() => void navigate(-1));
+    await screen.findByText('Another section');
   });
 });
 

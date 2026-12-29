@@ -443,7 +443,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     expect(state.decisions).toEqual([]);
   });
 
-  it('a record that waits for me takes a first answer, with its reason, and the reading goes on', async () => {
+  it('a record that waits for me takes a first answer, with its reason, and the list shows again', async () => {
     const {state} = backend({}, {texts: {1: {}, 2: {}}});
     mount(ONE, 'full_text&article=art2');
     await reading('Costa');
@@ -451,7 +451,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     key('e');
     await asked();
     key('1');
-    await waitFor(() => expect(address()).toBe('full_text&read=1'));
+    await waitFor(() => expect(address()).toBe('full_text'));
     expect(state.decisions).toMatchObject([{id: 'f2', decision: 'exclude', exclusion_reason: 'Not met: Adults'}]);
   });
 });

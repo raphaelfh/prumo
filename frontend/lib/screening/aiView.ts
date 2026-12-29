@@ -104,11 +104,14 @@ export function orderLine(order: ScreeningAiOrderRead | undefined, isMissing: bo
   return `${say('order')} ${cut}`;
 }
 
-/** The rows by AI match, in groups. A row the order does not know was not scored, as far as anybody knows. */
+/**
+ * The rows by AI match, in groups. A row the order does not know was not read, as far as anybody knows. One group
+ * over every row says something only beside a line: on which side all of them stand.
+ */
 export function groupsByMatch(
   rows: readonly ScreeningRecordRow[],
   {line, above, below}: ScreeningAiOrderRead,
-): {name: string; rows: ScreeningRecordRow[]}[] {
+): {name: string | null; rows: ScreeningRecordRow[]}[] {
   const byId = new Map(rows.map((row) => [row.assignment_id, row]));
   const placed = (ids: readonly string[]) =>
     ids.flatMap((id) => {
@@ -120,7 +123,8 @@ export function groupsByMatch(
     {name: line === null ? say('groupScored') : say('aboveLine'), rows: placed(above)},
     {name: say('belowLine'), rows: placed(below)},
   ];
-  return [...groups, {name: say('groupNotScored'), rows: [...byId.values()]}].filter((group) => group.rows.length > 0);
+  const filled = [...groups, {name: say('groupNotScored'), rows: [...byId.values()]}].filter((group) => group.rows.length > 0);
+  return filled.length === 1 && line === null ? [{name: null, rows: filled[0].rows}] : filled;
 }
 
 export type AiStep =

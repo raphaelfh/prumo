@@ -203,18 +203,13 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
     setTried(null);
     setGiven(true);
     const stored = on ? queue.rule(ref, {...given, ...on, keeps}) : queue.change(ref, {...given, keeps, confirms});
-    // The first answer to a record of what is left to screen: the next one of them follows, as in the queue.
-    const goesOn = mode.is === 'answer' && view === 'list' && (show === null || show === 'to_screen');
-    void stored.then((isStored) => {
-      if (isStored && goesOn && mounted.current) go(phase, {read: '1'}, {replace: true});
-      else ended(isStored, {decision, exclusionReason, on, confirms});
-    });
+    void stored.then((isStored) => ended(isStored, {decision, exclusionReason, on, confirms}));
   };
 
   const ended = (isStored: boolean, sent: Omit<Tried, 'error'>) => {
     if (!mounted.current) return;
     if (isStored) {
-      if (next) openRow(next, {replace: true});
+      if (next) openRow(next, looks, {replace: true});
       else back({replace: true});
       return;
     }

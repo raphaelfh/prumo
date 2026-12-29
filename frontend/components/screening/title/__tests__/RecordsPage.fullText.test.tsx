@@ -23,6 +23,7 @@ vi.mock('@/services/articleScopeService', async () =>
 vi.mock('@/lib/pdfIdentifiers', () => ({readPdfIdentifiers: async () => ({})}));
 
 import {answerQueueOf, clearAnswerQueues} from '@/lib/screening/answerQueues';
+import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {
   type PageOptions,
@@ -58,6 +59,8 @@ afterEach(() => {
   client?.clear();
   vi.useRealTimers();
 });
+
+const MANAGER = {can_manage: true, can_arbitrate: true};
 
 describe('RecordsPage at full text', () => {
   const FULL = {full_text_reviewer_count: 1, full_text_enrolled: 3};
@@ -214,18 +217,40 @@ describe('RecordsPage at full text', () => {
     await waitFor(() => expect(screen.getByRole('button', {name: 'Add PDFs'})).toHaveFocus());
   });
 
-  it('the ones without a PDF show at one press, answered or not; with none there is no line', async () => {
+  it('the ones without a PDF are counted and shown among those of the filter; with none there is no line', async () => {
     const first = openFull([...many(2, {has_pdf: false}), excluded(1, {has_pdf: false}), report()]);
-    expect(await screen.findByText('3 have no PDF.')).toBeInTheDocument();
+    const inTable = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
+    expect(await screen.findByText('2 have no PDF.')).toBeInTheDocument();
+    await first.user.click(screen.getByRole('button', {name: 'Show them'}));
+    expect(address()).toBe('?tab=screening&screeningTab=full_text&show=to_screen&pdf=missing');
+    expect(inTable()).toBe(2);
+    await first.user.click(screen.getByRole('button', {name: 'Show all'}));
+    expect(inTable()).toBe(3);
+
+    await first.user.click(screen.getByRole('button', {name: /^All/}));
+    expect(screen.getByText('3 have no PDF.')).toBeInTheDocument();
     await first.user.click(screen.getByRole('button', {name: 'Show them'}));
     expect(address()).toBe('?tab=screening&screeningTab=full_text&show=all&pdf=missing');
-    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(4);
+    expect(inTable()).toBe(3);
     first.unmount();
     clearAnswerQueues();
 
     openFull([report()]);
     await screen.findByRole('table');
     expect(screen.queryByText(/no PDF/)).toBeNull();
+  });
+
+  it('once each one left has its PDF, all that is left shows', async () => {
+    openFull([report(), report(), excluded(1, {has_pdf: false})], {at: '&show=to_screen&pdf=missing'});
+    await screen.findByRole('table');
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByText(/no PDF|every full text/i)).toBeNull();
+  });
+
+  it('the duplicate check has no line here: it is about Title & abstract', async () => {
+    openFull([report()], {cfg: config({...FULL, ...MANAGER}), check: {records: 12, status: 'running'} as DuplicateCheckRead});
+    await screen.findByRole('table');
+    expect(screen.queryByText(/duplicates/)).toBeNull();
   });
 
   it('new full texts after finishing are said, apart from title and abstract', async () => {

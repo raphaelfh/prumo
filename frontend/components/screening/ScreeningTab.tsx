@@ -42,6 +42,7 @@ import {SuggestKeyTerms} from './terms/SuggestKeyTerms';
 import {Announcer} from './title/Announcer';
 import {CriteriaView} from './title/CriteriaView';
 import {KeysView} from './title/KeysView';
+import {forgetLists, listKey} from './title/listMemory';
 import {UnsavedLine} from './title/RecordRows';
 import {RecordsPage} from './title/RecordsPage';
 import {SecondLook} from './title/SecondLook';
@@ -140,6 +141,13 @@ function CurrentView({projectId, config, check}: ViewProps) {
   useEffect(() => {
     if (replaceWith !== null) replaceRef.current();
   }, [replaceWith]);
+
+  // A list comes back as it was left only from a record of its own.
+  let list: string | null = null;
+  if (place.view === 'second_look') list = listKey(projectId, 'second_look');
+  else if (place.view !== 'duplicates') list = listKey(projectId, place.phase);
+  useEffect(() => forgetLists(list), [list]);
+  useEffect(() => () => forgetLists(null), []);
 
   // Only a manager compares duplicates: nobody else waits for anything.
   if (config.can_manage && isLanding(searchParams)) return <Landing check={check} />;

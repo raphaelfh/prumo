@@ -55,7 +55,7 @@ export function aiFirstTests() {
       await expect(page.getByRole("button", { name: high.title, exact: true })).toBeVisible();
       const titles = page.locator("[data-row-open]");
       await expect(titles).toHaveText([high.title, low.title, notRead.title]);
-      await expect(page.getByText("Not scored, 1", { exact: true })).toBeVisible();
+      await expect(page.getByText("Not read by the AI, 1", { exact: true })).toBeVisible();
       await expect(page.getByText(/AI match \d/)).toHaveCount(0);
 
       // 1. The highest match, with what the AI found and no answer taken for it.

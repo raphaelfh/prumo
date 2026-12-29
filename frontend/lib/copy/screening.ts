@@ -80,7 +80,7 @@ export const screening = {
 
   // Missing PDFs
   missingPdfsNone: 'Every full text has a PDF.',
-  showAllReports: 'Show all reports',
+  showAllReports: 'Show all',
 
   // Batch PDF attach
   batchAttachOpen: 'Add PDFs',

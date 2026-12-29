@@ -2,7 +2,8 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {http} from 'msw';
-import {MemoryRouter, useLocation} from 'react-router';
+import {useEffect} from 'react';
+import {MemoryRouter, useLocation, useNavigate, useSearchParams, type NavigateFunction} from 'react-router';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
@@ -156,22 +157,37 @@ function Header() {
     </header>
   );
 }
+/** As the browser's Back would. */
+export let navigate: NavigateFunction;
+function Navigator() {
+  const go = useNavigate();
+  useEffect(() => {
+    navigate = go;
+  }, [go]);
+  return null;
+}
+/** Another section of the project has none of Screening. */
+function Section() {
+  return useSearchParams()[0].get('tab') === 'screening' ? <ScreeningTab projectId="p1" /> : <p>Another section</p>;
+}
 const Address = () => <output data-testid="address">{useLocation().search}</output>;
 
 export let client: AppQueryClient;
 
+/** The person came from Articles. */
 export function open(place = '') {
   client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
-        <MemoryRouter initialEntries={[`/projects/p1?tab=screening${place && `&${place}`}`]}>
+        <MemoryRouter initialEntries={['/projects/p1?tab=articles', `/projects/p1?tab=screening${place && `&${place}`}`]} initialIndex={1}>
+          <Navigator />
           <SidebarProvider>
             <HeaderActionsProvider>
               <div>
                 <Header />
                 <main>
-                  <ScreeningTab projectId="p1" />
+                  <Section />
                 </main>
                 <SidePanelSlot />
               </div>

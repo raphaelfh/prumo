@@ -2,8 +2,8 @@
  * The records of a phase under the filter that was chosen. Its columns follow the filter: what is left to screen has
  * neither an answer nor a match. A viewer reads the outcome in place of an own answer.
  *
- * The AI match is asked for only of rows in sight that the person answered, with nobody waited for: what is asked for
- * counts as shown. An unanswered row has an empty cell, and none has a colour of the AI. A click opens the record,
+ * The AI match is asked for only once the person chose Answered or All, and only of rows in sight that they answered,
+ * with nobody waited for: what is asked for counts as shown. An unanswered row has an empty cell, and none has a colour of the AI. A click opens the record,
  * and never answers it.
  */
 import {useState} from 'react';
@@ -73,6 +73,8 @@ interface RecordsTableProps {
   projectId: string;
   config: ScreeningConfigRead;
   show: Show;
+  /** The person chose that filter, and did not only come upon it. */
+  isChosen: boolean;
   /** In the order they stand in. */
   rows: ScreeningRecordRow[];
   headings?: ReadonlyMap<string, string>;
@@ -80,11 +82,11 @@ interface RecordsTableProps {
   onOpen: (row: ScreeningRecordRow) => void;
 }
 
-export function RecordsTable({memory, phase, projectId, config, show, rows, headings, checks, onOpen}: RecordsTableProps) {
+export function RecordsTable({memory, phase, projectId, config, show, isChosen, rows, headings, checks, onOpen}: RecordsTableProps) {
   const viewer = isReadOnly(config);
   const isFullText = phase === 'full_text';
   const hasAnswers = show !== 'to_screen';
-  const hasMatch = hasAnswers && !isFullText && isAiMatchOn(config) && config.can_review;
+  const hasMatch = isChosen && hasAnswers && !isFullText && isAiMatchOn(config) && config.can_review;
   const [seenIds, setSeenIds] = useState<readonly string[]>([]);
   const seen = new Set(seenIds);
   const matches = useAiResults(

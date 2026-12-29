@@ -41,6 +41,8 @@ interface RecordWindowOptions {
   cursorIndex?: number;
   /** The cursor row's identity: scroll and focus follow when it changes, not when its index does. */
   cursorKey?: string | null;
+  /** Where the first cursor row goes, in px under the top of the scroller; null scrolls it in where it is nearest. */
+  cursorTop?: number | null;
   /** The cursor row's focus target, or null while it is not mounted. */
   cursorElement?: () => HTMLElement | null;
 }
@@ -73,6 +75,7 @@ export function useRecordWindow({
   itemKey = defaultKeyExtractor,
   cursorIndex = -1,
   cursorKey = null,
+  cursorTop = null,
   cursorElement,
 }: RecordWindowOptions): RecordWindow {
   // kept: babel-plugin-react-compiler hard-codes `useVirtualizer()` as a
@@ -88,6 +91,10 @@ export function useRecordWindow({
     while (index < count && itemKey(index) !== focusedKey) index += 1;
     if (index < count) pinned.push(...[index - 1, index, index + 1].filter((i) => i >= 0 && i < count));
   }
+  // Only the first cursor row has a place of its own: once the cursor moves, the usual one counts.
+  const [firstKey, setFirstKey] = useState(cursorTop === null ? null : cursorKey);
+  if (firstKey !== null && firstKey !== cursorKey) setFirstKey(null);
+  const isPlaced = cursorTop !== null && firstKey !== null && firstKey === cursorKey;
   const virtualizer = useVirtualizer<HTMLElement, Element>({
     count,
     enabled: windowed,
@@ -98,7 +105,7 @@ export function useRecordWindow({
     rangeExtractor: (range) =>
       [...new Set([...defaultRangeExtractor(range), ...pinned])].sort((a, b) => a - b),
     paddingStart: headerHeight,
-    scrollPaddingStart: headerHeight,
+    scrollPaddingStart: isPlaced ? cursorTop : headerHeight,
     observeElementRect: observeRect,
     // An element with no layout measures 0; keep the estimate for it.
     measureElement: (element, entry, instance) => measureDomElement(element, entry, instance) || rowHeight,
@@ -122,8 +129,8 @@ export function useRecordWindow({
     // A new cursor replaces any landing still pending for the previous one.
     focusPending.current = cursorIndex >= 0 && document.activeElement?.closest('[data-record-row]') != null;
     if (cursorIndex < 0) return;
-    if (windowed) virtualizer.scrollToIndex(cursorIndex);
-  }, [virtualizer, windowed, cursorIndex, cursorKey]);
+    if (windowed) virtualizer.scrollToIndex(cursorIndex, {align: isPlaced ? 'start' : 'auto'});
+  }, [virtualizer, windowed, cursorIndex, cursorKey, isPlaced]);
   // Every commit: the scroll re-render is the one that mounts a far cursor row.
   useEffect(() => {
     if (!focusPending.current) return;

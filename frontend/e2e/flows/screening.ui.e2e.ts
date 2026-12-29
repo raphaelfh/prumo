@@ -263,7 +263,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   //     dialog is open (Radix hides it from role queries).
   await ftReviewer.goto(`${FULL_TEXT_URL}&pdf=missing&status=all`);
   await expect(ftReviewer).toHaveURL(/[?&]show=all&pdf=missing\b|[?&]pdf=missing&show=all\b/);
-  await expect(ftReviewer.getByRole("button", { name: "Show all reports", exact: true })).toBeVisible();
+  await expect(ftReviewer.getByRole("button", { name: "Show all", exact: true })).toBeVisible();
   await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
   await expect(ftReviewer.getByRole("button", { name: ALPHA.title, exact: true })).toHaveCount(0);
   await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();

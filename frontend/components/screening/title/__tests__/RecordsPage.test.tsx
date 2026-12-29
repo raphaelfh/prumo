@@ -2,7 +2,7 @@
  * The page of title and abstract: how many are left, the one button, which records show and their search, the quiet
  * lines, and what stands there when nothing is left. Real English copy, the real queue, the API mocked.
  */
-import {act, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, screen, waitFor} from '@testing-library/react';
 import {http} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -159,6 +159,28 @@ describe('RecordsPage', () => {
     expect(screen.getByText('1 selected')).toBeInTheDocument();
     await user.click(pill('All'));
     expect(screen.queryByText('1 selected')).toBeNull();
+  });
+
+  it('Answered says which answers wait for a second person, and what became of the others', async () => {
+    serve([answered(1, {status: 'waiting', outcome: null}), answered(2, {outcome: 'exclude', status: 'excluded'})]);
+    renderPage({at: '&show=answered'});
+    const line = async (name: string) =>
+      (await screen.findByRole('button', {name})).closest<HTMLElement>('[data-record-row]')!;
+    expect(await line('Record 1')).toHaveTextContent('IncludeWaiting for a second person');
+    expect(await line('Record 2')).toHaveTextContent('IncludeOutcome: Exclude');
+  });
+
+  it('opening the list reads it anew, over what the browser kept', async () => {
+    serve([row()]);
+    const {client: cache} = renderPage();
+    await heading('1 left');
+    await waitFor(() => expect(cache.isFetching()).toBe(0));
+    const reads = held.reads;
+    cleanup();
+    held.title = read([row(), row()]);
+    renderPage({cache});
+    await heading('2 left');
+    expect(held.reads).toBe(reads + 1);
   });
 
   it('/ goes to the search; the counts follow it, and Esc clears it and then leaves it', async () => {

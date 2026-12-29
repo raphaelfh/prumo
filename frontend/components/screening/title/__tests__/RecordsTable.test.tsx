@@ -64,7 +64,8 @@ function ShellKeys() {
   return null;
 }
 
-const opener = (name: string) => screen.getByRole('button', {name});
+const button = (name: string) => screen.getByRole('button', {name});
+const opener = button;
 
 let restoreScrolling: () => void;
 let width: ReturnType<typeof windowWidth>;
@@ -352,6 +353,58 @@ describe('The records of a phase', () => {
     expect(screen.getByText('5 selected')).toBeInTheDocument();
   });
 
+  it('what is checked is said in the head of the table, so that no row moves', async () => {
+    const user = userEvent.setup();
+    serveLists(many(3));
+    show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Record 1'}));
+    expect(screen.getByText('1 selected').closest('thead')).not.toBeNull();
+    expect(button('Export selected').closest('thead')).not.toBeNull();
+    // The column keeps its name.
+    expect(screen.getByRole('columnheader', {name: /^Record\b/})).toBeInTheDocument();
+  });
+
+  it('another search unchecks: nothing out of sight is exported', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Alpha trial'}));
+    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    expect(screen.queryByText(/selected/)).toBeNull();
+    await user.clear(screen.getByPlaceholderText('Search records…'));
+    expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).not.toBeChecked();
+  });
+
+  it.each([
+    ['a short list', 60, 1500, 'Record 35'],
+    ['a list of which a window is mounted', 300, 9600, 'Record 205'],
+  ])('Back puts the row of %s where it stood', async (_, length, scrolled, name) => {
+    const user = userEvent.setup();
+    serveLists(many(length));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const at = this.closest('[data-index]')?.getAttribute('data-index');
+      const top = 100 + (at ? 32 + Number(at) * 48 - (this.closest('[data-record-scroller]')?.scrollTop ?? 0) : 0);
+      const height = this.hasAttribute('data-record-scroller') ? 600 : 48;
+      return {top, bottom: top + height, height, width: 800, left: 0, right: 800, x: 0, y: top, toJSON: () => ({})};
+    });
+    show();
+    const scroller = () => document.querySelector<HTMLElement>('[data-record-scroller]')!;
+    await screen.findByRole('table');
+    act(() => scroller().scrollTo({top: scrolled}));
+    await user.click(await screen.findByRole('button', {name}));
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    await waitFor(() => expect(opener(name)).toHaveFocus());
+    expect(scroller().scrollTop).toBe(scrolled);
+  });
+
+  it('a long title has two lines', async () => {
+    serveLists([ALPHA]);
+    show();
+    expect(await screen.findByRole('button', {name: 'Alpha trial'})).toHaveClass('line-clamp-2');
+  });
+
   it('⌘A checks only what the search shows, and Esc unchecks it', async () => {
     const user = userEvent.setup();
     serveLists([ALPHA, BETA, GAMMA]);
@@ -564,8 +617,18 @@ describe('The records of a phase at full text', () => {
     expect(screen.getByPlaceholderText('Search records…')).toHaveValue('gamma');
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
 
-    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(address().has('pdf')).toBe(false);
+  });
+
+  it('Show them unchecks: nothing out of sight is exported', async () => {
+    const user = userEvent.setup();
+    serveLists([], FULL_ROWS);
+    showFull();
+    await user.click(await screen.findByRole('checkbox', {name: 'Select Alpha trial'}));
+    await user.click(button('Show them'));
+    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(address().get('pdf')).toBe('missing');
   });
 
   it('nothing matches: Clear search leaves the PDF filter, which has its own way out', async () => {
@@ -578,7 +641,7 @@ describe('The records of a phase at full text', () => {
     await user.click(screen.getByRole('button', {name: 'Clear search'}));
     expect(opener('Beta cohort')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
-    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(opener('Alpha trial')).toBeInTheDocument();
     expect(address().toString()).toBe('tab=screening&screeningTab=full_text&show=all');
   });
@@ -588,7 +651,7 @@ describe('The records of a phase at full text', () => {
     serveLists([], [READ]);
     showFull('&show=all&pdf=missing');
     expect(await screen.findByText('Every full text has a PDF.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(opener('Alpha trial')).toBeInTheDocument();
   });
 
@@ -598,7 +661,7 @@ describe('The records of a phase at full text', () => {
     showFull('&show=all&pdf=attached');
     await screen.findByRole('table');
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
-    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(opener('Beta cohort')).toBeInTheDocument();
   });
 
