@@ -59,6 +59,7 @@ _WIRE_FIELDS = {
     "selected_elsewhere",
     "my_answered_at",
     "second_look",
+    "ai_decision",
 }
 
 

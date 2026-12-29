@@ -54,12 +54,17 @@ const PHASES = {
   full_text: {title: 'whoFtTitle', onePerson: 'whoOnePersonFt', options: ['one_person', 'two_people', 'none']},
 } as const;
 
-const OPTION_KEY = {one_person: 'whoOnePerson', two_people: 'whoTwoPeople', none: 'whoNoFullText'} as const;
+const OPTION_KEY = {
+  one_person: 'whoOnePerson',
+  two_people: 'whoTwoPeople',
+  none: 'whoNoFullText',
+  ai_only: 'whoAiOnly',
+} as const;
 const lineText = (line: Line) => (line === 'ai_first' ? t('screeningAi', 'first') : t('screening', OPTION_KEY[line]));
 
 /** What stands under the line that is taken. */
 function lineAbout(phase: Phase, line: Line): string | null {
-  if (line === 'none') return null;
+  if (line === 'none' || line === 'ai_only') return null;
   if (line === 'ai_first') return t('screeningAi', 'firstAbout');
   return t('screening', line === 'one_person' ? PHASES[phase].onePerson : 'whoTwoPeopleHint');
 }

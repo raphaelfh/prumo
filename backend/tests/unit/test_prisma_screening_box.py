@@ -30,6 +30,8 @@ def test_screening_box_counts_outcomes_only() -> None:
     assert screening_box(states) == ScreeningBox(
         decided=7,
         excluded=4,
+        excluded_by_automation=0,
+        kept_by_automation=0,
         excluded_by_reason={"Not ML": 2},
         excluded_reasons_differ=1,
         excluded_without_reason=1,
@@ -37,10 +39,22 @@ def test_screening_box_counts_outcomes_only() -> None:
     )
 
 
+def test_what_the_ai_alone_decided_is_counted_apart() -> None:
+    box = screening_box(
+        [_decided("ai", "exclude"), _decided("ai", "include"), _decided("solo", "exclude")]
+    )
+
+    assert (box.decided, box.excluded, box.sought_for_retrieval) == (3, 2, 1)
+    assert (box.excluded_by_automation, box.kept_by_automation) == (1, 1)
+    assert box.excluded_without_reason == 1
+
+
 def test_pending_and_conflict_are_indistinguishable() -> None:
     only_one = ScreeningBox(
         decided=0,
         excluded=0,
+        excluded_by_automation=0,
+        kept_by_automation=0,
         excluded_by_reason={},
         excluded_reasons_differ=0,
         excluded_without_reason=0,
@@ -67,6 +81,8 @@ def test_prisma_payload_has_one_in_progress_flag_and_no_pending_or_conflict_coun
         "not_yet_screened",
         "screened_decided",
         "excluded",
+        "excluded_by_automation",
+        "kept_by_automation",
         "excluded_by_reason",
         "excluded_reasons_differ",
         "excluded_without_reason",

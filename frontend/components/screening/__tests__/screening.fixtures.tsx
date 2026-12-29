@@ -79,6 +79,7 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
     id: r.assignment_id ?? 'none',
     project_id: 'p1',
     status: 'awaiting_me',
+    can_answer: true,
     exclusion_reasons: [],
     article: {
       id: r.article_id,

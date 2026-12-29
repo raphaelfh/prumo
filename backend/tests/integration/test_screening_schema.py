@@ -482,7 +482,7 @@ async def test_every_foreign_key_leads_an_index(db_session: AsyncSession) -> Non
     ("phase", "decides", "constraint"),
     [
         ("other", "one_person", "phase"),
-        ("full_text", "ai_only", "decides"),
+        ("full_text", "the_ai", "decides"),
         ("title_abstract", "none", "none_is_full_text"),
     ],
 )

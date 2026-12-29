@@ -148,6 +148,9 @@ describe('what Methods says of the AI in screening', () => {
       placed_before: 0,
       seen_before: 0,
       changed_later: 0,
+      accepted_by: null,
+      accepted_at: null,
+      stopped_at: null,
     };
     const NO_RESULT = {dropped: null, shown_percent: null, placed_before: null, seen_before: null, changed_later: null};
     const said = (...checks: NonNullable<ScreeningAi['checks']>) =>

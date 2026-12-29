@@ -92,7 +92,11 @@ async def test_a_reviewer_is_told_of_their_own_conflict_and_nobody_elses(
         assert data["full_text"]["progress"]["personal"]["conflicts_for_you"] == mine
         assert data["screening"]["title_abstract"]["personal"]["conflicts_for_you"] == 0
         # All the team figure says: four of six decided.
-        assert data["full_text"]["progress"]["team"] == {"enrolled": 6, "decided": 4}
+        assert data["full_text"]["progress"]["team"] == {
+            "enrolled": 6,
+            "decided": 4,
+            "decided_by_ai": 0,
+        }
     assert data["next_action"] != {
         "label_key": "resolve_conflicts",
         "href": "?tab=screening&screeningTab=second_look",
@@ -123,7 +127,11 @@ async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
     }  # fmt: skip
     assert set(data["screening"]) == {"configured", "title_abstract"}
     assert set(data["screening"]["title_abstract"]) == {"team", "personal"}
-    assert set(data["screening"]["title_abstract"]["team"]) == {"enrolled", "decided"}
+    assert set(data["screening"]["title_abstract"]["team"]) == {
+        "enrolled",
+        "decided",
+        "decided_by_ai",
+    }
     assert set(data["screening"]["title_abstract"]["personal"]) == {
         "to_screen",
         "conflicts_for_you",

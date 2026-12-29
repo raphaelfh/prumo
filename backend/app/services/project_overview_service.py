@@ -88,7 +88,11 @@ async def _phase_card(
         else None
     )
     card = OverviewPhase(
-        team=OverviewTeamProgress(enrolled=len(asked_about), decided=status["decided"]),
+        team=OverviewTeamProgress(
+            enrolled=len(asked_about),
+            decided=status["decided"],
+            decided_by_ai=sum(snapshot.ai is not None for snapshot in snapshots.values()),
+        ),
         personal=personal,
     )
     return card, list(snapshots)

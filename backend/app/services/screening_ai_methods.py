@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from itertools import pairwise
-from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +28,6 @@ from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.reporting_methods import (
     MethodsAiAgreement,
     MethodsAiAnswers,
-    MethodsAiCheck,
     MethodsAiEarlierRun,
     MethodsAiFirst,
     MethodsAiLine,
@@ -39,16 +37,15 @@ from app.schemas.reporting_methods import (
     MethodsAiSecondLook,
     MethodsScreeningAi,
 )
-from app.schemas.screening_ai_only import CheckEndedHow
 from app.schemas.screening_match import MatchSide
 from app.services.ai_start import model_label
 from app.services.screening_ai_differences import had_seen, speaking_against_the_exclusion
 from app.services.screening_ai_line import line_now
-from app.services.screening_ai_only import result_of
+from app.services.screening_ai_only_methods import check_facts
 from app.services.screening_ai_reading import identity_now
 from app.services.screening_ai_results import Reading, Standing, readings_of, standing
 from app.services.screening_assignment_states import AssignmentSnapshot, LoadedAssignments
-from app.services.screening_outcome import is_kept
+from app.services.screening_outcome import by_people, is_kept
 from app.services.screening_policy import PhasePolicy, ProjectPolicy
 
 _Views = dict[UUID, list[ViewRow]]
@@ -81,55 +78,8 @@ async def methods_counts(
         if used
         else None,
         earlier_runs=earlier,
-        checks=await _checks(db, project_id, loaded, policy, checks),
+        checks=await check_facts(db, project_id, checks, loaded.states(TITLE_ABSTRACT, policy)),
     )
-
-
-async def _checks(
-    db: AsyncSession,
-    project_id: UUID,
-    loaded: LoadedAssignments,
-    policy: ProjectPolicy,
-    checks: Sequence[ScreeningAiCheck],
-) -> list[MethodsAiCheck]:
-    """Every check, the oldest first, with the figures of its end. An open one tells only that
-    it is there. An answer counts as changed later only by an outcome that stands: one taken back
-    would tell that a record waits again."""
-    if not checks:
-        return []
-    only = ScreeningAiOnlyRepository(db)
-    asked = await only.asked_with(project_id, [check.identity for check in checks])
-    records = loaded.states(TITLE_ABSTRACT, policy)
-    changed: Counter[UUID] = Counter()
-    for check_id, record, said in await only.judged(project_id):
-        outcome = records[record].state.outcome if record in records else None
-        changed[check_id] += outcome is not None and outcome.decision != said
-    told = []
-    for check in reversed(checks):
-        provider, model, version = asked[check.identity]
-        result = result_of(check)
-        judged = check.ended_how in ("finished", "too_few")
-        told.append(
-            MethodsAiCheck(
-                number=check.number,
-                started_at=check.started_at,
-                ended_at=check.ended_at,
-                ended_how=cast("CheckEndedHow | None", check.ended_how),
-                people=2 if check.needed == 2 else 1,
-                model=model_label(provider, model),
-                prompt_version=version,
-                drawn=check.drawn,
-                answered=check.answered,
-                kept=check.kept,
-                left_the_review=check.left_review,
-                dropped=result.dropped if result else None,
-                shown_percent=result.shown_percent if result else None,
-                placed_before=check.placed_before,
-                seen_before=check.seen_before,
-                changed_later=changed[check.id] if judged else None,
-            )
-        )
-    return told
 
 
 async def _title_abstract(
@@ -144,7 +94,8 @@ async def _title_abstract(
     repo = ScreeningAiRepository(db)
     records = loaded.states(TITLE_ABSTRACT, policy)
     ids = list(records)
-    decided = {i: s for i, s in records.items() if s.state.outcome is not None}
+    # By people: the AI alone neither agrees with itself nor answers.
+    decided = {i: s for i, s in records.items() if by_people(s.state)}
     identity = await identity_now(db, project_id, TITLE_ABSTRACT)
     readings = await readings_of(db, project_id, TITLE_ABSTRACT, ids)
     texts = await repo.input_hashes(project_id, TITLE_ABSTRACT, list(readings))
@@ -172,7 +123,8 @@ async def _title_abstract(
         or any(check.ended_at is None for check in checks)
         or any(
             reading.outcome == "read"
-            for i in records.keys() - decided.keys()
+            for i, snapshot in records.items()
+            if snapshot.state.outcome is None
             for reading in readings.get(i, ())
         )
     )
@@ -192,7 +144,12 @@ async def _title_abstract(
         outdated=states["outdated"],
         answers=_answers(decided, given, views),
         ai_first=_ai_first(
-            decided, policy.title_abstract, readings, views, checks, held_back=held_back
+            decided,
+            policy.title_abstract,
+            readings,
+            views,
+            checks,
+            held_back=held_back,
         ),
         rulings_after=sum(
             s.ruling is not None and had_seen(views[i], s.ruling.decided_by, s.ruling.created_at)

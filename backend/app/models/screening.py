@@ -255,7 +255,12 @@ class ScreeningPolicy(Base, UUIDMixin):
 
     __table_args__ = (
         CheckConstraint("phase IN ('title_abstract', 'full_text')", name="phase"),
-        CheckConstraint("decides IN ('one_person', 'two_people', 'none')", name="decides"),
+        CheckConstraint(
+            "decides IN ('one_person', 'two_people', 'ai_only', 'none')", name="decides"
+        ),
+        CheckConstraint(
+            "decides <> 'ai_only' OR (phase = 'title_abstract' AND ai_match)", name="ai_only"
+        ),
         CheckConstraint("decides <> 'none' OR phase = 'full_text'", name="none_is_full_text"),
         CheckConstraint("decides <> 'none' OR NOT ai_match", name="none_has_no_ai"),
         CheckConstraint(

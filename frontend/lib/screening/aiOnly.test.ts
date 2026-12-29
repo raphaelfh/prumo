@@ -114,9 +114,9 @@ describe('a refusal', () => {
   const refused = (code: string, why?: string) => checkErrorMessage(new ApiError(code, code, 409, undefined, why ? {why} : undefined));
 
   it('has one sentence for each reason', () => {
-    const whys = ['ai_off', 'no_full_text', 'no_criteria', 'not_read', 'too_few', 'paused', 'waiting', 'ended', 'no_result'];
+    const whys = ['ai_off', 'no_full_text', 'no_criteria', 'deciding', 'not_read', 'too_few', 'paused', 'waiting', 'ended', 'no_result'];
     const said = [refused('SCREENING_AI_CHECK_OPEN'), ...whys.map((why) => refused('SCREENING_AI_CHECK_NOT_READY', why))];
-    expect(new Set(said).size).toBe(10);
+    expect(new Set(said).size).toBe(11);
     said.forEach((text) => expect(text).toMatch(/^[A-Z].+\.$/));
     expect(refused('SCREENING_AI_CHECK_NOT_READY', 'newer')).toBe('The random check changed while this was open. It has been reloaded.');
   });

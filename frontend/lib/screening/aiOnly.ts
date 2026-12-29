@@ -85,6 +85,7 @@ const WHY: Record<Exclude<WhyNot, 'check_open'>, Key> = {
   ai_off: 'whyAiOff',
   no_full_text: 'whyNoFullText',
   no_criteria: 'whyNoCriteria',
+  deciding: 'whyDeciding',
   not_read: 'whyNotRead',
   too_few: 'whyTooFew',
 };

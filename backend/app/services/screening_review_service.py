@@ -80,6 +80,7 @@ from app.services.screening_outcome import (
     CurrentDecision,
     CurrentRuling,
     Outcome,
+    by_people,
     caller_status,
     is_exclude,
     is_include,
@@ -170,7 +171,8 @@ async def excluded_article_ids(db: AsyncSession, project_id: UUID) -> frozenset[
 
     The sibling of ``included_article_ids``: title/abstract always (when configured),
     full text only while it is on. Pending, conflict and ``not_retrieved`` have no
-    ``exclude`` outcome, so they never appear here. Outcomes only: no decision,
+    ``exclude`` outcome, so they never appear here, nor does an exclusion by the AI alone: a
+    person's selection outside prumo wins over it. Outcomes only: no decision,
     reviewer or conflict leaves this function.
     """
     policy = await load_policy(db, project_id)
@@ -179,7 +181,11 @@ async def excluded_article_ids(db: AsyncSession, project_id: UUID) -> frozenset[
         if policy.phase(phase).required is None:
             continue
         snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
-        excluded |= {snap.article_id for snap in snapshots.values() if is_exclude(snap.state)}
+        excluded |= {
+            snap.article_id
+            for snap in snapshots.values()
+            if is_exclude(snap.state) and by_people(snap.state)
+        }
     return frozenset(excluded)
 
 
@@ -324,6 +330,9 @@ class ScreeningReviewService:
         ta_outcomes: dict[UUID, tuple[Outcome, int]] = {}
         if phase == FULL_TEXT:
             ta_outcomes = await self._title_abstract_outcomes(project_id, policy)
+        checking = any(snap.ai is not None for snap in snapshots.values()) and await check_open(
+            self.db, project_id
+        )
         places = mine.places(source.assignment_id for source in sources) if mine else {}
         return [
             record_row(
@@ -338,6 +347,7 @@ class ScreeningReviewService:
                 names,
                 ta_outcomes.get(source.article_id),
                 places.get(source.assignment_id),
+                checking,
             )
             for rank, source in enumerate(sources)
         ]
@@ -383,9 +393,10 @@ class ScreeningReviewService:
             await self._check_reason(ref, body.exclusion_reason, [mine] if mine else [])
         re_deciding = mine is not None
         phase_policy = policy.phase(ref.phase)
+        # What people decided from the full text stands on this outcome, their own or the AI's.
+        replaces_outcome = phase_policy.required == 1 if re_deciding else snapshot.ai is not None
         if (
-            re_deciding
-            and phase_policy.current == "one_person"
+            replaces_outcome
             and ref.phase == TITLE_ABSTRACT
             and await self._answered_at_full_text(ref)
         ):
@@ -717,10 +728,17 @@ class ScreeningReviewService:
         )
         names = await profile_names(self.db, {d.reviewer_id for d in peers}) if peers else {}
         outcome = state.outcome
-        # Both writes are closed to a viewer, and at title/abstract once full text is answered.
+        # Changing an outcome is closed to a viewer, and at title/abstract once full text is
+        # answered. A first answer on a record without an outcome replaces none.
         may_write = roles.can_review and not (
             ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref)
         )
+        can_change = may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id)
+        can_join = may_join(snapshot, viewer_id) and (
+            may_write if snapshot.ai is not None else roles.can_review
+        )
+        if can_join and not policy.configured:  # a manager starts screening here
+            can_join = not await self.policies.leaving_at_start(project_id=project_id)
         can_resolve = may_write and may_rule(
             snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate
         )
@@ -752,7 +770,8 @@ class ScreeningReviewService:
             ),
             peer_decisions=[_peer_read(d, names) for d in peers],
             exclusion_reasons=await exclusion_reasons_for(self.db, project_id, ref.phase),
-            can_change=may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id),
+            can_answer=can_join or can_change,
+            can_change=can_change,
             can_resolve=can_resolve,
             ruling_id=snapshot.ruling.id if can_resolve and snapshot.ruling else None,
         )

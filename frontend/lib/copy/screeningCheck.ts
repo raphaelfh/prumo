@@ -79,6 +79,7 @@ export const screeningCheck = {
   whyAiOff: 'Turn on the AI match first.',
   whyNoFullText: 'Add a full-text step first.',
   whyNoCriteria: 'Write at least one criterion first.',
+  whyDeciding: 'Wait until the AI has decided the records of the last check.',
   whyNotRead: 'Wait until the AI has read all records.',
   whyTooFew: 'Fewer than 10 records can still be checked with these criteria and this model.',
   whyPaused: 'The check is paused. Put the earlier criteria and model back first.',
