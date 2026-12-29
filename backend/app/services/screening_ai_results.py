@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -59,7 +59,7 @@ def may_see(
 
     ``checking``: a random check is open, so nobody sees any. ``missed``: a finished check found
     that people kept the record and the AI would not have; whoever can review sees that one
-    while the record has an outcome.
+    while the record has an outcome. So they see every record that the AI alone decided.
 
     ``answered``: they ever answered it, withdrawn or not. ``asked``: they pressed Show now
     on it, which counts only while one person decides. Under AI first whoever can review sees
@@ -70,9 +70,9 @@ def may_see(
         return False
     if not choice.ai_match or not roles.can_review or snapshot.state.phase == "held":
         return False
-    if missed and snapshot.state.outcome is not None:
+    if snapshot.ai is not None or (missed and snapshot.state.outcome is not None):
         return True
-    if choice.current == "one_person":
+    if choice.required == 1:
         return choice.ai_first or answered or asked
     status = caller_status(
         snapshot.state,
@@ -104,6 +104,15 @@ class Reading:
     def against(self) -> list[str]:
         """The criteria that speak against the record."""
         return [c.text for f, c in self.findings if speaks_against(f, c)]
+
+    def grounds(self, stored: Sequence[dict[str, Any]]) -> tuple[str, str]:
+        """The first criterion that speaks against the record, and the words found for it, of a
+        row that has one; ``stored``: its findings with their quotes."""
+        return next(
+            (criterion.text, finding.quotes[0].text)
+            for words, (_, criterion) in zip(stored, self.findings, strict=True)
+            if speaks_against(finding := CheckedFinding.model_validate(words), criterion)
+        )
 
     @property
     def unclear(self) -> list[str]:

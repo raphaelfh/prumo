@@ -401,8 +401,8 @@ class ScreeningAiCheckRecord(Base, UUIDMixin):
     )
     person_outcome: Mapped[str | None] = mapped_column(Text)
     would_drop: Mapped[bool | None] = mapped_column(Boolean)
-    # When the AI was done with the record, and why a person must answer it; no reason: the AI
-    # decided it (``ScreeningAiDecision``).
+    # When the AI was done with the record, and why it made no decision here; no reason: it made
+    # one (``ScreeningAiDecision``). ``decided``: one made after another check stands.
     handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     left_because: Mapped[str | None] = mapped_column(Text)
 
@@ -412,7 +412,7 @@ class ScreeningAiCheckRecord(Base, UUIDMixin):
         CheckConstraint("(person_outcome IS NULL) = (would_drop IS NULL)", name="judged"),
         CheckConstraint(
             "left_because IN ('rule', 'answered', 'seen', 'text', 'selected', 'duplicate', "
-            "'work', 'gone')",
+            "'work', 'gone', 'decided')",
             name="left_because",
         ),
         CheckConstraint("left_because IS NULL OR handled_at IS NOT NULL", name="left_is_handled"),

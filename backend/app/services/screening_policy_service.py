@@ -262,6 +262,9 @@ class ScreeningPolicyService:
                     "list. Confirm the change.",
                     details={"affected": affected},
                 )
+        if TITLE_ABSTRACT in changes:
+            # For good: after another choice the AI decides alone only on a new check.
+            await ScreeningAiOnlyRepository(self.db).stop(project_id, why="choice")
         if shown_anew:
             line = None
             if not other:  # else the change starts or ends the one-person AI match it is of

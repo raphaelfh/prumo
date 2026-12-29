@@ -11,7 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 CheckState = Literal["none", "open", "paused", "ready", "result", "closed"]
 CheckEndedHow = Literal["finished", "given_up", "too_few"]
 #: Why no check can start now.
-CheckWhyNot = Literal["check_open", "ai_off", "no_full_text", "no_criteria", "not_read", "too_few"]
+CheckWhyNot = Literal[
+    "check_open", "ai_off", "no_full_text", "no_criteria", "deciding", "not_read", "too_few"
+]
+#: Why a result cannot be accepted now.
+AcceptWhyNot = Literal["check_open", "ai_off", "no_full_text", "criteria_changed"]
 
 
 class ScreeningAiCheckWrite(BaseModel):
@@ -49,6 +53,49 @@ class ScreeningAiCheckResult(BaseModel):
         description="Answers on records of which somebody had been shown an AI result."
     )
     at: datetime
+
+
+class ScreeningAiAcceptance(BaseModel):
+    """What letting the AI decide would do now. Null figures while it cannot be accepted."""
+
+    can_accept: bool
+    why_not: AcceptWhyNot | None = Field(
+        description="criteria_changed: the AI would be asked something else than in the check."
+    )
+    exclude: int | None = Field(
+        default=None,
+        description="Records the AI would exclude, and nobody would read. While two people "
+        "decide, also one that a single person answered: that answer then stands instead.",
+    )
+    include: int | None = Field(
+        default=None, description="Records it would keep for full text; counted likewise."
+    )
+    person: int | None = Field(
+        default=None, description="Records of the check that it would leave to people."
+    )
+    not_covered: int | None = Field(
+        default=None,
+        description="Records that wait and were not in the check: without an abstract, imported "
+        "later or touched before it. People answer them.",
+    )
+    stop_waiting: int | None = Field(
+        default=None,
+        description="Records that one of two people answered: one answer would be enough.",
+    )
+    affected: int | None = Field(
+        default=None,
+        description="Articles with extraction or quality data that may enter or leave the "
+        "included list.",
+    )
+
+
+class ScreeningAiAccepted(BaseModel):
+    by: str | None = Field(description="The name of the person; null when they gave none.")
+    at: datetime
+    stopped_at: datetime | None = Field(
+        description="Since when the AI decides nothing more on the strength of this check: "
+        "somebody chose otherwise, or took its decisions back."
+    )
 
 
 class ScreeningAiEarlierCheck(BaseModel):
@@ -96,6 +143,12 @@ class ScreeningAiCheckRead(BaseModel):
         default_factory=list,
         description="The next records the caller may answer, in the order of the draw.",
     )
+    accepted: ScreeningAiAccepted | None = Field(
+        default=None, description="Who let the AI decide on the strength of this result."
+    )
+    acceptance: ScreeningAiAcceptance | None = Field(
+        default=None, description="For managers, beside a result nobody accepted."
+    )
     can_start: bool | None = Field(default=None, description="For managers.")
     why_not: CheckWhyNot | None = None
     pool: int | None = Field(
@@ -123,3 +176,73 @@ class ScreeningAiMissedRead(BaseModel):
     title: str
     criterion: str
     quote: str
+
+
+class ScreeningAiExpected(BaseModel):
+    """The figures the person read before they accept."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dropped: int
+    exclude: int
+    include: int
+    person: int
+    affected: int
+
+
+class ScreeningAiAccept(BaseModel):
+    """Let the AI decide alone, on the strength of the result of this check."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    check_id: UUID
+    expected: ScreeningAiExpected
+
+
+class ScreeningAiTakeBack(BaseModel):
+    """What taking the decisions of the AI back does with the records."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    returned: int = Field(description="They wait for a person again.")
+    answered: int = Field(description="A person answered them since; that answer stays.")
+    read_at_full_text: int = Field(
+        description="They keep the decision of the AI: their full text has an answer."
+    )
+
+
+class ScreeningAiDecisionsRead(BaseModel):
+    """For managers: what the AI decides alone."""
+
+    to_go: int = Field(description="Records of accepted checks that the AI has not handled yet.")
+    paused: bool = Field(
+        description="Some are to go, but none can be handled now: the AI would be asked "
+        "something else than in the check, or a later random check is open."
+    )
+    stalled: bool = Field(
+        description="Some are to go and none was handled for 10 minutes: ask it to continue."
+    )
+    excluded: int = Field(description="Records whose outcome is an exclusion by the AI.")
+    kept: int = Field(description="Records whose outcome is an inclusion by the AI.")
+    left_to_people: int = Field(description="Records of the checks that it left to a person.")
+    not_covered: int = Field(
+        description="Records that wait and were in no accepted check. People answer them."
+    )
+    take_back: ScreeningAiTakeBack
+
+
+class ScreeningAiDecisionsWrite(BaseModel):
+    """Go on deciding, or take everything back."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["continue", "take_back"]
+    expected: ScreeningAiTakeBack | None = Field(
+        default=None, description="With take_back: the figures the person read."
+    )
+
+    @model_validator(mode="after")
+    def _says_what_it_takes_back(self) -> Self:
+        if (self.expected is None) == (self.action == "take_back"):
+            raise ValueError("expected goes with take_back, and only with it")
+        return self

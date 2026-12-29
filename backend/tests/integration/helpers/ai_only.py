@@ -1,4 +1,5 @@
-"""A project where the AI decides alone, and rows as the batch and a take-back store them."""
+"""A project where the AI decides alone, rows as the batch and a take-back store them, and the
+way there through the routes."""
 
 from __future__ import annotations
 
@@ -7,6 +8,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from httpx import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,8 +18,18 @@ from app.models.screening_ai import (
     ScreeningAiCheckRecord,
     ScreeningAiDecision,
 )
-from tests.integration.helpers.ai_check import check_project, reading_of
-from tests.integration.helpers.ai_match import MANAGER
+from app.services.screening_ai_decisions import decide_batch
+from tests.integration.helpers.ai_check import (
+    answer_all,
+    check_project,
+    check_read,
+    finished,
+    reading_of,
+    start_in,
+)
+from tests.integration.helpers.ai_match import MANAGER, url
+from tests.integration.helpers.screening_ai_fixtures import request
+from tests.integration.helpers.screening_fixtures import add_member
 
 #: Of ``CRITERIA``, what speaks against a record of ``ai_check.AGAINST``, and its words.
 CRITERION, QUOTE = "Adults", "Adults"
@@ -117,3 +129,77 @@ async def ai_taken_back(db: AsyncSession, decision_id: UUID) -> None:
         )
     )
     await db.commit()
+
+
+# --- through the routes ------------------------------------------------------------------------
+
+
+async def finished_check(
+    db: AsyncSession,
+    records: int = 16,
+    *,
+    against: Sequence[int] = (12, 13),
+    decides: str = "one_person",
+) -> tuple[UUID, list[UUID], str]:
+    """(project, assignments, check) with a result: the first ten records are kept by people. The
+    AI alone would exclude ``against``, and keep the others."""
+    project, assignments, _ = await check_project(db, records, against=against, decides=decides)
+    check = await start_in(db, project, assignments)
+    await answer_all(db, MANAGER, assignments[:10])
+    if decides == "two_people":
+        other = await add_member(db, project, "reviewer")
+        await answer_all(db, other, assignments[:10])
+    result = await finished(db, project, check)
+    assert result["state"] == "result", result
+    return project, assignments, str(check)
+
+
+async def ask_accept(
+    db: AsyncSession,
+    project_id: UUID,
+    *,
+    who: UUID = MANAGER,
+    check_id: str | None = None,
+    **changed: int,
+) -> Response:
+    """Accept the newest result with the figures it shows now, or with ``changed`` ones."""
+    read = await check_read(db, project_id)
+    shown = read["acceptance"] or {}
+    expected = {k: shown.get(k) or 0 for k in ("exclude", "include", "person", "affected")}
+    expected |= {"dropped": read["result"]["dropped"] if read["result"] else 0} | changed
+    body = {"check_id": check_id or read["check_id"], "expected": expected}
+    return await request(db, who, "POST", url(project_id, "ai/check/accept"), body)
+
+
+async def accepted(db: AsyncSession, project_id: UUID) -> dict[str, Any]:
+    response = await ask_accept(db, project_id)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def decide_all(db: AsyncSession, project_id: UUID) -> int:
+    """Run the chained batches to their end; how many handled something."""
+    batches = 0
+    while await decide_batch(db, project_id):
+        await db.commit()
+        batches += 1
+    await db.commit()
+    return batches
+
+
+async def deciding(db: AsyncSession, project_id: UUID) -> dict[str, Any]:
+    response = await request(db, MANAGER, "GET", url(project_id, "ai/decisions"))
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def ask_take_back(db: AsyncSession, project_id: UUID, **changed: int) -> Response:
+    expected = (await deciding(db, project_id))["take_back"] | changed
+    body = {"action": "take_back", "expected": expected}
+    return await request(db, MANAGER, "POST", url(project_id, "ai/decisions"), body)
+
+
+async def taken_back(db: AsyncSession, project_id: UUID) -> dict[str, Any]:
+    response = await ask_take_back(db, project_id)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]

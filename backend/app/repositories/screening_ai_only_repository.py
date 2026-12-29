@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, func, insert, or_, select, update
+from sqlalchemy import ColumnElement, case, func, insert, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -21,9 +23,20 @@ from app.models.screening_ai import ScreeningAiCheck, ScreeningAiCheckRecord, Sc
 from app.repositories.duplicate_repository import extraction_work
 from app.repositories.row_lookup import by_index, looked_up
 from app.repositories.screening_ai_repository import shown_a_result
-from app.repositories.screening_repository import LIVE_ARTICLE, any_of, live_assignments
+from app.repositories.screening_repository import (
+    LIVE_ARTICLE,
+    any_of,
+    live_assignments,
+    selected_elsewhere,
+)
 
 CheckEnd = Literal["finished", "given_up", "too_few"]
+StopWhy = Literal["choice", "taken_back"]
+#: Why the AI makes no decision about a record of an accepted check (the CHECK of
+#: ``left_because``).
+LeftBecause = Literal[
+    "rule", "answered", "seen", "text", "selected", "duplicate", "work", "gone", "decided"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,13 +48,62 @@ class DrawnRecord:
     suggestion_id: UUID | None
 
 
-def _touched() -> ColumnElement[bool]:
-    """Somebody ever answered the record, withdrawn or not, ruled on it, or was shown what the AI
-    found in it."""
+@dataclass(frozen=True, slots=True)
+class RecordFacts:
+    """What speaks against a decision of the AI alone about one live record."""
+
+    article_id: UUID
+    decided: bool
+    answered: bool
+    seen: bool
+    selected: bool
+    work: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Deciding:
+    """An accepted check that was not stopped, with records the AI has not handled."""
+
+    check_id: UUID
+    identity: str
+    to_go: int
+    last_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NewDecision:
+    """A decision of the AI alone, with its grounds when it excludes."""
+
+    assignment_id: UUID
+    suggestion_id: UUID
+    decision: Literal["include", "exclude"]
+    criterion: str | None = None
+    quote: str | None = None
+
+
+def _ever_answered() -> ColumnElement[bool]:
+    """Somebody ever answered the record, withdrawn or not, or ruled on it."""
     return or_(
         looked_up(ScreeningDecision.assignment_id == ScreeningAssignment.id),
         looked_up(ScreeningArbitration.assignment_id == ScreeningAssignment.id),
-        shown_a_result(),
+    )
+
+
+def _touched() -> ColumnElement[bool]:
+    """``_ever_answered``, or somebody was shown what the AI found in the record."""
+    return or_(_ever_answered(), shown_a_result())
+
+
+def _decided_alone() -> ColumnElement[bool]:
+    """A decision of the AI alone about the record stands."""
+    withdrawal = aliased(ScreeningAiDecision)
+    return looked_up(
+        ScreeningAiDecision.assignment_id == ScreeningAssignment.id,
+        ScreeningAiDecision.decision != "withdrawn",
+        ~looked_up(
+            withdrawal.assignment_id == ScreeningAiDecision.assignment_id,
+            withdrawal.withdraws_id == ScreeningAiDecision.id,
+        ),
     )
 
 
@@ -108,9 +170,10 @@ class ScreeningAiOnlyRepository:
 
     async def barred(self, project_id: UUID, identity: str) -> set[UUID]:
         """The live title/abstract records a check may not draw: touched (``_touched``), with
-        extraction or quality data, or here already when an earlier check under ``identity``
-        started. That one drew every record it could, so one it left out makes no other draw."""
-        why_not = [_touched(), extraction_work(LIVE_ARTICLE)]
+        extraction or quality data, decided by the AI alone, or here already when an earlier check
+        under ``identity`` started. That one drew every record it could, so one it left out makes
+        no other draw."""
+        why_not = [_touched(), extraction_work(LIVE_ARTICLE), _decided_alone()]
         started = await self.db.scalar(
             select(func.max(ScreeningAiCheck.started_at)).where(
                 ScreeningAiCheck.project_id == project_id, ScreeningAiCheck.identity == identity
@@ -126,16 +189,20 @@ class ScreeningAiOnlyRepository:
         async with by_index(self.db):
             return set((await self.db.execute(stmt)).scalars())
 
-    async def touched_among(self, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
-        """Those of the articles, removed ones too, whose title/abstract record was touched."""
-        stmt = select(ScreeningAssignment.article_id).where(
+    async def touched_among(
+        self, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> dict[UUID, Literal["answered", "seen"]]:
+        """Those of the articles, removed ones too, whose title/abstract record was touched, and
+        how."""
+        how = case((_ever_answered(), "answered"), else_="seen")
+        stmt = select(ScreeningAssignment.article_id, how).where(
             ScreeningAssignment.project_id == project_id,
             ScreeningAssignment.phase == TITLE_ABSTRACT,
             any_of(ScreeningAssignment.article_id, article_ids),
             _touched(),
         )
         async with by_index(self.db, among=article_ids):
-            return set((await self.db.execute(stmt)).scalars())
+            return dict((await self.db.execute(stmt)).tuples().all())
 
     async def add_check(self, *, drawn: Sequence[tuple[UUID, UUID | None]], **values: Any) -> UUID:
         """The next check of the project with its records in their order; flush only. The caller
@@ -223,3 +290,168 @@ class ScreeningAiOnlyRepository:
         )
         async with by_index(self.db, among=assignment_ids):
             return dict((await self.db.execute(stmt)).tuples().all())
+
+    # --- after an acceptance ------------------------------------------------------------
+
+    async def accept(self, check_id: UUID, *, by: UUID) -> None:
+        """A person lets the AI decide on the strength of the result."""
+        await self.db.execute(
+            update(ScreeningAiCheck)
+            .where(ScreeningAiCheck.id == check_id, ScreeningAiCheck.accepted_at.is_(None))
+            .values(accepted_at=func.clock_timestamp(), accepted_by=by)
+        )
+
+    async def stop(self, project_id: UUID, *, why: StopWhy) -> None:
+        """The AI decides nothing more on the strength of any check accepted so far."""
+        check = ScreeningAiCheck
+        await self.db.execute(
+            update(check)
+            .where(
+                check.project_id == project_id,
+                check.accepted_at.is_not(None),
+                check.stopped_at.is_(None),
+            )
+            .values(stopped_at=func.clock_timestamp(), stopped_why=why)
+        )
+
+    async def deciding(self, project_id: UUID) -> list[Deciding]:
+        """The checks whose decisions are still to be made, the oldest first."""
+        check, row = ScreeningAiCheck, ScreeningAiCheckRecord
+        to_go = func.count().filter(row.handled_at.is_(None))
+        stmt = (
+            select(
+                check.id,
+                check.identity,
+                to_go,
+                func.greatest(check.accepted_at, func.max(row.handled_at)),
+            )
+            .join(row, row.check_id == check.id)
+            .where(
+                check.project_id == project_id,
+                check.accepted_at.is_not(None),
+                check.stopped_at.is_(None),
+            )
+            .group_by(check.id)
+            .having(to_go > 0)
+            .order_by(check.number)
+        )
+        return [Deciding(*found) for found in (await self.db.execute(stmt)).all()]
+
+    async def unhandled(
+        self,
+        check_id: UUID,
+        *,
+        among: Sequence[UUID] | None = None,
+        limit: int | None = None,
+    ) -> list[DrawnRecord]:
+        """The drawn records the AI has not handled yet, in the order of the draw."""
+        row = ScreeningAiCheckRecord
+        stmt = (
+            select(row.position, row.assignment_id, row.suggestion_id)
+            .where(row.check_id == check_id, row.handled_at.is_(None))
+            .order_by(row.position)
+            .limit(limit)
+        )
+        if among is not None:
+            stmt = stmt.where(any_of(row.assignment_id, among))
+        return [DrawnRecord(*found) for found in (await self.db.execute(stmt)).all()]
+
+    async def record_facts(
+        self, project_id: UUID, assignment_ids: Sequence[UUID]
+    ) -> dict[UUID, RecordFacts]:
+        """Of the live ones of these title/abstract records."""
+        stmt = (
+            live_assignments(project_id, TITLE_ABSTRACT)
+            .with_only_columns(
+                ScreeningAssignment.id,
+                ScreeningAssignment.article_id,
+                _decided_alone(),
+                _ever_answered(),
+                shown_a_result(),
+                selected_elsewhere(LIVE_ARTICLE),
+                extraction_work(LIVE_ARTICLE),
+            )
+            .where(any_of(ScreeningAssignment.id, assignment_ids))
+        )
+        async with by_index(self.db, among=assignment_ids):
+            return {i: RecordFacts(*rest) for i, *rest in (await self.db.execute(stmt)).all()}
+
+    async def store_decisions(self, check_id: UUID, made: Sequence[NewDecision]) -> None:
+        """One row for each record the AI decides. An include enrols the report at full text."""
+        if made:
+            await self.db.execute(
+                insert(ScreeningAiDecision), [{"check_id": check_id, **asdict(row)} for row in made]
+            )
+
+    async def handled(
+        self, check_id: UUID, assignment_ids: Sequence[UUID], why: LeftBecause | None
+    ) -> None:
+        """The AI is done with these records; ``why`` it decided nothing about them."""
+        row = ScreeningAiCheckRecord
+        await self.db.execute(
+            update(row)
+            .where(
+                row.check_id == check_id,
+                row.handled_at.is_(None),
+                any_of(row.assignment_id, assignment_ids),
+            )
+            .values(handled_at=func.clock_timestamp(), left_because=why)
+        )
+
+    async def left(self, project_id: UUID) -> dict[LeftBecause, int]:
+        """How many records the AI handled without a decision, by why."""
+        row = ScreeningAiCheckRecord
+        stmt = (
+            select(row.left_because, func.count())
+            .join(ScreeningAiCheck, ScreeningAiCheck.id == row.check_id)
+            .where(ScreeningAiCheck.project_id == project_id, row.left_because.is_not(None))
+            .group_by(row.left_because)
+        )
+        return dict((await self.db.execute(stmt)).tuples().all())  # type: ignore[arg-type]
+
+    async def covered(self, project_id: UUID) -> set[UUID]:
+        """The records that a check accepted and not stopped drew."""
+        check, row = ScreeningAiCheck, ScreeningAiCheckRecord
+        stmt = (
+            select(row.assignment_id)
+            .join(check, check.id == row.check_id)
+            .where(
+                check.project_id == project_id,
+                check.accepted_at.is_not(None),
+                check.stopped_at.is_(None),
+            )
+        )
+        return set((await self.db.execute(stmt)).scalars())
+
+    async def judged(self, project_id: UUID) -> list[tuple[UUID, UUID, str]]:
+        """(check, assignment, what people had decided) of every record an ended check counted."""
+        row = ScreeningAiCheckRecord
+        stmt = (
+            select(row.check_id, row.assignment_id, row.person_outcome)
+            .join(ScreeningAiCheck, ScreeningAiCheck.id == row.check_id)
+            .where(ScreeningAiCheck.project_id == project_id, row.person_outcome.is_not(None))
+        )
+        return [(c, i, outcome or "") for c, i, outcome in (await self.db.execute(stmt)).tuples()]
+
+    async def take_back(self, decision_ids: Sequence[UUID], *, by: UUID) -> None:
+        """A withdrawal of each of these decisions, in the name of ``by``."""
+        made = ScreeningAiDecision
+        rows = select(
+            func.gen_random_uuid(),  # the default of the model would be one id for all
+            made.check_id,
+            made.assignment_id,
+            made.suggestion_id,
+            literal("withdrawn"),
+            made.id,
+            literal(by, PG_UUID(as_uuid=True)),
+        ).where(any_of(made.id, decision_ids))
+        columns = (
+            "id",
+            "check_id",
+            "assignment_id",
+            "suggestion_id",
+            "decision",
+            "withdraws_id",
+            "withdrawn_by",
+        )
+        await self.db.execute(insert(made).from_select(columns, rows))

@@ -255,7 +255,7 @@ def _add_columns() -> None:
         "left_because",
         _RECORDS,
         "left_because IN ('rule', 'answered', 'seen', 'text', 'selected', 'duplicate', 'work', "
-        "'gone')",
+        "'gone', 'decided')",
         schema="public",
     )
     op.create_check_constraint(

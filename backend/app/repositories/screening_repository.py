@@ -318,12 +318,37 @@ class ScreeningRepository:
     async def lock_assignment(self, assignment_id: UUID) -> None:
         """``FOR NO KEY UPDATE`` on a guard-bound assignment: serializes its decisions
         without blocking the KEY SHARE a decision's FK insert takes."""
+        await self.lock_assignments([assignment_id])
+
+    async def lock_assignments(self, assignment_ids: Sequence[UUID]) -> None:
+        """``lock_assignment`` of each, in id order."""
         stmt = (
             select(ScreeningAssignment.id)
-            .where(ScreeningAssignment.id == assignment_id)
+            .where(any_of(ScreeningAssignment.id, assignment_ids))
+            .order_by(ScreeningAssignment.id)
             .with_for_update(key_share=True)
         )
         await self.db.execute(stmt)
+
+    async def articles_of(
+        self, *, project_id: UUID, assignment_ids: Sequence[UUID]
+    ) -> dict[UUID, UUID]:
+        """The article of each of these records of the project, removed ones too."""
+        stmt = select(ScreeningAssignment.id, ScreeningAssignment.article_id).where(
+            ScreeningAssignment.project_id == project_id,
+            any_of(ScreeningAssignment.id, assignment_ids),
+        )
+        return dict((await self.db.execute(stmt)).tuples().all())
+
+    async def live_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
+        """Those of the articles with a live title/abstract record in the project."""
+        stmt = (
+            live_assignments(project_id, TITLE_ABSTRACT)
+            .with_only_columns(ScreeningAssignment.article_id)
+            .where(any_of(ScreeningAssignment.article_id, article_ids))
+        )
+        async with by_index(self.db, among=article_ids):
+            return set((await self.db.execute(stmt)).scalars())
 
     async def current_decisions(
         self,
