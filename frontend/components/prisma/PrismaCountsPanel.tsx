@@ -115,6 +115,9 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
     ...excludedBy(counts).map(({key, count}) => ({id: key, label: t('reporting', key), count, nested: true})),
     ...breakdown,
     {id: 'ta-included', label: t('screening', 'prismaTaIncluded'), count: counts.ta_included},
+    ...(counts.kept_by_automation
+      ? [{id: 'kept-by-ai', label: t('reporting', 'keptByAutomation'), count: counts.kept_by_automation, nested: true}]
+      : []),
   ];
 }
 
@@ -126,9 +129,6 @@ function reportsLines(counts: PrismaCountsRead): Line[] {
   const excludedTotal = byReason.reduce((sum, {count}) => sum + count, 0);
   return [
     {id: 'sought', label: t('screening', 'prismaReportsSought'), count: num(counts.sought_for_retrieval)},
-    ...(!inProgress && counts.kept_by_automation
-      ? [{id: 'kept-by-ai', label: t('reporting', 'keptByAutomation'), count: counts.kept_by_automation, nested: true}]
-      : []),
     {id: 'not-retrieved-reports', label: t('screening', 'prismaReportsNotRetrieved'), count: num(counts.reports_not_retrieved)},
     {id: 'assessed', label: t('screening', 'prismaReportsAssessed'), count: num(counts.reports_assessed)},
     {id: 'reports-excluded', label: t('screening', 'prismaReportsExcluded'), count: num(excludedTotal)},

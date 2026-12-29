@@ -172,7 +172,7 @@ describe('PrismaCountsPanel', () => {
   });
 
   it("tells the AI's exclusions and inclusions apart from people's, and shows neither line at zero", async () => {
-    const ai = {...COUNTS, ...FT_ON, excluded: 5, excluded_by_automation: 3, kept_by_automation: 2};
+    const ai = {...COUNTS, ...FT_ON, full_text_in_progress: true, excluded: 5, excluded_by_automation: 3, kept_by_automation: 2};
     server.use(http.get(PRISMA_URL, () => ok(ai)));
     const {unmount} = renderPanel();
     expect(await screen.findByRole('row', {name: 'By a person 2'})).toBeInTheDocument();
