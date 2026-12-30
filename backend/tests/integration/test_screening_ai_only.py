@@ -230,9 +230,12 @@ async def test_accept_names_the_person_and_stores_the_choice(
         "check_id": check,
         "expected": {"dropped": 0, "exclude": 2, "include": 4, "person": 0, "affected": 0},
     }
-    again = await request(db, MANAGER, "POST", url(project, "ai/check/accept"), body)
-    assert again.json()["data"]["accepted"] == read["accepted"]
-    assert len(await _choices(db, project)) == 2
+    for _ in range(2):
+        again = await request(db, MANAGER, "POST", url(project, "ai/check/accept"), body)
+        assert again.status_code == 200, again.text
+        assert again.json()["data"]["accepted"] == read["accepted"]
+        assert len(await _choices(db, project)) == 2
+        await decide_all(db, project)  # nor once the figures are no longer so
 
 
 @pytest.mark.parametrize("figure", ["dropped", "exclude", "include", "person", "affected"])
@@ -381,7 +384,8 @@ async def test_the_config_says_that_the_ai_was_let_decide(db_session: AsyncSessi
         read = await request(db, who, "GET", url(project, "config"))
         return read.json()["data"]["ai"]["title_abstract"]["accepted"]
 
-    await finished_check(db)
+    other, *_ = await finished_check(db)
+    await accepted(db, other)
     project, *_ = await finished_check(db)
     assert await told() is False
     await accepted(db, project)
