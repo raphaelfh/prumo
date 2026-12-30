@@ -258,6 +258,7 @@ const storedPolicy = (decides: string) => {
     full_text: {id: 'ft-1', decides: 'one_person', ai_match: false, match_shows: 'after', line: null},
     reviewer_capable: 2,
     can_remove_full_text: false,
+    ai_needs_full_text: true,
   });
   let read = of(decides);
   server.use(
@@ -316,6 +317,16 @@ describe('who decides', () => {
     expect(saves[0]).toMatchObject({title_abstract: 'one_person'});
     expect(saves[0]).not.toHaveProperty('title_abstract_ai');
     await waitFor(() => expect(setup.queryByRole('radio', {name: 'AI only'})).toBeNull());
+  });
+
+  it('after people were chosen, says that the AI holds the step and not that full text has answers', async () => {
+    serve(chosen('one_person', MANAGER), FOUND);
+    storedPolicy('one_person');
+    open(LIST);
+    await SCREENS.list();
+    const setup = await openSetup();
+    expect(await setup.findByText('People read there what the AI keeps, so the step stays')).toBeInTheDocument();
+    expect(setup.queryByText('Full text already has answers, so the step stays')).toBeNull();
   });
 
   it('back on AI only after the tick was taken off, nothing is left to save', async () => {

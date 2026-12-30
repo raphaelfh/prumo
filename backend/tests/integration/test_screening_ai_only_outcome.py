@@ -456,6 +456,9 @@ async def test_the_full_text_step_stays_while_something_the_ai_kept_does(
         }
         saved = await request(db, MANAGER, "PUT", url(project, "policy"), body)
         assert (saved.status_code == 200) is read["can_remove_full_text"], saved.text
+        assert (
+            read["ai_needs_full_text"] is not read["can_remove_full_text"]
+        )  # nobody answered there
         return bool(read["can_remove_full_text"])
 
     assert await can_remove() is False  # nothing decided yet: the choice alone

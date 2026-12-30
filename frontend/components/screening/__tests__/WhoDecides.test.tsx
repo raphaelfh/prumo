@@ -42,6 +42,7 @@ const NONE_STORED: ScreeningPolicyRead = {
   full_text: null,
   reviewer_capable: 2,
   can_remove_full_text: true,
+  ai_needs_full_text: false,
 };
 
 function stored(overrides: Partial<ScreeningPolicyRead> = {}): ScreeningPolicyRead {

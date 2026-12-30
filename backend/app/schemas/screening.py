@@ -108,6 +108,11 @@ class ScreeningPolicyRead(BaseModel):
     full_text: ScreeningPhaseChoice | None
     reviewer_capable: int
     can_remove_full_text: bool
+    ai_needs_full_text: bool = Field(
+        default=False,
+        description="The full-text step stays, answered or not, because the AI decides alone or "
+        "something it kept is not taken back.",
+    )
 
 
 class ScreeningPhasePreview(BaseModel):

@@ -26760,6 +26760,12 @@
       "ScreeningPolicyRead": {
         "description": "The current choices; a phase is null until the first save.",
         "properties": {
+          "ai_needs_full_text": {
+            "default": false,
+            "description": "The full-text step stays, answered or not, because the AI decides alone or something it kept is not taken back.",
+            "title": "Ai Needs Full Text",
+            "type": "boolean"
+          },
           "can_remove_full_text": {
             "title": "Can Remove Full Text",
             "type": "boolean"

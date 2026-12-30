@@ -88,15 +88,15 @@ interface PhaseChoiceProps {
   aiFirst?: {isWithoutCriteria: boolean; about: ReactNode};
   /** Under AI only. */
   aiOnlyAbout?: ReactNode;
-  /** The AI decides alone at title and abstract. */
-  isAfterAiOnly?: boolean;
+  /** The AI decides alone at title and abstract, or something it kept stands. */
+  isHeldByAi?: boolean;
   onChange: (value: Line) => void;
   /** Under the list. */
   children?: ReactNode;
 }
 
 /** One phase's radio list; guidance shows under the chosen line, a reason under one that is off. */
-function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout, isAfterAiOnly, onChange, children}: PhaseChoiceProps) {
+function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout, isHeldByAi, onChange, children}: PhaseChoiceProps) {
   const idPrefix = useId();
   const {title} = PHASES[phase];
   const options = PHASES[phase].options.filter(
@@ -110,7 +110,7 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout
     if (option === 'two_people' && tooFew) return t('screening', 'whoNeedsTwoMembers');
     if (option === 'ai_first' && aiFirst?.isWithoutCriteria) return t('screeningAi', 'noCriteria');
     if (option === 'none' && !read.can_remove_full_text) {
-      return isAfterAiOnly ? t('screeningAiOnly', 'stepStays') : t('screening', 'whoStepStays');
+      return isHeldByAi ? t('screeningAiOnly', 'stepStays') : t('screening', 'whoStepStays');
     }
     return null;
   };
@@ -481,7 +481,7 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
         stored={read.full_text?.decides}
         read={read}
         disabled={save.isPending}
-        isAfterAiOnly={read.title_abstract?.decides === 'ai_only'}
+        isHeldByAi={read.ai_needs_full_text}
         onChange={(line) => pick('full_text', line)}
       />
       <div role="status" className="mt-3 flex flex-col gap-0.5 text-[13px] text-muted-foreground empty:mt-0">

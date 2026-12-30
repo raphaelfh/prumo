@@ -147,14 +147,15 @@ class ScreeningPolicyService:
 
     async def read(self, project_id: UUID) -> ScreeningPolicyRead:
         policy = await load_policy(self.db, project_id)
+        ai_needs_it = await self._ai_needs_full_text(project_id, policy)
         return ScreeningPolicyRead(
             title_abstract=_choice(policy.title_abstract),
             full_text=_choice(policy.full_text),
             reviewer_capable=await self.members.count_reviewer_capable(project_id),
             can_remove_full_text=not (
-                await self._ai_needs_full_text(project_id, policy)
-                or await self.policies.has_full_text_work(project_id=project_id)
+                ai_needs_it or await self.policies.has_full_text_work(project_id=project_id)
             ),
+            ai_needs_full_text=ai_needs_it,
         )
 
     async def _ai_needs_full_text(self, project_id: UUID, policy: ProjectPolicy) -> bool:

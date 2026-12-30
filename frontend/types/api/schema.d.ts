@@ -15265,6 +15265,12 @@ export interface components {
          * @description The current choices; a phase is null until the first save.
          */
         ScreeningPolicyRead: {
+            /**
+             * Ai Needs Full Text
+             * @description The full-text step stays, answered or not, because the AI decides alone or something it kept is not taken back.
+             * @default false
+             */
+            ai_needs_full_text: boolean;
             /** Can Remove Full Text */
             can_remove_full_text: boolean;
             full_text: components["schemas"]["ScreeningPhaseChoice"] | null;
