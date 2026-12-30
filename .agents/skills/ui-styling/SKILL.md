@@ -95,7 +95,7 @@ Radix gives focus trap and return, arrow-key navigation, `aria-expanded` and Esc
 - **Side-by-side comparison**: `grid grid-cols-1 lg:grid-cols-2 gap-px bg-border` with `bg-card min-w-0` children draws one 1px divider without doubled borders.
 - **PDF viewer chrome**: `ResizablePanelGroup`, a `bg-muted/30` backdrop, a sticky `h-10 border-b border-border/40` toolbar; live reference `frontend/components/runs/RunPdfContent.tsx`.
 - **Resizable panels** (react-resizable-panels v4): a numeric size is pixels, so write percentages as strings (`defaultSize="50%"`); Group and Panel stamp `data-testid={id}` over any explicit `data-testid`, so the panel `id` is the test selector; style orientation through the Separator's `aria-orientation`.
-- **Overlays** read their classes from `components/ui/overlay-frame.ts`: centered with `inset-0 m-auto`, never `translate-*` (v4's `translate` property composes with the animation's `transform` and makes the frame jump). Size and height live only in the cva variants; sizes and when to use a dialog are in `frontend-ux` § 8.
+- **Overlays** read their classes from `components/ui/overlay-frame.ts`: centered with `inset-0 m-auto`, never `translate-*` (v4's `translate` property composes with the animation's `transform` and makes the frame jump). A wrapper between the frame and its body is `flex-auto`, never `flex-1`: Safari 26 reads its 0% basis as zero height. Size and height live only in the cva variants; sizes and when to use a dialog are in `frontend-ux` § 8.
 - **`field-just-updated`** (in `index.css`): toggle it for about 1.5 s after an AI refresh writes a value; never invent a second highlight.
 
 ## Symptoms

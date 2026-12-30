@@ -57,7 +57,7 @@ function SaveForm({doc, onOpenChange, onOutcome}: Omit<SaveDialogProps, 'open' |
   const error = form.formState.errors.note?.message;
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex min-h-0 flex-1 flex-col">
+    <form onSubmit={(event) => void submit(event)} className="flex min-h-0 flex-auto flex-col">
       <DialogHeader>
         <DialogTitle>{t('protocol', 'saveTitle')}</DialogTitle>
         <DialogDescription>{t('protocol', 'saveDescription')}</DialogDescription>

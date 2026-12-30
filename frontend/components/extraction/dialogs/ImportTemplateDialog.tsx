@@ -135,7 +135,7 @@ export function ImportTemplateDialog({
         </DialogHeader>
 
         <DialogBody className="flex flex-col overflow-hidden">
-        <Tabs defaultValue="catalogue" className="flex min-h-0 w-full flex-1 flex-col">
+        <Tabs defaultValue="catalogue" className="flex min-h-0 w-full flex-auto flex-col">
           <TabsList className="shrink-0 self-start">
             <TabsTrigger value="catalogue" data-testid="import-template-tab-catalogue">
               {t('templateConfig', 'importTabCatalogue')}
@@ -148,7 +148,7 @@ export function ImportTemplateDialog({
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="catalogue" className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+          <TabsContent value="catalogue" className="mt-3 min-h-0 flex-auto space-y-2 overflow-y-auto pr-1">
             {loadingTemplates ? (
               <div className="flex min-h-[50dvh] items-center justify-center p-8">
                 <Loader2 className="h-6 w-6 animate-spin mr-2" />
@@ -256,12 +256,12 @@ export function ImportTemplateDialog({
             </div>
           </TabsContent>
 
-          <TabsContent value="file" className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          <TabsContent value="file" className="mt-3 min-h-0 flex-auto space-y-3 overflow-y-auto pr-1">
             <ImportTemplateJsonGuidance />
             <ImportTemplateFilePane projectId={projectId} onImported={closeAfterImport} />
           </TabsContent>
 
-          <TabsContent value="project" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+          <TabsContent value="project" className="mt-3 min-h-0 flex-auto overflow-y-auto pr-1">
             <ProjectTemplatesList projectId={projectId} onSwitched={closeWith} />
           </TabsContent>
         </Tabs>
