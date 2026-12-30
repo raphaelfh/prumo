@@ -166,6 +166,7 @@ export const reporting = {
   mRetrieval: 'Full-text retrieval: {{n}} reports could not be retrieved.',
   mRetrievalOne: 'Full-text retrieval: 1 report could not be retrieved.',
   mRetrievalAll: 'Full-text retrieval: every report sought was retrieved.',
+  mRetrievalNoneSoFar: 'Full-text retrieval: no report had been recorded as not retrieved.',
   mRetrievalUnrecorded: 'Full-text retrieval: not recorded.',
   mInProgress: 'Full-text screening was still in progress when this text was generated.',
   mExternal: 'External selection: {{n}} reports were selected outside prumo ({{list}}).',

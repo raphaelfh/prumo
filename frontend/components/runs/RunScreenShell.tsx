@@ -10,7 +10,7 @@
  * and the template shape the consensus table resolves over.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { History } from 'lucide-react';
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
@@ -85,6 +85,15 @@ export function RunScreenShell(props: RunScreenShellProps) {
 
   // ⌘K palette + the status popover its "View run status" action opens.
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // What opened it last: ⌘K shows everything, a control the articles alone.
+  // Apart from the open flag, so the content stays put while the palette closes.
+  const [paletteOpener, setPaletteOpener] = useState<'keys' | 'counter' | 'more'>('keys');
+  const counterRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const openPalette = (opener: typeof paletteOpener) => {
+    setPaletteOpener(opener);
+    setPaletteOpen(true);
+  };
   const [statusOpen, setStatusOpen] = useState(false);
 
   // Every run-screen binding ([ / ], ⌘K, Escape) lives in the one shared hook,
@@ -94,7 +103,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
     articles: worklist.articles,
     currentArticleId: worklist.currentId,
     onNavigateToArticle: worklist.goToArticle,
-    onTogglePalette: () => setPaletteOpen((prev) => !prev),
+    onTogglePalette: () => (paletteOpen ? setPaletteOpen(false) : openPalette('keys')),
     onClosePalette: () => setPaletteOpen(false),
   });
 
@@ -125,6 +134,9 @@ export function RunScreenShell(props: RunScreenShellProps) {
     paletteActions.push({ id: 'status', label: t('runs', 'viewRunStatus'), run: () => setStatusOpen(true) });
   }
   const pageable = worklist.articles.length > 1;
+  // The pager is absent for an open article outside the list (`Worklist`).
+  const paged = pageable && worklist.articles.some((a) => a.id === worklist.currentId);
+  const articlesOnly = paletteOpener !== 'keys';
 
   // HeaderShell (inside RunHeader) owns the @container/headerbar. The palette
   // is a SIBLING of the header, not a child: it renders above it.
@@ -135,7 +147,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
           kind,
           stage,
           isRevision: !!lifecycle.parentRunId,
-          role: permissions.userRole,
+          // Until a read succeeds the hook reports `reviewer`, which is a guess.
+          role: permissions.roleKnown ? permissions.userRole : undefined,
           isBlind: permissions.isBlindMode,
           canReveal: reveal.canReveal,
           onReveal: reveal.onReveal,
@@ -170,6 +183,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
             articles={worklist.articles}
             currentId={worklist.currentId}
             onNavigate={worklist.goToArticle}
+            onChoose={() => openPalette('counter')}
+            counterRef={counterRef}
           />
         </RunHeader.Center>
 
@@ -190,7 +205,11 @@ export function RunScreenShell(props: RunScreenShellProps) {
             onOpenSuggestions={props.ai.onOpenSuggestions}
           />
           <RunHeader.PrimaryAction />
-          <Utility onTogglePanel={reader.pdf.toggle}>
+          <Utility
+            onGoToArticle={pageable && !paged ? () => openPalette('more') : undefined}
+            onTogglePanel={reader.pdf.toggle}
+            moreRef={moreRef}
+          >
             {reopen.canReopen && (
               <RunHeader.MenuItem onSelect={() => void reopen.reopenRevision()}>
                 {reopen.reopening ? spec.menu.reopening : spec.menu.reopenRevision}
@@ -209,9 +228,15 @@ export function RunScreenShell(props: RunScreenShellProps) {
       <RunHeader.CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
-        actions={paletteActions}
+        actions={articlesOnly ? [] : paletteActions}
+        placeholder={articlesOnly ? t('runs', 'searchArticles') : undefined}
         articles={pageable ? worklist.articles : undefined}
         onNavigate={pageable ? worklist.goToArticle : undefined}
+        onCloseAutoFocus={(event) => {
+          if (!articlesOnly) return;
+          event.preventDefault();
+          (paletteOpener === 'counter' ? counterRef : moreRef).current?.focus();
+        }}
       />
       <ReopenExtractionDialog
         kind={kind}
@@ -270,7 +295,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
         // Published/revision banner between header and panels (spec 2026-07-02 D4).
         <HITLPublishedBanner
           kind={kind}
-          finalized={reopen.canReopen}
+          finalized={reopen.published}
+          canReopen={reopen.canReopen}
           parentRunId={lifecycle.parentRunId}
           onReopen={() => void reopen.reopenRevision()}
           reopening={reopen.reopening}

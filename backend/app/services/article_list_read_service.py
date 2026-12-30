@@ -132,8 +132,12 @@ async def list_project_articles(
         stmt = stmt.where(has_pdf_expr if has_pdf else ~has_pdf_expr)
 
     if has_text is not None:
-        is_parsed = latest_pdf_status == "parsed"
-        stmt = stmt.where(is_parsed if has_text else ~is_parsed)
+        # No PDF gives a NULL status, which `!=` would drop from both answers.
+        stmt = stmt.where(
+            latest_pdf_status == "parsed"
+            if has_text
+            else latest_pdf_status.is_distinct_from("parsed")
+        )
 
     values = decode_cursor(cursor, arity=2)
     if values is not None:

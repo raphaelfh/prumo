@@ -336,7 +336,8 @@ test('shortcuts accept, focus and navigate but never while typing, in an open me
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(focusButton).toHaveAttribute('aria-pressed', 'false');
 
-  await page.getByRole('button', {name: 'Help and shortcuts', exact: true}).click();
+  await page.locator('header').getByRole('button', {name: 'More options', exact: true}).click();
+  await page.getByRole('menuitem', {name: 'Help and shortcuts', exact: true}).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('f');
   expect(await visibleRowCount(page), '"f" inside an open dialog must not enter focus mode').toBeGreaterThan(1);

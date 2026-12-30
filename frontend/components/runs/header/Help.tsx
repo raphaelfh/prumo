@@ -1,7 +1,4 @@
-import { HelpCircle } from 'lucide-react';
-import { IconButton } from '@/components/patterns/IconButton';
 import { KbdBadge } from '@/components/ui/kbd-badge';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { t } from '@/lib/copy';
 import { RUN_SHORTCUTS } from '@/lib/runs/shortcuts';
@@ -16,9 +13,7 @@ const GLOSSARY: ('glossaryExtract' | 'glossaryAssessment' | 'glossaryConsensus' 
 ];
 
 /**
- * The help body = keyboard shortcuts + workflow glossary. Extracted so the same
- * content renders inside the inline Popover (wide header) AND the kebab-triggered
- * Dialog (narrow header, where Help has folded into the "three dots").
+ * The help body = keyboard shortcuts + workflow glossary.
  */
 function HelpContent() {
   // Kind-aware glossary: QA runs call the extract stage "Assessment" (the
@@ -49,32 +44,21 @@ function HelpContent() {
 }
 
 /**
- * One "?" help panel = keyboard shortcuts + workflow glossary. Replaces the
- * ⌘K discoverability chip (the palette stays reachable by keyboard).
+ * Help and shortcuts, opened from "More options". A controlled Dialog: a
+ * Popover cannot anchor to a menu item, which unmounts with its menu.
  */
-export function Help() {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <IconButton label={t('runs', 'helpButton')} icon={<HelpCircle strokeWidth={1.5} aria-hidden="true" />} />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 text-[13px]">
-        <p className="mb-2 font-medium">{t('runs', 'helpTitle')}</p>
-        <HelpContent />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/**
- * The same help body in a Dialog. Used when the header narrows and Help folds
- * into the kebab: a Popover anchored to a portaled DropdownMenuItem is not
- * viable, so the menu item opens this controlled Dialog instead.
- */
-export function HelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function HelpDialog({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t('runs', 'helpTitle')}</DialogTitle>
         </DialogHeader>

@@ -7,7 +7,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
  * Why JS measurement and not a container query: the affordances that fold at
  * narrow widths live inside the kebab's `DropdownMenuContent`, which Radix
  * portals OUT of the `@container/headerbar` element — so `@[..]/headerbar:`
- * utilities cannot gate them. A measured width can. The default breakpoint
+ * utilities cannot gate them. A measured width can. (`CompareToggle` has the
+ * same problem with its portaled tooltip.) The default breakpoint
  * mirrors the 640px (`@[40rem]`) region where the header's mid-width folds
  * cluster, so inline collapse and kebab fold cross over at a similar width.
  *

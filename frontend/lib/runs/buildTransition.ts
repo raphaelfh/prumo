@@ -30,6 +30,8 @@ export type TransitionGate =
 export interface BuildTransitionArgs {
   stage: ExtractionRunStage | null;
   canResolveConflicts: boolean;
+  /** The caller may answer the form, so the server takes their Mark ready. */
+  canReview: boolean;
   /** Every diverging coord carries a consensus decision. */
   divergencesResolved: boolean;
   /** The caller is in reviewers_ready (flips the Mark-ready label). */
@@ -64,11 +66,11 @@ function blocked(
  * reviewers signal readiness during EXTRACT, an arbitrator opens CONSENSUS (a
  * real, visitable stage — never skipped), and finalize only happens from
  * inside consensus via approve-finalize. Returns null where the caller has no
- * primary action (consensus without arbitration rights, finalized, pending,
+ * primary action (extract as a viewer, consensus without arbitration rights, finalized, pending,
  * cancelled, no run).
  */
 export function buildTransition(args: BuildTransitionArgs): StageTransition | null {
-  const { stage, canResolveConflicts, divergencesResolved, isReady, gate } = args;
+  const { stage, canResolveConflicts, canReview, divergencesResolved, isReady, gate } = args;
   const { onMarkReady, onOpenConsensus, onApproveFinalize, onGuide } = args;
 
   if (stage === 'extract') {
@@ -82,6 +84,7 @@ export function buildTransition(args: BuildTransitionArgs): StageTransition | nu
         onAdvance: onOpenConsensus,
       };
     }
+    if (!canReview) return null;
     // Reviewer: per-reviewer ready signal. `to` names the display node only —
     // onMarkReady never advances the run.
     if (gate.kind === 'qa') {

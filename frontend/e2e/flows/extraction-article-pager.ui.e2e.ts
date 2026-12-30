@@ -214,15 +214,15 @@ test.describe("Extraction article pager", () => {
     await pendingEditSurvivesKeyboardArticleChange(page, testInfo, { holdNextArticleBootstrapUntilFlush: true });
   });
 
-  test("the pager renders two buttons and an inert counter", async ({ page }) => {
+  test("the position between the arrows opens the list of articles", async ({ page }) => {
     const { pager } = await openFixtureArticle(page);
-    await expect(pager.getByRole("button")).toHaveCount(2);
-    await expect(pager).toContainText(/\d+\s*\/\s*\d+/);
+    await expect(pager.getByRole("button")).toHaveCount(3);
+    await pager.getByRole("button", { name: /^go to article, \d+ of \d+$/i }).click();
+    await expect(page.getByPlaceholder("Search articles…")).toBeVisible();
   });
 
   test("the pager also renders with ?scope=all", async ({ page }) => {
     const { pager } = await openFixtureArticle(page, "?scope=all");
-    await expect(pager.getByRole("button")).toHaveCount(2);
-    await expect(pager).toContainText(/\d+\s*\/\s*\d+/);
+    await expect(pager.getByRole("button", { name: /^go to article, \d+ of \d+$/i })).toBeVisible();
   });
 });

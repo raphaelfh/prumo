@@ -22,6 +22,7 @@ function makeArgs(gate: TransitionGate, overrides: Partial<BuildTransitionArgs> 
   return {
     stage: null,
     canResolveConflicts: false,
+    canReview: true,
     divergencesResolved: true,
     isReady: false,
     gate,
@@ -51,6 +52,17 @@ describe.each([
     expect(r!.tooltip).toBe('runHeaderStartConsensusTooltip');
     expect(r!.gate.ok).toBe(true); // the manager opens consensus at will
     expect(r!.onAdvance).toBe(onOpenConsensus);
+  });
+
+  it('extract without the reviewer capability → null: the server refuses Mark ready', () => {
+    const complete = gate.kind === 'extraction' ? { ...gate, isComplete: true } : gate;
+    expect(buildTransition(makeArgs(complete, { stage: 'extract', canReview: false }))).toBeNull();
+    expect(buildTransition(makeArgs(gate, { stage: 'extract', canReview: false }))).toBeNull();
+  });
+
+  it('an arbitrator needs no reviewer capability to open consensus', () => {
+    const r = buildTransition(makeArgs(gate, { stage: 'extract', canResolveConflicts: true, canReview: false }));
+    expect(r!.label).toBe('runHeaderStartConsensus');
   });
 
   it('consensus + manager + resolved → Approve & finalize, onAdvance===onApproveFinalize', () => {

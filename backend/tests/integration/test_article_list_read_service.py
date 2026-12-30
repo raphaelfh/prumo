@@ -103,6 +103,21 @@ async def test_has_pdf_has_text_filters(db_session: AsyncSession) -> None:
     )
     by_id = {row.article_id: row for row in page.articles}
 
+    for has_text, expected in (
+        (True, {parsed_only}),
+        (False, {no_file, pending_only, stale_parsed}),
+    ):
+        filtered = await article_list_read_service.list_project_articles(
+            db_session,
+            project_id=SEED.secondary_project,
+            query="ZQ3-",
+            has_pdf=None,
+            has_text=has_text,
+            cursor=None,
+            limit=25,
+        )
+        assert {row.article_id for row in filtered.articles} == expected
+
     assert by_id[no_file].has_pdf is False
     assert by_id[no_file].has_text is False
     assert by_id[no_file].text_status is None

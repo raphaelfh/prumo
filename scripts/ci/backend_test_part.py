@@ -14,8 +14,12 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 
-# Files that take as long as a part does: part 1 runs them and nothing else.
-SLOW = ("tests/integration/test_migration_roundtrip.py",)
+# The files that take minutes each: part 1 runs them and nothing else, so that
+# two of them never meet in a part that also has its share of the others.
+SLOW = (
+    "tests/integration/test_duplicates_scale.py",
+    "tests/integration/test_migration_roundtrip.py",
+)
 
 
 def all_files() -> list[str]:

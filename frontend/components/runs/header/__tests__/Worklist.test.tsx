@@ -5,7 +5,12 @@ import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Worklist } from '@/components/runs/header/Worklist';
 
-vi.mock('@/lib/copy', () => ({ t: (_n: string, k: string) => k }));
+vi.mock('@/lib/copy', async () => {
+  const { runs } = await vi.importActual<typeof import('@/lib/copy/runs')>('@/lib/copy/runs');
+  // The counter's words are under test; the rest reads as its key.
+  const real = { worklistChoose: runs.worklistChoose, worklistCounter: runs.worklistCounter } as Record<string, string>;
+  return { t: (_n: string, k: string) => real[k] ?? k };
+});
 
 const articles = [
   { id: 'a1', title: 'Article One' },
@@ -16,20 +21,26 @@ const articles = [
 function renderWorklist(props: Partial<React.ComponentProps<typeof Worklist>> = {}) {
   return render(
     <TooltipProvider>
-      <Worklist articles={articles} currentId="a2" onNavigate={vi.fn()} {...props} />
+      <Worklist articles={articles} currentId="a2" onNavigate={vi.fn()} onChoose={vi.fn()} {...props} />
     </TooltipProvider>,
   );
 }
 
 describe('RunHeader.Worklist', () => {
-  it('renders exactly two buttons — the counter is not interactive', () => {
-    renderWorklist();
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+  it('the counter is a button that shows the position and opens the article list', async () => {
+    const onChoose = vi.fn();
+    renderWorklist({ onChoose });
+    const counter = screen.getByRole('button', { name: 'Go to article, 2 of 3' });
+    expect(counter).toHaveTextContent('2 of 3');
+    expect(counter).toHaveAttribute('aria-haspopup', 'dialog');
+    await userEvent.click(counter);
+    expect(onChoose).toHaveBeenCalledOnce();
   });
 
-  it('shows the position as text', () => {
-    renderWorklist();
-    expect(screen.getByRole('navigation')).toHaveTextContent('2 / 3');
+  it('pads the position, so paging cannot shift the centre of the header', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `a${i + 1}`, title: `Article ${i + 1}` }));
+    renderWorklist({ articles: many, currentId: 'a9' });
+    expect(screen.getByRole('button', { name: 'Go to article, 9 of 12' }).textContent).toBe('\u20079 of 12');
   });
 
   it('names the nav with the position for assistive tech', () => {
@@ -43,9 +54,6 @@ describe('RunHeader.Worklist', () => {
     expect(status).toHaveTextContent('worklistPositionLabel');
     expect(status).toHaveClass('sr-only');
     expect(status).toHaveAttribute('aria-live', 'polite');
-    // The visible counter stays aria-hidden so the position is not announced
-    // twice (once by the live region, once by the visible text).
-    expect(screen.getByText('3 / 3')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('calls onNavigate with the previous article id', async () => {
@@ -75,7 +83,7 @@ describe('RunHeader.Worklist', () => {
     prev.focus();
     expect(prev).toHaveFocus();
     expect(screen.getByRole('button', { name: 'articleNext' })).not.toHaveAttribute('aria-disabled');
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getAllByRole('button')).toHaveLength(3);
     // Guarded click: still wired to a handler, but it must not navigate.
     await userEvent.click(prev);
     expect(onNavigate).not.toHaveBeenCalled();
@@ -90,7 +98,7 @@ describe('RunHeader.Worklist', () => {
     next.focus();
     expect(next).toHaveFocus();
     expect(screen.getByRole('button', { name: 'articlePrevious' })).not.toHaveAttribute('aria-disabled');
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getAllByRole('button')).toHaveLength(3);
     await userEvent.click(next);
     expect(onNavigate).not.toHaveBeenCalled();
   });
@@ -98,7 +106,7 @@ describe('RunHeader.Worklist', () => {
   it('renders nothing for a single-article worklist', () => {
     const { container } = render(
       <TooltipProvider>
-        <Worklist articles={[articles[0]]} currentId="a1" onNavigate={vi.fn()} />
+        <Worklist articles={[articles[0]]} currentId="a1" onNavigate={vi.fn()} onChoose={vi.fn()} />
       </TooltipProvider>,
     );
     expect(container).toBeEmptyDOMElement();
@@ -107,7 +115,7 @@ describe('RunHeader.Worklist', () => {
   it('renders nothing when the current article is not in the worklist', () => {
     const { container } = render(
       <TooltipProvider>
-        <Worklist articles={articles} currentId="missing" onNavigate={vi.fn()} />
+        <Worklist articles={articles} currentId="missing" onNavigate={vi.fn()} onChoose={vi.fn()} />
       </TooltipProvider>,
     );
     expect(container).toBeEmptyDOMElement();

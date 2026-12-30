@@ -10,6 +10,7 @@
  * must commit only the most-recent fetch's result.
  */
 
+import {useEffect} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {act, renderHook, waitFor} from '@testing-library/react';
 
@@ -81,5 +82,99 @@ describe('useComparisonPermissions', () => {
     // The stale p1 response must NOT clobber the fresh p2 permissions.
     expect(result.current.canSeeOthers).toBe(true);
     expect(result.current.isBlindMode).toBe(false);
+  });
+
+  describe('roleKnown', () => {
+    const failed = {ok: false, error: new Error('offline')} as unknown as Result;
+    /** Each read answers when the test says so. */
+    function deferredReads() {
+      const answers: Array<(r: Result) => void> = [];
+      vi.mocked(loadComparisonPermissions).mockImplementation(
+        () => new Promise<Result>((resolve) => answers.push(resolve)),
+      );
+      return {
+        started: (n: number) => waitFor(() => expect(answers).toHaveLength(n)),
+        answer: (r: Result) => act(async () => answers.at(-1)!(r)),
+      };
+    }
+    const renderPermissions = () =>
+      renderHook(({projectId}) => useComparisonPermissions(projectId, 'u1', 'extraction'), {
+        initialProps: {projectId: 'p1'},
+      });
+
+    it('is false through the first load, true after it, and stays true during a refresh', async () => {
+      const reads = deferredReads();
+      const {result} = renderPermissions();
+      await reads.started(1);
+      expect(result.current.roleKnown).toBe(false);
+      await reads.answer(okResult(false));
+      expect(result.current.roleKnown).toBe(true);
+
+      act(() => void result.current.refresh());
+      await reads.started(2);
+      expect(result.current.loading).toBe(true);
+      expect(result.current).toMatchObject({roleKnown: true, userRole: 'manager'});
+      await reads.answer(okResult(true));
+      expect(result.current.roleKnown).toBe(true);
+    });
+
+    it('is false after a failed read, first or refresh', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const reads = deferredReads();
+      const {result} = renderPermissions();
+      await reads.started(1);
+      await reads.answer(failed);
+      expect(result.current).toMatchObject({roleKnown: false, userRole: 'reviewer', loading: false});
+
+      act(() => void result.current.refresh());
+      await reads.started(2);
+      await reads.answer(okResult(false));
+      expect(result.current.roleKnown).toBe(true);
+      act(() => void result.current.refresh());
+      await reads.started(3);
+      await reads.answer(failed);
+      expect(result.current.roleKnown).toBe(false);
+    });
+
+    it('is false from the render that changes the ids, with nothing kept of the old project', async () => {
+      const reads = deferredReads();
+      const seen: Array<[string, boolean, boolean]> = [];
+      const {rerender} = renderHook(
+        ({projectId}) => {
+          const p = useComparisonPermissions(projectId, 'u1', 'extraction');
+          useEffect(() => {
+            seen.push([projectId, p.roleKnown, p.canResolveConflicts]);
+          });
+        },
+        {initialProps: {projectId: 'p1'}},
+      );
+      await reads.started(1);
+      await reads.answer(okResult(false));
+      expect(seen.at(-1)).toEqual(['p1', true, true]);
+
+      rerender({projectId: 'p2'});
+      await reads.started(2);
+      const onP2 = () => seen.filter(([id]) => id === 'p2');
+      expect(onP2().length).toBeGreaterThan(0);
+      expect(onP2().every(([, known, resolves]) => !known && !resolves)).toBe(true);
+      await reads.answer(okResult(false));
+      expect(seen.at(-1)).toEqual(['p2', true, true]);
+    });
+
+    it('ignores a refresh handed out for the old ids', async () => {
+      const reads = deferredReads();
+      const {result, rerender} = renderPermissions();
+      await reads.started(1);
+      await reads.answer(okResult(false));
+      const oldRefresh = result.current.refresh;
+
+      rerender({projectId: 'p2'});
+      await reads.started(2);
+      await act(() => oldRefresh());
+      expect(loadComparisonPermissions).toHaveBeenCalledTimes(2);
+      expect(loadComparisonPermissions).toHaveBeenLastCalledWith('p2', 'u1', 'extraction');
+      await reads.answer(okResult(true));
+      expect(result.current).toMatchObject({roleKnown: true, canSeeOthers: true});
+    });
   });
 });

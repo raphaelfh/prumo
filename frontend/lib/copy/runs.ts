@@ -26,9 +26,13 @@ export const runs = {
   stageExplainConsensus: 'The manager reconciles differences and approves.',
   stageExplainConsensusArbiter: 'Resolve divergences, then approve and publish.',
   stageExplainFinalized: 'Published values, read-only — reopen to edit.',
+  stageExplainFinalizedViewer: 'Published values, read-only.',
   // RunStatus chip + popover chrome
   runStatusLabel: 'Run status',
   runStatusChipLabel: 'Run status: {{stage}}',
+  chipRequired: '{{done}} of {{total}}',
+  chipReadyLabel: '{{done}} of {{total}} reviewers ready',
+  chipToResolve: '{{count}} to resolve',
   statusRequiredFields: '{{done}} of {{total}} required fields',
   statusViewDivergence: 'View',
   statusYouReviewAs: 'You review as {{role}}',
@@ -39,7 +43,7 @@ export const runs = {
   finalize: 'Finalize',
   // Reviewers
   reviewersDiffer: '{{count}} differ',
-  reviewersReadyHint: '{{ready}}/{{total}} ready',
+  reviewersReadyHint: '{{done}}/{{total}} ready',
   reviewersOfExpected: '{{count}} of {{required}} reviewers',
   // Status popover (role / blind reveal)
   blindSuffix: 'blind',
@@ -63,6 +67,8 @@ export const runs = {
   articlePrevious: 'Previous article',
   articleNext: 'Next article',
   worklistPositionLabel: 'Article {{n}} of {{m}}',
+  worklistChoose: 'Go to article, {{n}} of {{m}}',
+  worklistCounter: '{{n}} of {{m}}',
   aiPendingSuggestions: '{{n}} AI suggestions pending',
   compareToggleLabel: 'Compare',
   // Review question drift (header chip)
@@ -72,6 +78,7 @@ export const runs = {
   // CommandPalette
   commandTitle: 'Command palette',
   commandPlaceholder: 'Type a command or search…',
+  searchArticles: 'Search articles…',
   commandEmpty: 'No results',
   commandActions: 'Actions',
   commandGoToArticle: 'Go to article…',
@@ -79,7 +86,7 @@ export const runs = {
   // SidebarToggle (left, mirrors PanelToggle)
   sidebarToggle: 'Toggle navigation',
   // Phone focus-mode hamburger — opens the project navigation drawer.
-  // Help panel ("?" button)
+  // Help dialog ("More options")
   helpButton: 'Help and shortcuts',
   helpTitle: 'Help',
   shortcutsHeading: 'Keyboard shortcuts',
@@ -99,11 +106,12 @@ export const runs = {
   glossaryConsensus: 'Consensus — reconcile diverging reviewer values.',
   glossaryFinalize: 'Finalize — lock and publish the agreed values.',
   glossaryBlind: 'Blind — you cannot see other reviewers’ values.',
-  glossaryDiffer: '"N differ" — fields where reviewers disagree.',
+  glossaryDiffer: '"N differ" — fields where reviewers disagree, still unresolved.',
 
   // Published / read-only state (shared HITLStatusBadges + sub-header banner)
   published: 'Published',
   publishedReadOnlyNotice: 'Published values — read-only. Reopen to edit.',
+  publishedReadOnlyNoticeViewer: 'Published values — read-only.',
   reopenForRevision: 'Reopen for revision',
   reopening: 'Reopening…',
   revisionDerivedFrom: 'Derived from a previous version',
