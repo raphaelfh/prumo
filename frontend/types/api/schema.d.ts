@@ -14190,9 +14190,9 @@ export interface components {
             stop_waiting?: number | null;
             /**
              * Why Not
-             * @description criteria_changed: the AI would be asked something else than in the check.
+             * @description criteria_changed: the AI would be asked something else than in the check. few_left: so few of its records are left that the figures would tell what the AI found.
              */
-            why_not: ("check_open" | "ai_off" | "no_full_text" | "criteria_changed") | null;
+            why_not: ("check_open" | "ai_off" | "no_full_text" | "criteria_changed" | "few_left") | null;
         };
         /** ScreeningAiAccepted */
         ScreeningAiAccepted: {
@@ -14772,6 +14772,12 @@ export interface components {
         };
         /** ScreeningAiPhaseConfigRead */
         ScreeningAiPhaseConfigRead: {
+            /**
+             * Accepted
+             * @description A manager once let the AI decide alone, so there may be decisions to take back.
+             * @default false
+             */
+            accepted: boolean;
             /**
              * Checking
              * @description A random check is open: until it ends nothing the AI found is shown to anybody, and who decides cannot be changed.

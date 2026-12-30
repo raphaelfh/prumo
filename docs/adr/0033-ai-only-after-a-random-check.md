@@ -91,6 +91,7 @@ PRISMA 2020 asks for details of the automation tools used ([item 8](https://doi.
 - Good: each exclusion by the AI has a criterion, a quote and a way back.
 - Bad: records are excluded that nobody has read, and some of them will be relevant.
 - Bad: the check costs hundreds of answers where few records are relevant. A review with fewer than 10 records to keep can never finish one.
+- Bad: with fewer than 10 records of the check left, nothing can be accepted, and people answer them. The figures over so few would tell what the AI found in a record before anybody answered it.
 - Bad: under two people the acceptance makes one answer enough for each record.
 - Bad: the warning will be read past by some. Methods repeats it where a reader of the review sees it.
 

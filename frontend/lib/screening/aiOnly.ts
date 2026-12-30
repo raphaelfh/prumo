@@ -102,6 +102,7 @@ const WHY: Record<Exclude<WhyNot, 'check_open'>, Key> = {
   not_read: 'whyNotRead',
   too_few: 'whyTooFew',
   criteria_changed: 'whyCriteriaChanged',
+  few_left: 'whyFewLeft',
 };
 /** Those of a write alone. */
 const REFUSED: Record<string, Key> = {

@@ -29,7 +29,7 @@ from app.models.screening_ai import (
 )
 from app.models.user import Profile
 from app.repositories.screening_repository import ScreeningRepository
-from app.services import screening_ai_decisions
+from app.services import screening_ai_decisions, screening_ai_only
 from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_ai_decisions import decide_batch
 from app.services.screening_ai_reading import identity_now
@@ -95,6 +95,7 @@ UNSURE: dict[str, Any] = {"verdicts": ("unclear", "unclear"), "side": "unsure", 
 def kicks(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     ready_to_read(monkeypatch)
     monkeypatch.setattr(screening_ai_tasks, "kick_ai_reading", AsyncMock())
+    monkeypatch.setattr(screening_ai_only, "LEFT", 1)  # so that a test can name every record
     kick = AsyncMock()
     monkeypatch.setattr(screening_ai_tasks, "kick_ai_decisions", kick)
     return kick
@@ -335,6 +336,58 @@ async def test_accept_and_the_batch_ask_for_the_step_again(db_session: AsyncSess
     await add_choice(db, project, "one_person", ai_match=True)  # past it too: the check goes on
     await db.commit()
     assert not await decide_batch(db, project)
+
+
+async def test_with_few_records_left_the_acceptance_tells_no_side(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The figures over one record say what the AI found in it, before anybody answered it."""
+    db = db_session
+    monkeypatch.setattr(screening_ai_only, "LEFT", 10)
+    project, records, _ = await finished_check(db, 20, against=(12, 13))
+    shown = (await check_read(db, project))["acceptance"]
+    assert (shown["can_accept"], shown["exclude"], shown["include"]) == (True, 2, 8)
+    figures = {k: shown[k] for k in ("exclude", "include", "person", "affected")}
+    await answer(db, MANAGER, records[12], "include")  # nine are left
+    shown = (await check_read(db, project))["acceptance"]
+    assert (shown.pop("can_accept"), shown.pop("why_not")) == (False, "few_left")
+    assert set(shown.values()) == {None}
+    # The figures of an older page, or the right ones guessed: one refusal.
+    for guess in (figures, figures | {"exclude": 1}):
+        refused = await ask_accept(db, project, **guess)
+        assert (code(refused), refused.json()["error"]["details"]) == (
+            NOT_READY,
+            {"why": "few_left"},
+        )
+    assert await _choices(db, project) == [("one_person", True)]
+
+
+async def test_few_left_does_not_tell_that_a_colleague_answered(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = db_session
+    monkeypatch.setattr(screening_ai_only, "LEFT", 10)
+    project, records, _ = await finished_check(db, 20, decides="two_people")
+    colleague = await add_member(db, project, "reviewer")
+    await answer(db, colleague, records[12], "include")
+    assert (await check_read(db, project))["acceptance"]["can_accept"] is True
+
+
+async def test_the_config_says_that_the_ai_was_let_decide(db_session: AsyncSession) -> None:
+    """For the screens: a project where it never was asks for nothing about it."""
+    db = db_session
+
+    async def told(who: UUID = MANAGER) -> bool:
+        read = await request(db, who, "GET", url(project, "config"))
+        return read.json()["data"]["ai"]["title_abstract"]["accepted"]
+
+    await finished_check(db)
+    project, *_ = await finished_check(db)
+    assert await told() is False
+    await accepted(db, project)
+    assert await told() is True
+    assert (await save_choice(db, project, decides="one_person")).status_code == 200
+    assert await told() is True  # what the AI decided can still be taken back
 
 
 async def _extract(db: AsyncSession, project: UUID, record: UUID) -> None:

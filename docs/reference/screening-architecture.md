@@ -200,7 +200,9 @@ It tells how many of the records people keep the AI alone would drop. The check 
 A choice of who decides at title and abstract that no policy write can make. A manager does a random
 check (`services/screening_ai_only.py`) and accepts its result: `accept` stores the choice with
 their name. Refused without a full-text step, after changed criteria, and when the figures they read
-are no longer so.
+are no longer so. Also refused, without a figure, once fewer than 10 records of the check are left
+(`LEFT`): the figures over one record would say what the AI found in it before anybody answered.
+Larger remains whose records all fall on one side still tell it; the figures are what a manager accepts.
 
 - **What it decides** (`services/screening_ai_decisions.py`, `_judge`): records the check drew that
   nobody answered or saw a result of, by the reading the check pinned. One with more than half of the
@@ -219,7 +221,8 @@ are no longer so.
   (`show=ai_excluded`), and one line tells how many nobody has read. A record kept by the AI says so at full
   text. PRISMA splits the exclusions at title and abstract into by a person and by automation tools (AI).
 - **Taking back** withdraws every decision but those of a record whose report has an answer at full
-  text, and lets one person decide. No row of a person changes.
+  text, and lets one person decide. No row of a person changes. Setup asks for its figures only where
+  the AI was once let decide (`ai.title_abstract.accepted` of the screening config).
 - While two people still decide, the forecast ignores an answer that has no outcome yet, so it does
   not tell what the AI found in a record one of them answered.
 

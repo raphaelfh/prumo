@@ -129,6 +129,13 @@ class ScreeningAiOnlyRepository:
         )
         return (await self.db.execute(stmt)).scalar_one_or_none() is not None
 
+    async def was_accepted(self, project_id: UUID) -> bool:
+        """A check was, stopped since or not."""
+        stmt = select(ScreeningAiCheck.id).where(
+            ScreeningAiCheck.project_id == project_id, ScreeningAiCheck.accepted_at.is_not(None)
+        )
+        return (await self.db.execute(stmt.limit(1))).first() is not None
+
     async def checks(self, project_id: UUID) -> list[ScreeningAiCheck]:
         """Every check of the project as committed now, the newest first. An open one is always
         the newest."""

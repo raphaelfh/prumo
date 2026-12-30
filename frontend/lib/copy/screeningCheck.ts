@@ -88,5 +88,6 @@ export const screeningCheck = {
   whyNoResult: 'This check has no result yet.',
   whyCriteriaChanged:
     'The criteria or the AI model changed since this check. Put the earlier ones back, or start a new check.',
+  whyFewLeft: 'Fewer than 10 records of this check are left. You answer them.',
   whyStopped: 'The AI no longer decides by this check.',
 } as const;

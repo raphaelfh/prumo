@@ -45,7 +45,7 @@ from app.schemas.screening_ai_only import (
     ScreeningAiMissedRead,
 )
 from app.services.profile_names import profile_names
-from app.services.screening_ai_decisions import copies_touched, deciding_now, foresee
+from app.services.screening_ai_decisions import Forecast, copies_touched, deciding_now, foresee
 from app.services.screening_ai_reading import identity_now, readable, unread
 from app.services.screening_ai_results import readings_of, standing
 from app.services.screening_ai_rule import ai_decision, shown_percent, upper_bound
@@ -63,6 +63,9 @@ from app.services.screening_settings import screening_roles
 
 #: The check counts up to this many kept records, and needs as many to have a result.
 KEPT = 10
+#: The AI is let decide only while it would go through at least so many. The figures of an acceptance
+#: over one record say what the AI found in it, and over a few on one side too. People answer those.
+LEFT = 10
 #: How many records of the draw one read gives.
 NEXT = 25
 
@@ -82,6 +85,7 @@ _WHY_NOT_ACCEPT: dict[AcceptWhyNot, str] = {
     "no_full_text": "The AI decides alone only where people read what it kept at full text.",
     "criteria_changed": "The AI would be asked something else now than in this random check. Put "
     "the earlier criteria and model back, or do a new check.",
+    "few_left": f"Fewer than {LEFT} records of this check are left. People answer them.",
 }
 
 Shuffle = Callable[[list[UUID]], None]
@@ -499,14 +503,24 @@ async def _why_not_accept(
     return None
 
 
-async def _acceptance(db: AsyncSession, check: ScreeningAiCheck) -> ScreeningAiAcceptance:
-    policy = await load_policy(db, check.project_id)
+async def _offer(
+    db: AsyncSession, check: ScreeningAiCheck, policy: ProjectPolicy
+) -> Forecast | AcceptWhyNot:
+    """What an acceptance would do, or why there can be none now, and then no figure is told."""
     why = await _why_not_accept(db, check, policy)
     if why is not None:
-        return ScreeningAiAcceptance(can_accept=False, why_not=why)
-    return ScreeningAiAcceptance(
-        can_accept=True, why_not=None, **asdict(await foresee(db, check, policy))
-    )
+        return why
+    forecast = await foresee(db, check, policy)
+    if forecast.exclude + forecast.include + forecast.person < LEFT:
+        return "few_left"
+    return forecast
+
+
+async def _acceptance(db: AsyncSession, check: ScreeningAiCheck) -> ScreeningAiAcceptance:
+    offer = await _offer(db, check, await load_policy(db, check.project_id))
+    if isinstance(offer, str):
+        return ScreeningAiAcceptance(can_accept=False, why_not=offer)
+    return ScreeningAiAcceptance(can_accept=True, why_not=None, **asdict(offer))
 
 
 async def accept(
@@ -528,10 +542,9 @@ async def accept(
     if check.accepted_at is not None:
         return
     policy = await load_policy(db, project_id)
-    why = await _why_not_accept(db, check, policy)
-    if why is not None:
-        raise _not_ready(why, _WHY_NOT_ACCEPT[why])
-    now = await foresee(db, check, policy)
+    now = await _offer(db, check, policy)
+    if isinstance(now, str):
+        raise _not_ready(now, _WHY_NOT_ACCEPT[now])
     if expected != ScreeningAiExpected(
         dropped=check.dropped or 0,
         exclude=now.exclude,

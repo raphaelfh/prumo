@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import ScreeningAssignment, ScreeningDecision
+from app.services import screening_ai_only
 from app.worker.tasks import screening_ai_tasks
 from tests.integration.helpers.ai_check import (
     add_full_text_step,
@@ -216,11 +217,12 @@ async def test_the_setup_says_that_a_check_is_open_to_everybody(db_session: Asyn
 
 
 async def test_no_reply_holds_an_ai_finding_while_a_later_check_is_open(
-    db_session: AsyncSession,
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With decisions of the first check standing. That the AI decided a record, and on which
     side, stays in its outcome."""
     db = db_session
+    monkeypatch.setattr(screening_ai_only, "LEFT", 1)
     project, records, _ = await finished_check(db)
     await accepted(db, project)
     await decide_all(db, project)

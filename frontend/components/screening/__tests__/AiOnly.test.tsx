@@ -53,7 +53,7 @@ const chosen = (decides: 'one_person' | 'two_people' | 'ai_only', over: Partial<
     title_abstract_decides: decides,
     ...FULL_TEXT,
     ...over,
-    ai: {title_abstract: {match: true, shows: 'after', checking: false}},
+    ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: true}},
   } as Partial<ScreeningConfigRead>);
 
 function serve(cfg: ScreeningConfigRead, check: ScreeningAiCheckRead) {
@@ -157,6 +157,13 @@ describe('the acceptance', () => {
     expect(await screen.findByText(/^The criteria or the AI model changed since this check\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Let the AI decide'})).toBeNull();
     expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
+  it('with few records left says that people answer them', async () => {
+    serve(chosen('one_person', MANAGER), {...FOUND, acceptance: {can_accept: false, why_not: 'few_left'}});
+    open(PAGE);
+    expect(await screen.findByText('Fewer than 10 records of this check are left. You answer them.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Let the AI decide'})).toBeNull();
   });
 
   it('is not offered to who cannot manage, who reads who let it decide', async () => {
@@ -406,7 +413,20 @@ describe('taking it back', () => {
     expect(ai.asked).not.toContain('decisions');
   });
 
-  it('is absent where the AI decided nothing', async () => {
+  it('asks for nothing in a project where the AI was never let decide', async () => {
+    const people = chosen('one_person', MANAGER);
+    const {ai} = serve({...people, ai: {title_abstract: {...people.ai!.title_abstract, accepted: false}}}, FOUND);
+    ai.decisions = decisionsRead();
+    open(LIST);
+    await SCREENS.list();
+    const setup = await openSetup();
+    await setup.findByRole('button', {name: 'See the result'});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ai.asked).not.toContain('decisions');
+    expect(setup.queryByRole('button', {name: TAKE})).toBeNull();
+  });
+
+  it('is absent where nothing the AI decided stands', async () => {
     const {ai} = serve(chosen('one_person', MANAGER), FOUND);
     open(LIST);
     await SCREENS.list();

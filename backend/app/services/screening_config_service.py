@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.project_repository import ProjectMemberRepository
+from app.repositories.screening_ai_only_repository import ScreeningAiOnlyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.screening import ScreeningConfigRead
 from app.schemas.screening_ai import ScreeningAiConfigRead, ScreeningAiPhaseConfigRead
@@ -48,6 +49,7 @@ class ScreeningConfigService:
                     match=policy.title_abstract.ai_match,
                     shows="before" if policy.title_abstract.ai_first else "after",
                     checking=await check_open(self.db, project_id),
+                    accepted=await ScreeningAiOnlyRepository(self.db).was_accepted(project_id),
                 )
             ),
         )

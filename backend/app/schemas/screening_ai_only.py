@@ -15,7 +15,7 @@ CheckWhyNot = Literal[
     "check_open", "ai_off", "no_full_text", "no_criteria", "deciding", "not_read", "too_few"
 ]
 #: Why a result cannot be accepted now.
-AcceptWhyNot = Literal["check_open", "ai_off", "no_full_text", "criteria_changed"]
+AcceptWhyNot = Literal["check_open", "ai_off", "no_full_text", "criteria_changed", "few_left"]
 
 
 class ScreeningAiCheckWrite(BaseModel):
@@ -60,7 +60,8 @@ class ScreeningAiAcceptance(BaseModel):
 
     can_accept: bool
     why_not: AcceptWhyNot | None = Field(
-        description="criteria_changed: the AI would be asked something else than in the check."
+        description="criteria_changed: the AI would be asked something else than in the check. "
+        "few_left: so few of its records are left that the figures would tell what the AI found."
     )
     exclude: int | None = Field(
         default=None,

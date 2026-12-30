@@ -24267,7 +24267,8 @@
                   "check_open",
                   "ai_off",
                   "no_full_text",
-                  "criteria_changed"
+                  "criteria_changed",
+                  "few_left"
                 ],
                 "type": "string"
               },
@@ -24275,7 +24276,7 @@
                 "type": "null"
               }
             ],
-            "description": "criteria_changed: the AI would be asked something else than in the check.",
+            "description": "criteria_changed: the AI would be asked something else than in the check. few_left: so few of its records are left that the figures would tell what the AI found.",
             "title": "Why Not"
           }
         },
@@ -25506,6 +25507,12 @@
       },
       "ScreeningAiPhaseConfigRead": {
         "properties": {
+          "accepted": {
+            "default": false,
+            "description": "A manager once let the AI decide alone, so there may be decisions to take back.",
+            "title": "Accepted",
+            "type": "boolean"
+          },
           "checking": {
             "default": false,
             "description": "A random check is open: until it ends nothing the AI found is shown to anybody, and who decides cannot be changed.",
