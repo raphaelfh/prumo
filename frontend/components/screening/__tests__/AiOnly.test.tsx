@@ -424,6 +424,17 @@ describe('taking it back', () => {
     expect(ai.asked).not.toContain('decisions');
   });
 
+  it('stays during a later check while the AI is who decides', async () => {
+    const alone = chosen('ai_only', MANAGER);
+    const {ai} = serve({...alone, ai: {title_abstract: {...alone.ai!.title_abstract, checking: true}}}, FOUND);
+    storedPolicy('ai_only');
+    ai.decisions = decisionsRead();
+    open(LIST);
+    await SCREENS.list();
+    const setup = await openSetup();
+    expect(await setup.findByRole('button', {name: TAKE})).toBeInTheDocument();
+  });
+
   it('asks for nothing in a project where the AI was never let decide', async () => {
     const people = chosen('one_person', MANAGER);
     const {ai} = serve({...people, ai: {title_abstract: {...people.ai!.title_abstract, accepted: false}}}, FOUND);
