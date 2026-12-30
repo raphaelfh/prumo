@@ -21,6 +21,8 @@ const MAX_DELETE_IDS = 10_000;
 
 interface ArticlesListDialogsProps {
     deleteOpen: boolean;
+    /** The article the open dialog is about; undefined once it is gone. */
+    deleteTitle: string | undefined;
     onDeleteOpenChange: (open: boolean) => void;
     onConfirmDelete: () => void;
     bulkOpen: boolean;
@@ -32,6 +34,7 @@ interface ArticlesListDialogsProps {
 
 export function ArticlesListDialogs({
     deleteOpen,
+    deleteTitle,
     onDeleteOpenChange,
     onConfirmDelete,
     bulkOpen,
@@ -49,6 +52,9 @@ export function ArticlesListDialogs({
                     <AlertDialogHeader>
                         <AlertDialogTitle>{t('articles', 'listConfirmDelete')}</AlertDialogTitle>
                         <AlertDialogDescription>
+                            {deleteTitle && (
+                                <span className="mb-2 block break-words font-medium text-foreground">{deleteTitle}</span>
+                            )}
                             {t('articles', 'listConfirmDeleteDesc')}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
