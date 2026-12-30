@@ -61,7 +61,7 @@ function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormPro
       </DialogHeader>
       {/* In a short window (a phone on its side) the list and the reason scroll as one: there is no room
           for a list that scrolls above a reason that stays. */}
-      <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:block [@media(max-height:500px)]:overflow-y-auto [@media(max-height:500px)]:has-[>[role=region]:focus-visible]:ring-2 [@media(max-height:500px)]:has-[>[role=region]:focus-visible]:ring-inset [@media(max-height:500px)]:has-[>[role=region]:focus-visible]:ring-ring">
+      <div className="flex min-h-0 flex-auto flex-col [@media(max-height:500px)]:block [@media(max-height:500px)]:overflow-y-auto [@media(max-height:500px)]:has-[>[role=region]:focus-visible]:ring-2 [@media(max-height:500px)]:has-[>[role=region]:focus-visible]:ring-inset [@media(max-height:500px)]:has-[>[role=region]:focus-visible]:ring-ring">
         {/* First in the dialog, so it opens on what is being recorded, and a keyboard scrolls it: this
             box, or in a short window its parent, which then draws the ring. */}
         <DialogBody

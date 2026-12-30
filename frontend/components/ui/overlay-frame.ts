@@ -19,7 +19,12 @@ export const overlayBackdrop =
 export const overlayHeader = 'flex shrink-0 flex-col gap-1 px-5 pt-5 pb-3 pr-14 text-left';
 export const overlayTitle = 'text-[15px] font-medium leading-5 text-foreground';
 export const overlayDescription = 'text-[13px] text-muted-foreground';
-export const overlayBody = 'min-h-0 flex-1 overflow-y-auto px-5 py-2 first-of-type:pt-5 last-of-type:pb-5';
+/**
+ * `flex-auto`, not `flex-1`: the frame takes its height from the body (`h-fit`), and `flex-1` is a
+ * basis of 0% of that height. Safari 26 reads it as 0px in a fixed box (WebKit bug 321268), which
+ * leaves only the body's padding on screen. A wrapper between the frame and the body is `flex-auto` too.
+ */
+export const overlayBody = 'min-h-0 flex-auto overflow-y-auto px-5 py-2 first-of-type:pt-5 last-of-type:pb-5';
 export const overlayFooter = 'flex shrink-0 flex-col-reverse gap-2 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end';
 export const overlayCloseButton = 'absolute right-3 top-3 text-muted-foreground hover:text-foreground';
 

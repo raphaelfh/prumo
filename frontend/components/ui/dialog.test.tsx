@@ -51,8 +51,21 @@ describe('DialogContent frame', () => {
       </DialogContent>,
     );
     expect(classesOf(screen.getByTestId('h'))).toEqual(expect.arrayContaining(['px-5', 'pt-5']));
-    expect(classesOf(screen.getByTestId('b'))).toEqual(expect.arrayContaining(['min-h-0', 'flex-1', 'overflow-y-auto', 'px-5']));
+    expect(classesOf(screen.getByTestId('b'))).toEqual(expect.arrayContaining(['min-h-0', 'overflow-y-auto', 'px-5']));
     expect(classesOf(screen.getByTestId('f'))).toEqual(expect.arrayContaining(['px-5', 'pb-[max(1.25rem,env(safe-area-inset-bottom))]', 'sm:justify-end']));
+  });
+
+  it('sizes the body from its content, not from a share of a frame that has no height of its own', () => {
+    open(
+      <DialogContent>
+        <DialogTitle>T</DialogTitle>
+        <DialogDescription>D</DialogDescription>
+        <DialogBody data-testid="b">body</DialogBody>
+      </DialogContent>,
+    );
+    // flex-1 is a basis of 0%: read as zero, it leaves only the body's padding on screen.
+    expect(classesOf(screen.getByTestId('b'))).toContain('flex-auto');
+    expect(classesOf(screen.getByTestId('b'))).not.toContain('flex-1');
   });
 
   it('gives the body last-of-type:pb-5 when there is no footer, and still renders the close button', () => {
