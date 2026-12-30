@@ -283,6 +283,9 @@ async def check_state(
         read = await _open_read(db, newest, person_id if roles.can_review else None)
     else:
         read = await _ended_read(db, newest, for_manager=roles.can_manage)
+    in_force = next((c for c in checks if c.accepted_at and c.stopped_at is None), None)
+    if in_force is not None:
+        read.in_force = await _accepted(db, in_force)
     if not roles.can_manage:
         return read
     if newest is not None and newest.ended_at is None:

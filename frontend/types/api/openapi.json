@@ -24406,6 +24406,17 @@
             ],
             "title": "Ended How"
           },
+          "in_force": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiAccepted"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who let the AI decide, while it does; also beside a later check that nobody accepted."
+          },
           "kept": {
             "default": 0,
             "title": "Kept",

@@ -146,6 +146,11 @@ class ScreeningAiCheckRead(BaseModel):
     accepted: ScreeningAiAccepted | None = Field(
         default=None, description="Who let the AI decide on the strength of this result."
     )
+    in_force: ScreeningAiAccepted | None = Field(
+        default=None,
+        description="Who let the AI decide, while it does; also beside a later check that nobody "
+        "accepted.",
+    )
     acceptance: ScreeningAiAcceptance | None = Field(
         default=None, description="For managers, beside a result nobody accepted."
     )

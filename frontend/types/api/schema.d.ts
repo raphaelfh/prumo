@@ -14242,6 +14242,8 @@ export interface components {
             earlier?: components["schemas"]["ScreeningAiEarlierCheck"][];
             /** Ended How */
             ended_how?: ("finished" | "given_up" | "too_few") | null;
+            /** @description Who let the AI decide, while it does; also beside a later check that nobody accepted. */
+            in_force?: components["schemas"]["ScreeningAiAccepted"] | null;
             /**
              * Kept
              * @default 0

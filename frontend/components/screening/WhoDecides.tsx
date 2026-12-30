@@ -180,12 +180,12 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout
   );
 }
 
-/** Who let the AI decide alone, and when. */
+/** Who let the AI decide alone, and when; a later check that nobody accepted changes nothing of it. */
 function LetBy({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const {isOpen} = useSetupPlace();
   const {data: check} = useAiCheck(projectId, config, isOpen);
-  if (!check?.accepted) return null;
-  return acceptedLines(check.accepted).map((line) => (
+  if (!check?.in_force) return null;
+  return acceptedLines(check.in_force).map((line) => (
     <p key={line} className="text-xs text-muted-foreground">
       {line}
     </p>

@@ -45,7 +45,8 @@ const FOUND = checkRead({
   result: {answered: 187, kept: 10, dropped: 1, shown_percent: 40, placed_before: 0, seen_before: 0, at: AT},
 });
 const OPEN_TO_IT = {...FOUND, acceptance: ACCEPTANCE};
-const ACCEPTED: ScreeningAiCheckRead = {...FOUND, accepted: {by: 'Ana Silva', at: AT, stopped_at: null}};
+const BY = {by: 'Ana Silva', at: AT, stopped_at: null};
+const ACCEPTED: ScreeningAiCheckRead = {...FOUND, accepted: BY, in_force: BY};
 
 const chosen = (decides: 'one_person' | 'two_people' | 'ai_only', over: Partial<ScreeningConfigRead> = {}) =>
   config({
@@ -320,6 +321,15 @@ describe('who decides', () => {
     await user.click(await setup.findByRole('checkbox', {name: 'AI also reads every record'}));
     await user.click(setup.getByRole('radio', {name: 'AI only'}));
     expect(setup.getByRole('button', {name: 'Save'})).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('the name stays while the AI decides, also after a later check that nobody accepted', async () => {
+    serve(chosen('ai_only', MANAGER), checkRead({state: 'closed', check_id: 'c2', ended_how: 'given_up', in_force: BY}));
+    storedPolicy('ai_only');
+    open(LIST);
+    await SCREENS.list();
+    const setup = await openSetup();
+    expect(await setup.findByText('Ana Silva let the AI decide on Dec 28, 2026.')).toBeInTheDocument();
   });
 
   it('who cannot manage reads it too', async () => {

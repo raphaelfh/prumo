@@ -740,6 +740,26 @@ async def test_later_imports_wait_for_people_and_get_their_own_check(
     assert (await deciding(db, project))["take_back"]["returned"] == 8
 
 
+async def test_who_let_the_ai_decide_is_told_as_long_as_it_does(db_session: AsyncSession) -> None:
+    """Also while a later check is open, and after it ended without an acceptance."""
+    db = db_session
+    project, *_ = await finished_check(db)
+    viewer = await add_member(db, project, "viewer")
+    assert (await check_read(db, project))["in_force"] is None
+    await accepted(db, project)
+    let = (await check_read(db, project))["accepted"]
+    await decide_all(db, project)
+    later = await start_in(db, project, await _later_imports(db, project, 12))
+    for ends in (False, True):
+        if ends:
+            assert (await ask_check(db, project, "give_up", later)).status_code == 200
+        for who in (MANAGER, viewer):
+            read = await check_read(db, project, who=who)
+            assert (read["in_force"], read["accepted"]) == (let, None)
+    await taken_back(db, project)
+    assert (await check_read(db, project))["in_force"] is None
+
+
 async def test_a_later_acceptance_does_not_wake_a_stopped_check(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
