@@ -43,22 +43,23 @@ const PAD = 12;
 const GAP = 28;
 /** The size the figure draws a box line at. */
 const LINE_FONT = 12;
-/** Widest exclusion reason that fits the narrow column; the count is never clipped. */
-const MAX_LABEL = 36;
-
-function clip(label: string): string {
-  return label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
-}
+/** Sets a line in under the one it is a part of; no-break spaces, or the SVG drops them. */
+const INDENT = '\u00a0\u00a0\u00a0';
+/** Three Arial spaces at `LINE_FONT`, rounded up. */
+const INDENT_WIDTH = 11;
 
 /**
  * A box line. `full` is what the text alternative says instead, where the two
- * differ; a `wrap` one is drawn whole, over as many rows as the box needs.
+ * differ; a `wrap` one is drawn whole, over as many rows as the box needs, all
+ * of them set in when it is `indented`.
  */
-type Line = string | {box: string; full: string} | {wrap: string; full: string};
+type Line = string | {box: string; full: string} | {wrap: string; full: string; indented?: boolean};
 
 function boxRows(l: Line, width: number): string[] {
   if (typeof l === 'string') return [l];
-  return 'wrap' in l ? wrapText(l.wrap, width, LINE_FONT) : [l.box];
+  if ('box' in l) return [l.box];
+  if (!l.indented) return wrapText(l.wrap, width, LINE_FONT);
+  return wrapText(l.wrap, width - INDENT_WIDTH, LINE_FONT).map((row) => INDENT + row);
 }
 const fullText = (l: Line): string => (typeof l === 'string' ? l : l.full);
 
@@ -70,12 +71,12 @@ interface Spec {
   row: number;
 }
 
-/** `indent`: under a line that they are a part of. */
-function reasonLines(items: {reason: string; count: number}[], indent = ''): Line[] {
-  return items.map((i) => ({
-    box: indent + fill(t('reporting', 'lineReasonCount'), {reason: clip(i.reason), n: i.count}),
-    full: fill(t('reporting', 'lineReasonCount'), {reason: i.reason, n: i.count}),
-  }));
+/** `indented`: under a line that they are a part of. */
+function reasonLines(items: {reason: string; count: number}[], indented = false): Line[] {
+  return items.map((i) => {
+    const full = fill(t('reporting', 'lineReasonCount'), {reason: i.reason, n: i.count});
+    return {wrap: full, full, indented};
+  });
 }
 
 function sourceLine(source: string, n: number): Line {
@@ -173,7 +174,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       lines: [
         fill(t('reporting', 'lineRecords'), {n: c.excluded}),
         ...excludedBy(c).map(({key, count}) => namedLine(key, count)),
-        ...reasonLines(reasonBreakdown.filter((r) => r.count > 0), c.excluded_by_automation ? '\u00a0\u00a0\u00a0' : ''),
+        ...reasonLines(reasonBreakdown.filter((r) => r.count > 0), Boolean(c.excluded_by_automation)),
       ],
     },
   ];

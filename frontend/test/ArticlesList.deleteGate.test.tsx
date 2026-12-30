@@ -172,6 +172,23 @@ describe("ArticlesList delete gate", () => {
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project("p1")});
     });
 
+    it("names the article in the confirmation before deleting it", async () => {
+        asRole(true);
+        const user = userEvent.setup();
+        const {showOnly} = renderList();
+
+        await openRowMenu(user);
+        await user.click(await screen.findByRole("menuitem", {name: "Delete"}));
+        const dialog = await screen.findByRole("alertdialog");
+        expect(within(dialog).getByText("First")).toBeTruthy();
+        // Part of the description, so a screen reader hears it with the warning.
+        expect(dialog).toHaveAccessibleDescription(/First/);
+        expect(within(dialog).queryByText("Second")).toBeNull();
+
+        showOnly([article("a1", ""), articles[1]]);
+        expect(within(dialog).getByText("Untitled")).toBeTruthy();
+    });
+
     it("keeps the selection and skips the refresh when the API refuses", async () => {
         asRole(true);
         vi.mocked(deleteArticles).mockResolvedValue({
