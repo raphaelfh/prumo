@@ -1102,6 +1102,39 @@ async def test_every_check_is_named_with_its_end_and_who_accepted_it(
     assert (told["placed_before"], told["changed_later"]) == (None, None)
 
 
+async def test_an_answer_after_the_ai_decided_the_record_is_one_after_seeing_the_ai(
+    db_session: AsyncSession,
+) -> None:
+    """The list and the record say "AI: Excluded" to everybody, whether or not somebody opened the
+    findings, so Methods must not say that these answers came before it; nor after a take-back."""
+    db = db_session
+    project, records, _ = await finished_check(db)
+
+    async def told() -> tuple[int, int, int, int]:
+        phase = (await _methods(db, project))["screening_ai"]["title_abstract"]
+        agreement = phase["agreement"] or {"fitted": 0, "not_fitted": 0}
+        return (
+            phase["answers"]["before"],
+            phase["answers"]["after"],
+            phase["full_text_answers_after"],
+            agreement["fitted"] + agreement["not_fitted"],
+        )
+
+    assert await told() == (10, 0, 0, 0)
+    await accepted(db, project)
+    await answer(db, MANAGER, records[15], "include")  # the AI had not come to it yet
+    await decide_all(db, project)
+    assert await told() == (11, 0, 0, 11)
+    await answer(db, MANAGER, records[12], "exclude")
+    assert await told() == (11, 1, 0, 11)
+    await answer(db, MANAGER, await _report(db, records[10]), "include")
+    assert await told() == (11, 1, 1, 11)
+    await taken_back(db, project)
+    for record in (records[11], records[13], records[14]):
+        await answer(db, MANAGER, record, "include")
+    assert await told() == (11, 4, 1, 11)
+
+
 async def test_the_count_nobody_read_stands_while_one_exclusion_of_the_ai_does(
     db_session: AsyncSession,
 ) -> None:

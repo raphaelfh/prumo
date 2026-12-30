@@ -123,7 +123,8 @@ readings back, and a line set by hand with them.
 - `services/screening_ai_show.py` makes the replies. The view is stored and committed before the
   reply is sent.
 - "After seeing the AI" is `screening_ai_differences.had_seen`: a view of that person on that record,
-  no later than their answer.
+  no later than their answer. Methods adds every answer given after the AI alone had decided the record,
+  as the list says so to everybody; a take-back does not change that.
 - How far the reading is, and the line, are served to every member. Why a reading stopped is told to
   a manager only.
 

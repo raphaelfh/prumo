@@ -259,7 +259,8 @@ guard that drifted or was never made.
   `screening_ai_show`, with the mark `suggestion`.
 - **What was shown is stored before it is sent**: `ScreeningAiRepository.store_views`, then
   commit, then the reply. "After seeing the AI" is `screening_ai_differences.had_seen` over
-  those marks; never a flag on the answer.
+  those marks; never a flag on the answer. Methods adds what the AI alone had decided by then
+  (`screening_ai_methods._Told`), which the list tells everybody.
 - **The line of the AI match** → `screening_ai_line.line_now`, for one person deciding; by hand
   written only by `ScreeningPolicyService.set_line`.
 - **An exclusion the AI found nothing for** →
