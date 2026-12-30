@@ -52,6 +52,7 @@ from app.schemas.screening import (
     ScreeningPolicyWrite,
     ScreeningUndo,
 )
+from app.schemas.screening_ai_only import ScreeningAiExpected
 from app.schemas.study import OverlapFlagCreate, StudyCreate, StudyReportWrite
 from app.services import external_selection_service, study_service
 from app.services.advisory_locks import take_advisory_xact_lock
@@ -66,7 +67,14 @@ from app.services.entry_hierarchy_service import EntryHierarchyService
 from app.services.hitl_session_service import HITLSessionService
 from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_ai_decisions import decide_batch, decisions_state, take_back
-from app.services.screening_ai_only import finish, give_up, missed_records, start_check
+from app.services.screening_ai_only import (
+    accept,
+    check_state,
+    finish,
+    give_up,
+    missed_records,
+    start_check,
+)
 from app.services.screening_ai_order import read_order
 from app.services.screening_ai_show import read_differences, read_findings, read_results
 from app.services.screening_assignment_states import assignment_states
@@ -84,7 +92,7 @@ from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ai_check import check_project
 from tests.integration.helpers.ai_match import ABSTRACT, ready_to_read, save_choice, store_reading
-from tests.integration.helpers.ai_only import ai_decides, ai_only_project
+from tests.integration.helpers.ai_only import ai_decides, ai_only_project, finished_check
 from tests.integration.helpers.screening_ai_fixtures import add_reading, make_consent
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -2429,6 +2437,41 @@ def _take_all_back(project: UUID) -> Step:
         await take_back(s, project_id=project, person_id=MANAGER, expected=says)
 
     return step
+
+
+async def test_two_managers_accept_at_once_and_one_choice_is_stored(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready_to_read(monkeypatch)
+    monkeypatch.setattr(screening_ai_tasks, "kick_ai_reading", AsyncMock())
+    project = None
+    try:
+        async with session_factory() as s:
+            project, _, check = await finished_check(s, 20)
+            shown = (await check_state(s, project_id=project, person_id=MANAGER)).acceptance
+            assert shown is not None
+            figures = shown.model_dump(include={"exclude", "include", "person", "affected"})
+            expected = ScreeningAiExpected(dropped=0, **figures)
+
+        async def step(s: AsyncSession) -> None:
+            await accept(
+                s, project_id=project, person_id=MANAGER, check_id=UUID(check), expected=expected
+            )
+
+        assert await _in_turn(session_factory, step, step) is None
+        async with session_factory() as s:
+            stored = await s.scalars(
+                select(ScreeningPolicy.decides)
+                .where(
+                    ScreeningPolicy.project_id == project, ScreeningPolicy.phase == TITLE_ABSTRACT
+                )
+                .order_by(ScreeningPolicy.created_at)
+            )
+            assert list(stored).count("ai_only") == 1
+    finally:
+        async with session_factory() as s:
+            await s.execute(text("DELETE FROM public.projects WHERE id = :p"), {"p": project})
+            await s.commit()
 
 
 @pytest.mark.parametrize("batch_first", [True, False])
