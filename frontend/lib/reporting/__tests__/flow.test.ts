@@ -126,12 +126,24 @@ describe('buildFlow', () => {
     expect(text(BASE, 'excluded')).not.toContain('Reasons differ');
   });
 
-  it('clips a long reason but never its count', () => {
-    const long = {...BASE, excluded_by_reason: [{reason: 'x'.repeat(120), count: 3}]};
-    const line = byId(long).excluded.lines.find((l) => l.startsWith('xxx')) ?? '';
-    expect(line.length).toBeLessThanOrEqual(48);
-    expect(line).toContain('…');
-    expect(line.endsWith(': 3')).toBe(true);
+  it('wraps a long exclusion reason in full, in both excluded boxes', () => {
+    const reason = 'The study population does not match the review question because it includes only children under twelve';
+    const c = {...BASE, excluded_by_reason: [{reason, count: 3}], reports_excluded_by_reason: [{reason, count: 1}]};
+    for (const [id, n] of [['excluded', 3], ['reports_excluded', 1]] as const) {
+      const rows = byId(c)[id].lines.slice(1);
+      expect(rows.length).toBeGreaterThan(1);
+      expect(rows.join(' ')).toBe(`${reason}: ${n}`);
+    }
+  });
+
+  it('keeps every row of a long reason indented under "By a person", inside the box', () => {
+    const c = {...BASE, excluded: 5, excluded_by_automation: 2, excluded_by_reason: [{reason: 'W'.repeat(100), count: 3}]};
+    const rows = byId(c).excluded.lines.slice(3);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every((r) => r.startsWith('\u00a0\u00a0\u00a0'))).toBe(true);
+    expect(rows.map((r) => r.slice(3)).join('').replaceAll(' ', '')).toBe(`${'W'.repeat(100)}:3`);
+    // 316px of room less 10px of indent at 12px: an Arial W is 11.33px, so at most 27 of them.
+    expect(Math.max(...rows.map((r) => r.length - 3))).toBeLessThanOrEqual(27);
   });
 
   it('names each search source in the box and in the text alternative', () => {

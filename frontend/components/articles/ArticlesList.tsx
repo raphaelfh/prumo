@@ -487,6 +487,7 @@ export function ArticlesList({
     onArticlesChange();
   };
 
+  const deleteTarget = articles.find((a) => a.id === articleToDelete);
   const openDeleteDialog = (articleId: string) => {
     setArticleToDelete(articleId);
     setDeleteDialogOpen(true);
@@ -748,6 +749,7 @@ export function ArticlesList({
 
       <ArticlesListDialogs
         deleteOpen={deleteDialogOpen}
+        deleteTitle={deleteTarget && (deleteTarget.title || t('articles', 'listUntitled'))}
         onDeleteOpenChange={setDeleteDialogOpen}
         onConfirmDelete={() => articleToDelete && handleDeleteArticle(articleToDelete)}
         bulkOpen={bulkDeleteDialogOpen}
