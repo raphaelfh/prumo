@@ -1,9 +1,16 @@
 /** One write of the answer queue: what is sent, and what a read of its record says about it. */
 import {ApiError} from '@/integrations/api/client';
-import type {GivenAnswer} from '@/lib/screening/answerQueue';
 import {SETTLED_BY_COLLEAGUE, SETTLED_DIFFERENTLY} from '@/lib/screening/errors';
 import type {RecordRef} from '@/lib/screening/queueList';
 import type {ScreeningArbitrationCreate, ScreeningAssignmentRead, ScreeningDecisionCreate} from '@/services/screeningService';
+
+export interface GivenAnswer {
+  decision: ScreeningDecisionCreate['decision'];
+  /** Of an Exclude at full text: the server's own text. */
+  exclusionReason?: string | null;
+  /** As it stood on screen; one edited after a failure is read from `notes` by Retry. */
+  note?: string;
+}
 
 export interface Sent {
   record: RecordRef;
@@ -92,5 +99,6 @@ export function canTake(write: Write, read: ScreeningAssignmentRead): boolean {
   if (write.kind === 'ruling') {
     return read.can_resolve || (write.door && (read.ruling_id ?? null) === (write.body.seen_ruling_id ?? null));
   }
-  return read.can_change || read.status === 'awaiting_me';
+  // Over a decision of the AI a first answer can be given, though the record has its outcome.
+  return read.can_change || read.can_answer || read.status === 'awaiting_me';
 }

@@ -6,7 +6,10 @@ while everything of the AI is hidden (``screening_ai_results.check_open``). What
 unbroken run from the first record to the tenth that is kept (``_run``), so a record passed over
 stops it and nobody can pick where it ends. The end stores the figures once.
 
-Until then nothing here tells what the AI found, to managers either: a read gives answers and
+A manager may then let the AI decide the drawn records nobody touched (``accept``;
+``screening_ai_decisions``).
+
+Until the end nothing here tells what the AI found, to managers either: a read gives answers and
 kept records only, and both count records with an outcome, so neither tells that a colleague
 answered. Starting and ending hold the project row for update.
 """
@@ -15,7 +18,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Literal, cast
 from uuid import UUID
 
@@ -24,20 +27,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import NotFoundError
 from app.models.screening import TITLE_ABSTRACT
 from app.models.screening_ai import ScreeningAiCheck
-from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_ai_only_repository import DrawnRecord, ScreeningAiOnlyRepository
 from app.repositories.screening_ai_repository import PhaseText, ScreeningAiRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.screening_ai_only import (
+    AcceptWhyNot,
     CheckEndedHow,
     CheckWhyNot,
+    ScreeningAiAcceptance,
+    ScreeningAiAccepted,
     ScreeningAiCheckRead,
     ScreeningAiCheckResult,
     ScreeningAiEarlierCheck,
+    ScreeningAiExpected,
     ScreeningAiMissedRead,
 )
-from app.services.duplicate_rules import live_record
+from app.services.profile_names import profile_names
+from app.services.screening_ai_decisions import Forecast, copies_touched, deciding_now, foresee
 from app.services.screening_ai_reading import identity_now, readable, unread
 from app.services.screening_ai_results import readings_of, standing
 from app.services.screening_ai_rule import ai_decision, shown_percent, upper_bound
@@ -50,11 +58,14 @@ from app.services.screening_assignment_states import (
 )
 from app.services.screening_errors import ScreeningStateError, check_open_error, hidden_by_check
 from app.services.screening_outcome import is_kept
-from app.services.screening_policy import load_policy
+from app.services.screening_policy import ProjectPolicy, load_policy
 from app.services.screening_settings import screening_roles
 
 #: The check counts up to this many kept records, and needs as many to have a result.
 KEPT = 10
+#: The AI is let decide only while it would go through at least so many. The figures of an acceptance
+#: over one record say what the AI found in it, and over a few on one side too. People answer those.
+LEFT = 10
 #: How many records of the draw one read gives.
 NEXT = 25
 
@@ -63,8 +74,18 @@ _WHY_NOT: dict[CheckWhyNot, str] = {
     "ai_off": "Turn on the AI match for title and abstract first.",
     "no_full_text": "The random check needs a full-text step.",
     "no_criteria": "Write at least one criterion that the AI may read first.",
+    "deciding": "The AI is still deciding the records of the last check.",
     "not_read": "The AI has not read every record with today's criteria yet.",
     "too_few": f"Fewer than {KEPT} records are left that a random check may draw.",
+}
+
+_WHY_NOT_ACCEPT: dict[AcceptWhyNot, str] = {
+    "check_open": "Another random check is open.",
+    "ai_off": "Turn on the AI match for title and abstract first.",
+    "no_full_text": "The AI decides alone only where people read what it kept at full text.",
+    "criteria_changed": "The AI would be asked something else now than in this random check. Put "
+    "the earlier criteria and model back, or do a new check.",
+    "few_left": f"Fewer than {LEFT} records of this check are left. People answer them.",
 }
 
 Shuffle = Callable[[list[UUID]], None]
@@ -99,9 +120,9 @@ class _Readiness:
 
 async def _readiness(db: AsyncSession, project_id: UUID) -> _Readiness:
     """THE pool: the records the AI could read that nobody answered, ruled on or was shown a
-    result of, nor of a removed copy they stand for; without extraction or quality data; and
-    added since the last check that asked the AI the same. It hashes every text of the phase, so
-    it is never asked while a check is open."""
+    result of, nor of a removed copy they stand for, and the AI did not decide alone; without
+    extraction or quality data; and added since the last check that asked the AI the same. It
+    hashes every text of the phase, so it is never asked while a check is open."""
     only = ScreeningAiOnlyRepository(db)
     if await only.is_open(project_id):
         return _Readiness("check_open")
@@ -114,15 +135,15 @@ async def _readiness(db: AsyncSession, project_id: UUID) -> _Readiness:
     identity = await identity_now(db, project_id, TITLE_ABSTRACT)
     if identity is None:
         return _Readiness("no_criteria")
+    if await deciding_now(db, project_id, policy) is not None:
+        return _Readiness("deciding")
     repo = ScreeningAiRepository(db)
     records = [r for r in await readable(db, project_id, TITLE_ABSTRACT) if r.has_abstract]
     readings = await repo.stored_readings(project_id, TITLE_ABSTRACT)
     if unread(records, readings, identity, failed_too=False):
         return _Readiness("not_read")
     barred = await only.barred(project_id, identity)
-    into = await DuplicateRepository(db).removed_into(project_id=project_id)
-    copies = await only.touched_among(project_id, list(into)) if into else set()
-    stand_in = {live_record(copy, into) for copy in copies}
+    stand_in = await copies_touched(db, project_id)
     pool = tuple(
         r for r in records if r.assignment_id not in barred and r.article_id not in stand_in
     )
@@ -265,7 +286,10 @@ async def check_state(
     elif newest.ended_at is None:
         read = await _open_read(db, newest, person_id if roles.can_review else None)
     else:
-        read = _ended_read(newest)
+        read = await _ended_read(db, newest, for_manager=roles.can_manage)
+    in_force = next((c for c in checks if c.accepted_at and c.stopped_at is None), None)
+    if in_force is not None:
+        read.in_force = await _accepted(db, in_force)
     if not roles.can_manage:
         return read
     if newest is not None and newest.ended_at is None:
@@ -300,8 +324,12 @@ async def _open_read(
     )
 
 
-def _ended_read(check: ScreeningAiCheck) -> ScreeningAiCheckRead:
+async def _ended_read(
+    db: AsyncSession, check: ScreeningAiCheck, *, for_manager: bool
+) -> ScreeningAiCheckRead:
     result = result_of(check)
+    accepted = await _accepted(db, check)
+    can_be = for_manager and result is not None and accepted is None
     return ScreeningAiCheckRead(
         state="closed" if result is None else "result",
         check_id=check.id,
@@ -311,6 +339,8 @@ def _ended_read(check: ScreeningAiCheck) -> ScreeningAiCheckRead:
         kept=check.kept or 0,
         left_the_review=check.left_review or 0,
         result=result,
+        accepted=accepted,
+        acceptance=await _acceptance(db, check) if can_be else None,
     )
 
 
@@ -445,3 +475,93 @@ async def missed_records(
     if check.ended_how != "finished":
         raise _not_ready("no_result", "This random check has no result.")
     return await read_missed(db, check, person_id=person_id)
+
+
+# --- the acceptance --------------------------------------------------------------------------
+
+
+async def _accepted(db: AsyncSession, check: ScreeningAiCheck) -> ScreeningAiAccepted | None:
+    if check.accepted_at is None or check.accepted_by is None:
+        return None
+    names = await profile_names(db, {check.accepted_by})
+    return ScreeningAiAccepted(
+        by=names.get(check.accepted_by), at=check.accepted_at, stopped_at=check.stopped_at
+    )
+
+
+async def _why_not_accept(
+    db: AsyncSession, check: ScreeningAiCheck, policy: ProjectPolicy
+) -> AcceptWhyNot | None:
+    if await ScreeningAiOnlyRepository(db).is_open(check.project_id):
+        return "check_open"
+    if not policy.title_abstract.ai_match:
+        return "ai_off"
+    if not policy.has_full_text:
+        return "no_full_text"
+    if check.identity != await identity_now(db, check.project_id, TITLE_ABSTRACT):
+        return "criteria_changed"
+    return None
+
+
+async def _offer(
+    db: AsyncSession, check: ScreeningAiCheck, policy: ProjectPolicy
+) -> Forecast | AcceptWhyNot:
+    """What an acceptance would do, or why there can be none now, and then no figure is told."""
+    why = await _why_not_accept(db, check, policy)
+    if why is not None:
+        return why
+    forecast = await foresee(db, check, policy)
+    if forecast.exclude + forecast.include + forecast.person < LEFT:
+        return "few_left"
+    return forecast
+
+
+async def _acceptance(db: AsyncSession, check: ScreeningAiCheck) -> ScreeningAiAcceptance:
+    offer = await _offer(db, check, await load_policy(db, check.project_id))
+    if isinstance(offer, str):
+        return ScreeningAiAcceptance(can_accept=False, why_not=offer)
+    return ScreeningAiAcceptance(can_accept=True, why_not=None, **asdict(offer))
+
+
+async def accept(
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    person_id: UUID,
+    check_id: UUID,
+    expected: ScreeningAiExpected,
+) -> None:
+    """Let the AI decide on the strength of a result, in the name of the person; flush only. The
+    caller commits, then kicks the batches. Asked again it changes nothing."""
+    await ProjectRepository(db).lock_for_update(project_id)
+    check = await owned_ai_check(db, project_id=project_id, check_id=check_id)
+    if check.ended_how != "finished":
+        raise _not_ready("no_result", "This random check has no result.")
+    if check.stopped_at is not None:
+        raise _not_ready("stopped", "The AI stopped deciding on the strength of this check.")
+    if check.accepted_at is not None:
+        return
+    policy = await load_policy(db, project_id)
+    now = await _offer(db, check, policy)
+    if isinstance(now, str):
+        raise _not_ready(now, _WHY_NOT_ACCEPT[now])
+    if expected != ScreeningAiExpected(
+        dropped=check.dropped or 0,
+        exclude=now.exclude,
+        include=now.include,
+        person=now.person,
+        affected=now.affected,
+    ):
+        raise ScreeningStateError(
+            ApiErrorCode.SCREENING_AI_CHECK_CHANGED,
+            "The figures of this acceptance have changed. Look at the new ones.",
+        )
+    await ScreeningAiOnlyRepository(db).accept(check.id, by=person_id)
+    if policy.title_abstract.current != "ai_only":
+        await ScreeningPolicyRepository(db).add(
+            project_id=project_id,
+            phase=TITLE_ABSTRACT,
+            decides="ai_only",
+            set_by=person_id,
+            ai_match=True,
+        )

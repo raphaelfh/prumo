@@ -1,5 +1,5 @@
 """Schema contract of the screening AI tables (``0099_screening_ai``, ``0121_screening_ai_match``,
-``0123_ai_random_check``): posture (deny_all, no client privilege), the ``shape`` CHECK of each outcome, the consent that a
+``0123_ai_random_check``, ``0124_ai_only``): posture (deny_all, no client privilege), the ``shape`` CHECK of each outcome, the consent that a
 reading needs, what a policy may say about the AI, the append-only triggers and the deletes.
 """
 
@@ -18,6 +18,7 @@ from app.models.screening_ai import (
     ScreeningAiCheck,
     ScreeningAiCheckRecord,
     ScreeningAiConsent,
+    ScreeningAiDecision,
     ScreeningAiRun,
     ScreeningAiSuggestion,
     ScreeningAiView,
@@ -39,6 +40,7 @@ _TABLES = [
     "screening_ai_views",
     "screening_ai_checks",
     "screening_ai_check_records",
+    "screening_ai_decisions",
 ]
 _APPEND_ONLY = ["screening_ai_suggestions", "screening_ai_views"]
 _SNAPSHOT = {
@@ -734,7 +736,7 @@ async def _change(db: AsyncSession, statement: str, row_id: UUID) -> None:
 
 
 async def _change_refused(db: AsyncSession, statement: str, row_id: UUID) -> None:
-    with pytest.raises(DBAPIError, match="screening_ai_check") as caught:
+    with pytest.raises(DBAPIError, match="screening_ai_(check|decision)") as caught:
         async with db.begin_nested():
             await _change(db, statement, row_id)
     assert getattr(caught.value.orig, "sqlstate", None) == "42501", statement
@@ -795,6 +797,31 @@ async def test_a_stored_result_cannot_be_changed(db_session: AsyncSession) -> No
     await _change(db_session, f"UPDATE {_CHECKS} SET {accepted}", check)
     for change in (accepted, "accepted_by = NULL, accepted_at = NULL"):
         await _change_refused(db_session, f"UPDATE {_CHECKS} SET {change}", check)
+
+
+async def test_a_check_stops_once_and_only_after_its_acceptance(db_session: AsyncSession) -> None:
+    _, _, check, _ = await _open_check(db_session)
+    stopped = "stopped_at = now(), stopped_why = 'choice'"
+    await _change_refused(db_session, f"UPDATE {_CHECKS} SET {stopped}", check)
+    await _change(db_session, f"UPDATE {_CHECKS} SET {_FINISHED}", check)
+    await _change_refused(db_session, f"UPDATE {_CHECKS} SET {stopped}", check)
+    accepted = "accepted_by = started_by, accepted_at = now()"
+    await _change(db_session, f"UPDATE {_CHECKS} SET {accepted}", check)
+    await _change_refused(db_session, f"UPDATE {_CHECKS} SET {stopped}, dropped = 0", check)
+    await _change(db_session, f"UPDATE {_CHECKS} SET {stopped}", check)
+    for change in ("stopped_why = 'taken_back'", "stopped_at = NULL, stopped_why = NULL"):
+        await _change_refused(db_session, f"UPDATE {_CHECKS} SET {change}", check)
+
+
+async def test_a_drawn_record_is_handled_once(db_session: AsyncSession) -> None:
+    _, _, _, record = await _open_check(db_session)
+    outcome = "person_outcome = 'include', would_drop = true"
+    await _change(db_session, f"UPDATE {_DRAWN} SET {outcome}", record)
+    await _change_refused(db_session, f"UPDATE {_DRAWN} SET left_because = 'rule'", record)
+    handled = "handled_at = now(), left_because = 'rule'"
+    await _change(db_session, f"UPDATE {_DRAWN} SET {handled}", record)
+    for change in (handled, "left_because = NULL", "handled_at = NULL, left_because = NULL"):
+        await _change_refused(db_session, f"UPDATE {_DRAWN} SET {change}", record)
 
 
 async def test_a_position_cannot_be_changed(db_session: AsyncSession) -> None:
@@ -877,3 +904,178 @@ async def test_deleting_an_article_or_project_with_a_check(
         await delete_project_row(db, pid)
         await db.commit()
         assert await left() == (0, 0)
+
+
+# --- what the AI decided (0124) ---------------------------------------------------------------
+
+_AI_DECISIONS = "public.screening_ai_decisions"
+
+
+async def _judged(db: AsyncSession, decision: str = "include") -> tuple[UUID, ScreeningAiDecision]:
+    """(project_id, the stored decision of the AI) on the one record of a check."""
+    project_id, assignment, check, record = await _open_check(db)
+    drawn = await db.get_one(ScreeningAiCheckRecord, record)
+    row = ScreeningAiDecision(
+        check_id=check,
+        assignment_id=assignment,
+        suggestion_id=drawn.suggestion_id,
+        decision=decision,
+        **({"criterion": "Adults", "quote": "in mice"} if decision == "exclude" else {}),
+    )
+    db.add(row)
+    await db.flush()
+    return project_id, row
+
+
+def _taking_back(row: ScreeningAiDecision, **values: Any) -> ScreeningAiDecision:
+    fields: dict[str, Any] = {
+        "check_id": row.check_id,
+        "assignment_id": row.assignment_id,
+        "suggestion_id": row.suggestion_id,
+        "decision": "withdrawn",
+        "withdraws_id": row.id,
+        "withdrawn_by": SEED.primary_profile,
+    } | values
+    return ScreeningAiDecision(**fields)
+
+
+async def _at_full_text(db: AsyncSession, project_id: UUID) -> int:
+    count = select(func.count()).where(
+        ScreeningAssignment.project_id == project_id, ScreeningAssignment.phase == "full_text"
+    )
+    return await db.scalar(count) or 0
+
+
+async def test_an_ai_include_makes_one_full_text_assignment(db_session: AsyncSession) -> None:
+    project_id, row = await _judged(db_session)
+    assert await _at_full_text(db_session, project_id) == 1
+    second = _check(project_id, number=2)
+    await _change(db_session, f"UPDATE {_CHECKS} SET {_FINISHED}", row.check_id)
+    db_session.add(second)
+    await db_session.flush()
+    again = _taking_back(
+        row, check_id=second.id, decision="include", withdraws_id=None, withdrawn_by=None
+    )
+    db_session.add(again)
+    await db_session.flush()
+    assert await _at_full_text(db_session, project_id) == 1, "one that exists is enough"
+
+
+async def test_an_ai_exclude_and_a_withdrawal_make_none(db_session: AsyncSession) -> None:
+    project_id, row = await _judged(db_session, "exclude")
+    db_session.add(_taking_back(row))
+    await db_session.flush()
+    assert await _at_full_text(db_session, project_id) == 0
+
+
+async def test_ai_decisions_cannot_be_changed_or_deleted(db_session: AsyncSession) -> None:
+    _, row = await _judged(db_session, "exclude")
+    await _change_refused(db_session, f"UPDATE {_AI_DECISIONS} SET quote = 'x'", row.id)
+    await _change_refused(db_session, f"DELETE FROM {_AI_DECISIONS}", row.id)
+
+
+async def test_one_decision_per_check_and_record(db_session: AsyncSession) -> None:
+    """A taken back one is not decided again on the strength of the same check either."""
+    _, row = await _judged(db_session)
+    db_session.add(_taking_back(row))
+    await db_session.flush()
+    again = _taking_back(row, decision="include", withdraws_id=None, withdrawn_by=None)
+    await _refused(db_session, again, "uq_screening_ai_decisions_check_record")
+
+
+async def test_a_decision_can_be_withdrawn_once_and_only_once(db_session: AsyncSession) -> None:
+    _, row = await _judged(db_session, "exclude")
+    db_session.add(_taking_back(row))
+    await db_session.flush()
+    await _refused(db_session, _taking_back(row), "uq_screening_ai_decisions_withdraws")
+
+
+async def test_a_withdrawal_names_a_decision_of_the_same_record(db_session: AsyncSession) -> None:
+    project_id, row = await _judged(db_session)
+    article = await make_screening_article(db_session, project_id)
+    (other,) = await enroll_articles(db_session, project_id, [article], by=SEED.primary_profile)
+    wrong = _taking_back(row, assignment_id=other)
+    await _refused(db_session, wrong, "fk_screening_ai_decisions_withdraws_match")
+    for missing in ("withdraws_id", "withdrawn_by"):
+        nameless = _taking_back(row, **{missing: None})
+        await _refused(db_session, nameless, "ck_screening_ai_decisions_withdrawn_names_one")
+
+
+@pytest.mark.parametrize("missing", ["criterion", "quote"])
+async def test_an_exclude_needs_its_criterion_and_quote(
+    db_session: AsyncSession, missing: str
+) -> None:
+    _, assignment, check, record = await _open_check(db_session)
+    drawn = await db_session.get_one(ScreeningAiCheckRecord, record)
+    grounds = {"criterion": "Adults", "quote": "in mice", missing: None}
+    row = ScreeningAiDecision(
+        check_id=check,
+        assignment_id=assignment,
+        suggestion_id=drawn.suggestion_id,
+        decision="exclude",
+        **grounds,
+    )
+    await _refused(db_session, row, "ck_screening_ai_decisions_exclude_has_grounds")
+
+
+@pytest.mark.parametrize(
+    ("values", "constraint"),
+    [
+        ({"phase": "full_text", "ai_match": True}, "ai_only"),
+        ({"ai_match": False}, "ai_only"),
+        ({"ai_match": True, "line": 45}, "line_needs_ai"),
+        ({"ai_match": True, "match_shows": "before"}, "before_needs_ai"),
+    ],
+)
+async def test_ai_only_is_title_and_abstract_with_the_match_alone(
+    db_session: AsyncSession, values: dict[str, Any], constraint: str
+) -> None:
+    project_id = await make_project(db_session)
+    row = _policy(project_id, **({"phase": "title_abstract", "decides": "ai_only"} | values))
+    await _refused(db_session, row, f"ck_screening_policies_{constraint}")
+    db_session.add(_policy(project_id, phase="title_abstract", decides="ai_only", ai_match=True))
+    await db_session.flush()
+
+
+async def test_deleting_an_article_or_project_takes_the_decisions_of_the_ai(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Committed, with a decision taken back, so that every deferred key is checked."""
+    async with throwaway_project(session_factory) as pid, session_factory() as db:
+        articles = [await make_screening_article(db, pid) for _ in range(2)]
+        assignments = await enroll_articles(db, pid, articles, by=SEED.primary_profile)
+        run = ScreeningAiRun(
+            project_id=pid,
+            created_by=SEED.primary_profile,
+            engine={},
+            prompt={},
+            assignment_ids=assignments,
+            identity="identity",
+            consent_id=await make_consent(db, pid, SEED.primary_profile),
+        )
+        check = _check(pid, drawn=2)
+        db.add_all([run, check])
+        await db.flush()
+        for assignment in assignments:
+            row = ScreeningAiDecision(
+                check_id=check.id,
+                assignment_id=assignment,
+                suggestion_id=await add_reading(db, run.id, assignment),
+                decision="include",
+            )
+            db.add(row)
+            await db.flush()
+            db.add(_taking_back(row))
+        await db.commit()
+
+        async def left() -> int:
+            rows = select(func.count()).where(ScreeningAiDecision.assignment_id.in_(assignments))
+            return await db.scalar(rows) or 0
+
+        assert await left() == 4
+        await db.execute(text("DELETE FROM public.articles WHERE id = :a"), {"a": str(articles[0])})
+        await db.commit()
+        assert await left() == 2
+        await delete_project_row(db, pid)
+        await db.commit()
+        assert await left() == 0

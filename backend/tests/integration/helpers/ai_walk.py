@@ -68,6 +68,14 @@ def _bodies(assignment_id: UUID, hide: dict[str, Any]) -> dict[str, Any]:
         f"{_P}/screening/ai/order": {"phase": "title_abstract"},
         f"{_P}/screening/ai/check": {"action": "give_up", "check_id": str(UUID(int=7))},
         f"{_P}/screening/ai/check/missed": {"check_id": str(UUID(int=7))},
+        f"{_P}/screening/ai/check/accept": {
+            "check_id": str(UUID(int=7)),
+            "expected": {"dropped": 0, "exclude": 0, "include": 0, "person": 0, "affected": 0},
+        },
+        f"{_P}/screening/ai/decisions": {  # refused: nothing says so
+            "action": "take_back",
+            "expected": {"returned": -1, "answered": 0, "read_at_full_text": 0},
+        },
         f"{_A}/ai-findings": {"show_now": False},
     }
 
@@ -83,7 +91,7 @@ def _routes() -> list[tuple[str, str]]:
         reads = path.startswith((_P, _A, "/articles/{article_id}")) and "{job_id}" not in path
         if "GET" in route.methods and reads:
             found.append(("GET", path))
-        if "POST" in route.methods and "/screening/" in path and not path.endswith("/decisions"):
+        if "POST" in route.methods and "/screening/" in path and path != f"{_A}/decisions":
             found.append(("POST", path))
     return sorted(set(found))
 

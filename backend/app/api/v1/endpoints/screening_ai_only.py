@@ -1,4 +1,5 @@
-"""The random check of the AI match: how far it is, its start and end, and what it found.
+"""The random check of the AI match: how far it is, its start and end, what it found, and the
+decisions the AI makes alone once a manager accepted a result.
 
 Until a check is finished no reply here tells anything the AI found.
 """
@@ -19,12 +20,17 @@ from app.api.deps.security import (
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.screening_ai_only import (
+    ScreeningAiAccept,
     ScreeningAiCheckRead,
     ScreeningAiCheckWrite,
+    ScreeningAiDecisionsRead,
+    ScreeningAiDecisionsWrite,
     ScreeningAiMissedAsk,
     ScreeningAiMissedRead,
 )
+from app.services.screening_ai_decisions import decisions_state, take_back
 from app.services.screening_ai_only import (
+    accept,
     check_state,
     finish,
     give_up,
@@ -32,6 +38,7 @@ from app.services.screening_ai_only import (
     start_check,
 )
 from app.utils.rate_limiter import limiter
+from app.worker.tasks import screening_ai_tasks
 
 router = APIRouter()
 
@@ -112,3 +119,80 @@ async def post_screening_ai_check_missed(
     )
     await db.commit()  # the mark comes before the reply
     return ApiResponse.success(missed, trace_id=_trace_id(request))
+
+
+@router.post(
+    "/projects/{project_id}/screening/ai/check/accept",
+    responses={
+        403: {"description": "Only project managers let the AI decide"},
+        404: {"description": "No such random check in the project"},
+        409: {
+            "description": "The result cannot be accepted now (SCREENING_AI_CHECK_NOT_READY; "
+            "details.why says why), or the figures changed since they were read "
+            "(SCREENING_AI_CHECK_CHANGED)"
+        },
+    },
+)
+@limiter.limit("10/minute")
+async def post_screening_ai_check_accept(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningAiAccept,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningAiCheckRead]:
+    """Accept the result of a random check: the AI then decides the drawn records that nobody
+    touched, and one person answers the others."""
+    await accept(
+        db,
+        project_id=project_id,
+        person_id=user_sub,
+        check_id=body.check_id,
+        expected=body.expected,
+    )
+    await db.commit()
+    await screening_ai_tasks.kick_ai_decisions(project_id)
+    read = await check_state(db, project_id=project_id, person_id=user_sub)
+    return ApiResponse.success(read, trace_id=_trace_id(request))
+
+
+@router.get(
+    "/projects/{project_id}/screening/ai/decisions",
+    responses={403: {"description": "For project managers"}},
+)
+@limiter.limit("120/minute")
+async def get_screening_ai_decisions(
+    request: Request,
+    project_id: UUID,
+    db: DbSession,
+    _user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningAiDecisionsRead]:
+    """How far the AI is with deciding alone, and what taking it back would do."""
+    return ApiResponse.success(await decisions_state(db, project_id), trace_id=_trace_id(request))
+
+
+@router.post(
+    "/projects/{project_id}/screening/ai/decisions",
+    responses={
+        403: {"description": "For project managers"},
+        409: {
+            "description": "What a take-back would do changed since it was read "
+            "(SCREENING_AI_CHECK_CHANGED)"
+        },
+    },
+)
+@limiter.limit("10/minute")
+async def post_screening_ai_decisions(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningAiDecisionsWrite,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningAiDecisionsRead]:
+    """Go on after a stop, or take back every decision the AI made alone."""
+    if body.expected is None:
+        await screening_ai_tasks.kick_ai_decisions(project_id)
+    else:
+        await take_back(db, project_id=project_id, person_id=user_sub, expected=body.expected)
+        await db.commit()
+    return ApiResponse.success(await decisions_state(db, project_id), trace_id=_trace_id(request))

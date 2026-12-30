@@ -148,6 +148,9 @@ describe('what Methods says of the AI in screening', () => {
       placed_before: 0,
       seen_before: 0,
       changed_later: 0,
+      accepted_by: null,
+      accepted_at: null,
+      stopped_at: null,
     };
     const NO_RESULT = {dropped: null, shown_percent: null, placed_before: null, seen_before: null, changed_later: null};
     const said = (...checks: NonNullable<ScreeningAi['checks']>) =>
@@ -180,6 +183,15 @@ describe('what Methods says of the AI in screening', () => {
       ]);
     });
 
+    it('names who let the AI decide on the strength of it, when, and that it stopped', () => {
+      const accepted = {...CHECK, accepted_by: 'Ana Silva', accepted_at: '2026-12-28T23:30:00Z'};
+      expect(said(accepted).slice(3)).toEqual(['Ana Silva let the AI decide on Dec 28, 2026 (UTC).']);
+      expect(said({...accepted, accepted_by: null, stopped_at: '2026-12-29T10:00:00Z'}).slice(3)).toEqual([
+        'A manager let the AI decide on Dec 28, 2026 (UTC).',
+        'It stopped on Dec 29, 2026 (UTC).',
+      ]);
+    });
+
     it('says of an open one only that it is there', () => {
       const open = {...CHECK, ...NO_RESULT, people: 2 as const, ended_at: null, ended_how: null, answered: null, kept: null, left_the_review: null};
       expect(said(open)).toEqual([
@@ -190,6 +202,61 @@ describe('what Methods says of the AI in screening', () => {
 
     it('an older server names none', () => {
       expect(screeningAiSentences(facts({title_abstract: null, earlier_runs: []} as unknown as ScreeningAi))).toEqual([]);
+    });
+  });
+
+  describe('what the AI decided alone', () => {
+    const DECISIONS = {
+      excluded: 1204, kept: 131, left_to_people: {rule: 100, seen: 20, text: 1, duplicate: 15, work: 6},
+      changed: 12, confirmed: 3, taken_back: 40, earlier_criteria: 7, not_covered: 240,
+    };
+    const NONE = {
+      excluded: 0, kept: 0, left_to_people: {rule: 0, seen: 0, text: 0, duplicate: 0, work: 0},
+      changed: 0, confirmed: 0, taken_back: 0, earlier_criteria: 0, not_covered: 0,
+    };
+    const said = (over: object | null) =>
+      aiUseText({...facts(), ai_decisions: over && {...NONE, ...over}} as unknown as MethodsFacts);
+    const NO_GUIDANCE =
+      'When this function was built (December 2026), prumo found no guidance that accepts a general AI model as the only screener in a review presented as systematic.';
+
+    it('says every figure, that nobody read what it excluded, and that no guidance accepts it', () => {
+      expect(said(DECISIONS)).toBe(
+        [
+          'At title and abstract, the AI alone excluded 1,204 records.',
+          'Nobody read the 1,204 records the AI excluded.',
+          NO_GUIDANCE,
+          'The AI alone kept 131 records for full text.',
+          'It left 142 records to a person: 100 with more than half of the criteria unclear or no reading, 20 whose AI result somebody had seen before, 1 whose title or abstract changed after the check, 15 as possible duplicates, 6 with extraction or quality data.',
+          'A person replaced 12 decisions of the AI with the opposite.',
+          'A person confirmed 3 decisions of the AI.',
+          '40 decisions of the AI were taken back.',
+          '7 decisions of the AI that stand were made with earlier criteria, model or prompt.',
+          'No accepted check covers 240 records that still wait.',
+        ].join(' '),
+      );
+    });
+
+    it('says one in the singular', () => {
+      expect(said({excluded: 1, kept: 1, left_to_people: {...NONE.left_to_people, seen: 1}, changed: 1, confirmed: 1, taken_back: 1, earlier_criteria: 1, not_covered: 1})).toBe(
+        [
+          'At title and abstract, the AI alone excluded 1 record.',
+          'Nobody read the 1 record the AI excluded.',
+          NO_GUIDANCE,
+          'The AI alone kept 1 record for full text.',
+          'It left 1 record to a person: 1 whose AI result somebody had seen before.',
+          'A person replaced 1 decision of the AI with the opposite.',
+          'A person confirmed 1 decision of the AI.',
+          '1 decision of the AI was taken back.',
+          '1 decision of the AI that stands was made with earlier criteria, model or prompt.',
+          'No accepted check covers 1 record that still waits.',
+        ].join(' '),
+      );
+    });
+
+    it('leaves out every sentence at zero, the fixed ones too', () => {
+      expect(said({})).toBeNull();
+      expect(said(null)).toBeNull();
+      expect(said({kept: 2})).toBe('The AI alone kept 2 records for full text.');
     });
   });
 

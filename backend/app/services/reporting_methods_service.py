@@ -4,9 +4,10 @@
 paragraph is the diagram's number: the sources, with their counts and dates,
 are ``counts.identified`` (``identified_by_source``) and removed duplicates are
 the ones the live removal predicate names. The per-phase figures are a recount of
-the derived assignment states; ``screening_ai_methods`` counts what the AI did. Searches that
-brought no records are named beside those figures, never in them. Nothing below tells a pending, held or conflict record from another: one
-``waiting`` figure counts them together.
+the derived assignment states; ``screening_ai_methods`` counts what the AI did and
+``screening_ai_only_methods`` what it decided alone. Searches that brought no records are named
+beside those figures, never in them. Nothing below tells a pending, held or conflict record
+from another: one ``waiting`` figure counts them together.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from app.services.external_selection_service import active_ids
 from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
 from app.services.screening_ai_methods import methods_counts
+from app.services.screening_ai_only_methods import decision_facts
 from app.services.screening_assignment_states import LoadedAssignments, load_assignments
 from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
 from app.services.screening_term_service import one_person_decides
@@ -136,7 +138,10 @@ def _phase_facts(
             untouched = not snapshot.decisions and snapshot.ruling is None
             counted["waiting"] += not (untouched and snapshot.article_id in selected)
             continue
-        counted["decided_by_one" if len(snapshot.decisions) == 1 else "decided_by_two"] += 1
+        if outcome.kind == "ai":
+            continue  # nobody answered it: ``screening_ai`` counts what the AI decided
+        # A ruling with no answer beside it is one person's too.
+        counted["decided_by_one" if len(snapshot.decisions) < 2 else "decided_by_two"] += 1
         # A ruling can also settle a Maybe or a report found later, where nobody differed.
         answers = {
             (d.decision, d.exclusion_reason if phase == FULL_TEXT else None)
@@ -222,6 +227,7 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         screening_ai=await methods_counts(
             db, project_id, loaded, policy, waiting=title_abstract.waiting
         ),
+        ai_decisions=await decision_facts(db, project_id, loaded.states(TITLE_ABSTRACT, policy)),
         search_term_suggestions=await ai_use(db, project_id),
         every_search_has_query=await every_search_has_query(db, project_id),
     )

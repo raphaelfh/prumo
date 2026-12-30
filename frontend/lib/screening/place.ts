@@ -15,7 +15,7 @@ export const PLACE_PARAMS = ['article', 'phase', 'read', 'show', 'pdf', 'list', 
 /** `ai_check`: the result of the last random check. */
 export type ScreeningView = 'list' | 'queue' | 'second_look' | 'duplicates' | 'ai_check';
 
-export const SHOWS = ['to_screen', 'answered', 'all'] as const;
+export const SHOWS = ['to_screen', 'answered', 'all', 'ai_excluded'] as const;
 /** Which records the list of a phase shows. */
 export type Show = (typeof SHOWS)[number];
 

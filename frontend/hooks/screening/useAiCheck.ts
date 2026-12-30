@@ -26,7 +26,7 @@ const OPEN_READ_MS = 60_000;
 const NONE_FRESH_MS = 60_000;
 
 /** An older server has no such check, and is asked for none. */
-const hasRandomCheck = (config: ScreeningConfigRead): boolean =>
+export const hasRandomCheck = (config: ScreeningConfigRead): boolean =>
   config.ai?.title_abstract.checking !== undefined;
 
 /** `isAsked`: it is drawn, or gives the order of the records. */
@@ -59,7 +59,12 @@ export function useAiCheck(projectId: string, config: ScreeningConfigRead, isAsk
 }
 
 /** The reply is how the check stands now. The answer queue drops what the AI said as the setup changes. */
-function putCheck(queryClient: QueryClient, projectId: string, check: ScreeningAiCheckRead) {
+export async function putCheck(queryClient: QueryClient, projectId: string, check: ScreeningAiCheckRead) {
+  // Reads on their way are from before the write.
+  await Promise.all([
+    queryClient.cancelQueries({queryKey: screeningKeys.aiCheck(projectId)}),
+    queryClient.cancelQueries({queryKey: screeningKeys.config(projectId)}),
+  ]);
   const checking = isOpen(check);
   // First: the queue takes the draw from it.
   queryClient.setQueryData(screeningKeys.aiCheck(projectId, checking), check);
@@ -77,12 +82,7 @@ export function useWriteAiCheck(projectId: string) {
       return result.data;
     },
     onSuccess: async (check) => {
-      // Reads on their way are from before the write.
-      await Promise.all([
-        queryClient.cancelQueries({queryKey: screeningKeys.aiCheck(projectId)}),
-        queryClient.cancelQueries({queryKey: screeningKeys.config(projectId)}),
-      ]);
-      putCheck(queryClient, projectId, check);
+      await putCheck(queryClient, projectId, check);
       void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)});
     },
     onError: () => {

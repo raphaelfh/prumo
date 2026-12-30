@@ -71,7 +71,7 @@ class PrismaCountsRead(BaseModel):
     other_removed: int
     externally_selected: int = Field(
         description="Active selections of live reports with no title/abstract answer or "
-        "ruling; counted here, not in other_removed or not_yet_screened."
+        "ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened."
     )
     externally_selected_groups: list[PrismaExternalGroup]
     screening_began: bool = Field(
@@ -79,9 +79,11 @@ class PrismaCountsRead(BaseModel):
         description="False until somebody chose who decides or answered a record; the records "
         "are then counted in other_removed.",
     )
-    screened: int = Field(description="Title/abstract records with an answer or a ruling.")
+    screened: int = Field(
+        description="Title/abstract records with an answer or a ruling, or decided by the AI alone."
+    )
     not_yet_screened: int = Field(
-        description="Records at title/abstract with neither, and not selected elsewhere; "
+        description="Records at title/abstract with none of them, and not selected elsewhere; "
         "0 until screening began."
     )
     screened_decided: int = Field(
@@ -89,6 +91,15 @@ class PrismaCountsRead(BaseModel):
         "`excluded + sought_for_retrieval`."
     )
     excluded: int
+    # Always sent; the factories only make them optional in the generated type, for an older API.
+    excluded_by_automation: int = Field(
+        default_factory=lambda: 0,
+        description="Of `excluded`, the records that the AI alone excluded: nobody read them.",
+    )
+    kept_by_automation: int = Field(
+        default_factory=lambda: 0,
+        description="Of `sought_for_retrieval`, the records that the AI alone kept.",
+    )
     excluded_by_reason: list[PrismaReasonCount]
     excluded_reasons_differ: int
     excluded_without_reason: int

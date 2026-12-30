@@ -25,6 +25,7 @@ import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
+import {criterionOfAi} from '@/lib/screening/aiDecides';
 import {unfitText} from '@/lib/screening/aiView';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
@@ -39,6 +40,7 @@ import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
 import type {ScreeningPhase} from '@/services/screeningService';
 
+import {AiDecided} from '../ai/AiDecided';
 import {useFullText} from '../fulltext/useFullText';
 import {RecordStatusChip} from '../RecordStatusChip';
 import type {Answer} from './AnswerMark';
@@ -330,6 +332,15 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
       <div className="flex min-w-0 items-center gap-2">
         <YourAnswer answer={mode.keep} reason={keepReason} />
         {undoThis}
+      </div>
+    );
+  } else if (read && row && read.outcome?.kind === 'ai') {
+    const criterion = criterionOfAi(row, config);
+    line = (
+      <div className="flex min-w-0 flex-col text-[13px] leading-5 @[50rem]/answerbar:items-end">
+        <AiDecided decision={read.outcome.decision} />
+        {criterion && <p className="line-clamp-2 max-w-full wrap-anywhere text-muted-foreground">{criterion}</p>}
+        {mode?.is === 'read_only' && mode.sentence && <p>{mode.sentence}</p>}
       </div>
     );
   } else if (read && row && mode?.is === 'read_only') {

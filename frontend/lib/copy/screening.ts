@@ -16,6 +16,7 @@ export const screening = {
   whoOnePerson: 'One person decides',
   whoTwoPeople: "Two people decide, without seeing each other's answers",
   whoNoFullText: 'No full-text step',
+  whoAiOnly: 'AI only',
   whoOnePersonTa: 'Accepted by Cochrane, but finds fewer studies than two people.',
   whoOnePersonFt: 'Cochrane asks for two people.',
   whoTwoPeopleHint: 'What Cochrane asks for at full text. Settle differences together.',
@@ -60,6 +61,8 @@ export const screening = {
   decisionExclude: 'Exclude',
   decisionMaybe: 'Maybe',
   decisionNotRetrieved: 'Not retrieved',
+  aiExcluded: 'AI: Excluded',
+  aiKept: 'AI: Kept',
 
   noAbstract: 'No abstract available',
   pmidLabel: 'PMID',
@@ -211,6 +214,7 @@ export const screening = {
   errAiOfferChanged: 'What the AI would read has changed. Check it and try again.',
   errAiCheckOpen:
     'A random check is open. Until it ends the AI match is hidden and who decides cannot be changed.',
+  errAiFiguresChanged: 'The figures changed. Look at the new ones and try again.',
   errAiCheckChanged: 'The random check changed while this was open. It has been reloaded.',
   errAiNothingToRun: 'There is nothing left for the AI to read.',
   errAiNoKey: 'This needs an AI key of yours or of the project.',

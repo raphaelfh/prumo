@@ -69,6 +69,12 @@ const isGone = (error: unknown) => error instanceof ApiError && error.status ===
 const asLeft = (error: unknown) =>
   error instanceof ApiError && isGone(error) ? new ApiError(LEFT_FULL_TEXT, error.message, 404, error.traceId) : error;
 
+/** The record says only that the decision is the AI's: its criterion comes with the list, once that is read again. */
+function aiDecisionOf(row: ScreeningRecordRow, {outcome}: ScreeningAssignmentRead): ScreeningRecordRow['ai_decision'] {
+  if (outcome?.kind !== 'ai') return null;
+  return row.ai_decision ?? {decision: outcome.decision === 'exclude' ? 'exclude' : 'include', criterion: null};
+}
+
 /** The list row as `read` has the record. */
 function rowOf(row: ScreeningRecordRow, read: ScreeningAssignmentRead): ScreeningRecordRow {
   const status = recordStatus(read);
@@ -81,6 +87,7 @@ function rowOf(row: ScreeningRecordRow, read: ScreeningAssignmentRead): Screenin
     outcome: read.outcome?.decision ?? null,
     outcome_exclusion_reason: read.outcome?.exclusion_reason ?? null,
     outcome_kind: read.outcome?.kind ?? null,
+    ai_decision: aiDecisionOf(row, read),
     held_as_duplicate: status === 'to_screen' && row.held_as_duplicate,
     second_look: status === 'conflict' ? row.second_look : null,
   };

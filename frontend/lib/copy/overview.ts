@@ -57,6 +57,7 @@ export const overview = {
   nothingToScreen: 'Nothing to screen',
   forSecondLook: '{{n}} to resolve',
   teamDecided: '{{decided}} of {{enrolled}} decided',
+  teamDecidedAi: '{{decided}} of {{enrolled}} decided, {{ai}} by the AI',
   fullTextOff: 'Full-text screening is off.',
   fullTextNotChosen: 'Nobody has chosen yet whether full texts are screened.',
   missingPdfs: '{{n}} missing PDFs',

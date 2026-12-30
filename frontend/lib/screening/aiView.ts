@@ -20,7 +20,8 @@ export const count = (n: number): string => COUNT.format(n);
 
 const say = (key: Key, vars: Record<string, string | number> = {}) => fill(t('screeningAi', key), vars);
 
-const records = (n: number): string =>
+/** `1 record`, `1,204 records`. */
+export const recordCount = (n: number): string =>
   n === 1 ? t('reporting', 'mRecordsOne') : fill(t('reporting', 'mRecords'), {n: count(n)});
 
 /** Why there is no match to show. Null when there is one, and when the server says no more than that it is hidden. */
@@ -65,7 +66,7 @@ export function tokensText(n: number): string {
 export function offerLines(offer: ScreeningAiOffer): string[] {
   const {model, records: n, no_abstract: without, price_level: level} = offer;
   const key = say(offer.key_owner === 'user' ? 'onYourKey' : 'onProjectKey');
-  const reads = n === 0 ? say('offerLater', {model, key}) : say('offer', {records: records(n), model, key});
+  const reads = n === 0 ? say('offerLater', {model, key}) : say('offer', {records: recordCount(n), model, key});
   return [
     level === null ? reads : `${reads} ${say('priceLevel', {level})}`,
     ...[countLine(without, 'noAbstract')].filter((line) => line !== null),

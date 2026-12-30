@@ -31,6 +31,7 @@ EXPECTED_TASK_MODULES = (
     ("app.worker.tasks.extraction_tasks", "run_section_extraction_task"),
     ("app.worker.tasks.extraction_batch_tasks", "advance_extraction_batch"),
     ("app.worker.tasks.screening_ai_tasks", "advance_ai_reading"),
+    ("app.worker.tasks.screening_ai_tasks", "decide_ai_only"),
     ("app.worker.tasks.protocol_draft_tasks", "run_protocol_draft_task"),
     ("app.worker.tasks.search_suggestion_tasks", "run_search_suggestion_task"),
     ("app.worker.tasks.screening_term_tasks", "run_screening_terms_task"),

@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
@@ -13,6 +13,10 @@ owner: '@raphaelfh'
 > **Amended 2026-12-25** at the owner's request: groups of more than two possible duplicates
 > (3.3), the sides and soft colours of the answers (3.2), "One person, AI first" (3.4), where the
 > AI also suggests whether to include, with its 0 to 100 score.
+>
+> **Amended 2026-12-29:** AI only is built. The example of section 6 had 11 kept, but the check stops at 10,
+> and a share is rounded up. What was settled while building stands in section 8 under `ai_only`; the
+> reasons are in [ADR 0033](../../adr/0033-ai-only-after-a-random-check.md).
 >
 > Our own design. Once approved it supersedes, for screening and deduplication,
 > `2026-05-03-screening-and-imports-design.md`,
@@ -473,8 +477,8 @@ The last slice: title/abstract only, only with a full-text step
 (where people read), only with written criteria. It starts with a **random check** on this
 review: records drawn at random from those with an abstract and no answer, answered by a person,
 the AI hidden everywhere, in both phases and in Second look (pauses included), until 10 are kept or the check is given up. Then, one-sided 95%
-as everywhere: "You kept 11 of 150. The AI would have dropped 1 of them. With 95% confidence, it
-could drop up to 36% of the records you would keep." It is on only when 10 were kept and a named
+as everywhere: "You kept 10 of 150. The AI would have dropped 1 of them. With 95% confidence, it
+could drop up to 40% of the records you would keep." It is on only when 10 were kept and a named
 manager, having seen that sentence, accepts it; the number and the name go to Methods. At 5%
 relevant records the check takes about 200 answers, at 1% about 1,000. The AI may exclude only on
 an unmet criterion with a quote found in the abstract; unsure, failed or without abstract goes to
@@ -587,6 +591,21 @@ wave. The rest run one after the other: they share the screening page, the Metho
 - With the AI already reading, the choice needs no new consent and says that it starts no reading.
 - The person's own sorting has no switch and no line on the home while AI first is the choice; what it
   learned stays.
+
+`ai_only`, built 2026-12-29, settled at planning and building:
+
+- The whole order is drawn and stored at the start, with the reading each record is judged by. The tenth
+  kept record ends the check; a record passed over holds it.
+- A record drawn once is in no other check with the same criteria and model.
+- No limit is set: the named manager judges the figure. Every check goes to Methods, also one given up.
+- The AI decides only records of the drawn order that nobody answered and whose AI result nobody saw.
+- From the acceptance on, one answer is enough for each record, also where two people decided before.
+- A copy with a person's answer that is merged into a record the AI decided gives the record back to
+  people, except once its full text has an answer: then the AI's include stands.
+- Taking back covers all decisions at once, but not those whose full text has an answer.
+- There is no home: Setup starts the check and takes back, one line over the list tells how far the AI
+  is and how many it excluded unread, and the list has the filter Excluded by AI.
+- PRISMA splits the exclusions at title and abstract by a person and by automation tools.
 
 `entry`, settled at planning:
 

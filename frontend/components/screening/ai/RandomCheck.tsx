@@ -3,9 +3,8 @@
  * stands on the page (`CheckLine`).
  * Else the way to the last result, and for a manager the start, folded: what it is and what cannot be undone.
  */
-import {useState, type ReactNode} from 'react';
+import {type ReactNode} from 'react';
 
-import {AppDialog} from '@/components/patterns/AppDialog';
 import {SettingsGroup} from '@/components/settings';
 import {Button} from '@/components/ui/button';
 import {useAiCheck, useWriteAiCheck} from '@/hooks/screening/useAiCheck';
@@ -20,6 +19,7 @@ import type {ScreeningAiCheckRead} from '@/services/screeningAiService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {useSetupPlace} from '../title/setupPlace';
+import {AskedButton} from './AskedButton';
 import {Fold} from './Fold';
 
 interface RandomCheckProps {
@@ -51,8 +51,15 @@ export function RandomCheck({projectId, config}: RandomCheckProps) {
       <Block>
         <p className="text-muted-foreground">{t('screeningCheck', 'hidden')}</p>
         {config.can_manage && (
-          <GiveUp
-            pool={check.pool ?? null}
+          <AskedButton
+            label={t('screeningCheck', 'giveUp')}
+            title={t('screeningCheck', 'giveUpTitle')}
+            description={
+              typeof check.pool === 'number'
+                ? fill(t('screeningCheck', 'giveUpFinal'), {n: count(check.pool)})
+                : t('screeningCheck', 'giveUpFinalUncounted')
+            }
+            isBusy={write.isBusy}
             onConfirm={() => write.mutate({action: 'give_up', checkId: check.check_id ?? undefined}, {onSuccess: toPage})}
           />
         )}
@@ -107,34 +114,5 @@ function Start({check, isBusy, onStart}: {check: ScreeningAiCheckRead; isBusy: b
         </>
       )}
     </div>
-  );
-}
-
-function GiveUp({pool, onConfirm}: {pool: number | null; onConfirm: () => void}) {
-  const [asks, setAsks] = useState(false);
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setAsks(true)}>
-        {t('screeningCheck', 'giveUp')}
-      </Button>
-      <AppDialog
-        open={asks}
-        onOpenChange={setAsks}
-        title={t('screeningCheck', 'giveUpTitle')}
-        description={
-          pool === null
-            ? t('screeningCheck', 'giveUpFinalUncounted')
-            : fill(t('screeningCheck', 'giveUpFinal'), {n: count(pool)})
-        }
-        confirmLabel={t('screeningCheck', 'giveUp')}
-        confirmVariant="destructive"
-        onConfirm={() => {
-          setAsks(false);
-          onConfirm();
-        }}
-      >
-        {null}
-      </AppDialog>
-    </>
   );
 }

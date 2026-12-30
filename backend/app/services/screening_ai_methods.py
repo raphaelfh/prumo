@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 from itertools import pairwise
-from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +30,6 @@ from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.reporting_methods import (
     MethodsAiAgreement,
     MethodsAiAnswers,
-    MethodsAiCheck,
     MethodsAiEarlierRun,
     MethodsAiFirst,
     MethodsAiLine,
@@ -39,19 +39,49 @@ from app.schemas.reporting_methods import (
     MethodsAiSecondLook,
     MethodsScreeningAi,
 )
-from app.schemas.screening_ai_only import CheckEndedHow
 from app.schemas.screening_match import MatchSide
 from app.services.ai_start import model_label
 from app.services.screening_ai_differences import had_seen, speaking_against_the_exclusion
 from app.services.screening_ai_line import line_now
-from app.services.screening_ai_only import result_of
+from app.services.screening_ai_only_methods import check_facts
 from app.services.screening_ai_reading import identity_now
 from app.services.screening_ai_results import Reading, Standing, readings_of, standing
 from app.services.screening_assignment_states import AssignmentSnapshot, LoadedAssignments
-from app.services.screening_outcome import is_kept
+from app.services.screening_outcome import by_people, is_kept
 from app.services.screening_policy import PhasePolicy, ProjectPolicy
 
 _Views = dict[UUID, list[ViewRow]]
+
+
+@dataclass(frozen=True, slots=True)
+class _Told:
+    """What people knew of the AI, by record: what it showed one person, and since when the record
+    said to everybody that the AI had decided it. A later take-back does not make that unsaid."""
+
+    views: _Views
+    decided: dict[UUID, datetime]
+
+    def person(self, record: UUID, person_id: UUID, at: datetime) -> bool:
+        return self._all(record, at) or had_seen(self.views[record], person_id, at)
+
+    def anybody(self, record: UUID, at: datetime) -> bool:
+        return self._all(record, at) or any(v.first_seen_at <= at for v in self.views[record])
+
+    def _all(self, record: UUID, at: datetime) -> bool:
+        since = self.decided.get(record)
+        return since is not None and since <= at
+
+
+async def _decided_since(
+    db: AsyncSession, project_id: UUID, checks: Sequence[ScreeningAiCheck]
+) -> dict[UUID, datetime]:
+    """When the AI first decided each record alone."""
+    if not any(check.accepted_at for check in checks):
+        return {}
+    since: dict[UUID, datetime] = {}
+    for row in await ScreeningAiOnlyRepository(db).decisions(project_id):  # the oldest first
+        since.setdefault(row.assignment_id, row.created_at)
+    return since
 
 
 async def methods_counts(
@@ -81,55 +111,8 @@ async def methods_counts(
         if used
         else None,
         earlier_runs=earlier,
-        checks=await _checks(db, project_id, loaded, policy, checks),
+        checks=await check_facts(db, project_id, checks, loaded.states(TITLE_ABSTRACT, policy)),
     )
-
-
-async def _checks(
-    db: AsyncSession,
-    project_id: UUID,
-    loaded: LoadedAssignments,
-    policy: ProjectPolicy,
-    checks: Sequence[ScreeningAiCheck],
-) -> list[MethodsAiCheck]:
-    """Every check, the oldest first, with the figures of its end. An open one tells only that
-    it is there. An answer counts as changed later only by an outcome that stands: one taken back
-    would tell that a record waits again."""
-    if not checks:
-        return []
-    only = ScreeningAiOnlyRepository(db)
-    asked = await only.asked_with(project_id, [check.identity for check in checks])
-    records = loaded.states(TITLE_ABSTRACT, policy)
-    changed: Counter[UUID] = Counter()
-    for check_id, record, said in await only.judged(project_id):
-        outcome = records[record].state.outcome if record in records else None
-        changed[check_id] += outcome is not None and outcome.decision != said
-    told = []
-    for check in reversed(checks):
-        provider, model, version = asked[check.identity]
-        result = result_of(check)
-        judged = check.ended_how in ("finished", "too_few")
-        told.append(
-            MethodsAiCheck(
-                number=check.number,
-                started_at=check.started_at,
-                ended_at=check.ended_at,
-                ended_how=cast("CheckEndedHow | None", check.ended_how),
-                people=2 if check.needed == 2 else 1,
-                model=model_label(provider, model),
-                prompt_version=version,
-                drawn=check.drawn,
-                answered=check.answered,
-                kept=check.kept,
-                left_the_review=check.left_review,
-                dropped=result.dropped if result else None,
-                shown_percent=result.shown_percent if result else None,
-                placed_before=check.placed_before,
-                seen_before=check.seen_before,
-                changed_later=changed[check.id] if judged else None,
-            )
-        )
-    return told
 
 
 async def _title_abstract(
@@ -144,7 +127,8 @@ async def _title_abstract(
     repo = ScreeningAiRepository(db)
     records = loaded.states(TITLE_ABSTRACT, policy)
     ids = list(records)
-    decided = {i: s for i, s in records.items() if s.state.outcome is not None}
+    # By people: the AI alone neither agrees with itself nor answers.
+    decided = {i: s for i, s in records.items() if by_people(s.state)}
     identity = await identity_now(db, project_id, TITLE_ABSTRACT)
     readings = await readings_of(db, project_id, TITLE_ABSTRACT, ids)
     texts = await repo.input_hashes(project_id, TITLE_ABSTRACT, list(readings))
@@ -154,6 +138,7 @@ async def _title_abstract(
     views: _Views = defaultdict(list)
     for view in await repo.views(project_id, TITLE_ABSTRACT, ids):
         views[view.assignment_id].append(view)
+    told = _Told(views, await _decided_since(db, project_id, checks))
     given: dict[UUID, list[GivenAnswer]] = defaultdict(list)
     for answer in await repo.given_answers(project_id, TITLE_ABSTRACT, ids):
         given[answer.assignment_id].append(answer)
@@ -172,7 +157,8 @@ async def _title_abstract(
         or any(check.ended_at is None for check in checks)
         or any(
             reading.outcome == "read"
-            for i in records.keys() - decided.keys()
+            for i, snapshot in records.items()
+            if snapshot.state.outcome is None
             for reading in readings.get(i, ())
         )
     )
@@ -190,18 +176,23 @@ async def _title_abstract(
         read=states["shown"],
         not_scored=MethodsAiNotScored(no_abstract=why["no_abstract"], failed=why["failed"]),
         outdated=states["outdated"],
-        answers=_answers(decided, given, views),
+        answers=_answers(decided, given, told),
         ai_first=_ai_first(
-            decided, policy.title_abstract, readings, views, checks, held_back=held_back
+            decided,
+            policy.title_abstract,
+            readings,
+            views,
+            checks,
+            held_back=held_back,
         ),
         rulings_after=sum(
-            s.ruling is not None and had_seen(views[i], s.ruling.decided_by, s.ruling.created_at)
+            s.ruling is not None and told.person(i, s.ruling.decided_by, s.ruling.created_at)
             for i, s in decided.items()
         ),
         second_look=None if held_back else _second_look(decided, given, views, unsettled),
-        full_text_answers_after=_full_text_after(loaded, policy, records, views),
+        full_text_answers_after=_full_text_after(loaded, policy, records, told),
         line=await _line(db, project_id, policy, identity),
-        agreement=None if held_back else _agreement(decided, today, views),
+        agreement=None if held_back else _agreement(decided, today, told),
     )
 
 
@@ -213,20 +204,20 @@ def _distinct(names: Sequence[str]) -> list[str]:
 def _answers(
     decided: dict[UUID, AssignmentSnapshot],
     given: dict[UUID, list[GivenAnswer]],
-    views: _Views,
+    told: _Told,
 ) -> MethodsAiAnswers:
     counted: Counter[str] = Counter()
     for i, snapshot in decided.items():
         for answer in snapshot.decisions:
             person, at = answer.reviewer_id, answer.created_at
-            if not had_seen(views[i], person, at):
+            if not told.person(i, person, at):
                 counted["before"] += 1
                 continue
             counted["after"] += 1
             unseen = [
                 g
                 for g in given[i]
-                if g.person_id == person and not g.ruling and not had_seen(views[i], person, g.at)
+                if g.person_id == person and not g.ruling and not told.person(i, person, g.at)
             ]
             counted["changed"] += bool(unseen) and unseen[-1].decision != answer.decision
     return MethodsAiAnswers(
@@ -313,11 +304,11 @@ def _full_text_after(
     loaded: LoadedAssignments,
     policy: ProjectPolicy,
     records: dict[UUID, AssignmentSnapshot],
-    views: _Views,
+    told: _Told,
 ) -> int:
     before = {s.article_id: i for i, s in records.items()}
     return sum(
-        had_seen(views[before[report.article_id]], answer.reviewer_id, answer.created_at)
+        told.person(before[report.article_id], answer.reviewer_id, answer.created_at)
         for report in loaded.states(FULL_TEXT, policy).values()
         if report.state.outcome is not None
         for answer in report.decisions
@@ -325,7 +316,7 @@ def _full_text_after(
 
 
 def _agreement(
-    decided: dict[UUID, AssignmentSnapshot], today: dict[UUID, Standing], views: _Views
+    decided: dict[UUID, AssignmentSnapshot], today: dict[UUID, Standing], told: _Told
 ) -> MethodsAiAgreement:
     """Of the outcomes reached before anybody saw a result, whether today's findings fit. A
     record AI first had placed for somebody is left out too: its place told where it stood."""
@@ -333,7 +324,7 @@ def _agreement(
     for i, snapshot in decided.items():
         now = today.get(i)
         reading: Reading | None = now.reading if now and now.state == "shown" else None
-        if reading is None or any(v.first_seen_at <= snapshot.reached_at for v in views[i]):
+        if reading is None or told.anybody(i, snapshot.reached_at):
             continue
         if reading.lost:
             counted["lost"] += 1

@@ -47,7 +47,7 @@ from tests.integration.helpers.statement_limit import read_within
 
 #: ``prisma_counts`` on a project with no choice of who decides: two of them ask whether it
 #: has begun, and fourteen are the two of ``by_index`` around each of seven reads.
-PRISMA_STATEMENTS = 28
+PRISMA_STATEMENTS = 29
 BUDGET_MS = 1_500
 
 

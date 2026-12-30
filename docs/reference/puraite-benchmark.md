@@ -114,7 +114,8 @@ Tracked as a future-cycle item in [ROADMAP.md](../ROADMAP.md): `RoB 2`, `ROBINS-
 | Puraite pattern | Why to avoid in prumo |
 | --- | --- |
 | **`Batch table` with post-reload `undo` in team screening** | The team workflow protects submitted votes and lets an eligible arbitrator reopen. The current [review service](../../backend/app/services/screening_review_service.py) permits a scoped correction for solo reviewers before arbitration. |
-| **`AI only` and `Full reviewer` modes (AI vote = human)** | **Against Constitution §IX** ([ADR-0032](../adr/0032-ai-takes-part-in-screening.md)): an AI result is never shown as a person's answer. |
+| **`AI only` mode that decides without a measure** | prumo offers `AI only` at title/abstract alone, after a check with records drawn at random, once a named manager accepts its result, and with a warning ([ADR-0033](../adr/0033-ai-only-after-a-random-check.md)). Its decisions read "AI" and are counted apart. |
+| **`Full reviewer` mode (AI vote = human)** | **Against Constitution §IX** ([ADR-0032](../adr/0032-ai-takes-part-in-screening.md)): an AI result is never shown as a person's answer. |
 | **7-phase accordion sidebar (~30 sub-items) with nested scroll** | Breaks prumo's flat Linear/Plane design system (`h-7`, low chrome) and hides phases 6–7. |
 | **0–100% human confidence slider on verified extractions** | Methodological noise; prefer binary verified/uncertain plus typed `absent_reason`. |
 | **Truncated Kanban `Criteria Board` (~25 chars) + 3 redundant views** | Unreadable for clinical criteria; a compact structured list is clearer. |

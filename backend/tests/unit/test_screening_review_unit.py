@@ -63,6 +63,7 @@ def _read() -> ScreeningAssignmentRead:
         outcome=None,
         peer_decisions=[],
         exclusion_reasons=["Not ML"],
+        can_answer=True,
         can_change=False,
         can_resolve=False,
         copies_differ=False,

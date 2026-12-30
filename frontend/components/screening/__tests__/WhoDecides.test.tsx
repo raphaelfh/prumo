@@ -42,6 +42,7 @@ const NONE_STORED: ScreeningPolicyRead = {
   full_text: null,
   reviewer_capable: 2,
   can_remove_full_text: true,
+  ai_needs_full_text: false,
 };
 
 function stored(overrides: Partial<ScreeningPolicyRead> = {}): ScreeningPolicyRead {
@@ -662,6 +663,7 @@ describe('WhoDecidesRead', () => {
   const renderRead = (overrides: Partial<ScreeningConfigRead>) =>
     render(
       <WhoDecidesRead
+        projectId="p1"
         config={{reviewer_count: null, full_text_reviewer_count: null, ...overrides} as ScreeningConfigRead}
       />,
     );

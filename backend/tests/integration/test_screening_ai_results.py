@@ -203,7 +203,12 @@ def test_the_result_rows_are_read_in_one_module() -> None:
         }
         for read in ("results", "words")
     }
-    assert askers == {"results": {"screening_ai_results"}, "words": {"screening_ai_show"}}
+    # A decision the AI makes alone is stored with its criterion and quote; that module sends none.
+    storing = "screening_ai_decisions"
+    assert askers == {
+        "results": {"screening_ai_results"},
+        "words": {"screening_ai_show", storing},
+    }
 
 
 # --- who may see --------------------------------------------------------------------------

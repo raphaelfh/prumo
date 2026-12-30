@@ -43,7 +43,10 @@ type Phase = NonNullable<ProjectOverviewRead['screening']['title_abstract']>;
 /** `note` is one more muted fact about the phase, printed under the team's progress. */
 export function OverviewPhaseGroups({phaseLabel, phase, note}: {phaseLabel: string; phase: Phase; note?: string}) {
   const {team, personal} = phase;
-  const decided = t('overview', 'teamDecided')
+  // An older server sends no such count.
+  const byAi = team.decided_by_ai ?? 0;
+  const decided = t('overview', byAi > 0 ? 'teamDecidedAi' : 'teamDecided')
+    .replace('{{ai}}', String(byAi))
     .replace('{{decided}}', String(team.decided))
     .replace('{{enrolled}}', String(team.enrolled));
   const bar = <Bar part={team.decided} whole={team.enrolled}/>;

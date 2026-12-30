@@ -46,6 +46,8 @@ _FOUND_STATUSES = ("inserted", "updated", "unchanged")
 class ScreeningBox:
     decided: int
     excluded: int
+    excluded_by_automation: int
+    kept_by_automation: int
     excluded_by_reason: dict[str, int]
     excluded_reasons_differ: int
     excluded_without_reason: int
@@ -55,17 +57,23 @@ class ScreeningBox:
 def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
     """Count the outcomes of the screening box; only a state WITH an outcome counts.
 
-    A pending and a conflict state have no outcome, so they contribute nothing alike.
+    A pending and a conflict state have no outcome, so they contribute nothing alike. What the
+    AI excluded alone has no reason of a person: it is counted apart, as PRISMA 2020 asks.
     """
     by_reason: Counter[str] = Counter()
     decided = excluded = differ = without_reason = sought = 0
+    by_automation: Counter[str] = Counter()
     for state in states:
         outcome = state.outcome
         if outcome is None:
             continue
         decided += 1
+        if outcome.kind == "ai":
+            by_automation[outcome.decision] += 1
         if outcome.decision == "exclude":
             excluded += 1
+            if outcome.kind == "ai":
+                continue
             if outcome.reasons_differ:
                 differ += 1
             elif outcome.exclusion_reason:
@@ -77,6 +85,8 @@ def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
     return ScreeningBox(
         decided=decided,
         excluded=excluded,
+        excluded_by_automation=by_automation["exclude"],
+        kept_by_automation=by_automation["include"],
         excluded_by_reason=dict(by_reason),
         excluded_reasons_differ=differ,
         excluded_without_reason=without_reason,
@@ -185,7 +195,7 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     ``identified`` counts every project article (with a record, removed duplicate or
     without), so ``identified_total == duplicates_removed + other_removed
     + externally_selected + screened + not_yet_screened``, where ``screened`` are the
-    records with an answer or a ruling, ``not_yet_screened`` is 0 until screening began, and
+    records with an answer, a ruling or an outcome of the AI alone, ``not_yet_screened`` is 0 until screening began, and
     ``screened_decided == excluded + sought_for_retrieval``. ``identified_by_source``
     counts every project article at least once, so identified >= total always and
     ``duplicates_removed`` is never negative; it is not clamped, so a break of
@@ -204,12 +214,12 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     snapshots = await assignment_states(
         db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
     )
-    answered = {aid for aid, snap in snapshots.items() if snap.decisions or snap.ruling}
+    screened = {aid for aid, snap in snapshots.items() if snap.decisions or snap.ruling or snap.ai}
     selected = set(await active_ids(db, project_id))
     not_yet_screened = sum(
         1
         for aid, snap in snapshots.items()
-        if aid not in answered and snap.article_id not in selected
+        if aid not in screened and snap.article_id not in selected
     )
     began = await screening_began_at(db, project_id) is not None
     if not began:
@@ -218,7 +228,8 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
     reports = await _reports_fields(db, project_id, policy)
-    groups = await unanswered_groups(db, project_id)
+    kept_by_ai = [snap.article_id for snap in snapshots.values() if snap.ai is not None]
+    groups = await unanswered_groups(db, project_id, but=kept_by_ai)
     externally_selected = sum(count for _, _, count in groups)
 
     figure = await study_service.studies_figure(db, project_id, project_settings)
@@ -228,17 +239,19 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         identified_total=identified_total,
         duplicates_removed=identified_total - total + removed,
         records_not_found=await _records_not_found(db, project_id),
-        other_removed=total - len(answered) - not_yet_screened - removed - externally_selected,
+        other_removed=total - len(screened) - not_yet_screened - removed - externally_selected,
         externally_selected=externally_selected,
         externally_selected_groups=[
             PrismaExternalGroup(source=source, selected_on=on, count=count)
             for source, on, count in groups
         ],
         screening_began=began,
-        screened=len(answered),
+        screened=len(screened),
         not_yet_screened=not_yet_screened,
         screened_decided=box.decided,
         excluded=box.excluded,
+        excluded_by_automation=box.excluded_by_automation,
+        kept_by_automation=box.kept_by_automation,
         excluded_by_reason=_reason_counts(box.excluded_by_reason),
         excluded_reasons_differ=box.excluded_reasons_differ,
         excluded_without_reason=box.excluded_without_reason,

@@ -199,6 +199,18 @@ const TITLES = [
   "Joint replacement outcomes in octogenarians",
   "Kangaroo care of preterm infants",
   "Light therapy against winter depression",
+  "Mosquito nets in rural Tanzania",
+  "Nicotine patches during pregnancy",
+  "Oral rehydration for cholera",
+  "Peanut allergy desensitisation",
+  "Quality of life with ostomy bags",
+  "Rabies vaccination of travellers",
+  "Shingles pain and capsaicin",
+  "Tonsillectomy as day surgery",
+  "Ultrasound guided nerve blocks",
+  "Varicose veins laser ablation",
+  "Wound dressings containing honey",
+  "Xerostomia relief using pilocarpine",
 ] as const;
 
 /** A project of its own with that many records and no set-up; the page ends on its first view. */

@@ -45,6 +45,12 @@ describe('homeCounts', () => {
     expect(homeCounts(rows).decided).toBe(2);
   });
 
+  it('counts the decisions of the AI apart from those of people', () => {
+    const byAi = {status: 'excluded', outcome: 'exclude', outcome_kind: 'ai'} as const;
+    const rows = [row(byAi), row({...byAi, status: 'included', outcome: 'include'}), row({status: 'excluded', outcome_kind: 'solo'}), row()];
+    expect(homeCounts(rows)).toMatchObject({total: 4, decided: 1, decidedByAi: 2, left: 1});
+  });
+
   it('leaves out records selected elsewhere, also from those that wait', () => {
     const rows = [
       row({status: 'waiting', my_decision: 'include', selected_elsewhere: true}),

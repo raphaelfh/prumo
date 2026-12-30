@@ -296,6 +296,15 @@ describe.each([
 });
 
 describe('Full text: the PDF', () => {
+  it('says that the AI kept the record at title and abstract, and names no answer of mine', async () => {
+    const state = backend();
+    state.rows[0] = {...state.rows[0], ta_outcome: 'include', ta_outcome_kind: 'ai'};
+    mount();
+    await reading('Barros');
+    expect(screen.getByText('Kept at title and abstract by the AI')).toBeInTheDocument();
+    expect(screen.queryByText(/you answered/)).toBeNull();
+  });
+
   it('a title cut to one line, the authors and my own earlier answer; the whole title on a click', async () => {
     backend();
     mount();

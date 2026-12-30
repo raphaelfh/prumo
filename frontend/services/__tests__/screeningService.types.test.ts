@@ -18,7 +18,7 @@ describe("screening API types", () => {
       "awaiting_me" | "awaiting_others" | "conflict" | "decided"
     >();
     expectTypeOf<S["ScreeningOutcomeRead"]["kind"]>().toEqualTypeOf<
-      "solo" | "consensus" | "arbitrated"
+      "solo" | "consensus" | "arbitrated" | "ai"
     >();
     expectTypeOf<S["ScreeningDecisionRead"]["decision"]>().toEqualTypeOf<
       "include" | "exclude" | "maybe" | "not_retrieved"

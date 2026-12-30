@@ -13,7 +13,7 @@ from app.schemas.screening_ai import (
 )
 
 ScreeningDecisionValue = Literal["include", "exclude", "maybe", "not_retrieved"]
-ScreeningOutcomeKind = Literal["solo", "consensus", "arbitrated"]
+ScreeningOutcomeKind = Literal["solo", "consensus", "arbitrated", "ai"]
 ScreeningCallerStatus = Literal["awaiting_me", "awaiting_others", "conflict", "decided"]
 ScreeningPhase = Literal["title_abstract", "full_text"]
 ScreeningRecordStatus = Literal[
@@ -29,7 +29,7 @@ ScreeningRecordStatus = Literal[
 
 ScreeningSecondLookReason = Literal["people_differ", "maybe", "copies_differ"]
 
-Decides = Literal["one_person", "two_people", "none"]
+Decides = Literal["one_person", "two_people", "none", "ai_only"]
 
 
 class ScreeningConfigRead(BaseModel):
@@ -50,7 +50,8 @@ class ScreeningConfigRead(BaseModel):
 
 
 class ScreeningPolicyChange(BaseModel):
-    """Who decides in each phase; ``none`` (no full-text step) is a full-text choice only."""
+    """Who decides in each phase; ``none`` (no full-text step) is a full-text choice only, and
+    ``ai_only`` (the AI decides alone) a title/abstract one."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -58,9 +59,11 @@ class ScreeningPolicyChange(BaseModel):
     full_text: Decides
 
     @model_validator(mode="after")
-    def _title_abstract_is_decided(self) -> Self:
+    def _each_in_its_phase(self) -> Self:
         if self.title_abstract == "none":
             raise ValueError("title_abstract cannot be 'none'")
+        if self.full_text == "ai_only":
+            raise ValueError("full_text cannot be 'ai_only'")
         return self
 
 
@@ -105,6 +108,11 @@ class ScreeningPolicyRead(BaseModel):
     full_text: ScreeningPhaseChoice | None
     reviewer_capable: int
     can_remove_full_text: bool
+    ai_needs_full_text: bool = Field(
+        default=False,
+        description="The full-text step stays, answered or not, because the AI decides alone or "
+        "something it kept is not taken back.",
+    )
 
 
 class ScreeningPhasePreview(BaseModel):
@@ -166,6 +174,16 @@ class ScreeningSecondLook(BaseModel):
     answers: list[ScreeningSecondLookAnswer]
 
 
+class ScreeningAiDecisionRead(BaseModel):
+    """What the AI decided alone about a record that no person answered."""
+
+    decision: Literal["include", "exclude"]
+    criterion: str | None = Field(
+        description="What the record failed, of an exclusion. Null too while a random check is "
+        "open, which hides everything the AI found."
+    )
+
+
 class ScreeningRecordRow(BaseModel):
     """One record of a screening phase as the caller may see it.
 
@@ -211,6 +229,9 @@ class ScreeningRecordRow(BaseModel):
     selected_elsewhere: bool = False
     my_answered_at: datetime | None = None
     second_look: ScreeningSecondLook | None = None
+    ai_decision: ScreeningAiDecisionRead | None = Field(
+        default=None, description="Set exactly while ``outcome_kind`` is ``ai``."
+    )
 
 
 class ScreeningRecordsRead(BaseModel):
@@ -325,6 +346,10 @@ class ScreeningAssignmentRead(BaseModel):
     outcome: ScreeningOutcomeRead | None
     peer_decisions: list[PeerDecisionRead]
     exclusion_reasons: list[str]
+    can_answer: bool = Field(
+        description="The caller may give an answer now: a first one, also over an outcome of the "
+        "AI, or another one instead of theirs."
+    )
     can_change: bool = Field(description="The caller may answer again, replacing their answer.")
     can_resolve: bool = Field(description="The caller may record what was agreed.")
     ruling_id: UUID | None = Field(

@@ -135,7 +135,9 @@ async def test_the_tick_and_the_consent_are_saved_together(db_session: AsyncSess
     assert (consent.engine["model"], consent.identity) == (MODEL, offer["identity"])
     assert consent.ended_at is None
     config = (await request(db_session, MANAGER, "GET", url(project_id, "config"))).json()["data"]
-    assert config["ai"] == {"title_abstract": {"match": True, "shows": "after", "checking": False}}
+    assert config["ai"] == {
+        "title_abstract": {"match": True, "shows": "after", "checking": False, "accepted": False}
+    }
 
 
 @pytest.mark.parametrize(

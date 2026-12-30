@@ -3,9 +3,10 @@
  * optional phase prefix, and a tone. Pure over the phase-less records read
  * (`ScreeningRecordRow`, one row per article) and the project's full-text
  * switch. The prefix says which phase an open or provisional status belongs
- * to; a terminal status (excluded, full-text included) stands alone.
+ * to; a terminal status (excluded, full-text included) stands alone, and so does what the AI decided alone.
  */
 import {
+  aiDecidedLabel,
   QUEUE_FLAG_TONE,
   queueFlagLabel,
   RECORD_STATUS_LABEL,
@@ -32,6 +33,10 @@ export function articleScreeningStage(
   if (!row) return null;
 
   const {status, phase} = row;
+  // The AI's decision never has the word or the colour of a person's.
+  if (row.outcome_kind === 'ai' && row.outcome) {
+    return {label: aiDecidedLabel(row.outcome), prefix: null, tone: RECORD_STATUS_TONE.not_retrieved};
+  }
   const flag = queueFlagLabel(status, row.held_as_duplicate, row.selected_elsewhere);
   if (flag) return {label: flag, prefix: null, tone: QUEUE_FLAG_TONE};
 

@@ -95,6 +95,7 @@ async def test_ai_first_is_saved_with_its_consent(
         "match": True,
         "shows": "before",
         "checking": False,
+        "accepted": False,
     }
 
 
