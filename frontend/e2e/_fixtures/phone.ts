@@ -33,8 +33,8 @@ export async function expectFitsPhone(page: Page, where: string, roots: string[]
       }
     }
     const measured = [...document.querySelectorAll(scopes.join(","))];
-    // The project view's own scroller, which holds the board too.
-    const view = [...document.querySelectorAll("div.flex-col > div.flex-1.overflow-y-auto")];
+    // The project view's own scroller, which holds the board too, and a dialog's body (`overlayBody`), which is `flex-auto`.
+    const view = [...document.querySelectorAll("div.flex-col > div:is(.flex-1, .flex-auto).overflow-y-auto")];
     const overflowing = [...view, ...document.querySelectorAll("main, [role='listbox'], [role='menu'], :is([role='dialog'], [role='alertdialog']), :is([role='dialog'], [role='alertdialog']) > div")]
       .filter((root) => root.scrollWidth > root.clientWidth)
       .map((root) => `${root.tagName}: ${root.scrollWidth} > ${root.clientWidth}`);
