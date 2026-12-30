@@ -1,6 +1,6 @@
 /**
  * What a full-text record has beside its text, for the queue and for a record opened by its address:
- * whether there is a PDF, the person's own answer of title/abstract, and Add PDF with its dialog.
+ * whether there is a PDF, the person's own answer of title/abstract or that the AI kept it alone, and Add PDF with its dialog.
  * At title/abstract it reads nothing more.
  */
 import {useRef, useState, type RefObject} from 'react';
@@ -33,9 +33,11 @@ interface Upload {
 export function useFullText({projectId, isFullText, articleId, rows, canAdd, headingRef}: FullTextOptions) {
   const files = useArticleFilesQuery(isFullText ? articleId : null);
   const isOpenRow = (row: {article_id: string}) => row.article_id === articleId;
-  const hasPdf = hasMainPdf(files.data, rows?.find(isOpenRow) ?? {has_pdf: false});
+  const row = rows?.find(isOpenRow);
+  const hasPdf = hasMainPdf(files.data, row ?? {has_pdf: false});
   const titles = useScreeningRecords(projectId, 'title_abstract', true);
-  const titleAnswer = (titles.data?.rows.find(isOpenRow)?.my_decision ?? null) as Answer | null;
+  const mine = (titles.data?.rows.find(isOpenRow)?.my_decision ?? null) as Answer | null;
+  const titleAnswer: Answer | 'ai' | null = row?.ta_outcome_kind === 'ai' ? 'ai' : mine;
 
   // Its own article: another record may open under the dialog. Each opening has a dialog of its own,
   // `id`: files and news of an earlier one are never those of the next record.

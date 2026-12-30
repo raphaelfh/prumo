@@ -69,3 +69,8 @@ def test_full_text_identity_is_checked_only_when_full_text_is_on() -> None:
     )
     assert invariant_violations(on) == ["reports_assessed"]
     assert invariant_violations(_counts()) == []
+
+
+def test_every_exclusion_is_of_a_person_or_of_the_ai() -> None:
+    assert invariant_violations(_counts(excluded=5)) == ["excluded"]
+    assert invariant_violations(_counts(excluded=5, excluded_by_automation=2)) == []

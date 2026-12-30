@@ -6,6 +6,7 @@
  */
 import {t} from '@/lib/copy';
 import type {screeningAi} from '@/lib/copy/screeningAi';
+import type {screeningAiOnly} from '@/lib/copy/screeningAiOnly';
 import type {screeningCheck} from '@/lib/copy/screeningCheck';
 import {formatCalendarDate} from '@/lib/format-date';
 import {answers, grouped} from '@/lib/reporting/counts';
@@ -143,6 +144,58 @@ function endSentences({ended_how: how, answered, kept, dropped, shown_percent: p
   return [ofCheck('mFinished', {...vars, dropped: grouped(dropped)}), ofCheck('mBound', {percent})];
 }
 
+type OnlyKey = keyof typeof screeningAiOnly;
+const ofOnly = (key: OnlyKey, vars: Record<string, string> = {}) => fill(t('screeningAiOnly', key), vars);
+
+/** Who let the AI decide on the strength of a check, and since when it decides no more. */
+function acceptedSentences({accepted_by: by, accepted_at: at, stopped_at: stopped}: Check): string[] {
+  // An older server sends no such field.
+  if (!at) return [];
+  const on = (time: string) => ofOnly('mUtc', {date: formatCalendarDate(time)});
+  return [
+    by ? ofOnly('accepted', {name: by, date: on(at)}) : ofOnly('acceptedNoName', {date: on(at)}),
+    ...(stopped ? [ofOnly('stoppedOn', {date: on(stopped)})] : []),
+  ];
+}
+
+const LEFT = [
+  ['rule', 'mLeftRule'],
+  ['seen', 'mLeftSeen'],
+  ['text', 'mLeftText'],
+  ['duplicate', 'mLeftDuplicate'],
+  ['work', 'mLeftWork'],
+] as const;
+
+/** What the AI decided alone. While one exclusion of it stands, also that nobody read it and that no guidance accepts that. */
+function decisionSentences(ai: NonNullable<MethodsFactsRead['ai_decisions']>): (string | null)[] {
+  const {excluded, kept, left_to_people: why} = ai;
+  const ofN = (n: number, one: OnlyKey, many: OnlyKey) =>
+    n === 0 ? null : ofOnly(n === 1 ? one : many, {n: grouped(n), records: records(n)});
+  const reasons = LEFT.filter(([reason]) => why[reason] > 0);
+  const left = reasons.reduce((sum, [reason]) => sum + why[reason], 0);
+  return [
+    ...(excluded === 0
+      ? []
+      : [
+          ofOnly('mExcluded', {records: records(excluded)}),
+          ofOnly('mUnread', {records: records(excluded)}),
+          ofOnly('mNoGuidance'),
+        ]),
+    ofN(kept, 'mKept', 'mKept'),
+    left === 0
+      ? null
+      : ofOnly('mLeft', {
+          records: records(left),
+          list: reasons.map(([reason, key]) => ofOnly(key, {n: grouped(why[reason])})).join(', '),
+        }),
+    ofN(ai.changed, 'mChangedOne', 'mChanged'),
+    ofN(ai.confirmed, 'mConfirmedOne', 'mConfirmed'),
+    ofN(ai.taken_back, 'mTakenBackOne', 'mTakenBack'),
+    ofN(ai.earlier_criteria, 'mEarlierCriteriaOne', 'mEarlierCriteria'),
+    ofN(ai.not_covered, 'mNotCoveredOne', 'mNotCovered'),
+  ];
+}
+
 function checkSentences(check: Check): (string | null)[] {
   return [
     ofCheck('mCheck', {
@@ -158,17 +211,18 @@ function checkSentences(check: Check): (string | null)[] {
     checkAnswers(check.seen_before, 'seenOne', 'seenMany'),
     checkAnswers(check.left_the_review, 'leftOne', 'leftMany'),
     checkAnswers(check.changed_later, 'mChangedOne', 'mChangedMany'),
+    ...acceptedSentences(check),
   ];
 }
 
-/** Null while no AI was ever let read here. An older server sends no such field. */
-export function screeningAiSentences({screening_ai: ai}: MethodsFactsRead): string[] {
-  if (!ai) return [];
+/** `ai` is null while no AI was ever let read here, `decided` while it never decided alone. An older server sends neither. */
+export function screeningAiSentences({screening_ai: ai, ai_decisions: decided}: MethodsFactsRead): string[] {
   return [
-    ...(ai.title_abstract ? phaseSentences(ai.title_abstract) : []),
+    ...(ai?.title_abstract ? phaseSentences(ai.title_abstract) : []),
     // An older server sends no such field.
-    ...(ai.checks ?? []).flatMap(checkSentences),
-    ...ai.earlier_runs.map(({ran_at: at, model, records: n}) =>
+    ...(ai?.checks ?? []).flatMap(checkSentences),
+    ...(decided ? decisionSentences(decided) : []),
+    ...(ai?.earlier_runs ?? []).map(({ran_at: at, model, records: n}) =>
       fill(t('screeningAi', 'mEarlier'), {records: records(n), date: formatCalendarDate(at), model}),
     ),
   ].filter((sentence) => sentence !== null);

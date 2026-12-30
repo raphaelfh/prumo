@@ -340,6 +340,10 @@ class ScreeningAiPhaseConfigRead(BaseModel):
         description="A random check is open: until it ends nothing the AI found is shown to anybody, "
         "and who decides cannot be changed.",
     )
+    accepted: bool = Field(
+        default=False,
+        description="A manager once let the AI decide alone, so there may be decisions to take back.",
+    )
 
 
 class ScreeningAiConfigRead(BaseModel):

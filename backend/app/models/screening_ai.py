@@ -1,12 +1,13 @@
-"""The AI in screening: consents, runs, results, who was shown which result, and random checks.
+"""The AI in screening: consents, runs, results, who was shown which result, random checks
+and what the AI decided.
 
 Backend-only tables (RLS deny-all, no PostgREST read path): a result shown to a
 person before their team's choice allows it would defeat blind screening, so the
 API alone decides who may read one (``screening_ai_results.may_see``).
 A consent changes once, when it ends; a run only through ``cancelled_at``; a random check when
-it ends and when its result is accepted. Results
-and views are INSERT-only (``refuse_append_only_change``, constitution §IX): "no
-information" is a recorded ``outcome``, never a missing row. A scored result
+it ends, when its result is accepted and when it stops deciding; a drawn record when the check
+ends and when the AI is done with it. Results, views and the decisions of the AI are INSERT-only
+(``refuse_append_only_change``, constitution §IX): "no information" is a recorded ``outcome``, never a missing row. A scored result
 carries its generation snapshot (provider/model, prompt, sampling parameters,
 token usage), as every other AI value does.
 
@@ -26,6 +27,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     SmallInteger,
@@ -328,6 +330,9 @@ class ScreeningAiCheck(Base, UUIDMixin):
         PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="RESTRICT")
     )
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The AI decides nothing more on the strength of this check: another choice, or a take-back.
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stopped_why: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         CheckConstraint("phase = 'title_abstract'", name="phase"),
@@ -345,6 +350,12 @@ class ScreeningAiCheck(Base, UUIDMixin):
             "AND (accepted_at IS NULL OR ended_how IS NOT DISTINCT FROM 'finished')",
             name="accepted",
         ),
+        CheckConstraint(
+            "(stopped_at IS NULL) = (stopped_why IS NULL) "
+            "AND (stopped_at IS NULL OR accepted_at IS NOT NULL)",
+            name="stopped",
+        ),
+        CheckConstraint("stopped_why IN ('choice', 'taken_back')", name="stopped_why"),
         Index(
             "uq_screening_ai_checks_open",
             "project_id",
@@ -361,7 +372,8 @@ class ScreeningAiCheck(Base, UUIDMixin):
 
 class ScreeningAiCheckRecord(Base, UUIDMixin):
     """One drawn record: its place in the order, stored before the first answer, and the reading
-    the check judges it by. The last two columns are written once, at the end."""
+    the check judges it by. The people's outcome is written once, at the end; what became of the
+    record once the result was accepted, once too."""
 
     __tablename__ = "screening_ai_check_records"
 
@@ -389,16 +401,111 @@ class ScreeningAiCheckRecord(Base, UUIDMixin):
     )
     person_outcome: Mapped[str | None] = mapped_column(Text)
     would_drop: Mapped[bool | None] = mapped_column(Boolean)
+    # When the AI was done with the record, and why it made no decision here; no reason: it made
+    # one (``ScreeningAiDecision``). ``decided``: one made after another check stands.
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    left_because: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         CheckConstraint("position > 0", name="position"),
         CheckConstraint("person_outcome IN ('include', 'exclude', 'maybe')", name="person_outcome"),
         CheckConstraint("(person_outcome IS NULL) = (would_drop IS NULL)", name="judged"),
+        CheckConstraint(
+            "left_because IN ('rule', 'answered', 'seen', 'text', 'selected', 'duplicate', "
+            "'work', 'gone', 'decided')",
+            name="left_because",
+        ),
+        CheckConstraint("left_because IS NULL OR handled_at IS NOT NULL", name="left_is_handled"),
         UniqueConstraint("check_id", "position", name="uq_screening_ai_check_records_position"),
         UniqueConstraint(
             "check_id", "assignment_id", name="uq_screening_ai_check_records_assignment"
         ),
         Index("ix_screening_ai_check_records_assignment_id", "assignment_id"),
         Index("ix_screening_ai_check_records_suggestion_id", "suggestion_id"),
+        {"schema": "public"},
+    )
+
+
+class ScreeningAiDecision(Base, UUIDMixin):
+    """What the AI decided about a record on the strength of an accepted check, or, as
+    ``withdrawn``, that a person took such a decision back. Never updated."""
+
+    __tablename__ = "screening_ai_decisions"
+
+    check_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("public.screening_ai_checks.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    assignment_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("public.screening_assignments.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    suggestion_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        # Deferred NO ACTION: a delete takes the reading and this row in an order of its own.
+        ForeignKey(
+            "public.screening_ai_suggestions.id",
+            name="fk_screening_ai_decisions_suggestion_id",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        nullable=False,
+    )
+    decision: Mapped[str] = mapped_column(Text, nullable=False)
+    # Of an exclusion: the criterion that speaks against the record and the words found for it.
+    criterion: Mapped[str | None] = mapped_column(Text)
+    quote: Mapped[str | None] = mapped_column(Text)
+    withdraws_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    withdrawn_by: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+
+    __table_args__ = (
+        CheckConstraint("decision IN ('include', 'exclude', 'withdrawn')", name="decision"),
+        CheckConstraint(
+            "(decision = 'exclude') = (criterion IS NOT NULL) "
+            "AND (decision = 'exclude') = (quote IS NOT NULL)",
+            name="exclude_has_grounds",
+        ),
+        CheckConstraint(
+            "(decision = 'withdrawn') = (withdraws_id IS NOT NULL) "
+            "AND (decision = 'withdrawn') = (withdrawn_by IS NOT NULL)",
+            name="withdrawn_names_one",
+        ),
+        UniqueConstraint("assignment_id", "check_id", "id", name="uq_screening_ai_decisions_place"),
+        ForeignKeyConstraint(
+            ["assignment_id", "check_id", "withdraws_id"],
+            [
+                "public.screening_ai_decisions.assignment_id",
+                "public.screening_ai_decisions.check_id",
+                "public.screening_ai_decisions.id",
+            ],
+            name="fk_screening_ai_decisions_withdraws_match",
+        ),
+        Index(
+            "uq_screening_ai_decisions_check_record",
+            "check_id",
+            "assignment_id",
+            unique=True,
+            postgresql_where=sql_text("decision <> 'withdrawn'"),
+        ),
+        Index(
+            "uq_screening_ai_decisions_withdraws",
+            "withdraws_id",
+            unique=True,
+            postgresql_where=sql_text("withdraws_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_screening_ai_decisions_withdrawn_by",
+            "withdrawn_by",
+            postgresql_where=sql_text("withdrawn_by IS NOT NULL"),
+        ),
+        Index("ix_screening_ai_decisions_check_id", "check_id"),
+        Index("ix_screening_ai_decisions_suggestion_id", "suggestion_id"),
         {"schema": "public"},
     )

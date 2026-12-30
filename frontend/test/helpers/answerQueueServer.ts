@@ -35,6 +35,8 @@ function fakeServer() {
     counted: new Map<string, Decision>(),
     order: [] as string[],
     byOthers: new Set<string>(),
+    /** Records the AI decided alone: its decision stands while the person has no answer. */
+    byAi: new Set<string>(),
     /** Records removed from the project. */
     gone: new Set<string>(),
     /** The person's own sorted list: when it was learned, and the records in it; null is the starting order. */
@@ -60,10 +62,11 @@ function fakeServer() {
       const mine = server.counted.get(id) ?? null;
       const ruling = server.settled.get(id);
       const taken = server.byOthers.has(id);
+      const isAis = server.byAi.has(id) && !mine;
       return {
         id,
         my_decision: mine,
-        status: taken || ruling || mine ? 'decided' : 'awaiting_me',
+        status: taken || ruling || mine || isAis ? 'decided' : 'awaiting_me',
         can_change: mine !== null && !server.twoPeople && !ruling,
         can_resolve: server.canResolve,
         ruling_id: server.rulingIds.get(id) ?? null,
@@ -75,7 +78,9 @@ function fakeServer() {
               reasons_differ: false,
               settled_by_me: !server.settledByColleague.has(id),
             }
-          : null,
+          : isAis
+            ? {kind: 'ai', decision: 'exclude', exclusion_reason: null, reasons_differ: false, settled_by_me: false}
+            : null,
         article: {id: `article-${id}`, title: `Title ${id}`, authors: null, publication_year: null},
       } as unknown as ScreeningAssignmentRead;
     },
@@ -152,7 +157,7 @@ export let queue: AnswerQueue;
 /** The list as the server has it now. */
 export const rows = (): ListedRecord[] =>
   NAMES.map((id, rank) => {
-    const mine = !server.counted.has(id) && !server.byOthers.has(id);
+    const mine = !server.counted.has(id) && !server.byOthers.has(id) && !server.byAi.has(id);
     const at = server.sorted?.at ?? null;
     return {
       id,

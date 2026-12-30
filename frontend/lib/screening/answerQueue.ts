@@ -34,6 +34,7 @@ import {
   rationaleOf,
   settledByColleague,
   type DecisionWrite,
+  type GivenAnswer,
   type Sent,
   type Write,
 } from '@/lib/screening/answerWrite';
@@ -56,14 +57,6 @@ const AHEAD = 3;
 
 type Undoable = NonNullable<ScreeningRecordsRead['undoable']>;
 type Decision = ScreeningDecisionCreate['decision'];
-
-export interface GivenAnswer {
-  decision: Decision;
-  /** Of an Exclude at full text: the server's own text. */
-  exclusionReason?: string | null;
-  /** As it stood on screen; one edited after a failure is read from `notes` by Retry. */
-  note?: string;
-}
 
 /** An answer given outside the queue. */
 export interface GivenAgain extends GivenAnswer {
@@ -169,7 +162,7 @@ export interface AnswerQueue {
   change(record: RecordRef, given: GivenAgain): Promise<boolean>;
   /** Records what was agreed, on the decisions `ruledOn`. True once it is stored. */
   rule(record: RecordRef, given: GivenRuling): Promise<boolean>;
-  /** Takes back the last answer, one still being saved included. True once its record is open. */
+  /** Takes back the last answer, one still being saved included. True once its record waits again and is open; where the AI's decision stands again it does not. */
   undo(): Promise<boolean>;
   retry(): Promise<boolean>;
   /** Moves to the next (1) or the previous (-1) record without answering. */
@@ -570,6 +563,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   async function takeBack(record: RecordRef | undefined, decisionId: string): Promise<boolean> {
     let error: unknown = null;
     let result: ScreeningUndoResult | null = null;
+    let reopens = false;
     try {
       result = await patiently(() => deps.undo(decisionId));
     } catch (reason) {
@@ -590,14 +584,18 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         order: null,
       };
       undoable = result.undoable;
+      // The AI's decision stands again: nobody is asked about the record.
+      reopens = assignment.outcome?.kind !== 'ai';
       skipped.delete(undone.id);
-      readable.add(undone.id);
-      listed.set(undone, true);
+      if (reopens) readable.add(undone.id);
+      listed.set(undone, reopens);
       const note = storedNotes.get(decisionId);
       if (note !== undefined && notes[undone.id] === undefined) notes = {...notes, [undone.id]: note};
-      if (open && open.id !== undone.id) resume.push(open);
-      go(undone);
-      listed.shown();
+      if (reopens) {
+        if (open && open.id !== undone.id) resume.push(open);
+        go(undone);
+        listed.shown();
+      }
       notice = {kind: 'undone', record: undone};
       deps.wrote({read: assignment, undoable: result.undoable});
       // Only the list knows the answer before it.
@@ -609,7 +607,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     settle();
     restLater();
     emit();
-    return result !== null;
+    return reopens;
   }
 
   /** The person may leave the open record without an answer. */

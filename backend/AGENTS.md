@@ -261,7 +261,8 @@ guard that drifted or was never made.
   `screening_ai_show`, with the mark `suggestion`.
 - **What was shown is stored before it is sent**: `ScreeningAiRepository.store_views`, then
   commit, then the reply. "After seeing the AI" is `screening_ai_differences.had_seen` over
-  those marks; never a flag on the answer.
+  those marks; never a flag on the answer. Methods adds what the AI alone had decided by then
+  (`screening_ai_methods._Told`), which the list tells everybody.
 - **The line of the AI match** → `screening_ai_line.line_now`, for one person deciding; by hand
   written only by `ScreeningPolicyService.set_line`.
 - **An exclusion the AI found nothing for** →
@@ -278,7 +279,16 @@ guard that drifted or was never made.
   `checking` of the screening config tells the client, which then asks for no AI result.
 - **What the AI alone would decide of a record** → `screening_ai_rule.ai_decision`, never the match nor
   the line. A figure of a check comes from its row, through `screening_ai_only.result_of`.
-- **What Methods says of the AI** → `screening_ai_methods.methods_counts`, a recount of rows
+- **What the AI decides alone** (`ai_only`, title/abstract) → `screening_ai_decisions`: `_judge` is
+  the only rule of which record it decides, for the forecast and the batch. `screening_ai_decisions`
+  rows are written only by `decide_batch` and `take_back`; `ai_only` is chosen only by
+  `screening_ai_only.accept`, never by a policy write. Its outcome has kind `ai`, is made only by
+  `screening_outcome.derive_state` and is no answer: a person's answer replaces it, a merged copy's
+  answer silences it until full text has one (`LoadedAssignments._ai_speaks`), and what learns from
+  or compares with people asks `screening_outcome.by_people`. Whoever can review sees the findings of a record it decided
+  (`may_see`). The forecast of a manager may not move with the answer of one of two people.
+- **What Methods says of the AI** → `screening_ai_methods.methods_counts` (checks and AI only:
+  `screening_ai_only_methods`), a recount of rows
   on records with an outcome; `test_screening_ai_methods.py` counts them a second way. The second
   look and the agreement are null for everybody while a title/abstract record waits, or while one
   that the AI read has no outcome (selected elsewhere): their change after one answer would tell

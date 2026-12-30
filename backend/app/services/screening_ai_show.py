@@ -228,7 +228,7 @@ async def read_findings(
         return ScreeningAiFindingsRead(
             state=now.state, why_not_scored=now.why_not_scored, settle=settle
         )
-    criteria, sentence = await repo.words(reading.id)
+    criteria, sentence = (await repo.words([reading.id]))[reading.id]
     place = None
     if now.state == "shown" and reading.match is not None:
         read, lower = await repo.place(project_id, phase, identity, reading.match)
@@ -331,21 +331,14 @@ async def read_missed(
     ]
     titles = await only.titles(project_id, [i for i, _ in given])
     rows = await readings_of(db, project_id, TITLE_ABSTRACT, [i for i, _ in given])
-    asked = {reading.id: reading.findings for found in rows.values() for reading in found}
+    judged_by = {reading.id: reading for found in rows.values() for reading in found}
+    words = await repo.words([reading_id for _, reading_id in given])
     missed = []
     for i, reading_id in given:
-        stored, _ = await repo.words(reading_id)
-        finding, criterion = next(
-            (finding, criterion)
-            for words, (_, criterion) in zip(stored, asked[reading_id], strict=True)
-            if speaks_against(finding := CheckedFinding.model_validate(words), criterion)
-        )
+        criterion, quote = judged_by[reading_id].grounds(words[reading_id][0])
         missed.append(
             ScreeningAiMissedRead(
-                assignment_id=i,
-                title=titles[i],
-                criterion=criterion.text,
-                quote=finding.quotes[0].text,
+                assignment_id=i, title=titles[i], criterion=criterion, quote=quote
             )
         )
     await repo.store_views(person_id=person_id, what="findings", shown=given)

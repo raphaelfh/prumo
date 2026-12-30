@@ -49,14 +49,16 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   full-text screening by one person or two with arbitration, sorting by the
   person's own answers, key terms, PRISMA counts, and an AI that reads titles
   and abstracts beside the people and shows its match after their answer
-  ([ADR 0032](adr/0032-ai-takes-part-in-screening.md)). Designed in
+  ([ADR 0032](adr/0032-ai-takes-part-in-screening.md)). At title and abstract a
+  manager may let the AI decide the rest alone, after a random check and with a
+  warning ([ADR 0033](adr/0033-ai-only-after-a-random-check.md)). Designed in
   [`docs/superpowers/specs/2026-12-24-screening-rethink-design.md`](superpowers/specs/2026-12-24-screening-rethink-design.md);
   older designs:
   [`docs/superpowers/specs/2026-05-03-screening-and-imports-design.md`](superpowers/specs/2026-05-03-screening-and-imports-design.md)
   and
   [`docs/superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md`](superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md).
-  The AI at full text and an AI that decides alone are designed, not built. A
-  rule for when to stop reading stays deferred.
+  The AI at full text is designed, not shipped. A rule for when to stop reading
+  stays deferred.
 - [ ] **General RCT & additional review-type parity** — prumo remains focused on
   prediction, diagnostic, and ML-in-health reviews (`CHARMS`, `CHARMS-MM`,
   `PROBAST`, `PROBAST+AI`, `QUADAS-2`). Expanding to general RCT workflows and

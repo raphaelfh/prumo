@@ -126,6 +126,8 @@ export function backend(
     /** When the person's own sorted list was learned; the places are the reverse of the starting order. */
     sortedAt: null as string | null,
     undoable: null as {assignment_id: string; decision_id: string} | null,
+    /** What the AI decided alone, by assignment id: it stands while the person has no answer. */
+    byAi: new Map<string, NonNullable<ScreeningRecordRow['ai_decision']>>(),
     /** What the next writes meet, one each. */
     refusals: [] as Refusal[],
     unreadable: null as number | null,
@@ -145,6 +147,9 @@ export function backend(
       else if (read.my_decision) status = 'waiting';
       return listRow(n, {
         status,
+        outcome: read.outcome?.decision ?? null,
+        outcome_kind: read.outcome?.kind ?? null,
+        ai_decision: read.outcome?.kind === 'ai' ? state.byAi.get(id) : null,
         ...(prefix === 'a' && state.sortedAt && {my_place: 99 - n}),
         my_decision: read.my_decision?.decision ?? null,
         my_answered_at: read.my_decision?.created_at ?? null,
@@ -235,8 +240,11 @@ export function backend(
       state.undone.push(await request.json());
       const id = state.undoable!.assignment_id;
       state.undoable = null;
+      const before = state.byAi.has(id)
+        ? ({status: 'decided', can_answer: true, outcome: outcome('ai', state.byAi.get(id)!.decision)} as const)
+        : ({status: 'awaiting_me', outcome: null} as const);
       return ok({
-        assignment: patch(id, {status: 'awaiting_me', my_decision: null, can_change: false, outcome: null}),
+        assignment: patch(id, {...before, my_decision: null, can_change: false}),
         undoable: null,
       });
     }),

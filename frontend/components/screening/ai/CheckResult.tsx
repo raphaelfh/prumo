@@ -1,8 +1,9 @@
 /**
  * What the last random check found, on a page of its own: the figures as they were stored, what may have swayed
- * them, and the records the AI would have dropped, for who can review. Back goes to where it was opened.
+ * them, and the records the AI would have dropped, for who can review. Then who let the AI decide the rest by it,
+ * or for a manager the way to. Back goes to where it was opened.
  */
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useLocation, useNavigate} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -11,13 +12,16 @@ import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAiCheck, useAiMissed} from '@/hooks/screening/useAiCheck';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {t} from '@/lib/copy';
+import {acceptedLines} from '@/lib/screening/aiDecides';
 import {resultLines} from '@/lib/screening/aiOnly';
 import {isAiMatchOn, isCheckOpen} from '@/lib/screening/home';
 import type {ScreeningAiCheckRead} from '@/services/screeningAiService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {LoadingState} from '../ScreeningParts';
+import {AcceptAiOnly} from './AcceptAiOnly';
 import {CheckLine} from './CheckLine';
+import {DecidingLine} from './DecidingLine';
 
 interface CheckResultProps {
   projectId: string;
@@ -59,22 +63,61 @@ export function CheckResult({projectId, config}: CheckResultProps) {
 
 function Found({projectId, config, check}: CheckResultProps & {check: ScreeningAiCheckRead}) {
   const lines = resultLines(check);
-  const {result, check_id: checkId, ended_how: how} = check;
+  /** This person asked for it: what they pressed goes, and how far the AI is takes the focus. */
+  const [isLetting, setIsLetting] = useState(false);
+  const {result, check_id: checkId, ended_how: how, accepted, acceptance} = check;
   if (!result || !checkId) {
     let text = t('screeningCheck', 'noResult');
     if (how === 'given_up') text = t('screeningCheck', 'givenUp');
     else if (how === 'too_few') text = t('screeningCheck', 'tooFew');
     return <p>{text}</p>;
   }
+  const isWarned = accepted ? !accepted.stopped_at : acceptance?.can_accept === true;
   return (
     <>
+      {isWarned && <p className="font-medium">{t('screeningAiOnly', 'warning')}</p>}
       {lines.map((line, at) => (
         <p key={line} className={at === 0 ? undefined : 'text-[13px] text-muted-foreground'}>
           {line}
         </p>
       ))}
       {result.dropped > 0 && config.can_review && isAiMatchOn(config) && <Missed projectId={projectId} checkId={checkId} />}
+      {accepted && <Accepted projectId={projectId} config={config} accepted={accepted} takesFocus={isLetting} />}
+      {!accepted && acceptance && (
+        <AcceptAiOnly
+          projectId={projectId}
+          config={config}
+          check={check}
+          checkId={checkId}
+          acceptance={acceptance}
+          onAccept={() => setIsLetting(true)}
+        />
+      )}
     </>
+  );
+}
+
+interface AcceptedProps extends CheckResultProps {
+  accepted: NonNullable<ScreeningAiCheckRead['accepted']>;
+  takesFocus: boolean;
+}
+
+/** Who let the AI decide, and for a manager how far it is. */
+function Accepted({projectId, config, accepted, takesFocus}: AcceptedProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (takesFocus) headingRef.current?.focus();
+  }, [takesFocus]);
+  return (
+    <section aria-label={t('screeningAiOnly', 'title')} className="flex flex-col gap-2 border-t border-border/40 pt-3 text-[13px]">
+      <h3 ref={headingRef} tabIndex={-1} className="font-semibold outline-hidden">
+        {t('screeningAiOnly', 'title')}
+      </h3>
+      {acceptedLines(accepted).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {!accepted.stopped_at && <DecidingLine projectId={projectId} config={config} hasEnd />}
+    </section>
   );
 }
 

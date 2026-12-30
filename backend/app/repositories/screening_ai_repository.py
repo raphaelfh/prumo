@@ -427,14 +427,14 @@ class ScreeningAiRepository:
         )
         return [RunRow(*found) for found in (await self.db.execute(stmt)).all()]
 
-    async def words(self, suggestion_id: UUID) -> tuple[list[dict[str, Any]], str]:
-        """The findings with their quotes, and the sentence, of a ``read`` row that
-        ``readings_of`` gave for a record its reader may see."""
-        stmt = select(ScreeningAiSuggestion.criteria, ScreeningAiSuggestion.reason).where(
-            ScreeningAiSuggestion.id == suggestion_id
-        )
-        criteria, reason = (await self.db.execute(stmt)).one()
-        return criteria, reason
+    async def words(
+        self, suggestion_ids: Sequence[UUID]
+    ) -> dict[UUID, tuple[list[dict[str, Any]], str]]:
+        """The findings with their quotes, and the sentence, of ``read`` rows that ``readings_of``
+        gave: for records their reader may see, or that the AI alone decides."""
+        row = ScreeningAiSuggestion
+        stmt = select(row.id, row.criteria, row.reason).where(any_of(row.id, suggestion_ids))
+        return {i: (criteria, reason) for i, criteria, reason in await self.db.execute(stmt)}
 
     async def input_hashes(
         self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]

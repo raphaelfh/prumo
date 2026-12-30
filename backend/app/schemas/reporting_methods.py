@@ -220,9 +220,43 @@ class MethodsAiCheck(BaseModel):
     placed_before: int | None = Field(description="Answers on records the AI match had placed.")
     seen_before: int | None = Field(description="Answers after an AI result was seen.")
     changed_later: int | None = Field(
-        description="Counted records whose outcome is another one now. Null while the check is "
+        description="Counted records whose outcome by people is another one now. Null while the check is "
         "open, and when it was given up."
     )
+    accepted_by: str | None = Field(
+        description="Who let the AI decide on the strength of it. Null while nobody did, or "
+        "without a name."
+    )
+    accepted_at: datetime | None
+    stopped_at: datetime | None = Field(
+        description="Since when the AI decides nothing more on the strength of it."
+    )
+
+
+class MethodsAiLeft(BaseModel):
+    """The records the AI left to a person, by why."""
+
+    rule: int = Field(description="More than half of the criteria unclear, or no reading.")
+    seen: int = Field(description="Somebody was shown its result before the AI decided.")
+    text: int = Field(description="The title or abstract changed after the check.")
+    duplicate: int
+    work: int = Field(description="It has extraction or quality data.")
+
+
+class MethodsAiDecisions(BaseModel):
+    """What the AI decided alone in title and abstract screening."""
+
+    excluded: int = Field(description="Exclusions by the AI that stand. Nobody read these records.")
+    kept: int = Field(description="Records whose outcome is an inclusion by the AI.")
+    left_to_people: MethodsAiLeft
+    changed: int = Field(description="Its decisions that a person replaced with the opposite.")
+    confirmed: int = Field(description="Its decisions that a person repeated.")
+    taken_back: int
+    earlier_criteria: int = Field(
+        description="Of `excluded` and `kept`, those made with other criteria, another model or "
+        "another prompt than today's."
+    )
+    not_covered: int = Field(description="Records that wait and that no accepted check drew.")
 
 
 class MethodsScreeningAi(BaseModel):
@@ -230,8 +264,9 @@ class MethodsScreeningAi(BaseModel):
         description="Null while the AI match was never turned on."
     )
     earlier_runs: list[MethodsAiEarlierRun]
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
     checks: list[MethodsAiCheck] = Field(
-        description="Every random check, given up or not, the oldest first."
+        default_factory=list, description="Every random check, given up or not, the oldest first."
     )
 
 
@@ -290,6 +325,9 @@ class MethodsFactsRead(BaseModel):
     )
     sorting: MethodsSorting | None = Field(
         default=None, description="Null while nobody has chosen who decides."
+    )
+    ai_decisions: MethodsAiDecisions | None = Field(
+        default=None, description="Null while no result of a random check was accepted."
     )
     term_suggestions: MethodsTermSuggestions | None = Field(
         default=None,

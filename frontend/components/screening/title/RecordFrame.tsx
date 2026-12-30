@@ -132,11 +132,11 @@ export function useRecordScreen(
   const isFirst = hasMatch && isAiFirst(config);
   /** Where the panel would cover the text, Criteria stands under it then, on the page. */
   const isUnderText = isFirst && cover;
-  /** As the list first had it: an answer given here leaves the record. */
+  /** By the person or by the AI alone, as the list first had it: an answer given here leaves the record. */
   const [wasAnswered, setWasAnswered] = useState<boolean | null>(null);
   const openedRow = opened === null ? undefined : records.data?.rows.find((row) => row.article_id === opened);
   if (wasAnswered === null && openedRow) {
-    setWasAnswered(openedRow.my_decision !== null && openedRow.status !== 'waiting');
+    setWasAnswered(openedRow.outcome_kind === 'ai' || (openedRow.my_decision !== null && openedRow.status !== 'waiting'));
   }
   const held = useSidePanel('screening-record', {
     start: CRITERIA_VIEW,
@@ -261,12 +261,12 @@ interface RecordFrameProps {
   /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
   /**
-   * Full text only. `titleAnswer`: the person's own of title/abstract. `given`: the reasons in use, which
+   * Full text only. `titleAnswer`: the person's own of title/abstract, or `ai` where the AI kept the record alone. `given`: the reasons in use, which
    * the question marks. `said`: one sentence over the text. `addPdf`: where the bar does not hold it.
    */
   fullText?: {
     hasPdf: boolean;
-    titleAnswer: Answer | null;
+    titleAnswer: Answer | 'ai' | null;
     given?: readonly GivenReason[];
     said?: string | null;
     addPdf?: AddPdf;
@@ -611,7 +611,8 @@ function NotRead({ref, text, onRetry}: {ref?: Ref<HTMLButtonElement>; text: stri
   );
 }
 
-function TitleAnswer({answer}: {answer: Answer}) {
+function TitleAnswer({answer}: {answer: Answer | 'ai'}) {
+  if (answer === 'ai') return <span>{t('screeningRead', 'titleKeptByAi')}</span>;
   return <span>{t('screeningRead', 'titleAnswerIs').replace('{{answer}}', decisionLabel(answer))}</span>;
 }
 

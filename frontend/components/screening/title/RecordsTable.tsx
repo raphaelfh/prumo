@@ -11,6 +11,7 @@ import {useState} from 'react';
 import {useAiResults} from '@/hooks/screening/useScreeningAi';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {criterionOfAi} from '@/lib/screening/aiDecides';
 import {resultState} from '@/lib/screening/aiView';
 import {isAiMatchOn} from '@/lib/screening/home';
 import type {Show} from '@/lib/screening/place';
@@ -20,6 +21,7 @@ import {isReadOnly} from '@/lib/screening/records';
 import {cn} from '@/lib/utils';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
+import {AiDecided} from '../ai/AiDecided';
 import {MatchFigure} from '../ai/MatchFigure';
 import {queueFlagLabel, RECORD_STATUS_LABEL} from '../RecordStatusChip';
 import {decisionLabel} from '../ScreeningParts';
@@ -46,8 +48,9 @@ function afterMine(row: ScreeningRecordRow): string | null {
     : null;
 }
 
-/** My answer; a viewer reads the outcome. Without one, why the record is where it is. */
+/** My answer; a viewer reads the outcome. The AI's own decision stands for everybody. Without one, why the record is where it is. */
 function Answered({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
+  if (row.outcome_kind === 'ai' && row.outcome) return <AiDecided decision={row.outcome} />;
   const answer = viewer ? row.outcome : row.my_decision;
   if (answer) {
     return (
@@ -86,7 +89,8 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
   const viewer = isReadOnly(config);
   const isFullText = phase === 'full_text';
   const hasAnswers = show !== 'to_screen';
-  const hasMatch = isChosen && hasAnswers && !isFullText && isAiMatchOn(config) && config.can_review;
+  // Of what only the AI decided the criterion stands here; the match waits on the record.
+  const hasMatch = isChosen && (show === 'answered' || show === 'all') && !isFullText && isAiMatchOn(config) && config.can_review;
   const [seenIds, setSeenIds] = useState<readonly string[]>([]);
   const seen = new Set(seenIds);
   const matches = useAiResults(
@@ -106,6 +110,11 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
     const state = resultState(result);
     return state && <span className="text-[13px] text-muted-foreground">{state}</span>;
   };
+
+  const hasAiDecided = rows.some((row) => row.outcome_kind === 'ai');
+  let answerHeader: 'columnOutcome' | 'columnDecision' | 'columnAnswer' = 'columnAnswer';
+  if (viewer) answerHeader = 'columnOutcome';
+  else if (hasAiDecided) answerHeader = 'columnDecision';
 
   // The title is what a row is found by: the other columns come as the list widens.
   const columns: RecordColumn[] = [
@@ -131,12 +140,12 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
   }
   if (hasAnswers) {
     columns.push({
-      header: t('screeningLists', viewer ? 'columnOutcome' : 'columnAnswer'),
+      header: t('screeningLists', answerHeader),
       className: isFullText ? 'w-[136px] @2xl:w-[180px] @4xl:w-[220px]' : 'w-[136px] @2xl:w-[200px]',
       cell: (row) => (
         <>
           <Answered row={row} viewer={viewer} />
-          <Under row={row} viewer={viewer} />
+          <Under row={row} config={config} />
         </>
       ),
     });
@@ -169,7 +178,7 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
               {row.first_author ? recordName(row.first_author, row.publication_year, row.title) : row.publication_year}
             </span>
             {hasMatch && matchOf(row, true)}
-            {hasAnswers && <Under row={row} viewer={viewer} />}
+            {hasAnswers && <Under row={row} config={config} />}
             {isFullText && (
               <span className="text-[13px] text-muted-foreground">
                 {t('screeningLists', row.has_pdf ? 'cardPdf' : 'cardNoPdf')}
@@ -190,9 +199,10 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
   );
 }
 
-/** Under an answer: its reason, and what became of the record. */
-function Under({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
-  return [reasonOf(row, viewer), viewer ? null : afterMine(row)].map(
+/** Under an answer: its reason, or the criterion the AI excluded by, and what became of the record. */
+function Under({row, config}: {row: ScreeningRecordRow; config: ScreeningConfigRead}) {
+  const viewer = isReadOnly(config);
+  return [criterionOfAi(row, config), reasonOf(row, viewer), viewer ? null : afterMine(row)].map(
     (text) =>
       text && (
         <span key={text} className="block truncate text-[13px] text-muted-foreground">

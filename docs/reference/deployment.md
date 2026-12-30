@@ -499,6 +499,12 @@ going back past 0123, which every step above now does first, drops every random 
 order and its result. The answers given during one stay, and the AI match they did not see is shown
 again.
 
+**After AI only** (migration 0124), forward only once a result was accepted: an older image cannot
+read the choice `ai_only`, so its screening pages fail. Going back past 0124, which every step above
+now does first, drops every decision of the AI alone, and One person decides instead. The answers of
+people stay; the records only the AI had decided wait again, and a report it had kept stays enrolled
+at full text. A worker that does not know the task yet drops it; a manager presses Continue.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service

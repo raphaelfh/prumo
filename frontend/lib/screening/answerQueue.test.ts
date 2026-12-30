@@ -323,6 +323,21 @@ describe('undo', () => {
     expect(queue.snapshot().unsaved).toBe(false);
   });
 
+  it('where the AI had decided, its decision stands again: nobody is asked, and nothing opens', async () => {
+    press('exclude');
+    server.byAi.add('r1');
+    await pass(400);
+    const undone = queue.undo();
+    await pass(400);
+    await expect(undone).resolves.toBe(false);
+    expect(server.log).toEqual(['r1:exclude', 'r1:undo']);
+    expect(open()).toBe('r2');
+    expect(queue.snapshot()).toMatchObject({undoable: null, unsaved: false, notice: {kind: 'undone', record: {id: 'r1'}}});
+    list();
+    queue.step(-1);
+    expect(open()).not.toBe('r1');
+  });
+
   it('gives the note of the answer back, and the next answer carries what is there', async () => {
     queue.keepNote('r1', 'Check dose');
     press('include', {note: 'Check dose'});

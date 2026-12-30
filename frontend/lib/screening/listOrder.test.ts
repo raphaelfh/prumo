@@ -54,6 +54,15 @@ describe('recordsOf', () => {
     expect(ids(answeredFirst(rows))).toEqual(['newer', 'older']);
   });
 
+  it('Excluded by AI has what the AI excluded, in the starting order, and Answered has none of it', () => {
+    const by = (id: string, rank: number, outcome: 'include' | 'exclude', outcome_kind: 'ai' | 'solo') =>
+      row(id, rank, {status: outcome === 'include' ? 'included' : 'excluded', outcome, outcome_kind, my_place: 9 - rank});
+    const decided = [by('second', 8, 'exclude', 'ai'), by('kept', 7, 'include', 'ai'), by('first', 5, 'exclude', 'ai'), by('person', 9, 'exclude', 'solo')];
+    expect(ids(recordsOf(decided, 'ai_excluded', place))).toEqual(['first', 'second']);
+    expect(recordsOf(decided, 'answered', place)).toEqual([]);
+    expect(recordsOf(decided, 'to_screen', place)).toEqual([]);
+  });
+
   it('All has every record, in the starting order whatever the queue goes by', () => {
     const places = placesByMatch({line: null, above: ['elsewhere'], below: [], not_scored: []});
     expect(ids(recordsOf(rows, 'all', {isOwn: false, places}))).toEqual([

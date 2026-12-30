@@ -36,6 +36,7 @@ const CODES: Record<string, AnswerFailure> = {
   SCREENING_AI_NOT_IN_PHASE: 'stay',
   SCREENING_AI_CHECK_OPEN: 'stay',
   SCREENING_AI_CHECK_NOT_READY: 'stay',
+  SCREENING_AI_CHECK_CHANGED: 'stay',
   SCREENING_AI_OFFER_CHANGED: 'stay',
   SCREENING_AI_NOTHING_TO_RUN: 'stay',
   MISSING_API_KEY: 'stay',

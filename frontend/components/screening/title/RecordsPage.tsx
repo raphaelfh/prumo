@@ -4,7 +4,8 @@
  * No set-up step stands before the button, whatever is chosen. The tab holds the panel and the duplicate check.
  *
  * Which records show is in the address once somebody chose it. Until then it is what is left to screen, and all of
- * them once nothing is. Every count is of the person's own answers: a colleague's answer moves none.
+ * them once nothing is. Every count is of the person's own answers: a colleague's answer moves none. What the AI
+ * excluded alone has its own filter and its own line, and is in none of the others but All.
  */
 import {useQuery} from '@tanstack/react-query';
 import {Search} from 'lucide-react';
@@ -37,6 +38,7 @@ import {
   homeCounts,
   isAiFirst,
   isAiMatchOn,
+  isAiOnly,
   isCheckOpen,
   isNewRecords,
   rememberDone,
@@ -53,6 +55,8 @@ import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow, ScreeningR
 
 import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
 import {CheckLine} from '../ai/CheckLine';
+import {DecidingLine} from '../ai/DecidingLine';
+import {NotCoveredLine} from '../ai/NotCoveredLine';
 import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
 import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
 import {ExportExcludedReportsButton, OpenIncludedReportsLink} from '../ScreeningToolbarActions';
@@ -69,7 +73,12 @@ import {HeldCopies, SecondAnswers} from './Waiting';
 /** While a colleague's answer is awaited. */
 const WAITING_READ_MS = 60_000;
 
-const SHOW_LABEL = {to_screen: 'showToScreen', answered: 'showAnswered', all: 'showAll'} as const;
+const SHOW_LABEL = {
+  to_screen: 'showToScreen',
+  answered: 'showAnswered',
+  all: 'showAll',
+  ai_excluded: 'showAiExcluded',
+} as const;
 
 /** It waits for an answer of mine, first or second. */
 const needsMe = (row: ScreeningRecordRow) => inMyQueue(row) || row.status === 'conflict';
@@ -86,6 +95,7 @@ const countEach = (rows: ScreeningRecordRow[]): Record<Show, number> => ({
   to_screen: rows.filter(HOLDS.to_screen).length,
   answered: rows.filter(HOLDS.answered).length,
   all: rows.length,
+  ai_excluded: rows.filter(HOLDS.ai_excluded).length,
 });
 
 interface RecordsPageProps {
@@ -190,7 +200,7 @@ function Page({
   const refusal = useNewRefusal(state);
 
   const numbers = homeCounts(rows);
-  const {total, decided, left, held, waiting} = numbers;
+  const {total, decided, decidedByAi, left, held, waiting} = numbers;
   const nothingLeft = !viewer && left === 0;
   const isNew =
     !viewer && left > 0 && isNewRecords(userId, projectId, phase, rows.filter(inMyQueue).map((r) => r.article_id), total);
@@ -343,7 +353,13 @@ function Page({
     (!hasOther || otherList.data?.rows.some(needsMe) === false) &&
     !state.unsaved;
   let title = fill(t('screeningHome', isNew ? 'arrived' : 'left'), {n: count(left)});
-  if (viewer) {
+  if (viewer && decidedByAi > 0) {
+    title = fill(t('screeningHome', 'viewerCountsAi'), {
+      total: count(total),
+      decided: count(decided),
+      ai: count(decidedByAi),
+    });
+  } else if (viewer) {
     title = fill(t('screeningHome', total === 1 ? 'viewerCountsOne' : 'viewerCounts'), {
       total: count(total),
       decided: count(decided),
@@ -397,6 +413,17 @@ function Page({
         </p>
       )}
       {isChecking && <CheckLine projectId={projectId} config={config} />}
+      {!isFullText && isAiOnly(config) && <DecidingLine projectId={projectId} config={config} />}
+      {holds.ai_excluded > 0 && (
+        <p>
+          {holds.ai_excluded === 1
+            ? t('screeningAiOnly', 'unreadOne')
+            : fill(t('screeningAiOnly', 'unread'), {n: count(holds.ai_excluded)})}
+        </p>
+      )}
+      {!isFullText && isAiOnly(config) && !isChecking && (
+        <NotCoveredLine projectId={projectId} config={config} onOpen={onAiMatch} />
+      )}
       {!isFullText && isAiMatchOn(config) && (
         <AiReadingLines projectId={projectId} onOpen={config.can_manage ? onAiMatch : undefined} />
       )}
@@ -488,9 +515,10 @@ function Page({
             <div
               role="group"
               aria-label={t('screeningHome', 'showLabel')}
-              className="order-last flex basis-full items-center gap-1 @[47.5rem]/frame:order-none @[47.5rem]/frame:basis-auto"
+              className="order-last flex basis-full flex-wrap items-center gap-1 @[47.5rem]/frame:order-none @[47.5rem]/frame:basis-auto"
             >
-              {SHOWS.map((one) => (
+              {/* Only where the AI excluded something. */}
+              {SHOWS.filter((one) => one !== 'ai_excluded' || holds.ai_excluded > 0).map((one) => (
                 <button
                   key={one}
                   type="button"

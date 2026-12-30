@@ -79,6 +79,8 @@ export function useSetScreeningPolicy(projectId: string) {
     },
     onError: (error) => putChangedOffer(queryClient, projectId, error),
     onSettled: () => {
+      // Another choice ends what the AI decides by a check.
+      void queryClient.invalidateQueries({queryKey: screeningKeys.aiCheck(projectId)});
       void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)});
     },
   });

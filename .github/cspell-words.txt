@@ -344,3 +344,4 @@ hypogonadism
 polymyalgia
 rheumatica
 sgmg
+MECIR

@@ -153,6 +153,11 @@
       "authenticated": [],
       "public": []
     },
+    "refuse_screening_ai_decision_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "refuse_search_strategy_version_change()": {
       "anon": [],
       "authenticated": [],
@@ -550,6 +555,11 @@
       "public": []
     },
     "screening_ai_consents": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "screening_ai_decisions": {
       "anon": [],
       "authenticated": [],
       "public": []

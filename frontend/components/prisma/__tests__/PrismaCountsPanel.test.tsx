@@ -171,6 +171,26 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText('Records removed for other reasons')).toBeNull();
   });
 
+  it("tells the AI's exclusions and inclusions apart from people's, and shows neither line at zero", async () => {
+    const ai = {...COUNTS, ...FT_ON, full_text_in_progress: true, excluded: 5, excluded_by_automation: 3, kept_by_automation: 2};
+    server.use(http.get(PRISMA_URL, () => ok(ai)));
+    const {unmount} = renderPanel();
+    expect(await screen.findByRole('row', {name: 'By a person 2'})).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'By automation tools (AI) 3'})).toBeInTheDocument();
+    // The reasons are people's: under their line and further in, never a third part of the total.
+    const names = screen.getAllByRole('rowheader').map((one) => one.textContent);
+    const reasons = names.slice(names.indexOf('By a person') + 1, names.indexOf('Records included at title/abstract'));
+    expect(reasons.length).toBeGreaterThan(0);
+    for (const reason of reasons) expect(screen.getByRole('rowheader', {name: reason!})).toHaveClass('pl-8');
+    expect(names.indexOf('By automation tools (AI)')).toBe(names.indexOf('By a person') - 1);
+    expect(screen.getByRole('row', {name: 'Kept by automation tools (AI) 2'})).toBeInTheDocument();
+    unmount();
+    server.use(http.get(PRISMA_URL, () => ok({...ai, excluded_by_automation: 0, kept_by_automation: 0})));
+    renderPanel();
+    expect(await screen.findByText('Records screened')).toBeInTheDocument();
+    expect(screen.queryByText(/By a person|automation/)).toBeNull();
+  });
+
   it('shows the counts, not the empty state, when records only wait to be screened', async () => {
     server.use(http.get(PRISMA_URL, () => ok({...EMPTY, not_yet_screened: 4})));
     renderPanel();

@@ -112,6 +112,7 @@ async def test_the_first_save_writes_a_row_per_phase(db_session: AsyncSession) -
         "full_text": None,
         "reviewer_capable": 1,
         "can_remove_full_text": True,
+        "ai_needs_full_text": False,
     }
 
     saved = await _save(db_session, project_id, "one_person", "none")

@@ -3,6 +3,7 @@ import {http, HttpResponse} from 'msw';
 
 import type {
   ScreeningAiCheckRead,
+  ScreeningAiDecisionsRead,
   ScreeningAiDifferenceRead,
   ScreeningAiFindingsRead,
   ScreeningAiLineRead,
@@ -63,6 +64,22 @@ export const checkRead = (over: Partial<ScreeningAiCheckRead> = {}): ScreeningAi
   ...over,
 });
 
+/** What the AI decided alone: all of it done, unless said otherwise. */
+export const decisionsRead = (over: Partial<ScreeningAiDecisionsRead> = {}): ScreeningAiDecisionsRead => ({
+  to_go: 0,
+  paused: false,
+  stalled: false,
+  excluded: 1204,
+  kept: 131,
+  left_to_people: 142,
+  not_covered: 0,
+  take_back: {returned: 1310, answered: 22, read_at_full_text: 3},
+  ...over,
+});
+const NOTHING_DECIDED = decisionsRead({
+  excluded: 0, kept: 0, left_to_people: 0, take_back: {returned: 0, answered: 0, read_at_full_text: 0},
+});
+
 /** What the AI found in a record of `openedRecord`, whose abstract is "Adults walked every day." */
 export const FOUND: ScreeningAiFindingsRead = {
   state: 'shown',
@@ -110,7 +127,10 @@ export function serveAi(
     check: checkRead({state: 'none', check_id: null, number: null}),
     /** What a write of the check waits for. */
     holdWrite: null as Promise<void> | null,
-    afterWrite: {} as Partial<Record<'start' | 'finish' | 'give_up', ScreeningAiCheckRead>>,
+    afterWrite: {} as Partial<Record<'start' | 'finish' | 'give_up' | 'accept', ScreeningAiCheckRead>>,
+    /** What the AI decided alone, and what a write of it makes of it. */
+    decisions: NOTHING_DECIDED,
+    afterDecisions: {} as Partial<Record<'continue' | 'take_back', ScreeningAiDecisionsRead>>,
     missed: [] as ScreeningAiMissedRead[],
     /** The next request for what the AI found fails. */
     fails: false as boolean | 'findings',
@@ -178,6 +198,25 @@ export function serveAi(
     http.post(`${AI}/check/missed`, () => {
       held.asked.push('missed');
       return ok(held.missed);
+    }),
+    http.post(`${AI}/check/accept`, async ({request}) => {
+      held.writes.push(await request.json());
+      const no = held.refuseWrite?.();
+      if (no) return no;
+      held.check = held.afterWrite.accept ?? held.check;
+      return ok(held.check);
+    }),
+    http.get(`${AI}/decisions`, () => {
+      held.asked.push('decisions');
+      return ok(held.decisions);
+    }),
+    http.post(`${AI}/decisions`, async ({request}) => {
+      const body = (await request.json()) as {action: 'continue' | 'take_back'};
+      held.writes.push(body);
+      const no = held.refuseWrite?.();
+      if (no) return no;
+      held.decisions = held.afterDecisions[body.action] ?? held.decisions;
+      return ok(held.decisions);
     }),
     http.post(`${AI}/reading`, ({request}) => write('reading', request)),
     http.put(`${AI}/line`, ({request}) => write('line', request)),

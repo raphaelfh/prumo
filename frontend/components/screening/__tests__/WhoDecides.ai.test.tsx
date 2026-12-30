@@ -183,10 +183,10 @@ describe('the AI in Who decides', () => {
   });
 
   it('who does not manage reads it as a sentence', () => {
-    const {rerender} = render(<WhoDecidesRead config={{...withAi(true), can_manage: false}} />);
+    const {rerender} = render(<WhoDecidesRead projectId="p1" config={{...withAi(true), can_manage: false}} />);
     expect(screen.getByText(TICK)).toBeVisible();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    rerender(<WhoDecidesRead config={{...withAi(false), can_manage: false}} />);
+    rerender(<WhoDecidesRead projectId="p1" config={{...withAi(false), can_manage: false}} />);
     expect(screen.queryByText(TICK)).toBeNull();
   });
 });
@@ -282,7 +282,7 @@ describe('one person, AI first', () => {
   });
 
   it('a member reads the same words', () => {
-    render(<WhoDecidesRead config={chosen(true, 'before')} />);
+    render(<WhoDecidesRead projectId="p1" config={chosen(true, 'before')} />);
     expect(screen.getByText(FIRST)).toBeVisible();
     expect(screen.getByText(/This counts as one person, not two\./)).toBeVisible();
     expect(screen.queryByText(TICK)).toBeNull();

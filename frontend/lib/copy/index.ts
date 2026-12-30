@@ -28,6 +28,7 @@ import {oauthConsent} from './oauthConsent';
 import {connectedApps} from './connectedApps';
 import {screening} from './screening';
 import {screeningAi} from './screeningAi';
+import {screeningAiOnly} from './screeningAiOnly';
 import {screeningCheck} from './screeningCheck';
 import {screeningHome} from './screeningHome';
 import {screeningLists} from './screeningLists';
@@ -98,6 +99,7 @@ const copy = {
     connectedApps,
     screening,
     screeningAi,
+    screeningAiOnly,
     screeningCheck,
     screeningHome,
     screeningLists,

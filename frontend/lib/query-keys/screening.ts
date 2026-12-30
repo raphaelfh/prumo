@@ -78,6 +78,8 @@ export const screeningKeys = {
     [...screeningKeys.project(projectId), 'term-suggestions', place] as const,
   /** How far the AI has read, and the line: under `project`, as an answer may move the line. */
   aiProgress: (projectId: string) => [...screeningKeys.project(projectId), 'ai-progress'] as const,
+  /** How far the AI is with deciding alone: under `project`, as an answer takes a record from it. */
+  aiDecisions: (projectId: string) => [...screeningKeys.project(projectId), 'ai-decisions'] as const,
   /** The records of "Check these again": under `project`, as an answer settles one. */
   aiDifferences: (projectId: string) => [...screeningKeys.project(projectId), 'ai-differences'] as const,
   /** What the AI would read. Outside `project`: the server goes through every text for it. */

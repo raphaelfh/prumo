@@ -8,6 +8,7 @@ import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
 import type {RecordStatus} from '@/lib/screening/records';
 import {cn} from '@/lib/utils';
+import type {ScreeningRecordRow} from '@/services/screeningService';
 
 type ScreeningCopyKey = keyof typeof screening;
 
@@ -32,6 +33,10 @@ export const RECORD_STATUS_TONE: Record<RecordStatus, string> = {
   maybe: 'bg-warning/10 text-warning',
   not_retrieved: 'bg-muted text-muted-foreground',
 };
+
+/** What the AI decided alone, in words of its own: it only excludes or keeps. */
+export const aiDecidedLabel = (decision: NonNullable<ScreeningRecordRow['outcome']>): ScreeningCopyKey =>
+  decision === 'exclude' ? 'aiExcluded' : 'aiKept';
 
 export const QUEUE_FLAG_TONE = 'bg-muted text-foreground';
 

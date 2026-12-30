@@ -32,7 +32,7 @@ from app.services.screening_assignment_states import (
     AssignmentSnapshot,
     may_redecide,
 )
-from app.services.screening_outcome import is_exclude
+from app.services.screening_outcome import by_people, is_exclude
 from app.services.screening_policy import PhasePolicy, ProjectPolicy
 from app.services.screening_settings import ScreeningRoles, screening_roles
 
@@ -57,7 +57,7 @@ def speaking_against_the_exclusion(
     snapshot: AssignmentSnapshot, readings: Sequence[Reading], views: Sequence[ViewRow]
 ) -> Reading | None:
     """The newest reading for which the excluded record is listed, if it is."""
-    if not is_exclude(snapshot.state):
+    if not (is_exclude(snapshot.state) and by_people(snapshot.state)):
         return None
     if snapshot.ruling is not None:
         behind = [(snapshot.ruling.decided_by, snapshot.ruling.created_at)]
@@ -97,7 +97,7 @@ async def differences_for(
 ) -> dict[UUID, Difference]:
     """Those of the title/abstract records that are listed for the person."""
     choice = policy.title_abstract
-    excluded = [i for i, s in snapshots.items() if is_exclude(s.state)]
+    excluded = [i for i, s in snapshots.items() if is_exclude(s.state) and by_people(s.state)]
     if not choice.ai_match or not excluded:
         return {}
     checking = await check_open(db, project_id)
