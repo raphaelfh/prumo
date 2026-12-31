@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {useLocation, useNavigate} from "react-router";
+import {useLocation, useNavigate, useSearchParams} from "react-router";
 import {signInWithPassword, signUp, resetPasswordForEmail} from "@/services/authService";
 import {RESET_PASSWORD_PATH, safeReturnPath} from "@/lib/routes";
 import {Button} from "@/components/ui/button";
@@ -589,7 +589,9 @@ type ViewState = "login" | "register" | "forgotPassword";
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function Auth() {
-    const [view, setView] = useState<ViewState>("login");
+    // The welcome page links here with ?view=register: a new visitor starts at the sign-up form.
+    const [params] = useSearchParams();
+    const [view, setView] = useState<ViewState>(params.get("view") === "register" ? "register" : "login");
     const {title, subtitle} = VIEW_HEADINGS[view];
 
     return (

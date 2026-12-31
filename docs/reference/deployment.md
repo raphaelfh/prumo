@@ -253,13 +253,18 @@ Canonical frontend vars (set in the Vercel project for Production + Preview):
 | `VITE_SITE_URL` | yes | Auth redirect base for the sign-up-confirmation and password-reset e-mails (`getAuthRedirectBaseUrl` in `frontend/pages/Auth.tsx`; falls back to `window.location.origin` when unset). Must equal the production origin **and** be allow-listed in Supabase — see [Supabase auth redirects](#supabase-auth-redirects-the-silent-failure) below. |
 | `VITE_SUPABASE_ENV` | optional | `local` points the client at the local Supabase URL; anything else (or unset) means `production`. |
 
-#### The welcome page is a static file
+#### The welcome page is static, in two languages
 
-`public/welcome.html` and its film in `public/welcome/` are served as they are,
-outside the app bundle. An inline script in `index.html` sends a visitor to it
-from `/` when the browser holds no Supabase session and the address carries no
-query or hash; every other address goes to the app. Its text is in Portuguese,
-like the film.
+`frontend/welcome/plugin.ts` fills `page.html` from `copy.ts` at build time and
+writes `/welcome/` (English) and `/welcome/pt/` (Portuguese), outside the app
+bundle; Vite's dev server answers the same addresses. An inline script in
+`index.html` sends a visitor there from `/` when the browser holds no Supabase
+session and the address carries no sign-in answer: in the language they chose on
+the page, else in the browser's. Every other address goes to the app.
+
+The launch films, one per language, are not in the repository: `FILMS` in
+`copy.ts` is the address that serves them. A new cut gets a new file name, so
+no cache serves the old one. When a film fails to load, the page shows its text.
 
 #### The Supabase ↔ Vercel integration does not feed the Vite build
 

@@ -60,9 +60,10 @@
     // Documented as "Mock PDF engine for unit tests and Storybook" — it
     // implements PDFEngine so specs can drive the viewer without pdfjs.
     "!frontend/pdf-viewer/engines/mock/**!",
-    // Imported by vite.config.ts and vitest.config.ts; build tooling is not
-    // part of the production graph.
-    "!vite.shared-plugins.ts!"
+    // Imported by vite.config.ts and vitest.config.ts only; build tooling is
+    // not part of the production graph.
+    "!vite.shared-plugins.ts!",
+    "!frontend/welcome/**!"
   ],
 
   // An export that its own module also calls is live production code — only

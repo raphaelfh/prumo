@@ -10,24 +10,27 @@
     <meta name="author" content="Prumo Team" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Prumo - Systematic Review Management System" />
-    <meta property="og:description" content="A complete system for managing systematic reviews and meta-analyses." />
+    <meta property="og:title" content="Where did that number come from?" />
+    <meta property="og:description" content="Prumo is an open-source platform for systematic reviews. AI suggests a value and shows the passage it came from." />
+    <meta property="og:image" content="https://prumoai.vercel.app/welcome/poster-en.jpg" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Prumo - Systematic Review Management System" />
-    <meta name="twitter:description" content="A complete system for managing systematic reviews and meta-analyses." />
 
     <script>
       // A visitor with no session gets the welcome page at the root, before the app
-      // loads. An address with a query or a hash may carry a sign-in answer: leave it.
+      // loads: the language they chose there, else their browser's. An address that
+      // carries a sign-in answer stays in the app; a campaign tag does not.
       // The key is the one frontend/config/supabase-env.ts builds for the session.
       (function () {
-        if (location.pathname !== '/' || location.search || location.hash) return;
+        if (location.pathname !== '/') return;
+        if (/[?#&](code|error|error_code|error_description|access_token|refresh_token|token_hash|type)=/.test(location.search + location.hash)) return;
         try {
           var signedIn = Object.keys(window.localStorage).some(function (key) {
             return /^sb-.+-auth-token$/.test(key);
           });
-          if (!signedIn) location.replace('/welcome.html');
+          if (signedIn) return;
+          var language = window.localStorage.getItem('prumo:welcome-language') || navigator.language;
+          location.replace(/^pt/i.test(language) ? '/welcome/pt/' : '/welcome/');
         } catch (e) {
           /* storage unavailable: the app decides, and asks for a sign-in */
         }
