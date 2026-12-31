@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-31
 owner: '@raphaelfh'
 ---
 
@@ -252,6 +252,14 @@ Canonical frontend vars (set in the Vercel project for Production + Preview):
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | yes | Supabase publishable (anon) key. `VITE_SUPABASE_ANON_KEY` is accepted as a fallback. |
 | `VITE_SITE_URL` | yes | Auth redirect base for the sign-up-confirmation and password-reset e-mails (`getAuthRedirectBaseUrl` in `frontend/pages/Auth.tsx`; falls back to `window.location.origin` when unset). Must equal the production origin **and** be allow-listed in Supabase — see [Supabase auth redirects](#supabase-auth-redirects-the-silent-failure) below. |
 | `VITE_SUPABASE_ENV` | optional | `local` points the client at the local Supabase URL; anything else (or unset) means `production`. |
+
+#### The welcome page is a static file
+
+`public/welcome.html` and its film in `public/welcome/` are served as they are,
+outside the app bundle. An inline script in `index.html` sends a visitor to it
+from `/` when the browser holds no Supabase session and the address carries no
+query or hash; every other address goes to the app. Its text is in Portuguese,
+like the film.
 
 #### The Supabase ↔ Vercel integration does not feed the Vite build
 

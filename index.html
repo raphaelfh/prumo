@@ -18,6 +18,23 @@
     <meta name="twitter:description" content="A complete system for managing systematic reviews and meta-analyses." />
 
     <script>
+      // A visitor with no session gets the welcome page at the root, before the app
+      // loads. An address with a query or a hash may carry a sign-in answer: leave it.
+      // The key is the one frontend/config/supabase-env.ts builds for the session.
+      (function () {
+        if (location.pathname !== '/' || location.search || location.hash) return;
+        try {
+          var signedIn = Object.keys(window.localStorage).some(function (key) {
+            return /^sb-.+-auth-token$/.test(key);
+          });
+          if (!signedIn) location.replace('/welcome.html');
+        } catch (e) {
+          /* storage unavailable: the app decides, and asks for a sign-in */
+        }
+      })();
+    </script>
+
+    <script>
       // Apply the stored theme before first paint so a reload never flashes
       // the light theme. frontend/contexts/ThemeContext.tsx owns the class
       // afterwards and reads the same key; its test pins both sides.
