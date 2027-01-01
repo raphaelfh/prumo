@@ -275,7 +275,7 @@ async def restore_snapshot(
         )
     ).scalar_one_or_none()
     if owned is None:
-        raise TemplateNotFoundError(f"Template {template_id} not found")
+        raise TemplateNotFoundError("This form was not found in this project.")
 
     # D9 — the publish locks, before any detection query. They narrow the
     # race with concurrent editors; they do not close it (the AI proposal

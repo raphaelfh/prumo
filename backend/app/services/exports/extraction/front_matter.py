@@ -155,11 +155,12 @@ def _reading_lines() -> tuple[str, ...]:
 def build_front_matter(layout: ExportLayout, titles: SheetTitles) -> SheetSpec:
     rows: list[tuple[Cell, ...]] = [(Cell("README", _TITLE),), ()]
     rows.append(_kv("Project", layout.project_name))
-    rows.append(_kv("Template", f"{layout.template_name} (v{layout.template_version})"))
+    source = "Form" if layout.appraisal is None else "Quality tool"
+    rows.append(_kv(source, f"{layout.template_name} (v{layout.template_version})"))
     rows.append(_kv("Export mode", _MODE_LABELS[layout.mode]))
     rows.append(_kv("Generated at", layout.generated_at.isoformat()))
     rows.append(_kv("Articles", len(layout.articles)))
-    rows.append(_kv("Records", count_level_records(layout.sections, layout.articles)))
+    rows.append(_kv("Entries", count_level_records(layout.sections, layout.articles)))
 
     # Rendered from the allocated titles, so the list is the real sheet list.
     rows.extend(_block("Contents"))

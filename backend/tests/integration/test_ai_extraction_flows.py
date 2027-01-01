@@ -299,7 +299,7 @@ async def test_a_sweep_where_every_section_fails_fails_the_run(graph, _engine) -
 
     run = await _refreshed(db, scope.run_id)
     assert run.status == "failed"
-    assert "All 1 section(s) failed" in (run.error_message or "")
+    assert "Sections that failed: 1." in (run.error_message or "")
 
 
 async def test_a_standalone_section_failure_fails_the_run_it_created(graph, _engine) -> None:
@@ -559,7 +559,7 @@ async def test_the_full_pass_merges_every_entry_and_counts_a_failed_one_once(
     assert result.successful_sections == top.successful_sections + 1
     assert result.failed_sections == top.failed_sections + 1
     (entry_failure,) = [s for s in result.sections if not s["success"]]
-    assert "All 1 section(s) failed" in entry_failure["error"]
+    assert "Sections that failed: 1." in entry_failure["error"]
     # Entry A's child section landed on the same run, merged into the count.
     assert result.total_suggestions_created > top.total_suggestions_created
 

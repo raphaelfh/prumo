@@ -224,8 +224,8 @@ class RunLifecycleService:
             ).scalar_one()
             if consensus_count == 0:
                 raise EmptyFinalizeError(
-                    f"Cannot finalize run {run_id}: no consensus decisions recorded. "
-                    "Resolve at least one field before finalizing."
+                    "Nothing is settled yet, so there is nothing to publish. "
+                    "Choose at least one final answer first."
                 )
             # Completeness gate (extraction only): every required field of
             # every existing instance must carry a resolved value before
@@ -237,9 +237,8 @@ class RunLifecycleService:
                 missing = await self._find_unfilled_required_coords(run)
                 if missing:
                     raise IncompleteFinalizeError(
-                        f"Cannot finalize run {run_id}: {len(missing)} required "
-                        "field(s) have no resolved value. Fill every required "
-                        "field before finalizing."
+                        "Not published. Required questions without a final answer: "
+                        f"{len(missing)}. Choose an answer for each, then publish."
                     )
             # Kind-neutral by construction: a template with no derived spec exits first.
             if blocked := await divergence_rationale_failure(self.db, run):
@@ -258,7 +257,7 @@ class RunLifecycleService:
     ) -> tuple[ExtractionRun, int]:
         """Atomically publish every agreed-but-unpublished coord, then finalize.
 
-        The single-action "Approve & finalize" for both run kinds: each
+        The single-action "Publish" for both run kinds: each
         existing-instance × field coord that has a single unambiguous resolved
         reviewer value and no ``PublishedState`` yet is published via
         ``ExtractionConsensusService.record_consensus`` (a ``manual_override``), then the
@@ -276,13 +275,13 @@ class RunLifecycleService:
             raise ValueError(f"Run {run_id} not found")
         if run.stage != ExtractionRunStage.CONSENSUS.value:
             raise InvalidStageTransitionError(
-                f"approve_and_finalize requires stage 'consensus', got '{run.stage}'."
+                "This article is not in consensus now, so it was not published. Reload the page."
             )
         to_publish, unresolved = await self._agreed_unpublished_values(run)
         if unresolved:
             raise InvalidStageTransitionError(
-                f"Cannot approve run {run_id}: {len(unresolved)} field(s) still diverge. "
-                "Resolve each diverging field before finalizing."
+                "Not published. Questions with different answers still to settle: "
+                f"{len(unresolved)}. Settle each one, then publish."
             )
         consensus = ExtractionConsensusService(self.db)
         for (instance_id, field_id), envelope in to_publish.items():
@@ -555,7 +554,7 @@ class RunLifecycleService:
             raise ValueError(f"Run {run_id} not found")
         if old_run.stage != ExtractionRunStage.FINALIZED.value:
             raise CannotReopenRunError(
-                f"Run {run_id} is in stage {old_run.stage}; only finalized runs can be reopened."
+                "This article is not published, so it cannot be reopened. Reload the page."
             )
 
         # Idempotency: if a live (non-cancelled, non-finalized) child already

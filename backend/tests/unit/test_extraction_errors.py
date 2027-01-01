@@ -35,7 +35,7 @@ class TestClassifyExtractionError:
         )
         assert code == ExtractionErrorCode.RUN_FINALIZED
         assert message == RunFinalizedError(None).message
-        assert message == "This article is finalized. Reopen it to run AI again."
+        assert message == "The answers of this article are published. Reopen it to run AI again."
 
     def test_missing_llm_key_maps_to_missing_api_key(self) -> None:
         code, message = classify_extraction_error(

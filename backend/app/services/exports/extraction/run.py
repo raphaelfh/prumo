@@ -94,7 +94,7 @@ async def authorize_export(db: AsyncSession, req: ExportRequest, *, user_id: str
     try:
         await owned_template(db, project_id=req.project_id, template_id=req.template_id)
     except ProjectTemplateNotFoundError as exc:
-        raise NotFoundError("Project template") from exc
+        raise NotFoundError("Form") from exc
     return await resolve_request_ids(db, req)
 
 
@@ -135,8 +135,8 @@ class EmptyExportError(AppError):
     def __init__(
         self,
         message: str = (
-            "EMPTY_ELIGIBLE_ARTICLES: No eligible articles for the selected mode + scope. "
-            "Finalize at least one Run, then retry."
+            "EMPTY_ELIGIBLE_ARTICLES: None of these articles has answers to export. "
+            "Publish at least one article, then try again."
         ),
     ) -> None:
         super().__init__(code="EMPTY_ELIGIBLE_ARTICLES", message=message, status_code=422)

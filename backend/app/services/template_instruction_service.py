@@ -26,7 +26,7 @@ async def _owned_template(
     """BOLA guard: 404 (not 403) so foreign ids don't leak existence."""
     tpl = await db.get(ProjectExtractionTemplate, template_id)
     if tpl is None or tpl.project_id != project_id:
-        raise ProjectTemplateNotFoundError(f"Template {template_id} not found")
+        raise ProjectTemplateNotFoundError("This form was not found in this project.")
     return tpl
 
 

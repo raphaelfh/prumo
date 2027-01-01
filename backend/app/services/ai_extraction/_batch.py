@@ -135,7 +135,9 @@ async def extract_all_sections(
 
         # The run stays in EXTRACT: reviewers advance to consensus explicitly.
         if child_types and successful == 0:
-            raise BatchAllSectionsFailed(f"All {failed} section(s) failed for run {run.id}.")
+            raise BatchAllSectionsFailed(
+                f"The AI could not read any section of this article. Sections that failed: {failed}."
+            )
         duration = (perf_counter() - start_time) * 1000
         # Chunked calls and the full pass's entries share the run: add, never
         # overwrite.

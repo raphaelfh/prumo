@@ -59,7 +59,7 @@ class AnswerFirstError(ScreeningStateError):
 
     def __init__(self) -> None:
         super().__init__(
-            ApiErrorCode.ANSWER_FIRST, "Answer this record first. Suggestions show after it."
+            ApiErrorCode.ANSWER_FIRST, "Answer this article first. Suggestions show after it."
         )
 
 

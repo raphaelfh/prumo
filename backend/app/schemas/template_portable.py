@@ -187,8 +187,8 @@ class PortableTemplate(BaseModel):
     @model_validator(mode="after")
     def _document_rules(self) -> PortableTemplate:
         if sum(1 for s in self.sections if s.group) > 1:
-            raise ValueError("at most one group per template")
+            raise ValueError("at most one group per form")
         total = sum(len(s.fields) + sum(len(c.fields) for c in s.sections) for s in self.sections)
         if total > MAX_TOTAL_FIELDS:
-            raise ValueError(f"at most {MAX_TOTAL_FIELDS} fields per template (found {total})")
+            raise ValueError(f"at most {MAX_TOTAL_FIELDS} fields per form (found {total})")
         return self

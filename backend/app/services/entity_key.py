@@ -90,8 +90,8 @@ class MissingEntityKeyError(AppError):
             message=(
                 f"The repeating section {name!r} declares no entry key, so AI "
                 "extraction cannot tell a new entry from one it already extracted. "
-                "Ask a project manager to mark one of its fields as the entry key "
-                "in the Configuration tab."
+                "Ask a project manager to mark one of its questions as the entry key "
+                "in Form setup."
             ),
             status_code=409,
         )

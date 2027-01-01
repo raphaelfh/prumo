@@ -263,7 +263,7 @@ PUBLICATION_ABSENT_CODES: Final[Mapping[str, str]] = {
 #: A recorded value outside the template's scope rule, in a Publication cell (D7).
 SCOPE_MARKER: Final[str] = "NA*"
 _SCOPE_FOOTNOTE: Final[str] = (
-    f"{SCOPE_MARKER} = Not applicable under the template's scope rule; "
+    f"{SCOPE_MARKER} = Not applicable under the scope rule of the quality tool; "
     "the recorded value is kept in the Review workbook (Data sheet)."
 )
 
