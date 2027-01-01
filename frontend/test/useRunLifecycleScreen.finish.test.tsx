@@ -252,4 +252,13 @@ describe("what comes after Finish", () => {
       expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description });
     },
   );
+
+  it("whoever finished last, and may start consensus, stays on the article and reads that it can start", async () => {
+    const { result, worklist } = renderLifecycle("extraction", { permissions: ARBITRATOR, view: makeRunView({ others: "team" }) });
+    worklist.findNextToDo.mockResolvedValue({ id: "a1", title: "This one" });
+    await act(() => result.current.transition!.onAdvance());
+    expect(worklist.goToArticle).not.toHaveBeenCalled();
+    expect(worklist.exit).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description: "everybodyFinished" });
+  });
 });
