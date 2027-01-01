@@ -11,6 +11,7 @@ import pytest
 from openpyxl import load_workbook
 
 from app.models.extraction import ExtractionCardinality, ExtractionFieldType
+from app.services.analysis.dataset import StudyContext
 from app.services.exports.extraction.run import (
     XLSX_MIME,
     EmptyExportError,
@@ -136,3 +137,26 @@ def test_empty_export_error_survives_the_json_result_backend() -> None:
     assert str(rebuilt).startswith("EMPTY_ELIGIBLE_ARTICLES: ")
     assert rebuilt.code == "EMPTY_ELIGIBLE_ARTICLES"
     assert rebuilt.status_code == 422
+
+
+async def test_each_kind_of_file_has_a_name_of_its_own() -> None:
+    layout = _wide_layout(n_articles=1, n_subcols_each=1)
+    service = _patched_service(layout)
+    nothing_mapped = AsyncMock(return_value={})
+    no_study = AsyncMock(return_value=StudyContext(study_of={}, open_overlap=frozenset()))
+    with (
+        patch(_PATCH, service),
+        patch("app.services.exports.extraction.run.read_field_roles", nothing_mapped),
+        patch("app.services.exports.extraction.run.study_context", no_study),
+    ):
+        names = {
+            shape: (await build_export(MagicMock(), _req(shape), user_id="u")).filename
+            for shape in ExportShape
+        }
+    assert names == {
+        ExportShape.COMPLETE: "P_T_workbook_consensus_20260614-000000.xlsx",
+        ExportShape.DICTIONARY: "P_T_codebook_20260614-000000.xlsx",
+        ExportShape.PUBLICATION: "P_T_publication_consensus_20260614-000000.xlsx",
+        # It holds the published answers only, whatever was asked.
+        ExportShape.ANALYSIS: "P_T_analysis_20260614-000000.xlsx",
+    }
