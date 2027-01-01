@@ -12,6 +12,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { apiClient } from "@/integrations/api";
+import { t } from "@/lib/copy";
 import { runsKeys } from "./types";
 
 interface RunReviewerProfile {
@@ -59,7 +60,7 @@ export function useRunReviewers(
 
   const labelById: Record<string, string> = {};
   for (const r of reviewers) {
-    labelById[r.id] = r.full_name?.trim() || `Reviewer ${r.id.slice(0, 8)}…`;
+    labelById[r.id] = r.full_name?.trim() || t('runs', 'reviewerUnnamed');
   }
 
   const avatarById: Record<string, string | null> = {};

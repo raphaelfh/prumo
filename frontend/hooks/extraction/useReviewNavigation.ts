@@ -1,39 +1,56 @@
 import {useState} from 'react';
+import {nextGap, type FormQuestion} from '@/lib/runs/nextGap';
 
 export interface ReviewCoordinate {instanceId: string; fieldId: string}
-export interface ReviewQuestion extends ReviewCoordinate {sectionId: string; label: string; pending: boolean; allowsNoInformation?: boolean}
+export interface ReviewQuestion extends FormQuestion {
+  allowsNoInformation?: boolean;
+  /** Its entry is the one on screen. */
+  shown: boolean;
+}
 export function sameReviewCoordinate(a: ReviewCoordinate | null, b: ReviewCoordinate | null): boolean {
   return !!a && !!b && a.instanceId === b.instanceId && a.fieldId === b.fieldId;
 }
 
-/** Question state is independent from disclosure and asynchronous job completion. */
+/**
+ * Which question the reviewer is on, over every entry of the form. Question
+ * state is independent from disclosure and asynchronous job completion.
+ * `onNavigate` brings a question on screen, opening its entry when needed.
+ */
 export function useReviewNavigation({rows, scope, onNavigate}: {
   rows: ReviewQuestion[];
   scope: string;
   onNavigate?: (row: ReviewQuestion) => void;
 }) {
   const [state, setState] = useState({scope, current: null as ReviewCoordinate | null, open: null as ReviewCoordinate | null, focused: false});
-  const valid = (coordinate: ReviewCoordinate | null) => rows.find(row => sameReviewCoordinate(row, coordinate)) ?? null;
-  const current = state.scope === scope ? valid(state.current) ?? rows[0] ?? null : rows[0] ?? null;
-  const open = state.scope === scope ? valid(state.open) : null;
-  const focused = state.scope === scope && (!state.current || !!valid(state.current)) && state.focused;
-  if (state.scope !== scope || (state.current && !valid(state.current)) || (state.open && !open)) {
-    setState({scope, current, open, focused});
+  const onScreen = (coordinate: ReviewCoordinate | null) => rows.find(row => row.shown && sameReviewCoordinate(row, coordinate)) ?? null;
+  const sameScope = state.scope === scope;
+  // Where the reviewer has been; after another entry is opened, the same question in it.
+  const visited = sameScope && state.current
+    ? onScreen(state.current) ?? rows.find(row => row.shown && row.fieldId === state.current?.fieldId) ?? null
+    : null;
+  const current = visited ?? rows.find(row => row.shown) ?? null;
+  const open = sameScope ? onScreen(state.open) : null;
+  const focused = sameScope && state.focused && (!state.current || !!onScreen(state.current));
+  if (!sameScope || !sameReviewCoordinate(state.current, visited) && (state.current || visited) || (state.open && !open)) {
+    setState({scope, current: visited, open, focused});
   }
   const index = rows.findIndex(row => sameReviewCoordinate(row, current));
-  const nextRow = rows.slice(index + 1).find(row => row.pending);
   const previousRow = index > 0 ? rows[index - 1] : undefined;
+  const activate = (row: ReviewCoordinate) => setState(previous => ({...previous, scope, current: row, open: focused ? row : previous.open}));
   const select = (row: ReviewQuestion) => {
-    setState(previous => ({...previous, scope, current: row, open: focused ? row : previous.open}));
+    activate(row);
     onNavigate?.(row);
   };
   return {
     current, open, focused,
-    canPrevious: !!previousRow, canNext: !!nextRow,
-    select,
-    activate: (row: ReviewCoordinate) => setState(previous => ({...previous, scope, current: row, open: focused ? row : previous.open})),
+    canPrevious: !!previousRow, canNext: nextGap(rows, visited) !== null,
+    activate,
     previous: () => {if (previousRow) select(previousRow);},
-    next: () => {if (nextRow) select(nextRow);},
+    /** Goes to the next gap: an empty required question, or what `isGap` looks for. */
+    next: (isGap?: (row: ReviewQuestion) => boolean) => {
+      const gap = nextGap(rows, visited, isGap);
+      if (gap) select(gap);
+    },
     toggleFocus: () => {if (current) setState(previous => ({...previous, scope, current, focused: !focused, open: !focused ? current : previous.open}));},
     toggleDisclosure: (row: ReviewCoordinate) => setState(previous => ({...previous, scope, open: sameReviewCoordinate(open, row) ? null : row})),
   };

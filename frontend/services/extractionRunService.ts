@@ -155,3 +155,13 @@ export function appendReviewerDecision(runId: string, body: components['schemas'
     'extractionRunService.appendReviewerDecision',
   );
 }
+
+/** POST /runs/{id}/decisions/keep-published: the named published values become the caller's own answers. */
+export function keepPublishedValues(runId: string, body: components['schemas']['KeepPublishedRequest']) {
+  return toResult(
+    () => apiClient<{ decisions: import('@/hooks/runs/types').ReviewerDecisionResponse[] }>(
+      `/api/v1/runs/${runId}/decisions/keep-published`, { method: 'POST', body },
+    ),
+    'extractionRunService.keepPublishedValues',
+  );
+}

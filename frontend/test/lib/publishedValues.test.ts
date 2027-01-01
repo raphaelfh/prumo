@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   currentValuesToValuesMap,
+  publishedBeforeMap,
   publishedStatesToValuesMap,
 } from '@/lib/extraction/publishedValues';
+import { makeRunView, section, textField } from '../helpers/runScreenFixtures';
 import type { PublishedStateResponse, RunViewCurrentValue } from '@/hooks/runs/types';
 
 function row(over: Partial<PublishedStateResponse>): PublishedStateResponse {
@@ -97,12 +99,31 @@ describe('currentValuesToValuesMap', () => {
     expect(map).toEqual({ i2_f1: 'kept' });
   });
 
-  it('hydrates Layer-1 rows (human_proposal / system_proposal) like decisions', () => {
-    const map = currentValuesToValuesMap([
-      cv({ decision: 'human_proposal', value: { value: 'typed pre-D8' } }),
-      cv({ instance_id: 'i2', decision: 'system_proposal', value: { value: 'seeded' } }),
-    ]);
+  it('hydrates Layer-1 rows (human_proposal) like decisions', () => {
+    const map = currentValuesToValuesMap([cv({ decision: 'human_proposal', value: { value: 'typed pre-D8' } })]);
     expect(map['i1_f1']).toBe('typed pre-D8');
-    expect(map['i2_f1']).toBe('seeded');
+  });
+});
+
+describe('publishedBeforeMap', () => {
+  const proposal = (source: string, field_id: string, proposed_value: Record<string, unknown>) => ({
+    id: field_id, run_id: 'r', instance_id: 'i1', field_id, source, source_user_id: null, proposed_value,
+    confidence_score: null, rationale: null, created_at: '2026-01-01T00:00:00Z',
+  });
+
+  it('reads the values the reopen copied, in form shape, and no other proposal', () => {
+    const entity_types = [section({ id: 's', fields: ['f1', 'f2', 'f3', 'f4', 'f5'].map((id) => textField(id, id)) })];
+    expect(publishedBeforeMap(makeRunView({ entity_types, proposals: [
+      proposal('system', 'f1', { value: 'Old' }),
+      proposal('system', 'f2', { value: null, absent_reason: 'no_information' }),
+      proposal('system', 'f3', { value: { value: 5, unit: 'mg' } }),
+      proposal('ai', 'f4', { value: 'AI' }),
+      proposal('human', 'f5', { value: 'mine' }),
+      proposal('system', 'gone', { value: 'asked no more' }),
+    ] }))).toEqual({
+      i1_f1: 'Old',
+      i1_f2: { value: null, absent_reason: 'no_information' },
+      i1_f3: { value: 5, unit: 'mg' },
+    });
   });
 });

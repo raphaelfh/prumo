@@ -432,8 +432,6 @@ describe("QualityAssessmentFullScreen — status popover reviewer denominator", 
     renderQaPage();
     await userEvent.click(await screen.findByTestId("run-stage-current"));
     const popover = await screen.findByTestId("run-status-popover");
-    expect(
-      await within(popover).findByText("2 of 4 reviewers"),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(popover).toHaveTextContent("2 of 4 reviewers · 0/4 ready"));
   });
 });

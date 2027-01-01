@@ -78,7 +78,7 @@ describe("useRunReviewers", () => {
     expect(apiClientMock).toHaveBeenCalledWith("/api/v1/runs/run-rev-1/reviewers");
     expect(result.current.data).toHaveLength(2);
     expect(result.current.labelById["user-1"]).toBe("Alice");
-    expect(result.current.labelById["user-2"]).toMatch(/^Reviewer user-2/);
+    expect(result.current.labelById["user-2"]).toBe("Reviewer");
     expect(result.current.avatarById["user-1"]).toBe("https://example.com/a.png");
     expect(result.current.avatarById["user-2"]).toBeNull();
   });

@@ -13,10 +13,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { server } from '@/test/mocks/server';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
 import { useRunValues } from '@/hooks/runs/useRunValues';
+import { useLeaveGuardStore } from '@/stores/leaveGuard';
 import { extraction } from '@/lib/copy/extraction';
 import type { components } from '@/types/api/schema';
 
-import { makeRunView } from '../helpers/runScreenFixtures';
+import { makeRunView, section, textField } from '../helpers/runScreenFixtures';
 import { settleRequestsBetweenTests } from '../helpers/settleRequests';
 
 type CreateDecisionRequest = components['schemas']['CreateDecisionRequest'];
@@ -88,6 +89,7 @@ function renderValues(initial: RunViewResponse | undefined, {user = 'me' as stri
 /** The decision harness: run `run` in extract for caller `me`, its `current_values` from `hydrated` (field → value). */
 function setup(hydrated: Record<string, unknown> = {}, {kind = 'extraction' as Kind, proposals = [] as unknown[]} = {}) {
   const viewFor = (id: string) => makeRunView({run: {id, kind}, decisions: history, proposals: proposals as RunViewResponse['proposals'],
+    entity_types: [section({id: 's', fields: [textField('a', 'A'), textField('b', 'B')]})],
     current_values: Object.entries(hydrated).map(([field, value]) => current(field, value))});
   const runs: Record<string, RunViewResponse> = {run: viewFor('run'), run2: viewFor('run2'), 'other-run': viewFor('other-run')};
   const {queryClient, wrapper} = wrapperFor();
@@ -756,6 +758,19 @@ describe('decision save failures that are not conflicts', () => {
 });
 
 
+describe('leaving with an edit that is not saved', () => {
+  it.each(KINDS)('the guard is on from the failure until a save succeeds (%s)', async kind => {
+    fail = true;
+    const {result} = setup({}, {kind});
+    act(() => result.current.edit('a', 'typed'));
+    await act(async () => {await result.current.saveNow().catch(() => undefined);});
+    expect(useLeaveGuardStore.getState().page?.stays('/projects/p1/extraction/other')).toBe(false);
+    fail = false;
+    await act(async () => {await result.current.saveNow();});
+    expect(useLeaveGuardStore.getState().page).toBeNull();
+  });
+});
+
 describe('a value-contract refusal on autosave', () => {
   it('lands in error with the server message and keeps the typed value', async () => {
     const message = "'Study type' accepts one of its options.";
@@ -769,5 +784,60 @@ describe('a value-contract refusal on autosave', () => {
     expect(view.result.current.saveState).toBe('error');
     expect(view.result.current.error).toBe(message);
     expect(view.result.current.values.i_f1).toBe('typed');
+  });
+});
+
+describe('what the reopened article published before', () => {
+  const published = (field: string, value: unknown) => ({...aiRow(`seed-${field}`, value, 'system'), field_id: field});
+  /** The server's rule: it copies the published value and skips a coordinate the caller answered. */
+  const serveKeep = (seeds: Record<string, unknown>) => {
+    const asked: {instance_id: string; field_id: string}[][] = [];
+    server.use(http.post('*/api/v1/runs/:run/decisions/keep-published', async ({request}) => {
+      const {coordinates} = await request.json() as {coordinates: {instance_id: string; field_id: string}[]};
+      asked.push(coordinates);
+      const decisions = coordinates.map(c => row(String(history.length + asked.length * 10 + Object.keys(seeds).indexOf(c.field_id)), c.field_id, {value: seeds[c.field_id]}));
+      history.push(...decisions);
+      return HttpResponse.json({ok: true, data: {decisions}}, {status: 201});
+    }));
+    return asked;
+  };
+
+  it('shows the published value beside an empty form, never as the answer', () => {
+    const view = setup({}, {proposals: [published('a', 'Old'), {...aiRow('ai-1', 'AI'), field_id: 'b'}]});
+    expect(view.result.current.publishedBefore).toEqual({i_a: 'Old'});
+    expect(view.result.current.values).toEqual({});
+  });
+
+  it('keeps all of them in one request, as the caller\'s own answers, and writes nothing again', async () => {
+    const asked = serveKeep({a: 'Old', b: 7});
+    const view = setup({}, {proposals: [published('a', 'Old'), published('b', 7)]});
+    await act(async () => {await view.result.current.keepPublished([{instanceId: 'i', fieldId: 'a'}, {instanceId: 'i', fieldId: 'b'}]);});
+    expect(asked).toEqual([[{instance_id: 'i', field_id: 'a'}, {instance_id: 'i', field_id: 'b'}]]);
+    expect(view.result.current.values).toEqual({i_a: 'Old', i_b: 7});
+    await act(() => view.result.current.saveNow());
+    expect(requests).toEqual([]);
+  });
+
+  it('a kept value is an answer like any other: the next edit guards on it, and undo takes it back', async () => {
+    serveKeep({a: 'Old'});
+    const view = setup({}, {proposals: [published('a', 'Old')]});
+    await act(async () => {await view.result.current.keepPublished([{instanceId: 'i', fieldId: 'a'}]);});
+    const kept = history.at(-1)!.id;
+    await act(async () => {await view.result.current.undoLatestLocalDecision();});
+    expect(requests.at(-1)).toMatchObject({field_id: 'a', value: {value: null}, expected_current_decision_id: kept});
+    expect(view.result.current.values.i_a ?? null).toBeNull();
+  });
+
+  it('writes what was typed first, and says so when it cannot keep', async () => {
+    server.use(http.post('*/api/v1/runs/:run/decisions/keep-published', () =>
+      HttpResponse.json({ok: false, error: {code: 'FAILED', message: 'No'}}, {status: 500})));
+    const view = setup({}, {proposals: [published('a', 'Old')]});
+    act(() => view.result.current.edit('b', 'typed'));
+    let ok = true;
+    await act(async () => {ok = await view.result.current.keepPublished([{instanceId: 'i', fieldId: 'a'}]);});
+    expect(ok).toBe(false);
+    expect(requests.map(r => r.field_id)).toEqual(['b']);
+    expect(view.result.current.values.i_a).toBeUndefined();
+    expect(view.result.current.error).toBe(extraction.reviewDecisionSaveFailed);
   });
 });

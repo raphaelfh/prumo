@@ -56,7 +56,7 @@ import {withReviewDecisionStatus} from '@/lib/extraction/proposalDecisionState';
 import {isValueEmpty} from '@/lib/extraction/valueSemantics';
 import {countActionableSuggestions} from '@/lib/ai-extraction/suggestionUtils';
 import {isRunEditable} from '@/lib/runs/editability';
-import {requiredCoordKeys} from '@/lib/runs/extractionFinalizeGate';
+import {requiredCoordKeys} from '@/lib/runs/requiredCoords';
 import {firstPendingInstanceId} from '@/lib/runs/suggestionLocate';
 import {t} from '@/lib/copy';
 import type {ExtractionRunStage} from '@/types/ai-extraction';
@@ -160,7 +160,7 @@ export default function ExtractionFullScreen() {
     currentUserId,
     enabled: permissions.userRole !== 'viewer',
   });
-  const { values, updateValue, saveState, lastSavedAt, saveNow } = runValues;
+  const { values, updateValue, saveNow } = runValues;
 
   // The finalized run of this article, when the open run is not it: the
   // reopen target.
@@ -175,7 +175,7 @@ export default function ExtractionFullScreen() {
 
   // Progress over the materialised instances, so optional cardinality='many'
   // entities with no instances don't strand the form below the gate.
-  const { completedFields, totalFields, completionPercentage, isComplete } =
+  const { completedFields, totalFields, completionPercentage } =
     useExtractionProgress(values, entityTypes, instances);
 
   // AI suggestions over the run's own instances. A rejected suggestion clears
@@ -203,23 +203,20 @@ export default function ExtractionFullScreen() {
 
   const lifecycle = useRunLifecycleScreen({
     kind: 'extraction',
-    formProgress: { isComplete, completed: completedFields, total: totalFields },
+    ownLeft: totalFields - completedFields,
     projectId,
     runId: activeRunId,
     runDetail,
     permissions,
     currentUserId,
+    values,
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
     requiredCoords: requiredCoordKeys(instances, entityTypes),
     refetchSession: sessionResult.refetch,
     refreshReaders: refreshFinalizedRun,
     finalizedRunId: finalizedRun?.id ?? null,
-    // A blocked primary click scrolls the form back to its top.
-    onBlocked: () => {
-      const el = document.querySelector('[data-scroll-container="extraction-form"] [data-radix-scroll-area-viewport]');
-      if (el) el.scrollTop = 0;
-    },
+    goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
   });
 
   const selectSuggestion = async (instanceId: string, fieldId: string, id: string, value: unknown) => {
@@ -525,7 +522,7 @@ export default function ExtractionFullScreen() {
         articleId={articleId || ''}
         title={article.title}
         progress={{ completed: completedFields, total: totalFields, pct: completionPercentage }}
-        save={{ state: saveState, lastSavedAt }}
+        values={runValues}
         ai={{
           pendingCount: isFinalized ? 0 : aiPendingCount,
           // AI seeds proposals only in EXTRACT (re-running past it errors), and

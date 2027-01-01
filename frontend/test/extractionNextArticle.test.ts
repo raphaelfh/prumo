@@ -5,8 +5,8 @@ const arts = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 
 describe('nextArticleTarget', () => {
   it('returns the next article in order', () => {
-    expect(nextArticleTarget(arts, 'a')).toBe('b');
-    expect(nextArticleTarget(arts, 'b')).toBe('c');
+    expect(nextArticleTarget(arts, 'a')).toEqual({ id: 'b' });
+    expect(nextArticleTarget(arts, 'b')).toEqual({ id: 'c' });
   });
   it('returns null at the end of the queue', () => {
     expect(nextArticleTarget(arts, 'c')).toBeNull();

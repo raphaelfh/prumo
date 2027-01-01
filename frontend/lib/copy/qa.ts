@@ -138,11 +138,9 @@ export const qa = {
   // consensus / Approve & finalize — kind-neutral labels reuse the
   // extraction namespace keys, these carry the QA-specific wording).
   runHeaderFinishAssessment: 'Finish assessment',
-  runHeaderFinishAssessmentTooltip: 'Signal that you are done assessing this article.',
   runHeaderAssessmentFinished: 'Assessment finished',
-  runHeaderApproveBlocked: 'Resolve every diverging question first',
-  runHeaderApproveNothingRecorded: 'Nothing recorded to publish — reopen the assessment to edit first',
-  markReadySuccess: 'Assessment marked as ready.',
+  approveReasonsOwed: 'Judgments changed by hand that still need a reason: {{count}}.',
+  markReadySuccess: 'Assessment finished.',
 
   // Active template bar
   activeTemplateLabel: 'Active tool:',

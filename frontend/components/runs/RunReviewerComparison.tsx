@@ -35,10 +35,12 @@ import type { DispositionRowField } from '@/components/extraction/DispositionRow
 import { ReviewerAITrace } from '@/components/runs/ReviewerAITrace';
 import { FieldAITrace } from '@/components/runs/FieldAITrace';
 import type { FieldValueEditorField } from '@/components/extraction/FieldValueEditor';
+import { answerText } from '@/lib/runs/answerText';
 import { coordKey } from '@/lib/runs/coord';
-import type { CoordStatus, ResolvedConsensusLike } from '@/lib/runs/reconciliation';
+import type { ConsensusResolutionView, CoordStatus, ResolvedConsensusLike } from '@/lib/runs/reconciliation';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { buildPeerAdoptionMap } from '@/lib/runs/adoption';
+import { reviewerName } from '@/lib/runs/reviewerName';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';
 import { t } from '@/lib/copy';
 import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
@@ -108,15 +110,12 @@ export interface ConsensusTraceContext {
 }
 
 /**
- * Resolve-mode wiring. Absent ⇒ read-only compare (unchanged). The status/
- * resolved maps come from `deriveConsensusResolution`; the callbacks are the
+ * Resolve-mode wiring. Absent ⇒ read-only compare (unchanged). `view` comes
+ * from `deriveConsensusResolution`; the callbacks are the
  * page's consensus mutations (which envelope the value + refetch).
  */
 export interface ComparisonResolution {
-  statusByCoord: ReadonlyMap<string, CoordStatus>;
-  resolvedByCoord: ReadonlyMap<string, ResolvedConsensusLike>;
-  needsAttentionCount: number;
-  resolvedCount: number;
+  view: ConsensusResolutionView;
   disabled: boolean;
   peersRevealed: boolean;
   onSelectExisting: (p: {
@@ -224,16 +223,9 @@ function FieldLabelCell({
   );
 }
 
-function displayValue(raw: unknown): string {
-  // A coded disposition marker renders as its human label ("No information"), so a
-  // disposition divergence reads legibly instead of two identical-looking blanks
-  // (ADR-0016 Phase 4). The sibling `absent_reason` is otherwise dropped by the peel.
-  const label = absentReasonLabel(raw);
-  if (label !== null) return label;
-  const v = unwrapValueEnvelope(raw);
-  if (v === null || v === undefined || v === '') return t('shared', 'compareNoValue');
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
+/** One reviewer's (or the published) answer, or the quiet dash when there is none. */
+function displayValue(raw: unknown, field: ComparisonField): string {
+  return answerText(raw, field) ?? t('shared', 'compareNoValue');
 }
 
 function toEditorField(
@@ -285,7 +277,7 @@ export function RunReviewerComparison({
   resolution,
   aiTrace,
 }: RunReviewerComparisonProps) {
-  const [filter, setFilter] = useState<'attention' | 'all' | 'resolved'>('attention');
+  const [filter, setFilter] = useState<ResolveFilter>('attention');
 
   // Columns = distinct reviewers who have any decision on the run (sorted for
   // stable order). Empty ⇒ caller is blind / nobody else decided.
@@ -343,7 +335,7 @@ export function RunReviewerComparison({
                   {reviewerAvatarById[rid] ? (
                     <img src={reviewerAvatarById[rid] as string} alt="" className="h-4 w-4 rounded-full" />
                   ) : null}
-                  {reviewerLabelById[rid] ?? rid}
+                  {reviewerName(reviewerLabelById, rid)}
                 </span>
               </th>
             ))}
@@ -367,7 +359,7 @@ export function RunReviewerComparison({
                       fieldLabel={fieldLabel}
                       traceSlot={fieldTraceSlot(aiTrace, inst.id, field, peers, reviewerLabelById)}
                     />
-                    <td className="px-3 py-2">{displayValue(ownValues[coordKey(inst.id, field.id)])}</td>
+                    <td className="px-3 py-2">{displayValue(ownValues[coordKey(inst.id, field.id)], field)}</td>
                     {reviewerIds.map((rid) => {
                       const decision = peers.find((d) => d.reviewer_id === rid);
                       return (
@@ -377,7 +369,7 @@ export function RunReviewerComparison({
                               {t('shared', 'compareRejected')}
                             </span>
                           ) : decision ? (
-                            displayValue(decision.value)
+                            displayValue(decision.value, field)
                           ) : (
                             t('shared', 'compareNoValue')
                           )}
@@ -394,6 +386,8 @@ export function RunReviewerComparison({
     </div>
   );
 }
+
+type ResolveFilter = 'attention' | 'single' | 'all' | 'resolved';
 
 interface FlatRow {
   coordKey: string;
@@ -423,8 +417,8 @@ function ResolveTable({
   reviewerAvatarById: Record<string, string | null | undefined>;
   resolution: ComparisonResolution;
   aiTrace?: ConsensusTraceContext;
-  filter: 'attention' | 'all' | 'resolved';
-  setFilter: (f: 'attention' | 'all' | 'resolved') => void;
+  filter: ResolveFilter;
+  setFilter: (f: ResolveFilter) => void;
 }) {
   const rows: FlatRow[] = [];
   for (const et of entityTypes) {
@@ -443,20 +437,23 @@ function ResolveTable({
     }
   }
 
-  const inAttention = (s: CoordStatus | undefined) =>
-    s === 'conflict' || s === 'required_gap' || s === 'single_filler';
+  const { view } = resolution;
   const visible = rows.filter((r) => {
-    const s = resolution.statusByCoord.get(r.coordKey);
-    if (filter === 'attention') return inAttention(s);
+    const s = view.statusByCoord.get(r.coordKey);
+    // What stands between the run and publishing. An answer by one person can
+    // be published as it is, so it waits in its own tab.
+    if (filter === 'attention') return s === 'conflict' || s === 'required_gap';
+    if (filter === 'single') return s === 'single_filler';
     if (filter === 'resolved') return s === 'resolved';
     return true;
   });
 
   const columnCount = reviewerIds.length + 2; // field + reviewers + consensus
   const chips: Array<{ id: typeof filter; label: string; count: number | null }> = [
-    { id: 'attention', label: t('consensus', 'filterAttention'), count: resolution.needsAttentionCount },
+    { id: 'attention', label: t('consensus', 'filterAttention'), count: view.needsAttentionCount },
+    { id: 'single', label: t('consensus', 'filterSingle'), count: view.singleFillerCount },
     { id: 'all', label: t('consensus', 'filterAll'), count: null },
-    { id: 'resolved', label: t('consensus', 'filterResolved'), count: resolution.resolvedCount },
+    { id: 'resolved', label: t('consensus', 'filterResolved'), count: view.resolvedCount },
   ];
 
   return (
@@ -484,7 +481,7 @@ function ResolveTable({
           <p className="p-6 text-sm text-muted-foreground" data-testid="consensus-nothing">
             {/* No reviewer recorded anything and nothing is resolved: approve-finalize has
                 nothing to publish, so name the arbitrator's real exit instead. */}
-            {reviewerIds.length === 0 && resolution.resolvedCount === 0
+            {reviewerIds.length === 0 && view.resolvedCount === 0
               ? t('consensus', 'nothingRecordedToReconcile')
               : t('consensus', 'nothingToReconcile')}
           </p>
@@ -506,7 +503,7 @@ function ResolveTable({
                             className="h-4 w-4 rounded-full"
                           />
                         ) : null}
-                        {reviewerLabelById[rid] ?? rid}
+                        {reviewerName(reviewerLabelById, rid)}
                       </span>
                     </th>
                   ))}
@@ -523,8 +520,8 @@ function ResolveTable({
                     peers={decisionsByCoord.get(r.coordKey) ?? []}
                     reviewerIds={reviewerIds}
                     reviewerLabelById={reviewerLabelById}
-                    status={resolution.statusByCoord.get(r.coordKey)}
-                    resolved={resolution.resolvedByCoord.get(r.coordKey)}
+                    status={view.statusByCoord.get(r.coordKey)}
+                    resolved={view.resolvedByCoord.get(r.coordKey)}
                     peersRevealed={resolution.peersRevealed}
                     disabled={resolution.disabled}
                     columnCount={columnCount}
@@ -588,7 +585,7 @@ function ResolveRow({
     resolved?.mode === 'select_existing'
       ? (() => {
           const d = peers.find((x) => x.id === resolved.selected_decision_id);
-          return d ? (reviewerLabelById[d.reviewer_id] ?? d.reviewer_id) : null;
+          return d ? reviewerName(reviewerLabelById, d.reviewer_id) : null;
         })()
       : null;
 
@@ -623,14 +620,14 @@ function ResolveRow({
               ) : decision ? (
                 <span className="flex flex-col items-start gap-1">
                   <span className="flex items-center gap-1">
-                    <span>{displayValue(decision.value)}</span>
+                    <span>{displayValue(decision.value, row.field)}</span>
                     {aiTrace ? (
                       <ReviewerAITrace
                         decision={decision}
                         field={row.field}
                         articleId={aiTrace.articleId}
                         getHistory={aiTrace.getHistory}
-                        reviewerLabel={reviewerLabelById[rid] ?? rid}
+                        reviewerLabel={reviewerName(reviewerLabelById, rid)}
                         adoptionByProposalId={buildPeerAdoptionMap(peers, reviewerLabelById, {
                           excludeReviewerId: rid,
                         })}
@@ -677,7 +674,7 @@ function ResolveRow({
                 <ShieldCheck className="mr-1 h-3 w-3" />
                 {t('consensus', 'panelResolved')}
               </Badge>
-              <div className="text-sm">{displayValue(resolved!.value)}</div>
+              <div className="text-sm">{displayValue(resolved!.value, row.field)}</div>
               <div className="text-[11px] text-muted-foreground">
                 {resolved!.mode === 'manual_override'
                   ? t('consensus', 'resolvedCustom')

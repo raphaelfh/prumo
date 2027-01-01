@@ -54,21 +54,19 @@ function buildResolution(
   over: Partial<ComparisonResolution> & {
     consensusDecisions?: Parameters<typeof deriveConsensusResolution>[0]['consensusDecisions'];
     divergentCoords?: ReadonlySet<string>;
+    decisionCount?: number;
   } = {},
 ): ComparisonResolution {
   const view = deriveConsensusResolution({
     consensusDecisions: over.consensusDecisions ?? [],
     publishedCoords: new Set(),
     divergentCoords: over.divergentCoords ?? new Set(['inst-1_field-1']),
-    decisionCountByCoord: new Map([['inst-1_field-1', 2]]),
+    decisionCountByCoord: new Map([['inst-1_field-1', over.decisionCount ?? 2]]),
     participantCount: 2,
     requiredCoords: [],
   });
   return {
-    statusByCoord: view.statusByCoord,
-    resolvedByCoord: view.resolvedByCoord,
-    needsAttentionCount: view.needsAttentionCount,
-    resolvedCount: view.resolvedCount,
+    view,
     disabled: over.disabled ?? false,
     peersRevealed: over.peersRevealed ?? true,
     onSelectExisting: over.onSelectExisting ?? vi.fn(),
@@ -118,6 +116,32 @@ describe('RunReviewerComparison — resolve mode', () => {
     );
     // The conflict row is visible under the default attention filter.
     expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toBeInTheDocument();
+  });
+
+  it('an answer by one person is not something to settle: it has its own filter', () => {
+    renderResolve(buildResolution({ divergentCoords: new Set(), decisionCount: 1 }));
+    expect(screen.getByTestId('consensus-filter-attention')).toHaveTextContent('0');
+    expect(screen.queryByTestId('consensus-coord-inst-1_field-1')).not.toBeInTheDocument();
+    const single = screen.getByTestId('consensus-filter-single');
+    expect(single).toHaveTextContent('1');
+    fireEvent.click(single);
+    expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toBeInTheDocument();
+  });
+
+  it('never shows an id where a name is not known yet', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={decisionsByCoord}
+        entityTypes={entityTypes}
+        instances={instances}
+        ownValues={{}}
+        reviewerLabelById={{}}
+        reviewerAvatarById={{}}
+        resolution={buildResolution()}
+      />,
+    );
+    expect(screen.getAllByText('reviewerUnnamed')).toHaveLength(2);
+    expect(screen.queryByText(/user-a/)).not.toBeInTheDocument();
   });
 
   it('adopt calls onSelectExisting with the chosen decision id', () => {
