@@ -34,6 +34,10 @@ import {
 } from "@/components/ui/tooltip";
 import type { GridField } from "@/components/extraction/template-config/templateTree";
 import type { ExtractionFieldInsert } from "@/types/extraction";
+import {
+  withNewFields,
+  withSectionChange,
+} from "@/lib/extraction/structureRows";
 import { toast } from "sonner";
 import { t } from "@/lib/copy";
 import { cn } from "@/lib/utils";
@@ -127,7 +131,7 @@ export function TemplateConfigEditor({
   // the grid panel because section deletes are dispatched from here and
   // field moves/deletes from there — both must land in the same slot.
   const history = useStructuralHistory();
-  const { invalidateStructure } = useTemplateConfigCaches(
+  const { confirmStructure, invalidateStructure } = useTemplateConfigCaches(
     projectId,
     templateId,
   );
@@ -179,6 +183,7 @@ export function TemplateConfigEditor({
       );
       return null;
     }
+    await confirmStructure((rows) => withNewFields(rows, [result.data]));
     await invalidateStructure();
     return result.data.id;
   };
@@ -248,6 +253,9 @@ export function TemplateConfigEditor({
       return;
     }
     toast.success(t("extraction", "labelUpdatedSuccess"));
+    await confirmStructure((rows) =>
+      withSectionChange(rows, entityTypeId, { label }),
+    );
     await invalidateStructure();
   };
 

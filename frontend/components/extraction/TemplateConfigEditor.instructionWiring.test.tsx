@@ -23,7 +23,7 @@ vi.mock('@/services/extractionFieldService', () => ({
   insertField: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({
-  useTemplateConfigCaches: vi.fn(() => ({invalidateStructure: vi.fn()})),
+  useTemplateConfigCaches: vi.fn(() => ({confirmStructure: vi.fn(), invalidateStructure: vi.fn()})),
 }));
 vi.mock('@/hooks/extraction/useDeleteTemplateField', () => ({
   useDeleteTemplateField: vi.fn(() => ({mutate: vi.fn(), isPending: false})),

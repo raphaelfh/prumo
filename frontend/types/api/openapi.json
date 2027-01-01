@@ -32149,6 +32149,82 @@
         "title": "TemplatePublishRefusalResponse",
         "type": "object"
       },
+      "TemplateStructureRefusalCode": {
+        "description": "Why a write to a question or a section was refused (409).",
+        "enum": [
+          "DUPLICATE_FIELD_NAME",
+          "DUPLICATE_ENTITY_KEY",
+          "FIELD_IN_USE",
+          "SECTION_IN_USE",
+          "SECTION_CARDINALITY_IN_USE"
+        ],
+        "title": "TemplateStructureRefusalCode",
+        "type": "string"
+      },
+      "TemplateStructureRefusalError": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateStructureRefusalCode"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDraftLockRefusalCode"
+              }
+            ],
+            "title": "Code"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateDraftLockRefusalDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "TemplateStructureRefusalError",
+        "type": "object"
+      },
+      "TemplateStructureRefusalResponse": {
+        "description": "A refusal a retry cannot change. A write that only lost a race is a\n409 too, with the code ``HTTP_ERROR`` and a message that says to try again.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/TemplateStructureRefusalError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "TemplateStructureRefusalResponse",
+        "type": "object"
+      },
       "TemplateVersionHistoryEntry": {
         "description": "One published version, as the History timeline renders it (B-9e).\n\nCarries no ``schema`` payload: the timeline shows WHAT happened and WHO\ndid it, and shipping every snapshot would put the whole template\nstructure on the wire once per version for a list nobody diffs inline.",
         "properties": {
@@ -43483,6 +43559,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -43552,6 +43638,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -43620,6 +43716,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -43697,6 +43803,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -43776,6 +43892,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -44061,6 +44187,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44129,6 +44265,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -44206,6 +44352,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
