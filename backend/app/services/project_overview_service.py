@@ -143,11 +143,12 @@ async def _stage(
     reviewer_id: UUID | None,
 ) -> tuple[OverviewStage, StageFacts]:
     """The card of a stage, and with ``reviewer_id`` how many reports are left for them: those
-    with no finalized current run that they have not marked as finished. It reads only their own
-    mark, so it says nothing of a colleague."""
+    whose current run still takes answers, or that have none, and that they have not marked as
+    finished. It reads only their own mark, so it says nothing of a colleague."""
     template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
     resolver = CurrentRunResolver(db)
     published: set[UUID] = set()
+    comparing: set[UUID] = set()
     article_of: dict[UUID, UUID] = {}
     for template_id in template_ids:
         runs = await resolver.current_by_article(
@@ -156,13 +157,18 @@ async def _stage(
         published |= {
             a for a, run in runs.items() if run.stage == ExtractionRunStage.FINALIZED.value
         }
+        comparing |= {
+            a for a, run in runs.items() if run.stage == ExtractionRunStage.CONSENSUS.value
+        }
         article_of |= {run.id: a for a, run in runs.items()}
     yours = 0
     if reviewer_id is not None and template_ids:
         ready = await ExtractionReviewerReadyRepository(db).ready_run_ids(
             reviewer_id=reviewer_id, run_ids=article_of.keys()
         )
-        yours = len(set(in_scope) - published - {article_of[run_id] for run_id in ready})
+        yours = len(
+            set(in_scope) - published - comparing - {article_of[run_id] for run_id in ready}
+        )
     card = OverviewStage(
         active_templates=len(template_ids), in_scope=len(in_scope), published=len(published)
     )
