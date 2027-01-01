@@ -7,6 +7,7 @@
  * See docs/reference/deployment.md → "Vercel (frontend)".
  */
 import {createClient} from '@supabase/supabase-js';
+import {signedFetch} from '@/integrations/signedFetch';
 import type {Database} from './types';
 import {
     IS_LOCAL_SUPABASE,
@@ -44,4 +45,5 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
       // Clear invalid session automatically
     flowType: 'pkce',
   },
+  global: {fetch: signedFetch},
 });

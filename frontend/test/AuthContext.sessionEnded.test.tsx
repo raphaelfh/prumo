@@ -14,6 +14,7 @@ const SESSION = {user: {id: 'u1', email: 'ann@example.com'}};
 const auth = vi.hoisted(() => ({tell: null as null | ((event: string, session: unknown) => void), stored: null as unknown, onTheWay: async (): Promise<void> => undefined}));
 
 vi.mock('@/config/supabase-env', async (original) => ({...(await original<object>()), SUPABASE_STORAGE_KEY: 'sb-test'}));
+vi.mock('@/lib/auth/startOver', () => ({startOver: vi.fn()}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: {
@@ -226,7 +227,7 @@ describe('a session that ends while something is not saved', () => {
     await end();
     await end('SIGNED_IN', {user: {id: 'u2', email: 'ben@example.com'}});
     expect(dialog()).toBeNull();
-    expect(note()).toHaveValue('');
+    expect(note()).toBeNull();
     expect(useLeaveGuardStore.getState().pages).toEqual([]);
   });
 
