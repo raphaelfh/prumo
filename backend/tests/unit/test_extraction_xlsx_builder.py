@@ -375,7 +375,7 @@ def test_ai_proposals_sheet_is_header_only_when_no_rows():
     ws = _open(data)["AI proposals"]
     assert ws.max_row == 1
     assert ws.cell(row=1, column=1).value == "article_id"
-    assert ws.cell(row=1, column=15).value == "page"
+    assert ws.cell(row=1, column=16).value == "page"
 
 
 def test_all_users_mode_fans_out_reviewer_subcolumns():
@@ -478,6 +478,7 @@ def test_ai_proposals_sheet_writes_typed_cells():
         "v1",
         "Answered",
         5,
+        None,
         "mg",
         0.93,
         "LLM reasoning here",

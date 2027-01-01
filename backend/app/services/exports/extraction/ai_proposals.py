@@ -32,6 +32,7 @@ AI_PROPOSAL_COLUMNS: Final[tuple[str, ...]] = (
     "prompt_version",
     "ai_result",
     "value",
+    "other_text",
     "unit",
     "confidence",
     "rationale",
@@ -47,8 +48,9 @@ _HEADER = CellStyle(bold=True, fill="EEEEEE")
 def _row(row: AIProposalRow, codes: dict[object, str]) -> tuple[CellValue, ...]:
     # D6: the machine scalar Data joins on, falling back to an absent marker's code.
     value = machine_value(row.value)
-    answer = row.value.absent_code if value is None else value
-    found_nothing = answer in (None, AbsentReason.NO_INFORMATION.value)
+    found_nothing = (
+        row.value.status == "cleared" or row.value.absent_code == AbsentReason.NO_INFORMATION.value
+    )
     return (
         str(row.article_id),
         str(row.instance_id),
@@ -59,7 +61,8 @@ def _row(row: AIProposalRow, codes: dict[object, str]) -> tuple[CellValue, ...]:
         row.engine.model,
         row.engine.prompt_version,
         _FOUND_NOTHING if found_nothing else _ANSWERED,
-        answer,
+        row.value.absent_code if value is None else value,
+        row.value.other_text,
         row.value.unit,
         row.confidence,
         row.rationale,
