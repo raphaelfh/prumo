@@ -31,13 +31,11 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {TruncatedText} from '@/components/runs/header/TruncatedText';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {useProjectsQuery} from '@/hooks/useProjectsQuery';
-import {tabIdToLabel} from '@/components/layout/sidebarConfig';
-import {getSectionViews, hasWideViews, sectionDescriptionKey} from '@/components/layout/sectionViews';
+import {getSectionViews, hasWideViews, sectionDescriptionKey, sectionTitle} from '@/components/layout/sectionViews';
 import {type HeaderBack, useHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {t} from '@/lib/copy';
 import {isShown} from '@/lib/isShown';
-import {viewOf} from '@/lib/protocol/view';
 
 type BreadcrumbRoot = {kind: 'loading'} | {kind: 'text'; text: string};
 
@@ -153,9 +151,7 @@ export const AppBreadcrumb: React.FC = () => {
   const inSidebar = !sidebarCollapsed && (project !== undefined || root.kind === 'loading');
   const beside = besideSection && hasWideViews(activeSection) ? 'wide' : 'usual';
   const fold = ROOT_FOLD[beside][inSidebar ? 'inSidebar' : 'onlyHere'];
-  // Search is a view of the protocol, and an entry of the sidebar by that name.
-  const onSearch = activeSection === 'protocol' && viewOf(new URLSearchParams(location.search)) === 'search';
-  const section = onSearch ? t('protocol', 'sectionSearch') : (tabIdToLabel[activeSection ?? ''] ?? '');
+  const section = activeSection === null ? '' : sectionTitle(activeSection, new URLSearchParams(location.search));
   const besideViews = besideSection && getSectionViews(activeSection).length > 0;
 
   if (back !== null) {

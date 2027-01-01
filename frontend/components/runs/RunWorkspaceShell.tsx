@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { SidebarProvider, useSidebar } from '@/contexts/SidebarContext';
 import { ProjectSidebar } from '@/components/layout/ProjectSidebar';
+import { CONTENT_ID, SkipToContent } from '@/components/layout/SkipToContent';
 import { MobileSidebar } from '@/components/layout/MobileSidebar';
 import { useKeyboardShortcuts, type Binding } from '@/hooks/useKeyboardShortcuts';
 import type { SidebarTabId } from '@/components/layout/sidebarConfig';
@@ -22,6 +23,7 @@ function ShellInner({ projectId, activeTab, children }: RunWorkspaceShellProps) 
 
   return (
     <div className="relative flex h-dvh flex-col overflow-clip bg-background">
+      <SkipToContent />
       <div className="flex flex-1 overflow-hidden">
         {/* projectName is intentionally omitted: ProjectSidebar is unmounted
             while collapsed (the focus default), and SidebarHeader fetches the
@@ -42,7 +44,7 @@ function ShellInner({ projectId, activeTab, children }: RunWorkspaceShellProps) 
           projectId={projectId}
           activeTab={activeTab}
         />
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
+        <main id={CONTENT_ID} className="flex min-w-0 flex-1 flex-col overflow-hidden focus:outline-hidden">{children}</main>
       </div>
     </div>
   );
