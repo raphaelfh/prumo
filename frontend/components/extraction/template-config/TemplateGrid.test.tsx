@@ -132,6 +132,16 @@ describe('TemplateGrid accessibility', () => {
     expect(field.closest('td')?.className).toContain('outline-ring');
   });
 
+  it('leaves the ring to the input while a cell is edited', async () => {
+    renderGrid();
+    focusEl(screen.getByRole('button', {name: 'Study design'}));
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('textbox', {name: 'gridEditLabelAria'}).closest('td')?.className).not.toContain('outline-ring');
+    // Committing opens the editor of the row below, the one of a new question.
+    await userEvent.keyboard('Renamed{Enter}');
+    expect(screen.getByRole('textbox', {name: 'gridNewFieldAria'}).closest('td')?.className).not.toContain('outline-ring');
+  });
+
   it('syncs the roving coordinate when focus arrives by other means', async () => {
     const {container} = renderGrid();
     const trigger = screen.getByRole('button', {name: /actionsForFieldAria/});

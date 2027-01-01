@@ -112,7 +112,7 @@ export function GhostRow({
       <td
         role="gridcell"
         colSpan={columnCount - 1}
-        className={cn('px-2', indent, ringClass(focus, rowId, '*'))}
+        className={cn('px-2', indent, !editor?.editing && ringClass(focus, rowId, '*'))}
       >
         {editor?.editing ? (
           <GhostCellEditor

@@ -213,7 +213,7 @@ export function FieldRow({
       </Tooltip>
       <td
         role="gridcell"
-        className={cn('min-w-0 px-2', indent, ringClass(focus, rowId, ['label']))}
+        className={cn('min-w-0 px-2', indent, editing?.column !== 'label' && ringClass(focus, rowId, ['label']))}
       >
         {/* The roving target is the button, not the td: Enter/Space select
             natively; a second click / Enter / F2 / typing swaps it for the
@@ -284,7 +284,7 @@ export function FieldRow({
           }
           className={cn(
             'max-w-[160px] truncate px-2 font-mono text-[11px] text-muted-foreground',
-            ringClass(focus, rowId, ['key']),
+            editing?.column !== 'key' && ringClass(focus, rowId, ['key']),
           )}
         >
           {editing?.column === 'key' ? (
