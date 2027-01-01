@@ -9,17 +9,21 @@ import {toast} from 'sonner';
 
 import {PrismaFlowDiagram} from '@/components/reporting/PrismaFlowDiagram';
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {isAsked, SameStudyQuestion} from '@/components/prisma/SameStudyQuestion';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
+import {useProject} from '@/contexts/ProjectContext';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
 import {t} from '@/lib/copy';
 import {triggerDownload} from '@/lib/download';
+import {projectFileName} from '@/lib/projectSlug';
 import {rasterizePng, serializeSvg, svgBlob} from '@/lib/reporting/exportFigure';
 import {buildFlow} from '@/lib/reporting/flow';
 
 export function PrismaDiagramView({projectId}: {projectId: string}) {
   const query = usePrismaCounts(projectId);
   const figureRef = useRef<HTMLDivElement>(null);
+  const {project} = useProject();
 
   if (query.isPending) {
     return (
@@ -49,18 +53,19 @@ export function PrismaDiagramView({projectId}: {projectId: string}) {
   const exportSvg = () => {
     const svg = figureRef.current?.querySelector('svg');
     if (!svg) return;
-    triggerDownload(svgBlob(serializeSvg(svg)), `prisma-flow-${projectId}.svg`);
+    triggerDownload(svgBlob(serializeSvg(svg)), projectFileName(project?.name, 'prisma-flow.svg'));
   };
   const exportPng = () => {
     const svg = figureRef.current?.querySelector('svg');
     if (!svg) return;
     void rasterizePng(serializeSvg(svg), flow.width, flow.height).then(
-      (blob) => triggerDownload(blob, `prisma-flow-${projectId}.png`),
+      (blob) => triggerDownload(blob, projectFileName(project?.name, 'prisma-flow.png')),
       () => toast.error(t('reporting', 'downloadError')),
     );
   };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-6">
+      {isAsked(counts) && <SameStudyQuestion projectId={projectId} counts={counts} />}
       <div className="flex justify-end gap-1">
         <Button variant="ghost" size="sm" onClick={exportSvg}>
           <Download className="h-4 w-4" aria-hidden="true" />

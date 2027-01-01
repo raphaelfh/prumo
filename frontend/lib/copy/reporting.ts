@@ -28,6 +28,7 @@ export const reporting = {
   boxAssessed: 'Reports assessed for eligibility',
   boxReportsExcluded: 'Reports excluded',
   boxIncluded: 'Studies included',
+  boxReportsIncluded: 'Reports included',
   boxExternal: 'Selected outside prumo',
 
   groupDatabases: 'Databases:',
@@ -50,15 +51,15 @@ export const reporting = {
   lineReports: 'Reports: {{n}}',
   lineReasonCount: '{{reason}}: {{n}}',
   lineStudies: 'Studies: {{n}}',
-  lineStudiesUnverified: 'Studies: Not verified',
   lineBeforeSelection: 'Screened before selection: Not recorded',
   lineInProgress: 'Full-text screening is in progress',
 
   // Audit log (manager only)
   auditTitle: 'Audit log',
   auditLoading: 'Loading the audit log',
-  auditEmpty: 'No recorded activity yet.',
-  auditEmptyHint: 'Actions from connected clients and AI passes appear here.',
+  auditEmpty: 'No AI or connected app has worked in this project yet.',
+  auditScope:
+    'This log lists what AI and connected apps did. What people do in prumo themselves, such as screening and extraction, is not listed here.',
   auditError: 'Could not load the audit log',
   auditExportError: 'Could not export the audit log',
   auditExportTooLarge: 'The audit log is too large to export in one file.',
