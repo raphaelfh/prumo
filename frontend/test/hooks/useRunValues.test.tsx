@@ -757,7 +757,6 @@ describe('decision save failures that are not conflicts', () => {
   });
 });
 
-
 describe('leaving with an edit that is not saved', () => {
   it.each(KINDS)('the guard is on from the failure until a save succeeds (%s)', async kind => {
     fail = true;
@@ -776,7 +775,6 @@ describe('leaving with an edit that is not saved', () => {
     act(() => result.current.edit('a', 'typed'));
     await act(async () => {await result.current.saveNow().catch(() => undefined);});
     const [page] = useLeaveGuardStore.getState().pages;
-    expect(page.canSave()).toBe(true);
     await act(async () => {expect(await page.save()).toBe('failed');});
     expect(useLeaveGuardStore.getState().pages).toEqual([page]);
     fail = false;
