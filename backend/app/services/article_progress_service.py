@@ -1,5 +1,6 @@
 """The caller's article progress per template (spec R7-R12): the stage of the article's resolved run, the caller's own
-Finish and the caller's own values. Blind review: nothing a colleague answers or finishes may change this reply. Per (instance_id, field_id): the current decision wins when
+Finish and the caller's own values. Blind review: no answer and no Finish of a colleague changes this reply. The stage
+is the run's, the same for every member. Per (instance_id, field_id): the current decision wins when
 resolve_reviewer_value resolves it, else the newest non-empty human proposal; an absent_reason marker is filled (§IX)."""
 
 from typing import Any
