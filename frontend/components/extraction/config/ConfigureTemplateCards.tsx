@@ -50,10 +50,10 @@ export function ConfigureTemplateCards({projectId, onCreateTemplate, onImportTem
   );
   return (
     <section className="mx-auto w-full max-w-2xl space-y-4 py-6">
-      <header className="space-y-1">
+      <div className="space-y-1">
         <h2 className="text-base font-medium">{t('extraction', 'formSetupTitle')}</h2>
         <p className="text-[13px] text-muted-foreground">{t('extraction', 'formSetupBody')}</p>
-      </header>
+      </div>
       <ul className="divide-y divide-border/40 rounded-md border border-border/40">
         {prediction ? [ready, create] : [create, ready]}
       </ul>
