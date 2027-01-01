@@ -245,3 +245,60 @@ describe("RunSplitShell expanded", () => {
     expect(screen.queryByTestId("form-content")).not.toBeInTheDocument();
   });
 });
+
+/** F21: the article used to be behind "More options", and a small icon was the way back. */
+describe("RunSplitShell on a phone", () => {
+  function Phone() {
+    const pdf = usePdfPanel({ compact: true });
+    return (
+      <RunSplitShell
+        pdfState={pdf}
+        header={<div data-testid="header">HEAD</div>}
+        formPanel={<input aria-label="Sample size" />}
+        pdfPanel={<input aria-label="Page" />}
+      />
+    );
+  }
+  const view = (name: string) => screen.getByRole("radio", { name });
+
+  it("says which of the two is on screen, and goes to the other and back", () => {
+    render(<Phone />);
+    expect(view("Form")).toBeChecked();
+    // Nothing of the article is loaded until somebody asks for it.
+    expect(screen.queryByLabelText("Page")).not.toBeInTheDocument();
+
+    fireEvent.click(view("Article"));
+    expect(view("Article")).toBeChecked();
+    expect(screen.queryByTestId("header")).not.toBeInTheDocument();
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+
+    fireEvent.click(view("Form"));
+    expect(view("Form")).toBeChecked();
+    expect(screen.getByTestId("header")).toBeInTheDocument();
+  });
+
+  it("keeps both where they were: neither view is built again on the way back", () => {
+    render(<Phone />);
+    const form = screen.getByLabelText("Sample size");
+    fireEvent.click(view("Article"));
+    const article = screen.getByLabelText("Page");
+    expect(screen.getByLabelText("Sample size")).toBe(form);
+    expect(form.closest(".invisible")).not.toBeNull();
+
+    fireEvent.click(view("Form"));
+    expect(screen.getByLabelText("Page")).toBe(article);
+    expect(article.closest(".invisible")).not.toBeNull();
+    expect(form.closest(".invisible")).toBeNull();
+  });
+
+  it("tapping the view that is open changes nothing", () => {
+    render(<Phone />);
+    fireEvent.click(view("Form"));
+    expect(view("Form")).toBeChecked();
+  });
+
+  it("is not there beside a split", () => {
+    render(<RunSplitShell formPanel={<div>FORM</div>} pdfPanel={<div>PDF</div>} />);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+});
