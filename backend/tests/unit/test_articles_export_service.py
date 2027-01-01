@@ -72,6 +72,10 @@ def make_service(
 
 
 class TestSanitizeFolderName:
+    def test_a_long_title_is_cut(self) -> None:
+        aid = uuid.UUID("12345678-0000-0000-0000-000000000000")
+        assert len(_sanitize_folder_name("word " * 60, aid)) <= 36 + 1 + 40
+
     def test_returns_id_prefix_and_sanitized_title(self) -> None:
         aid = uuid.UUID("12345678-0000-0000-0000-000000000000")
         result = _sanitize_folder_name("Hello World", aid)
@@ -336,9 +340,9 @@ class TestRunExportFileScope:
             )
         assert ct == "application/zip"
         zf = zipfile.ZipFile(io.BytesIO(content))
-        stem = fname.removesuffix(".zip")
-        assert stem.startswith("Acao_em_saude_articles_")
-        assert zf.namelist() == [f"{stem}.csv", f"{stem}.ris"]
+        assert fname.startswith("Acao_em_saude_articles_")
+        # Short: the folder that the zip is extracted to has the project's name.
+        assert zf.namelist() == ["articles.csv", "articles.ris"]
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +372,7 @@ class TestRunExportMainOnly:
         assert ct == "application/zip"
         zf = zipfile.ZipFile(io.BytesIO(content))
         names = zf.namelist()
-        assert fname.replace(".zip", ".csv") in names
+        assert "articles.csv" in names
         assert "paper.pdf" in names
         assert skipped == []
 

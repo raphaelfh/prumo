@@ -260,7 +260,7 @@ async function refocus() {
 
 describe('the imports that no search stands for', () => {
   const unnamed = {
-    unnamed_files: [{file_name: 'export.ris', imported: 3, refused: 0, complete: true, last_import: '2026-12-30T12:00:00Z'}],
+    unnamed_files: [{file_name: 'export.ris', records: 3, last_import: '2026-12-30T12:00:00Z'}],
     unnamed_records: 1,
   };
 
@@ -269,8 +269,8 @@ describe('the imports that no search stands for', () => {
     renderSearch();
     const section = within(await screen.findByRole('region', {name: 'No search recorded'}));
     expect(section.getByText('export.ris')).toBeInTheDocument();
-    expect(section.getByText('3 imported, last on Dec 30, 2026')).toBeInTheDocument();
-    expect(section.getByText(/^1 record came without a file/)).toBeInTheDocument();
+    expect(section.getByText('3 with no search, last imported on Dec 30, 2026')).toBeInTheDocument();
+    expect(section.getByText(/^1 more record, from Zotero/)).toBeInTheDocument();
     expect(section.getByText(/import them again in the same way and choose the source/)).toBeInTheDocument();
     await userEvent.click(section.getByRole('button', {name: 'Import files'}));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();

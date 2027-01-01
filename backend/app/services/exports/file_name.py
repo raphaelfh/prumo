@@ -5,12 +5,19 @@ import unicodedata
 from datetime import UTC, datetime
 
 _NOT_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+#: As the frontend's ``projectSlug``: enough to know a project by, and a zip that is extracted
+#: to a folder of its name leaves room for the paths in it (Windows stops at 260 characters).
+_MAX = 50
 
 
 def file_name_part(name: str) -> str:
-    """``name`` in characters every system takes; an accented letter keeps its letter."""
+    """``name`` in characters every system takes, cut at a word; an accented letter keeps its
+    letter."""
     plain = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
-    return _NOT_SAFE.sub("_", plain).strip("_")
+    safe = _NOT_SAFE.sub("_", plain).strip("_")
+    if len(safe) <= _MAX:
+        return safe
+    return safe[: _MAX + 1].rpartition("_")[0] or safe[:_MAX]
 
 
 def export_file_name(

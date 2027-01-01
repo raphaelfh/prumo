@@ -33,7 +33,7 @@ export function UnnamedImports({list, onImport}: UnnamedImportsProps) {
           <li key={`${file.file_name}-${file.last_import}`} className="flex flex-wrap items-baseline gap-x-3 py-2">
             <span className="min-w-0 wrap-anywhere text-foreground">{file.file_name ?? t('search', 'unnamedFile')}</span>
             <span className="text-muted-foreground">
-              {fill(t('search', 'unnamedFileLine'), {n: file.imported.toLocaleString('en-US'), date: formatLocalDate(file.last_import)})}
+              {fill(t('search', 'unnamedFileLine'), {n: file.records.toLocaleString('en-US'), date: formatLocalDate(file.last_import)})}
             </span>
           </li>
         ))}

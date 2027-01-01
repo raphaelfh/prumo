@@ -26,9 +26,10 @@ from app.services.exports.file_name import export_file_name
 
 
 def _sanitize_folder_name(title: str | None, article_id: UUID) -> str:
-    """Build a folder name: id_sanitized_title. Strips invalid characters."""
+    """Build a folder name: id_sanitized_title. Strips invalid characters, and cuts the title so
+    that the files in it stay under the path limit of Windows."""
     safe = (title or "").strip()
-    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", safe)[:80].strip() or "article"
+    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", safe)[:40].strip() or "article"
     safe = re.sub(r"\s+", "_", safe)
     return f"{article_id}_{safe}"
 
@@ -226,11 +227,11 @@ class ArticlesExportService(LoggerMixin):
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
                 if "csv" in [f.lower() for f in formats]:
-                    zf.writestr(named(extension="csv"), _build_csv(articles))
+                    zf.writestr("articles.csv", _build_csv(articles))
                 if "ris" in [f.lower() for f in formats]:
-                    zf.writestr(named(extension="ris"), _build_ris(articles))
+                    zf.writestr("articles.ris", _build_ris(articles))
                 if "rdf" in [f.lower() for f in formats]:
-                    zf.writestr(named(extension="rdf"), _build_rdf(articles))
+                    zf.writestr("articles.rdf", _build_rdf(articles))
             return buf.getvalue(), "application/zip", named(extension="zip"), []
 
         # file_scope main_only or all: always a ZIP
@@ -239,11 +240,11 @@ class ArticlesExportService(LoggerMixin):
             if file_scope == "main_only":
                 # Flat: metadata files + one file per article (main)
                 if "csv" in [f.lower() for f in formats]:
-                    zf.writestr(named(extension="csv"), _build_csv(articles))
+                    zf.writestr("articles.csv", _build_csv(articles))
                 if "ris" in [f.lower() for f in formats]:
-                    zf.writestr(named(extension="ris"), _build_ris(articles))
+                    zf.writestr("articles.ris", _build_ris(articles))
                 if "rdf" in [f.lower() for f in formats]:
-                    zf.writestr(named(extension="rdf"), _build_rdf(articles))
+                    zf.writestr("articles.rdf", _build_rdf(articles))
                 for art in articles:
                     main_file = next(
                         (

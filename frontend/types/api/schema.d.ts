@@ -16308,12 +16308,12 @@ export interface components {
             searches: components["schemas"]["SearchRow"][];
             /**
              * Unnamed Files
-             * @description Files imported with no source named. Each one leaves the list once the same file is imported again with its source.
+             * @description Files with records that no search stands for: imported with no source named, or under a search since withdrawn. Each one leaves the list once the same file is imported again with its source. A record is counted in one file only.
              */
-            unnamed_files?: components["schemas"]["SearchFileRead"][];
+            unnamed_files?: components["schemas"]["UnnamedFileRead"][];
             /**
              * Unnamed Records
-             * @description Records that came without a file, from Zotero or a list of PubMed IDs, with no source named.
+             * @description The other records with no search recorded: from Zotero or a list of PubMed IDs, or from a file imported before prumo kept what tells a file again. With those of the files they are all the records the counts have with no search recorded.
              */
             unnamed_records?: number;
         };
@@ -18401,6 +18401,24 @@ export interface components {
             reason: string;
             /** Types */
             types: ("Randomized Controlled Trial" | "Controlled Clinical Trial" | "Clinical Trial" | "Multicenter Study" | "Comparative Study" | "Observational Study" | "Validation Study" | "Systematic Review" | "Meta-Analysis" | "Review" | "Case Reports" | "Guideline")[];
+        };
+        /**
+         * UnnamedFileRead
+         * @description A file with records that no search stands for.
+         */
+        UnnamedFileRead: {
+            /** File Name */
+            file_name: string | null;
+            /**
+             * Last Import
+             * Format: date-time
+             */
+            last_import: string;
+            /**
+             * Records
+             * @description Of its records, those with no search recorded.
+             */
+            records: number;
         };
         /** UpdateTemplateActiveRequest */
         UpdateTemplateActiveRequest: {
