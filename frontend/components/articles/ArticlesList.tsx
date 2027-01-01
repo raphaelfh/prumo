@@ -330,9 +330,9 @@ export function ArticlesList({
     onArticlesChange();
   };
 
-  // The selection can outlive its rows (deleted from a row menu, removed by a refetch);
-  // the server refuses a batch with an unknown id, so bulk actions send only ids still listed.
-  const listedIds = new Set(articles.map(a => a.id));
+  // The selection can outlive its rows (deleted from a row menu, removed by a refetch or as a duplicate):
+  // what is counted, exported and sent is only what the list still holds.
+  const listedIds = new Set(listed.map(a => a.id));
   const selectedListedIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
 
   // Delete multiple articles
@@ -389,7 +389,7 @@ export function ArticlesList({
   );
   const filteredArticles = filterArticles(sortedArticles, {searchTerm, searchTexts, values: filterValues, mainFileIds, sourceOf});
 
-    const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
+    const canExport = filteredArticles.length > 0 || selectedListedIds.length > 0;
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -405,7 +405,7 @@ export function ArticlesList({
         setFilterPopoverOpen,
         filterPopoverOpen,
         deselectAll: () => setSelectedArticles(new Set()),
-        selectedCount: selectedArticles.size,
+        selectedCount: selectedListedIds.length,
         hasActiveFilters: hasActiveListFilters,
         selectAll: () => setSelectedArticles(new Set(filteredArticles.map(a => a.id))),
         selectFiltered: () => setSelectedArticles(new Set(filteredArticles.map(a => a.id))),
@@ -449,7 +449,7 @@ export function ArticlesList({
                           <TableRow aria-rowindex={1} className="hover:bg-transparent border-b border-border/40 h-8">
                               <TableHead className="w-[40px] min-w-[40px] px-2 py-1.5 text-left align-middle">
                                   <Checkbox
-                                      checked={selectedArticles.size === filteredArticles.length && filteredArticles.length > 0}
+                                      checked={selectedListedIds.length === filteredArticles.length && filteredArticles.length > 0}
                                       onCheckedChange={handleSelectAll}
                                       aria-label={t('articles', 'listSelectAll')}
                                   />
@@ -582,7 +582,7 @@ export function ArticlesList({
                         />
                         <ExternalSelectionEntry projectId={projectId} isManager={isManager}/>
                         <div className="flex items-center gap-2 ml-auto max-w-full shrink-0">
-                            {selectedArticles.size === 0 ? (
+                            {selectedListedIds.length === 0 ? (
                                 <ListCount
                                     visible={filteredArticles.length}
                                     total={listed.length}
@@ -590,7 +590,7 @@ export function ArticlesList({
                                 />
                             ) : (
                                 <ArticlesSelectionBar
-                                    projectId={projectId} articleIds={selectedListedIds} selectedCount={selectedArticles.size}
+                                    projectId={projectId} articleIds={selectedListedIds}
                                     isManager={isManager} deleting={deleting} onDelete={() => setBulkDeleteDialogOpen(true)}
                                     onSelected={() => { setSelectedArticles(new Set()); onArticlesChange(); }}
                                 />
@@ -646,8 +646,8 @@ export function ArticlesList({
                 onOpenChange={setExportDialogOpen}
                 projectId={projectId}
                 currentListIds={filteredArticles.map((a) => a.id)}
-                selectedIds={Array.from(selectedArticles)}
-                defaultArticleScope={selectedArticles.size > 0 ? "selected" : "current_list"}
+                selectedIds={selectedListedIds}
+                defaultArticleScope={selectedListedIds.length > 0 ? "selected" : "current_list"}
             />
 
       <ArticlesListDialogs

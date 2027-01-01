@@ -55,6 +55,16 @@ const exportCount = async (user: ReturnType<typeof userEvent.setup>) => {
   return within(await screen.findByRole('dialog')).getByText(/^Current list/).textContent;
 };
 
+/** Changes whether the list shows them, from what the filter says now. */
+const toggleRemoved = async (user: ReturnType<typeof userEvent.setup>, now: string) => {
+  await user.click(screen.getByRole('button', {name: 'Filter'}));
+  const field = within(await screen.findByRole('dialog')).getByLabelText('Removed duplicates');
+  expect(field).toHaveTextContent(now);
+  await user.click(field);
+  await user.click(await screen.findByRole('checkbox', {name: /Show in the list/}));
+  await user.keyboard('{Escape}{Escape}');
+};
+
 describe('ArticlesList and the removed duplicates', () => {
   it('leaves them out of the rows, the count and the export', async () => {
     const user = renderList(['a3']);
@@ -66,16 +76,26 @@ describe('ArticlesList and the removed duplicates', () => {
 
   it('shows and exports them once the filter says so', async () => {
     const user = renderList(['a3']);
-    await user.click(screen.getByRole('button', {name: 'Filter'}));
-    const field = within(await screen.findByRole('dialog')).getByLabelText('Removed duplicates');
-    expect(field).toHaveTextContent('Left out');
-    await user.click(field);
-    await user.click(await screen.findByRole('checkbox', {name: /Show in the list/}));
-    await user.keyboard('{Escape}{Escape}');
+    await toggleRemoved(user, 'Left out');
 
     expect(screen.getByText('Copy')).toBeInTheDocument();
     expect(screen.getByText('3 of 3 articles')).toBeInTheDocument();
     expect(await exportCount(user)).toContain('3');
+  });
+
+  it('one that was selected is selected no more once the list leaves it out', async () => {
+    const user = renderList(['a3']);
+    await toggleRemoved(user, 'Left out');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Copy'}));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    await toggleRemoved(user, 'Show');
+
+    expect(screen.queryByText('1 selected')).toBeNull();
+    expect(screen.getByText('2 of 2 articles')).toBeInTheDocument();
+    expect(await exportCount(user)).toContain('2');
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('radio', {name: /^Current list/})).toBeChecked();
+    expect(dialog.getByText(/^Selected.*\(0/)).toBeInTheDocument();
   });
 
   it('offers no such filter when there are none', async () => {
