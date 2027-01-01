@@ -43,7 +43,6 @@ function runDetail(
       parameters: {},
       results: {},
       created_at: "2026-04-28T09:00:00Z",
-      created_by: "user-a",
       ...(overrides.run ?? {}),
     },
     proposals: overrides.proposals ?? [],

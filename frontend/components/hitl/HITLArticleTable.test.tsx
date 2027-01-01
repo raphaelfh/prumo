@@ -129,7 +129,7 @@ function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode, { k
 }
 
 const own = (stage: string | null, over: object = {}) =>
-  ({ stage, finished_by_caller: false, instances: [{ id: 'i' }], values: [], ...over });
+  ({ stage, finished_by_caller: false, ready_to_compare: null, instances: [{ id: 'i' }], values: [], ...over });
 
 const openControl = (title: string) =>
   screen.findByRole('button', { name: `Open assessment for ${title}` });
@@ -244,6 +244,31 @@ describe('HITLArticleTable status', () => {
     await openControl('Half done');
     expect(within(row('a-wip')).getByText('To do')).toBeInTheDocument();
     expect(screen.getByTestId('hitl-quality_assessment-row-action-a-wip')).toHaveAccessibleName('Start');
+  });
+
+  it('tells a manager what is ready to compare, and lets them list only that', async () => {
+    const user = userEvent.setup();
+    facts.current = [
+      ['a-new', own('extract', { ready_to_compare: false })],
+      ['a-wip', own('extract', { ready_to_compare: true })],
+    ];
+    renderTable();
+    await openControl('Half done');
+    expect(within(row('a-wip')).getByText('Ready to compare')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^filter/i }));
+    await user.click(await screen.findByRole('button', { name: 'Status' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Ready to compare' }));
+    expect(rowIds()).toEqual(['a-wip']);
+  });
+
+  it('offers a reviewer no such filter', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await openControl('Half done');
+    await user.click(screen.getByRole('button', { name: /^filter/i }));
+    await user.click(await screen.findByRole('button', { name: 'Status' }));
+    expect(await screen.findByRole('checkbox', { name: 'You finished' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Ready to compare' })).toBeNull();
   });
 
   it('filters by status, and a filter that matches nothing offers to clear it', async () => {

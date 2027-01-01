@@ -11,7 +11,7 @@
  *
  * The "N of M reviewers" denominator deliberately does NOT live here:
  * `hitl_config_snapshot.reviewer_count` is an inert knob (no UI sets it since
- * #388) — use `useExpectedReviewerCount` for the role-derived count instead.
+ * #388), and whom a run waits for is the server's to say (`reviewer_count` of the run view).
  *
  * The hook does no fetching — it's a pure transform on the run aggregate
  * the page already loads. This keeps the rendering math reactive to the

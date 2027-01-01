@@ -3,7 +3,7 @@
 The 2026-07-02 security review (finding 2) reversed 0029's "knowing someone is
 'done' leaks no values" rationale: WHO marked ready is peer-attributable
 participation metadata under the blind contract (ADR-0012). The API path is
-scrubbed in ``ExtractionReviewerReadyService.ready_summary_from``; these
+scrubbed in ``ExtractionReviewerReadyService.ready_summary``; these
 probes pin the PostgREST/devtools path — the SELECT policy must self-scope by
 ``reviewer_id`` with the 0025 arbitrator/finalized carve-outs, so both read
 paths encode the identical predicate (architecture doc §3).

@@ -3,6 +3,7 @@ HITL UI's reviewer-facing widgets (avatars, names, attribution).
 
 The contract:
   · Empty list when nobody has touched the run yet.
+  · Only the caller while the others' work is hidden from them.
   · Contains the human proposer of any human-sourced ProposalRecord.
   · Contains every distinct reviewer behind a ReviewerDecision.
   · Contains the consensus arbitrator behind a ConsensusDecision.
@@ -21,7 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
+from app.services.extraction_run_read_service import get_run_or_raise, list_run_participants
 from tests.integration.conftest import SEED
+from tests.integration.test_blind_review_isolation import _build_two_reviewer_review_run
 
 
 @pytest_asyncio.fixture
@@ -197,3 +200,49 @@ async def test_reviewers_collects_proposer_decision_consensus(
     # the test fixture, but the keys exist).
     assert "full_name" in entry
     assert "avatar_url" in entry
+
+
+async def _named(db: AsyncSession, run_id: UUID, caller: UUID) -> set[UUID]:
+    run = await get_run_or_raise(db, run_id)
+    return {p.id for p in await list_run_participants(db, run, caller_id=caller)}
+
+
+@pytest.mark.asyncio
+async def test_reviewers_names_nobody_else_to_a_blinded_person(db_session: AsyncSession) -> None:
+    built = await _build_two_reviewer_review_run(db_session)
+    assert built is not None
+    run_id, reviewer_a, reviewer_b = built
+    manager = SEED.primary_profile
+
+    # Extract: each reviewer finds only themselves, and a blinded manager, who answered
+    # nothing, finds nobody.
+    assert await _named(db_session, run_id, reviewer_a) == {reviewer_a}
+    assert await _named(db_session, run_id, reviewer_b) == {reviewer_b}
+    assert await _named(db_session, run_id, manager) == set()
+
+    # A manager whom the project lets see the others' work finds both.
+    await db_session.execute(
+        text(
+            "UPDATE public.projects SET settings = coalesce(settings, '{}'::jsonb) || "
+            '\'{"managers_see_reviewers": {"extraction": true}}\'::jsonb WHERE id = :pid'
+        ),
+        {"pid": str(SEED.primary_project)},
+    )
+    db_session.expire_all()
+    assert await _named(db_session, run_id, manager) == {reviewer_a, reviewer_b}
+
+
+@pytest.mark.asyncio
+async def test_reviewers_follow_the_stage(db_session: AsyncSession) -> None:
+    built = await _build_two_reviewer_review_run(db_session)
+    assert built is not None
+    run_id, reviewer_a, reviewer_b = built
+    both = {reviewer_a, reviewer_b}
+    for stage, for_reviewer in (("consensus", {reviewer_a}), ("finalized", both)):
+        await db_session.execute(
+            text("UPDATE public.extraction_runs SET stage = :s WHERE id = :id"),
+            {"s": stage, "id": str(run_id)},
+        )
+        db_session.expire_all()
+        assert await _named(db_session, run_id, SEED.primary_profile) == both
+        assert await _named(db_session, run_id, reviewer_a) == for_reviewer

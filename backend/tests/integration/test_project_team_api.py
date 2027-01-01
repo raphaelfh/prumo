@@ -158,7 +158,10 @@ async def test_an_address_is_kept_once_in_lower_case_and_inviting_again_renews(t
     assert [(i["role"], i["status"]) for i in await team.listed()] == [("viewer", "waiting")]
 
 
-@pytest.mark.parametrize("email", ["", "dora", "do ra@uni.org", "dora@uni", "dörte@uni.org"])
+@pytest.mark.parametrize(
+    "email",
+    ["", "dora", "do ra@uni.org", "dora@uni", "dörte@uni.org", "<dora@uni.org>", "dora@uni.org,"],
+)
 async def test_a_broken_address_is_refused(team: Team, email: str) -> None:
     assert (await team.invite(email)).status_code == 422
 

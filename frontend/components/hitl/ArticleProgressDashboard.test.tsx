@@ -27,8 +27,8 @@ import {t} from '@/lib/copy';
 import type {ListScope} from '@/lib/scope';
 
 const IDS = ['todo', 'opened', 'wip', 'mine', 'consensus', 'pub1', 'pub2', 'pub3'];
-const facts = (stage: string | null, values: unknown[] = [], finished = false) =>
-  ({stage, finished_by_caller: finished, instances: [{id: 'i'}], values});
+const facts = (stage: string | null, values: unknown[] = [], finished = false, ready: boolean | null = null) =>
+  ({stage, finished_by_caller: finished, ready_to_compare: ready, instances: [{id: 'i'}], values});
 const read = (over: object = {}) => ({
   valuesByArticle: new Map([
     ['opened', facts('extract')],
@@ -79,6 +79,18 @@ describe('ArticleProgressDashboard', () => {
     expect(within(list).getAllByRole('listitem').map((el) => el.textContent)).toEqual([
       'To do2', 'In progress1', 'You finished1', 'In consensus1', 'Published3',
     ]);
+  });
+
+  it('adds what is ready to compare for somebody the server tells it', async () => {
+    m.values.mockReturnValue(read({valuesByArticle: new Map([
+      ['opened', facts('extract', [], false, true)], ['mine', facts('extract', [{}], true, false)],
+    ])}));
+    view();
+    const list = await screen.findByRole('list');
+    expect(within(list).getAllByRole('listitem').map((el) => el.textContent)).toEqual([
+      'To do6', 'In progress0', 'You finished1', 'Ready to compare1', 'In consensus0', 'Published0',
+    ]);
+    expect(screen.getByText(t('hitl', 'dashboardReadyNote'))).toBeInTheDocument();
   });
 
   it.each([
