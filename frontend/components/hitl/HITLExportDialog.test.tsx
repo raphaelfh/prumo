@@ -150,6 +150,7 @@ function renderDialog(
         currentListIds: ["a1", "a2", "a3"],
         scope: "included",
         isManager: true,
+        canAnswer: true,
         kind: "extraction",
         ...overrides,
     };
@@ -778,6 +779,7 @@ describe("HITLExportDialog — keyboard", () => {
                     currentListIds={["a1"]}
                     scope="included"
                     isManager
+                    canAnswer
                     kind="extraction"
                 />
             </QueryClientProvider>

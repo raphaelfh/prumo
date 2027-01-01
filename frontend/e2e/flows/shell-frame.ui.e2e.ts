@@ -46,7 +46,7 @@ const leftToggle = (page: Page): Locator => page.getByRole("button", { name: "To
 const hamburger = (page: Page): Locator => page.getByRole("button", { name: "Open menu" });
 const bell = (page: Page): Locator => header(page).getByRole("button", { name: /^Notifications/ });
 const panelToggle = (page: Page): Locator => page.getByTestId("pinned-toggle-right").getByRole("button");
-const listSearch = (page: Page): Locator => page.getByPlaceholder(/^Search… \(/);
+const listSearch = (page: Page): Locator => page.getByPlaceholder("Search…", { exact: true });
 
 async function open(page: Page, projectId: string, tab: string, query = ""): Promise<void> {
   await page.goto(`/projects/${projectId}?tab=${tab}${query}`);

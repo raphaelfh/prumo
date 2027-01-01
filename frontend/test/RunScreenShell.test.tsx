@@ -286,9 +286,15 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     it.each(["extract", "consensus", "finalized"] as const)("a removed article with answers says in %s that the review does not use them, and offers no step", (stage) => {
       renderShell(kind, { permissions: ARBITRATOR,
         view: makeRunView({ run: { stage }, others: "none", removed_duplicate: { kept_article_id: "art-3", kept_title: null, takes_answers: true } }) });
-      expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/the review does not use it\. Go on in Untitled article/);
+      expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/^This article was removed as a duplicate\. The answers here are kept, but the review does not use them\. Go on in Untitled article/);
       expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", String(stage !== "extract"));
       expect(screen.queryByRole("button", { name: /^(finish|start consensus|publish$|reopen)/i })).toBeNull();
+    });
+
+    it("a reviewer on a removed article in consensus is not sent to ask for a reopen nobody can do", () => {
+      renderShell(kind, { view: makeRunView({ run: { stage: "consensus" }, removed_duplicate: { kept_article_id: "art-3", kept_title: null, takes_answers: true } }) });
+      expect(screen.getByTestId(`${kind}-removed-notice`)).toBeInTheDocument();
+      expect(screen.queryByTestId(`${kind}-locked-notice`)).toBeNull();
     });
 
     it("the published banner's Reopen asks first and says the article leaves the export", async () => {

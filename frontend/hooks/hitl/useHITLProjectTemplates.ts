@@ -76,7 +76,7 @@ export function useHITLProjectTemplates({
       ) ?? []).find((tpl) => tpl.id === response.project_template_id) ?? null;
     if (response.created) {
       toast.success(
-        t('extraction', 'templateClonedSuccess').replace('{{name}}', created?.name ?? ''),
+        t('qa', 'toolReady').replace('{{name}}', created?.name ?? ''),
       );
     }
     return created;

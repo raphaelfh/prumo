@@ -6,6 +6,8 @@
 export const hitl = {
   // Status of an article: the stage, and before consensus only the reader's own work.
   statusLegend: 'What the statuses mean',
+  statusOpen: 'Not finished yet',
+  statusOpenHint: 'The team is not done with this article. You can read its answers once it is published.',
   statusTodo: 'To do',
   statusTodoHint: 'You have not answered anything in this article yet.',
   statusInProgress: 'In progress',
@@ -15,6 +17,10 @@ export const hitl = {
   nextPublish: 'Next: you publish it',
   nextConsensus: 'Next: you start consensus',
   nextManager: 'Next: a manager or a consensus member compares',
+  yourUnansweredOne: '1 required question without your answer',
+  yourUnansweredMany: '{{n}} required questions without your answer',
+  unansweredOne: '1 required question without an answer',
+  unansweredMany: '{{n}} required questions without an answer',
   statusReady: 'Ready to compare',
   statusReadyHint: 'Everybody has finished. Open the article and start consensus to compare the answers.',
   statusConsensus: 'In consensus',

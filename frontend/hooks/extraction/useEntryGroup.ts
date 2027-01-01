@@ -58,6 +58,16 @@ export interface UseEntryGroupReturn {
   noun: string;
 }
 
+/** The group and every section inside it: what one of its entries is measured on. */
+function groupSections(group: ExtractionEntityTypeWithFields, entityTypes: ExtractionEntityTypeWithFields[]) {
+  const inside = new Set([group.id]);
+  // A Set takes in what is added while it is walked, and each id once: a cycle ends.
+  for (const id of inside) {
+    for (const et of entityTypes) if (et.parent_entity_type_id === id) inside.add(et.id);
+  }
+  return entityTypes.filter((et) => inside.has(et.id));
+}
+
 /** Instance ids in one entry's subtree, including the entry itself. */
 function subtreeInstanceIds(
   instances: ExtractionInstance[],
@@ -107,11 +117,12 @@ export function useEntryGroup(args: UseEntryGroupArgs): UseEntryGroupReturn {
   };
 
   const entryCards = useMemo(
-    () =>
-      entries.map((entry) => {
+    () => {
+      const sections = groupSections(group, entityTypes) as unknown as ProgressEntityProjection[];
+      return entries.map((entry) => {
         const progress = computeProgress(
           values,
-          entityTypes as unknown as ProgressEntityProjection[],
+          sections,
           subtreeInstanceIds(instances, entry.id),
         );
         return {
@@ -119,8 +130,9 @@ export function useEntryGroup(args: UseEntryGroupArgs): UseEntryGroupReturn {
           entryName: entry.label ?? '',
           progress,
         } satisfies Entry;
-      }),
-    [entries, values, entityTypes, instances],
+      });
+    },
+    [entries, group, values, entityTypes, instances],
   );
 
   return {

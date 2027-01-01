@@ -32,7 +32,7 @@ import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useRecordSource} from '@/hooks/screening/useRecordSource';
 import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
-import {useIsPanelCover} from '@/hooks/use-mobile';
+import {useIsCoarsePointer, useIsPanelCover} from '@/hooks/use-mobile';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
 import {useCurrentUser} from '@/hooks/useCurrentUser';
 import {useKeyboardShortcuts, type Binding} from '@/hooks/useKeyboardShortcuts';
@@ -268,6 +268,8 @@ function GroupScreen({projectId, config, check, groups, onBack}: GroupScreenProp
     bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: () => panel.show(KEYS_VIEW)}],
   });
   const setupOpen = panel.open && panel.view === SETUP_VIEW;
+  // Nobody has the keys on a touch screen, so nothing is said of them there.
+  const touch = useIsCoarsePointer();
   let waitsFor: string | null = null;
   if (setupOpen) waitsFor = t('navigation', 'setup');
   else if (panel.open && panel.view === KEYS_VIEW) waitsFor = t('duplicates', 'keysView');
@@ -400,7 +402,7 @@ function GroupScreen({projectId, config, check, groups, onBack}: GroupScreenProp
           narrow={narrow}
           result={result?.text ?? null}
           onUndo={result?.undo ? takeBack : undefined}
-          note={problem ?? (waitsFor && t('screeningRead', 'keysWait').replace('{{view}}', waitsFor))}
+          note={problem ?? (waitsFor && !touch ? t('screeningRead', 'keysWait').replace('{{view}}', waitsFor) : null)}
         />
       )}
       {confirm && (

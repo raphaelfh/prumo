@@ -14,6 +14,12 @@ const KINDS = [
   ['quality_assessment', 'mFormQuality', 'mFormQualityGap'],
 ] as const;
 
+/** An older server sends no such count. */
+function incompleteSentences({incomplete = 0}: Form): string[] {
+  if (incomplete === 0) return [];
+  return [fill(t('reporting', incomplete === 1 ? 'mFormIncompleteOne' : 'mFormIncomplete'), {n: grouped(incomplete)})];
+}
+
 function peopleSentences({published, by_one: one, by_two: two}: Form): string[] {
   const unknown = published - one - two;
   return [
@@ -70,6 +76,7 @@ export function formLines({forms: facts}: MethodsFactsRead): string[] {
           form: form.name,
           versions: versionsText(form.versions),
         }),
+        ...incompleteSentences(form),
         ...peopleSentences(form),
         ...differenceSentences(form),
         ...(form.by_two > 0 ? [t('reporting', 'mFormSeenGap')] : []),

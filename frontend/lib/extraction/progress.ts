@@ -93,8 +93,12 @@ export function computeRowProgress(
   entityTypes: ProgressEntityProjection[],
 ): number {
   if (instances.length === 0) return 0;
-  const valueMap = Object.fromEntries(values.map((v) => [coordKey(v.instance_id, v.field_id), v.value]));
-  return computeProgress(valueMap, entityTypes, entriesByType(instances)).percentage;
+  return computeProgress(valuesByCoord(values), entityTypes, entriesByType(instances)).percentage;
+}
+
+/** The raw envelopes by `coordKey`: the shared oracle peels them, so an absent reason is not stripped first. */
+export function valuesByCoord(values: readonly ProgressValueRow[]): Record<string, unknown> {
+  return Object.fromEntries(values.map((v) => [coordKey(v.instance_id, v.field_id), v.value]));
 }
 
 /** The entries of a form by section, as `computeProgress` takes them. */
