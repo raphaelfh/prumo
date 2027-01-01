@@ -11,7 +11,7 @@
  * typed-client swap.
  */
 import {supabase} from '@/integrations/supabase/client';
-import {apiClient} from '@/integrations/api';
+import {sendRepeatable} from '@/integrations/api/repeat';
 import {ApiError} from '@/integrations/api/client';
 import {sameValue, type ArticleColumns, type ArticleField} from '@/lib/articleColumns';
 import {isNoConnection, toResult, type ErrorResult} from '@/lib/error-utils';
@@ -38,7 +38,8 @@ interface ConfirmUploadParams {
 type ArticleFileResponse = components['schemas']['ArticleFileResponse'];
 
 function confirmArticleFileUpload(p: ConfirmUploadParams): Promise<ArticleFileResponse> {
-  return apiClient<ArticleFileResponse>(`/api/v1/articles/${p.articleId}/files`, {
+  // One stored object is one file, however often it is registered.
+  return sendRepeatable<ArticleFileResponse>(`/api/v1/articles/${p.articleId}/files`, {
     method: 'POST',
     body: {
       articleId: p.articleId,
@@ -58,22 +59,13 @@ function confirmArticleFileUpload(p: ConfirmUploadParams): Promise<ArticleFileRe
 /** Where a record came from is set once, when it is added (migration 0126). */
 const ADDED_BY_HAND = {ingestion_source: 'MANUAL', source_lineage: 'manual', sync_state: 'active'};
 
-/** Enough to find the one of a lost answer among articles with the same title. */
-const PAGE_OF_TWINS = 20;
-
 /** The article that a try without an answer did add: added by hand, and the same in every field. */
 async function addedBefore(projectId: string, columns: ArticleColumns): Promise<string | null> {
-  const {data, error} = await supabase
-    .from('articles')
-    .select('*')
-    .eq('project_id', projectId)
-    .eq('title', columns.title)
-    .eq('ingestion_source', ADDED_BY_HAND.ingestion_source)
-    .order('created_at', {ascending: false})
-    .limit(PAGE_OF_TWINS);
-  if (error) throw error;
+  const {title} = columns;
+  const {ingestion_source} = ADDED_BY_HAND;
+  const rows = await selectAllProjectArticles<ArticleColumns & {id: string}>(projectId, '*', {title, ingestion_source});
   const fields = Object.keys(columns) as ArticleField[];
-  const twin = (data ?? []).find((row) => fields.every((field) => sameValue(row[field], columns[field])));
+  const twin = rows.find((row) => fields.every((field) => sameValue(row[field], columns[field])));
   return twin?.id ?? null;
 }
 
@@ -134,8 +126,7 @@ export function updateArticle(
   return toResult(async () => {
     const fields = Object.keys(changes) as ArticleField[];
     for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
-      const {data: now, error} = await supabase.from('articles').select('*').eq('id', articleId).single();
-      if (error) throw error;
+      const now = await readArticle(articleId);
       const columns: ArticleColumns = now;
       const open = fields.filter((field) => !sameValue(columns[field], changes[field]));
       const clash = open.filter((field) => !sameValue(columns[field], seen[field]));
@@ -158,20 +149,17 @@ export function updateArticle(
 // ArticleDetailDialog / ArticleForm: load single article
 // ---------------------------------------------------------------------------
 
+async function readArticle(articleId: string) {
+  const {data, error} = await supabase.from('articles').select('*').eq('id', articleId).single();
+  if (error) throw error;
+  return data;
+}
+
 /**
  * Fetches a single article by ID.
  */
-export function fetchArticle(articleId: string): Promise<ErrorResult<Record<string, unknown>>> {
-  return toResult(async () => {
-    const {data, error} = await supabase
-      .from('articles')
-      .select('*')
-      .eq('id', articleId)
-      .single();
-    if (error) throw error;
-    return data as Record<string, unknown>;
-  }, 'articlesService.fetchArticle');
-}
+export const fetchArticle = (articleId: string): Promise<ErrorResult<Record<string, unknown>>> =>
+  toResult(() => readArticle(articleId), 'articlesService.fetchArticle');
 
 // ---------------------------------------------------------------------------
 // ArticleDetailDialog / ArticleForm: load article files
@@ -457,19 +445,19 @@ const POSTGREST_PAGE = 1000;
  *
  * Rows are deduped by id: a concurrent insert shifts later rows down one
  * offset, repeating a row at each page boundary. The helper owns the dedupe so
- * every caller gets the fix, not only the project view.
+ * every caller gets the fix, not only the project view. `where` narrows the
+ * list to the rows with these values.
  */
 export async function selectAllProjectArticles<T extends {id: string}>(
   projectId: string,
   columns: string,
+  where?: {title: string; ingestion_source: string},
 ): Promise<T[]> {
   const rows: T[] = [];
   const seen = new Set<string>();
   for (let from = 0; ; from += POSTGREST_PAGE) {
-    const {data, error} = await supabase
-      .from('articles')
-      .select(columns)
-      .eq('project_id', projectId)
+    const ofProject = supabase.from('articles').select(columns).eq('project_id', projectId);
+    const {data, error} = await (where ? ofProject.match(where) : ofProject)
       .order('created_at', {ascending: false})
       .order('id')
       .range(from, from + POSTGREST_PAGE - 1);

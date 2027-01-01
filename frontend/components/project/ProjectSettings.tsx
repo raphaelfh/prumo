@@ -10,7 +10,7 @@ import {Bot, Info, Save, Settings as SettingsIcon, ShieldCheck, Users} from 'luc
 import {focusStaleFields, StaleFieldsBanner} from '@/components/patterns/StaleFieldsBanner';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-import {useLeaveGuard} from '@/hooks/useLeaveGuard';
+import {useGuardedNavigate, useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 
@@ -82,20 +82,17 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
   }, [legacyProtocolTarget, setSearchParams]);
 
   const activeSection = parseSection(rawSection);
-  const selectSection = (id: SectionId) =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('section', id);
-        return next;
-      },
-      {replace: true},
-    );
+  const {pathname} = useLocation();
+  const navigate = useGuardedNavigate();
+  const selectSection = (id: SectionId) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('section', id);
+    navigate(`${pathname}?${next}`, {replace: true});
+  };
   const {project, loading, hasUnsavedChanges, updateProject, saveProject, staleFields, loadLatest, keepMine} =
     useProjectSettings(projectId);
   const {isManager} = useProjectMemberRole(projectId);
 
-  const {pathname} = useLocation();
   const save = async (): Promise<SaveOutcome> => {
     const outcome = await saveProject();
     return outcome === 'stale' ? {goTo: focusStaleFields} : outcome;

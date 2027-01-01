@@ -99,6 +99,7 @@ async def create_entry(
             label=payload.label,
             entity_key=payload.entity_key,
             user_id=current_user_sub,
+            request_id=payload.request_id,
         )
     except AppError:
         await db.rollback()

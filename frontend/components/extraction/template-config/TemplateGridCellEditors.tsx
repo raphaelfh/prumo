@@ -3,6 +3,8 @@ import {useState} from 'react';
 import {Input} from '@/components/ui/input';
 import {t} from '@/lib/copy';
 
+import {useTypedCell} from './useTypedCell';
+
 /**
  * Inline editor for a text cell — the compiler-safe recipe (plan Global
  * Constraints): `autoFocus` + `onFocus` select() for focus-then-edit, the
@@ -25,6 +27,7 @@ export function TextCellEditor({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initialValue);
+  const {onBlur} = useTypedCell(draft.trim() !== initialValue, () => onCommit(draft, 'blur'));
   return (
     <Input
       value={draft}
@@ -47,7 +50,7 @@ export function TextCellEditor({
           onCancel();
         }
       }}
-      onBlur={() => onCommit(draft, 'blur')}
+      onBlur={onBlur}
       className="h-6 text-[13px]"
     />
   );
@@ -77,6 +80,7 @@ export function SectionRenameEditor({
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initialValue);
+  const {onBlur} = useTypedCell(draft.trim() !== initialValue, () => onCommit(draft, 'blur'));
   return (
     <Input
       value={draft}
@@ -98,7 +102,7 @@ export function SectionRenameEditor({
           onCancel();
         }
       }}
-      onBlur={() => onCommit(draft, 'blur')}
+      onBlur={onBlur}
       className="h-6 max-w-[220px] text-[13px]"
     />
   );

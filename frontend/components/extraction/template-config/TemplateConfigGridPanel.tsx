@@ -15,7 +15,13 @@ import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes'
 import {useContainerNarrow} from '@/hooks/shared/useContainerNarrow';
 import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
-import {forgetFieldSaves, withFieldSaves} from '@/stores/templateSaves';
+import {
+  dropRefusedQuestion,
+  forgetRefused,
+  keepRefusedQuestion,
+  useRefusedQuestions,
+  withFieldSaves,
+} from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
   type ExtractionFieldUpdate,
@@ -166,10 +172,11 @@ export function TemplateConfigGridPanel({
   const unsavedFieldIds = new Set(
     saves.filter((waiting) => waiting.status === 'failed').map((waiting) => waiting.fieldId),
   );
-  // A refused edit waits in memory: leaving the form asks first. It was tried
+  const refusedQuestions = useRefusedQuestions(templateId);
+  // A refused edit or question waits in memory: leaving the form asks first. It was tried
   // and refused, so the question offers no save; the AI instruction has its own.
-  useLeaveGuard(unsavedFieldIds.size > 0, () => false, {
-    confirmed: () => forgetFieldSaves(templateId),
+  useLeaveGuard(unsavedFieldIds.size > 0 || refusedQuestions.length > 0, () => false, {
+    confirmed: () => forgetRefused(templateId),
   });
   const [selection, setSelection] = useState<TemplateGridSelection | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -627,6 +634,11 @@ export function TemplateConfigGridPanel({
                 onDeleteField={(field) => void deleteFieldWithUndo(field)}
                 onCommitField={handleCommitField}
                 onInsertField={insertField}
+                refused={{
+                  questions: refusedQuestions,
+                  onChange: (question) => keepRefusedQuestion(templateId, question),
+                  onDrop: ({clientKey}) => dropRefusedQuestion(templateId, clientKey),
+                }}
                 unsavedFieldIds={unsavedFieldIds}
                 onToggleRequired={(field, isRequired) =>
                   saveFieldUpdates(field, {is_required: isRequired})

@@ -269,22 +269,6 @@ export async function zoteroClient<T>(
 }
 
 
-// Create one entry of a repeating section, with its singleton children, in
-// one transaction. Replaces the browser-side PostgREST insert: the key value
-// is recorded as a ReviewerDecision, which only the server may author.
-export type EntryCreateRequest = components['schemas']['EntryCreateRequest'];
-
-export type EntryCreateResponse = components['schemas']['EntryCreateResponse'];
-
-export async function createEntry(
-  body: EntryCreateRequest
-): Promise<EntryCreateResponse> {
-  return apiClient<EntryCreateResponse>("/api/v1/extraction/instances", {
-    method: "POST",
-    body,
-  });
-}
-
 // Delete SEVERAL entries of a repeating section in one transaction. Not a
 // loop of the browser's single PostgREST delete: an entry cascades to its
 // children, its values and its reviewer decisions, so a batch that gets

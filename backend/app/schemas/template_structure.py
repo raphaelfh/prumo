@@ -43,6 +43,7 @@ from pydantic import (
 
 from app.llm.claim_value import normalize_options
 from app.schemas.analysis_roles import MEASURE_MAX_LENGTH, AnalysisRole
+from app.schemas.common import RequestId
 
 # Re-declared from ExtractionFieldType (app.models.extraction) — see the
 # layering note in the module docstring.
@@ -133,6 +134,7 @@ class TemplateFieldCreateRequest(BaseModel):
     measure: Measure | None = None
     validation_schema: dict[str, Any] | None = Field(default_factory=dict)
     sort_order: int = Field(default=0, ge=0)
+    request_id: RequestId = None
 
 
 # Fields whose DB columns are NOT NULL: an update may omit them, never
@@ -356,6 +358,7 @@ class SectionCreateRequest(BaseModel):
     parent_entity_type_id: UUID | None = None
     entry_label: SectionEntryLabel | None = None
     is_required: bool = False
+    request_id: RequestId = None
 
     @model_validator(mode="after")
     def _enforce_entry_label_rules(self) -> "SectionCreateRequest":

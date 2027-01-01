@@ -10,7 +10,7 @@ scheduling.
 
 from __future__ import annotations
 
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +24,7 @@ from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
 from app.services.article_storage_sweep_service import enqueue_storage_sweep
+from app.services.repeated_create import hold_new_id
 
 logger = get_logger(__name__)
 
@@ -176,7 +177,13 @@ class ArticleFileService:
         except StorageError as exc:
             logger.warning("article_file_storage_check_failed", error=str(exc), trace_id=trace_id)
             raise StorageUnavailableError from exc
+        # The client sends the same key again when the answer was lost: one object is one file.
+        file_id = await hold_new_id(self._db, uuid5(article_id, storage_key), article_id)
+        for stored in await self.list_for_article(article_id):
+            if stored.storage_key == storage_key:
+                return stored
         article_file = ArticleFile(
+            id=file_id,
             project_id=project_id,
             article_id=article_id,
             file_type=file_type,

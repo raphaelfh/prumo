@@ -18,7 +18,7 @@ import {useCallback, useEffect, useRef} from 'react';
 import {useLocation, useNavigate, type NavigateOptions} from 'react-router';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {noteEntry, trapHistory} from '@/lib/historyTrap';
-import {anyUnsavedAnswer} from '@/lib/screening/answerQueues';
+import {anyUnsavedAnswer, anyUnsavedNote} from '@/lib/screening/answerQueues';
 import {useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 import {anyUnsavedStrategy} from '@/stores/strategyDrafts';
@@ -87,8 +87,8 @@ export function useLeaveGuard(
   }, []);
 }
 
-/** What only the end of the session loses: start-box text, screening answers and search strategies not stored yet. */
-const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedStrategy();
+/** What only the end of the session loses: start-box text, screening answers, their notes and search strategies not stored yet. */
+const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedNote() || anyUnsavedStrategy();
 
 /** Whether the end of the session would lose something that the person typed or chose. */
 export const holdsUnsavedWork = (): boolean => useLeaveGuardStore.getState().pages.length > 0 || sessionHoldsWork();

@@ -5,7 +5,7 @@
  */
 import {useState, type ReactNode} from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, type InitialEntry} from 'react-router';
@@ -26,14 +26,23 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 vi.mock('@/services/profileService', () => ({fetchProfile: vi.fn(), saveProfile: vi.fn()}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
+import {GhostRow} from '@/components/extraction/template-config/TemplateGridGhostRow';
 import {TemplateInstructionControl} from '@/components/extraction/TemplateInstructionControl';
 import {GuardedLink} from '@/components/layout/GuardedLink';
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
 import {ProjectSettings} from '@/components/project/ProjectSettings';
+import {AiAgentsPolicyGroup} from '@/components/project/settings/AiAgentsPolicyGroup';
+import {Invitations} from '@/components/project/settings/team/Invitations';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderBack} from '@/contexts/HeaderActionsContext';
-import {useLeaveGuard} from '@/hooks/useLeaveGuard';
+import {useGuardedAction, useLeaveGuard} from '@/hooks/useLeaveGuard';
+import {consensus} from '@/lib/copy/consensus';
+import {layout} from '@/lib/copy/layout';
+import {llmConnections} from '@/lib/copy/llmConnections';
+import {createAnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueueDeps} from '@/lib/screening/answerQueueTypes';
+import {answerQueueOf, clearAnswerQueues} from '@/lib/screening/answerQueues';
 import UserSettings from '@/pages/UserSettings';
 import {fetchProfile, saveProfile} from '@/services/profileService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
@@ -133,6 +142,141 @@ describe('Configuration: the name and the description of the project', () => {
     fireEvent.change(name, {target: {value: 'Old name'}});
     await leave();
     await left();
+  });
+});
+
+describe('Configuration: what is chosen or typed in one section', () => {
+  const ok = (data: unknown) => HttpResponse.json({ok: true, data});
+  const RULE = {scope_kind: 'project', scope_id: 'p1', reviewer_count: 1, consensus_rule: 'unanimous', arbitrator_id: null, inherited: false};
+  const pick = async (name: string) => {
+    await userEvent.click(await screen.findByRole('combobox', {name: consensus.ruleLabel}));
+    await userEvent.click(await screen.findByRole('option', {name}));
+  };
+  let stored: object;
+  const openRule = async () => {
+    stored = RULE;
+    server.use(
+      http.get('*/api/v1/projects/p1/hitl-config', () => ok(stored)),
+      http.put('*/api/v1/projects/p1/hitl-config', async ({request}) => {
+        stored = {...RULE, ...((await request.json()) as object)};
+        return ok(stored);
+      }),
+    );
+    mount(<ProjectSettings projectId="p1" />, '/projects/p1?tab=settings&section=consensus');
+    await pick(consensus.ruleMajority);
+  };
+
+  it('a rule that is not saved asks, also on the way to another section, and before a reload', async () => {
+    await openRule();
+    expect(reloadAsks()).toBe(true);
+    await press('Team');
+    expect(question()).toBeInTheDocument();
+    await press('Keep editing');
+    expect(where()).toContain('section=consensus');
+    await press('Team');
+    await press('Leave without saving');
+    await waitFor(() => expect(where()).toContain('section=team'));
+  });
+
+  it('Save and leave saves the rule, then goes', async () => {
+    await openRule();
+    await leave();
+    await press('Save and leave');
+    await left();
+    expect(stored).toMatchObject({consensus_rule: 'majority'});
+  });
+
+  it('the rule that was stored, chosen again, asks nothing', async () => {
+    await openRule();
+    await pick(consensus.ruleUnanimous);
+    expect(reloadAsks()).toBe(false);
+  });
+
+  it('the limits of the AI agents ask too, and a number out of range is not saved by leaving', async () => {
+    const policy = {agent_runs: 'off', max_articles_per_run: 10, daily_agent_article_cap: 50};
+    server.use(http.get('*/api/v1/projects/p1/ai-policy', () => ok(policy)));
+    mount(<AiAgentsPolicyGroup projectId="p1" isManager />, '/projects/p1?tab=settings&section=ai-engine');
+    const limit = await screen.findByLabelText(llmConnections.maxArticlesLabel);
+    expect(reloadAsks()).toBe(false);
+    fireEvent.change(limit, {target: {value: '20'}});
+    await waitFor(() => expect(reloadAsks()).toBe(true));
+    await leave();
+    expect(await screen.findByRole('button', {name: 'Save and leave'})).toBeInTheDocument();
+    await press('Keep editing');
+    fireEvent.change(limit, {target: {value: '2000'}});
+    await waitFor(() => expect(limit).toHaveValue(2000));
+    await leave();
+    await waitFor(() => expect(question()).toBeInTheDocument());
+    expect(screen.queryByRole('button', {name: 'Save and leave'})).toBeNull();
+  });
+
+  it('an address typed for an invitation asks', async () => {
+    server.use(http.get('*/api/v1/projects/p1/invitations', () => ok([])));
+    mount(<Invitations projectId="p1" />, '/projects/p1?tab=settings&section=team');
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Email'}), 'cleo@');
+    expect(reloadAsks()).toBe(true);
+    await leave();
+    expect(question()).toBeInTheDocument();
+  });
+});
+
+describe('Screening: a note typed for an answer not given yet', () => {
+  it('signing out and a reload ask, moving in the app keeps it', async () => {
+    const queue = answerQueueOf('u1', 'p1', 'title_abstract', () =>
+      createAnswerQueue({now: () => 0, ended: () => undefined} as AnswerQueueDeps),
+    );
+    const signOut = vi.fn();
+    const SignOut = () => {
+      const guarded = useGuardedAction();
+      return <button onClick={() => guarded(signOut)}>Sign out</button>;
+    };
+    mount(<SignOut />, '/projects/p1?tab=screening');
+    act(() => queue.keepNote('a1', 'Check the dose'));
+    expect(reloadAsks()).toBe(true);
+    await press('Sign out');
+    expect(question()).toHaveTextContent(layout.leaveLosesNote);
+    await press('Keep editing');
+    expect(signOut).not.toHaveBeenCalled();
+    await leave();
+    await left();
+    act(clearAnswerQueues);
+  });
+});
+
+describe('The grid of the form: a question half typed', () => {
+  const cell = () => screen.getByRole('textbox', {name: 'New question'});
+  const openCell = (commit: () => void) =>
+    mount(
+      <table>
+        <tbody>
+          <GhostRow
+            rowId="r"
+            columnCount={2}
+            indent=""
+            label="New question"
+            focus={{coord: null, tabStop: null} as never}
+            onClick={vi.fn()}
+            testId="g"
+            editor={{editing: {seed: null}, onCommit: commit, onCancel: vi.fn(), onDraftEmptyChange: vi.fn()}}
+          />
+        </tbody>
+      </table>,
+      '/projects/p1?tab=extraction',
+    );
+
+  it('asks before a reload and on Back, and the question on screen does not add what is typed', async () => {
+    const commit = vi.fn();
+    openCell(commit);
+    expect(reloadAsks()).toBe(false);
+    await userEvent.type(cell(), 'Count');
+    expect(reloadAsks()).toBe(true);
+    // As Back does: the cell keeps the focus until the question takes it.
+    act(() => screen.getByRole('link', {name: 'leave'}).click());
+    await waitFor(() => expect(question()).toBeInTheDocument());
+    await press('Keep editing');
+    expect(commit).not.toHaveBeenCalled();
+    expect(cell()).toHaveValue('Count');
+    await waitFor(() => expect(cell()).toHaveFocus());
   });
 });
 

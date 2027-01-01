@@ -39,6 +39,7 @@ import {
   type TemplateConfigCaches,
 } from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
+import {isNoConnection} from '@/lib/error-utils';
 import {uniqueKey} from '@/lib/extraction/slug';
 import {withNewFields} from '@/lib/extraction/structureRows';
 import {
@@ -46,7 +47,7 @@ import {
   insertField,
   updateField,
 } from '@/services/extractionFieldService';
-import {savesAccount, trackTemplateWrite} from '@/stores/templateSaves';
+import {keepRefusedQuestion, savesAccount, trackTemplateWrite} from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
   type ExtractionField,
@@ -78,7 +79,7 @@ export interface UseInsertTemplateFieldArgs {
   /** The server confirmed a queued insert: reconcile the pending row
    * (client key → server row) and remap any focus coordinate. */
   onConfirmed: (clientKey: string, field: ExtractionField) => void;
-  /** The insert failed (permission, validation, RLS): drop the row. */
+  /** The insert failed: drop the row. What was typed waits in `templateSaves`. */
   onFailed: (clientKey: string) => void;
   /** The queue drained AND the one structure refetch landed: confirmed
    * pending rows are now served by the cache and can be pruned.
@@ -176,13 +177,24 @@ function ensureSession(deps: SessionDeps): QueueSession {
  */
 function failTask(s: QueueSession, clientKey: string | null, error: unknown): void {
   console.error('[useInsertTemplateField] queued task threw:', error);
+  const message = error instanceof Error ? error.message : String(error);
   if (!s.taskErrorToastShown) {
     s.taskErrorToastShown = true;
-    const message = error instanceof Error ? error.message : String(error);
     const copyKey = clientKey ? 'errors_addField' : 'errors_updateField';
     toast.error(`${t('extraction', copyKey)}: ${message}`);
   }
-  if (clientKey) s.deps.onFailed(clientKey);
+  if (clientKey) refuseInsert(s, clientKey, message);
+}
+
+/** The question is not in the form: its text stays, with the reason, until the person is done with it. */
+function refuseInsert(s: QueueSession, clientKey: string, reason: string): void {
+  const sectionId = s.sectionByClientKey.get(clientKey);
+  const label = s.labelByClientKey.get(clientKey);
+  const {templateId, account, onFailed} = s.deps;
+  if (templateId && sectionId && label && account === savesAccount()) {
+    keepRefusedQuestion(templateId, {clientKey, sectionId, label, reason});
+  }
+  onFailed(clientKey);
 }
 
 function enqueueTask(
@@ -229,7 +241,7 @@ async function runInsert(
       s.permissionToastShown = true;
       toast.error(t('extraction', 'errors_noPermissionAddField'));
     }
-    s.deps.onFailed(clientKey);
+    refuseInsert(s, clientKey, t('extraction', 'errors_noPermissionAddField'));
     return;
   }
 
@@ -255,7 +267,7 @@ async function runInsert(
         zodResult.error.issues[0].message,
       ),
     );
-    s.deps.onFailed(clientKey);
+    refuseInsert(s, clientKey, zodResult.error.issues[0].message);
     return;
   }
 
@@ -276,13 +288,15 @@ async function runInsert(
   const result = await insertField(projectId, templateId, newField);
   if (!result.ok) {
     console.error('[useInsertTemplateField] insert failed:', result.error);
-    // The row goes, so the message carries what was typed.
+    // Without an answer nobody knows whether it was added: another try finds it if it was.
     toast.error(
-      t('templateConfig', 'questionNotAdded')
-        .replace('{{field}}', label)
-        .replace('{{reason}}', result.error.message),
+      isNoConnection(result.error)
+        ? result.error.message
+        : t('templateConfig', 'questionNotAdded')
+            .replace('{{field}}', label)
+            .replace('{{reason}}', result.error.message),
     );
-    s.deps.onFailed(clientKey);
+    refuseInsert(s, clientKey, result.error.message);
     return;
   }
 

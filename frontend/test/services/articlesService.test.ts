@@ -14,7 +14,7 @@ vi.mock('@/integrations/supabase/client', () => {
   return {supabase: {from, storage: {from: storageFrom}}};
 });
 
-vi.mock('@/integrations/api', () => ({apiClient: vi.fn(async () => ({}))}));
+vi.mock('@/integrations/api/client', async (original) => ({...(await original<object>()), apiClient: vi.fn(async () => ({}))}));
 
 // file-validation is a pure util — let it run, or stub it simply
 vi.mock('@/lib/file-validation', () => ({
@@ -23,8 +23,7 @@ vi.mock('@/lib/file-validation', () => ({
 }));
 
 import {supabase} from '@/integrations/supabase/client';
-import {apiClient} from '@/integrations/api';
-import {ApiError} from '@/integrations/api/client';
+import {ApiError, apiClient} from '@/integrations/api/client';
 import type {ArticleColumns} from '@/lib/articleColumns';
 import {isNoConnection, type ErrorResult} from '@/lib/error-utils';
 import {

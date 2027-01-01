@@ -49,6 +49,9 @@ before writing code. This file is the always-true core.
   Errors reach the client as `error.message`, not FastAPI's default
   `detail`: raise `HTTPException` or an `AppError` subclass and let
   `app/core/error_handler.py` wrap it.
+- A create whose answer may get lost takes the client's `request_id`: `repeated_create.hold_new_id`
+  derives the row's id from it and the scope, then the service returns the row that is there. The
+  client sends it through `createOnce` (`frontend/integrations/api/repeat.ts`).
 - Map an `IntegrityError` by constraint NAME with
   `app/core/integrity.py::violates_constraint`, never by raw SQLSTATE:
   Postgres 18 reports ON DELETE RESTRICT as 23001, not 23503.

@@ -22,6 +22,7 @@ import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,} from '@/components/ui/form';
 import {Loader2, PlusCircle} from 'lucide-react';
+import {failureText} from '@/lib/error-utils';
 import {createCustomTemplate} from '@/services/templateImportService';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
@@ -83,7 +84,7 @@ export function CreateCustomTemplateDialog({
     });
 
     if (!result.ok) {
-      toast.error(`${t('extraction', 'createErrorCreate')}: ${result.error.message}`);
+      toast.error(failureText(t('extraction', 'createErrorCreate'), result.error));
       setLoading(false);
       return;
     }

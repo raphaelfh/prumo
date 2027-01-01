@@ -53,7 +53,8 @@ export function useUpsertProjectHitlConfig(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation<HitlConfigRead, Error, HitlConfigPayload>({
     mutationFn: (payload) => HitlConfigService.upsertForProject(projectId, payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      queryClient.setQueryData(hitlConfigKeys.project(projectId), saved);
       // The project default is also the fallback for any template scope,
       // so invalidate the whole namespace.
       queryClient.invalidateQueries({ queryKey: hitlConfigKeys.all });
@@ -79,7 +80,8 @@ export function useUpsertTemplateHitlConfig(
   return useMutation<HitlConfigRead, Error, HitlConfigPayload>({
     mutationFn: (payload) =>
       HitlConfigService.upsertForTemplate(projectId, templateId, payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      queryClient.setQueryData(hitlConfigKeys.template(projectId, templateId), saved);
       queryClient.invalidateQueries({
         queryKey: hitlConfigKeys.template(projectId, templateId),
       });
