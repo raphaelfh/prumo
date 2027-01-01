@@ -397,6 +397,30 @@ async def test_a_manager_has_no_direct_way_to_the_team(db_session: AsyncSession,
     assert "permission denied for table" in outcome.error
 
 
+_CREATE = (
+    "SELECT count(*) FROM (SELECT public.create_project_with_member("
+    "'door', p_created_by => CAST(:owner AS uuid)) AS id) p WHERE p.id IS NOT NULL"
+)
+
+
+async def test_nobody_puts_a_project_into_somebody_elses_account(db_session: AsyncSession) -> None:
+    """It would also give them a manager seat that they never accepted."""
+    for_another = await attempt(
+        db_session, user_id=MANAGER, sql=_CREATE, params={"owner": str(SEED.outsider_profile)}
+    )
+    assert for_another.error is not None
+    assert "only for yourself" in for_another.error
+
+    own = await attempt(db_session, user_id=MANAGER, sql=_CREATE, params={"owner": str(MANAGER)})
+    assert (own.rows, own.error) == (1, None)
+
+
+async def test_the_server_still_creates_a_project_for_a_person(db_session: AsyncSession) -> None:
+    """Without a signed-in person (the service role, the seed) the owner is the one it names."""
+    created = await db_session.execute(text(_CREATE), {"owner": str(SEED.outsider_profile)})
+    assert created.scalar_one() == 1
+
+
 async def test_only_members_read_the_team(db_session: AsyncSession) -> None:
     async def count(user: UUID) -> int:
         outcome = await attempt(

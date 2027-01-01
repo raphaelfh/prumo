@@ -20,6 +20,11 @@ The API is the only writer of the team:
 knew a project's id could read its members' email addresses, somebody who left it included.
 It now answers members only.
 
+``create_project_with_member`` runs as its owner too and takes the person who will own the
+project. A signed-in person could name somebody else, and so give them a project and a manager
+seat they never accepted. It now refuses that. The app names nobody; without a signed-in person
+(the service role) any owner is taken, as before.
+
 No row changes. The downgrade drops every invitation; memberships stay.
 
 Revision ID: 0125_project_invitations
@@ -54,6 +59,7 @@ def _moment(name: str) -> sa.Column:
     return sa.Column(name, sa.DateTime(timezone=True))
 
 
+# CREATE OR REPLACE drops a setting it does not repeat: both functions keep the search_path of 0008.
 def _members_function(only_members: str) -> str:
     return f"""
         CREATE OR REPLACE FUNCTION public.get_project_members(p_project_id uuid)
@@ -62,7 +68,7 @@ def _members_function(only_members: str) -> str:
                       user_avatar_url text)
         LANGUAGE plpgsql
         SECURITY DEFINER
-        SET search_path = public, pg_temp
+        SET search_path = public, pg_catalog
         AS $fn$
         BEGIN
           RETURN QUERY
@@ -74,6 +80,44 @@ def _members_function(only_members: str) -> str:
           WHERE pm.project_id = p_project_id{only_members};
         END;
         $fn$;
+    """
+
+
+# ``auth.uid()`` is NULL for the service role and for a direct connection.
+_ONLY_FOR_YOURSELF = """
+          IF auth.uid() IS NOT NULL AND p_created_by IS DISTINCT FROM auth.uid() THEN
+            RAISE EXCEPTION 'forbidden: you create a project only for yourself'
+              USING ERRCODE = '42501';
+          END IF;
+"""
+
+
+def _create_project_function(guard: str) -> str:
+    return f"""
+        CREATE OR REPLACE FUNCTION public.create_project_with_member(
+          p_name text,
+          p_description text DEFAULT NULL::text,
+          p_review_type public.review_type DEFAULT 'other'::public.review_type,
+          p_created_by uuid DEFAULT auth.uid()
+        )
+        RETURNS uuid
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = public, pg_catalog
+        AS $$
+        DECLARE
+          v_project_id uuid;
+          BEGIN{guard}
+          INSERT INTO projects (name, description, review_type, created_by_id)
+          VALUES (p_name, p_description, p_review_type, p_created_by) RETURNING id
+          INTO v_project_id;
+
+          INSERT INTO project_members (project_id, user_id, role)
+          VALUES (v_project_id, p_created_by, 'manager');
+
+          RETURN v_project_id;
+          END;
+        $$;
     """
 
 
@@ -119,6 +163,7 @@ def upgrade() -> None:
 
     op.execute("REVOKE INSERT, UPDATE, DELETE ON public.project_members FROM authenticated;")
     op.execute(_members_function(" AND public.is_project_member(p_project_id, auth.uid())"))
+    op.execute(_create_project_function(_ONLY_FOR_YOURSELF))
     op.execute("DROP FUNCTION public.find_user_id_by_email(text, uuid);")
 
 
@@ -151,5 +196,6 @@ def downgrade() -> None:
         "GRANT EXECUTE ON FUNCTION public.find_user_id_by_email(text, uuid) TO authenticated;"
     )
     op.execute(_members_function(""))
+    op.execute(_create_project_function(""))
     op.execute("GRANT INSERT, UPDATE, DELETE ON public.project_members TO authenticated;")
     op.drop_table(_TABLE, schema="public")
