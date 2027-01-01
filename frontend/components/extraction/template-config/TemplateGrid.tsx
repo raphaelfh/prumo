@@ -4,7 +4,7 @@ import {SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 
-import type {CellFocus} from './gridCellFocus';
+import {ACTIONS_CELL, AI_CELL, type CellFocus} from './gridCellFocus';
 import {
   gridReducer,
   initialGridState,
@@ -694,8 +694,8 @@ export function TemplateGrid({
           <th className="w-10 px-2 text-left font-semibold">
             {t('extraction', 'gridColRequired')}
           </th>
-          <th className="w-[28px] px-0.5" aria-label={t('extraction', 'gridColAi')} />
-          <th className="w-[34px]" aria-label={t('extraction', 'gridRowActions')} />
+          <th className={AI_CELL} aria-label={t('extraction', 'gridColAi')} />
+          <th className={ACTIONS_CELL} aria-label={t('extraction', 'gridRowActions')} />
         </tr>
       </thead>
 

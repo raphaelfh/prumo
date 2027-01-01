@@ -143,6 +143,16 @@ describe('TemplateGrid accessibility', () => {
     expect(document.activeElement).toHaveAttribute('data-cell-cols', 'sparkle');
   });
 
+  it('shows the menu of a question on touch, its area apart from that of its neighbour', () => {
+    renderGrid();
+    const [ai, menu] = [/gridAiCellAria/, /actionsForFieldAria/].map((name) => screen.getByRole('button', {name}));
+    expect(menu).toHaveClass('[@media(pointer:coarse)]:opacity-100');
+    // A 44px area fits in a 48px column only from its middle.
+    for (const button of [ai, menu]) {
+      expect(button.closest('td')).toHaveClass('[@media(pointer:coarse)]:w-12', '[@media(pointer:coarse)]:text-center');
+    }
+  });
+
   it('follows focus back to the trigger when the row menu closes', async () => {
     const {container, onEscapeEscalate} = renderGrid();
     const trigger = screen.getByRole('button', {name: /actionsForFieldAria/});

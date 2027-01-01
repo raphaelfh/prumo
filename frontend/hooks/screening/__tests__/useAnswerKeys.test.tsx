@@ -151,6 +151,15 @@ describe('useAnswerKeys: when the keys wait', () => {
     expect(on.onKeys).toHaveBeenCalledOnce();
   });
 
+  it('says nothing of keys on a touch screen', () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) => ({matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn()}) as unknown as MediaQueryList,
+    );
+    show({openView: 'Setup'});
+    expect(screen.queryByText(/Answer keys wait/)).toBeNull();
+    media.mockRestore();
+  });
+
   it('with a menu open they call nothing and the line says why, until it closes', async () => {
     show(
       {},

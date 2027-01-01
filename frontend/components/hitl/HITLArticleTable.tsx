@@ -221,7 +221,8 @@ export function HITLArticleTable({
             <ListToolbarSearch
               ref={searchInputRef}
               className="w-auto min-w-0 flex-1"
-              placeholder={t('extraction', 'tableSearchPlaceholderShortcut')}
+              placeholder={t('extraction', 'tableSearchPlaceholder')}
+              shortcut={['mod', 'F']}
               value={search}
               onChange={setSearch}
             />

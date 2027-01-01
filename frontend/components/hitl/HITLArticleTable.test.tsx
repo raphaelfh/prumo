@@ -425,7 +425,7 @@ describe('HITLArticleTable progress states', () => {
 
 describe('HITLArticleTable leading toolbar slot', () => {
   const LEADING = <span data-testid="leading">tool</span>;
-  const SEARCH = t('extraction', 'tableSearchPlaceholderShortcut');
+  const SEARCH = t('extraction', 'tableSearchPlaceholder');
 
   it('renders the leading slot in the toolbar row, before search', async () => {
     renderTable(undefined, LEADING);

@@ -506,6 +506,7 @@ export function ArticlesList({
                         <ListToolbarSearch
                             ref={searchInputRef}
                             placeholder={t('articles', 'listSearchPlaceholder')}
+                            shortcut={['mod', 'F']}
                             value={searchTerm}
                             onChange={setSearchTerm}
                         />

@@ -331,7 +331,7 @@ export const articles = {
     listArticles: 'articles',
     listSelectedCount: '{{n}} selected',
     listClearAll: 'Clear all',
-    listSearchPlaceholder: 'Search… (⌘F / Ctrl+F)',
+    listSearchPlaceholder: 'Search…',
     listSearchTitlePlaceholder: 'Search title…',
     listSearchAuthorPlaceholder: 'Search author…',
     listSearchJournalPlaceholder: 'Search journal…',

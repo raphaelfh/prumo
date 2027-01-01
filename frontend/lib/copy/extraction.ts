@@ -203,7 +203,7 @@ export const extraction = {
     tableColumnCreatedAt: 'Created at',
     tableSearchTitle: 'Search in title…',
     tableSearchAuthor: 'Search author…',
-    tableSearchPlaceholderShortcut: 'Search… (⌘F / Ctrl+F)',
+    tableSearchPlaceholder: 'Search…',
     tableDisplayAndSort: 'Display & sort',
     tableOrdering: 'Ordering',
     tableDisplayOptions: 'Display options',
@@ -459,7 +459,7 @@ export const extraction = {
     inspectorUnitsLabel: 'Units',
     inspectorDispositionsLabel: 'When there is no answer',
     inspectorTypeChangeHint: 'If articles already have answers to this question, you confirm a change of type before you publish.',
-    inspectorToggle: 'Show or hide the details (⌘./Ctrl+.)',
+    inspectorToggle: 'Show or hide the details',
     inspectorResize: 'Width of the details',
     inspectorSheetTitle: 'Details',
     // Analysis role control (field inspector)
