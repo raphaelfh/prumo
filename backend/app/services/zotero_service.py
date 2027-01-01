@@ -247,20 +247,29 @@ class ZoteroService(LoggerMixin):
 
     async def list_collections(self) -> dict[str, Any]:
         """
-        List Zotero collections.
+        List every Zotero collection, page after page.
 
         Returns:
             Dict with collection list.
         """
         credentials = await self._get_credentials()
 
-        result = await self._make_zotero_request(
-            f"{_library_prefix(credentials)}/collections",
-            credentials,
-            {"format": "json"},
-        )
+        collections: list[dict[str, Any]] = []
+        has_more = True
+        while has_more:
+            page = await self._make_zotero_request(
+                f"{_library_prefix(credentials)}/collections",
+                credentials,
+                {
+                    "format": "json",
+                    "limit": str(ZOTERO_PAGE_SIZE),
+                    "start": str(len(collections)),
+                },
+            )
+            collections.extend(page["data"])
+            has_more = page["has_more"] and bool(page["data"])
 
-        return {"collections": result["data"]}
+        return {"collections": collections}
 
     async def fetch_items(
         self,

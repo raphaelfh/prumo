@@ -286,6 +286,31 @@ class TestZoteroServiceAPI:
         assert result["collections"][0]["key"] == "ABC123"
 
     @pytest.mark.asyncio
+    async def test_list_collections_reads_every_page(self, zotero_service, mock_repo):
+        """Zotero gives at most 100 collections a page; a large library has more."""
+        mock_integration = MagicMock()
+        mock_integration.zotero_user_id = "12345"
+        mock_integration.encrypted_api_key = zotero_service._encrypt("api-key")
+        mock_integration.library_type = "user"
+        mock_repo.get_by_user = AsyncMock(return_value=mock_integration)
+        library = [{"key": f"K{n}", "data": {"name": f"C{n}"}} for n in range(130)]
+
+        async def page(url, *, params, **_kwargs):  # noqa: ARG001
+            start = int(params.get("start", 0))
+            limit = int(params.get("limit", 25))
+            response = MagicMock(is_success=True)
+            response.json.return_value = library[start : start + limit]
+            more = start + limit < len(library)
+            response.headers = {"Link": '<https://next>; rel="next"' if more else ""}
+            return response
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_client.return_value.__aenter__.return_value.get = AsyncMock(side_effect=page)
+            result = await zotero_service.list_collections()
+
+        assert [c["key"] for c in result["collections"]] == [c["key"] for c in library]
+
+    @pytest.mark.asyncio
     async def test_fetch_items(self, zotero_service, mock_repo):
         """Test fetching items."""
         encrypted_key = zotero_service._encrypt("api-key")
