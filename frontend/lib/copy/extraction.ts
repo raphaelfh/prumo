@@ -280,7 +280,7 @@ export const extraction = {
     sectionNavRequiredLeft: '{{count}} required left',
     sectionNavComplete: 'All required fields complete',
     sectionNavAria: 'Section navigation',
-    sectionNavJumpNext: 'Next empty question',
+    sectionNavJumpNext: 'Next unanswered',
     sectionNavJumpNextHint: 'Goes to the next question with no answer, the required ones first.',
     // DeleteFieldConfirm
     deleteField: 'Delete question',

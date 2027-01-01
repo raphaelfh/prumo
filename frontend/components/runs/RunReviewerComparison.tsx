@@ -27,6 +27,7 @@ import { ConsensusResolveTable } from '@/components/runs/ConsensusResolveTable';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { t } from '@/lib/copy';
 import { coordKey, type Coord } from '@/lib/runs/coord';
+import { entryLabel } from '@/lib/runs/entryLabel';
 import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
 import { reviewerName } from '@/lib/runs/reviewerName';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';
@@ -229,8 +230,7 @@ export function RunReviewerComparison({
               et.fields.map((field) => {
                 const peers = decisionsByCoord.get(coordKey(inst.id, field.id)) ?? [];
                 const fieldLabel = field.label ?? field.name ?? field.id;
-                const entityLabel =
-                  (et.label ?? et.name ?? '') + (inst.label ? ` · ${inst.label}` : '');
+                const entityLabel = entryLabel(et, inst);
                 return (
                   <tr
                     key={coordKey(inst.id, field.id)}

@@ -29,6 +29,7 @@ import { unwrapValueEnvelope } from '@/lib/extraction/valueSemantics';
 import { buildPeerAdoptionMap } from '@/lib/runs/adoption';
 import { answerText } from '@/lib/runs/answerText';
 import { coordKey } from '@/lib/runs/coord';
+import { entryLabel } from '@/lib/runs/entryLabel';
 import type { CoordStatus, ResolvedConsensusLike } from '@/lib/runs/reconciliation';
 import { reviewerName } from '@/lib/runs/reviewerName';
 
@@ -120,8 +121,7 @@ export function ConsensusResolveTable({
   for (const et of entityTypes) {
     for (const inst of instancesByEntityType.get(et.id) ?? []) {
       for (const field of et.fields) {
-        const entityLabel =
-          (et.label ?? et.name ?? '') + (inst.label ? ` · ${inst.label}` : '');
+        const entityLabel = entryLabel(et, inst);
         rows.push({
           coordKey: coordKey(inst.id, field.id),
           entityLabel,

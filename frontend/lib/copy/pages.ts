@@ -55,7 +55,7 @@ export const pages = {
     extractionScreenEntryKeyDuplicate: 'An entry with that key already exists here. Open it instead, or use a different key.',
   extractionScreenInstancePinned:
     'This item carries published values from a previous revision and cannot be removed.',
-    extractionScreenFinalizeSuccess: 'Extraction completed successfully!',
+    extractionScreenFinalizeSuccess: 'Article published.',
     extractionScreenReopenSuccess: 'Extraction reopened for revision.',
     extractionScreenReopenError: 'Failed to reopen extraction',
 } as const;

@@ -125,7 +125,7 @@ export const qa = {
   templateLoadError: 'Couldn’t load this project’s quality-assessment templates. Reload the page to try again.',
   reopenButton: 'Reopen for revision',
   reopenProgress: 'Reopening…',
-  finalizationSuccess: 'Assessment finalized.',
+  finalizationSuccess: 'Assessment published.',
   reopenSuccess: 'Assessment reopened for revision.',
   reopenError: 'Failed to reopen assessment',
   // Consensus -> Assessment on the SAME run (arbitrator-only, destructive):

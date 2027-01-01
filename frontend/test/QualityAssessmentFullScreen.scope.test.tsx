@@ -187,7 +187,7 @@ describe("QualityAssessmentFullScreen — section rail over an out-of-scope doma
     expect(within(rail).getByRole("button", { name: /Development/ })).toHaveTextContent("1/1");
     expect(within(rail).getByRole("button", { name: /Evaluation/ })).toHaveTextContent("0/0");
     expect(within(rail).getByText("All required fields complete")).toBeInTheDocument();
-    expect(within(rail).queryByRole("button", { name: "Next empty question" })).not.toBeInTheDocument();
+    expect(within(rail).queryByRole("button", { name: "Next unanswered" })).not.toBeInTheDocument();
   });
 
   it("never opens an out-of-scope domain from the rail's next-unfilled jump", async () => {
@@ -195,7 +195,7 @@ describe("QualityAssessmentFullScreen — section rail over an out-of-scope doma
     const development = screen.getByTestId("qa-domain-dev_d1");
     // The button, not ⌘↵: the jump lands on a select trigger, and a second ⌘↵
     // there reaches the select itself.
-    const jump = screen.getByRole("button", { name: "Next empty question" });
+    const jump = screen.getByRole("button", { name: "Next unanswered" });
     await userEvent.click(jump);
     await waitFor(() => expect(development).toContainElement(document.activeElement as HTMLElement));
     // The development judgment is the only one owed, so the next jump comes back
