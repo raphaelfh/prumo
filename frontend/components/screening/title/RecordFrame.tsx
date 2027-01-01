@@ -692,7 +692,7 @@ function CriteriaSheet({ref, question, onClose, children}: CriteriaSheetProps) {
           </>
         )}
       </div>
-      <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-2">{children}</div>
+      <div className="scroll-shadow min-h-0 overflow-y-auto px-4 pb-4 pt-2">{children}</div>
     </section>
   );
 }
