@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-08-30
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
@@ -9,7 +9,7 @@ owner: '@raphaelfh'
 How the official PROBAST+AI instrument maps onto prumo's PROBAST+AI v2
 quality-assessment template (global id `00ba0000-0000-0000-0000-000000000002`,
 seeded by `backend/app/seed_probast_ai.py`). Companion design:
-[`docs/superpowers/specs/2026-08-22-probast-ai-derived-domain-judgments-design.md`](../../superpowers/specs/2026-08-22-probast-ai-derived-domain-judgments-design.md).
+[`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-22-probast-ai-derived-domain-judgments-design.md`](../../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-22-probast-ai-derived-domain-judgments-design.md).
 
 ## Sources
 
@@ -33,15 +33,16 @@ PMC: `https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11931409/supplementary
 
 | Step (once per…) | Instrument | In prumo |
 |---|---|---|
-| 1. Intended purpose (review) | PICOTS table: Population, Index model(s), Comparator model(s), Outcome(s), Timing, Setting/intended use | The project's structured PICOTS (`projects.picots_config_ai_review`, Project Settings → Review). It renders into every AI call as a `Review question and scope:` block, is pinned per run under `results.provenance.review_context`, and is the reference for every applicability judgment. Retyping it into the template's ✨ instruction is the pre-2026-08-30 workaround and is no longer needed |
+| 1. Intended purpose (review) | PICOTS table: Population, Index model(s), Comparator model(s), Outcome(s), Timing, Setting/intended use | The project's structured PICOTS (`projects.picots_config_ai_review`, edited on the Protocol page). It renders into every AI call as a `Review question and scope:` block, is pinned per run under `results.provenance.review_context`, and is the reference for every applicability judgment. Retyping it into the template's ✨ instruction is the pre-2026-08-30 workaround and is no longer needed |
 | 2. Classify study type (model × publication) | development only / evaluation only / combination | `assessment_scope.study_type` (select, AI-proposed). Informational — it tells the reviewer which part of the form applies; blank sections of the unused part stay blank |
 | 3. Domain assessment (publication × outcome) | Describe boxes → signalling questions → domain judgment + rationale; applicability on domains 1–3 | The 11 domain sections below; judgments carry a derived default computed from the SQ answers, overridable with a mandatory rationale |
 | 4. Overall judgments (model) | Four roll-up tables + summary boxes | Four computed overalls (`derived_judgments` spec, `worst_domain` rule) + four assessor summary fields in `overall_judgement` |
 
 ## Answer scale
 
-Signalling questions: `Y / PY / PN / N` plus the universal
-`no_information` marker. **`not_applicable` exists on exactly four
+Signalling questions: Yes / Probably yes / Probably no / No / No information,
+stored as `Y / PY / PN / N / NI`. NI is an answer of the scale, so the
+"no information" marker is off on these questions. **`not_applicable` exists on exactly four
 conditional items** (the form's asterisked ones): dev 4.4, eval 4.4,
 eval 4.5, eval 4.6 — six field rows after the A/I/E split. Domain
 judgments and overalls: `Low / High / Unclear`.

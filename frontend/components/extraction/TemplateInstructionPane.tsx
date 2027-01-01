@@ -79,7 +79,10 @@ export function TemplateInstructionPane({
     <div className="flex flex-col gap-2">
       <Textarea
         value={shown}
-        onChange={(e) => onDraftChange(e.target.value)}
+        onChange={(e) =>
+          // Typed back to what is saved: nothing waits any more.
+          onDraftChange(e.target.value === value ? null : e.target.value)
+        }
         placeholder={t("extraction", "instructionPlaceholder")}
         maxLength={4000}
         className="min-h-40 text-[13px]"

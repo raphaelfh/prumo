@@ -4,10 +4,9 @@ Integration Repository.
 External integration persistence layer.
 """
 
-from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.integration import ZoteroIntegration
@@ -93,20 +92,3 @@ class ZoteroIntegrationRepository(BaseRepository[ZoteroIntegration]):
             await self.db.flush()
             await self.db.refresh(integration)
             return integration
-
-    async def update_last_sync(self, user_id: UUID | str) -> None:
-        """
-        Update last-sync timestamp.
-
-        Args:
-            user_id: User ID.
-        """
-        if isinstance(user_id, str):
-            user_id = UUID(user_id)
-
-        await self.db.execute(
-            update(ZoteroIntegration)
-            .where(ZoteroIntegration.user_id == user_id)
-            .values(last_sync_at=datetime.now(UTC))
-        )
-        await self.db.flush()

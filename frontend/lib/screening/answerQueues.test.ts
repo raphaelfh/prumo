@@ -1,7 +1,8 @@
 /** One queue per person, project and phase, and what leaves with the account. */
 import {describe, expect, it, vi} from 'vitest';
 
-import {createAnswerQueue, type AnswerQueueDeps} from '@/lib/screening/answerQueue';
+import {createAnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueueDeps} from '@/lib/screening/answerQueueTypes';
 import {
   answerQueueOf,
   anyUnsavedAnswer,

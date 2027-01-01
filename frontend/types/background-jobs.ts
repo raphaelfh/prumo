@@ -81,7 +81,6 @@ export interface ArticlesExportJob extends BackgroundJob {
         formats: Array<'csv' | 'ris' | 'rdf'>;
         fileScope: 'none' | 'main_only' | 'all';
         articleCount: number;
-        downloadUrl?: string;
     };
 }
 
@@ -144,7 +143,6 @@ export interface ExtractionExportJob extends BackgroundJob {
         articleCount: number;
         includeAiMetadata: boolean;
         anonymizeReviewerNames: boolean;
-        downloadUrl?: string;
     };
 }
 

@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 
 describe('ImportMenu', () => {
-  it('lists PubMed IDs, RIS file and Zotero, reachable by keyboard', async () => {
+  it('lists PubMed, a RIS file and Zotero with what each takes, reachable by keyboard', async () => {
     const onSelect = setup('reviewer');
     const user = userEvent.setup();
 
@@ -34,7 +34,16 @@ describe('ImportMenu', () => {
     await user.keyboard('{Enter}');
 
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['PubMed IDs', 'RIS file', 'Zotero']);
+    const named = [
+      ['PubMed file or IDs', '.nbib, .txt, .csv, or pasted PMIDs'],
+      ['File from a reference manager', '.ris from EndNote, Mendeley, Zotero or a database'],
+      ['Zotero library', 'A collection in your Zotero account'],
+    ];
+    expect(items).toHaveLength(named.length);
+    named.forEach(([name, takes], i) => {
+      expect(items[i]).toHaveAccessibleName(name);
+      expect(items[i]).toHaveAccessibleDescription(takes);
+    });
 
     await user.keyboard('{ArrowDown}{Enter}');
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -43,7 +52,7 @@ describe('ImportMenu', () => {
   it('selects the method the user picks', async () => {
     const onSelect = setup('manager');
     await userEvent.click(screen.getByRole('button', {name: 'Open import'}));
-    await userEvent.click(await screen.findByRole('menuitem', {name: 'RIS file'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
     expect(onSelect).toHaveBeenCalledWith('ris');
   });
 

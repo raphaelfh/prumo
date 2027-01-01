@@ -186,14 +186,18 @@ class SaveCredentialsResponse(BaseModel):
     integration_id: str
 
 
+# no_answer says nothing about the key: Zotero could not be asked.
+ZoteroConnectionProblem = Literal[
+    "not_configured", "key_refused", "other_user", "no_library_access", "no_answer"
+]
+
+
 class TestConnectionResponse(BaseModel):
-    """Connection test response."""
+    """Whether the saved credentials can read the saved library, and if not, why."""
 
     success: bool
     user_name: str | None = None
-    user_id: str | None = None
-    access: dict[str, Any] = {}
-    error: str | None = None
+    problem: ZoteroConnectionProblem | None = None
 
 
 class ListCollectionsResponse(BaseModel):

@@ -69,8 +69,8 @@ export function isAnswerLost(error: unknown): boolean {
 /** The person's quota is spent. By status: a route's own limit answers without the envelope, so without a code. */
 export const isRateLimited = (error: unknown): boolean => error instanceof ApiError && error.status === 429;
 
-/** PubMed did not answer a request that saves nothing, or its answer was lost on the way. */
-export const isPubmedUnanswered = (error: unknown): boolean =>
+/** The source did not answer a request that saves nothing, or its answer was lost on the way. */
+export const isSourceUnanswered = (error: unknown): boolean =>
   isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
 
 /** A server without the route: the framework's 404 or 405, not the envelope's "no such project". */
@@ -79,6 +79,12 @@ export function isRouteMissing(error: unknown): boolean {
   return error.status === 405 || (error.status === 404 && error.code !== 'NOT_FOUND');
 }
 
+/** This prumo cannot search now: the route or the address PubMed asks for is missing, or the service is off. */
+const isSearchUnavailable = (error: unknown): boolean =>
+  isRouteMissing(error) ||
+  (error instanceof ApiError && ['NCBI_EMAIL_NOT_CONFIGURED', 'SERVICE_UNAVAILABLE'].includes(error.code));
+
+/** Of a request that saves. One that only reads or counts has `checkFailureMessage`. */
 export function searchErrorMessage(error: unknown): string {
   if (error instanceof RunNotSent) return notSentMessage(error);
   if (isAnswerLost(error)) return t('search', 'errLost');
@@ -126,9 +132,10 @@ export function plannedRunMessage(error: unknown, from: QueryOnOffer['from'] = '
   return over ? tooLargeMessage(over.count, over.limit, from) : runErrorMessage(error);
 }
 
-/** A check saves nothing: an unanswered one is only not checked. */
+/** Why a count, a check or a look-up failed. It saves nothing, so it never says whether something was saved. */
 export function checkFailureMessage(error: unknown, otherwise = searchErrorMessage): string {
-  return isPubmedUnanswered(error) ? t('strategy', 'notChecked') : otherwise(error);
+  if (isSearchUnavailable(error)) return t('search', 'errCheckUnavailable');
+  return isSourceUnanswered(error) ? t('strategy', 'notChecked') : otherwise(error);
 }
 
 export function tooLargeMessage(count: number, limit: number, from: QueryOnOffer['from'] = 'protocol'): string {
@@ -191,7 +198,11 @@ export function registerErrorMessage(
   reading: NamedFrom,
   asked: 'check' | 'words' | 'run',
 ): string {
-  if (isAnswerLost(error)) return asked === 'run' ? t('search', 'errLost') : t('register', 'notChecked');
+  if (asked !== 'run') {
+    if (isSearchUnavailable(error)) return t('search', 'errCheckUnavailable');
+    if (isSourceUnanswered(error)) return t('register', 'notChecked');
+  }
+  if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
   if (isRateLimited(error)) return t('search', 'errTryLater');
   if (isRouteMissing(error)) return t('search', 'errUnavailable');

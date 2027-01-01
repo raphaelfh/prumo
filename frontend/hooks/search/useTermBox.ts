@@ -10,7 +10,7 @@ import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
+import {checkFailureMessage, isSourceUnanswered} from '@/lib/search/searchErrors';
 import {collapse, oneLine, termProblem, termProblemMessage, type Term} from '@/lib/search/strategyDocument';
 
 /** What went wrong; `invalid` when the text in the box is the reason. */
@@ -23,8 +23,7 @@ const noHeading = (): Problem => ({text: t('strategy', 'noHeading'), invalid: tr
 
 function meshProblem(error: unknown): Problem {
   if (error instanceof ApiError && error.code === 'MESH_HEADING_UNKNOWN') return noHeading();
-  const down = isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
-  return {text: down ? t('strategy', 'meshDown') : searchErrorMessage(error), invalid: false};
+  return {text: isSourceUnanswered(error) ? t('strategy', 'meshDown') : checkFailureMessage(error), invalid: false};
 }
 
 /** The server searches inside names from three characters on; a shorter one is looked up as it is. */

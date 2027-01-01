@@ -13,11 +13,12 @@
  * answer was not saved, which can be longer, stands above the bar, where it takes room from the
  * text and moves no button.
  */
-import {useId, type ReactNode, type Ref} from 'react';
+import {useId, useRef, type ReactNode, type Ref} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
+import {useMessagesAbove} from '@/hooks/useMessagesAbove';
 import {t} from '@/lib/copy';
 import {TITLE_ANSWERS} from '@/lib/screening/recordMode';
 import {cn} from '@/lib/utils';
@@ -37,6 +38,8 @@ export interface AnswerBarProps {
     offered?: readonly Answer[];
     /** Look again: the answer that stands reads "Keep Exclude". */
     keep?: Answer;
+    /** A settled record: what does not keep it reads "Change to Exclude". */
+    changes?: boolean;
     /** The answer of this record that is not saved. */
     unsaved?: Answer;
     /** A full text without a PDF: Add PDF stands first, and shares the width with Not retrieved. */
@@ -131,7 +134,7 @@ function Cancel({onCancel}: {onCancel: () => void}) {
 }
 
 function Answers({
-  answers: {onAnswer, offered = TITLE_ANSWERS, keep, unsaved, onAddPdf, addPdfRef},
+  answers: {onAnswer, offered = TITLE_ANSWERS, keep, changes = false, unsaved, onAddPdf, addPdfRef},
   excludeRef,
   notSavedId,
 }: {
@@ -174,7 +177,17 @@ function Answers({
             )}
           >
             <AnswerMark answer={answer} />
-            {kept ? t('screeningRead', 'keepAnswer').replace('{{answer}}', label) : label}
+            {changes && !kept ? (
+              // Two lines: three of these beside each other have room on a phone, and for the line beside them.
+              <span className="flex flex-col items-start leading-4">
+                <span className="text-[11px] leading-3 font-normal">{t('screeningRead', 'changeTo')}</span>{' '}
+                {label}
+              </span>
+            ) : kept ? (
+              t('screeningRead', 'keepAnswer').replace('{{answer}}', label)
+            ) : (
+              label
+            )}
             <span className="hidden @[35rem]/answerbar:contents">
               <KbdBadge
                 keys={[hint]}
@@ -232,6 +245,8 @@ export function AnswerBar({
   children,
 }: AnswerBarProps) {
   const notSavedId = useId();
+  const barRef = useRef<HTMLDivElement>(null);
+  useMessagesAbove(barRef);
   const oneRow = ONE_ROW[hasReasons ? 'reasons' : 'plain'];
   let message = refusal ?? waits ?? (saving ? t('screeningRead', 'saving') : null);
   if (asking?.isRefused) message = t('screeningRead', 'saving');
@@ -242,13 +257,13 @@ export function AnswerBar({
   const changesReason = onChangeReason !== undefined && !asking;
 
   return (
-    <>
+    <div ref={barRef} className="shrink-0">
       {notSaved?.reason && !asking && (
-        <div className="flex shrink-0 flex-col gap-1 border-t border-border/40 bg-background px-3 py-2 text-[13px] text-foreground">
+        <div className="flex flex-col gap-1 border-t border-border/40 bg-background px-3 py-2 text-[13px] text-foreground">
           {notSaved.reason}
         </div>
       )}
-      <div className="@container/answerbar shrink-0 border-t border-border/40 bg-background">
+      <div className="@container/answerbar border-t border-border/40 bg-background">
         {/* The padding is inside: a container is measured without its own. */}
         <div className={cn('flex flex-wrap items-center gap-2 p-3', oneRow.bar)}>
           <div
@@ -319,6 +334,6 @@ export function AnswerBar({
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

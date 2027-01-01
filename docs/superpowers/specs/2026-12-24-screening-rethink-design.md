@@ -1,11 +1,13 @@
 ---
-status: approved
+status: in_progress
 last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
 # Screening, rethought: duplicates, a fast decision screen, and a team that may include AI — design
 
+> **Delivery, 2027-01-01:** Every slice shipped but `ai_fulltext`.
+>
 > **Status:** Approved by the owner on 2026-12-24 (version R, the match after the answer, AI only
 > last, the constitution clause), on the condition that every screen uses the full window and one
 > header and side-panel standard: `2026-12-24-layout-standard-design.md` · Owner: @raphaelfh · Ceiling: prod
@@ -18,7 +20,8 @@ owner: '@raphaelfh'
 > and a share is rounded up. What was settled while building stands in section 8 under `ai_only`; the
 > reasons are in [ADR 0033](../../adr/0033-ai-only-after-a-random-check.md).
 >
-> Our own design. Once approved it supersedes, for screening and deduplication,
+> Our own design. For screening and deduplication it supersedes, all in
+> `archive/2027-01-01-shipped-sweep/`,
 > `2026-05-03-screening-and-imports-design.md`,
 > `2026-10-23-screening-v1-ai-prescreen-design.md`,
 > `2026-10-30-screening-workspace-design.md`, and the screening parts of
@@ -200,7 +203,7 @@ One list per phase and one tick. Guidance shows only under the chosen line.
 |---|---|
 | **One person** decides | Title/abstract: accepted by Cochrane, but finds fewer studies than two people. Full text: Cochrane asks for two people. |
 | **One person, AI first** **[owner]** | The AI reads each record first. You then read it and answer every one. This counts as one person, not two. Seeing the AI first can sway you, even when it is wrong. Say in your report that you used it. Full text: Cochrane asks for two people. |
-| **Two people** decide, without seeing each other's answers | What Cochrane asks for at full text. Settle differences together. |
+| **Two people** decide, without seeing each other's answers | Title/abstract: finds more studies than one person. Full text: what Cochrane asks for. Settle differences together. |
 | **AI only** **[owner]** (title/abstract, under "More") | Not accepted for a review presented as systematic. |
 | Tick: **AI also reads every record** and shows its match and the quotes (either phase) | You still read every record. The AI does not replace a second person. Say in your report that you used it. Hidden under AI first, which includes it. |
 

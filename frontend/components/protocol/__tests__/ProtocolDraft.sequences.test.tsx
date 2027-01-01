@@ -553,7 +553,7 @@ describe('small truths', () => {
     const again = await screen.findByRole('button', {name: 'Draft the empty fields'});
     view.fake.onPost = () => (view.fake.state = draftState({engine_problem: 'MISSING_API_KEY'}));
     await userEvent.click(again);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Drafting needs an AI engine.'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.'));
   });
 
   it('the failure is said only over the text that failed; another text is not given its sentence', async () => {

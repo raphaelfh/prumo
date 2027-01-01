@@ -27,7 +27,7 @@ Each plan is self-contained: it produces working, tested software on its own. Pl
 
 ## Spec reference
 
-`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` sections 4.1, 4.2, 4.3, and parts of 5 (migrations 1 and 2 of the seven-revision sequence).
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` sections 4.1, 4.2, 4.3, and parts of 5 (migrations 1 and 2 of the seven-revision sequence).
 
 ---
 

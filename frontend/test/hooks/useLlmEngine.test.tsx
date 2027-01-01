@@ -29,6 +29,23 @@ describe('useLlmEngine / useSetMyEngine', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
   });
 
+  it.each([
+    ['a missing key', null, 2],
+    ['a key', 'project', 1],
+  ])('%s: the next place that needs the engine reads it again only when it was missing', async (_name, scope, reads) => {
+    const pair = {provider: 'openai', model: 'm', mode: 'fast', retired: false};
+    vi.mocked(fetchLlmEngine).mockClear().mockResolvedValue({
+      ok: true,
+      data: {default: pair, effective: {...pair, connection_id: null}, availability: {openai: scope}} as never,
+    });
+    const {wrapper} = harness();
+    const first = renderHook(() => useLlmEngine('p1'), {wrapper});
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    const second = renderHook(() => useLlmEngine('p1'), {wrapper});
+    await waitFor(() => expect(second.result.current.isFetching).toBe(false));
+    expect(fetchLlmEngine).toHaveBeenCalledTimes(reads);
+  });
+
   it('a successful write lands on the read key synchronously', async () => {
     const read = {source: 'user'} as never;
     vi.mocked(setMyEngine).mockResolvedValue({ok: true, data: read});

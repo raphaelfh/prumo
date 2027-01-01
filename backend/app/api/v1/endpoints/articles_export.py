@@ -179,7 +179,7 @@ async def start_export(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=ApiResponse.failure(
                 code="SERVICE_UNAVAILABLE",
-                message="Background export queue is unavailable. Please start Redis/Celery and try again.",
+                message="The export could not be started. Try again in a few minutes.",
                 trace_id=trace_id,
             ).model_dump(),
         )
@@ -199,7 +199,7 @@ async def start_export(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=ApiResponse.failure(
                 code="SERVICE_UNAVAILABLE",
-                message="Background export queue is unavailable. Please start Redis/Celery and try again.",
+                message="The export could not be started. Try again in a few minutes.",
                 trace_id=trace_id,
             ).model_dump(),
         )

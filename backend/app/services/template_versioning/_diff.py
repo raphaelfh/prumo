@@ -8,7 +8,7 @@ log: the draft *is* the live rows, so "what is pending" can only be recovered by
 diffing.
 
 Four decisions shape the walk (plan
-``docs/superpowers/plans/2026-08-09-template-config-b9a-server-diff.md``):
+``docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-08-09-template-config-b9a-server-diff.md``):
 
 **D1 — what a change is.** Entity types are indexed by id; **fields are indexed
 globally by id**, with the owning entity as a derived attribute. A field id

@@ -12,6 +12,9 @@ const VIEW = 'screeningTab';
 /** What says where in a view. All who write another address clear these first; `list` and `status` are old ones. */
 export const PLACE_PARAMS = ['article', 'phase', 'read', 'show', 'pdf', 'list', 'status'] as const;
 
+/** The history state with which a control outside a view leads to it: its heading takes the focus. */
+export const TO_HEADING = {toHeading: true} as const;
+
 /** `ai_check`: the result of the last random check. */
 export type ScreeningView = 'list' | 'queue' | 'second_look' | 'duplicates' | 'ai_check';
 

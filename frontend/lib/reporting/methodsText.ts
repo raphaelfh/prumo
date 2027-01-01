@@ -10,8 +10,9 @@
 import {t} from '@/lib/copy';
 import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {aiUseText, keyTermText} from '@/lib/reporting/aiText';
-import {answers, grouped} from '@/lib/reporting/counts';
+import {answers, grouped, reports, versionsText} from '@/lib/reporting/counts';
 import {fill} from '@/lib/reporting/fill';
+import {formLines} from '@/lib/reporting/formsText';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {MethodsFactsRead} from '@/services/reportingService';
 
@@ -65,10 +66,6 @@ function sourceItem(s: MethodsFacts['sources'][number]): string {
   return from === to
     ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: from, unsearched})
     : fill(t('reporting', 'mSourceItem'), {source, n: s.count, searched, from, to, unsearched});
-}
-
-function reports(n: number): string {
-  return n === 1 ? t('reporting', 'mReportsOne') : fill(t('reporting', 'mReports'), {n});
 }
 
 function sourcesLine(facts: MethodsFacts): string {
@@ -172,13 +169,6 @@ function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: str
   return sentences.length > 0 ? [sentences.join(' ')] : [];
 }
 
-function versionsText(versions: number[]): string {
-  const last = versions[versions.length - 1];
-  return versions.length === 1
-    ? fill(t('reporting', 'mOrderVersion'), {v: last})
-    : fill(t('reporting', 'mOrderVersions'), {list: versions.slice(0, -1).join(', '), last});
-}
-
 /** The order of the records at title and abstract. An older server sends no such field. */
 function orderLines({sorting}: MethodsFacts): string[] {
   if (!sorting) return [];
@@ -262,6 +252,7 @@ export function buildMethodsText(facts: MethodsFacts, screeningBeganAt: string |
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),
+    ...formLines(facts),
     ...aiLines(facts),
   ].join('\n');
 }

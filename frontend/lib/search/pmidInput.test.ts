@@ -1,37 +1,73 @@
 import {describe, expect, it, vi} from 'vitest';
 
-import {MAX_CSV_BYTES, MAX_PMIDS, parsePmidCsv, parsePmidText} from '@/lib/search/pmidInput';
+import {MAX_PMIDS, parsePmidText, readPmidFile} from '@/lib/search/pmidInput';
+import {MAX_REFERENCE_FILE_BYTES} from '@/lib/search/referenceFile';
 
 const BOM = String.fromCharCode(0xfeff);
 
-describe('parsePmidCsv', () => {
+const read = (text: string, name: string) => readPmidFile(new File([text], name));
+
+describe('readPmidFile', () => {
   it('finds a BOM-prefixed quoted PMID header', async () => {
-    const file = new File([`${BOM}"PMID","Title"\n"42908551","A"\n"42875467","B"\n`], 'pubmed.csv');
-    expect(await parsePmidCsv(file)).toEqual({ok: true, pmids: ['42908551', '42875467']});
+    expect(await read(`${BOM}"PMID","Title"\n"42908551","A"\n"42875467","B"\n`, 'pubmed.csv')).toEqual({
+      ok: true,
+      pmids: ['42908551', '42875467'],
+      withoutPmid: 0,
+    });
   });
 
-  it('reports a CSV without a PMID column', async () => {
-    const file = new File(['Title,DOI\nA,10.1/x\n'], 'x.csv');
-    expect(await parsePmidCsv(file)).toEqual({ok: false, error: 'no_pmid_column'});
+  it('matches the PMID header case-insensitively, trims values and counts the rows without one', async () => {
+    expect(await read('title, pmid \nA, 7 \nB,\n', 'x.csv')).toEqual({ok: true, pmids: ['7'], withoutPmid: 1});
   });
 
-  it('refuses files over 25 MB without reading', async () => {
+  it.each(['\n', '\r\n'])('reads the PMID of each record of a .nbib, and no PMID a record cites', async (eol) => {
+    const nbib = [
+      '',
+      'PMID- 31452104',
+      'OWN - NLM',
+      'TI  - Heart failure',
+      '      PMID- 9 in adults.',
+      'CON - Lancet. 2019. PMID: 5',
+      '',
+      'PMID- 31452105',
+      'TI  - Asthma',
+      '',
+    ].join(eol);
+    expect(await read(nbib, 'set.nbib')).toEqual({ok: true, pmids: ['31452104', '31452105'], withoutPmid: 0});
+  });
+
+  it('counts the records of a tagged file that have no PMID', async () => {
+    const pmc = 'PMC - PMC1\nPMID- 1\nTI  - A\n\nPMC - PMC2\nTI  - B\n\n';
+    expect(await read(pmc, 'pmc.nbib')).toEqual({ok: true, pmids: ['1'], withoutPmid: 1});
+  });
+
+  it('reads a list of PMIDs', async () => {
+    expect(await read('1\r\n2\r\n', 'pmid-set.txt')).toEqual({ok: true, pmids: ['1', '2'], withoutPmid: 0});
+  });
+
+  it('names the format of a file without PMIDs', async () => {
+    expect(await read('TY  - JOUR\nAN  - 1\nER  - \n', 'x.txt')).toEqual({ok: false, error: 'format', format: 'ris'});
+    expect(await read('Title,DOI\nA,10.1/x\n', 'x.csv')).toEqual({ok: false, error: 'format', format: 'csv'});
+  });
+
+  it('refuses a file over the limit without reading it', async () => {
     const file = new File(['PMID\n1\n'], 'big.csv');
-    Object.defineProperty(file, 'size', {value: MAX_CSV_BYTES + 1});
-    const text = vi.spyOn(file, 'text');
-    expect(await parsePmidCsv(file)).toEqual({ok: false, error: 'file_too_large'});
-    expect(text).not.toHaveBeenCalled();
+    Object.defineProperty(file, 'size', {value: MAX_REFERENCE_FILE_BYTES + 1});
+    const bytes = vi.spyOn(file, 'arrayBuffer');
+    expect(await readPmidFile(file)).toEqual({ok: false, error: 'file_too_large'});
+    expect(bytes).not.toHaveBeenCalled();
   });
 
-  it('matches the PMID header case-insensitively and trims values', async () => {
-    const file = new File(['title, pmid \nA, 7 \nB,\n'], 'x.csv');
-    expect(await parsePmidCsv(file)).toEqual({ok: true, pmids: ['7']});
+  it('says so when the browser cannot read the file', async () => {
+    const file = new File(['1'], 'gone.csv');
+    vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('NotReadableError'));
+    expect(await readPmidFile(file)).toEqual({ok: false, error: 'unreadable'});
   });
 });
 
 describe('parsePmidText', () => {
   it('splits on whitespace, commas and semicolons and keeps repeats', () => {
-    expect(parsePmidText('1, 2;3\n1')).toEqual({ok: true, pmids: ['1', '2', '3', '1']});
+    expect(parsePmidText('1, 2;3\n1')).toEqual({ok: true, pmids: ['1', '2', '3', '1'], withoutPmid: 0});
   });
 
   it('lists invalid tokens', () => {

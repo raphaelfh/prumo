@@ -6,10 +6,10 @@
  * at its ceiling. Two layers:
  *
  * 1. Grid contract: the section `＋▾` menu tells the schema's truth —
- *    groups gain "New per-{noun} section" and "Delete repeating group…"
+ *    groups gain "New section for each {noun}" and "Delete repeating group…"
  *    (replacing plain Remove); roots and per-model sections keep the
  *    original set. Each group block closes with a dialog-opening
- *    "＋ New per-{noun} section" ghost, and the template-level ghost is
+ *    "＋ New section for each {noun}" ghost, and the template-level ghost is
  *    now a `＋▾` menu offering "Add repeating group…" unconditionally —
  *    0069 dropped the one-container partial-unique indexes, so a
  *    template may hold as many root groups as it likes.
@@ -31,8 +31,9 @@ vi.mock('@/components/extraction/TemplateInstructionPane', () => ({TemplateInstr
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -52,12 +53,13 @@ vi.mock('sonner', () => ({toast: {error: vi.fn(), success: vi.fn()}}));
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {useInsertTemplateField} from '@/hooks/extraction/useInsertTemplateField';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 
 import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
 import {TemplateGrid, type TemplateSectionActions} from './TemplateGrid';
 import {buildTemplateTree} from './templateTree';
 import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
+import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 const field = (id: string, entityTypeId: string, name: string, label: string) => ({
   id,
@@ -154,12 +156,12 @@ const openSectionMenu = async (label: string) => {
 };
 
 describe('section ＋▾ menu — role-aware items (B-8 D8)', () => {
-  it('a GROUP menu offers New field / New per-{noun} section / Edit label / Delete repeating group…', async () => {
+  it('a GROUP menu offers New question / New section for each {noun} / Edit label / Delete repeating group…', async () => {
     renderGrid();
     await openSectionMenu('Prediction models');
-    expect(await screen.findByRole('menuitem', {name: 'New field'})).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', {name: 'New question'})).toBeInTheDocument();
     expect(
-      screen.getByRole('menuitem', {name: 'New per-algorithm section'}),
+      screen.getByRole('menuitem', {name: 'New section for each algorithm'}),
     ).toBeInTheDocument();
     expect(screen.getByRole('menuitem', {name: 'Edit label'})).toBeInTheDocument();
     expect(
@@ -173,7 +175,7 @@ describe('section ＋▾ menu — role-aware items (B-8 D8)', () => {
     renderGrid();
     await openSectionMenu('Basics');
     expect(await screen.findByRole('menuitem', {name: 'Remove'})).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', {name: /per-algorithm section/})).toBeNull();
+    expect(screen.queryByRole('menuitem', {name: /section for each algorithm/})).toBeNull();
     expect(screen.queryByRole('menuitem', {name: /Delete repeating group/})).toBeNull();
   });
 
@@ -181,15 +183,15 @@ describe('section ＋▾ menu — role-aware items (B-8 D8)', () => {
     renderGrid();
     await openSectionMenu('Performance');
     expect(await screen.findByRole('menuitem', {name: 'Remove'})).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', {name: /per-algorithm section/})).toBeNull();
+    expect(screen.queryByRole('menuitem', {name: /section for each algorithm/})).toBeNull();
     expect(screen.queryByRole('menuitem', {name: /Delete repeating group/})).toBeNull();
   });
 
-  it('New per-{noun} section fires on select with the group section (dialog-opening — no editor claim)', async () => {
+  it('New section for each {noun} fires on select with the group section (dialog-opening — no editor claim)', async () => {
     const {sectionActions} = renderGrid();
     await openSectionMenu('Prediction models');
     await userEvent.click(
-      await screen.findByRole('menuitem', {name: 'New per-algorithm section'}),
+      await screen.findByRole('menuitem', {name: 'New section for each algorithm'}),
     );
     expect(sectionActions.onAddPerGroupSection).toHaveBeenCalledTimes(1);
     expect(sectionActions.onAddPerGroupSection).toHaveBeenCalledWith(
@@ -222,7 +224,7 @@ describe('per-group ghost row (B-8 D9)', () => {
   it('closes the group block with a dialog-opening ghost labelled with the noun', async () => {
     const {sectionActions} = renderGrid();
     const ghost = screen.getByTestId('template-grid-add-child-section-grp');
-    expect(ghost).toHaveTextContent('New per-algorithm section');
+    expect(ghost).toHaveTextContent('New section for each algorithm');
     await userEvent.click(ghost);
     expect(sectionActions.onAddPerGroupSection).toHaveBeenCalledTimes(1);
     expect(sectionActions.onAddPerGroupSection).toHaveBeenCalledWith(
@@ -238,7 +240,7 @@ describe('per-group ghost row (B-8 D9)', () => {
     // Native button activation — the dialog callback fires and no ghost
     // editor mounts (the row is inlineEditor: false).
     expect(sectionActions.onAddPerGroupSection).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('textbox', {name: 'New field label'})).toBeNull();
+    expect(screen.queryByRole('textbox', {name: 'New question'})).toBeNull();
   });
 
   it('does not render for plain root sections', () => {
@@ -302,10 +304,12 @@ describe('TemplateConfigGridPanel — new callback threading (B-8 T5)', () => {
       isError: false,
       error: null,
     } as unknown as ReturnType<typeof useTemplateEntityTypes>);
-    vi.mocked(useUpdateTemplateField).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-    } as unknown as ReturnType<typeof useUpdateTemplateField>);
+    vi.mocked(useFieldSaves).mockReturnValue({
+      saves: [],
+      save: vi.fn(async () => true),
+      retry: vi.fn(),
+      undo: vi.fn(),
+    });
     vi.mocked(useInsertTemplateField).mockReturnValue({
       enqueueInsert: vi.fn(() => ({clientKey: 'pending-1', name: 'x'})),
       enqueueUpdate: vi.fn(),
@@ -326,7 +330,7 @@ describe('TemplateConfigGridPanel — new callback threading (B-8 T5)', () => {
           onAddSection={vi.fn()}
           onAddGroup={onAddGroup}
           instruction={{draft: null, onDraftChange: vi.fn()}}
-          templateFocusSeq={0}
+          focusRequest={NO_FOCUS_REQUEST}
         />
       </TooltipProvider>,
     );

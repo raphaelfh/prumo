@@ -58,7 +58,6 @@ export function useTermSuggestions(place: SuggestionsPlace, putInUse: TermPanel[
   // It did: the run is there.
   if (refused && run?.request_id === refused.requestId) setRefused(null);
   const starting = useSingleFlightMutation<void, {token: string; requestId: string}>({
-    networkMode: 'always',
     mutationFn: async ({token, requestId}) => {
       const result = await startTermSuggestions(place, {request_id: requestId, engine_token: token});
       // A read on its way is from before the run.

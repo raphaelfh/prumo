@@ -3,6 +3,7 @@
  */
 
 import {useEffect, useRef, useState} from 'react';
+import {Link} from 'react-router';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
 import {
     AlertDialog,
@@ -35,6 +36,7 @@ import {
     Minimize2,
     XCircle,
 } from 'lucide-react';
+import {useReturnState} from '@/hooks/useWayBack';
 import {useZoteroImport} from '@/hooks/useZoteroImport';
 import {useBackgroundJobs} from '@/stores/useBackgroundJobs';
 import {useProject} from '@/contexts/ProjectContext';
@@ -42,6 +44,7 @@ import {createZoteroImportJob} from '@/types/background-jobs';
 import type {ImportOptions} from '@/types/zotero';
 import {emptySearchDraft, searchDraftProblem, toImportSearch} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
+import {INTEGRATIONS_HREF} from '@/lib/routes';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
 
@@ -64,7 +67,7 @@ export function ZoteroImportDialog({
 }: ZoteroImportDialogProps) {
   const {
     collections,
-    loadingCollections,
+    collectionsRead,
     importing,
     progress,
     listCollections,
@@ -76,6 +79,7 @@ export function ZoteroImportDialog({
 
   const { addJob, updateJob } = useBackgroundJobs();
   const { project } = useProject();
+  const returnState = useReturnState('zoteroImport');
 
   const [currentStep, setCurrentStep] = useState<Step>('select-collection');
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
@@ -108,7 +112,6 @@ export function ZoteroImportDialog({
     // Load collections when dialog opens or projectId changes
   useEffect(() => {
     if (open) {
-        console.warn('[ZoteroImportDialog] Dialog opened with projectId:', projectId);
       // Microtask so the hooks' setState calls run in async callbacks.
       queueMicrotask(() => {
         listCollections();
@@ -116,11 +119,6 @@ export function ZoteroImportDialog({
       });
     }
   }, [open, projectId, listCollections, resetProgress]);
-
-    // Log when projectId changes
-  useEffect(() => {
-      console.warn('[ZoteroImportDialog] ProjectId updated:', projectId);
-  }, [projectId]);
 
   const handleNext = () => {
     if (currentStep === 'select-collection' && selectedCollection) {
@@ -237,6 +235,11 @@ export function ZoteroImportDialog({
   };
 
   const canProceed = selectedCollection !== null;
+  const retryCollections = (
+    <Button variant="outline" size="sm" className="text-foreground" onClick={() => void listCollections()}>
+      {t('articles', 'zoteroTryAgain')}
+    </Button>
+  );
   const ended = progress?.phase === 'complete' || progress?.phase === 'error';
   const progressPercentage = progress
       ? progress.total > 0
@@ -261,15 +264,31 @@ export function ZoteroImportDialog({
           {/* Step 1: Selecionar Collection */}
           {currentStep === 'select-collection' && (
             <div className="space-y-4">
-              {loadingCollections ? (
+              {collectionsRead === 'reading' ? (
                 <div className="flex min-h-[50dvh] items-center justify-center py-12">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                 </div>
+              ) : collectionsRead === 'failed' ? (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription className="space-y-3">
+                    <p>{t('articles', 'zoteroCollectionsFailed')}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {retryCollections}
+                      <Button asChild variant="outline" size="sm" className="text-foreground">
+                        <Link to={INTEGRATIONS_HREF} state={returnState}>
+                          {t('articles', 'zoteroCheckConnection')}
+                        </Link>
+                      </Button>
+                    </div>
+                  </AlertDescription>
+                </Alert>
               ) : collections.length === 0 ? (
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>
-                      {t('articles', 'zoteroNoCollectionsFound')}
+                  <AlertDescription className="space-y-3">
+                    <p>{t('articles', 'zoteroNoCollectionsFound')}</p>
+                    {retryCollections}
                   </AlertDescription>
                 </Alert>
               ) : (

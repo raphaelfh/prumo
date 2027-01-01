@@ -1,6 +1,7 @@
 /** TanStack hooks for the project engine read and the viewer's own row (§4). */
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
+import {engineProblemOf} from '@/lib/ai/engineProblem';
 import {projectKeys} from '@/lib/query-keys';
 import {
   clearMyEngine,
@@ -19,7 +20,8 @@ export function useLlmEngine(projectId: string | null | undefined) {
   return useQuery({
     queryKey: projectKeys.llmEngine(projectId ?? ''),
     enabled: Boolean(projectId),
-    staleTime: STALE_MS,
+    // A missing key may be there by now: a colleague can add one for the project.
+    staleTime: (query) => (engineProblemOf(query.state.data) ? 0 : STALE_MS),
     queryFn: async (): Promise<LlmEngineRead> => {
       const result = await fetchLlmEngine(projectId ?? '');
       if (!result.ok) throw result.error;

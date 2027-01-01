@@ -1,14 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
-
 # Extraction & HITL Test Strategy
 
-> Last updated: 2026-05-18. Audience: anyone touching `extraction_*`,
+> Audience: anyone touching `extraction_*`,
 > `extraction_runs`, the workflow tables, or the Configuration /
 > Extraction surfaces in the frontend. This document is the index for
 > the tests that lock in the invariants — read it before changing any
@@ -46,7 +44,7 @@ below follow.
                   │  via supabase_db_supabase_local     │   real RLS
                   └────────────────────────────────────┘
             ┌────────────────────────────────────────────────┐
-            │  Frontend integration (343)                    │
+            │  Frontend integration                          │
             │  vitest + jsdom + MSW + supabase mock          │
             │  hooks / components / services in isolation    │
             └────────────────────────────────────────────────┘
@@ -166,16 +164,12 @@ Each entry: file → invariant it pins → what breaks if it's removed.
     state and opens no session.
   - No active extraction template: one toast, redirect to the extraction tab.
 
-- **`frontend/test/ExtractionFormView.test.tsx`** — pins BUG #7:
-  - The parent prediction_models accordion only renders when there's an
-    active model AND the parent has fields.
-  - It binds to the active model instance (not to any other model row).
-  - It receives the parent's own fields (`model_name`,
-    `modelling_method`, plus any custom).
-  - Children pass `parentInstanceId` correctly so values land under the
-    right model.
-  - The fully-loaded CHARMS shape renders study-level → parent →
-    children in that order.
+- **`frontend/test/ExtractionFormView.test.tsx`** — pins how the form places
+  sections (BUG #7):
+  - A singleton root gets an accordion, with its own instances only.
+  - A repeating root goes to `EntrySection`, with a null parent.
+  - A nested section never renders at the root.
+  - Roots render in the order given, with one rail row each.
 
 - **`frontend/test/services/extractionValueService.test.ts`** — pins
   `findLatestFinalizedRun`:
@@ -214,13 +208,13 @@ When you add a new test, follow the rules these files agreed on:
 | Command | What it runs |
 | --- | --- |
 | `make test-backend` | full pytest suite (counts are point-in-time; CI output is authoritative) |
-| `npm test -- --run` | full vitest suite (343 passed) |
+| `npm run test:run` | full vitest suite |
 | `make lint-backend` | ruff check + format |
 | `npm run lint` | eslint |
-| `npx tsc -p tsconfig.json --noEmit` | TypeScript strict mode |
+| `npm run typecheck` | TypeScript strict mode |
 | `cd backend && .venv/bin/alembic upgrade head` | migrations applied |
 
-Run all four before opening a PR for anything in `backend/app/services/`,
+Run the tests, lint and typecheck of the side you changed before opening a PR for anything in `backend/app/services/`,
 `backend/alembic/versions/`, `frontend/hooks/extraction/`, or
 `frontend/components/extraction/`.
 
@@ -237,14 +231,13 @@ The AI-extraction tests are opt-in: set `E2E_RUN_LLM_TESTS=1` + `OPENAI_API_KEY`
 
 These remain manual / Playwright-only by choice:
 
-- **Full multi-reviewer consensus pipeline.** Covered by Playwright +
-  manual review during release; the integration cost of seeding 3
-  reviewers + their decisions outweighs the regression risk.
+- **Full multi-reviewer consensus pipeline through the UI.** Playwright covers
+  it through the API (`frontend/e2e/flows/qa-multi-reviewer-consensus.api.e2e.ts`).
 - **AI extraction end-to-end.** Hits real OpenAI; we have unit tests
   for the service surface and a Playwright happy-path. Heavy
   integration tests live behind an opt-in env flag.
-- **Visual regression of the extraction form.** Tracked in the
-  Playwright axe / snapshot suite, not here.
+- **Visual regression of the extraction form.** No snapshot suite exists;
+  Playwright runs axe, and looks are checked by eye (`/design-review`).
 
 When you find yourself reaching for one of these, ask first whether the
 test could live as a service-level integration test instead. That's

@@ -246,7 +246,7 @@ describe('asking', () => {
 
 describe('what stands in the way', () => {
   it.each([
-    ['MISSING_API_KEY', 'Add your AI key', '/settings?tab=integrations'],
+    ['MISSING_API_KEY', 'Add an AI key', '/settings?tab=integrations'],
     ['ENGINE_RETIRED', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
   ] as const)('%s has its way on', async (engine_problem, name, href) => {
     member.isManager = true;

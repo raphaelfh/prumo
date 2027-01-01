@@ -20,8 +20,6 @@ export const aiBatch = {
   startedToastOne: 'AI started for 1 article',
 
   // Start errors (§10 F1/F3/F4)
-  startEngineProblemTitle: 'AI is not configured',
-  startEngineAction: 'Choose engine',
   startQueueDownTitle: 'The AI queue is unavailable',
   startQueueDownDescription: 'Nothing was queued. Please try again.',
   startAlreadyActiveTitle: 'An AI batch is already running for this tool',
@@ -36,7 +34,7 @@ export const aiBatch = {
   bellFinished: '{{done}} done',
   bellNeedsAttention: '{{n}} need attention',
   bellNeedsAttentionOne: '1 needs attention',
-  bellStoppedMissingKey: 'Stopped: the AI engine has no API key',
+  bellStoppedMissingKey: 'Stopped: the AI needs a key',
   bellStoppedEngineRetired: 'Stopped: the AI engine is no longer available',
   bellStoppedEndpoint: 'Stopped: the AI endpoint could not be reached',
   bellStoppedTokenInactive: "Stopped: the agent's access token was revoked or expired",

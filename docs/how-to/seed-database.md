@@ -1,29 +1,30 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
 # Seed the database
-
-> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 This guide explains how to load seed data after the schema migrations run.
 
 ## What gets seeded
 
 - **CHARMS v1.1** — global extraction template (`kind=extraction`) for
-  prediction-model data. ~14 entity types, ~80 fields. Helper:
+  prediction-model data. 14 entity types, 79 fields. Helper:
   `seed_charms()` in [`backend/app/seed.py`](../../backend/app/seed.py).
   Split into study-level fields (entered once per article) and per-model
   fields (entered once per evaluated model) since 2026-05-17.
+- **CHARMS + Multimodal** — global extraction template for machine-learning
+  prediction models that use more than one kind of data. 14 entity types, 66
+  fields. Helper: `seed_charms_mm()`.
 - **PROBAST** — global quality-assessment template
   (`kind=quality_assessment`). 5 domains (Participants, Predictors, Outcome,
-  Analysis, Overall) + 22 signaling + summary fields. Deterministic UUID.
+  Analysis, Overall), 29 fields: 20 signaling questions plus the judgments. Deterministic UUID.
   Helper: `seed_probast()`.
 - **QUADAS-2** — global quality-assessment template for diagnostic-accuracy
-  studies. 5 domains + Overall, 11 signaling questions + summary fields with
-  `allowed_values=['Y','N','Unclear']`. Deterministic UUID. Helper:
+  studies. 4 domains + Overall, 20 fields: 11 signaling questions with
+  `allowed_values=['Y','N','Unclear']` plus the judgments. Deterministic UUID. Helper:
   `seed_quadas2()`.
 - **PROBAST+AI 2.2.0** — instrument-exact global quality-assessment template
   (Moons et al., BMJ 2025) covering regression- and AI/ML-based prediction
@@ -140,7 +141,7 @@ SELECT name,
         JOIN extraction_entity_types et ON ef.entity_type_id = et.id
         WHERE et.template_id = extraction_templates_global.id) AS fields
 FROM extraction_templates_global
-WHERE framework = 'CHARMS';
+WHERE kind = 'extraction';
 
 -- PROBAST + PROBAST+AI + QUADAS-2
 SELECT name, kind, version,
@@ -158,7 +159,8 @@ Expected:
 
 | Template | Version | Entity types | Fields |
 | --- | --- | --- | --- |
-| CHARMS | 1.1.0 | 14 | ~80 |
+| CHARMS | 1.1.0 | 14 | 79 |
+| CHARMS + Multimodal (ML prediction) | 1.0.0 | 14 | 66 |
 | PROBAST | 1.0.0 | 5 | 29 |
 | PROBAST+AI | 2.2.0 | 13 | 95 |
 | QUADAS-2 | 1.0.0 | 5 | 20 |

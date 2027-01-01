@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ErrorState } from '@/components/patterns/ErrorState';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -81,8 +82,7 @@ export function TemplateConsensusOverride({
   const saveDisabled =
     !canEdit ||
     upsert.isPending ||
-    isArbitratorIncomplete ||
-    config.isLoading;
+    isArbitratorIncomplete;
 
   const handleSave = async () => {
     try {
@@ -128,8 +128,8 @@ export function TemplateConsensusOverride({
         {template.framework && (
           <span className="truncate text-muted-foreground">· {template.framework}</span>
         )}
-        {config.isLoading ? (
-          <Skeleton className="ml-auto h-5 w-24 shrink-0" />
+        {config.data === undefined ? (
+          !config.isError && <Skeleton className="ml-auto h-5 w-24 shrink-0" />
         ) : (
           <Badge variant={isOverridden ? 'default' : 'outline'} className="ml-auto shrink-0 text-[11px]">
             {isOverridden
@@ -141,7 +141,13 @@ export function TemplateConsensusOverride({
 
       {expanded && (
         <div className="space-y-1 pb-2">
-          {config.isLoading ? (
+          {config.data === undefined && config.isError ? (
+            <ErrorState
+              title={t('consensus', 'loadErrorTitle')}
+              message={t('consensus', 'loadErrorBody')}
+              onRetry={() => void config.refetch()}
+            />
+          ) : config.data === undefined ? (
             <>
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-8 w-full" />
@@ -156,7 +162,7 @@ export function TemplateConsensusOverride({
             />
           )}
 
-          {canEdit && (
+          {canEdit && config.data !== undefined && (
             <SettingsActions>
               {isOverridden && (
                 <Button

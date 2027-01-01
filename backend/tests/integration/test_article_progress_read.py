@@ -25,6 +25,7 @@ from app.models.extraction import ExtractionRun
 from app.models.extraction_workflow import (
     ExtractionProposalRecord,
     ExtractionReviewerDecision,
+    ExtractionReviewerReady,
     ExtractionReviewerState,
 )
 from app.repositories.article_progress_repository import ArticleProgressRepository
@@ -396,7 +397,8 @@ async def test_bind_parameter_count_is_independent_of_article_count(
     large = [
         len(p) for _, p in await _statements(db_session, await _world(db_session, articles=1500))
     ]
-    assert len(small) == 3  # owned_template, list_instances, list_caller_values
+    # owned_template, list_instances, list_run_states, list_caller_values
+    assert len(small) == 4
     assert small == large
 
 
@@ -451,6 +453,74 @@ async def test_values_are_read_in_one_statement_with_one_run_choice(
     assert (
         len(re.findall(r"\bresolved_runs AS\s*\(", value_reads[0])) == 1
     )  # SQLAlchemy renders "WITH resolved_runs AS \n("
+
+
+async def _states(db: AsyncSession, w: World) -> dict[UUID, tuple[str | None, bool]]:
+    return {a.article_id: (a.stage, a.finished_by_caller) for a in (await _read(db, w)).articles}
+
+
+async def _ready(db: AsyncSession, run: UUID, reviewer: UUID, *, is_ready: bool = True) -> None:
+    await _add(db, ExtractionReviewerReady(run_id=run, reviewer_id=reviewer, is_ready=is_ready))
+
+
+@pytest.mark.parametrize("kind", ["extraction", "quality_assessment"])
+async def test_each_article_says_the_stage_of_its_resolved_run(
+    db_session: AsyncSession, kind: ArticleProgressKind
+) -> None:
+    w = await _world(db_session, articles=5, kind=kind)
+    reopened, consensus, published, cancelled, no_run = w.aids
+    await _run(db_session, w, reopened, "finalized", 5)
+    await _run(db_session, w, reopened, "extract", 0)  # a live run ranks before a published one
+    await _run(db_session, w, consensus, "consensus", 0)
+    await _run(db_session, w, published, "finalized", 0)
+    await _run(db_session, w, cancelled, "cancelled", 0)
+    assert {a: stage for a, (stage, _) in (await _states(db_session, w)).items()} == {
+        reopened: "extract",
+        consensus: "consensus",
+        published: "finalized",
+        cancelled: None,
+        no_run: None,
+    }
+
+
+async def test_a_run_without_an_instance_still_says_its_stage(db_session: AsyncSession) -> None:
+    w = await _world(db_session, per_article=0)
+    await _run(db_session, w, w.aids[0], "finalized", 0)
+    (item,) = (await _read(db_session, w)).articles
+    assert (item.article_id, item.stage, item.instances, item.values) == (
+        w.aids[0],
+        "finalized",
+        [],
+        [],
+    )
+
+
+async def test_finished_is_the_callers_own_mark_on_the_resolved_run(
+    db_session: AsyncSession,
+) -> None:
+    w = await _world(db_session, articles=3)
+    mine, taken_back, older_run = w.aids
+    await _ready(db_session, await _run(db_session, w, mine, "extract", 0), ME)
+    await _ready(
+        db_session, await _run(db_session, w, taken_back, "extract", 0), ME, is_ready=False
+    )
+    await _ready(db_session, await _run(db_session, w, older_run, "finalized", 0), ME)
+    await _run(db_session, w, older_run, "extract", 1)
+    assert await _states(db_session, w) == {
+        mine: ("extract", True),
+        taken_back: ("extract", False),
+        older_run: ("extract", False),
+    }
+
+
+async def test_nothing_a_peer_does_changes_the_reply(db_session: AsyncSession) -> None:
+    """Blind review: a peer's answers and a peer's Finish leave my reply byte for byte as it was."""
+    w, _, iid, run = await _one_coord(db_session)
+    await _proposal(db_session, run, iid, w.fid, {"value": "mine"})
+    before = (await _read(db_session, w)).model_dump_json()
+    await _state(db_session, run, iid, w.fid, "edit", {"value": "theirs"}, reviewer=OTHER)
+    await _ready(db_session, run, OTHER)
+    assert (await _read(db_session, w)).model_dump_json() == before
 
 
 # =================== HTTP: endpoint + guards + rate limit (Task 2) ===================
@@ -546,7 +616,8 @@ async def test_member_reads_own_progress_per_article(db_session, progress_member
     body = resp.json()
     assert body["ok"] is True
     item = next(a for a in body["data"]["articles"] if a["article_id"] == str(SEED.primary_article))
-    assert set(item) == {"article_id", "instances", "values"}
+    assert set(item) == {"article_id", "stage", "finished_by_caller", "instances", "values"}
+    assert (item["stage"], item["finished_by_caller"]) == ("extract", False)
     instance = {"id": str(SEED.primary_instance), "entity_type_id": str(SEED.primary_entity_type)}
     assert instance in item["instances"]
     key = (str(SEED.primary_instance), str(SEED.primary_field))

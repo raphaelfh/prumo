@@ -1,12 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-05-24
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
 # Design references
-
-> **Status:** Stable · Last reviewed: 2026-05-24 · Owner: @raphaelfh
 
 External visual references used to anchor prumo's design vocabulary. The
 current target aesthetic is the **Linear / Plane / WorkOS** family — high

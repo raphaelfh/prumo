@@ -1,6 +1,6 @@
 ---
 status: superseded
-last_reviewed: 2026-06-21
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 adr_number: '0009'
 superseded_by: '0015'

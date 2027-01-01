@@ -1,20 +1,24 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+const lists = vi.hoisted((): { loading?: boolean; error?: boolean; retry?: () => void } => ({}));
 // Template list hook — empty list keeps the test focused on the blind toggle.
 vi.mock("@/hooks/hitl/useHITLProjectTemplates", () => ({
   useHITLProjectTemplates: () => ({
     templates: [],
     globalTemplates: [],
     loading: false,
-    error: null,
-    cloneTemplate: vi.fn(),
+    error: false,
+    retry: vi.fn(),
+    enableTemplate: vi.fn(),
     setTemplateActive: vi.fn(),
     isTemplateImported: () => false,
+    ...lists,
   }),
 }));
 
@@ -117,5 +121,26 @@ describe("QualityAssessmentConfiguration — manager blind toggle", () => {
     render(<QualityAssessmentConfiguration projectId="p1" />);
     expect(screen.queryByText(/reviewer visibility/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+});
+
+describe("QualityAssessmentConfiguration — the list of tools", () => {
+  beforeEach(() => mockedPermissions.mockReturnValue(BASE));
+  afterEach(() => {
+    for (const key of Object.keys(lists)) delete lists[key as keyof typeof lists];
+  });
+
+  it("counts nothing while the tools are read", () => {
+    lists.loading = true;
+    render(<QualityAssessmentConfiguration projectId="p1" />);
+    expect(screen.queryByText(/enabled/)).toBeNull();
+  });
+
+  it("offers Retry when the tools could not be read", async () => {
+    lists.error = true;
+    lists.retry = vi.fn();
+    render(<QualityAssessmentConfiguration projectId="p1" />);
+    await userEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(lists.retry).toHaveBeenCalledTimes(1);
   });
 });

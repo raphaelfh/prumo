@@ -36,6 +36,7 @@ from app.services.template_versioning._discard import (
 from app.services.template_versioning._publish import (
     PendingConfigDraftError,
     PublishBlockedByMultiEntryError,
+    PublishChoiceWithoutOptionsError,
     PublishDiffDriftedError,
     PublishMissingAcknowledgementError,
     TemplateVersionService,
@@ -61,6 +62,7 @@ __all__ = [
     "OrphanAcknowledgementRequiredError",
     "PendingConfigDraftError",
     "PublishBlockedByMultiEntryError",
+    "PublishChoiceWithoutOptionsError",
     "PublishDiffDriftedError",
     "PublishMissingAcknowledgementError",
     "TemplateNotFoundError",

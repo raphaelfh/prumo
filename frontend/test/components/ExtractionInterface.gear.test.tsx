@@ -41,8 +41,8 @@ vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({isManager: false, role: 'reviewer', loading: false}),
 }));
-vi.mock('@/components/extraction/ArticleExtractionTable', () => ({
-  ArticleExtractionTable: ({toolbarActions}: {toolbarActions: ReactNode}) => (
+vi.mock('@/components/hitl/HITLArticleTable', () => ({
+  HITLArticleTable: ({toolbarActions}: {toolbarActions: ReactNode}) => (
     <div data-testid="table-stub">{toolbarActions}</div>
   ),
 }));

@@ -225,9 +225,7 @@ async def start_extraction_export(
         return _envelope_failure(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="SERVICE_UNAVAILABLE",
-            message=(
-                "Background export queue is unavailable. Please start Redis/Celery and try again."
-            ),
+            message=("The export could not be started. Try again in a few minutes."),
             trace_id=trace_id,
         )
     try:
@@ -250,9 +248,7 @@ async def start_extraction_export(
         return _envelope_failure(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="SERVICE_UNAVAILABLE",
-            message=(
-                "Background export queue is unavailable. Please start Redis/Celery and try again."
-            ),
+            message=("The export could not be started. Try again in a few minutes."),
             trace_id=trace_id,
         )
 

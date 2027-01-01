@@ -9,7 +9,7 @@ import type {screeningAi} from '@/lib/copy/screeningAi';
 import type {screeningAiOnly} from '@/lib/copy/screeningAiOnly';
 import type {screeningCheck} from '@/lib/copy/screeningCheck';
 import {formatCalendarDate} from '@/lib/format-date';
-import {answers, grouped} from '@/lib/reporting/counts';
+import {answers, grouped, reports} from '@/lib/reporting/counts';
 import {fill} from '@/lib/reporting/fill';
 import type {MethodsFactsRead} from '@/services/reportingService';
 
@@ -256,9 +256,22 @@ export function keyTermText({term_suggestions: terms}: MethodsFactsRead): string
   ].join(' ');
 }
 
+/** One sentence per form in which AI suggested answers of a published report. */
+function formSentences({forms: facts}: MethodsFactsRead): string[] {
+  // An older server sends no such field.
+  return (facts?.forms ?? [])
+    .filter((form) => form.ai_reports > 0)
+    .map((form) =>
+      fill(t('reporting', form.kind === 'extraction' ? 'mFormAiExtraction' : 'mFormAiQuality'), {
+        models: form.ai_models.join(', ') || t('reporting', 'mFormAiUnnamed'),
+        reports: reports(form.ai_reports),
+      }),
+    );
+}
+
 /** The "AI use" of Methods, whose key terms stand beside screening. Null when there is nothing to say. */
 export function aiUseText(facts: MethodsFactsRead): string | null {
-  return [...searchTermSentences(facts), ...screeningAiSentences(facts)].join(' ') || null;
+  return [...searchTermSentences(facts), ...screeningAiSentences(facts), ...formSentences(facts)].join(' ') || null;
 }
 
 /** All of it, for a page that says nothing else of the methods. */

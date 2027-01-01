@@ -5,7 +5,7 @@
 **Goal:** Seed PROBAST and QUADAS-2 as `kind='quality_assessment'` global templates so projects can clone them. Add a minimal QA page (`QualityAssessmentFullScreen`) that mounts the existing extraction stack with `kind=quality_assessment` to prove end-to-end. Add seed/page tests.
 
 ## Spec
-`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` §9 (PROBAST/QUADAS-2 specifics).
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` §9 (PROBAST/QUADAS-2 specifics).
 
 ---
 

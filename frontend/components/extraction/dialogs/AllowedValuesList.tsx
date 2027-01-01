@@ -1,7 +1,8 @@
 /**
  * Editor for a select field's options (`{value, label}`).
  *
- * - Add: the trimmed input becomes both the label and the stored value.
+ * - Add: the trimmed input becomes both the label and the stored value, on
+ *   Enter, on the + button, or when the input is left with text in it.
  * - Rename: click a label to edit it inline; Enter or blur commits, Escape
  *   cancels, and Enter or Escape hands focus back to the label. Only the label
  *   changes, so recorded answers (which store the value) stay attached.
@@ -15,7 +16,6 @@ import {useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, ty
 import {Input} from '@/components/ui/input';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
-import {KbdBadge} from '@/components/ui/kbd-badge';
 import {GripVertical, Plus, X} from 'lucide-react';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
@@ -104,7 +104,7 @@ function OptionRow({
       ref={sortable?.setNodeRef}
       style={sortable?.style}
       className={cn(
-        'flex items-center gap-2 bg-background rounded-md px-3 py-2 group hover:bg-accent transition-colors border',
+        'flex items-center gap-2 bg-background rounded-md px-3 py-2 hover:bg-accent transition-colors border',
         sortable?.isDragging && 'z-50 shadow-lg',
       )}
     >
@@ -136,6 +136,7 @@ function OptionRow({
             }}
             onBlur={onCommitEdit}
             disabled={disabled}
+            maxLength={100}
             className={cn('h-7', edit.error && 'border-destructive')}
           />
           {edit.error && <p className="text-xs text-destructive mt-1">{edit.error}</p>}
@@ -157,7 +158,6 @@ function OptionRow({
       </Badge>
       <IconButton
         size="icon-xs"
-        className="opacity-0 group-hover:opacity-100 transition-opacity"
         onClick={onRemove}
         disabled={disabled}
         label={t('extraction', 'optionRemove')}
@@ -202,6 +202,7 @@ export function AllowedValuesList({
   showReorder = false,
   autoFocusInput = false,
 }: AllowedValuesListProps) {
+  const listRef = useRef<HTMLDivElement>(null);
   const [inputValue, setInputValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [edit, setEditState] = useState<LabelEdit | null>(null);
@@ -292,7 +293,7 @@ export function AllowedValuesList({
   });
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" ref={listRef}>
         {/* Input to add */}
       <div className="flex gap-2">
         <div className="flex-1">
@@ -304,6 +305,12 @@ export function AllowedValuesList({
               setError(null);
             }}
             onKeyDown={handleKeyDown}
+            // Typed and left: it was meant. The + button adds it itself.
+            onBlur={(e) => {
+              if (inputValue.trim() && !listRef.current?.contains(e.relatedTarget)) handleAdd();
+            }}
+            maxLength={100}
+            aria-label={t('extraction', 'optionAdd')}
             placeholder={t('extraction', 'placeholderOptions')}
             disabled={disabled}
             className={cn(error && 'border-destructive')}
@@ -325,7 +332,7 @@ export function AllowedValuesList({
         <div className="rounded-lg border bg-muted/30 p-3">
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-medium text-muted-foreground">
-                Options added ({options.length})
+                {t('templateConfig', 'optionsCount').replace('{{n}}', String(options.length))}
             </p>
           </div>
 
@@ -360,9 +367,7 @@ export function AllowedValuesList({
               {t('extraction', 'noOptionsAddedYet')}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-              {t('extraction', 'typeAbovePressEnter')} <KbdBadge keys={['Enter']} /> <Plus
-              className="h-3 w-3 inline"/>
-              {showReorder && ` • ${t('extraction', 'dragToReorder')}`}
+              {t('extraction', 'typeAbovePressEnter')}
           </p>
         </div>
       )}

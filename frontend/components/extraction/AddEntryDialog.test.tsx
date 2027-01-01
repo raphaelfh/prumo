@@ -28,7 +28,7 @@ describe('AddEntryDialog', () => {
     expect(screen.getByLabelText(/Validation type/)).toBeInTheDocument();
     expect(screen.getByText('apparent')).toBeInTheDocument();
     expect(screen.getByText('Internal')).toBeInTheDocument();
-    expect(screen.getByText(/finds this validation type updates this validation/)).toBeInTheDocument();
+    expect(screen.getByText(/finds this validation type, it updates this validation/)).toBeInTheDocument();
   });
 
   it('blocks an exact duplicate regardless of case and spacing, without confirming', async () => {

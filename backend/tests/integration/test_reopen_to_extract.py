@@ -3,7 +3,7 @@
 The arbitrator-only backward transition consensus -> extract that discards the
 run's consensus work (ConsensusDecision + PublishedState; consensus-attached
 evidence cascades) while preserving reviewer decisions. See ADR-0017 and
-docs/superpowers/specs/2026-07-08-manager-reopen-consensus-to-extract-design.md.
+docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-08-manager-reopen-consensus-to-extract-design.md.
 """
 
 from __future__ import annotations

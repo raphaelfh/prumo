@@ -9,7 +9,7 @@ import {useEffect} from 'react';
 import {useAiResults} from '@/hooks/screening/useScreeningAi';
 import {resultText, unfitText} from '@/lib/screening/aiView';
 import {announce} from '@/lib/screening/announce';
-import type {AnswerNotice} from '@/lib/screening/answerQueue';
+import type {AnswerNotice} from '@/lib/screening/answerQueueTypes';
 
 import type {ScreeningConfigRead} from '@/services/screeningService';
 

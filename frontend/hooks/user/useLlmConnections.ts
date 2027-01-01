@@ -1,13 +1,14 @@
 /** TanStack reads and user-scope mutations for the viewer's connections and the registry (§4). */
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {meKeys, projectKeys} from '@/lib/query-keys';
+import {meKeys} from '@/lib/query-keys';
 import {
-  createMyConnection,
+  addConnection,
   deleteMyConnection,
   fetchMyConnections,
   fetchProviders,
   verifyMyConnection,
+  type AddedKey,
   type LlmConnectionDeleteResult,
   type LlmConnectionRead,
   type LlmConnectionVerifyResult,
@@ -41,47 +42,48 @@ export function useProviders() {
   });
 }
 
-function useInvalidateMine() {
+/**
+ * After a key came or went. Every part that uses the AI carries in its own read whether it can run
+ * (the engine, a protocol draft, suggested terms, the AI in screening), so all of them are asked again.
+ */
+export function useKeysChanged() {
   const queryClient = useQueryClient();
-  return () => {
-    void queryClient.invalidateQueries({queryKey: meKeys.connections()});
-    // A new or removed credential changes every project's `availability`.
-    void queryClient.invalidateQueries({queryKey: projectKeys.llmEngines()});
-  };
+  return () => void queryClient.invalidateQueries();
 }
 
-export function useCreateMyConnection() {
-  const invalidate = useInvalidateMine();
-  return useMutation<LlmConnectionRead, Error, UserConnectionCreateRequest>({
+/** A key of the viewer's own, or with a project id one that everybody in it shares. */
+export function useAddConnection(projectId: string | null) {
+  const keysChanged = useKeysChanged();
+  return useMutation<AddedKey, Error, UserConnectionCreateRequest>({
     mutationFn: async (body) => {
-      const result = await createMyConnection(body);
+      const result = await addConnection(projectId, body);
       if (!result.ok) throw result.error;
       return result.data;
     },
-    onSuccess: invalidate,
+    onSuccess: keysChanged,
   });
 }
 
 export function useDeleteMyConnection() {
-  const invalidate = useInvalidateMine();
+  const keysChanged = useKeysChanged();
   return useMutation<LlmConnectionDeleteResult, Error, string>({
     mutationFn: async (id) => {
       const result = await deleteMyConnection(id);
       if (!result.ok) throw result.error;
       return result.data;
     },
-    onSuccess: invalidate,
+    onSuccess: keysChanged,
   });
 }
 
 export function useVerifyMyConnection() {
-  const invalidate = useInvalidateMine();
+  const keysChanged = useKeysChanged();
   return useMutation<LlmConnectionVerifyResult, Error, string>({
     mutationFn: async (id) => {
       const result = await verifyMyConnection(id);
       if (!result.ok) throw result.error;
       return result.data;
     },
-    onSuccess: invalidate,
+    onSuccess: keysChanged,
   });
 }

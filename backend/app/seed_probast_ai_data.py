@@ -374,24 +374,6 @@ _F_ROB = "risk_of_bias"
 _F_APPLICABILITY = "applicability_concerns"
 _F_STUDY_TYPE = "study_type"
 
-# The instrument's signaling answer set, v2-local. PROBAST+AI answers each
-# signaling question Y / PY / PN / N / NI, and 2.1.0 carries all five on the
-# ONE select rather than splitting NI onto the separate marker button (the
-# button is turned off per field via ``allows_no_information``). NI keeps its
-# short code as the stored value and spells itself out as the label, which is
-# what lets the export's label path resolve it to the same Unclear the raw
-# path derives — screen and workbook cannot drift.
-#
-# The shared four-answer ``_PROBAST_SIGNALING`` stays untouched: the classic
-# PROBAST seed still uses it, and ``_signaling``'s identity rule keys off it.
-_PAI_SIGNALING: list[Any] = [
-    "Y",
-    "PY",
-    "PN",
-    "N",
-    {"value": "NI", "label": "No information"},
-]
-
 # Step-2 study-type classification, and what each choice takes out of scope.
 # Declared data, sibling of ``derived_judgments``: every layer that decides
 # what a value counts for (progress, derivation, export) evaluates the SAME

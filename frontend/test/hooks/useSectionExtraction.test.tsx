@@ -60,6 +60,8 @@ import {apiClient} from '@/integrations/api/client';
 import {getExtractionJobStatus} from '@/services/extractionRunService';
 import {useSectionExtraction} from '@/hooks/extraction/useSectionExtraction';
 import {toast} from 'sonner';
+import {ApiError} from '@/integrations/api/client';
+import {closeEngineProblem, useEngineProblemStore} from '@/stores/engineProblem';
 import type {ExtractionJobStatus} from '@/services/extractionRunService';
 
 const apiClientMock = apiClient as unknown as ReturnType<typeof vi.fn>;
@@ -239,7 +241,21 @@ describe('useSectionExtraction (async job)', () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it('maps a MISSING_API_KEY failure code to the specific auth toast copy', async () => {
+  it.each([
+    ['MISSING_API_KEY', 'MISSING_API_KEY'],
+    ['LLM_ENGINE_RETIRED', 'ENGINE_RETIRED'],
+  ])('a start refused with %s opens the explanation, and no toast', async (code, problem) => {
+    closeEngineProblem();
+    apiClientMock.mockRejectedValueOnce(new ApiError(code, 'no', 409));
+    const {wrapper} = createWrapper();
+    const {result} = renderHook(() => useSectionExtraction(), {wrapper});
+    await act(() => result.current.extractSection(PARAMS));
+    expect(useEngineProblemStore.getState().asked).toEqual({problem, projectId: 'proj-1'});
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('a job that ends without a key says so, with the explanation one click away', async () => {
     apiClientMock.mockResolvedValueOnce({job_id: 'job-sec-1'});
     statusMock.mockResolvedValue({
       ok: true,
@@ -258,10 +274,11 @@ describe('useSectionExtraction (async job)', () => {
 
     await waitFor(() => expect(result.current.error).toBeTruthy());
     expect(toast.error).toHaveBeenCalledWith(
-      'sectionExtractionErrorAuth',
+      'sectionExtractionErrorNoKey',
       expect.objectContaining({
-        description: 'No OpenAI API key available.',
+        description: 'missing',
         duration: 8000,
+        action: expect.objectContaining({label: 'whatToDo'}),
       }),
     );
   });

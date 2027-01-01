@@ -3,7 +3,7 @@
 # runs there: scripts/fitness/run_all.sh executes this inside `make
 # quality-scan`, which is what a live /ship-spec run runs, so a test that
 # touched real run state would turn a run's own gate red by the run being
-# live (#847 — see docs/superpowers/specs/2026-09-08-ship-spec-v3-evidence-design.md §4).
+# live (#847 — see docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-08-ship-spec-v3-evidence-design.md §4).
 set -uo pipefail
 SHIP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/ship.sh"
 pass=0; fail=0

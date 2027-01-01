@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import Response
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
@@ -25,6 +25,7 @@ from app.models.screening import (
     ScreeningArbitration,
     ScreeningAssignment,
 )
+from app.models.user import Profile
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
@@ -215,6 +216,7 @@ async def test_rule_by_selecting_a_decision(db_session: AsyncSession) -> None:
         "exclusion_reason": "Not ML",
         "reasons_differ": False,
         "settled_by_me": True,
+        "settled_by_name": await _name(db_session, MANAGER),
     }
     ruling = (
         await db_session.execute(
@@ -243,6 +245,41 @@ async def test_settled_by_me_is_the_author_of_the_ruling_that_stands(
     assert [await settled_by_me(who) for who in (a, b, MANAGER)] == [True, False, False]
     assert (await _rule(db_session, b, a1, ids, decision="include")).status_code == 200
     assert [await settled_by_me(who) for who in (a, b, MANAGER)] == [False, True, False]
+
+
+async def _name(db: AsyncSession, profile_id: UUID) -> str | None:
+    return await db.scalar(select(Profile.full_name).where(Profile.id == profile_id))
+
+
+async def test_who_settled_is_named_only_to_who_sees_the_answers(db_session: AsyncSession) -> None:
+    project_id, a, b, (a1,) = await _project(db_session)
+    waiting = await add_member(db_session, project_id, "reviewer")
+    viewer = await add_member(db_session, project_id, "viewer")
+    for who, name in ((a, "Ana Lima"), (b, "Bruno Reis")):
+        await db_session.execute(update(Profile).where(Profile.id == who).values(full_name=name))
+    ids = list(await _conflict(db_session, a1, a, b))
+
+    async def read(caller: UUID) -> dict[str, Any]:
+        return (await _request(db_session, caller, "GET", _assignment_path(a1))).json()["data"]
+
+    assert (await _rule(db_session, b, a1, ids, decision="include")).status_code == 200
+    for who in (a, b, MANAGER, waiting, viewer):
+        seen = await read(who)
+        # The rule is the one of the answers: where they show, so does the name.
+        assert seen["peer_decisions"]
+        assert seen["outcome"]["settled_by_name"] == "Bruno Reis"
+    assert (await _rule(db_session, a, a1, ids, decision="exclude")).status_code == 200
+    assert (await read(b))["outcome"]["settled_by_name"] == "Ana Lima"
+
+    # Ruled Maybe with no full-text step it is open again, and nobody is told who ruled.
+    ruling = await _seen(db_session, a, a1)
+    maybe = await _rule(db_session, a, a1, ids, decision="maybe", seen_ruling_id=ruling)
+    assert maybe.status_code == 200, maybe.text
+    await set_policy(db_session, project_id, title_abstract="two_people", full_text="none")
+    for who in (waiting, viewer):
+        hidden = await read(who)
+        assert (hidden["outcome"], hidden["peer_decisions"]) == (None, [])
+        assert "Ana Lima" not in json.dumps(hidden)
 
 
 async def _seen(db: AsyncSession, caller: UUID, assignment: UUID) -> str | None:

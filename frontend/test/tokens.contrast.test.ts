@@ -280,13 +280,21 @@ describe('dark ramp steps', () => {
   });
 });
 
-/** Sidebar and header text stays at full strength: at 80% and below it fails 4.5:1. */
+/** Muted text stays at full strength: at 80% and below it fails 4.5:1. */
 const sourcesUnder = (folder: string): string[] =>
   readdirSync(resolve(__dirname, `../components/${folder}`), {recursive: true, encoding: 'utf8'})
     .filter((file) => file.endsWith('.tsx') && !file.includes('__tests__') && !file.endsWith('.test.tsx'))
     .map((file) => `${folder}/${file}`);
 
-it.each([...sourcesUnder('layout'), ...sourcesUnder('navigation'), 'ui/kbd-badge.tsx'])('%s paints no faded muted text', (file) => {
+it.each([...sourcesUnder('layout'), ...sourcesUnder('navigation'), 'ui/kbd-badge.tsx', 'project/ProjectRow.tsx'])('%s paints no faded muted text', (file) => {
   const source = readFileSync(resolve(__dirname, `../components/${file}`), 'utf8');
   expect(source).not.toMatch(/text-muted-foreground\/[\d[]/);
 });
+
+it.each(['navigation/SectionViewSwitcher.tsx', 'screening/title/RecordsPage.tsx', 'project/ProjectRow.tsx'])(
+  '%s fades no count, name or date with an opacity',
+  (file) => {
+    const source = readFileSync(resolve(__dirname, `../components/${file}`), 'utf8');
+    expect(source).not.toMatch(/(?<![:\w-])opacity-[1-9]/);
+  },
+);

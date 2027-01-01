@@ -105,8 +105,6 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
     refetchOnMount: 'always',
     // The engine may have been changed in another tab, and the page names it.
     refetchOnWindowFocus: true,
-    // Offline, it fails and says so, instead of waiting in silence.
-    networkMode: 'always',
     // An unanswered poll keeps the last answer, so polling goes on while that answer says running.
     refetchInterval: ({state: {data, error}}) =>
       !isReadRefused(error) && hasOpenRun(data) ? SUGGEST_POLL_MS : false,
@@ -139,7 +137,6 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
   if (refused && query.data?.runs.some((run) => run.request_id === refused.requestId)) setRefused(null);
 
   const starting = useSingleFlightMutation<void, SuggestionStart>({
-    networkMode: 'always',
     mutationFn: async (body) => {
       await stopReading();
       const result = await forThisAccount(startSuggestion(projectId, body));
@@ -201,7 +198,6 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
 
   /** One request at a time, until only failed decisions are left. */
   const sending = useSingleFlightMutation<void, void>({
-    networkMode: 'always',
     mutationFn: async () => {
       const firstToSend = () => queued().find((one) => !one.failed);
       let next = firstToSend();

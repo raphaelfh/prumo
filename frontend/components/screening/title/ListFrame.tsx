@@ -1,18 +1,18 @@
 /**
  * What the list of a phase and To resolve share around their rows: the top line, what is worth saying under it, and
- * the heading, which takes the focus that would else fall to the body: when the list opens from something that is
- * gone, and when what had the focus leaves it. `RecordRows` takes it over for the row one comes back to.
+ * the heading, which takes the focus when a tab or Setup led here (`useLedToHeading`), and the focus that would else
+ * fall to the body: when the list opens from something that is gone, and when what had the focus leaves it. `RecordRows` takes it over for the row one comes back to.
  *
  * Lines come and go by themselves. While somebody is in the rows, with the pointer or the focus, the rows stay where they
  * are: a line that comes scrolls them by its height, and one that goes leaves its room until the person is out.
  */
 import {useEffect, useRef, type ReactNode} from 'react';
-import {useLocation} from 'react-router';
 
 import type {ScreeningPhase} from '@/services/screeningService';
 
 import {RecordGoneLine} from './RecordGone';
 import {UnsavedLine} from './RecordRows';
+import {useLedToHeading} from './useLedToHeading';
 
 interface ListFrameProps {
   projectId: string;
@@ -41,13 +41,7 @@ export function ListFrame({projectId, title, beside, lines, unsavedOf, children}
     if (document.activeElement === document.body) headingRef.current?.focus();
   });
 
-  // Something in Setup led here, and what was pressed is gone.
-  const {state, key} = useLocation();
-  const isLed = (state as {toHeading?: true} | null)?.toHeading === true;
-  useEffect(() => {
-    // After a covering panel has given the page back.
-    if (isLed) headingRef.current?.focus();
-  }, [isLed, key]);
+  useLedToHeading(headingRef);
 
   const roomRef = useRef<HTMLDivElement>(null);
   const linesRef = useRef<HTMLDivElement>(null);

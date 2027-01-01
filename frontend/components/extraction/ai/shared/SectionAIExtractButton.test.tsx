@@ -57,7 +57,7 @@ describe("SectionAIExtractButton", () => {
     const button = screen.getByTestId('section-ai-extract-et1');
     expect(button).toBeEnabled();
     expect(button.getAttribute('aria-label')).toMatch(/Retry extraction/);
-    expect(button.getAttribute('aria-label')).toMatch(/Authentication error/i);
+    expect(button.getAttribute('aria-label')).toMatch(/The AI needs a key/);
   });
 
   it("explains an uncertain transport retry", () => {

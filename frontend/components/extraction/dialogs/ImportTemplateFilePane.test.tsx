@@ -111,6 +111,6 @@ describe('ImportTemplateFilePane', () => {
 
   it('shows the trust notice', () => {
     render(<ImportTemplateFilePane projectId="p" onImported={vi.fn()} />);
-    expect(screen.getByText(/Only import templates you trust/)).toBeInTheDocument();
+    expect(screen.getByText(/Only use files you trust/)).toBeInTheDocument();
   });
 });

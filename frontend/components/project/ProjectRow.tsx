@@ -40,12 +40,11 @@ export const ProjectRow: React.FC<ProjectRowProps> = ({project, userId, onArchiv
         'group relative flex items-center gap-3 px-4 py-3 lg:px-6',
         'transition-colors duration-75 motion-reduce:transition-none',
         'hover:bg-muted/40 focus-within:bg-muted/40',
-        !project.is_active && 'opacity-60',
       )}
     >
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/20 transition-all duration-150 group-hover:border-border group-hover:shadow-xs motion-reduce:transition-none">
         <BookOpen
-          className="h-4 w-4 text-muted-foreground/60 transition-colors group-hover:text-foreground motion-reduce:transition-none"
+          className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-foreground motion-reduce:transition-none"
           strokeWidth={1.75}
           aria-hidden="true"
         />
@@ -55,7 +54,10 @@ export const ProjectRow: React.FC<ProjectRowProps> = ({project, userId, onArchiv
         <div className="mb-0.5 flex items-center gap-2">
           <Link
             to={`/projects/${project.id}`}
-            className="truncate rounded text-[14px] font-medium tracking-tight text-foreground transition-colors after:absolute after:inset-0 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+            className={cn(
+              'truncate rounded text-[14px] font-medium tracking-tight transition-colors after:absolute after:inset-0 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none',
+              project.is_active ? 'text-foreground' : 'text-muted-foreground',
+            )}
           >
             {project.name}
           </Link>
@@ -65,16 +67,16 @@ export const ProjectRow: React.FC<ProjectRowProps> = ({project, userId, onArchiv
             </span>
           )}
         </div>
-        <p className="truncate text-[12px] font-normal leading-relaxed text-muted-foreground/60">
+        <p className="truncate text-[12px] font-normal leading-relaxed text-muted-foreground">
           {subtitle}
         </p>
       </div>
 
       <div className="hidden shrink-0 flex-col items-end pl-2 md:flex">
-        <span className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/40">
+        <span className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           {t('pages', 'dashboardUpdatedPrefix')}
         </span>
-        <span className="text-[12px] font-medium text-muted-foreground/80">
+        <span className="text-[12px] font-medium text-muted-foreground">
           {relativeTime(project.updated_at)}
         </span>
       </div>

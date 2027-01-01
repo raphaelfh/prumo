@@ -41,8 +41,9 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -68,9 +69,11 @@ import {useMoveTemplateField} from '@/hooks/extraction/useMoveTemplateField';
 import {useReorderTemplateFields} from '@/hooks/extraction/useReorderTemplateFields';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 
 import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
+import type {ExtractionFieldUpdate} from '@/types/extraction';
+
 import type {TemplateSectionActions} from './TemplateGrid';
 import {buildTemplateTree, findField, type GridField, type GridSection} from './templateTree';
 import type {FieldMoveRecord} from './useMoveFieldTo';
@@ -79,6 +82,7 @@ import {
   useStructuralHistory,
 } from './useStructuralHistory';
 import {useStructuralUndo} from './useStructuralUndo';
+import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 const field = (
   id: string,
@@ -152,6 +156,9 @@ const record = (ok: boolean, from = {sectionId: 'sec1', index: 1}): FieldMoveRec
   settled: Promise.resolve(ok),
 });
 
+/** Writes one question's details; the tests of an edit read its calls. */
+const saveField = vi.fn(async (_field: GridField, _updates: ExtractionFieldUpdate) => true);
+
 function renderUndo(dispatcher: (
   field: ReturnType<typeof mustField>,
   toSectionId: string,
@@ -163,7 +170,7 @@ function renderUndo(dispatcher: (
   return renderHook(
     ({tree}: {tree: GridSection[]}) => {
       const history = useStructuralHistory();
-      return {...useStructuralUndo({tree, moveFieldTo: dispatcher, history}), history};
+      return {...useStructuralUndo({tree, moveFieldTo: dispatcher, saveField, history}), history};
     },
     {initialProps: {tree: treeOf(baseFields)}},
   );
@@ -242,7 +249,7 @@ describe('useStructuralUndo — hook contract', () => {
     clickUndo();
     expect(dispatcher).toHaveBeenCalledTimes(1); // no write dispatched
     expect(toast.info).toHaveBeenCalledWith(
-      'This field no longer exists — nothing to undo',
+      'This question is no longer in the form, so there is nothing to undo',
     );
     expect(toast).toHaveBeenCalledTimes(1); // and no new undo toast either
   });
@@ -304,10 +311,12 @@ beforeEach(() => {
         error: null,
       }) as unknown as ReturnType<typeof useTemplateEntityTypes>,
   );
-  vi.mocked(useUpdateTemplateField).mockReturnValue({
-    mutate: vi.fn(),
-    isPending: false,
-  } as unknown as ReturnType<typeof useUpdateTemplateField>);
+  vi.mocked(useFieldSaves).mockReturnValue({
+    saves: [],
+    save: vi.fn(async () => true),
+    retry: vi.fn(),
+    undo: vi.fn(),
+  });
   vi.mocked(useInsertTemplateField).mockReturnValue({
     enqueueInsert: vi.fn(() => ({clientKey: 'pending-1', name: 'x'})),
     enqueueUpdate: vi.fn(),
@@ -329,7 +338,7 @@ function PanelWithHistory() {
       onAddSection={vi.fn()}
       onAddGroup={vi.fn()}
       instruction={{draft: null, onDraftChange: vi.fn()}}
-      templateFocusSeq={0}
+      focusRequest={NO_FOCUS_REQUEST}
     />
   );
 }
@@ -453,6 +462,63 @@ describe('TemplateConfigGridPanel — undo wiring', () => {
   });
 });
 
+describe('useStructuralUndo — details', () => {
+  const dispatcher = vi.fn(() => record(true));
+
+  it('one change is one step; Undo writes back what was there', async () => {
+    const {result} = renderUndo(dispatcher);
+    void result.current.editFieldsWithUndo([{fieldId: 'f2', updates: {label: 'Beta 2'}}], 'Beta');
+    await flush();
+    // Said by the toolbar's Undo, not by a message over the pane.
+    expect(toast).not.toHaveBeenCalled();
+    expect(result.current.history.undoStep?.label).toBe('Changed Beta');
+
+    act(() => result.current.history.undo());
+    await flush();
+    expect(saveField.mock.calls.map(([, updates]) => updates)).toEqual([
+      {label: 'Beta 2'},
+      {label: 'Beta'},
+    ]);
+  });
+
+  it('a change of type says so: it takes the options away', async () => {
+    const {result} = renderUndo(dispatcher);
+    void result.current.editFieldsWithUndo(
+      [{fieldId: 'f2', updates: {field_type: 'number', allowed_values: null}}],
+      'Beta',
+    );
+    await flush();
+    expect(toastCall().message).toBe('Changed Beta');
+  });
+
+  it('a refused change offers no Undo', async () => {
+    saveField.mockResolvedValueOnce(false);
+    const {result} = renderUndo(dispatcher);
+    void result.current.editFieldsWithUndo([{fieldId: 'f2', updates: {label: 'X'}}], 'Beta');
+    await flush();
+    expect(result.current.history.undoStep).toBeNull();
+  });
+
+  it('two writes of one choice go back together, in the opposite order', async () => {
+    const {result} = renderUndo(dispatcher);
+    void result.current.editFieldsWithUndo(
+      [
+        {fieldId: 'f1', updates: {is_entity_key: false}},
+        {fieldId: 'f2', updates: {is_entity_key: true}},
+      ],
+      'Basics',
+    );
+    await flush();
+
+    act(() => result.current.history.undo());
+    await flush();
+    expect(saveField.mock.calls.slice(2).map(([field, updates]) => [field.id, updates])).toEqual([
+      ['f2', {is_entity_key: false}],
+      ['f1', {is_entity_key: false}],
+    ]);
+  });
+});
+
 describe('useStructuralUndo — delete (B-9d)', () => {
   function renderDeleteUndo(
     deleteField: (fieldId: string) => Promise<boolean>,
@@ -469,6 +535,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
           ...useStructuralUndo({
             tree,
             moveFieldTo: vi.fn(() => record(true)),
+            saveField,
             deleteField,
             restoreField,
             history,
@@ -556,6 +623,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
         return useStructuralUndo({
           tree: t,
           moveFieldTo: vi.fn(() => record(true)),
+          saveField,
           deleteField,
           restoreField,
           history,
@@ -582,7 +650,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
       ({tree}: {tree: GridSection[]}) => {
         const history = useStructuralHistory();
         return {
-          ...useStructuralUndo({tree, moveFieldTo: dispatcher, deleteField, restoreField, history}),
+          ...useStructuralUndo({tree, moveFieldTo: dispatcher, saveField, deleteField, restoreField, history}),
           history,
         };
       },
