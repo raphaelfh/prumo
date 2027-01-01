@@ -78,7 +78,7 @@ export const extraction = {
     // ExtractionInterface loading & error
     errorLoadTemplates: 'The form could not be loaded',
     progressUnavailable: 'Progress is unavailable without a signed-in user',
-    errors_autoSaveFailed: 'Error saving data automatically',
+    errors_autoSaveFailed: 'Your last change is not saved yet. prumo tries again by itself.',
     errors_advanceFailed: 'Could not advance the extraction stage',
     errors_markReadyFailed: 'Could not update your ready signal',
     // useSectionExtraction toasts

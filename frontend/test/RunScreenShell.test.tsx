@@ -89,12 +89,10 @@ interface HarnessProps {
 }
 
 function Harness({ kind, view, permissions, worklist, progress, values }: HarnessProps) {
-  const kindTerms =
-    kind === "extraction"
-      ? ({ kind, ownLeft: 0 } as const)
-      : ({ kind, unanswered: 0 } as const);
+  const kindTerms = kind === "extraction" ? ({ kind } as const) : ({ kind, unanswered: 0 } as const);
   const lifecycle = useRunLifecycleScreen({
     ...kindTerms,
+    ownLeft: 0,
     projectId: "p1",
     runId: view.run.id,
     runDetail: view,

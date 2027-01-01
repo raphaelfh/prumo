@@ -109,11 +109,8 @@ describe("QualityAssessmentFullScreen", () => {
 
   it("names the article in the title, and the tool with its version in the badge", async () => {
     renderQaPage();
-    expect(screen.getByTestId("qa-kind-badge")).toHaveTextContent("Quality Assessment");
     await waitFor(() =>
-      expect(screen.getByTestId("qa-template-name")).toHaveTextContent(
-        "PROBAST v1.0.0",
-      ),
+      expect(screen.getByTestId("qa-kind-badge")).toHaveTextContent("Quality Assessment PROBAST v1.0.0"),
     );
     expect(
       await within(screen.getByRole("navigation", { name: "breadcrumb" })).findByText("First article"),

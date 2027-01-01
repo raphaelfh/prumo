@@ -139,6 +139,8 @@ export interface RunReviewerComparisonProps {
   instances: ComparisonInstance[];
   /** Caller's own values, keyed by `coordKey`. Read-only mode only. */
   ownValues: Record<string, unknown>;
+  /** The caller: in read-only mode their answers are the You column, not one more reviewer. */
+  currentUserId: string | null;
   reviewerLabelById: Record<string, string>;
   reviewerAvatarById: Record<string, string | null | undefined>;
   /** When present, the surface renders in resolve mode (consensus stage). */
@@ -274,6 +276,7 @@ export function RunReviewerComparison({
   ownValues,
   reviewerLabelById,
   reviewerAvatarById,
+  currentUserId,
   resolution,
   aiTrace,
 }: RunReviewerComparisonProps) {
@@ -283,7 +286,7 @@ export function RunReviewerComparison({
   // stable order). Empty ⇒ caller is blind / nobody else decided.
   const reviewerIds = [
     ...new Set([...decisionsByCoord.values()].flat().map((d) => d.reviewer_id)),
-  ].sort();
+  ].filter((id) => resolution || id !== currentUserId).sort();
 
   // Read-only mode with no peers: nothing to compare — UNLESS a trace context
   // is present, in which case a non-resolver/viewer at consensus must still see

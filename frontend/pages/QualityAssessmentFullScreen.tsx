@@ -309,7 +309,6 @@ export default function QualityAssessmentFullScreen() {
     await refreshAISuggestions();
   };
 
-  const toolLabel = template ? `${template.name} v${template.version}` : "";
   const ready = !loading && !error && !!template && !!session;
   const showForm = ready && !lifecycle.inConsensusStage;
 
@@ -335,6 +334,7 @@ export default function QualityAssessmentFullScreen() {
             entityTypes={compareEntityTypes}
             instances={compareInstances}
             ownValues={values}
+            currentUserId={userId ?? null}
             reviewerLabelById={lifecycle.reviewers.profiles.labelById}
             reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
           />
@@ -426,12 +426,13 @@ export default function QualityAssessmentFullScreen() {
         // Which tool this is: the title is the article's, as on the extraction screen.
         <Badge
           variant="outline"
-          className="min-w-0 max-w-40 shrink border-warning/30 bg-warning/10 text-warning @[64rem]/headerbar:max-w-64"
+          className="max-w-24 shrink-0 gap-1 border-warning/30 bg-warning/10 text-warning @[64rem]/headerbar:max-w-64"
           data-testid="qa-kind-badge"
-          title={[t("qa", "badge"), toolLabel].filter(Boolean).join(" · ")}
+          title={template ? `${t("qa", "badge")} · ${template.name} v${template.version}` : t("qa", "badge")}
         >
           <span className="sr-only">{t("qa", "badge")} </span>
-          <span className="truncate" data-testid="qa-template-name">{toolLabel || t("qa", "badge")}</span>
+          <span className="truncate">{template?.name || t("qa", "badge")}</span>
+          {template && <span className="sr-only @[64rem]/headerbar:not-sr-only"> v{template.version}</span>}
         </Badge>
       }
       // Signaling questions are optional: no completeness metric.

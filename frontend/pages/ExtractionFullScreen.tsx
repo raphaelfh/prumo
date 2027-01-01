@@ -506,6 +506,7 @@ export default function ExtractionFullScreen() {
         entityTypes,
         instances,
         ownValues: values,
+        currentUserId: userId,
         reviewerLabelById: lifecycle.reviewers.profiles.labelById,
         reviewerAvatarById: lifecycle.reviewers.profiles.avatarById,
       }}

@@ -68,6 +68,7 @@ export function ConsensusResolutionPanel({
         entityTypes={entityTypes}
         instances={instances}
         ownValues={ownValues}
+        currentUserId={aiTrace?.currentUserId ?? null}
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         aiTrace={aiTrace}
