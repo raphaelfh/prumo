@@ -197,7 +197,6 @@ export const articles = {
     remove: 'Remove',
     removeFile: 'Remove file',
     noFilesAddedYet: 'No files added yet',
-    edition: 'Edition',
     // ArticleFileUploadDialogNew
     addFilesToArticle: 'Add files to article',
     supplementalHint: 'Select "Supplemental material" or another role for the new files.',

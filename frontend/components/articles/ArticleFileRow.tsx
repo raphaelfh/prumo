@@ -2,6 +2,7 @@
  * One file of an article: its name, role and size, and what can be done with it.
  * The name is never cut: in a narrow card the actions go below it.
  */
+import {FILE_ROLE_LABELS, type FileRole} from '@/lib/file-constants';
 import type {ReactNode} from 'react';
 import {Download, Eye, FileText} from 'lucide-react';
 
@@ -30,7 +31,7 @@ export function ArticleFileRow({name, role, bytes, staged, failed, children}: Ar
                     <div className="min-w-0">
                         <p className="text-[13px] font-medium wrap-anywhere">{name || 'document.pdf'}</p>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">{role}</Badge>
+                            <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">{FILE_ROLE_LABELS[role as FileRole] ?? role}</Badge>
                             {bytes != null && (
                                 <span className="text-[11px] text-muted-foreground">
                                     {(bytes / 1024 / 1024).toFixed(2)} MB

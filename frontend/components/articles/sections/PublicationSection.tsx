@@ -93,7 +93,7 @@ export function PublicationSection({
                     placeholder={t('articles', 'volumePlaceholder')}
                 />
                 <ArticleFieldRow
-                    label={t('articles', 'edition')}
+                    label={t('articles', 'issue')}
                     value={formData.issue}
                     onCommit={(next) => setFormData({...formData, issue: next})}
                     onTyping={onTyping}

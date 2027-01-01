@@ -169,7 +169,7 @@ describe('ArticleForm — edit mode', () => {
         );
 
         expect(await screen.findByText('paper.pdf')).toBeInTheDocument();
-        expect(screen.getByText('MAIN')).toBeInTheDocument();
+        expect(screen.getByText('Main file')).toBeInTheDocument();
         expect(screen.getByText('2.00 MB')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: /formViewPdf/})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: /formDownloadPdf/})).toBeInTheDocument();
