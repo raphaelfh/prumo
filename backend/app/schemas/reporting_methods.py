@@ -270,6 +270,43 @@ class MethodsScreeningAi(BaseModel):
     )
 
 
+class MethodsForm(BaseModel):
+    """One active form, over the reports of the review whose answers are published."""
+
+    kind: Literal["extraction", "quality_assessment"]
+    name: str
+    versions: list[int] = Field(description="The form's versions behind the answers, ascending.")
+    published: int = Field(description="Reports with published answers, as an export counts them.")
+    by_one: int = Field(description="Of them, those in which one person gave answers.")
+    by_two: int = Field(
+        description="Those in which two or more people did. In neither figure when nobody's own "
+        "answer is stored."
+    )
+    questions_by_two: int = Field(
+        description="Questions that two or more people answered in the same report."
+    )
+    differed: int = Field(description="Of them, those with differing answers.")
+    settled_by_answerer: int = Field(
+        description="Of `differed`, those settled by one of the people who answered."
+    )
+    settled_by_other: int = Field(description="Those settled by somebody who had not answered.")
+    ai_reports: int = Field(description="Of `published`, those in which an AI suggested answers.")
+    ai_models: list[str]
+
+
+class MethodsForms(BaseModel):
+    """Data extraction and quality assessment. Nothing in it is about a report whose answers are
+    not published, beyond how many reports the review has."""
+
+    in_review: int = Field(
+        description="Included reports and those selected outside prumo; every record while "
+        "screening is not set up."
+    )
+    forms: list[MethodsForm] = Field(
+        description="Active forms with a published report, extraction first."
+    )
+
+
 class MethodsSearchWithoutRecords(BaseModel):
     """A live search that brought no records: zero results, or records left out for a reason.
 
@@ -337,6 +374,9 @@ class MethodsFactsRead(BaseModel):
     )
     screening_ai: MethodsScreeningAi | None = Field(
         default=None, description="Null while no AI read a record for screening here."
+    )
+    forms: MethodsForms | None = Field(
+        default=None, description="Always sent; null only from an older API."
     )
     # Always sent; the factories only make them optional in the generated type, for an older API.
     search_term_suggestions: list[SearchAiUse] = Field(

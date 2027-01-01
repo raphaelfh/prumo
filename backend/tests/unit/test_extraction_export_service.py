@@ -557,6 +557,12 @@ class TestLetterFor:
 class TestFormatFilename:
     """Tests for the static format_filename method."""
 
+    def test_accents_lose_their_mark_not_their_letter(self) -> None:
+        result = ExtractionExportService.format_filename(
+            "Revisão Sepsis", "Ficha de extração", ExportMode.CONSENSUS
+        )
+        assert result.startswith("Revisao_Sepsis_Ficha_de_extracao_consensus_")
+
     def test_basic_filename_format(self):
         ts = datetime(2024, 1, 15, 10, 30, 45, tzinfo=UTC)
         result = ExtractionExportService.format_filename(

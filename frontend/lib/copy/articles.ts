@@ -356,8 +356,6 @@ export const articles = {
     exportStarted: 'Export started. You will be notified when it is ready.',
     exportError: 'Export failed',
     exportNoArticles: 'Select at least one article or use "Current list" with articles in the list.',
-    exportDownloadReady: 'Export ready',
-    exportDownload: 'Download',
     exportFailed: 'Export failed',
     exportCancelled: 'Export cancelled',
     exportInProgress: 'Export in progress…',

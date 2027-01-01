@@ -3,6 +3,7 @@
  * branches, the article-scope wiring, and the empty-scope guard.
  */
 
+import {useState} from "react";
 import {describe, it, expect, vi, beforeEach} from "vitest";
 import {render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -113,5 +114,32 @@ describe("ArticlesExportDialog", () => {
         await waitFor(() =>
             expect(startExportMock).toHaveBeenCalledWith(PROJECT_ID, ["a2"], ["csv"], "none"),
         );
+    });
+});
+
+describe("ArticlesExportDialog — keyboard", () => {
+    function Opener() {
+        const [open, setOpen] = useState(false);
+        return (
+            <>
+                <button type="button" onClick={() => setOpen(true)}>Open export</button>
+                <ArticlesExportDialog
+                    open={open}
+                    onOpenChange={setOpen}
+                    projectId={PROJECT_ID}
+                    currentListIds={["a1"]}
+                    selectedIds={[]}
+                />
+            </>
+        );
+    }
+
+    it("gives the focus back to what opened it", async () => {
+        const user = userEvent.setup();
+        render(<Opener />);
+        await user.click(screen.getByRole("button", {name: "Open export"}));
+        await screen.findByRole("dialog");
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.getByRole("button", {name: "Open export"})).toHaveFocus());
     });
 });

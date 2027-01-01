@@ -2,6 +2,7 @@
  * The protocol as Markdown for pasting into PROSPERO (2025/2026 order). Pure: it writes what the
  * document it is given holds, so a text that looks like Markdown stays text.
  */
+import {projectSlug} from '@/lib/projectSlug';
 import {
   readValue,
   REVIEW_STATUSES,
@@ -180,11 +181,6 @@ export function prosperoMarkdown(
     block('Additional information', 'protocol_metadata.additional_info'),
   ];
   return sections.join('\n') + '\n';
-}
-
-/** The project's name as part of a file name; '' when nothing Latin is left of it. */
-export function projectSlug(projectName: string): string {
-  return projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 export function protocolFilename(projectName: string): string {

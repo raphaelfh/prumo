@@ -17,7 +17,7 @@
  * </AppDialog>
  */
 
-import React, {useState} from 'react';
+import React from 'react';
 import {
     Dialog,
     DialogBody,
@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/dialog';
 import {Button, type ButtonProps} from '@/components/ui/button';
 import {t} from '@/lib/copy';
-import {focusedOpener, returnFocus} from '@/lib/dialogOpener';
+import {useFocusReturn} from '@/hooks/useFocusReturn';
 
 interface AppDialogProps {
   open: boolean;
@@ -72,9 +72,7 @@ export function AppDialog({
   isLoading = false,
   showFooter = true,
 }: AppDialogProps) {
-  // Read during the render that opens: by the effects, the menu that held the opener is closed.
-  const [opening, setOpening] = useState(() => ({open, opener: open ? focusedOpener() : null}));
-  if (opening.open !== open) setOpening({open, opener: open ? focusedOpener() : opening.opener});
+  const giveFocusBack = useFocusReturn(open);
 
   const handleCancel = () => {
     if (onCancel) {
@@ -88,7 +86,7 @@ export function AppDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size={size}
-        onCloseAutoFocus={onCloseAutoFocus ?? ((event) => returnFocus(event, opening.opener))}
+        onCloseAutoFocus={onCloseAutoFocus ?? giveFocusBack}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

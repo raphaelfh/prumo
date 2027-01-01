@@ -8,7 +8,7 @@
  */
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {triggerDownload} from './download';
+import {downloadCsv, downloadFromUrl, triggerDownload} from './download';
 
 // jsdom implements neither half of the object-URL API.
 const createObjectURL = vi.fn();
@@ -44,11 +44,38 @@ describe('triggerDownload', () => {
     expect(anchor.download).toBe('report.json');
   });
 
-  it('revokes the object URL it created', () => {
+  it('revokes the object URL it created, but never in the same task', async () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     triggerDownload(new Blob(['payload']), 'report.json');
 
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url'));
+  });
+});
+
+describe('downloadFromUrl', () => {
+  it.each([
+    ['a_b.zip', 'https://s.test/f/1.zip?token=t&download=a_b.zip'],
+    [undefined, 'https://s.test/f/1.zip?token=t&download='],
+  ])('asks the storage for an attachment named %s, in this window', (filename, href) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    downloadFromUrl('https://s.test/f/1.zip?token=t', filename);
+
+    const anchor = click.mock.contexts[0] as HTMLAnchorElement;
+    expect(anchor.href).toBe(href);
+    expect(anchor.target).toBe('');
+  });
+});
+
+describe('downloadCsv', () => {
+  it('starts the file with a byte order mark, so that Excel reads the accents', async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    downloadCsv('título', 'a.csv');
+
+    const blob = createObjectURL.mock.calls[0][0] as Blob;
+    expect([...new Uint8Array(await blob.arrayBuffer())].slice(0, 4)).toEqual([0xef, 0xbb, 0xbf, 0x74]);
   });
 });

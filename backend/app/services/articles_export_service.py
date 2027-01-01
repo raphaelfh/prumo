@@ -71,7 +71,8 @@ def _build_csv(articles: list[Article]) -> bytes:
                 (a.abstract or "").replace("\n", " "),
             ]
         )
-    return buf.getvalue().encode("utf-8")
+    # The byte order mark: without it Excel reads the accents as other letters.
+    return buf.getvalue().encode("utf-8-sig")
 
 
 def _build_ris(articles: list[Article]) -> bytes:

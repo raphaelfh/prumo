@@ -9944,6 +9944,8 @@ export interface components {
             every_search_has_query?: boolean;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
+            /** @description Always sent; null only from an older API. */
+            forms?: components["schemas"]["MethodsForms"] | null;
             full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
@@ -9981,6 +9983,83 @@ export interface components {
              * @description Retired; always null.
              */
             title_abstract_reviewers?: null;
+        };
+        /**
+         * MethodsForm
+         * @description One active form, over the reports of the review whose answers are published.
+         */
+        MethodsForm: {
+            /** Ai Models */
+            ai_models: string[];
+            /**
+             * Ai Reports
+             * @description Of `published`, those in which an AI suggested answers.
+             */
+            ai_reports: number;
+            /**
+             * By One
+             * @description Of them, those in which one person gave answers.
+             */
+            by_one: number;
+            /**
+             * By Two
+             * @description Those in which two or more people did. In neither figure when nobody's own answer is stored.
+             */
+            by_two: number;
+            /**
+             * Differed
+             * @description Of them, those with differing answers.
+             */
+            differed: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "extraction" | "quality_assessment";
+            /** Name */
+            name: string;
+            /**
+             * Published
+             * @description Reports with published answers, as an export counts them.
+             */
+            published: number;
+            /**
+             * Questions By Two
+             * @description Questions that two or more people answered in the same report.
+             */
+            questions_by_two: number;
+            /**
+             * Settled By Answerer
+             * @description Of `differed`, those settled by one of the people who answered.
+             */
+            settled_by_answerer: number;
+            /**
+             * Settled By Other
+             * @description Those settled by somebody who had not answered.
+             */
+            settled_by_other: number;
+            /**
+             * Versions
+             * @description The form's versions behind the answers, ascending.
+             */
+            versions: number[];
+        };
+        /**
+         * MethodsForms
+         * @description Data extraction and quality assessment. Nothing in it is about a report whose answers are
+         *     not published, beyond how many reports the review has.
+         */
+        MethodsForms: {
+            /**
+             * Forms
+             * @description Active forms with a published report, extraction first.
+             */
+            forms: components["schemas"]["MethodsForm"][];
+            /**
+             * In Review
+             * @description Included reports and those selected outside prumo; every record while screening is not set up.
+             */
+            in_review: number;
         };
         /**
          * MethodsPhaseFacts
