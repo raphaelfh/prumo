@@ -475,7 +475,7 @@ describe('leaving the page with unsaved edits of an article', () => {
     await inSidebar('Screening');
     await press('Save and leave');
     await waitFor(() => expect(param('tab')).toBe('screening'));
-    expect(updateArticle).toHaveBeenCalledExactlyOnceWith('a1', {title: 'Alpha study revised'}, expect.anything());
+    expect(updateArticle).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'a1', {title: 'Alpha study revised'}, expect.anything());
     noQuestion();
   });
 

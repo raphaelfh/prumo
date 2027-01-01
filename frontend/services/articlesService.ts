@@ -16,6 +16,7 @@ import {ApiError} from '@/integrations/api/client';
 import {sameValue, type ArticleColumns, type ArticleField} from '@/lib/articleColumns';
 import {isNoConnection, toResult, type ErrorResult} from '@/lib/error-utils';
 import {deleteOne} from '@/lib/supabase/baseRepository';
+import {getProjectMemberRole} from '@/services/projectSettingsService';
 import {uploadProblem} from '@/lib/supabase/uploadProblem';
 import {detectFileFormat, generateStorageKey} from '@/lib/file-validation';
 import {FILE_ROLES, type FileRole} from '@/lib/file-constants';
@@ -116,17 +117,23 @@ export interface ArticleSaved {
 /**
  * Saves `changes`, and nothing else, over an article whose values were `seen`. A field that somebody else
  * changed since is not overwritten: it comes back as a clash. The write names the version it read, so a save
- * that lands in between is read again and never lost.
+ * that lands in between is read again and never lost. Where nothing can be written any more, the error says
+ * why: the article is gone, or the person is a viewer now, or no longer in the project.
  */
 export function updateArticle(
+  projectId: string,
   articleId: string,
   changes: Partial<ArticleColumns>,
   seen: ArticleColumns,
 ): Promise<ErrorResult<ArticleSaved>> {
   return toResult(async () => {
     const fields = Object.keys(changes) as ArticleField[];
+    let refusedAt: string | null = null;
     for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
       const now = await readArticle(articleId);
+      if (now === null) throw new Error(await whyUnreadable(projectId));
+      // Nobody changed it, and the write still met no row: only a viewer reads an article they may not change.
+      if (now.updated_at === refusedAt) throw new Error(t('articles', 'articleViewerNow'));
       const columns: ArticleColumns = now;
       const open = fields.filter((field) => !sameValue(columns[field], changes[field]));
       const clash = open.filter((field) => !sameValue(columns[field], seen[field]));
@@ -140,6 +147,7 @@ export function updateArticle(
         .maybeSingle();
       if (refused) throw refused;
       if (saved) return {clash: [], now: saved};
+      refusedAt = now.updated_at;
     }
     throw new Error(t('articles', 'articleNotSaved'));
   }, 'articlesService.updateArticle');
@@ -149,17 +157,31 @@ export function updateArticle(
 // ArticleDetailDialog / ArticleForm: load single article
 // ---------------------------------------------------------------------------
 
+/** Null where the article is gone, or not the person's to see. */
 async function readArticle(articleId: string) {
-  const {data, error} = await supabase.from('articles').select('*').eq('id', articleId).single();
+  const {data, error} = await supabase.from('articles').select('*').eq('id', articleId).maybeSingle();
   if (error) throw error;
   return data;
+}
+
+/** Why an article of the project cannot be read: a member sees every one there is. */
+async function whyUnreadable(projectId: string): Promise<string> {
+  const {data: {user}, error} = await supabase.auth.getUser();
+  if (!user) throw error ?? new Error(t('common', 'errors_userNotAuthenticated'));
+  const role = await getProjectMemberRole(projectId, user.id);
+  if (!role.ok) throw role.error;
+  return role.data === null ? t('articles', 'articleNotMember') : t('extraction', 'goneTitle');
 }
 
 /**
  * Fetches a single article by ID.
  */
 export const fetchArticle = (articleId: string): Promise<ErrorResult<Record<string, unknown>>> =>
-  toResult(() => readArticle(articleId), 'articlesService.fetchArticle');
+  toResult(async () => {
+    const article = await readArticle(articleId);
+    if (article === null) throw new Error(t('extraction', 'goneTitle'));
+    return article;
+  }, 'articlesService.fetchArticle');
 
 // ---------------------------------------------------------------------------
 // ArticleDetailDialog / ArticleForm: load article files

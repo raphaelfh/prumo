@@ -147,6 +147,8 @@ export const articles = {
     errorLoadArticle: 'Error loading article',
     errorUpdateArticle: 'Error updating article',
     articleNotSaved: 'The article changes as you save. Try again.',
+    articleViewerNow: 'You are a viewer in this project now: you can read the articles, not change them. Ask a project manager.',
+    articleNotMember: 'You are no longer in this project. Ask a project manager.',
     errorCreateArticle: 'Error creating article',
     errorUnknown: 'Unknown error',
     articleCreatedSuccess: 'Article created successfully!',

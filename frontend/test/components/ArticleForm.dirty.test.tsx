@@ -185,6 +185,7 @@ describe('ArticleForm dirty reporting', () => {
         await userEvent.click(screen.getByRole('button', {name: 'save'}));
         await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
         expect(updateArticle).toHaveBeenLastCalledWith(
+            'proj-1',
             'art-1',
             {title: 'A stored-markdown study one two'},
             expect.objectContaining({title: 'A stored-markdown study one'}),
@@ -382,7 +383,7 @@ describe('ArticleForm and what a colleague saved meanwhile', () => {
         vi.mocked(updateArticle).mockImplementation(articleSaved);
         await save();
         await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
-        expect(updateArticle).toHaveBeenCalledExactlyOnceWith('art-1', MINE, expect.objectContaining({title: STORED.title}));
+        expect(updateArticle).toHaveBeenCalledExactlyOnceWith('proj-1', 'art-1', MINE, expect.objectContaining({title: STORED.title}));
     });
 
     it('asks about a field that both changed; Keep mine saves it over theirs', async () => {
@@ -394,7 +395,7 @@ describe('ArticleForm and what a colleague saved meanwhile', () => {
         vi.mocked(updateArticle).mockImplementation(articleSaved);
         await userEvent.click(screen.getByRole('button', {name: 'staleFieldsKeepMine'}));
         await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
-        expect(updateArticle).toHaveBeenLastCalledWith('art-1', MINE, expect.objectContaining({title: 'Their title'}));
+        expect(updateArticle).toHaveBeenLastCalledWith('proj-1', 'art-1', MINE, expect.objectContaining({title: 'Their title'}));
     });
 
     it('Load latest takes theirs, and keeps what else was changed here', async () => {
@@ -410,7 +411,7 @@ describe('ArticleForm and what a colleague saved meanwhile', () => {
         vi.mocked(updateArticle).mockImplementation(articleSaved);
         await save();
         await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
-        expect(updateArticle).toHaveBeenLastCalledWith('art-1', {license: 'CC-BY'}, expect.objectContaining({title: 'Their title'}));
+        expect(updateArticle).toHaveBeenLastCalledWith('proj-1', 'art-1', {license: 'CC-BY'}, expect.objectContaining({title: 'Their title'}));
     });
 
     it('a new try names what every one without an answer sent', async () => {
@@ -438,7 +439,7 @@ describe('ArticleForm and what a colleague saved meanwhile', () => {
         vi.mocked(insertArticle).mockResolvedValueOnce({ok: true, data: {id: 'new-1', stored: second}});
         vi.mocked(updateArticle).mockReset().mockImplementation(articleSaved);
         await userEvent.click(screen.getByRole('button', {name: 'createArticle'}));
-        await waitFor(() => expect(updateArticle).toHaveBeenCalledExactlyOnceWith('new-1', {title: 'New study one'}, second));
+        await waitFor(() => expect(updateArticle).toHaveBeenCalledExactlyOnceWith('proj-1', 'new-1', {title: 'New study one'}, second));
         expect(insertArticle).toHaveBeenLastCalledWith('proj-1', expect.objectContaining({title: 'New study one'}), [first, second]);
     });
 
