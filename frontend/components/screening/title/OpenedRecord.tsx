@@ -458,7 +458,12 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
         }
         line={line}
       >
-        {read && !isFullText && mode?.is === 'settle' && <SettleNotes read={read} />}
+        {read && !isFullText && mode?.is === 'settle' && (
+          <>
+            {ruled && <ReasonsGiven read={read} />}
+            <SettleNotes read={read} />
+          </>
+        )}
         {read && isFullText && (
           <>
             <ReasonsGiven read={read} />

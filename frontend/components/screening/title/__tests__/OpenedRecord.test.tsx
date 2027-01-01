@@ -373,6 +373,15 @@ describe('OpenedRecord: settling', () => {
     expect(line.textContent).toBe(`${said}You: ExcludeAna: Include`);
   });
 
+  it('a settled record shows the reason of an Exclude with the text, not in the bar, where it would cut the names', async () => {
+    const mine = {...DIFFER.my_decision, exclusion_reason: 'Wrong population'};
+    backend({1: {...DIFFER, my_decision: mine, status: 'decided', outcome: outcome('arbitrated', 'include')}});
+    mount(TWO, 'title_abstract&show=all&article=art1');
+    await reading('Barros');
+    expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('YouWrong population');
+    expect(screen.getAllByText('Wrong population')).toHaveLength(1);
+  });
+
   it('after a ruling the next record says what was settled, and the way back to it corrects it', async () => {
     const {state} = backend({1: DIFFER, 2: DIFFER, 3: DIFFER});
     mount(TWO, 'second_look&article=art1');

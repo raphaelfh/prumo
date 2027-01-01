@@ -71,7 +71,7 @@ function AnswersGiven({answers, className}: {answers: GivenBy[]; className?: str
         <span key={index} className="flex min-w-0 max-w-full items-center gap-1 text-foreground">
           <AnswerMark answer={answer.decision} />
           <span className="flex min-w-0">
-            <span className="truncate">{nameOf(answer)}</span>
+            <span className={answer.mine ? 'shrink-0' : 'truncate'}>{nameOf(answer)}</span>
             <span className="shrink-0 whitespace-pre">
               : {decisionLabel(answer.decision)}
               {answer.exclusion_reason && ', '}
@@ -118,12 +118,16 @@ const answersOf = ({my_decision: mine, peer_decisions: peers}: ScreeningAssignme
 /** What the person settles on: both answers, and over them what it is settled as now, if it is. */
 export function SettleAnswers({read}: {read: ScreeningAssignmentRead}) {
   const {outcome} = read;
-  if (outcome?.kind !== 'arbitrated') return <AnswersGiven answers={answersOf(read)} className="gap-y-0 leading-5" />;
+  const answers = answersOf(read);
+  if (outcome?.kind !== 'arbitrated') return <AnswersGiven answers={answers} className="gap-y-0 leading-5" />;
   return (
     <span className="flex min-w-0 max-w-full flex-col @[50rem]/answerbar:items-end">
       <SettledAs outcome={outcome} />
-      {/* One line: the bar holds two. Their whole reasons are with the text. */}
-      <AnswersGiven answers={answersOf(read)} className="max-w-full flex-nowrap gap-y-0 leading-5" />
+      {/* One line: the bar holds two. Reasons are with the text, and here only where they are the difference. */}
+      <AnswersGiven
+        answers={reasonsDiffer(answers) ? answers : answers.map((answer) => ({...answer, exclusion_reason: null}))}
+        className="max-w-full flex-nowrap gap-y-0 leading-5"
+      />
     </span>
   );
 }
