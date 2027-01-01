@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -110,8 +110,8 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button aria-label={props.ariaLabel} variant="outline" size={size} className={cn('w-full justify-between', className)} disabled={disabled}>
-            <span className="truncate text-left">{summary || resolvedPlaceholder}</span>
-          <span className="text-muted-foreground">▾</span>
+            <span className={cn('truncate text-left font-normal', !summary && 'text-muted-foreground')}>{summary || resolvedPlaceholder}</span>
+          <ChevronDown aria-hidden className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-3">

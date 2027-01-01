@@ -266,7 +266,7 @@ export function FieldValueEditor({
             otherPlaceholder={field.other_placeholder || undefined}
             disabled={disabled}
             placeholder={placeholder('selectFieldPlaceholder')}
-            className={cn(compact && inputHeight, inputClassName)}
+            className={cn(inputHeight, 'text-sm', inputClassName)}
           />
         );
       }
