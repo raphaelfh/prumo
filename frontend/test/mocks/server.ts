@@ -21,6 +21,9 @@ const handlers = [
   // No app connected: the protocol header reads this for every manager.
   http.get('*/api/v1/me/oauth-connections', () => HttpResponse.json({ok: true, data: []})),
 
+  // Nobody invited the person: the Projects page asks.
+  http.get('*/api/v1/invitations', () => HttpResponse.json({ok: true, data: []})),
+
   // No search strategy: the protocol's document reads it to say whether the text is the same.
   http.get('*/api/v1/projects/:projectId/search-strategy', () =>
     HttpResponse.json({ok: true, data: {strategy: null, concepts: [], keywords: [], can_review: true}}),

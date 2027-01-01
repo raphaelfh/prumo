@@ -79,7 +79,12 @@ async def test_guard_still_fires_for_authenticated_after_revoke(
     try:
         # Act AS the authenticated user, who is this project's sole manager, so
         # the project_members_delete RLS policy (USING is_project_manager)
-        # permits the DELETE and it reaches the BEFORE-DELETE guard.
+        # permits the DELETE and it reaches the BEFORE-DELETE guard. Migration
+        # 0125 took the DELETE grant from the role: give it back inside this
+        # transaction, so that the trigger and not the ACL is what refuses.
+        await db_session_real.execute(
+            text("GRANT DELETE ON public.project_members TO authenticated")
+        )
         await db_session_real.execute(
             text("SELECT set_config('request.jwt.claims', :claims, true)"),
             {"claims": json.dumps({"sub": str(uid), "role": "authenticated"})},

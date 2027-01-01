@@ -68,6 +68,7 @@ from app.models.llm_connection import LlmConnection, UserProjectEngine
 from app.models.mcp_oauth import McpOAuthClient, McpOAuthRequest, McpOAuthToken
 from app.models.personal_access_token import PersonalAccessToken
 from app.models.project import Project, ProjectMember, ProjectMemberRole, ReviewType
+from app.models.project_invitation import ProjectInvitation
 from app.models.protocol_draft import ProtocolDraft, ProtocolDraftUse
 from app.models.protocol_mark import ProtocolMark
 from app.models.protocol_version import ProtocolVersion
@@ -181,6 +182,7 @@ __all__ = [
     "Project",
     "ProjectMember",
     "ProjectMemberRole",
+    "ProjectInvitation",
     "ReviewType",
     "LlmConnection",
     "PersonalAccessToken",
