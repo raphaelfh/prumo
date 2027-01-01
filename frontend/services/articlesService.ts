@@ -91,6 +91,12 @@ export interface ArticleInsertData {
   sync_state?: string;
 }
 
+/** The browser may set these when it adds an article, and never after (migration 0126). */
+type InsertOnlyKey = 'ingestion_source' | 'source_lineage' | 'sync_state';
+
+/** `never`, not only left out: an extra key on a variable would pass the compiler. */
+type ArticleUpdateData = Omit<ArticleInsertData, InsertOnlyKey> & { [K in InsertOnlyKey]?: never };
+
 // ---------------------------------------------------------------------------
 // ArticleForm: save article (insert or update)
 // ---------------------------------------------------------------------------
@@ -124,7 +130,7 @@ export function insertArticle(
  */
 export function updateArticle(
   articleId: string,
-  articleData: Omit<ArticleInsertData, 'ingestion_source' | 'source_lineage' | 'sync_state'>,
+  articleData: ArticleUpdateData,
 ): Promise<ErrorResult<void>> {
   return toResult(async () => {
     const {error} = await supabase

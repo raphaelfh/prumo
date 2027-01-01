@@ -74,7 +74,11 @@ class ExtractionReviewerReadyService:
     async def articles_everybody_finished(
         self, *, project_id: UUID, template_id: UUID, caller_id: UUID, include_peers: bool
     ) -> set[UUID]:
-        """Articles still being answered on the template whose expected people have all finished."""
+        """Articles still being answered on the template whose expected people have all finished.
+
+        None for somebody who works alone: they publish what they finished, with nobody's
+        answers to compare it to.
+        """
         by_article: dict[UUID, list[MemberOnRun]] = {}
         for member in await self._repo.members_on_started_runs(
             project_id=project_id, template_id=template_id
@@ -83,7 +87,8 @@ class ExtractionReviewerReadyService:
         return {
             article_id
             for article_id, members in by_article.items()
-            if all(
+            if sum(member.role != ProjectMemberRole.VIEWER.value for member in members) > 1
+            and all(
                 member.ready
                 for member in expected_on_run(
                     members, caller_id=caller_id, include_peers=include_peers

@@ -34,6 +34,9 @@ import {Table, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {useArticleSelection} from '@/hooks/extraction/useArticleSelection';
 import {useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
+import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
+import {nextStepFor} from '@/lib/runs/nextStep';
+import {useAuth} from '@/contexts/AuthContext';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import type {ReviewKind} from '@/lib/comparison/permissions';
@@ -102,6 +105,8 @@ export function HITLArticleTable({
 
   const statuses = read.state === 'ready' ? read.statuses : [];
   const fields = filterFields(statuses);
+  const {user} = useAuth();
+  const next = nextStepFor(useProjectMembers(projectId).data, user?.id);
 
   const [batchIdForSheet, setBatchIdForSheet] = useState<string | null>(null);
   const {activeBatch, rowStatus} = useBatchRowStatus(projectId, templateId);
@@ -202,6 +207,7 @@ export function HITLArticleTable({
     standingOf,
     batchStatus: rowStatus,
     canAnswer,
+    next,
     isSelected,
     onToggle: toggleArticle,
     onOpen: (articleId: string) => navigate(withScopeParam(rowActionHref(articleId), scope)),

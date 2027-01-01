@@ -54,8 +54,8 @@ interface FieldInputProps {
     confidence: number,
   ) => void | Promise<void>;
   disabled?: boolean;
-  /** The AI answered other questions here: one it was not asked says so. */
-  aiRan?: boolean;
+  /** The AI answered other questions of this run and was not asked this one (`aiNotRunOn`). */
+  aiNotRun?: boolean;
   /** Threaded to the review popover's generation dialog so it can lazily fetch
    *  the stored article markdown the prompt was built from (the prompt also
    *  carries block refs, which that view omits). */
@@ -65,7 +65,7 @@ interface FieldInputProps {
 // =================== COMPONENT ===================
 
 export function FieldInput(props: FieldInputProps) {
-  const { field, instanceId, value, onChange, disabled, aiSuggestion, onAcceptAI, onRejectAI, getSuggestionsHistory, selectSuggestion, aiRan, articleId } = props;
+  const { field, instanceId, value, onChange, disabled, aiSuggestion, onAcceptAI, onRejectAI, getSuggestionsHistory, selectSuggestion, aiNotRun, articleId } = props;
   // Read-only run (published/consensus/pending): every input variant and the
   // disposition buttons disable; the actionable AI chrome (badge + inline
   // accept/reject strip) hides — the History popover stays as audit trail.
@@ -284,7 +284,7 @@ export function FieldInput(props: FieldInputProps) {
           />
         )}
 
-        {!readOnly && aiRan && !aiSuggestion && (
+        {!readOnly && aiNotRun && !aiSuggestion && (
           <p className="text-xs text-muted-foreground">{t('extraction', 'aiNotRun')}</p>
         )}
 
@@ -311,7 +311,7 @@ export default memo(FieldInput, (prevProps, nextProps) => {
     prevProps.instanceId === nextProps.instanceId &&
     prevProps.value === nextProps.value &&
     prevProps.disabled === nextProps.disabled &&
-    prevProps.aiRan === nextProps.aiRan &&
+    prevProps.aiNotRun === nextProps.aiNotRun &&
     !aiSuggestionChanged // Re-render when suggestion changes (status or ID)
   );
 });

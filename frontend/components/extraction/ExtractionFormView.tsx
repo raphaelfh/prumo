@@ -136,7 +136,7 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
         const value = props.values[key];
         const suggestion = props.aiSuggestions[key];
         questions.push({...coordinate, sectionId: entity.id, label: field.label, place, shown: instanceShown,
-          allowsNoInformation: field.allows_no_information !== false, pending: field.is_required && isEmptyValue(value),
+          allowsNoInformation: field.allows_no_information !== false, gap: !isEmptyValue(value) ? null : field.is_required ? 'required' : 'optional',
           needsLook: needsLookAfterAI(suggestion, value)
             && !props.reviewDecisions?.isAccepted({...coordinate, id: suggestion.id, value: suggestion.value})});
       }

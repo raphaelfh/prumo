@@ -3559,7 +3559,8 @@ export interface paths {
          *     yet published (reusing the per-coord consensus path), then advances to FINALIZED —
          *     atomically, in one transaction/commit. This makes the finalize gates (EmptyFinalize/
          *     IncompleteFinalize) satisfiable naturally for a complete run, retiring the
-         *     no-divergence dead-end. Rejects when a field still diverges unresolved.
+         *     no-divergence dead-end. Rejects when a field still diverges unresolved, and, for a
+         *     reopened article, when it would drop published answers the body does not name.
          *
          *     Manager / consensus only — this publishes canonical values and finalizes; the
          *     gate lives at the API layer because the service-role session bypasses RLS.
@@ -3621,6 +3622,30 @@ export interface paths {
          *     All or nothing. An answer the caller gave meanwhile is never replaced.
          */
         post: operations["keep_published_api_v1_runs__run_id__decisions_keep_published_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/finish-and-publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish And Publish Run
+         * @description Finish and publish in one step, for the only person in the project who can answer.
+         *
+         *     The three steps of a team (ready, consensus, approve) in one transaction, with the same
+         *     gates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can
+         *     answer; any refusal leaves the article as it was.
+         */
+        post: operations["finish_and_publish_run_api_v1_runs__run_id__finish_and_publish_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7021,8 +7046,8 @@ export interface components {
         };
         /**
          * ApproveFinalizeResponse
-         * @description Result of POST /runs/{id}/approve-finalize: the finalized run + how many
-         *     coords the approve-all step published.
+         * @description Result of POST /runs/{id}/approve-finalize and /finish-and-publish: the finalized
+         *     run + how many coords the approve-all step published.
          */
         ApproveFinalizeResponse: {
             /** Published Count */
@@ -13454,6 +13479,18 @@ export interface components {
             needs_host: boolean;
             /** Scopes */
             scopes: string[];
+        };
+        /**
+         * PublishRequest
+         * @description What the person knows when they publish a reopened article.
+         */
+        PublishRequest: {
+            /**
+             * Drop Published
+             * @description How many answers of the published version this one leaves out. Publishing refuses with `PUBLISHED_VALUES_DROPPED` and the count in `details.count` when there are more.
+             * @default 0
+             */
+            drop_published: number;
         };
         /** PublishedStateResponse */
         PublishedStateResponse: {
@@ -26975,7 +27012,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -27089,6 +27130,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_KeepPublishedResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_and_publish_run_api_v1_runs__run_id__finish_and_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ApproveFinalizeResponse_"];
                 };
             };
             /** @description Validation Error */

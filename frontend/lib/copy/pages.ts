@@ -55,7 +55,7 @@ export const pages = {
     extractionScreenEntryKeyDuplicate: 'An entry with that key already exists here. Open it instead, or use a different key.',
   extractionScreenInstancePinned:
     'This entry has a published answer, so it cannot be removed.',
-    extractionScreenFinalizeSuccess: 'Extraction published.',
+    extractionScreenFinalizeSuccess: 'Article published.',
     extractionScreenReopenSuccess: 'Extraction reopened.',
     extractionScreenReopenError: 'Could not reopen the extraction. Try again.',
 } as const;

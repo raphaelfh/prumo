@@ -146,7 +146,7 @@ describe('FieldValueEditor', () => {
   it('multiselect: picks from the options at every density', async () => {
     const onChange = vi.fn();
     render(<FieldValueEditor field={base({ field_type: 'multiselect', allowed_values: [{ value: 'a', label: 'Alpha' }] })} value={[]} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Outcome' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Outcome/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Alpha' }));
     expect(onChange).toHaveBeenCalledWith(['a']);
   });

@@ -38,6 +38,8 @@ beforeEach(() => {
   );
 });
 
+const SAID = 'This entry was removed by someone in your team. Your answer in it was not saved.';
+
 let queryClient: QueryClient;
 function render(initial: RunViewResponse) {
   queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
@@ -75,7 +77,6 @@ describe('an entry removed from the run', () => {
   describe('by somebody else, while an answer in it is on its way', () => {
     const removed = () => server.use(http.post('*/api/v1/runs/:run/decisions', () =>
       HttpResponse.json({ok: false, error: {code: 'ENTRY_REMOVED', message: 'From the server'}}, {status: 409})));
-    const SAID = 'This entry was removed by someone in your team. Your answer in it was not saved.';
 
     it('says it once, reads the run again and holds nobody back', async () => {
       const view = render(viewOf('i', 'kept'));
@@ -84,9 +85,8 @@ describe('an entry removed from the run', () => {
       act(() => view.result.current.updateValue('i', 'a', 'one'));
       act(() => view.result.current.updateValue('i', 'b', 'two'));
       await act(async () => {await view.result.current.saveNow();});
-      const calls = vi.mocked(toast.error).mock.calls;
       // Two answers in one entry share one toast.
-      expect(new Set(calls.map(([text, options]) => `${String(text)}/${String(options?.id)}`))).toEqual(new Set([`${SAID}/entry-removed-i`]));
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
       expect(reread).toHaveBeenCalledWith({queryKey: runsKeys.detail('run')});
       expect(view.result.current).toMatchObject({error: null, conflicted: false});
       expect(useLeaveGuardStore.getState().pages).toEqual([]);
@@ -96,8 +96,118 @@ describe('an entry removed from the run', () => {
       const view = render(viewOf('i', 'kept'));
       removed();
       await act(async () => {await view.result.current.acceptProposal({instanceId: 'i', fieldId: 'a', id: 'p', value: 'x'});});
-      expect(toast.error).toHaveBeenCalledWith(SAID, {id: 'entry-removed-i'});
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
       expect(view.result.current.error).toBeNull();
+    });
+  });
+
+  describe('by somebody else, seen when the run is read again', () => {
+    const gone = (view: ReturnType<typeof render>, next = viewOf('kept')) => view.rerender({currentUserId: 'me', runDetail: next});
+
+    it('says that an answer still waiting to be saved is lost, once for the entry', async () => {
+      const view = render(viewOf('i', 'kept'));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      act(() => view.result.current.updateValue('i', 'b', 'two'));
+      gone(view);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      await act(async () => {await view.result.current.saveNow();});
+      expect(requests).toEqual([]);
+      expect(toast.error).toHaveBeenCalledOnce();
+    });
+
+    it('says so for an answer whose save had failed, and then holds nobody back', async () => {
+      const view = render(viewOf('i', 'kept'));
+      server.use(http.post('*/api/v1/runs/:run/decisions', () => HttpResponse.json({ok: false, error: {code: 'X', message: 'down'}}, {status: 503})));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      await act(async () => {await view.result.current.saveNow().catch(() => undefined);});
+      expect(view.result.current.saveState).toBe('error');
+      vi.mocked(toast.error).mockClear();
+      gone(view);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      await act(async () => {await view.result.current.saveNow();});
+      expect(view.result.current).toMatchObject({error: null, saveState: 'idle'});
+      expect(useLeaveGuardStore.getState().pages).toEqual([]);
+    });
+
+    it('says it once when a refused save told it already', async () => {
+      const view = render(viewOf('i', 'kept'));
+      server.use(http.post('*/api/v1/runs/:run/decisions', () =>
+        HttpResponse.json({ok: false, error: {code: 'ENTRY_REMOVED', message: 'From the server'}}, {status: 409})));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      await act(async () => {await view.result.current.saveNow();});
+      act(() => view.result.current.updateValue('i', 'b', 'typed since'));
+      gone(view);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+    });
+
+    it('says it once when the refusal comes after the run was read again', async () => {
+      const view = render(viewOf('i', 'kept'));
+      let refuse: () => void = () => {};
+      const asked = new Promise<void>(reached => server.use(http.post('*/api/v1/runs/:run/decisions', async () => {
+        const held = new Promise<void>(go => {refuse = go;});
+        reached();
+        await held;
+        return HttpResponse.json({ok: false, error: {code: 'ENTRY_REMOVED', message: 'From the server'}}, {status: 409});
+      })));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      let saving: Promise<void> = Promise.resolve();
+      act(() => {saving = view.result.current.saveNow();});
+      await act(() => asked);
+      gone(view);
+      await act(async () => {refuse(); await saving;});
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+    });
+
+    it('speaks once for an entry and the sections inside it', async () => {
+      const nested = (...instances: object[]) => makeRunView({run: {id: 'run'},
+        entity_types: [{id: 'models', cardinality: 'many', fields: []}, {id: 'sample', cardinality: 'one', fields: []}] as unknown as RunViewResponse['entity_types'],
+        instances: instances as unknown as RunViewResponse['instances']});
+      const model = {id: 'm', entity_type_id: 'models', parent_instance_id: null};
+      const inModel = (id: string) => ({id, entity_type_id: 'sample', parent_instance_id: 'm'});
+      const type = (view: ReturnType<typeof render>) => {
+        for (const id of ['m', 's1', 's2']) act(() => view.result.current.updateValue(id, 'a', 'typed'));
+      };
+      const seen = render(nested(model, inModel('s1'), inModel('s2')));
+      type(seen);
+      gone(seen, nested());
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+
+      vi.mocked(toast.error).mockClear();
+      const refused = render(nested(model, inModel('s1'), inModel('s2')));
+      server.use(http.post('*/api/v1/runs/:run/decisions', () =>
+        HttpResponse.json({ok: false, error: {code: 'ENTRY_REMOVED', message: 'From the server'}}, {status: 409})));
+      type(refused);
+      await act(async () => {await refused.result.current.saveNow();});
+      gone(refused, nested());
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+    });
+
+    it('says nothing when every answer in it was saved, or none was given', async () => {
+      const view = render(viewOf('i', 'empty', 'kept'));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      await act(async () => {await view.result.current.saveNow();});
+      act(() => view.result.current.updateValue('kept', 'a', 'unsaved elsewhere'));
+      gone(view);
+      expect(view.result.current.values).toEqual({kept_a: 'unsaved elsewhere'});
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('by the person', () => {
+    it('says nothing, whatever was unsaved in it', () => {
+      const view = render(viewOf('i', 'kept'));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      act(() => {view.result.current.leaveEntries(['i']);});
+      view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('speaks again when the removal was refused and somebody else removes it later', () => {
+      const view = render(viewOf('i', 'kept'));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      act(() => view.result.current.leaveEntries(['i'])());
+      view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
     });
   });
 });

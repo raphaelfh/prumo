@@ -38,6 +38,11 @@ class OptimisticConcurrencyError(Exception):
     """Raised when expected_version doesn't match the published state."""
 
 
+_SETTLED_MEANWHILE = (
+    "Somebody else settled this question at the same time. Reload the page to see their answer."
+)
+
+
 class ExtractionConsensusService:
     """Append-only consensus + canonical PublishedState writes."""
 
@@ -189,10 +194,7 @@ class ExtractionConsensusService:
         )
         if existing is None:
             # Should be impossible: ON CONFLICT means a row exists.
-            raise OptimisticConcurrencyError(
-                f"PublishedState insert conflicted but row not visible for "
-                f"{run_id}/{instance_id}/{field_id}"
-            )
+            raise OptimisticConcurrencyError(_SETTLED_MEANWHILE)
         rowcount = await self._published.update_with_optimistic_lock(
             run_id=run_id,
             instance_id=instance_id,
@@ -202,9 +204,7 @@ class ExtractionConsensusService:
             expected_version=existing.version,
         )
         if rowcount == 0:
-            raise OptimisticConcurrencyError(
-                f"PublishedState changed during consensus write for {run_id}/{instance_id}/{field_id}"
-            )
+            raise OptimisticConcurrencyError(_SETTLED_MEANWHILE)
         latest = await self._published.get(
             run_id=run_id, instance_id=instance_id, field_id=field_id
         )

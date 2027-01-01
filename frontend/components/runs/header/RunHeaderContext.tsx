@@ -20,6 +20,8 @@ export interface RunHeaderValue {
   isRevision: boolean;
   /** Omitted until the caller's role is known. */
   role?: UserRole;
+  /** Nobody else works on this article: no word about the others, or about comparing. */
+  alone: boolean;
   isBlind: boolean;
   canReveal: boolean;
   onReveal?: () => void;

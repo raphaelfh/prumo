@@ -53,7 +53,7 @@ import {resolveExtractionViewState} from '@/lib/extraction/extractionViewState';
 import {withReviewDecisionStatus} from '@/lib/extraction/proposalDecisionState';
 import {countActionableSuggestions} from '@/lib/ai-extraction/suggestionUtils';
 import {isRunEditable} from '@/lib/runs/editability';
-import {requiredCoordKeys} from '@/lib/runs/requiredCoords';
+import {emptyQuestions, requiredCoordKeys} from '@/lib/runs/requiredCoords';
 import {firstPendingInstanceId} from '@/lib/runs/suggestionLocate';
 import {t} from '@/lib/copy';
 import type {ExtractionRunStage} from '@/types/ai-extraction';
@@ -195,12 +195,15 @@ export default function ExtractionFullScreen() {
   const lifecycle = useRunLifecycleScreen({
     kind: 'extraction',
     ownLeft: totalFields - completedFields,
+    empty: emptyQuestions(instances, entityTypes, values),
     projectId,
     runId: activeRunId,
     runDetail,
     permissions,
     currentUserId,
     values,
+    unkept: runValues.unkept,
+    keepPublished: runValues.keepPublished,
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
     requiredCoords: requiredCoordKeys(instances, entityTypes),
@@ -292,6 +295,7 @@ export default function ExtractionFullScreen() {
     values,
     currentUserId,
     isManager: permissions.userRole === 'manager',
+    onRemoving: runValues.leaveEntries,
     onRemoved: refetchRun,
   });
 
@@ -443,7 +447,8 @@ export default function ExtractionFullScreen() {
         decisionsByCoord: lifecycle.reviewers.summary.decisionsByCoord,
         entityTypes,
         instances,
-        ownValues: values,
+        formValues: values,
+        finalized: lifecycle.finalized,
         currentUserId: userId,
         reviewerLabelById: lifecycle.reviewers.profiles.labelById,
         reviewerAvatarById: lifecycle.reviewers.profiles.avatarById,
@@ -489,7 +494,7 @@ export default function ExtractionFullScreen() {
         consensus={{
           entityTypes,
           instances,
-          ownValues: values,
+          formValues: values,
           // A deeper history window (50) so adopted versions rarely fall
           // outside it; a not-yet-loaded/failed map passes null so no coord mislabels.
           aiTrace: {

@@ -12,10 +12,11 @@ const makeArgs = (overrides: Partial<BuildTransitionArgs> = {}): BuildTransition
   stage: 'extract',
   canResolveConflicts: false,
   canReview: true,
+  alone: false,
   own: OWN,
   readyCount: 0,
   consensus: SETTLED,
-  onMarkReady: noop,
+  onFinish: noop,
   onStartConsensus: noop,
   onApproveFinalize: noop,
   onFinishBlocked: noop,
@@ -31,11 +32,11 @@ describe.each(['extraction', 'qa'] as const)('buildTransition, the shared machin
   });
 
   it('whoever fills the form finishes it', () => {
-    const onMarkReady = vi.fn();
-    const r = build({ onMarkReady });
+    const onFinish = vi.fn();
+    const r = build({ onFinish });
     expect(r).toMatchObject({ to: 'consensus', tooltip: runs.finishTooltip, gate: { ok: true } });
     expect(r!.label).toBe(kind === 'qa' ? qa.runHeaderFinishAssessment : extraction.runHeaderFinishExtraction);
-    expect(r!.onAdvance).toBe(onMarkReady);
+    expect(r!.onAdvance).toBe(onFinish);
   });
 
   it('once finished, says so and that the answers can still change', () => {
@@ -123,4 +124,13 @@ it('Finish waits for the required fields, and the click goes to the next one', (
   const r = buildTransition(makeArgs({ own: { ...OWN, hasAnswers: true, left: 27 }, onFinishBlocked }));
   expect(r!.gate).toEqual({ ok: false, reason: runs.finishBlocked.replace('{{count}}', '27') });
   expect(r!.onAdvance).toBe(onFinishBlocked);
+});
+
+it.each(['extraction', 'qa'] as const)('alone, Finish publishes too, and nothing starts a consensus (%s)', (kind) => {
+  const onFinish = vi.fn();
+  for (const isReady of [false, true]) {
+    const r = buildTransition(makeArgs({ kind, alone: true, canResolveConflicts: true, own: { ...OWN, isReady }, readyCount: 1, onFinish }));
+    expect(r).toMatchObject({ label: runs.finishAndPublish, tooltip: runs.finishAndPublishTooltip, gate: { ok: true } });
+    expect(r!.onAdvance).toBe(onFinish);
+  }
 });

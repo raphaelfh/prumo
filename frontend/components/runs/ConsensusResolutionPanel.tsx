@@ -11,6 +11,7 @@ import {
   type ComparisonEntityType,
   type ComparisonInstance,
   type ConsensusTraceContext,
+  type DroppedPublished,
 } from '@/components/runs/RunReviewerComparison';
 import { isValueEmpty } from '@/lib/extraction/valueSemantics';
 import { t } from '@/lib/copy';
@@ -23,11 +24,12 @@ export interface ConsensusResolutionPanelProps {
   summary: ReviewerSummary;
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
-  /** Form values keyed by `coordKey` — the read-only fallback's "You" column. */
-  ownValues: Record<string, unknown>;
+  /** The caller's form, by `coordKey`: the read-only fallback's "You" column. */
+  formValues: Record<string, unknown>;
   reviewerLabelById: Record<string, string>;
   reviewerAvatarById: Record<string, string | null | undefined>;
   isResolving: boolean;
+  dropped?: DroppedPublished;
   peersRevealed: boolean;
   /** Whether this caller may resolve (arbitrator for extraction; reviewer for QA). */
   canResolve: boolean;
@@ -53,10 +55,11 @@ export function ConsensusResolutionPanel({
   summary,
   entityTypes,
   instances,
-  ownValues,
+  formValues,
   reviewerLabelById,
   reviewerAvatarById,
   isResolving,
+  dropped,
   peersRevealed,
   canResolve,
   aiTrace,
@@ -65,7 +68,7 @@ export function ConsensusResolutionPanel({
 }: ConsensusResolutionPanelProps) {
   // A viewer, or a reviewer who gave no answer, sees nobody's: an empty column would say that there are none.
   const nothingToRead =
-    !canResolve && summary.decisionsByCoord.size === 0 && Object.values(ownValues).every(isValueEmpty);
+    !canResolve && summary.decisionsByCoord.size === 0 && Object.values(formValues).every(isValueEmpty);
   const hasSuggestions = Object.keys(aiTrace?.aiSuggestions ?? {}).length > 0;
   return (
     <div className="space-y-4 p-4" data-testid="consensus-panel">
@@ -74,7 +77,8 @@ export function ConsensusResolutionPanel({
         decisionsByCoord={summary.decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={ownValues}
+        formValues={formValues}
+        finalized={false}
         currentUserId={aiTrace?.currentUserId ?? null}
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -83,6 +87,7 @@ export function ConsensusResolutionPanel({
           canResolve
             ? {
                 view: resolution,
+                dropped,
                 disabled: isResolving,
                 peersRevealed,
                 onSelectExisting,

@@ -116,7 +116,7 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
   return (
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
-        <Button aria-label={props.ariaLabel} variant="outline" size={size} className={cn('w-full justify-between', className)} disabled={disabled}>
+        <Button aria-label={props.ariaLabel && `${props.ariaLabel}: ${summary || resolvedPlaceholder}`} variant="outline" size={size} className={cn('w-full justify-between', className)} disabled={disabled}>
             <span className={cn('truncate text-left font-normal', !summary && 'text-muted-foreground')}>{summary || resolvedPlaceholder}</span>
           <ChevronDown aria-hidden className="text-muted-foreground" />
         </Button>

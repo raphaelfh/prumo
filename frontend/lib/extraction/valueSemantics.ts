@@ -7,8 +7,9 @@
  * copies that used to drift.
  *
  * Empty ⇔ no resolved `absent_reason` marker AND, after peeling one `{value}`
- * envelope, the value is `null` / `undefined` / `''`. Whitespace, `0`, `false`,
- * `[]` and non-envelope dicts are all filled.
+ * envelope, the value is `null` / `undefined` / `''`, a multi-select with nothing
+ * chosen and nothing typed, or "Other" with nothing typed in its box. Whitespace,
+ * `0`, `false` and other dicts are filled.
  *
  * A coordinate may carry a coded disposition sibling
  * `{ value: null, absent_reason: <code> }` (ADR-0016) — the source is silent, or
@@ -82,11 +83,20 @@ export function valueAbsentReason(raw: unknown): string | null {
   return null;
 }
 
-/** True when `raw` carries no information — no resolved marker, and null/undefined/'' after one peel. */
+const isBlank = (item: unknown): boolean => item === null || item === undefined || item === '';
+
+/** True when `raw` carries no information: no resolved marker, and after one peel nothing typed and nothing chosen. */
 export function isValueEmpty(raw: unknown): boolean {
   if (valueAbsentReason(raw) !== null) return false;
   const value = unwrapValueEnvelope(raw);
-  return value === null || value === undefined || value === '';
+  if (Array.isArray(value)) return value.every(isBlank);
+  if (value && typeof value === 'object' && 'selected' in value) {
+    const choice = value as { selected: unknown; other_text?: unknown; other_texts?: unknown };
+    if (choice.selected === 'other') return isBlank(choice.other_text);
+    const others = Array.isArray(choice.other_texts) ? choice.other_texts : [];
+    return Array.isArray(choice.selected) && choice.selected.every(isBlank) && others.every(isBlank);
+  }
+  return isBlank(value);
 }
 
 /** True when a stored value counts as "filled" — a real value or a resolved marker. The inverse of `isValueEmpty`. */

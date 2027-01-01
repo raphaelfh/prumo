@@ -13,7 +13,7 @@ import {ExtractionReviewRow} from './ExtractionReviewRow';
 export interface ReviewWorkspace {
   proposals: RunDetailResponse['proposals'];
   navigation: ReturnType<typeof useReviewNavigation>;
-  decisions: Pick<RunValues, 'isAccepted' | 'acceptedProposalIdFor' | 'acceptProposal' | 'saving' | 'pendingDecision' | 'error' | 'canUndo' | 'undoTarget' | 'undoLatestLocalDecision' | 'canRedo' | 'redoTarget' | 'redoLatestLocalDecision' | 'conflicted' | 'resumeDraftAfterConflict'>;
+  decisions: Pick<RunValues, 'isAccepted' | 'acceptedProposalIdFor' | 'acceptProposal' | 'saving' | 'pendingDecision' | 'error' | 'canUndo' | 'undoTarget' | 'undoLatestLocalDecision' | 'canRedo' | 'redoTarget' | 'redoLatestLocalDecision' | 'conflicted'>;
   widths: Record<string, number>;
   columns: ReturnType<typeof useResizableTableColumns>;
   activeProposal: {instanceId: string; fieldId: string; proposal: AISuggestion} | null;

@@ -8531,7 +8531,7 @@
         "type": "object"
       },
       "ApproveFinalizeResponse": {
-        "description": "Result of POST /runs/{id}/approve-finalize: the finalized run + how many\ncoords the approve-all step published.",
+        "description": "Result of POST /runs/{id}/approve-finalize and /finish-and-publish: the finalized\nrun + how many coords the approve-all step published.",
         "properties": {
           "published_count": {
             "title": "Published Count",
@@ -13540,7 +13540,7 @@
             "items": {
               "$ref": "#/components/schemas/RunCoordinate"
             },
-            "maxItems": 5000,
+            "maxItems": 2000,
             "minItems": 1,
             "title": "Coordinates",
             "type": "array"
@@ -22249,6 +22249,20 @@
           "global_key_available"
         ],
         "title": "ProviderRead",
+        "type": "object"
+      },
+      "PublishRequest": {
+        "description": "What the person knows when they publish a reopened article.",
+        "properties": {
+          "drop_published": {
+            "default": 0,
+            "description": "How many answers of the published version this one leaves out. Publishing refuses with `PUBLISHED_VALUES_DROPPED` and the count in `details.count` when there are more.",
+            "minimum": 0.0,
+            "title": "Drop Published",
+            "type": "integer"
+          }
+        },
+        "title": "PublishRequest",
         "type": "object"
       },
       "PublishedStateResponse": {
@@ -46095,7 +46109,7 @@
     },
     "/api/v1/runs/{run_id}/approve-finalize": {
       "post": {
-        "description": "One-action consensus \u2192 finalized for extraction and QA runs.\n\nPublishes the agreed value for every existing-instance \u00d7 field coord that is not\nyet published (reusing the per-coord consensus path), then advances to FINALIZED \u2014\natomically, in one transaction/commit. This makes the finalize gates (EmptyFinalize/\nIncompleteFinalize) satisfiable naturally for a complete run, retiring the\nno-divergence dead-end. Rejects when a field still diverges unresolved.\n\nManager / consensus only \u2014 this publishes canonical values and finalizes; the\ngate lives at the API layer because the service-role session bypasses RLS.",
+        "description": "One-action consensus \u2192 finalized for extraction and QA runs.\n\nPublishes the agreed value for every existing-instance \u00d7 field coord that is not\nyet published (reusing the per-coord consensus path), then advances to FINALIZED \u2014\natomically, in one transaction/commit. This makes the finalize gates (EmptyFinalize/\nIncompleteFinalize) satisfiable naturally for a complete run, retiring the\nno-divergence dead-end. Rejects when a field still diverges unresolved, and, for a\nreopened article, when it would drop published answers the body does not name.\n\nManager / consensus only \u2014 this publishes canonical values and finalizes; the\ngate lives at the API layer because the service-role session bypasses RLS.",
         "operationId": "approve_and_finalize_run_api_v1_runs__run_id__approve_finalize_post",
         "parameters": [
           {
@@ -46109,6 +46123,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PublishRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -46312,6 +46343,72 @@
           }
         ],
         "summary": "Keep Published",
+        "tags": [
+          "extraction-runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/finish-and-publish": {
+      "post": {
+        "description": "Finish and publish in one step, for the only person in the project who can answer.\n\nThe three steps of a team (ready, consensus, approve) in one transaction, with the same\ngates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can\nanswer; any refusal leaves the article as it was.",
+        "operationId": "finish_and_publish_run_api_v1_runs__run_id__finish_and_publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PublishRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ApproveFinalizeResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Finish And Publish Run",
         "tags": [
           "extraction-runs"
         ]

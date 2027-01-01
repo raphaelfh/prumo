@@ -60,8 +60,8 @@ export interface SectionNavHandle {
   revealQuestion: (question: FormQuestion, focus: 'row' | 'control') => void;
   /**
    * Goes to the next gap after the question last worked on and returns it, or
-   * null when there is none. `isGap` looks for something other than "required
-   * and empty", e.g. what the AI did not find.
+   * null when there is none. `isGap` looks for something other than a question
+   * with no answer, e.g. what the AI did not find.
    */
   goToNextGap: (isGap?: (question: FormQuestion) => boolean) => FormQuestion | null;
 }
@@ -191,7 +191,7 @@ export function SectionNavLayout({ items, activeId, onSelect, onActivate, questi
         items={items}
         activeId={activeId}
         onSelect={id => revealSection(id)}
-        onJumpToNextPending={() => goToNextGap()}
+        onJumpToNextPending={canJump ? () => goToNextGap() : undefined}
       />
     </div>
   );

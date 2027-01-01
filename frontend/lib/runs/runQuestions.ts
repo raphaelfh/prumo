@@ -17,25 +17,62 @@ export interface RunQuestion {
   /** Going on deletes something. */
   destructive?: boolean;
   onConfirm: () => void | Promise<void>;
+  /** The other ways on, beside the primary one. */
+  others?: {
+    label: string;
+    onSelect: () => void | Promise<void>;
+    /** It brings something on screen: it runs when the dialog has closed and given the focus back. */
+    shows?: boolean;
+  }[];
 }
 
-type QuestionText = Omit<RunQuestion, 'onConfirm'>;
+type QuestionText = Omit<RunQuestion, 'onConfirm' | 'others'>;
+
+const counted = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{{count}}', String(n)));
 
 export function reopenRevisionQuestion(): QuestionText {
   return {
     title: t('runs', 'reopenRevisionTitle'),
-    lines: [t('runs', 'reopenRevisionEffect'), t('runs', 'reopenRevisionKeep')],
+    lines: [t('runs', 'reopenRevisionEffect'), t('runs', 'reopenRevisionKeep'), t('runs', 'reopenRevisionDrop')],
     confirmLabel: t('runs', 'reopenForRevision'),
   };
 }
 
-/** Null when the caller's own form has no required question left. */
-export function finishQuestion(p: { left: number }): QuestionText | null {
-  if (p.left === 0) return null;
+/** What one person's Finish leaves open on their own form. */
+export interface FinishGaps {
+  /** Published before the reopen, and neither kept, changed nor cleared. */
+  unkept: number;
+  /** Questions with no answer, those left out. */
+  empty: number;
+}
+
+/** The words of Finish; `publishes` when the same click publishes (a person alone). Null when nothing is open. */
+export function finishQuestion({ unkept, empty }: FinishGaps, publishes: boolean): QuestionText | null {
+  if (unkept === 0 && empty === 0) return null;
+  const lines: string[] = [];
+  if (unkept > 0) lines.push(counted(unkept, t('runs', 'finishUnkeptOne'), t('runs', 'finishUnkept')));
+  if (empty > 0) {
+    lines.push(unkept > 0
+      ? counted(empty, t('runs', 'finishEmptyTooOne'), t('runs', 'finishEmptyToo'))
+      : counted(empty, t('runs', 'finishEmptyOne'), t('runs', 'finishEmpty')));
+  }
+  if (unkept > 0) lines.push(t('runs', 'finishUnkeptEffect'));
+  else lines.push(publishes ? t('runs', 'finishPublishEffect') : t('runs', 'finishEffect'));
+  const keep = publishes ? t('runs', 'publishKeep') : t('runs', 'finishKeep');
+  const anyway = publishes ? t('runs', 'publishAnyway') : t('runs', 'finishAnyway');
   return {
-    title: t('runs', 'finishTitle'),
-    lines: [t('runs', 'finishLeft').replace('{{count}}', String(p.left)), t('runs', 'finishEffect')],
-    confirmLabel: t('runs', 'finishConfirm'),
+    title: publishes ? t('runs', 'finishPublishTitle') : t('runs', 'finishTitle'),
+    lines,
+    confirmLabel: unkept > 0 ? keep : anyway,
+  };
+}
+
+/** A person alone publishes, and somebody who left the project had answered differently. */
+export function answersDifferQuestion(): QuestionText {
+  return {
+    title: t('runs', 'answersDifferTitle'),
+    lines: [t('runs', 'answersDifferEffect')],
+    confirmLabel: t('runs', 'answersDifferConfirm'),
   };
 }
 
@@ -59,8 +96,11 @@ export function finalizeQuestion(p: {
   singleFiller: number;
   /** Required questions nobody answered (quality assessment has no gate on them). */
   unanswered: number;
+  /** Published before the reopen, and in nobody's answers now. */
+  dropped: number;
 }): QuestionText | null {
   const lines: string[] = [];
+  if (p.dropped > 0) lines.push(counted(p.dropped, t('runs', 'finalizeDroppedOne'), t('runs', 'finalizeDropped')));
   if (p.unanswered > 0) lines.push(t('runs', 'finalizeUnanswered').replace('{{count}}', String(p.unanswered)));
   if (p.participants < p.expected) {
     lines.push(t('runs', 'finalizeMissingReviewers')
@@ -68,7 +108,11 @@ export function finalizeQuestion(p: {
   }
   if (p.singleFiller > 0) lines.push(t('runs', 'finalizeSingleFiller').replace('{{count}}', String(p.singleFiller)));
   if (lines.length === 0) return null;
-  return { title: t('runs', 'finalizeTitle'), lines, confirmLabel: t('extraction', 'configPublishButton') };
+  return {
+    title: t('runs', 'finalizeTitle'),
+    lines,
+    confirmLabel: p.dropped > 0 ? t('runs', 'publishWithout') : t('extraction', 'configPublishButton'),
+  };
 }
 
 /** `resolvedCount`: the consensus decisions that going back deletes. */

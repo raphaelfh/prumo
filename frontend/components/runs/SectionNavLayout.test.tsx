@@ -20,14 +20,14 @@ const items: SectionNavItem[] = [
   { id: 's1', label: 'Source of data', requiredTotal: 2, requiredFilled: 1, state: 'in_progress', level: 0 },
 ];
 
-const question = (sectionId: string, fieldId: string, pending = true): FormQuestion => ({
-  instanceId: 'i', fieldId, sectionId, label: fieldId, place: sectionId, pending,
+const question = (sectionId: string, fieldId: string, gap: FormQuestion['gap'] = 'required'): FormQuestion => ({
+  instanceId: 'i', fieldId, sectionId, label: fieldId, place: sectionId, gap,
 });
 const rowId = (fieldId: string) => questionRowId({ instanceId: 'i', fieldId });
 
 function Layout() {
   return (
-    <SectionNavLayout items={items} activeId="s1" onSelect={vi.fn()} questions={[question('s1', 'answered', false), question('s1', 'pending')]}>
+    <SectionNavLayout items={items} activeId="s1" onSelect={vi.fn()} questions={[question('s1', 'answered', null), question('s1', 'pending')]}>
       <div id={rowId('pending')} tabIndex={-1} data-field-row>
         <input aria-label="pending" />
       </div>
@@ -148,7 +148,7 @@ describe('SectionNavLayout — section open state', () => {
     { id: 'done', label: 'Complete section', requiredTotal: 1, requiredFilled: 1, state: 'complete', level: 0 },
     { id: 'todo', label: 'Pending section', requiredTotal: 2, requiredFilled: 0, state: 'empty', level: 0 },
   ];
-  const sectionQuestions = [question('done', 'done', false), question('todo', 'todo')];
+  const sectionQuestions = [question('done', 'done', null), question('todo', 'todo')];
 
   it('mod+Enter opens the next closed section that still needs answers, leaving complete ones closed', async () => {
     render(
@@ -244,7 +244,7 @@ describe('SectionNavLayout, going to the next gap', () => {
   it('answers null when nothing is missing', () => {
     const nav = createRef<SectionNavHandle>();
     render(
-      <SectionNavLayout ref={nav} items={items} activeId="s1" onSelect={vi.fn()} questions={[question('s1', 'a', false)]}>
+      <SectionNavLayout ref={nav} items={items} activeId="s1" onSelect={vi.fn()} questions={[question('s1', 'a', null)]}>
         <input aria-label="a" />
       </SectionNavLayout>,
     );

@@ -62,7 +62,7 @@ class RunCoordinate(BaseModel):
 class KeepPublishedRequest(BaseModel):
     """The questions whose previously published value the caller keeps as their own answer."""
 
-    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=5000)
+    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=2000)
 
 
 class CreateConsensusRequest(BaseModel):
@@ -82,6 +82,19 @@ class CreateConsensusRequest(BaseModel):
 class AdvanceStageRequest(BaseModel):
     target_stage: str = Field(
         pattern="^(pending|extract|consensus|finalized|cancelled)$",
+    )
+
+
+class PublishRequest(BaseModel):
+    """What the person knows when they publish a reopened article."""
+
+    drop_published: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "How many answers of the published version this one leaves out. Publishing refuses "
+            "with `PUBLISHED_VALUES_DROPPED` and the count in `details.count` when there are more."
+        ),
     )
 
 
@@ -199,8 +212,8 @@ class RunSummaryResponse(BaseModel):
 
 
 class ApproveFinalizeResponse(BaseModel):
-    """Result of POST /runs/{id}/approve-finalize: the finalized run + how many
-    coords the approve-all step published."""
+    """Result of POST /runs/{id}/approve-finalize and /finish-and-publish: the finalized
+    run + how many coords the approve-all step published."""
 
     run: RunSummaryResponse
     published_count: int

@@ -488,6 +488,19 @@ async def test_a_manager_is_told_what_is_ready_to_compare_and_a_reviewer_is_not(
     assert await _to_compare(db_session, w, OTHER) is None
 
 
+async def test_somebody_who_works_alone_has_nothing_to_compare(db_session: AsyncSession) -> None:
+    w = await _world(db_session)
+    await _ready(db_session, await _run(db_session, w, w.aids[0], "extract", 0), ME)
+    await db_session.execute(
+        text(
+            "UPDATE public.project_members SET role = 'viewer' "
+            "WHERE project_id = :project AND user_id = :other"
+        ),
+        {"project": PID, "other": OTHER},
+    )
+    assert await _to_compare(db_session, w, ME) == set()
+
+
 @pytest.mark.parametrize("kind", ["extraction", "quality_assessment"])
 async def test_each_article_says_the_stage_of_its_resolved_run(
     db_session: AsyncSession, kind: ArticleProgressKind
