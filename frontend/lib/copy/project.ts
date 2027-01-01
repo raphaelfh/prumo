@@ -4,6 +4,7 @@
 export const project = {
     viewLoading: 'Loading project…',
     viewNotFound: 'Project not found',
+    viewNotFoundBody: 'You are no longer in this project, or it was deleted. A project manager can invite you again.',
     viewForbiddenTitle: 'You do not have access to this project',
     viewForbiddenBody: 'Ask a project manager to add you.',
     viewBackToProjects: 'Back to projects',

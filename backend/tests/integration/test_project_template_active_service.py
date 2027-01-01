@@ -140,7 +140,7 @@ async def test_set_active_raises_for_unknown_template(
             template_id=unknown_id,
             is_active=True,
         )
-    assert str(unknown_id) in str(exc.value)
+    assert "was not found in this project" in str(exc.value)
 
 
 @pytest.mark.asyncio
@@ -189,7 +189,7 @@ async def test_deactivating_last_active_extraction_template_raises(
             template_id=SEED.primary_template,
             is_active=False,
         )
-    assert "only active extraction template" in str(exc.value)
+    assert "the only form in use" in str(exc.value)
 
     # Confirm the template is still active after the failed call.
     db_value = (

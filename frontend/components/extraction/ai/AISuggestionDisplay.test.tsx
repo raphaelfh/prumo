@@ -23,7 +23,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
+vi.mock('@/lib/copy', () => ({
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 
 import { AISuggestionDisplay } from './AISuggestionDisplay';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';

@@ -250,11 +250,12 @@ export default function ProjectView() {
     );
   }
 
-  if (load.status === 'failed' && load.kind === 'forbidden') {
+  if (load.status === 'failed' && load.kind !== 'failed') {
+    const missing = load.kind === 'not_found';
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-2 px-4 text-center">
-        <h2 className="text-lg font-semibold text-foreground">{t('project', 'viewForbiddenTitle')}</h2>
-        <p className="text-sm text-muted-foreground">{t('project', 'viewForbiddenBody')}</p>
+        <h2 className="text-lg font-semibold text-foreground">{t('project', missing ? 'viewNotFound' : 'viewForbiddenTitle')}</h2>
+        <p className="text-sm text-muted-foreground">{t('project', missing ? 'viewNotFoundBody' : 'viewForbiddenBody')}</p>
         <Link to="/" className="mt-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
           {t('project', 'viewBackToProjects')}
         </Link>
@@ -262,7 +263,7 @@ export default function ProjectView() {
     );
   }
 
-  if (load.status === 'failed' && load.kind === 'failed') {
+  if (load.status === 'failed' || !project) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <ErrorState
@@ -270,14 +271,6 @@ export default function ProjectView() {
           message={t('project', 'viewErrorMessage')}
           onRetry={retryProject}
         />
-      </div>
-    );
-  }
-
-  if (load.status === 'failed' || !project) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p>{t('project', 'viewNotFound')}</p>
       </div>
     );
   }

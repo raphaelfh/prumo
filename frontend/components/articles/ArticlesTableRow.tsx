@@ -148,7 +148,7 @@ function ArticlesTableRow({
                 <TableCell className={TABLE_CELL_CLASS}
                            style={getColumnStyle('pdf')}>
                     <div className="flex items-center gap-1 min-w-0">
-                    {mainFile === null ? (
+                    {mainFile === null || (!mainFile && !actions.canAttach) ? (
                         <span className="text-[12px] text-muted-foreground">–</span>
                     ) : mainFile ? (
                         <Tooltip>

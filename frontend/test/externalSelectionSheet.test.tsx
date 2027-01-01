@@ -195,7 +195,7 @@ describe('ExternalSelectionEntry and sheet', () => {
     await user.click(within(confirm).getByRole('button', {name: 'Remove all'}));
     await waitFor(() => expect(removeExternalSelections).toHaveBeenCalledTimes(1));
     expect(removeExternalSelections).toHaveBeenCalledWith('p1', ['a1', 'a2']);
-    expect(await within(sheet).findByText('No reports are externally selected.')).toBeInTheDocument();
+    expect(await within(sheet).findByText('No articles are externally selected.')).toBeInTheDocument();
     expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
     expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
   });

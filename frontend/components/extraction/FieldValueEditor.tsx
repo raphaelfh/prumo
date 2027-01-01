@@ -116,15 +116,21 @@ function NumberEditor({field, value, onChange, disabled, compact, className, ans
   const [notANumber, setNotANumber] = useState(false);
   const number = extractValue(value);
   // Only units the server accepts: the configured ones (first is the
-  // default), else the field's own unit.
-  const units = field.allowed_units?.length ? field.allowed_units : field.unit ? [field.unit] : [];
-  const unit = extractUnit(value) ?? units[0];
+  // default), else the field's own unit. A stored unit the list no longer has
+  // stays readable: the default in its place would change the number's meaning.
+  const offered = field.allowed_units?.length ? field.allowed_units : field.unit ? [field.unit] : [];
+  const storedUnit = extractUnit(value);
+  const units = storedUnit && !offered.includes(storedUnit) ? [...offered, storedUnit] : offered;
+  const unit = storedUnit ?? units[0];
   const choosesUnit = units.length > 1;
   const showMessage = notANumber && !answered;
+  // The server refuses a changed number with such a unit, so the reader is asked for another one.
+  const retiredUnit = !disabled && choosesUnit && !offered.includes(unit) ? unit : null;
 
   return (
     <div className="space-y-1">
-      <div className={cn('flex gap-2', compact && 'min-w-0 gap-1')}>
+      {/* The number never gives up its room: the unit goes to a second line first. */}
+      <div className={cn('flex min-w-0 flex-wrap gap-2', compact && 'gap-1')}>
         <Input
           aria-label={field.label}
           aria-invalid={showMessage || undefined}
@@ -139,11 +145,11 @@ function NumberEditor({field, value, onChange, disabled, compact, className, ans
             if (e.currentTarget.validity.badInput) e.currentTarget.value = '';
           }}
           disabled={disabled}
-          className={cn('h-8 min-w-0 flex-1 text-sm', compact && 'px-2', className, showMessage && 'border-destructive')}
+          className={cn('h-8 w-auto min-w-20 flex-1 text-sm', compact && 'px-2', className, showMessage && 'border-destructive')}
         />
         {choosesUnit ? (
           <Select value={unit} onValueChange={(next) => onChange({ value: number, unit: next })} disabled={disabled}>
-            <SelectTrigger aria-label={field.label} className={cn('w-32 shrink-0', compact && 'h-8 w-auto max-w-24 gap-1 px-2')}>
+            <SelectTrigger aria-label={field.label} className={cn('h-8 w-auto min-w-32 max-w-full shrink-0', compact && 'min-w-0 gap-1 px-2')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -163,6 +169,9 @@ function NumberEditor({field, value, onChange, disabled, compact, className, ans
       </div>
       {showMessage && (
         <p id={messageId} role="alert" className="text-xs text-destructive">{t('extraction', 'fieldMustBeNumber')}</p>
+      )}
+      {retiredUnit && (
+        <p role="status" className="text-xs text-warning">{t('extraction', 'fieldUnitRetired').replace('{{unit}}', retiredUnit)}</p>
       )}
     </div>
   );

@@ -219,7 +219,7 @@ async def preview(
     try:
         roles = await read_field_roles(db, project_id=project_id, template_id=template_id)
     except ProjectTemplateNotFoundError as exc:
-        raise NotFoundError("Project template") from exc
+        raise NotFoundError("Form") from exc
     if not mapped_roles(roles):
         return _empty(template_id, roles_present=[])
 

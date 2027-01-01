@@ -105,6 +105,10 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
   const nested: Line['nested'] = by.length > 0 ? 'deeper' : true;
   return [
     {id: 'screened', label: t('screening', 'prismaScreened'), count: counts.screened},
+    // As in the diagram: the lines below add up to these.
+    ...(counts.screened_decided === counts.screened
+      ? []
+      : [{id: 'with-outcome', label: t('screening', 'prismaDecided'), count: counts.screened_decided, nested: true}]),
     // An older server sends no such count.
     ...(counts.not_yet_screened === undefined
       ? []
@@ -115,6 +119,9 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
     {id: 'ta-included', label: t('screening', 'prismaTaIncluded'), count: counts.ta_included},
     ...(counts.kept_by_automation
       ? [{id: 'kept-by-ai', label: t('reporting', 'keptByAutomation'), count: counts.kept_by_automation, nested: true}]
+      : []),
+    ...(counts.ta_maybe > 0
+      ? [{id: 'ta-maybe', label: t('screening', 'prismaTaMaybe'), count: counts.ta_maybe}]
       : []),
   ];
 }

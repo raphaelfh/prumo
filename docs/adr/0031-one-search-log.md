@@ -47,7 +47,8 @@ A search is corrected or withdrawn, not deleted. A withdrawn one counts nowhere,
 - Each **further record** that a live search found counts once more, under the source that found it. So an article that two databases gave is two records identified and one duplicate removed.
 - A **strong** id is one the source gave (a PMID, an NCT number, the database's own number). It names one record of that source, whatever the number of searches that found it.
 - A **weak** id is missing or was made by prumo (a fingerprint of the row, a Zotero key). It only tells apart the rows of one import, so where a source holds an article by weak ids alone, the import with the most of them counts, not the sum.
-- Searches that were withdrawn are left out. An import with no search counts further records only when it came from PubMed, as before the log.
+- Searches that were withdrawn are left out.
+- A file whose source nobody named counts its copies too, as *Source not recorded*. PRISMA 2020 counts every record found and asks for the number of each source only "if feasible". Each such file is a source of its own, and the same file again is not. A Zotero import with no search counts only its articles: it matches by item key alone, so it leaves out no copy of a record from elsewhere.
 
 ### Searching in prumo is a goal
 
@@ -61,6 +62,7 @@ The roadmap once listed direct database search as a non-goal. That is reversed: 
 - Bad: the rule is long, and a change to it changes the figures of projects that exist. Its tests pin those figures.
 - Bad: *found*, *imported* and *identified* are three figures that differ for good reasons, and a reader must be told so.
 - Bad: records with no search recorded still count, under their channel. The report says how many they are.
+- Bad: a second export of the same results, with no source named, counts its records again. With the source named it does not, where the site numbers its records.
 - Bad: a PMID linked to two PubMed articles of an old project now counts both.
 
 ## More Information

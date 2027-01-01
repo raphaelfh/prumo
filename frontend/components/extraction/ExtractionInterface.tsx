@@ -195,6 +195,7 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
               key={activeTemplate.id}
               projectId={projectId}
               templateId={activeTemplate.id}
+              templateName={activeTemplate.name}
               onActiveTemplateChanged={handleActiveTemplateChanged}
               showNumbers={asksForNumbers(location.state)}
             />
@@ -232,6 +233,7 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
           currentListIds={exportIds}
           scope={listScope}
           isManager={isManager}
+          hasAnalysis
         />
       )}
     </div>

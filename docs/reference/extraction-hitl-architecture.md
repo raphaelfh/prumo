@@ -110,7 +110,7 @@ are the **internal lifecycle**, NOT the model end users see. The UI presents
 | --- | --- |
 | **Extract** | `pending`, `extract` |
 | **Consensus** | `consensus` |
-| **Finalized** | `finalized` |
+| **Published** | `finalized` |
 
 `extract` is the single editable stage (ADR-0014 collapsed the former
 `proposal` + `review` into it). The AI writes `ai` proposals and humans write
@@ -120,7 +120,7 @@ is no `proposal → review` auto-advance and no boundary materialization. The
 shared RunHeader maps `extract` to a single node labelled **Extraction**
 (extraction runs) or **Assessment** (QA runs), presented as one current-stage
 chip (`RunHeader.RunStatus`) whose popover holds the 3-node timeline —
-Extraction/Assessment → Consensus → Finalized — plus reviewer/divergence/role
+Extraction/Assessment → Consensus → Published — plus reviewer/divergence/role
 status (design:
 `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-02-run-header-declutter-design.md`).
 The primary action is one role/phase-aware control (ADR-0015; labels renamed
@@ -129,7 +129,7 @@ The primary action is one role/phase-aware control (ADR-0015; labels renamed
 per-reviewer ready flag via `POST /runs/{id}/ready` — it does **not**
 advance the run),
 **"Start consensus"** for a manager/consensus in Extract (advances
-`extract → consensus`), and **"Approve & finalize"** for a
+`extract → consensus`), and **"Publish"** for a
 manager/consensus in Consensus
 (`POST /runs/{id}/approve-finalize` — publishes every agreed coord then advances,
 enabled only when complete and every divergence is resolved). The legacy header
@@ -141,7 +141,7 @@ and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 ## 3. Database — final schema
 
 All tables live in the `public` schema with RLS enabled. Last
-migration that touched `extraction_*`: `0104_article_write_reviewer_rls`
+migration that touched `extraction_*`: `0126_browser_rights`
 (post-squash numbering; the head of the whole schema is the last file of
 `backend/alembic/versions/`). Update this line in any PR that adds an
 `extraction_*` migration.
@@ -169,11 +169,13 @@ rows; usage behind a section that failed after answered calls, a degraded
 verify, or a flow that rolled back is in the ledger only — the ledger is
 authoritative for failed paths.
 
-**API-only writes (0081).** `authenticated` holds SELECT but no
-INSERT/UPDATE/DELETE on `article_text_blocks` and the extraction history
-tables (evidence, reviewer decisions and states, consensus decisions,
-published states, proposal records), and no INSERT/UPDATE on
-`article_files` (DELETE stays); the backend is the one writer and the RLS
+**API-only work (0081, 0126).** `authenticated` holds nothing on
+`extraction_runs`, the ready marks and the extraction history tables
+(evidence, reviewer decisions and states, consensus decisions, published
+states, proposal records), and no write right on any other `extraction_*`
+table but DELETE on `extraction_instances`, for pages opened before 0126 and
+managers only by policy. The whole list of what a browser may write, with its
+reasons, is `backend/tests/integration/test_browser_rights.py`. The RLS
 policies remain the floor. The `refuse_append_only_change` trigger refuses
 UPDATE/DELETE on reviewer decisions, consensus decisions and proposal
 records for every role but the table owner, so FK cascades and backend
@@ -249,7 +251,7 @@ the `no_information` marker when allowed, else a bare null; `found` /
 | `extraction_reviewer_states` | Materialized | Current `decision_id` per `(run, reviewer, instance, field)`. Upserted alongside each decision so reads are O(1). Unique `(run_id, reviewer_id, instance_id, field_id)`. |
 | `extraction_consensus_decisions` | **Yes** | Conflict resolution: `select_existing` (arbitrator picks a reviewer decision) or `manual_override` (writes a value directly; rationale optional since `0032_optional_rationale`). CHECK `manual_override_complete` requires only `value` for an override. |
 | `extraction_published_states` | Mutable with version | Canonical value per `(run, instance, field)` with optimistic concurrency. Update uses `WHERE version = :expected` so 0 rows = 409 conflict. |
-| `extraction_reviewer_ready` | Upsert | Per-`(run, reviewer)` advisory "I'm done extracting" flag (`is_ready`, `marked_ready_at`). Unique `(run_id, reviewer_id)`. Does **not** gate any stage transition; surfaces the "N/M reviewers ready" hint. Added `0029` (HITL Phase 2). |
+| `extraction_reviewer_ready` | Upsert | Per-`(run, reviewer)` advisory "I'm done extracting" flag (`is_ready`, `marked_ready_at`). Unique `(run_id, reviewer_id)`. Does **not** gate any stage transition; surfaces the "N/M finished" hint. Added `0029` (HITL Phase 2). |
 
 ### Extraction attempts and per-call generation (0075)
 
@@ -575,10 +577,13 @@ DEFINER helper), or (c) the run is `finalized`. AI/system proposals
 stay visible to all members. Non-attributable workflow tables keep
 broad `is_project_member` SELECT.
 
-Two read paths MUST encode the identical predicate: this RLS layer
-(PostgREST/devtools path) and the service-layer filter in
-`extraction_run_read_service` (API path, reached as `service_role`
-which bypasses RLS). Before 0025, SELECT gated only on
+Since `0126_browser_rights` the API is the only door: `authenticated` holds
+no right at all on the workflow tables and on `extraction_runs`, and these
+policies are the floor under any future grant.
+
+The policy and the service-layer filter in `extraction_run_read_service`
+(the API connects as the owner, which bypasses RLS) MUST still encode the
+identical predicate. Before 0025, SELECT gated only on
 `is_project_member` and blinding lived in frontend JavaScript — the
 exact posture that produced the blind-review leak. Do not reintroduce
 it.
@@ -781,7 +786,7 @@ extraction. As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage
 flow instead of a one-shot publish: reviewers signal readiness ("Finish
 assessment"), an **arbitrator** opens consensus (`extract → consensus`, which
 materializes reviewer decisions), resolves any divergence in the consensus
-panel, and **Approve & finalize** publishes every agreed value then advances to
+panel, and **Publish** publishes every agreed value then advances to
 `finalized`. Resolving/publishing consensus (`POST /runs/{id}/consensus`) and
 flipping a run to `finalized` (via `approve-finalize` or `advance`) are
 arbitrator-only for **both** kinds; the earlier reviewer-level, single-click QA
@@ -929,7 +934,7 @@ publish, AI), keep it in the page-specific component.
   advances in one transaction, so a complete run always satisfies them. (3) is
   not auto-satisfiable — it reads the run's PUBLISHED states against the
   template's `derived_judgments` spec and refuses a judgment that overrides its
-  derived default with an empty rationale, so "Approve & finalize" can still
+  derived default with an empty rationale, so "Publish" can still
   refuse an otherwise-complete run until a manager records the rationale in
   Resolve divergence. It is data-driven and kind-neutral: a template declaring
   no `derived_judgments` exits on the first lookup, so it is inert for
@@ -938,11 +943,18 @@ publish, AI), keep it in the page-specific component.
 - **ReviewerReady** — advisory per-`(run, reviewer)` "I'm done extracting" flag
   (`extraction_reviewer_ready`, ADR-0015). Toggled via `POST /runs/{id}/ready`
   (membership + reviewer-role gated); does **not** gate any transition. The run
-  view exposes an `N/M reviewers ready` hint (`M = max(reviewer_count, N)`).
+  view exposes an `N/M finished` hint. M is whom the run waits for
+  (`extraction_reviewer_ready_service.expected_on_run`): the members whose role
+  is to review, and a manager or consensus member once they answered or finished
+  in the run; with no reviewer in the project, the managers. N is how many of
+  them finished. That a manager did is told only to them and to an unblinded
+  caller. `articles_ready_to_compare` applies the same rule to a worklist, for
+  whoever may start consensus.
   WHO marked ready is peer-attributable participation metadata (ADR-0012): the
   API scrubs `reviewers_ready` to the caller's own entry unless the caller is
-  unblinded (`peers_revealed`); the counts stay aggregate. Single home of the
-  scrub: `ExtractionReviewerReadyService.ready_summary_from`. The RLS SELECT
+  unblinded (`peers_revealed`). Single home of the scrub:
+  `ExtractionReviewerReadyService.ready_summary`. `GET /runs/{id}/reviewers`
+  names only the caller until the run reveals peers to them. The RLS SELECT
   (`0041`, superseding 0029's member-wide read) self-scopes with the 0025
   carve-outs (own row OR arbitrator OR finalized), so both read paths encode
   the reviewer↔reviewer boundary in lockstep.
@@ -983,7 +995,7 @@ publish, AI), keep it in the page-specific component.
   `EXTRACT → CONSENSUS` explicitly via **"Start consensus"** (ADR-0015; label
   renamed 2026-07-02); reviewers signal completion with the advisory
   **"Finish extraction"** flag (which does not advance).
-  `CONSENSUS → FINALIZED` is the one-action **"Approve & finalize"**
+  `CONSENSUS → FINALIZED` is the one-action **"Publish"**
   (`approve_and_finalize`: publish every agreed coord, then advance). "Run AI" is
   disabled once a run leaves `EXTRACT`.
 

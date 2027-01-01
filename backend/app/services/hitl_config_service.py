@@ -201,10 +201,12 @@ class HitlConfigService:
         )
         row = result.first()
         if row is None:
-            raise ProjectTemplateNotFoundError(f"Project template {project_template_id} not found")
+            raise ProjectTemplateNotFoundError(
+                "This form or quality tool was not found in this project."
+            )
         if row[0] != project_id:
             raise TemplateProjectMismatchError(
-                "Project template does not belong to the requested project"
+                "This form or quality tool was not found in this project."
             )
 
     async def _ensure_arbitrator_in_project(

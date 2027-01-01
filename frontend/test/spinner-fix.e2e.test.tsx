@@ -36,7 +36,10 @@ import type { AISuggestion } from '@/types/ai-extraction';
 // Reconfigured per test (each render path keys its suggestion differently).
 const { loadSuggestionsMock } = vi.hoisted(() => ({ loadSuggestionsMock: vi.fn() }));
 
-vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
+vi.mock('@/lib/copy', () => ({
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/hooks/extraction/useJustUpdatedValue', () => ({ useJustUpdatedValue: () => false }));
 

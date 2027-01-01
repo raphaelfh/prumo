@@ -277,7 +277,7 @@ describe('Links and views', () => {
       </>,
       '/projects/p1?tab=extraction&extractionTab=configuration',
     );
-    await userEvent.click(await screen.findByRole('tab', {name: 'Configuration'}));
+    await userEvent.click(await screen.findByRole('tab', {name: 'Form setup'}));
     expect(question()).toBeNull();
     await userEvent.click(screen.getByRole('tab', {name: 'Dashboard'}));
     expect(question()).toBeInTheDocument();

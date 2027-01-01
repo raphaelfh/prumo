@@ -57,9 +57,9 @@ beforeEach(() => {
 
 const URL = '*/api/v1/screening/assignments/:assignmentId/term-suggestions';
 const TITLE = 'Suggested by the AI, not in use';
-const WAITS = 'Suggestions wait until you answer this record.';
+const WAITS = 'Suggestions wait until you answer this article.';
 const SENDS =
-  'Sends to Model X, on your key or the key of the project: the criteria, the keywords and your own terms. No record.';
+  'Sends to Model X, on your key or the key of the project: the criteria, the keywords and your own terms. No article is sent.';
 
 const candidate = (index: number, text: string, more: Partial<SuggestedKeyTerm> = {}): SuggestedKeyTerm => ({
   index,
@@ -291,9 +291,9 @@ describe('Use and Dismiss', () => {
     await open();
     await screen.findByText(odd);
     expect((await texts()).map((text) => text!.replace(/Use,.*/, ''))).toEqual([
-      `${odd}1 Adults · in 14 recordsWhy ${odd}`,
-      'nursing home2 Home care · in 1 recordWhy nursing home',
-      'miceOld words · in 1,200 recordsWhy mice',
+      `${odd}1 Adults · in 14 articlesWhy ${odd}`,
+      'nursing home2 Home care · in 1 articleWhy nursing home',
+      'miceOld words · in 1,200 articlesWhy mice',
     ]);
     expect([...marked(), ...listed()].join()).not.toContain('nursing');
   });

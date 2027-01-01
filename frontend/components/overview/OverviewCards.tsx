@@ -45,8 +45,8 @@ function Card({title, search, phase, children}: {title: string; search: string; 
 function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) {
   const {inclusion_criteria: criteria, needed_missing: missing, needed_total: total} = protocol;
   const facts = [
-    ...(criteria === 0
-      ? [t('overview', 'noEligibility')]
+    ...(criteria + protocol.exclusion_reasons === 0
+      ? [t('overview', protocol.question_written ? 'questionOnly' : 'noEligibility')]
       : [
           count('inclusionCriteria', criteria, 'inclusionCriteriaOne'),
           count('exclusionReasons', protocol.exclusion_reasons, 'exclusionReasonsOne'),
@@ -139,7 +139,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
       <Card title={t('overview', 'cardProtocol')} search="?tab=protocol">
         <ProtocolLines protocol={protocol}/>
       </Card>
-      <Card title={t('overview', 'cardReferences')} search="?tab=articles">
+      <Card title={t('layout', 'navArticles')} search="?tab=articles">
         <ReferencesLines references={references}/>
       </Card>
       <Card

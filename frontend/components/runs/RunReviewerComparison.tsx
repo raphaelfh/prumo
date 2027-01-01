@@ -44,7 +44,9 @@ import { reviewerName } from '@/lib/runs/reviewerName';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';
 import { t } from '@/lib/copy';
 import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
-import { unwrapValueEnvelope } from '@/lib/extraction/valueSemantics';
+import { toFormValue } from '@/lib/extraction/valueSemantics';
+import { cn } from '@/lib/utils';
+import { STACKED } from '@/components/runs/stackedTable';
 
 export interface ComparisonField {
   id: string;
@@ -209,7 +211,7 @@ function FieldLabelCell({
   traceSlot?: React.ReactNode;
 }) {
   return (
-    <th scope="row" className="py-2 pr-4 text-left font-normal text-muted-foreground">
+    <th scope="row" className={STACKED.question}>
       {/* A section named like its only question would print the same words twice. */}
       {entityLabel.trim().toLowerCase() !== fieldLabel.trim().toLowerCase() && (
         <span className="block text-[11px] uppercase tracking-wide text-muted-foreground/70">
@@ -218,7 +220,7 @@ function FieldLabelCell({
       )}
       {traceSlot ? (
         <span className="flex items-center gap-1">
-          <span className="min-w-0 truncate">{fieldLabel}</span>
+          <span className="min-w-0 @[40rem]/compare:truncate">{fieldLabel}</span>
           {traceSlot}
         </span>
       ) : (
@@ -329,9 +331,9 @@ export function RunReviewerComparison({
   }
 
   return (
-    <div className="overflow-x-auto" data-testid="run-reviewer-comparison">
-      <table className="w-full border-collapse text-sm">
-        <thead>
+    <div className={cn('overflow-x-auto', STACKED.pane)} data-testid="run-reviewer-comparison">
+      <table className={STACKED.table}>
+        <thead className={STACKED.head}>
           <tr className="border-b border-border/60 text-left">
             <th className="py-2 pr-4 font-medium text-muted-foreground">{t('shared', 'fieldLabel')}</th>
             <th className="px-3 py-2 font-medium">{t('shared', 'youLabel')}</th>
@@ -347,7 +349,7 @@ export function RunReviewerComparison({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className={STACKED.body}>
           {entityTypes.map((et) =>
             (instancesByEntityType.get(et.id) ?? []).map((inst) =>
               et.fields.map((field) => {
@@ -358,18 +360,18 @@ export function RunReviewerComparison({
                 return (
                   <tr
                     key={coordKey(inst.id, field.id)}
-                    className="border-b border-border/30 align-top"
+                    className={STACKED.row}
                   >
                     <FieldLabelCell
                       entityLabel={entityLabel}
                       fieldLabel={fieldLabel}
                       traceSlot={fieldTraceSlot(aiTrace, inst.id, field, peers, reviewerLabelById)}
                     />
-                    <td className="px-3 py-2">{displayValue(ownValues[coordKey(inst.id, field.id)], field)}</td>
+                    <td data-label={t('shared', 'youLabel')} className={STACKED.cell}>{displayValue(ownValues[coordKey(inst.id, field.id)], field)}</td>
                     {reviewerIds.map((rid) => {
                       const decision = peers.find((d) => d.reviewer_id === rid);
                       return (
-                        <td key={rid} className="px-3 py-2">
+                        <td key={rid} data-label={reviewerName(reviewerLabelById, rid)} className={STACKED.cell}>
                           {decision?.decision === 'reject' ? (
                             <span className="text-xs text-muted-foreground italic">
                               {t('shared', 'compareRejected')}
@@ -488,13 +490,13 @@ function ResolveTable({
             {/* No reviewer recorded anything and nothing is resolved: approve-finalize has
                 nothing to publish, so name the arbitrator's real exit instead. */}
             {reviewerIds.length === 0 && view.resolvedCount === 0
-              ? t('consensus', 'nothingRecordedToReconcile')
+              ? t('runs', 'approveNothingRecorded')
               : t('consensus', 'nothingToReconcile')}
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
+          <div className={cn('overflow-x-auto', STACKED.pane)}>
+            <table className={STACKED.table}>
+              <thead className={STACKED.head}>
                 <tr className="border-b border-border/60 text-left">
                   <th className="py-2 pr-4 font-medium text-muted-foreground">
                     {t('shared', 'fieldLabel')}
@@ -518,7 +520,7 @@ function ResolveTable({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={STACKED.body}>
                 {visible.map((r) => (
                   <ResolveRow
                     key={r.coordKey}
@@ -595,18 +597,18 @@ function ResolveRow({
         })()
       : null;
 
-  // Seed for "Change" on a manual override: unwrap the stored envelope back to
+  // Seed for "Change" on a manual override: the stored envelope read back to
   // the form shape. A coded marker seeds empty (the editor's marker toggle can
   // re-select it) so a re-save can't materialize the label as an in-band string.
   const overrideSeed =
     resolved?.mode === 'manual_override' && absentReasonLabel(resolved.value) === null
-      ? unwrapValueEnvelope(resolved.value)
+      ? toFormValue(resolved.value)
       : undefined;
 
   return (
     <>
       <tr
-        className="border-b border-border/30 align-top"
+        className={STACKED.row}
         data-testid={`consensus-coord-${row.coordKey}`}
       >
         <FieldLabelCell
@@ -618,7 +620,7 @@ function ResolveRow({
           const decision = peers.find((d) => d.reviewer_id === rid);
           const isReject = decision?.decision === 'reject';
           return (
-            <td key={rid} className="px-3 py-2">
+            <td key={rid} data-label={reviewerName(reviewerLabelById, rid)} className={STACKED.cell}>
               {isReject ? (
                 <span className="text-xs italic text-muted-foreground">
                   {t('shared', 'compareRejected')}
@@ -670,7 +672,7 @@ function ResolveRow({
             </td>
           );
         })}
-        <td className="px-3 py-2 align-top">
+        <td data-label={t('consensus', 'consensusColumnLabel')} className={STACKED.cell}>
           {isResolved && !editing ? (
             <div className="space-y-1" data-testid={`consensus-resolved-${row.coordKey}`}>
               <Badge
@@ -754,8 +756,8 @@ function ResolveRow({
         </td>
       </tr>
       {overrideOpen ? (
-        <tr>
-          <td colSpan={columnCount} className="px-3 pb-3">
+        <tr className="block @[40rem]/compare:table-row">
+          <td colSpan={columnCount} className="block pb-3 @[40rem]/compare:table-cell @[40rem]/compare:px-3">
             <ConsensusOverrideEditor
               coordKey={row.coordKey}
               field={toEditorField(row.field)}

@@ -83,7 +83,7 @@ describe('one row per source', () => {
     await region('Databases');
     await userEvent.click((await inRow(group, name)).getByRole('button', {name: LOG}));
     const panel = within(await region('Log a search I already ran'));
-    expect(panel.getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent(chosen);
+    expect(panel.getByRole('combobox', {name: 'Where the references came from'})).toHaveTextContent(chosen);
     if (label) {
       expect(panel.getByRole('textbox', {name: 'Name of the source'})).toHaveValue(label);
       expect(panel.getByRole('combobox', {name: 'Kind'})).toHaveTextContent('Database');
@@ -136,7 +136,7 @@ describe('one row per source', () => {
     expect(log).toHaveAccessibleDescription('WHO ICTRP');
     await userEvent.click(log);
     const panel = within(await region('Log a search I already ran'));
-    expect(panel.getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent('ICTRP');
+    expect(panel.getByRole('combobox', {name: 'Where the references came from'})).toHaveTextContent('ICTRP');
     // Another search, not the one on the row.
     expect(panel.getByRole('textbox', {name: 'The query, as you ran it'})).toHaveValue('');
   });
@@ -278,7 +278,7 @@ describe('what is folded under a source', () => {
     await region('Databases');
     await addSearch('Log a search I already ran');
     const panel = within(await region('Log a search I already ran'));
-    await userEvent.click(panel.getByRole('combobox', {name: 'Where the records came from'}));
+    await userEvent.click(panel.getByRole('combobox', {name: 'Where the references came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
     fireEvent.change(panel.getByLabelText('Date of the search'), {target: {value: '2026-10-01'}});
     await userEvent.click(panel.getByRole('checkbox', {name: 'I did not keep it'}));

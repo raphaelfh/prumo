@@ -16,6 +16,7 @@ vi.mock('@/lib/copy', () => ({
 
 import { toast } from 'sonner';
 import { apiClient } from '@/integrations/api';
+import { ApiError } from '@/integrations/api/client';
 import { DECISION_RESPONSE, useQueue, type QueueProps } from '../helpers/autoSaveQueue';
 
 const apiClientMock = vi.mocked(apiClient);
@@ -67,6 +68,53 @@ describe('useAutoSaveProposals — after a failed save', () => {
     await failed({ retryFailed: false });
     await act(() => vi.advanceTimersByTimeAsync(120_000));
     expect(apiClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])('a %s is final: it is never tried again, and nobody is told that it is', async (status) => {
+    apiClientMock.mockRejectedValue(new ApiError('REFUSED', 'no', status));
+    const hook = renderHook((p: QueueProps) => useQueue(p), {
+      initialProps: { runId: 'run-1', stage: 'extract', values: typed } as QueueProps,
+    });
+    await act(async () => { await hook.result.current.saveNow().catch(() => undefined); });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors_saveNoLongerPossible');
+    expect(hook.result.current).toMatchObject({ saveState: 'error', unsaved: true });
+    apiClientMock.mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(apiClientMock).not.toHaveBeenCalled();
+  });
+
+  it('a 403 because the person is a viewer now says so', async () => {
+    apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'Reviewer role required', 403));
+    const hook = renderHook((p: QueueProps) => useQueue(p), {
+      initialProps: { runId: 'run-1', stage: 'extract', values: typed } as QueueProps,
+    });
+    await act(async () => { await hook.result.current.saveNow().catch(() => undefined); });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors_saveViewerNow');
+  });
+
+  it('an answer in an entry that was removed is given up alone: the others are saved and nothing is owed', async () => {
+    apiClientMock.mockImplementation(async (_url, init) => {
+      if ((init?.body as { instance_id: string }).instance_id === 'gone') throw new ApiError('ENTRY_REMOVED', 'removed', 409);
+      return DECISION_RESPONSE;
+    });
+    const { result } = renderHook((p: QueueProps) => useQueue(p), {
+      initialProps: { runId: 'run-1', stage: 'extract', values: { 'gone_field-1': 'lost', 'inst-1_field-1': 'kept' } } as QueueProps,
+    });
+    await act(async () => { await result.current.saveNow(); });
+    expect(result.current).toMatchObject({ saveState: 'saved', error: null, unsaved: false, hasUnsavedChanges: false });
+    expect(result.current.lastSavedAt).not.toBeNull();
+    apiClientMock.mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(apiClientMock).not.toHaveBeenCalled();
+  });
+
+  it('an answer given up is not told as saved', async () => {
+    apiClientMock.mockRejectedValue(new ApiError('ENTRY_REMOVED', 'removed', 409));
+    const { result } = renderHook((p: QueueProps) => useQueue(p), {
+      initialProps: { runId: 'run-1', stage: 'extract', values: typed } as QueueProps,
+    });
+    await act(async () => { await result.current.saveNow(); });
+    expect(result.current).toMatchObject({ lastSavedAt: null, unsaved: false });
   });
 
   it('still counts as unsaved while the person types on', async () => {

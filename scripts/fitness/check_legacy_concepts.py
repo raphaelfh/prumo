@@ -226,14 +226,6 @@ WARN: tuple[Pattern, ...] = (
         "Replaced by polymorphic CHECK constraint.",
         3,
     ),
-    Pattern(
-        "calculate_model_progress_dropped",
-        "warn",
-        re.compile(r"calculate_model_progress[\s\S]{0,500}\b(extracted_values|ai_suggestions)\b"),
-        ("backend/alembic/", "docs/", "scripts/fitness/"),
-        "Function silently referenced dropped tables. Locked by test_schema_drift.",
-        8,
-    ),
 )
 
 

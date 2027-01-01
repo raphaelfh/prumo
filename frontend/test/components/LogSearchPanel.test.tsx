@@ -56,7 +56,7 @@ function postLog(answer: () => Response | Promise<Response> = () => ok({id: 'new
 const panel = () => screen.getByRole('region', {name: OPEN});
 const noPanel = () => screen.queryByRole('region', {name: OPEN});
 const inPanel = () => within(panel());
-const source = () => inPanel().getByRole('combobox', {name: 'Where the records came from'});
+const source = () => inPanel().getByRole('combobox', {name: 'Where the references came from'});
 const date = () => inPanel().getByLabelText('Date of the search');
 const query = () => inPanel().getByRole('textbox', {name: 'The query, as you ran it'});
 const radio = (name: string) => inPanel().getByRole('radio', {name});
@@ -452,7 +452,7 @@ describe('the files of a logged search', () => {
       new File(['PMID- 11\nTI  - A\n\nPMID- 22\nTI  - B\n'], 'set.nbib'),
     );
     await screen.findByRole('dialog', {name: 'Import from PubMed'});
-    expect(screen.getByText(/These records go to your search in Embase of/)).toBeInTheDocument();
+    expect(screen.getByText(/These references go to your search in Embase of/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled());
     await userEvent.click(screen.getByRole('button', {name: 'Check'}));
     await userEvent.click(await screen.findByRole('button', {name: /^Import/}));
@@ -469,8 +469,8 @@ describe('the files of a logged search', () => {
     const bodies = serveImport();
     await open();
     await toFiles();
-    expect(screen.getByText(/These records go to your search in Embase of/)).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', {name: 'Where the records came from'})).toBeNull();
+    expect(screen.getByText(/These references go to your search in Embase of/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: 'Where the references came from'})).toBeNull();
     await closeDialog();
     noDialog();
     expect(calls.count + bodies.length).toBe(0);

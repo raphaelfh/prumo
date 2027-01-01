@@ -8,7 +8,7 @@ import {
   useTemplateInstruction,
   type SetInstructionDraft,
 } from "@/hooks/extraction/useTemplateInstruction";
-import { t } from "@/lib/copy";
+import { t, tn } from "@/lib/copy";
 
 const CUSTOMIZE_SLOT = /\[customize:[^\]]*\]/g;
 
@@ -84,10 +84,7 @@ export function TemplateInstructionPane({
             aria-hidden
           />
           <span>
-            {t("extraction", "instructionCustomizeWarning").replace(
-              "{{n}}",
-              String(slotCount),
-            )}
+            {tn("extraction", slotCount, "instructionCustomizeWarningOne", "instructionCustomizeWarning")}
           </span>
         </p>
       )}

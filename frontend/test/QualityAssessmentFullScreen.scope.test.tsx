@@ -45,7 +45,6 @@ vi.mock("@/hooks/shared/useComparisonPermissions", () => ({
 // Hoisted state the factories below read: the member roster, and each test's
 // saved answers (`current_values` on the run view).
 const fixture = vi.hoisted(() => ({
-  members: { rows: [] as Array<Record<string, unknown>> },
   currentValues: [] as Array<Record<string, unknown>>,
 }));
 
@@ -89,7 +88,6 @@ vi.mock("@/integrations/supabase/client", async () => {
   };
   return {
     supabase: makeSupabaseClientMock({
-      members: fixture.members,
       userId: "qa-test-reviewer-id",
       tables: {
         project_extraction_templates: {
@@ -186,8 +184,8 @@ describe("QualityAssessmentFullScreen — section rail over an out-of-scope doma
     const rail = screen.getByRole("navigation", { name: "Section navigation" });
     expect(within(rail).getByRole("button", { name: /Development/ })).toHaveTextContent("1/1");
     expect(within(rail).getByRole("button", { name: /Evaluation/ })).toHaveTextContent("0/0");
-    expect(within(rail).getByText("All required fields complete")).toBeInTheDocument();
-    expect(within(rail).queryByRole("button", { name: "Go to next unfilled" })).not.toBeInTheDocument();
+    expect(within(rail).getByText("All required questions are answered")).toBeInTheDocument();
+    expect(within(rail).queryByRole("button", { name: "Go to the next empty question" })).not.toBeInTheDocument();
   });
 
   it("never opens an out-of-scope domain from the rail's next-unfilled jump", async () => {
@@ -195,7 +193,7 @@ describe("QualityAssessmentFullScreen — section rail over an out-of-scope doma
     const development = screen.getByTestId("qa-domain-dev_d1");
     // The button, not ⌘↵: the jump lands on a select trigger, and a second ⌘↵
     // there reaches the select itself.
-    const jump = screen.getByRole("button", { name: "Go to next unfilled" });
+    const jump = screen.getByRole("button", { name: "Go to the next empty question" });
     await userEvent.click(jump);
     await waitFor(() => expect(development).toContainElement(document.activeElement as HTMLElement));
     // The development judgment is the only one owed, so the next jump comes back

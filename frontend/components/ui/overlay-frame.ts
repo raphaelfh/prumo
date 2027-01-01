@@ -25,6 +25,7 @@ export const overlayDescription = 'text-[13px] text-muted-foreground';
  * leaves only the body's padding on screen. A wrapper between the frame and the body is `flex-auto` too.
  */
 export const overlayBody = 'min-h-0 flex-auto overflow-y-auto px-5 py-2 first-of-type:pt-5 last-of-type:pb-5';
+export const overlayError = 'max-h-[30dvh] shrink-0 space-y-1 overflow-y-auto px-5 pt-3 text-[13px] text-destructive wrap-anywhere';
 export const overlayFooter = 'flex shrink-0 flex-col-reverse gap-2 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end';
 export const overlayCloseButton = 'absolute right-3 top-3 text-muted-foreground hover:text-foreground';
 

@@ -26,11 +26,7 @@ ONE_LIVE_RUN_CONSTRAINT = "uq_one_live_extraction_run_per_coord"
 
 # Client-facing 409 detail, shared so the message is identical whether the
 # conflict is raised by the raw create endpoint or the AI-extraction gate.
-ONE_LIVE_RUN_CONFLICT_DETAIL = (
-    "An extraction run is already in progress for this article and "
-    "template. Resume it (POST /api/v1/hitl/sessions) or cancel it "
-    "before creating a new one."
-)
+ONE_LIVE_RUN_CONFLICT_DETAIL = "Somebody is already working on this article with this form. Open the article to go on from there."
 
 
 def is_one_live_run_conflict(exc: IntegrityError) -> bool:
@@ -59,7 +55,7 @@ def is_one_live_run_conflict(exc: IntegrityError) -> bool:
 _DEADLOCK_SQLSTATE = "40P01"
 
 DEADLOCK_RETRY_DETAIL = (
-    "Someone else was editing this template at the same moment. Nothing was changed — try again."
+    "Someone else was editing this form at the same moment. Nothing was changed. Try again."
 )
 
 

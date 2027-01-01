@@ -100,7 +100,7 @@ beforeEach(() => {
 describe('TemplateConfigEditor — ✨ trigger / grid instruction wiring', () => {
   it('asks for the form pane again on each trigger click and forwards the draft both ways', async () => {
     const user = userEvent.setup();
-    render(<TemplateConfigEditor projectId={PROJECT_ID} templateId={TEMPLATE_ID} />);
+    render(<TemplateConfigEditor projectId={PROJECT_ID} templateId={TEMPLATE_ID} templateName="Dose form" />);
 
     const seq = () => screen.getByTestId('grid-panel').getAttribute('data-seq');
     expect(seq()).toBe('0');

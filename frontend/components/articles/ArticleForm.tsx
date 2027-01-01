@@ -31,7 +31,7 @@ import {PublicationSection} from './sections/PublicationSection';
 import {IdentifiersSection} from './sections/IdentifiersSection';
 import {AdditionalInfoSection} from './sections/AdditionalInfoSection';
 import {FilesSection} from './sections/FilesSection';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import {articleKeys} from '@/lib/query-keys';
 import {invalidateProjectArticles} from '@/lib/query-keys/articles';
 import {invalidateScreening} from '@/lib/query-keys/screening';
@@ -547,7 +547,7 @@ export function ArticleForm({
       const targetId = articleId ?? createdArticleId;
       if (!targetId) {
         setSaving(false);
-        toast.error(t('articles', 'errorUpdateArticle') + ': articleId is required for edit mode');
+        toast.error(t('articles', 'errorUpdateArticle'));
         return 'failed';
       }
       const updated = await updateArticle(targetId, articleData);
@@ -573,7 +573,7 @@ export function ArticleForm({
       // The row persisted, so the sheet MUST stay open: these `File` objects
       // exist nowhere else and dismissing would drop them silently.
       toast.warning(
-        t('articles', 'stagedUploadPartial').replace('{{failed}}', String(failedIds.length)),
+        tn('articles', failedIds.length, 'stagedUploadPartialOne', 'stagedUploadPartial'),
       );
       void loadFilesFor(savedArticleId);
       return {goTo: () => goToSection('files')};

@@ -2,8 +2,8 @@
  * The run lifecycle both run screens share (extraction, quality assessment —
  * ADR-0018: QA mirrors extraction): the run view read, the worklist the
  * screen pages through, and every stage command behind the header —
- * Mark ready, Start consensus, consensus resolution, Approve & finalize
- * (ADR-0015), Reopen for revision and Reopen to extract (ADR-0017) — plus the
+ * Mark ready, Start consensus, consensus resolution, Publish
+ * (ADR-0015), Reopen and Reopen to extract (ADR-0017) — plus the
  * blind-review reveal (ADR-0012) and the compare view.
  *
  * Each command runs the same way, once: ask when other people feel it
@@ -20,8 +20,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
-import { useProjectMembers } from '@/hooks/hitl/useProjectMembers';
-import { useExpectedReviewerCount } from '@/hooks/runs/useExpectedReviewerCount';
 import { useReviewerSummary, type ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
 import { useRunReviewers } from '@/hooks/runs/useRunReviewers';
 import { useProjectWorklist } from '@/hooks/shared/useProjectArticlesQuery';
@@ -204,11 +202,10 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // ---- Reviewers ----
   const reviewerSummary: ReviewerSummary = useReviewerSummary(runDetail);
   const reviewerProfiles = useRunReviewers(runId, { enabled: !!runId });
-  // Role-derived "N of M reviewers" denominator (never the run's inert snapshot).
-  const expectedReviewerCount = useExpectedReviewerCount(projectId, reviewerSummary.reviewers.length);
-  // Until the members are read the expected count is only the participants, so
-  // a ready count over it would mislead ("1/1 ready").
-  const membersRead = useProjectMembers(projectId).data !== undefined;
+  // Whom the run waits for, and how many of them finished: the server's count,
+  // as far as the caller may know it. Somebody who answered and then left the
+  // project is no longer waited for, and still took part.
+  const expectedReviewerCount = runDetail?.reviewer_count ?? 0;
   // Where every coordinate stands: the one source of each count below.
   const resolution = deriveConsensusResolution({
     consensusDecisions: runDetail?.consensus_decisions ?? [],
@@ -221,12 +218,10 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const readyCount = runDetail?.ready_count ?? 0;
   const reviewersHeader: RunHeaderValue['reviewers'] = {
     count: reviewerSummary.reviewers.length,
-    required: expectedReviewerCount,
+    required: Math.max(expectedReviewerCount, reviewerSummary.reviewers.length),
     unresolved: resolution.conflictCount,
     toResolve: resolution.needsAttentionCount,
-    ...(stage === 'extract' && runDetail && membersRead
-      ? { ready: readyCount, readyTotal: Math.max(expectedReviewerCount, readyCount) }
-      : {}),
+    ...(stage === 'extract' ? { ready: readyCount, readyTotal: expectedReviewerCount } : {}),
   };
   // The caller already flagged themselves ready.
   const isReady = (runDetail?.reviewers_ready ?? []).includes(currentUserId);
@@ -313,11 +308,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   const startConsensus = () =>
     ask(
-      startConsensusQuestion({ ready: readyCount, expected: Math.max(expectedReviewerCount, readyCount) }),
+      startConsensusQuestion({ ready: readyCount, expected: expectedReviewerCount }),
       openConsensus,
     );
 
-  // "Approve & finalize" (arbitrator): publish every agreed value, then
+  // "Publish" (arbitrator): publish every agreed value, then
   // consensus → finalized, backend-atomic. Asks when something is missing that
   // the server lets through; a gate refusal toasts.
   const approveFinalize = async () => {
@@ -419,7 +414,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     await run('reopen-extraction', () => runLifecycleService.reopenExtraction(runId))
       .then(async () => {
         await reread();
-        toast.success(spec.reopenToExtractSuccess);
+        toast.success(spec.reopenSuccess);
       })
       .catch(toastFailure(spec.reopenError));
   };

@@ -102,9 +102,9 @@ describe('Full text: no PDF', () => {
     mount();
     const heading = await reading('Barros');
     expect(heading).not.toHaveClass('truncate');
-    expect(screen.getByText('There is no PDF for this record yet.')).toBeInTheDocument();
+    expect(screen.getByText('There is no PDF for this article yet.')).toBeInTheDocument();
     expect(screen.getByText(ABSTRACT)).toBeInTheDocument();
-    expect(screen.getByRole('complementary', {name: 'About this record'})).toBeInTheDocument();
+    expect(screen.getByRole('complementary', {name: 'About this article'})).toBeInTheDocument();
     await waitFor(() => expect(offers()).toEqual(['Add PDF', 'Not retrieved']));
     expect(button('Note')).toBeInTheDocument();
     expect(button('Skip')).toBeInTheDocument();

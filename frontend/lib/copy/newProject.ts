@@ -2,9 +2,9 @@
 export const newProject = {
     untitled: 'Untitled review',
     hint: 'A rough idea is enough. You can also paste a protocol.',
-    records: 'I already have records',
+    records: 'I already have references',
     recordsTitle: 'Name your project',
-    recordsHint: 'You go straight to Articles to import your records. The protocol stays one click away.',
+    recordsHint: 'You go straight to Articles to import them. The protocol stays one click away.',
     nameLabel: 'Project name',
     namePlaceholder: 'For example: Exercise for chronic low back pain',
     nameTooShort: 'Write at least 3 characters.',

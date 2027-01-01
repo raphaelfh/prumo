@@ -74,9 +74,7 @@ class PendingConfigDraftError(Exception):
 
     def __init__(
         self,
-        msg: str = (
-            "Template has unpublished configuration changes. Publish them before re-importing."
-        ),
+        msg: str = ("This form has unpublished changes. Publish them before you import it again."),
     ) -> None:
         super().__init__(msg)
 
@@ -201,7 +199,7 @@ class TemplateVersionService:
             )
         ).scalar_one_or_none()
         if owned is None:
-            raise TemplateNotFoundError(f"Template {project_template_id} not found")
+            raise TemplateNotFoundError("This form was not found in this project.")
 
         run_pairs = await self.acquire_publish_locks(project_template_id)
 
@@ -425,7 +423,7 @@ class TemplateVersionService:
         )
         if missing:
             raise PublishMissingAcknowledgementError(
-                f"{len(missing)} destructive change(s) were not acknowledged.",
+                f"Not published. Changes that still need confirming: {len(missing)}.",
                 details=TemplatePublishRefusalDetails(row_ids=missing).model_dump(
                     mode="json", exclude_defaults=True
                 ),

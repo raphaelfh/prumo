@@ -129,8 +129,8 @@ export function AllowedUnitsList({
   return (
     <div className="space-y-3" ref={listRef}>
       {/* Input to add */}
-      <div className="flex gap-2">
-        <div className="flex-1">
+      <div className="flex flex-wrap gap-2">
+        <div className="min-w-40 flex-1">
           <Input
             value={inputValue}
             onChange={(e) => {
@@ -153,14 +153,22 @@ export function AllowedUnitsList({
           )}
         </div>
 
-          {/* Suggestions button */}
+        <IconButton
+          onClick={() => handleAdd()}
+          disabled={disabled || !inputValue.trim()}
+          variant="outline"
+          label={t('extraction', 'unitAdd')}
+          icon={<Plus />}
+        />
+
+          {/* Suggestions: under the box where the panel is narrow */}
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button
               type="button"
               variant="outline"
               disabled={disabled}
-              className="w-[100px]"
+              className="shrink-0"
             >
                 {t('extraction', 'suggestionsButton')}
               <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -197,14 +205,6 @@ export function AllowedUnitsList({
             </Command>
           </PopoverContent>
         </Popover>
-        
-        <IconButton
-          onClick={() => handleAdd()}
-          disabled={disabled || !inputValue.trim()}
-          variant="outline"
-          label={t('extraction', 'unitAdd')}
-          icon={<Plus />}
-        />
       </div>
 
         {/* Unit list */}

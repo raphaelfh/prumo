@@ -6,8 +6,8 @@
  * sub-sections and every answer in it along.
  *
  * Who may: a manager, any entry. Anybody else, an entry they added and nobody
- * else has answered in. The browser knows only who added it; whether a
- * colleague answered is the server's to know, and its refusal never says so.
+ * else has answered in. The browser knows only who added it. A refusal for an
+ * own entry tells that somebody else worked in it, never who or what.
  */
 import {useState} from 'react';
 import {toast} from 'sonner';

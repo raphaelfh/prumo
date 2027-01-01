@@ -14,7 +14,9 @@
  *   - ``error``   last save failed; retries on the next keystroke, when the
  *     browser is back online, and by itself after a growing delay. ``unsaved``
  *     stays true from the failure until a save succeeds, so the leave guard
- *     does not let go while a retry is in flight.
+ *     does not let go while a retry is in flight. Not retried when the
+ *     refusal is final (``isFinal``). An answer in an entry that somebody
+ *     removed is no failure: it is given up, and the others go on.
  *
  * Survivability:
  *   - ``useEffect`` cleanup on unmount fires ``performSave`` so a
@@ -42,11 +44,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { ApiError } from '@/integrations/api/client';
 import type { WriteProposalParams } from '@/services/extractionRunService';
 import { t } from '@/lib/copy';
 import { extractValueForSave } from '@/lib/validations/selectOther';
 import { fingerprintCoord, selectDirtyEntries } from '@/lib/extraction/autosaveDirty';
 import { coordKey, parseCoordKey } from '@/lib/runs/coord';
+import { finalSaveText, isEntryRemoved } from '@/lib/runs/refusedSave';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
@@ -149,7 +153,15 @@ interface SaveStatus {
   error: string | null;
   /** Failures in a row since the last save that worked. */
   failures: number;
+  /** The last failure cannot be mended by trying again (``isFinal``). */
+  final?: boolean;
 }
+
+/** The person may not write here any more (403: they left the project, or are a viewer now), or the run
+ * is gone (404): no later try of ANY answer can work. What ends one answer alone (``isEntryRemoved``) is
+ * not in here; every other status is tried again. */
+const isFinal = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 403 || error.status === 404);
 
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
@@ -341,6 +353,12 @@ export function useAutoSaveProposals(
             // the write never re-dirties its own coord, and a later link-only
             // change still does.
             runAcks[key] = fingerprintCoord(valueData, link);
+            return true;
+          }, (error: unknown) => {
+            // Its entry is gone: this answer is owed no more, and was not saved.
+            if (!isEntryRemoved(error)) throw error;
+            runAcks[key] = fingerprintCoord(valueData, currentLinkByKey[key]);
+            return false;
           });
         }),
       ).then((results) => {
@@ -357,16 +375,15 @@ export function useAutoSaveProposals(
         // up in the computed overall. The error surface is untouched —
         // SaveStatusBadge returns on `saveState === 'error'` before it reads
         // the timestamp.
-        if (isCurrent() && results.some((r) => r.status === 'fulfilled')) patchStatus(currentRun, { lastSavedAt: new Date() });
+        if (isCurrent() && results.some((r) => r.status === 'fulfilled' && r.value)) patchStatus(currentRun, { lastSavedAt: new Date() });
 
         const failures = results.filter(
           (r): r is PromiseRejectedResult => r.status === 'rejected',
         );
         if (failures.length > 0) {
-          const first = failures[0].reason;
-          const message =
-            first instanceof Error ? first.message : String(first ?? 'unknown');
-          throw new Error(message);
+          const reasons = failures.map((f): unknown => f.reason);
+          const first = reasons.find(isFinal) ?? reasons[0];
+          throw first instanceof Error ? first : new Error(String(first ?? 'unknown'));
         }
 
         if (isCurrent()) {
@@ -386,8 +403,9 @@ export function useAutoSaveProposals(
           if (isCurrent()) {
             const first = failuresRef.current === 0;
             failuresRef.current += 1;
-            patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current });
-            if (first || asked) toast.error(t('extraction', 'errors_autoSaveFailed'));
+            const final = isFinal(err);
+            patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current, final });
+            if (first || asked) toast.error(final ? finalSaveText(err) : t('extraction', 'errors_autoSaveFailed'));
           } else {
             // The flush of an article already left: nothing on screen shows it.
             toast.error(t('runs', 'saveFailedElsewhere'));
@@ -493,7 +511,7 @@ export function useAutoSaveProposals(
 
   // (2b) A failed save is tried again without the person: when the browser is
   // back online, and after a delay that doubles up to a minute.
-  const failed = retryFailed && status.state === 'error';
+  const failed = retryFailed && status.state === 'error' && !status.final;
   useEffect(() => {
     if (!failed) return undefined;
     const retry = () => void performSave();

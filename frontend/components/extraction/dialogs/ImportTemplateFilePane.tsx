@@ -2,18 +2,19 @@
 /**
  * "Add from a file" — a prumo-template@1 JSON file becomes a NEW active
  * template. The browser parses JSON syntax only; the SERVER validates the
- * document and its typed issue list (`details.errors`) renders here; any
- * other refusal renders its message (spec §6.2).
+ * document, and its typed issue list (`details.errors`), or the message of any
+ * other refusal, goes to the dialog, which shows it beside its footer (spec §6.2).
  */
 
 import {useId, useState} from 'react';
 import {Import, Loader2} from 'lucide-react';
 import {toast} from 'sonner';
 
-import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert';
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
 import {TemplatePortableRefusal, importTemplateFromFile} from '@/services/templateImportService';
+
+import type {TemplateProblem} from './ImportTemplateProblem';
 
 /** A real template is tens of KB; the server parses the whole body before
  * its own caps apply, so an oversized file never leaves the browser. */
@@ -22,31 +23,32 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 interface ImportTemplateFilePaneProps {
   projectId: string;
   onImported: (templateId: string) => void;
+  /** Null: what was said before no longer holds. */
+  onProblem: (problem: TemplateProblem | null) => void;
 }
 
-export function ImportTemplateFilePane({projectId, onImported}: ImportTemplateFilePaneProps) {
+export function ImportTemplateFilePane({projectId, onImported, onProblem}: ImportTemplateFilePaneProps) {
   const inputId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
-  const [errorLines, setErrorLines] = useState<string[] | null>(null);
-  /** Issues the server capped off (spec: 20 shown, total reported). */
-  const [hiddenCount, setHiddenCount] = useState(0);
+  const refuse = (lines: string[], hidden = 0) => onProblem({heading: 'importFileErrorsHeading', lines, hidden});
 
   const handleImport = async () => {
     if (!file) return;
     setImporting(true);
-    setErrorLines(null);
-    setHiddenCount(0);
+    onProblem(null);
     const result = await importTemplateFromFile(projectId, file);
     setImporting(false);
     if (!result.ok) {
       const refusal = result.error instanceof TemplatePortableRefusal ? result.error : null;
       if (!refusal || refusal.issues.length === 0) {
-        setErrorLines([result.error.message]);
+        refuse([result.error.message]);
         return;
       }
-      setErrorLines(refusal.issues.map((i) => `${i.path}: ${i.message}`));
-      setHiddenCount(Math.max(0, refusal.errorCount - refusal.issues.length));
+      refuse(
+        refusal.issues.map((i) => `${i.path}: ${i.message}`),
+        Math.max(0, refusal.errorCount - refusal.issues.length),
+      );
       return;
     }
     toast.success(
@@ -79,12 +81,11 @@ export function ImportTemplateFilePane({projectId, onImported}: ImportTemplateFi
               const picked = event.target.files?.[0] ?? null;
               if (picked && picked.size > MAX_FILE_BYTES) {
                 setFile(null);
-                setErrorLines([t('templateConfig', 'importFileTooLarge')]);
+                refuse([t('templateConfig', 'importFileTooLarge')]);
                 return;
               }
               setFile(picked);
-              setErrorLines(null);
-              setHiddenCount(0);
+              onProblem(null);
             }}
           />
         </label>
@@ -102,23 +103,6 @@ export function ImportTemplateFilePane({projectId, onImported}: ImportTemplateFi
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t('templateConfig', 'importFromFileTrust')}</p>
-      {errorLines && (
-        <Alert variant="destructive" data-testid="import-template-file-errors" className="p-3 text-xs">
-          <AlertTitle className="text-xs">{t('templateConfig', 'importFileErrorsHeading')}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc space-y-0.5 pl-4 font-mono text-xs">
-              {errorLines.map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-            {hiddenCount > 0 && (
-              <p className="mt-1 text-xs">
-                {t('templateConfig', 'importFileMoreIssues').replace('{{n}}', String(hiddenCount))}
-              </p>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
     </section>
   );
 }

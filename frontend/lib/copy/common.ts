@@ -28,6 +28,8 @@ export const common = {
     errors_tooManyRequests: 'Too many requests. Wait a minute and try again.',
     errors_invalidField: 'Check “{{field}}”. {{reason}}',
     errors_invalidRequest: 'prumo could not read what was sent. Reload the page and try again.',
+    errors_uploadNotAllowed: 'You cannot add files here. Ask a project manager to add it, or to change your role.',
+    errors_uploadFailed: 'The file could not be uploaded. Check your connection and try again.',
     errors_unknownError: 'Something went wrong. Try again in a moment.',
     timeJustNow: 'just now',
     timeAgoMin: '{{n}} min ago',
@@ -40,7 +42,7 @@ export const common = {
     errorContextExtraction: 'Data extraction',
     errorContextUserSettings: 'User settings',
     errors_userNotAuthenticated: 'User not authenticated',
-    errors_templateNotFound: 'Global template not found',
+    errors_templateNotFound: 'No form is in use in this project.',
     errorBoundaryTitle: 'Something went wrong',
     errorBoundaryDescContext: 'An unexpected error occurred in {{context}}.',
     errorBoundaryDescApp: 'An unexpected error occurred in the application.',
@@ -84,5 +86,6 @@ export const common = {
     /** Aria label for categorical filter option search inside popover */
     listFilterSearchOptionsAria: 'Search options',
     listFilterClearAll: 'Clear all',
+    filesNotAdded: 'Not added:',
 } as const;
 

@@ -121,8 +121,8 @@ async def test_blind_reviewer_payload_has_no_peer_ready_ids(
 ) -> None:
     """Blind contract (ADR-0012): WHO marked ready is peer-attributable
     participation metadata. A blind reviewer's /view and /ready payloads must
-    carry only their own id in reviewers_ready; the aggregate ready_count
-    stays intact."""
+    carry only their own id in reviewers_ready, and neither figure may tell
+    that a manager finished."""
     if not await _seeded(db_session):
         pytest.skip("Missing fixtures.")
     run_id = await _create_run(db_client)
@@ -135,20 +135,20 @@ async def test_blind_reviewer_payload_has_no_peer_ready_ids(
 
     _auth_as(SEED.reviewer_profile)  # a plain (blind) project reviewer
 
-    # The blind reviewer's own mark-ready echo: aggregate counts, own id only.
+    # The blind reviewer's own mark-ready echo: the reviewers only, own id only.
     res = await db_client.post(f"/api/v1/runs/{run_id}/ready", json={"ready": True})
     assert res.status_code == 200, res.text
     data = res.json()["data"]
-    assert data["ready_count"] == 2
+    assert (data["ready_count"], data["reviewer_count"]) == (1, 1)
     assert data["reviewers_ready"] == [str(SEED.reviewer_profile)], (
         "blind leak: POST /ready returned a peer's id to a blind reviewer"
     )
 
-    # The run-view payload: same scrub, same intact aggregate.
+    # The run-view payload: same scrub, same figures.
     view = await db_client.get(f"/api/v1/runs/{run_id}/view")
     assert view.status_code == 200, view.text
     vdata = view.json()["data"]
-    assert vdata["ready_count"] == 2
+    assert (vdata["ready_count"], vdata["reviewer_count"]) == (1, 1)
     assert vdata["reviewers_ready"] == [str(SEED.reviewer_profile)], (
         "blind leak: /view returned a peer's id in reviewers_ready to a blind reviewer"
     )

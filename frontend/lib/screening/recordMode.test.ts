@@ -41,13 +41,13 @@ describe('recordMode', () => {
 
   it('a decision of the AI whose record has a full-text answer takes none, and says why; a viewer is told nothing', () => {
     const closed = {...byAi, can_answer: false};
-    expect(recordMode(closed, ONLY)).toEqual({is: 'read_only', sentence: 'This record already has a full-text answer.'});
+    expect(recordMode(closed, ONLY)).toEqual({is: 'read_only', sentence: 'This article already has a full-text answer.'});
     expect(recordMode(closed, {...ONLY, ...VIEWER})).toEqual({is: 'read_only', sentence: null});
   });
 
   it('under AI only my answer closed by full text says so', () => {
     const solo = read({status: 'decided', my_decision: mine, outcome: outcome('solo')});
-    expect(recordMode(solo, ONLY)).toEqual({is: 'read_only', sentence: 'This record already has a full-text answer.'});
+    expect(recordMode(solo, ONLY)).toEqual({is: 'read_only', sentence: 'This article already has a full-text answer.'});
   });
 
   it('changes my answer where I may, and keeps the one that stands', () => {
@@ -113,7 +113,7 @@ describe('recordMode', () => {
   });
 
   const TWO_PEOPLE = 'Two people decide, so only your last answer can be taken back.';
-  const FULL_TEXT = 'This record already has a full-text answer.';
+  const FULL_TEXT = 'This article already has a full-text answer.';
   const CLOSED = 'This answer can no longer be changed.';
 
   it.each<[string, Partial<ScreeningAssignmentRead>, ScreeningConfigRead, string | null]>([
@@ -242,8 +242,8 @@ describe('recordMode at full text', () => {
     }
   });
 
-  const AGREED = 'Two people agreed, so this record is closed.';
-  const OTHERS = 'Other reviewers screen this record.';
+  const AGREED = 'Two people agreed, so this article is closed.';
+  const OTHERS = 'Other reviewers screen this article.';
 
   it.each<[string, Partial<ScreeningAssignmentRead>, ScreeningConfigRead, string]>([
     ['two people agreed', {status: 'decided', my_decision: mine, outcome: outcome('consensus')}, TWO, AGREED],

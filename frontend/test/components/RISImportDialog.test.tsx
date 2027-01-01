@@ -21,8 +21,10 @@ const ok = (data: object) => HttpResponse.json({ok: true, data: {sync_run_id: 'r
 const forbidden = () =>
   HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'Reviewer role required'}}, {status: 403});
 type Body = {first_index: number; sync_run_id?: string; file?: {import_id: string}; records: unknown[]};
+/** A record that says where it came from, so that nobody has to choose the source. */
+const FROM_EMBASE = 'UR  - https://www.embase.com/record\nER  - \n';
 const RIS = (n: number) =>
-  Array.from({length: n}, (_, i) => `TY  - JOUR\nTI  - Study ${i + 1}\nDO  - 10.1/${i}\nER  - \n`).join('\n');
+  Array.from({length: n}, (_, i) => `TY  - JOUR\nTI  - Study ${i + 1}\n${FROM_EMBASE}`).join('\n');
 
 const onPubmedFile = vi.fn();
 
@@ -70,7 +72,7 @@ function serveBatches(...failAt: number[]) {
 
 async function pick(n: number) {
   await upload(risFile(RIS(n)));
-  await screen.findByText(/record\(s\) found/);
+  await screen.findByText(/references? found/);
 }
 
 beforeEach(() => {
@@ -233,7 +235,10 @@ describe('RISImportDialog write path', () => {
 
     await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Reviewer role required');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Reviewer role required');
+    // Outside the part that scrolls, next to the buttons.
+    expect(alert.parentElement).toBe(screen.getByRole('dialog'));
     expect(screen.getByRole('button', {name: 'Continue'})).toBeEnabled();
     expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
     expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
@@ -302,7 +307,7 @@ describe('RISImportDialog telling what went in', () => {
 
     await userEvent.click(importButton('1,200'));
 
-    expect(await screen.findByText('500 of 1,200 records')).toBeInTheDocument();
+    expect(await screen.findByText('500 of 1,200 references')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
     expect(screen.getByRole('button', {name: 'Cancel'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Select file'})).toBeDisabled();
@@ -443,7 +448,7 @@ describe('RISImportDialog telling what went in', () => {
     expect(fireEvent.dragOver(area, fileDrag())).toBe(false);
     fireEvent.drop(area, fileDrag());
 
-    expect(await screen.findByText('3 record(s) found. Preview:')).toBeInTheDocument();
+    expect(await screen.findByText('3 references found. Preview:')).toBeInTheDocument();
     expect(screen.getByText('refs.ris')).toBeInTheDocument();
     expect(screen.queryByText('Drop a .ris file here, or select one')).toBeNull();
   });
@@ -463,7 +468,7 @@ describe('RISImportDialog telling what went in', () => {
     await upload(risFile('TI  - Lost\nDO  - 10.1/x\n'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No references found in this file.');
-    expect(screen.getByText('2 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('2 lines could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 1: TI  - Lost', {normalizer: (s) => s})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /^Import 0/})).toBeDisabled();
   });
@@ -491,6 +496,7 @@ describe('RISImportDialog telling what went in', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(what);
     expect(alert).toHaveTextContent(how);
+    expect(alert.parentElement).toBe(screen.getByRole('dialog'));
     expect(screen.queryByText(/could not be read$/)).toBeNull();
   });
 
@@ -530,12 +536,12 @@ describe('RISImportDialog telling what went in', () => {
     );
     setup();
     const text = [
-      'TY  - JOUR', 'TI  - Study 1', 'PY  - 2020', 'DO  - 10.1/1', 'ER  - ', '',
-      'TY  - JOUR', 'TI  - Study 2', 'DO  - 10.1/2', 'ER  - ', '',
-      'TY  - JOUR', 'DO  - 10.1/3', 'ER  - ',
+      'TY  - JOUR', 'TI  - Study 1', 'PY  - 2020', 'UR  - https://www.embase.com/record', 'ER  - ', '',
+      'TY  - JOUR', 'TI  - Study 2', 'UR  - https://www.embase.com/record', 'ER  - ', '',
+      'TY  - JOUR', 'UR  - https://www.embase.com/record', 'ER  - ',
     ].join('\n');
     await upload(risFile(text));
-    await screen.findByText(/record\(s\) found/);
+    await screen.findByText(/references? found/);
 
     await userEvent.click(importButton('3'));
 
@@ -546,15 +552,15 @@ describe('RISImportDialog telling what went in', () => {
   it('lists the lines it could not read, before the import and after it', async () => {
     server.use(http.post(URL, () => ok({created: 1, skipped: 0, failed: []})));
     setup();
-    await upload(risFile('TY  - JOUR\nTI  - A\nTI- Broken\nER  - \n'));
+    await upload(risFile(`TY  - JOUR\nTI  - A\nTI- Broken\n${FROM_EMBASE}`));
 
-    expect(await screen.findByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(await screen.findByText('1 line could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
 
     await userEvent.click(importButton('1'));
 
     expect(await screen.findByText('1 imported')).toBeInTheDocument();
-    expect(screen.getByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('1 line could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
   });
 
@@ -573,7 +579,7 @@ describe('RISImportDialog telling what went in', () => {
     setup();
     await upload(risFile(['TY  - JOUR', ...Array.from({length: 300}, () => 'TI- bad'), 'ER  - '].join('\n')));
 
-    expect(await screen.findByText('300 line(s) could not be read')).toBeInTheDocument();
+    expect(await screen.findByText('300 lines could not be read')).toBeInTheDocument();
     expect(screen.getAllByText(/^Line \d+: TI- bad$/)).toHaveLength(200);
     expect(screen.getByText('and 100 more')).toBeInTheDocument();
   });
@@ -588,8 +594,8 @@ describe('RISImportDialog telling what went in', () => {
     await act(async () => slow.finish());
     await settle();
 
-    expect(screen.getByText('2 record(s) found. Preview:')).toBeInTheDocument();
-    expect(screen.queryByText(/7 record/)).toBeNull();
+    expect(screen.getByText('2 references found. Preview:')).toBeInTheDocument();
+    expect(screen.queryByText(/7 reference/)).toBeNull();
   });
 
   it('ignores a read that ends after the dialog was closed', async () => {
@@ -603,7 +609,7 @@ describe('RISImportDialog telling what went in', () => {
     await settle();
     setOpen(true);
 
-    expect(screen.queryByText(/record\(s\) found/)).toBeNull();
+    expect(screen.queryByText(/references? found/)).toBeNull();
     expect(screen.queryByText('Reading the file…')).toBeNull();
   });
 });
@@ -678,12 +684,12 @@ describe('RISImportDialog after the browser check', () => {
       ),
     );
     setup();
-    await upload(risFile(`TY  - JOUR\nTI  - A\nTI- ${'y'.repeat(300)}\nER  - \n`));
-    await screen.findByText(/record\(s\) found/);
+    await upload(risFile(`TY  - JOUR\nTI  - A\nTI- ${'y'.repeat(300)}\n${FROM_EMBASE}`));
+    await screen.findByText(/references? found/);
     await userEvent.click(importButton('1'));
 
     expect(await screen.findByText('1 could not be imported')).toBeInTheDocument();
-    expect(screen.getByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('1 line could not be read')).toBeInTheDocument();
     for (const row of [screen.getByText(/^Line 1: x/), screen.getByText(/^Line 3: TI- y/)]) {
       expect(row.closest('ul')!.parentElement).toHaveClass('max-h-60', 'overflow-y-auto', 'min-w-0', 'break-words');
     }
@@ -701,7 +707,7 @@ describe('RISImportDialog after the browser check', () => {
     fireEvent.dragOver(title, fileDrag());
     fireEvent.drop(title, fileDrag());
 
-    expect(await screen.findByText('3 record(s) found. Preview:')).toBeInTheDocument();
+    expect(await screen.findByText('3 references found. Preview:')).toBeInTheDocument();
     expect(zone()).not.toHaveAttribute('data-drag-over');
   });
 

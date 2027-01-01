@@ -8811,7 +8811,7 @@
             "type": "string"
           },
           "finished_by_caller": {
-            "description": "The caller marked their own work on the current run as finished. Nothing here tells what another person did.",
+            "description": "The caller marked their own work on the current run as finished.",
             "title": "Finished By Caller",
             "type": "boolean"
           },
@@ -8821,6 +8821,18 @@
             },
             "title": "Instances",
             "type": "array"
+          },
+          "ready_to_compare": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.",
+            "title": "Ready To Compare"
           },
           "stage": {
             "anyOf": [
@@ -8852,6 +8864,7 @@
           "article_id",
           "stage",
           "finished_by_caller",
+          "ready_to_compare",
           "instances",
           "values"
         ],
@@ -13387,7 +13400,7 @@
         "properties": {
           "email": {
             "maxLength": 254,
-            "pattern": "^[!-?A-~]+@[!-?A-~]+\\.[!-?A-~]+$",
+            "pattern": "^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$",
             "title": "Email",
             "type": "string"
           },
@@ -16857,11 +16870,12 @@
               "resolve_conflicts",
               "attach_missing_pdfs",
               "set_up_extraction",
+              "publish_form",
               "extract_reports",
-              "open_included_reports",
+              "publish_extraction",
               "choose_quality_tool",
               "assess_reports",
-              "open_quality_reports",
+              "publish_quality",
               "open_reporting"
             ],
             "title": "Label Key",
@@ -16945,6 +16959,11 @@
             "description": "Protocol fields the project needs, registration left out.",
             "title": "Needed Total",
             "type": "integer"
+          },
+          "question_written": {
+            "description": "Whether an element of the question has a text.",
+            "title": "Question Written",
+            "type": "boolean"
           },
           "to_register": {
             "description": "Fields needed only to register the review and still short.",
@@ -24022,7 +24041,7 @@
         "type": "object"
       },
       "RunReadyStateResponse": {
-        "description": "The \"N/M reviewers ready\" hint. Advisory only \u2014 readiness gates nothing.\n\n``reviewer_count`` is ``max(hitl_config reviewer_count, ready_count)`` so the\nhint never reads \"N of M\" with N > M (the configured count is often the inert\ndefault of 1). ``reviewers_ready`` is blind-gated (ADR-0012): it carries only\nthe caller's own entry unless the caller is unblinded \u2014 the counts stay\naggregate.",
+        "description": "Who has finished, of the people this run waits for. Advisory: it gates nothing.\n\nExpected (``reviewer_count``) are the members whose role is to review, and a\nmanager who answered or finished here; with no reviewer, the managers.\n``ready_count`` counts those of them who finished. That a manager did is told\nonly to themselves and to a caller who sees the others' work (ADR-0012), and\n``reviewers_ready`` holds only the caller's own entry for everybody else.",
         "properties": {
           "ready_count": {
             "title": "Ready Count",
@@ -24087,7 +24106,7 @@
         "type": "object"
       },
       "RunReviewersResponse": {
-        "description": "Lookup table {reviewer_id: profile} for the consensus UI.\n\nBuilt from the union of distinct reviewer ids appearing on\nProposalRecord (source='human'), ReviewerDecision, and\nConsensusDecision rows for the given run. The frontend uses it to\nrender names + avatars instead of raw UUIDs in the consensus\npanel and the divergence indicators.",
+        "description": "Who took part in a run, with their names.\n\nThe distinct people behind its human proposals, reviewer decisions and\nconsensus decisions. Only the caller while the others' work is hidden from\nthem: a name here would tell that a colleague has begun.",
         "properties": {
           "reviewers": {
             "items": {
@@ -24113,11 +24132,6 @@
           "created_at": {
             "format": "date-time",
             "title": "Created At",
-            "type": "string"
-          },
-          "created_by": {
-            "format": "uuid",
-            "title": "Created By",
             "type": "string"
           },
           "hitl_config_snapshot": {
@@ -24180,8 +24194,7 @@
           "hitl_config_snapshot",
           "parameters",
           "results",
-          "created_at",
-          "created_by"
+          "created_at"
         ],
         "title": "RunSummaryResponse",
         "type": "object"
@@ -34303,7 +34316,7 @@
         ]
       },
       "post": {
-        "description": "Register an already-uploaded object and enqueue its parse.\n\nThe object must exist in storage at ``storageKey`` with the size sent (422\notherwise, nothing saved); the stored size is what the row records.\n\nThe row is saved whatever the queue does; ``extractionStatus`` is the truth\nabout the parse (``pending`` when queued, ``parse_failed`` when it could not\nbe scheduled, retriable through the reparse route).",
+        "description": "Register an already-uploaded object and enqueue its parse.\n\nThe object must exist in storage at ``storageKey`` with the size sent (422\notherwise, nothing saved); the stored size is what the row records. An object\nregistered as a PDF must start as one (422 ``UPLOADED_FILE_NOT_PDF``).\n\nThe row is saved whatever the queue does; ``extractionStatus`` is the truth\nabout the parse (``pending`` when queued, ``parse_failed`` when it could not\nbe scheduled, retriable through the reparse route).",
         "operationId": "confirm_article_file_upload_api_v1_articles__article_id__files_post",
         "parameters": [
           {
@@ -34345,7 +34358,7 @@
             "description": "No such article"
           },
           "422": {
-            "description": "No object exists in storage at the given key"
+            "description": "No object exists in storage at the given key, or it is registered as a PDF and is none"
           },
           "503": {
             "description": "Storage could not confirm the object exists"
@@ -46143,7 +46156,7 @@
     },
     "/api/v1/runs/{run_id}/ready": {
       "post": {
-        "description": "Toggle the caller's per-reviewer \"ready\" signal for a run.\n\nAdvisory only \u2014 it never advances the run (the manager opens consensus\nmanually). Membership-gated AND reviewer-role-gated (a read-only viewer\ncannot mark ready). Returns the \"N/M reviewers ready\" hint with\n``reviewers_ready`` scoped to the caller's own entry (this response is the\ncaller's toggle echo; an unblinded caller reads the full list via /view).",
+        "description": "Toggle the caller's per-reviewer \"ready\" signal for a run.\n\nAdvisory only \u2014 it never advances the run (the manager opens consensus\nmanually). Membership-gated AND reviewer-role-gated (a read-only viewer\ncannot mark ready). Returns who has finished as a blinded caller may know\nit (this response is the caller's toggle echo; /view tells the rest to a\ncaller who sees the others' work).",
         "operationId": "mark_run_ready_api_v1_runs__run_id__ready_post",
         "parameters": [
           {
@@ -46300,7 +46313,7 @@
     },
     "/api/v1/runs/{run_id}/reviewers": {
       "get": {
-        "description": "Display profiles for everyone who participated in the run.\n\nSources of \"participation\":\n  \u00b7 ProposalRecord with `source='human'` (the proposer's user id)\n  \u00b7 ReviewerDecision (the reviewer's user id)\n  \u00b7 ConsensusDecision (the arbitrator's user id)\n\nReturns the union as a list of {id, full_name, avatar_url}. The\nconsensus panel and divergence indicators consume this to render\nreal names / avatars instead of bare UUIDs.",
+        "description": "Name and picture of everybody who took part in the run.\n\nTook part: wrote a human proposal, a reviewer decision or a consensus\ndecision. While the others' work is hidden from the caller the list holds\nthe caller only, or nobody: a name would tell that a colleague has begun.",
         "operationId": "list_run_reviewers_api_v1_runs__run_id__reviewers_get",
         "parameters": [
           {

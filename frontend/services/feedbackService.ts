@@ -5,6 +5,7 @@
  */
 import {apiClient} from '@/integrations/api';
 import {supabase} from '@/integrations/supabase/client';
+import {uploadProblem} from '@/lib/supabase/uploadProblem';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import type {FeedbackMediaSpec} from '@/lib/feedback-media';
 import type {FeedbackAttachmentInput, FeedbackCreated, SubmitFeedbackPayload} from '@/types/feedback';
@@ -33,7 +34,7 @@ export const FeedbackService = {
       const {error} = await supabase.storage
         .from(MEDIA_BUCKET)
         .upload(storageKey, file, {contentType: file.type});
-      if (error) throw new Error(error.message);
+      if (error) throw uploadProblem(error);
       return {
         kind: spec.kind,
         storage_key: storageKey,

@@ -8,6 +8,7 @@ Manages PDFs and other article files.
 import asyncio
 from collections.abc import Sequence
 
+import httpx
 from storage3.exceptions import StorageApiError
 from supabase import Client
 
@@ -18,6 +19,7 @@ from app.infrastructure.storage.keys import is_plain_key, round_trips
 # Supabase limits `remove` to 1000 objects per call:
 # https://supabase.com/docs/guides/storage/management/delete-objects
 _REMOVE_CHUNK = 1000
+_HEAD_TIMEOUT_S = 15
 # Objects asked per list call. storage3 defaults to 100; the storage API accepts up to 1000.
 _LIST_PAGE = 1000
 # A folder this large (``_LIST_MAX_PAGES`` full pages) means the server ignores ``offset``:
@@ -227,6 +229,28 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
         if not isinstance(size, int) or isinstance(size, bool):
             raise StorageError("Storage answered without an object size", bucket, path)
         return size
+
+    async def read_head(self, bucket: str, path: str, length: int) -> bytes:
+        """The first ``length`` bytes of the object: the stream is closed there, whatever its size."""
+        url = await self.get_signed_url(bucket, path, expires_in=60)
+        head = b""
+        try:
+            async with (
+                httpx.AsyncClient(timeout=_HEAD_TIMEOUT_S) as client,
+                client.stream("GET", url, headers={"Range": f"bytes=0-{length - 1}"}) as response,
+            ):
+                response.raise_for_status()
+                async for chunk in response.aiter_bytes():
+                    head += chunk
+                    if len(head) >= length:
+                        break
+        except httpx.HTTPError as e:
+            # The error's text holds the signed address, so only its kind is told.
+            self.logger.error(
+                "storage_head_error", bucket=bucket, path=path, error=type(e).__name__
+            )
+            raise StorageError(f"Reading the start failed: {type(e).__name__}", bucket, path) from e
+        return head[:length]
 
     async def list_objects(
         self, bucket: str, prefix: str, *, page_size: int | None = None

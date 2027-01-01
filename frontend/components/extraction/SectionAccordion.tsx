@@ -188,7 +188,7 @@ export function SectionAccordion(props: SectionAccordionProps) {
         </div>
 
         <AccordionContent {...(compact ? {forceMount: true, hidden: !open} : {})} className={compact ? "p-0" : "px-3 pb-4"}>
-          <div className="space-y-6">
+          <div className="@container space-y-6">
             {instances.length === 0 ? (
               <div className="text-center py-8">
                   <p className="text-muted-foreground mb-4">{t('extraction', 'noModelsAdded').replace('{{noun}}', entryLabel)}</p>

@@ -1,6 +1,7 @@
 /**
  * RIS import dialog: parses the file in the browser, previews the records, asks
- * which search found them (unless the project has the file under one already),
+ * which search found them (unless the project has the file under one already; nothing is
+ * preset when the file does not say it, since the source is a figure of the paper),
  * sends them in batches to the typed import endpoint and shows what happened
  * (progress, created, fields left out, copies, refused records, unread lines),
  * with a way to go on after a failed batch and on to Screening. A PubMed file
@@ -13,6 +14,7 @@ import {
     DialogBody,
     DialogContent,
     DialogDescription,
+    DialogError,
     DialogFooter,
     DialogHeader,
     DialogTitle,
@@ -45,7 +47,7 @@ import {readRisFile, type RisFile, type RisImportProgress} from '@/services/arti
 import {formatCalendarDate} from '@/lib/format-date';
 import {cn} from '@/lib/utils';
 import {ApiError} from '@/integrations/api/client';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 
 /** Rows a list shows before it says how many more there are. */
 const MAX_LIST_ROWS = 200;
@@ -280,7 +282,7 @@ export function RISImportDialog({
             setRisFile(read.data);
             setDatabases(bvsDatabaseCounts(read.data.records));
             const keptDraft = kept?.sha256 === read.data.sha256 ? kept.draft : null;
-            setDraft(keptDraft ?? emptySearchDraft(guessSource(read.data.records)));
+            setDraft(keptDraft ?? emptySearchDraft(guessSource(read.data.records) ?? undefined));
             if (read.data.records.length === 0) setWithoutRecords(read.data.format);
         }
     };
@@ -468,20 +470,6 @@ export function RISImportDialog({
                         <FileSeenNotice seen={seen}/>
                     )}
 
-                    {otherFileOfLost && (
-                        <p className="text-sm text-destructive" role="alert">
-                            {t('search', 'errLost')}
-                        </p>
-                    )}
-
-                    {withoutRecords && <ImportFileProblem format={withoutRecords}/>}
-
-                    {alert && (
-                        <p className="text-sm text-destructive" role="alert">
-                            {alert}
-                        </p>
-                    )}
-
                     {importing && (
                         <div className="space-y-1">
                             <Progress
@@ -544,7 +532,7 @@ export function RISImportDialog({
 
                     {unreadRows.length > 0 && (
                         <div className="space-y-2 text-[13px] text-foreground">
-                            <p>{fill(t('articles', 'risUnreadLines'), {n: count(unreadRows.length)})}</p>
+                            <p>{tn('articles', unreadRows.length, 'risUnreadLinesOne', 'risUnreadLines')}</p>
                             <CappedList rows={unreadRows}/>
                         </div>
                     )}
@@ -552,7 +540,7 @@ export function RISImportDialog({
                     {!finished && records.length > 0 && (
                         <div className="space-y-2">
                             <p className="text-[13px] text-muted-foreground">
-                                {count(records.length)} {t('articles', 'risRecordsFound')}
+                                {tn('articles', records.length, 'risRecordsFoundOne', 'risRecordsFound')}
                             </p>
                             <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
                                 <ul className="wrap-anywhere text-[13px] text-foreground space-y-1 list-none">
@@ -564,6 +552,14 @@ export function RISImportDialog({
                         </div>
                     )}
                 </DialogBody>
+
+                {(otherFileOfLost || withoutRecords || alert) && (
+                    <DialogError>
+                        {otherFileOfLost && <p>{t('search', 'errLost')}</p>}
+                        {withoutRecords && <ImportFileProblem format={withoutRecords}/>}
+                        {alert && <p>{alert}</p>}
+                    </DialogError>
+                )}
 
                 <DialogFooter>
                     {finished ? (
@@ -589,7 +585,7 @@ export function RISImportDialog({
                                 ) : stopped ? (
                                     t('articles', 'risContinue')
                                 ) : (
-                                    `${t('articles', 'risImportCount')} ${count(records.length)} article(s)`
+                                    tn('articles', records.length, 'risImportCountOne', 'risImportCount')
                                 )}
                             </Button>
                             {searchProblem && (

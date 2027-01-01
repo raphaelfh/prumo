@@ -16,8 +16,8 @@ function setup() {
   return {queryClient, wrapper};
 }
 
-const A1 = {article_id: 'a1', stage: 'extract', finished_by_caller: true, instances: [{id: 'i1', entity_type_id: 'et1'}], values: [{instance_id: 'i1', field_id: 'f1', value: 'x'}]};
-const A2 = {article_id: 'a2', stage: null, finished_by_caller: false, instances: [{id: 'i2', entity_type_id: 'et1'}], values: []};
+const A1 = {article_id: 'a1', stage: 'extract', finished_by_caller: true, ready_to_compare: null, instances: [{id: 'i1', entity_type_id: 'et1'}], values: [{instance_id: 'i1', field_id: 'f1', value: 'x'}]};
+const A2 = {article_id: 'a2', stage: null, finished_by_caller: false, ready_to_compare: null, instances: [{id: 'i2', entity_type_id: 'et1'}], values: []};
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -27,8 +27,8 @@ describe('useArticleExtractionValues', () => {
     const {wrapper} = setup();
     const {result} = renderHook(() => useArticleExtractionValues('p1', 't1', 'u1'), {wrapper});
     await waitFor(() => expect(result.current.valuesByArticle.size).toBe(2));
-    expect(result.current.valuesByArticle.get('a1')).toEqual({stage: 'extract', finished_by_caller: true, instances: A1.instances, values: A1.values});
-    expect(result.current.valuesByArticle.get('a2')).toEqual({stage: null, finished_by_caller: false, instances: A2.instances, values: []});
+    expect(result.current.valuesByArticle.get('a1')).toEqual({stage: 'extract', finished_by_caller: true, ready_to_compare: null, instances: A1.instances, values: A1.values});
+    expect(result.current.valuesByArticle.get('a2')).toEqual({stage: null, finished_by_caller: false, ready_to_compare: null, instances: A2.instances, values: []});
     expect(result.current).toMatchObject({isLoading: false, isError: false, isUnavailable: false});
     expect(getArticleProgress).toHaveBeenCalledWith('p1', 't1', 'extraction');
   });

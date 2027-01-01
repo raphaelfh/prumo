@@ -382,7 +382,9 @@ class AiExtraction:
                     }
                 )
             if top_level and successful == 0:
-                raise BatchAllSectionsFailed(f"All {failed} section(s) failed for run {run.id}.")
+                raise BatchAllSectionsFailed(
+                    f"The AI could not read any section of this article. Sections that failed: {failed}."
+                )
             # Provenance was merged per section at the landing; a run-level
             # ``provenance`` key here would clobber that ``sections`` map
             # (``complete_run`` shallow-merges).

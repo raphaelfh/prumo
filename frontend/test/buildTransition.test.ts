@@ -77,7 +77,7 @@ describe.each(['extraction', 'qa'] as const)('buildTransition, the shared machin
     const onApproveFinalize = vi.fn();
     // Their own form is empty: what counts is the run.
     const r = build({ stage: 'consensus', canResolveConflicts: true, own: { ...OWN, left: 9 }, onApproveFinalize });
-    expect(r).toMatchObject({ to: 'finalized', label: extraction.runHeaderApproveFinalize, gate: { ok: true } });
+    expect(r).toMatchObject({ to: 'finalized', label: extraction.configPublishButton, gate: { ok: true } });
     expect(r!.onAdvance).toBe(onApproveFinalize);
   });
 

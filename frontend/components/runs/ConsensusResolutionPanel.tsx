@@ -2,7 +2,7 @@
  * Consensus resolution panel — the consensus-stage surface for BOTH the
  * extraction and QA screens: the shared compare table in resolve mode, over the
  * resolution state the lifecycle hook derives. The header owns
- * "Approve & finalize".
+ * "Publish".
  *
  * Presentational-by-composition: the only IO is the caller's mutation callbacks.
  */
@@ -12,6 +12,8 @@ import {
   type ComparisonInstance,
   type ConsensusTraceContext,
 } from '@/components/runs/RunReviewerComparison';
+import { isValueEmpty } from '@/lib/extraction/valueSemantics';
+import { t } from '@/lib/copy';
 import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
 
 import type { ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
@@ -61,9 +63,14 @@ export function ConsensusResolutionPanel({
   onSelectExisting,
   onManualOverride,
 }: ConsensusResolutionPanelProps) {
+  // A viewer, or a reviewer who gave no answer, sees nobody's: an empty column would say that there are none.
+  const nothingToRead =
+    !canResolve && summary.decisionsByCoord.size === 0 && Object.values(ownValues).every(isValueEmpty);
+  const hasSuggestions = Object.keys(aiTrace?.aiSuggestions ?? {}).length > 0;
   return (
     <div className="space-y-4 p-4" data-testid="consensus-panel">
-      <RunReviewerComparison
+      {nothingToRead && <p className="text-sm text-muted-foreground">{t('consensus', 'waitForPublished')}</p>}
+      {(!nothingToRead || hasSuggestions) && <RunReviewerComparison
         decisionsByCoord={summary.decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
@@ -83,7 +90,7 @@ export function ConsensusResolutionPanel({
               }
             : undefined
         }
-      />
+      />}
     </div>
   );
 }

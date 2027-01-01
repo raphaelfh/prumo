@@ -16,6 +16,7 @@
 import {useState} from "react";
 import {describe, it, expect, vi, beforeEach, afterEach} from "vitest";
 import {render, screen, waitFor} from "@testing-library/react";
+import {MemoryRouter} from "react-router";
 import userEvent from "@testing-library/user-event";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {t} from "@/lib/copy";
@@ -79,6 +80,14 @@ vi.mock("@/hooks/extraction/useExportPreview", () => ({
     useExportPreview: (...args: unknown[]) => useExportPreviewMock(...args),
 }));
 
+vi.mock("@/hooks/extraction/useExtractionAnalysis", () => ({
+    useExtractionAnalysis: () => ({
+        data: {mapped: true, truncated: false, rows: [{article_id: "a1"}]},
+        isPending: false,
+        isError: false,
+    }),
+}));
+
 vi.mock("@/integrations/api/client", () => ({
     ApiError,
     apiClient: vi.fn(),
@@ -134,13 +143,16 @@ function renderDialog(
         currentListIds: ["a1", "a2", "a3"],
         scope: "included",
         isManager: true,
+        hasAnalysis: true,
         ...overrides,
     };
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
     return {
         ...render(
             <QueryClientProvider client={client}>
-                <HITLExportDialog {...props} />
+                <MemoryRouter>
+                    <HITLExportDialog {...props} />
+                </MemoryRouter>
             </QueryClientProvider>,
         ),
         onOpenChange,

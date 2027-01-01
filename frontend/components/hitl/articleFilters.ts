@@ -5,7 +5,7 @@
 import type {FilterFieldConfig, FilterValues} from '@/components/shared/list';
 import type {ArticleStanding} from '@/hooks/hitl/useArticleStatuses';
 import {t} from '@/lib/copy';
-import {ARTICLE_STATUSES, statusRank} from '@/lib/hitl/articleStatus';
+import {statusRank, type ArticleStatus} from '@/lib/hitl/articleStatus';
 import type {ArticleListItem} from '@/services/articlesService';
 import {statusLabel} from './ArticleStatusMark';
 
@@ -13,12 +13,12 @@ export type SortField = 'title' | 'publication_year' | 'status' | 'created_at';
 export type SortDirection = 'asc' | 'desc';
 export type StandingOf = (articleId: string) => ArticleStanding;
 
-export const FILTER_FIELDS: FilterFieldConfig[] = [
+export const filterFields = (statuses: readonly ArticleStatus[]): FilterFieldConfig[] => [
   {
     id: 'status',
     label: t('extraction', 'tableColumnStatus'),
     type: 'categorical',
-    options: ARTICLE_STATUSES.map((status) => ({value: status, label: statusLabel(status)})),
+    options: statuses.map((status) => ({value: status, label: statusLabel(status)})),
   },
   {
     id: 'publication_year',

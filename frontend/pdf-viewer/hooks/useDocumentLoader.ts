@@ -1,6 +1,7 @@
 import {useEffect} from 'react';
 
 import {logger} from '@/lib/logger';
+import {pdfProblemOf} from '@/lib/pdfProblem';
 
 import {pdfJsEngine} from '../engines/pdfjs';
 import {useViewerStore, useViewerStoreApi} from '../core/context';
@@ -18,7 +19,12 @@ export function useDocumentLoader({source, engine = pdfJsEngine}: UseDocumentLoa
 
   useEffect(() => {
     if (!source) {
-      storeApi.getState().actions.setSource(null);
+      // The store outlives the article: the last article's pages must not stay beside the next one.
+      const {actions, source: last} = storeApi.getState();
+      if (!last) return;
+      actions.setSource(null);
+      actions.setDocument(null);
+      actions.setLoadStatus('idle');
       return;
     }
 
@@ -56,7 +62,7 @@ export function useDocumentLoader({source, engine = pdfJsEngine}: UseDocumentLoa
         // The screen says only that it did not load. The message may hold the signed address of the file.
         const {name, status} = Object(err) as {name?: string; status?: number};
         logger.error('PDF did not load', {name, status});
-        actions.setLoadStatus('error');
+        actions.setLoadStatus(pdfProblemOf(err) ?? 'error');
       });
 
     return () => {

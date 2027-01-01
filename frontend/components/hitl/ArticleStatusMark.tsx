@@ -2,18 +2,19 @@
  * An article's status as a mark and a word, and the legend that explains each.
  * Same words in the rows, the filter and the dashboard (`statusLabel`).
  */
-import {Circle, CircleCheck, CircleCheckBig, Info, Users, type LucideIcon} from 'lucide-react';
+import {Circle, CircleCheck, CircleCheckBig, GitCompareArrows, Info, Users, type LucideIcon} from 'lucide-react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import type {ArticleStanding} from '@/hooks/hitl/useArticleStatuses';
 import {t} from '@/lib/copy';
-import {ARTICLE_STATUSES, type ArticleStatus} from '@/lib/hitl/articleStatus';
+import type {ArticleStatus} from '@/lib/hitl/articleStatus';
 
 const STATUS_COPY = {
   todo: {label: 'statusTodo', hint: 'statusTodoHint'},
   in_progress: {label: 'statusInProgress', hint: 'statusInProgressHint'},
   finished: {label: 'statusFinished', hint: 'statusFinishedHint'},
+  ready: {label: 'statusReady', hint: 'statusReadyHint'},
   consensus: {label: 'statusConsensus', hint: 'statusConsensusHint'},
   published: {label: 'statusPublished', hint: 'statusPublishedHint'},
 } as const satisfies Record<ArticleStatus, {label: string; hint: string}>;
@@ -23,6 +24,7 @@ export const statusLabel = (status: ArticleStatus): string => t('hitl', STATUS_C
 const MARK: Record<Exclude<ArticleStatus, 'in_progress'>, {icon: LucideIcon; className: string}> = {
   todo: {icon: Circle, className: 'text-muted-foreground/60'},
   finished: {icon: CircleCheck, className: 'text-info'},
+  ready: {icon: GitCompareArrows, className: 'text-warning'},
   consensus: {icon: Users, className: 'text-warning'},
   published: {icon: CircleCheckBig, className: 'text-success'},
 };
@@ -60,7 +62,7 @@ export function ArticleStatusMark({status, percent}: ArticleStanding) {
 }
 
 /** What each status means. A popover, not a tooltip: it also opens by touch. */
-export function ArticleStatusLegend() {
+export function ArticleStatusLegend({statuses}: {statuses: readonly ArticleStatus[]}) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -68,7 +70,7 @@ export function ArticleStatusLegend() {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-3">
         <dl className="space-y-2.5">
-          {ARTICLE_STATUSES.map((status) => (
+          {statuses.map((status) => (
             <div key={status} className="flex items-start gap-2">
               <span className="mt-0.5"><Mark status={status} percent={40} /></span>
               <div>

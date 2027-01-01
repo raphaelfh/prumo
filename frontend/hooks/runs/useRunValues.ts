@@ -16,7 +16,8 @@
  *    Another run or another caller replaces the form outright — the old run's
  *    pending edit is carried by the autosave's run-keyed flush, never by state
  *    bleeding into the new run.
- *  - An entry removed from the run takes its coordinates out of the form.
+ *  - An entry removed from the run takes its coordinates out of the form. A write
+ *    that meets the removal first says so and reads the run again.
  *
  * Writes are per-reviewer `edit` decisions on `/runs/{id}/decisions`, only in
  * `extract`, each guarded on the caller's local head decision for the coord
@@ -34,6 +35,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 import { useAutoSaveProposals } from '@/hooks/runs/useAutoSaveProposals';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
@@ -47,6 +49,7 @@ import { toConsensusValueEnvelope, valueAbsentReason } from '@/lib/extraction/va
 import { dispatchValueUpdates } from '@/lib/extraction/valueUpdates';
 import { deriveAiLinkByKey } from '@/lib/runs/aiLink';
 import { coordKey, parseCoordKey, type Coord } from '@/lib/runs/coord';
+import { isEntryRemoved } from '@/lib/runs/refusedSave';
 import { decisionMatchesVersion, stableStringify } from '@/lib/runs/valueEquality';
 import { appendReviewerDecision, keepPublishedValues, type WriteProposalParams } from '@/services/extractionRunService';
 import { fetchRunView } from '@/services/runLifecycleService';
@@ -78,8 +81,9 @@ export interface UseRunValuesArgs {
   debounceMs?: number;
 }
 
-/** `conflict`: the review authority disagrees (409, moved head, run left extract); `failed`: anything else. */
-type Outcome = 'saved' | 'conflict' | 'failed';
+/** `conflict`: the review authority disagrees (409, moved head, run left extract); `removed`: the entry is
+ * gone, which a toast has told; `failed`: anything else. */
+type Outcome = 'saved' | 'conflict' | 'removed' | 'failed';
 /** `value`/`proposalRecordId` are the action itself, so an undone action can be redone verbatim;
  * `predecessor`/`predecessorLink` are what undo restores. */
 interface LocalDecision extends Coord { id: string; expectedId: string; predecessorId: string | null; predecessor: Record<string, unknown>; predecessorLink: string | null; value: Record<string, unknown>; proposalRecordId: string | null }
@@ -259,6 +263,12 @@ export function useRunValues(args: UseRunValuesArgs) {
    * Both refresh the authoritative history; a known conflict also stops queued writes. */
   const settleFailure = async (error: unknown, coordinate: Coord): Promise<Exclude<Outcome, 'saved'>> => {
     if (!(error instanceof ApiError)) return 'failed';
+    if (isEntryRemoved(error)) {
+      // One toast for an entry, however many answers were on their way to it.
+      toast.error(t('extraction', 'errors_entryRemoved'), {id: `entry-removed-${coordinate.instanceId}`});
+      if (runId) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
+      return 'removed';
+    }
     if (error.status === 409 && error.code === 'DECISION_CONFLICT') {
       freezeConflict();
       await readHistory(coordinate);
@@ -322,7 +332,7 @@ export function useRunValues(args: UseRunValuesArgs) {
       if (isCurrent()) {
         lockRef.current = false;
         const error = outcome === 'conflict' ? t('extraction', 'reviewDecisionConflict') : t('extraction', 'reviewDecisionSaveFailed');
-        setState(prev => ({...prev, session, saving: false, pending: null, error: ok ? null : error}));
+        setState(prev => ({...prev, session, saving: false, pending: null, error: ok || outcome === 'removed' ? null : error}));
       }
       return ok;
     });

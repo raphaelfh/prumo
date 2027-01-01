@@ -225,7 +225,7 @@ async def test_two_reviewers_different_disposition_codes_diverge(
     svc = RunLifecycleService(db_session)
     await svc.advance_stage(run_id=run.id, target_stage="consensus", user_id=SEED.primary_profile)
 
-    with pytest.raises(InvalidStageTransitionError, match="diverge"):
+    with pytest.raises(InvalidStageTransitionError, match="different answers"):
         await svc.approve_and_finalize(run_id=run.id, user_id=SEED.primary_profile)
     await db_session.rollback()
 

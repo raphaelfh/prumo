@@ -63,11 +63,11 @@ describe('ImportMenu', () => {
     const items = await screen.findAllByRole('menuitem');
     items.forEach((item) => {
       expect(item).toHaveAttribute('aria-disabled', 'true');
-      expect(item).toHaveTextContent('Viewers cannot import references.');
+      expect(item).toHaveTextContent('Viewers cannot import articles.');
       // The item is not dimmed as a whole: the reason keeps the secondary text's contrast.
       expect(item).toHaveClass('data-[disabled]:opacity-100');
       expect(item).not.toHaveClass('data-[disabled]:opacity-50');
-      const reason = within(item).getByText('Viewers cannot import references.');
+      const reason = within(item).getByText('Viewers cannot import articles.');
       expect(reason).toHaveClass('text-muted-foreground');
       expect(reason.closest('[class~="opacity-50"]')).toBeNull();
     });

@@ -24,7 +24,7 @@ import type {
   VerificationVerdict,
 } from '@/types/ai-extraction';
 import { coordKey } from '@/lib/runs/coord';
-import { unwrapProposedValue } from '@/lib/extraction/valueSemantics';
+import { toFormValue } from '@/lib/extraction/valueSemantics';
 import type { components } from '@/types/api/schema';
 
 type AISuggestionItem = components['schemas']['AISuggestionItem'];
@@ -153,7 +153,7 @@ function mapItemToSuggestion(item: AISuggestionItem): AISuggestion {
     runId: item.run_id,
     extractionAttemptId: item.extraction_attempt_id ?? undefined,
     generationSnapshot: mapProvenance(item.generation_snapshot),
-    value: unwrapProposedValue(item.proposed_value),
+    value: toFormValue(item.proposed_value),
     confidence: item.confidence_score ?? 0,
     reasoning: item.rationale ?? '',
     status: (item.status ?? 'pending') as AISuggestion['status'],
@@ -172,7 +172,7 @@ function mapHistoryItemToSuggestion(
     runId: item.run_id,
     extractionAttemptId: item.extraction_attempt_id ?? undefined,
     generationSnapshot: mapProvenance(item.generation_snapshot),
-    value: unwrapProposedValue(item.proposed_value),
+    value: toFormValue(item.proposed_value),
     confidence: item.confidence_score ?? 0,
     reasoning: item.rationale ?? '',
     // History items have no server-side status (raw proposal trail)

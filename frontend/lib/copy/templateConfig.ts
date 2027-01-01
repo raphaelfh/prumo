@@ -225,7 +225,8 @@ export const templateConfig = {
   // beside a list of changes tells a screen-reader user nothing.
   diffAckRowAria: 'Confirm this change: {{change}}',
   publishAckPending:
-    '{{n}} change(s) still need confirming before you can publish.',
+    '{{n}} changes still need confirming before you can publish.',
+  publishAckPendingOne: '1 change still needs confirming before you can publish.',
   publishNoteLabel: 'Note (optional)',
   publishNotePlaceholder: 'Why are you publishing these changes?',
   publishNoteNotRecorded:
@@ -236,7 +237,7 @@ export const templateConfig = {
   errors_publishNoOptions:
     'Not published: these choice questions have no options: {{fields}}. Add their options, or change their type.',
   errors_reorderFields: 'The order was not saved',
-  errors_updateSection: 'Error updating section',
+  errors_updateSection: 'The section was not changed',
   // B-9e History. The timeline shows absolute timestamps on purpose:
   // versions are read against each other, so "3 days ago" is useless.
   historySheetTitle: 'Version history',
@@ -272,9 +273,10 @@ export const templateConfig = {
   historyRestoreSuccess:
     'Version {{n}} is staged as a draft. Review it and publish when ready.',
   historyRestoreNoop:
-    'Version {{n}} already matches the current configuration, so nothing changed.',
+    'Version {{n}} is the same as the form now, so nothing changed.',
   historyRestoreKept:
-    '{{n}} item(s) could not be brought back because they hold recorded answers.',
+    '{{n}} items could not be brought back because they hold recorded answers.',
+  historyRestoreKeptOne: '1 item could not be brought back because it holds recorded answers.',
   errors_restoreVersion: 'Could not restore that version',
   inspectorSavesAsYouGo: 'Changes save as you go. Reviewers see them after you publish.',
   inspectorTechnicalName: 'Technical name',

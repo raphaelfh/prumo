@@ -1,6 +1,6 @@
 /**
  * How far the articles of a scope are, for Extraction and for Quality: how
- * many are counted, published, in consensus and left, then the five statuses
+ * many are counted, published, in consensus and left, then the statuses
  * of the worklist. It counts the same rows by the same rule
  * (`useArticleStatuses`), and the first tile names the set it counts.
  */
@@ -9,7 +9,7 @@ import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
 import type {ReviewKind} from '@/lib/comparison/permissions';
 import {t} from '@/lib/copy';
-import {ARTICLE_STATUSES, countStatuses, type ArticleStatus} from '@/lib/hitl/articleStatus';
+import {countStatuses, type ArticleStatus} from '@/lib/hitl/articleStatus';
 import type {ListScope} from '@/lib/scope';
 import {ArticleStatusLegend, statusLabel} from './ArticleStatusMark';
 import {ListSkeleton} from './ListSkeleton';
@@ -25,6 +25,7 @@ const BAR: Record<ArticleStatus, string> = {
   todo: 'bg-muted-foreground/25',
   in_progress: 'bg-info/45',
   finished: 'bg-info',
+  ready: 'bg-warning/45',
   consensus: 'bg-warning',
   published: 'bg-success',
 };
@@ -92,17 +93,17 @@ export function ArticleProgressDashboard({kind, projectId, templateId, templateS
       <Card className="border-border/40 shadow-elev-popover">
         <CardHeader className="flex flex-row items-center gap-1 space-y-0 px-4 pb-2 pt-3">
           <CardTitle className="text-[13px] font-medium">{t('hitl', 'dashboardWhere')}</CardTitle>
-          <ArticleStatusLegend />
+          <ArticleStatusLegend statuses={read.statuses} />
         </CardHeader>
         <CardContent className="space-y-2.5 px-4 pb-4">
           {/* The list below says the same in words. */}
           <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
-            {ARTICLE_STATUSES.map((status) => counts[status] > 0 && (
+            {read.statuses.map((status) => counts[status] > 0 && (
               <div key={status} className={BAR[status]} style={{width: `${(counts[status] / total) * 100}%`}} />
             ))}
           </div>
           <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {ARTICLE_STATUSES.map((status) => (
+            {read.statuses.map((status) => (
               <li key={status} className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
                 <span className={`size-2 rounded-full ${BAR[status]}`} aria-hidden="true" />
                 <span>{statusLabel(status)}</span>
@@ -110,7 +111,7 @@ export function ArticleProgressDashboard({kind, projectId, templateId, templateS
               </li>
             ))}
           </ul>
-          <p className="text-[12px] text-muted-foreground">{t('hitl', 'dashboardOwnNote')}</p>
+          <p className="text-[12px] text-muted-foreground">{t('hitl', read.statuses.includes('ready') ? 'dashboardReadyNote' : 'dashboardOwnNote')}</p>
         </CardContent>
       </Card>
     </div>

@@ -403,11 +403,11 @@ class ScreeningReviewService:
             raise _phase_advanced()
         if re_deciding and not may_redecide(snapshot, phase_policy, reviewer_id):
             raise ScreeningStateError(
-                ApiErrorCode.SCREENING_DECISION_FINAL, "You already decided on this record."
+                ApiErrorCode.SCREENING_DECISION_FINAL, "You already decided on this article."
             )
         if not re_deciding and not may_join(snapshot, reviewer_id):
             raise ScreeningStateError(
-                ApiErrorCode.SCREENING_REVIEWER_CAP, "This record already has all its reviewers."
+                ApiErrorCode.SCREENING_REVIEWER_CAP, "This article already has all its reviewers."
             )
         first = await self.screening.first_answer(
             assignment_id=assignment_id, reviewer_id=reviewer_id
@@ -496,7 +496,7 @@ class ScreeningReviewService:
         seated = snapshot.seats(arbitrator_id)
         if not (seated or roles.can_arbitrate):
             raise AuthorizationError(
-                "Only those who screened this record, or a manager or consensus member, "
+                "Only those who screened this article, or a manager or consensus member, "
                 "can record what was agreed."
             )
         if ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref):
@@ -510,7 +510,7 @@ class ScreeningReviewService:
             snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate
         ) and not await self._second_look_opens("ruling", ref, policy, snapshot, arbitrator_id):
             raise ScreeningStateError(
-                ApiErrorCode.SCREENING_NOT_IN_CONFLICT, "This record is not in conflict."
+                ApiErrorCode.SCREENING_NOT_IN_CONFLICT, "This article is not in conflict."
             )
         if set(body.ruled_on_decision_ids) != {d.id for d in snapshot.decisions}:
             raise ScreeningStateError(
@@ -527,7 +527,7 @@ class ScreeningReviewService:
         if decision == "maybe" and not policy.has_full_text:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_DECISION_NOT_IN_PHASE,
-                "Maybe cannot settle a record: there is no full-text step.",
+                "Maybe cannot settle an article: there is no full-text step.",
             )
         stands = snapshot.ruling
         if "seen_ruling_id" in body.model_fields_set and body.seen_ruling_id != (
@@ -542,7 +542,7 @@ class ScreeningReviewService:
                 return await self._read(ref, arbitrator_id, policy)  # sent twice: one row
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_STALE_DECISIONS,
-                "This record was settled since you opened it. Reload it.",
+                "This article was settled since you opened it. Reload it.",
             )
         if body.decision is not None:  # a selected answer brings its own stored reason
             await self._check_reason(

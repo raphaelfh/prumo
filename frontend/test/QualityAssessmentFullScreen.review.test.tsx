@@ -37,18 +37,11 @@ vi.mock("@/hooks/shared/useComparisonPermissions", () => ({
   useComparisonPermissions: vi.fn(),
 }));
 
-// Mutable roster consumed by the supabase.rpc("get_project_members") stub.
-// Hoisted state has to be created here, not in the helper. Default [] keeps the
-// role-derived denominator at the participant count.
-const membersFixture = vi.hoisted(() => ({
-  rows: [] as Array<Record<string, unknown>>,
-}));
-
 const tablesFixture = vi.hoisted(() => ({}) as Record<string, unknown>);
 
 vi.mock("@/integrations/supabase/client", async () => {
   const { makeSupabaseClientMock } = await import("./helpers/runScreenFixtures");
-  return { supabase: makeSupabaseClientMock({ members: membersFixture, tables: tablesFixture, userId: "qa-test-reviewer-id" }) };
+  return { supabase: makeSupabaseClientMock({ tables: tablesFixture, userId: "qa-test-reviewer-id" }) };
 });
 
 // The PDF viewer pulls in worker/canvas globals (pdfjs/DOMMatrix) not worth
@@ -110,7 +103,7 @@ describe("QualityAssessmentFullScreen", () => {
   it("names the article in the title, and the tool with its version in the badge", async () => {
     renderQaPage();
     await waitFor(() =>
-      expect(screen.getByTestId("qa-kind-badge")).toHaveTextContent("Quality Assessment PROBAST v1.0.0"),
+      expect(screen.getByTestId("qa-kind-badge")).toHaveTextContent("Quality assessment PROBAST v1.0.0"),
     );
     expect(
       await within(screen.getByRole("navigation", { name: "breadcrumb" })).findByText("First article"),
@@ -531,9 +524,9 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     );
     // Adopt buttons carry the real aria-label copy.
     expect(
-      screen.getAllByRole("button", { name: /publish this reviewer/i }).length,
+      screen.getAllByRole("button", { name: /use the answer of this reviewer/i }).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /^override$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^write another answer$/i })).toBeInTheDocument();
   });
 
   it("consensus: a plain reviewer gets no resolve chrome (arbitrator-only writes)", async () => {
@@ -546,9 +539,9 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     expect(
-      screen.queryByRole("button", { name: /publish this reviewer/i }),
+      screen.queryByRole("button", { name: /use the answer of this reviewer/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^override$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^write another answer$/i })).not.toBeInTheDocument();
   });
 
   it("consensus: an arbitrator can reopen the assessment from the More menu", async () => {
@@ -591,7 +584,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     ).not.toBeInTheDocument();
   });
 
-  it("consensus: with nothing recorded, Approve & finalize explains instead of failing", async () => {
+  it("consensus: with nothing recorded, Publish explains instead of failing", async () => {
     // Nothing to publish and nothing resolved: the backend would reject
     // approve-finalize (EmptyFinalizeError), so the click must not reach it.
     mockedPermissions.mockReturnValue({
@@ -604,7 +597,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     await waitFor(() =>
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
-    await userEvent.click(screen.getByRole("button", { name: /approve & finalize/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(toast.info).toHaveBeenCalledWith(
       expect.stringMatching(/there is nothing to publish/i),
     );
@@ -624,12 +617,12 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     expect(
-      screen.queryByRole("button", { name: /publish this reviewer/i }),
+      screen.queryByRole("button", { name: /use the answer of this reviewer/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^override$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^write another answer$/i })).not.toBeInTheDocument();
   });
 
-  it("consensus: arbitrator with an unresolved divergence — Approve & finalize is gated, click never posts", async () => {
+  it("consensus: arbitrator with an unresolved divergence — Publish is gated, click never posts", async () => {
     mockedPermissions.mockReturnValue({
       ...SEEING_REVIEWER,
       userRole: "manager" as const,
@@ -637,7 +630,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     });
     mockConsensusView();
     renderQaPage();
-    const button = await screen.findByRole("button", { name: /approve & finalize/i });
+    const button = await screen.findByRole("button", { name: "Publish" });
     await userEvent.click(button);
     await waitFor(() => {
       expect(toast.info).toHaveBeenCalledWith("Questions with different answers still to settle: 1.");
@@ -648,7 +641,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     expect(finalizePosts).toHaveLength(0);
   });
 
-  it("consensus: arbitrator with divergences resolved — Approve & finalize posts approve-finalize", async () => {
+  it("consensus: arbitrator with divergences resolved — Publish posts approve-finalize", async () => {
     mockedPermissions.mockReturnValue({
       ...SEEING_REVIEWER,
       userRole: "manager" as const,
@@ -669,7 +662,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       },
     ]);
     renderQaPage();
-    const button = await screen.findByRole("button", { name: /approve & finalize/i });
+    const button = await screen.findByRole("button", { name: "Publish" });
     await userEvent.click(button);
     await waitFor(() => {
       const finalizePosts = vi.mocked(apiClient).mock.calls.filter(([url]) =>
@@ -688,7 +681,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     expect(bareFinalize).toHaveLength(0);
   });
 
-  it("consensus: Approve & finalize opens the next article in the worklist", async () => {
+  it("consensus: Publish opens the next article in the worklist", async () => {
     // The article is done for good at this point, so the arbitrator should land
     // on the next one instead of staring at the run they just finalized.
     mockedPermissions.mockReturnValue({
@@ -712,7 +705,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     ]);
     renderQaPage();
     await userEvent.click(
-      await screen.findByRole("button", { name: /approve & finalize/i }),
+      await screen.findByRole("button", { name: "Publish" }),
     );
     await waitFor(() =>
       expect(screen.getByTestId("probe-location")).toHaveTextContent(

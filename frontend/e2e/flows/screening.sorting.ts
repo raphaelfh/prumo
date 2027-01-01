@@ -119,7 +119,7 @@ export function sortingTests() {
 
       await openTitleList(page, projectId);
       await expect(headline(page)).toHaveText("9 left");
-      await expect(sortingOf(page)).toContainText("Likely relevant first, learned from 10 of your answers. No record is left out.");
+      await expect(sortingOf(page)).toContainText("Likely relevant first, learned from 10 of your answers. No article is left out.");
       const sorting = sortingOf(page).getByRole("switch", { name: "Likely relevant first" });
       await expect(sorting).toBeChecked();
       // The list follows the switch at its next read.

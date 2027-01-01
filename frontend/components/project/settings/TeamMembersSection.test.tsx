@@ -132,27 +132,24 @@ describe('a manager invites', () => {
     expect(await emailField()).toHaveValue('');
   });
 
-  it('the next address, typed while an invitation is made, stays', async () => {
-    let end = () => undefined as void;
-    const held = new Promise<void>((resolve) => {
-      end = resolve;
-    });
-    server.use(
-      http.post(INVITATIONS, async () => {
-        await held;
-        list = [waiting];
-        return ok(waiting);
-      }),
-    );
+  it('a slow answer leaves what is typed for the next person, and the cursor in it', async () => {
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => { answer = resolve; });
+    server.use(http.post(INVITATIONS, async () => {
+      await slow;
+      list = [waiting];
+      return ok(waiting);
+    }));
     const user = renderTeam();
-    const field = await emailField();
-    await user.type(field, 'cleo@example.com');
+    await user.type(await emailField(), 'cleo@example.com');
     await user.click(create());
-    await user.clear(field);
-    await user.type(field, 'dora@example.com');
-    end();
-    expect(await screen.findByRole('button', {name: 'Copy invitation'})).toBeInTheDocument();
-    expect(field).toHaveValue('dora@example.com');
+    await user.clear(await emailField());
+    await user.type(await emailField(), 'dora@example.com');
+    answer();
+
+    expect(await screen.findByRole('button', {name: 'Copy invitation'})).not.toHaveFocus();
+    expect(await emailField()).toHaveValue('dora@example.com');
+    expect(await emailField()).toHaveFocus();
   });
 
   it('says that somebody is in the project already, and keeps what was typed', async () => {
@@ -161,9 +158,29 @@ describe('a manager invites', () => {
     await user.type(await emailField(), 'bo@example.com');
     await user.click(create());
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This person is already in the project.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The invitation for bo@example.com was not made. This person is already in the project.',
+    );
+    expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
     expect(await emailField()).toHaveValue('bo@example.com');
     expect(screen.queryByRole('button', {name: 'Copy invitation'})).toBeNull();
+  });
+
+  it('a failed one names its address and can be sent again, while the next one is typed', async () => {
+    server.use(http.post(INVITATIONS, () => refuse(500, 'INTERNAL_ERROR'), {once: true}));
+    const user = renderTeam();
+    await user.type(await emailField(), 'cleo@example.com');
+    await user.click(create());
+    const failed = await screen.findByRole('alert');
+    expect(failed).toHaveTextContent(/^The invitation for cleo@example\.com was not made\.$/);
+
+    await user.clear(await emailField());
+    await user.type(await emailField(), 'dan@example.com');
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
+
+    expect(await screen.findByText(/The invitation for cleo@example.com is ready/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await emailField()).toHaveValue('dan@example.com');
   });
 
   it('lists where each invitation stands, and offers to copy only one that still works', async () => {

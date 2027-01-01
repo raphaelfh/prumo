@@ -169,7 +169,7 @@ def test_build_appraisal_summary_consensus_shape() -> None:
     assert spec is not None
     # Header row: Record + each domain + Overall.
     header = tuple(c.value for c in spec.rows[0])
-    assert header == ("Record", "Participants", "Predictors", "Overall")
+    assert header == ("Article", "Participants", "Predictors", "Overall")
     # Data row: label, verdicts, rolled-up Overall.
     data = tuple(c.value for c in spec.rows[1])
     assert data == ("Gaca, 2011", "Low", "High", "High")
@@ -212,7 +212,7 @@ def test_build_appraisal_summary_all_users_per_reviewer_columns() -> None:
     header = tuple(c.value for c in spec.rows[0])
     # consensus Overall + one Overall column PER reviewer, in reviewer order.
     assert header == (
-        "Record",
+        "Article",
         "Participants",
         "Overall",
         "Overall — Reviewer 1",
@@ -247,7 +247,7 @@ def test_build_appraisal_summary_single_user_one_overall() -> None:
         ExportShape.COMPLETE,
     )
     header = tuple(c.value for c in spec.rows[0])
-    assert header == ("Record", "Participants", "Overall")  # no per-reviewer cols
+    assert header == ("Article", "Participants", "Overall")  # no per-reviewer cols
     assert tuple(c.value for c in spec.rows[1]) == ("Gaca, 2011", "High", "High")
 
 

@@ -37,6 +37,8 @@ before writing code. This file is the always-true core.
   also regenerates `app/infrastructure/privileges/manifest.json`
   (`uv run python -m app.infrastructure.privileges regenerate`); deploy
   runs `... apply` after Alembic (`... check` previews it read-only), and `test_privilege_manifest.py` gates it.
+- The browser's write rights are the short list in `tests/integration/test_browser_rights.py`
+  (0126). A new `public` table revokes them in its migration.
 - Migration touching `extraction_*`? Update the migration-head line
   and `last_reviewed` in `docs/reference/extraction-hitl-architecture.md`.
 
@@ -322,12 +324,21 @@ guard that drifted or was never made.
   (`ensure_answered`, `answer_first`), and no record, answer or colleague's term is sent.
   Their count in Methods (`reporting_methods_service._term_suggestions`) is null for everybody
   while two people decide and a record waits.
+- **Whom a run waits for** → `extraction_reviewer_ready_service.expected_on_run`: the reviewers,
+  and a manager or consensus member once they answered or finished there; with no reviewer, the
+  managers. Every "N of M" comes from it (`reviewer_count`, `ready_count`), the client counts
+  nobody itself, and a manager's part is told only to them and to whoever the run reveals peers to
+  (`extraction_run_read_service.run_reveals_peers`, which also rules the names of
+  `GET /runs/{id}/reviewers`). "Ready to compare" is
+  `article_progress_service.articles_ready_to_compare`, None for anybody who may not start
+  consensus; a count of it asks that function.
 - **Who may remove an entry of a repeating section** →
   `entry_bulk_delete_service.delete_entries`, the only delete of an entry: a manager any;
   anybody else who can review, one they added and nobody else has answered in
   (`_assert_own_unanswered`, under the run lock, which adding an entry takes too:
-  `extraction_run_write.lock_runs_at`, after `hold_for_extraction`). Every refusal is one 403 that never says
-  which condition failed: the cause would tell a blinded person what a colleague did.
+  `extraction_run_write.lock_runs_at`, after `hold_for_extraction`). Every refusal is one 403 with one
+  message. For an own entry it tells that somebody else worked there, as the ready count does:
+  accepted. Who it was and what they answered is never told.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped

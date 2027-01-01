@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe('OpenedRecord: a colleague settles the record differently meanwhile', () => {
-  const SAID = 'A colleague settled this record as Exclude meanwhile.';
+  const SAID = 'A colleague settled this article as Exclude meanwhile.';
   const theirs = {status: 'decided', ruling_id: 'r9', outcome: outcome('arbitrated', 'exclude')} as const;
 
   it.each(['the first try', 'Retry'])('%s does not override it: how it was settled shows, and the choice and note stay', async (sent) => {
@@ -169,7 +169,7 @@ describe('The focus never falls to the body', () => {
 });
 
 describe('OpenedRecord: a record that is not there', () => {
-  const GONE = 'That record is no longer here, or you may not open it.';
+  const GONE = 'That article is no longer here, or you may not open it.';
   const PLACES = [
     ['title_abstract&article=', 'title_abstract'],
     ['second_look&article=', 'second_look'],
