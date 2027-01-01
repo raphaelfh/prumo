@@ -200,7 +200,7 @@ describe('creating a project', () => {
   it('unsaved edits: nothing is noted until the person leaves', async () => {
     keepStartText(NEW_PROJECT, IDEA);
     useLeaveGuardStore.setState({
-      pages: [{stays: () => false, confirmed: () => {}, canSave: () => false, save: async () => 'saved'}],
+      pages: [{stays: () => false, confirmed: () => {}, canSave: () => false, save: async () => 'saved', savesItself: () => false}],
     });
     const {result, create} = mount();
 

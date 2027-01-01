@@ -306,8 +306,10 @@ export function useRunValues(args: UseRunValuesArgs) {
     scopeKey: session, enabled: enabled && !!currentUserId, debounceMs: args.debounceMs,
     retryFailed: canRetry,
   });
-  // Leaving the article now would lose the edit: every exit asks first.
-  useLeaveGuard(autosave.unsaved, () => false, {
+  // An answer on its way is waited for, one that could not be saved is asked about: every exit does.
+  const onItsWay = enabled && !!currentUserId && stage === 'extract' && autosave.hasUnsavedChanges;
+  useLeaveGuard(autosave.unsaved || onItsWay, () => false, {
+    savesItself: !autosave.unsaved,
     save: canRetry ? () => autosave.saveNow().then(() => 'saved' as const, () => 'failed' as const) : undefined,
   });
 
