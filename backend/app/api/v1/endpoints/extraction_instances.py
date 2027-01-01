@@ -3,10 +3,9 @@
 ``POST /api/v1/extraction/instances`` — create one entry of a repeating
 section, with its singleton children, in one transaction.
 
-``DELETE /api/v1/extraction/instances`` — delete SEVERAL entries in one
-transaction. Not N of the browser's single deletes: an entry cascades to its
-children, its values and its reviewer decisions, so a half-finished batch is
-a state no undo restores.
+``DELETE /api/v1/extraction/instances`` — delete one or several entries in one
+transaction. An entry cascades to its children, its values and its reviewer
+decisions, so a half-finished batch is a state no undo restores.
 
 ``PATCH /api/v1/extraction/instances/{instance_id}`` — rename and/or re-key
 one entry of a repeating section. The client sends the coordinate it holds
@@ -22,10 +21,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps.security import (
-    ensure_project_manager,
     ensure_project_member,
     ensure_project_reviewer,
     get_current_user_sub,
+    is_project_manager,
 )
 from app.core.deps import DbSession
 from app.core.integrity import violates_constraint
@@ -41,6 +40,7 @@ from app.schemas.extraction_run import RunViewInstance
 from app.services.entry_bulk_delete_service import (
     EntryNotFoundError,
     EntryNotRepeatingError,
+    EntryNotYoursToRemoveError,
     delete_entries,
 )
 from app.services.entry_hierarchy_service import (
@@ -122,11 +122,13 @@ async def create_entry(
 @router.delete(
     "",
     response_model=ApiResponse[EntryBulkDeleteResponse],
-    summary="Delete several entries of a repeating section",
+    summary="Delete entries of a repeating section",
     description=(
         "All or nothing: every id is bound to the request coordinate first, "
         "so one foreign or missing id refuses the WHOLE batch and deletes "
-        "nothing. A singleton instance is refused with a 422."
+        "nothing. A singleton instance is refused with a 422. A manager may "
+        "delete any entry; anybody else who can review, only entries they "
+        "added and nobody else has answered in (403 otherwise)."
     ),
 )
 @limiter.limit("30/minute")
@@ -138,17 +140,12 @@ async def delete_entries_endpoint(
 ) -> ApiResponse[EntryBulkDeleteResponse]:
     trace_id = getattr(request.state, "trace_id", None) or "missing-trace-id"
     await ensure_project_member(db, payload.project_id, current_user_sub)
-    # MANAGER, not reviewer — deliberately stricter than the create sibling.
-    # The RLS policy on this very table is
-    # `extraction_instances_delete USING is_project_manager(...)`, and the
-    # single delete beside this one is a browser PostgREST call that RLS
-    # therefore refuses to a reviewer. Gating the bulk path on
-    # `is_project_reviewer` would make the API the MORE permissive of two
-    # implementations of one predicate, on a destructive path — the exact
-    # drift `.claude/rules/backend.md` § Ownership guards exists to stop.
-    # `ensure_project_manager` calls `public.is_project_manager`, the same
-    # function the policy calls.
-    await ensure_project_manager(db, payload.project_id, current_user_sub)
+    await ensure_project_reviewer(db, payload.project_id, current_user_sub)
+    # A manager removes any entry; anybody else only one they added and nobody
+    # else has answered in, which the service checks under the run lock. The
+    # RLS policy of this table stays manager-only: a browser cannot delete
+    # around this endpoint.
+    manager = await is_project_manager(db, payload.project_id, current_user_sub)
     try:
         deleted = await delete_entries(
             db,
@@ -156,6 +153,7 @@ async def delete_entries_endpoint(
             project_id=payload.project_id,
             article_id=payload.article_id,
             template_id=payload.template_id,
+            only_own_of=None if manager else current_user_sub,
         )
     except EntryNotFoundError as exc:
         await db.rollback()
@@ -165,17 +163,17 @@ async def delete_entries_endpoint(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
+    except EntryNotYoursToRemoveError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     try:
         await db.commit()
     except IntegrityError as exc:
         # `extraction_published_states.instance_id` is the ONE child FK that
         # does not cascade: NO ACTION, DEFERRABLE INITIALLY DEFERRED. It
         # therefore fires at COMMIT — outside the block above — so without
-        # this the reviewer gets a bare 500 for the one refusal the UI
-        # already knows how to explain ("this entry is pinned by a published
-        # revision"). The single delete answers 409 with the constraint name;
-        # so does this one, and the message carries the name the client
-        # matches on.
+        # this the caller gets a bare 500 for a refusal the UI knows how to
+        # explain. The message carries the name the client matches on.
         await db.rollback()
         if violates_constraint(exc, _PUBLISHED_STATES_FK):
             raise HTTPException(

@@ -397,8 +397,8 @@ export interface paths {
          */
         post: operations["create_entry_api_v1_extraction_instances_post"];
         /**
-         * Delete several entries of a repeating section
-         * @description All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422.
+         * Delete entries of a repeating section
+         * @description All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422. A manager may delete any entry; anybody else who can review, only entries they added and nobody else has answered in (403 otherwise).
          */
         delete: operations["delete_entries_endpoint_api_v1_extraction_instances_delete"];
         options?: never;
@@ -7803,7 +7803,7 @@ export interface components {
         };
         /**
          * EntryBulkDeleteRequest
-         * @description Delete several entries of a repeating section, all or none.
+         * @description Delete entries of a repeating section, all or none.
          *
          *     ``extra="forbid"`` for the reason every sibling gives: this body is
          *     validated once, in the request cycle.

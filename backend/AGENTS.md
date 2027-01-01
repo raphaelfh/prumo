@@ -305,6 +305,11 @@ guard that drifted or was never made.
   (`ensure_answered`, `answer_first`), and no record, answer or colleague's term is sent.
   Their count in Methods (`reporting_methods_service._term_suggestions`) is null for everybody
   while two people decide and a record waits.
+- **Who may remove an entry of a repeating section** →
+  `entry_bulk_delete_service.delete_entries`, the only delete of an entry: a manager any;
+  anybody else who can review, one they added and nobody else has answered in
+  (`_assert_own_unanswered`, under the run lock). Every refusal is one 403 that never says
+  which condition failed: the cause would tell a blinded person what a colleague did.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped

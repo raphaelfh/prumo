@@ -10496,7 +10496,7 @@
       },
       "EntryBulkDeleteRequest": {
         "additionalProperties": false,
-        "description": "Delete several entries of a repeating section, all or none.\n\n``extra=\"forbid\"`` for the reason every sibling gives: this body is\nvalidated once, in the request cycle.\n\nThe list is non-empty and DISTINCT. A duplicate id is refused rather than\nde-duplicated because ``deleted`` would then over-report \u2014 the caller\nnamed one row twice and the count would say two, which is exactly the\nnumber a confirmation dialog shows back to the reviewer.",
+        "description": "Delete entries of a repeating section, all or none.\n\n``extra=\"forbid\"`` for the reason every sibling gives: this body is\nvalidated once, in the request cycle.\n\nThe list is non-empty and DISTINCT. A duplicate id is refused rather than\nde-duplicated because ``deleted`` would then over-report \u2014 the caller\nnamed one row twice and the count would say two, which is exactly the\nnumber a confirmation dialog shows back to the reviewer.",
         "properties": {
           "articleId": {
             "format": "uuid",
@@ -34069,7 +34069,7 @@
     },
     "/api/v1/extraction/instances": {
       "delete": {
-        "description": "All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422.",
+        "description": "All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422. A manager may delete any entry; anybody else who can review, only entries they added and nobody else has answered in (403 otherwise).",
         "operationId": "delete_entries_endpoint_api_v1_extraction_instances_delete",
         "requestBody": {
           "content": {
@@ -34108,7 +34108,7 @@
             "Supabase JWT": []
           }
         ],
-        "summary": "Delete several entries of a repeating section",
+        "summary": "Delete entries of a repeating section",
         "tags": [
           "Extraction Instances"
         ]
