@@ -273,7 +273,8 @@ guard that drifted or was never made.
   request path, query and validation errors go through `app/core/redaction.py`.
   A new free-text path parameter fails `test_request_trace_privacy.py`.
 - **What a protocol still needs** → `protocol_needs.protocol_needs`, by review type, asked
-  by the page and the Overview; never re-derive it.
+  by the page and the Overview; never re-derive it. A [blank] of a starting text still in a field
+  counts (`protocol_blanks.BLANKS`, the same ones as `frontend/lib/copy/protocolTexts.ts`).
 - **"May THIS person see an AI result of this record"** → `screening_ai_results.may_see`
   (title/abstract; the choice in force, their own answers, `caller_status`; no manager bypass).
   The result rows are read for people only by `screening_ai_results.readings_of`, and which row
