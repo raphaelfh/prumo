@@ -60,7 +60,7 @@ async def test_surname_year_labels_never_change_once_they_appear(
     assert SEED.primary_article not in refs  # project_id in WHERE
 
 
-async def test_resolved_article_carries_label_refs_version_and_keyed_label(
+async def test_resolved_article_carries_label_refs_version_and_entry_names(
     db_session: AsyncSession,
 ) -> None:
     ctx = await seeded_export_fixture(
@@ -73,6 +73,10 @@ async def test_resolved_article_carries_label_refs_version_and_keyed_label(
             "metadata = CAST(:meta AS jsonb) WHERE id = :id"
         ),
         {"id": str(keyed), "meta": json.dumps({"entity_key": "xgboost"})},
+    )
+    await db_session.execute(
+        text("UPDATE public.extraction_instances SET label = 'Placebo' WHERE id = :id"),
+        {"id": str(unkeyed)},
     )
     await db_session.execute(
         text("UPDATE public.articles SET doi = '10.1/x', pmid = '123' WHERE id = :id"),
@@ -89,8 +93,8 @@ async def test_resolved_article_carries_label_refs_version_and_keyed_label(
     )
 
     (art,) = layout.articles
-    assert art.keyed_labels == {keyed: "XGBoost"}
-    assert unkeyed not in art.keyed_labels
+    # The name somebody typed counts with and without a key field in the section.
+    assert (art.entry_labels[keyed], art.entry_labels[unkeyed]) == ("XGBoost", "Placebo")
     assert (art.doi, art.pmid) == ("10.1/x", "123")
     assert art.article_label == "Integration Test Article"
     assert (

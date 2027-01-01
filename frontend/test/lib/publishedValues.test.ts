@@ -39,7 +39,7 @@ describe('publishedStatesToValuesMap', () => {
     expect(map['i1_f1']).toEqual(marker);
   });
 
-  it('keeps units from a double-wrapped envelope (the only unit shape writers produce)', () => {
+  it('keeps the unit of an older, twice enveloped number', () => {
     const map = publishedStatesToValuesMap([
       row({ value: { value: { value: 12, unit: 'weeks' } } }),
     ]);
@@ -78,7 +78,7 @@ describe('currentValuesToValuesMap', () => {
     expect(map['i1_f1']).toBe('Probably yes');
   });
 
-  it('keeps units from a double-wrapped envelope (the Phase-B double-wrap pin)', () => {
+  it('keeps the unit of an older, twice enveloped number', () => {
     const map = currentValuesToValuesMap([
       cv({ value: { value: { value: 5, unit: 'mg' } } }),
     ]);
@@ -102,6 +102,23 @@ describe('currentValuesToValuesMap', () => {
   it('hydrates Layer-1 rows (human_proposal) like decisions', () => {
     const map = currentValuesToValuesMap([cv({ decision: 'human_proposal', value: { value: 'typed pre-D8' } })]);
     expect(map['i1_f1']).toBe('typed pre-D8');
+  });
+});
+
+describe('the unit the server stores beside the value', () => {
+  const stored = { value: 15.48, unit: 'thousands' };
+  const form = { i1_f1: { value: 15.48, unit: 'thousands' } };
+
+  it('is kept in the published, the current and the published-before values', () => {
+    expect(publishedStatesToValuesMap([row({ value: stored })])).toEqual(form);
+    expect(currentValuesToValuesMap([cv({ value: stored })])).toEqual(form);
+    expect(publishedBeforeMap(makeRunView({
+      entity_types: [section({ id: 's', fields: [textField('f1', 'f1')] })],
+      proposals: [{
+        id: 'p', run_id: 'r', instance_id: 'i1', field_id: 'f1', source: 'system', source_user_id: null,
+        proposed_value: stored, confidence_score: null, rationale: null, created_at: '2026-01-01T00:00:00Z',
+      }],
+    }))).toEqual(form);
   });
 });
 

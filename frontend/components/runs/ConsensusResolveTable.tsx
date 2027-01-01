@@ -25,7 +25,7 @@ import type {
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { t } from '@/lib/copy';
 import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
-import { unwrapValueEnvelope } from '@/lib/extraction/valueSemantics';
+import { toFormValue } from '@/lib/extraction/valueSemantics';
 import { buildPeerAdoptionMap } from '@/lib/runs/adoption';
 import { answerText } from '@/lib/runs/answerText';
 import { coordKey } from '@/lib/runs/coord';
@@ -285,12 +285,12 @@ function ResolveRow({
         })()
       : null;
 
-  // Seed for "Change" on a manual override: unwrap the stored envelope back to
+  // Seed for "Change" on a manual override: the stored envelope read back to
   // the form shape. A coded marker seeds empty (the editor's marker toggle can
   // re-select it) so a re-save can't materialize the label as an in-band string.
   const overrideSeed =
     resolved?.mode === 'manual_override' && absentReasonLabel(resolved.value) === null
-      ? unwrapValueEnvelope(resolved.value)
+      ? toFormValue(resolved.value)
       : undefined;
 
   return (

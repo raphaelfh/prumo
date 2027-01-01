@@ -83,6 +83,26 @@ describe('FieldValueEditor', () => {
     expect(options.map((option) => option.textContent)).toEqual(['mgdefaultUnit', 'g']);
   });
 
+  it('number: in a narrow column the unit moves to a second line, and the number keeps its room', () => {
+    render(
+      <FieldValueEditor field={base({ field_type: 'number', allowed_units: ['people', 'thousands'] })} value={{ value: 15, unit: 'thousands' }} onChange={() => {}} />,
+    );
+    const input = screen.getByRole('spinbutton');
+    expect(input).toHaveClass('min-w-20');
+    expect(input.parentElement).toHaveClass('flex-wrap');
+  });
+
+  it('number: a stored unit the list no longer has stays on screen', () => {
+    render(
+      <FieldValueEditor
+        field={base({ field_type: 'number', allowed_units: ['people'] })}
+        value={{ value: 15.48, unit: 'thousands' }}
+        onChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole('combobox')).toHaveTextContent('thousands');
+  });
+
   it('date: emits the ISO date string', () => {
     const onChange = vi.fn();
     const { container } = render(

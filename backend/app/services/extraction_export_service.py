@@ -64,7 +64,6 @@ from app.services.derived_judgment_service import (
     scope_filtered_values,
     warn_dangling_spec_refs,
 )
-from app.services.entity_key import key_of
 from app.services.exports.ai_proposal_projection import (
     EngineFacts,
     load_evidence_summaries,
@@ -222,8 +221,8 @@ class ArticleDescriptor:
     template_version: int | None = None
     # (entity_type_id, parent_instance_id) → ORDERED instance ids; read in exports/descriptors.py.
     entries: dict[tuple[UUID, UUID | None], tuple[UUID, ...]] = field(default_factory=dict)
-    # Keyed instance id -> trimmed label (rule 6).
-    keyed_labels: Mapping[UUID, str] = field(default_factory=dict)
+    # Instance id -> the trimmed name it was given (rule 6); read for repeating sections.
+    entry_labels: Mapping[UUID, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1058,7 +1057,7 @@ class ExtractionExportService(LoggerMixin):
     ) -> list[ArticleDescriptor]:
         """One descriptor per article. ``entries`` takes EVERY instance,
         containers included: a container is the parent key its children are
-        grouped under. A keyed instance carries its trimmed label (rule 6)."""
+        grouped under. Every instance carries its trimmed label (rule 6)."""
         instances_by_run = await self._load_instances_for_runs(kept_run_ids)
         out: list[ArticleDescriptor] = []
         for aid in article_ids:
@@ -1075,9 +1074,7 @@ class ExtractionExportService(LoggerMixin):
                     pmid=ref.pmid if ref else None,
                     template_version=version_numbers.get(run.version_id),
                     entries=build_entries(insts),
-                    keyed_labels={
-                        i.id: (i.label or "").strip() for i in insts if key_of(i) is not None
-                    },
+                    entry_labels={i.id: (i.label or "").strip() for i in insts},
                 )
             )
         return out

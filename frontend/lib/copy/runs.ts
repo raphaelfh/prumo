@@ -106,6 +106,10 @@ export const runs = {
   blindExplainer: "You're blind to reviewers' values for this kind.",
   // PanelToggle
   togglePanel: 'Toggle source panel',
+  // On a phone, instead of the toggle
+  viewSwitch: 'Form or article',
+  viewForm: 'Form',
+  viewArticle: 'Article',
   // SaveSlot
   saved: 'Saved',
   saving: 'Saving…',

@@ -56,19 +56,6 @@ function isOtherValue(value: any): boolean {
   return isSingleOtherValue(value) || isMultiOtherValue(value);
 }
 
-/**
- * Checks if a DB value (jsonb) is "other" type
- * Value may be in { value: {...} } or directly
- */
-function isOtherValueFromDb(dbValue: any): boolean {
-  if (!dbValue || typeof dbValue !== 'object') return false;
-
-    // If inside wrapper { value: {...} }
-  const actualValue = 'value' in dbValue ? dbValue.value : dbValue;
-  
-  return isOtherValue(actualValue);
-}
-
 // =================== VALUE EXTRACTION (DRY) ===================
 
 /**
@@ -119,32 +106,3 @@ export function extractValueForSave(valueData: any): ExtractedValueResult {
     absentReason: null
   };
 }
-
-/**
- * Extracts value from a DB item (jsonb), preserving "other" values
- * Used when loading extracted_values from DB
- */
-export function extractValueFromDb(item: { value: any; unit?: string | null }): any {
-  const dbValue = item.value;
-
-    // Check if already "other" object
-  if (isOtherValueFromDb(dbValue)) {
-      // Extract from wrapper if needed
-    const actualValue = 'value' in dbValue ? dbValue.value : dbValue;
-      return actualValue; // Preserve "other" object
-  }
-
-    // Extract value from wrapper { value: X } if present
-  const extractedValue = dbValue && typeof dbValue === 'object' && 'value' in dbValue
-    ? dbValue.value
-    : dbValue;
-
-    // If has unit (number field), return object { value, unit }
-  if (item.unit) {
-    return { value: extractedValue, unit: item.unit };
-  }
-
-  return extractedValue;
-}
-
-

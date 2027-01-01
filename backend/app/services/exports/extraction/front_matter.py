@@ -53,7 +53,9 @@ _LEGEND: tuple[tuple[str, str], ...] = (
 )
 
 _NOTES: tuple[str, ...] = (
-    "record_label is the name given at creation; the key field's column is authoritative.",
+    "record_label is the entry's name in the form, or its section and number when it has none. "
+    "Entries of one section that share a name carry their number after it. "
+    "Where a section has a key field, that field's column is authoritative.",
     "A field missing from a run's pinned version is blank; "
     "compare Articles.template_version with Codebook.versions.",
     "article_label suffixes (b, c, …) follow import order; "

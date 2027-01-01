@@ -415,7 +415,7 @@ def estimate_sheet_cells(layout: ExportLayout, shape: ExportShape) -> dict[str |
         "front_matter": readme_rows() * 4,
         "summary": (n_articles + n_records + len(layout.omitted) + 200) * 5,
         "matrix": _matrix_column_count(layout)
-        * (sum(len(s.fields) for s in walked) + len(walked) + 2),
+        * (sum(len(s.fields) for s in walked) + len(walked) + len(records) + 2),
         "articles": (n_articles * raters + 1 + footnotes) * (5 + 1 + 3 * fields.get(None, 0)),
         "data": (len(layout.value_map) + 1) * len(DATA_COLUMNS),
         "verification": (len({k[:3] for k in layout.cells}) + 1) * (13 + n_reviewers),
