@@ -229,7 +229,7 @@ export default function QualityAssessmentFullScreen() {
 
   const lifecycle = useRunLifecycleScreen({
     kind: "qa",
-    ownLeft: sectionNav.questions.filter((question) => question.pending).length,
+    empty: sectionNav.questions.filter((question) => question.gap === "required"),
     unanswered: unansweredRequired,
     projectId,
     runId: session?.runId ?? null,
@@ -237,8 +237,11 @@ export default function QualityAssessmentFullScreen() {
     permissions,
     currentUserId: userId ?? "",
     values,
+    unkept: runValues.unkept,
+    keepPublished: runValues.keepPublished,
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
+    goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
     // Owed override rationales, and what strands the run without them: see
     // lib/qa/rationaleGaps.
     requiredCoords: rationaleGapCoords(runDetail?.derived_judgments, session?.instancesByEntityType),
@@ -334,7 +337,8 @@ export default function QualityAssessmentFullScreen() {
             decisionsByCoord={lifecycle.reviewers.summary.decisionsByCoord}
             entityTypes={compareEntityTypes}
             instances={compareInstances}
-            ownValues={values}
+            formValues={values}
+            finalized={lifecycle.finalized}
             currentUserId={userId ?? null}
             reviewerLabelById={lifecycle.reviewers.profiles.labelById}
             reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
@@ -460,7 +464,7 @@ export default function QualityAssessmentFullScreen() {
           ? {
               entityTypes: compareEntityTypes,
               instances: compareInstances,
-              ownValues: values,
+              formValues: values,
               aiTrace: {
                 articleId,
                 getHistory: (i, f) => getAISuggestionsHistory(i, f, 50),

@@ -1,6 +1,5 @@
 import {Focus, Minimize, ChevronLeft, ChevronRight, RotateCcw, Undo2, Redo2, ListTree} from 'lucide-react';
 import {IconButton} from '@/components/patterns/IconButton';
-import {Button} from '@/components/ui/button';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {sameReviewCoordinate, type ReviewQuestion} from '@/hooks/extraction/useReviewNavigation';
 import {t} from '@/lib/copy';
@@ -49,6 +48,5 @@ export function ReviewQuickActions({review, rows, suggestions, guideOpen, onTogg
       <IconButton label={t('extraction', 'reviewRedoDecision')} hint={hintFor(decisions.redoTarget, 'reviewRedoTarget', 'reviewNoRedoDecision')} icon={<Redo2/>} shortcut={['mod', 'shift', 'Z']} onClick={redo} disabled={!decisions.canRedo || blocked}/>
     </div>
     {decisions.error && <p role="alert" className="px-2 text-xs text-destructive">{decisions.error}</p>}
-    {decisions.conflicted && <div className="px-2 text-xs text-muted-foreground"><Button size="xs" variant="ghost" disabled={decisions.saving} onClick={() => void decisions.resumeDraftAfterConflict()}>{t('runs', 'saveRetry')}</Button></div>}
   </div>;
 }

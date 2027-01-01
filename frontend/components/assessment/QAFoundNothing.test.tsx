@@ -8,7 +8,7 @@ import type { AISuggestion } from "@/types/ai-extraction";
 import { QAFoundNothing } from "./QAFoundNothing";
 
 const question = (fieldId: string): FormQuestion => ({
-  instanceId: "i", fieldId, sectionId: "d", label: fieldId, place: "Domain", pending: true,
+  instanceId: "i", fieldId, sectionId: "d", label: fieldId, place: "Domain", gap: "required",
 });
 const nothing = { id: "s", value: null, status: "pending" } as AISuggestion;
 

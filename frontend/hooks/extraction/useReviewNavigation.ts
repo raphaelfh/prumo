@@ -48,7 +48,7 @@ export function useReviewNavigation({rows, scope, onNavigate}: {
     canPrevious: !!previousRow, canNext: nextGap(rows, visited) !== null,
     activate,
     previous: () => {if (previousRow) select(previousRow);},
-    /** Goes to the next gap: an empty required question, or what `isGap` looks for. */
+    /** Goes to the next gap: an empty question, the required ones first, or what `isGap` looks for. */
     next: (isGap?: (row: ReviewQuestion) => boolean) => {
       const gap = nextGap(rows, visited, isGap);
       if (gap) select(gap);

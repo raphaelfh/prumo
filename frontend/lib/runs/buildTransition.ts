@@ -18,6 +18,8 @@ export interface BuildTransitionArgs {
   canResolveConflicts: boolean;
   /** The caller may answer the form, so the server takes their Mark ready. */
   canReview: boolean;
+  /** Nobody else in the project can answer, and the caller may publish: Finish does both. */
+  alone: boolean;
   /** The caller's own form. */
   own: {
     isReady: boolean;
@@ -33,7 +35,8 @@ export interface BuildTransitionArgs {
    * form and a complete run. Mirrors the server's finalize gates.
    */
   consensus: { nothingRecorded: boolean; conflictCount: number; requiredGapCount: number };
-  onMarkReady: () => void | Promise<void>;
+  /** Finishes the caller's form, and publishes it when they are alone. */
+  onFinish: () => void | Promise<void>;
   onStartConsensus: () => void | Promise<void>;
   /** Publish every agreed value, then finalize (ADR-0015). */
   onApproveFinalize: () => void | Promise<void>;
@@ -50,17 +53,17 @@ function finishComesFirst({ canReview, own, readyCount }: BuildTransitionArgs): 
   return canReview && !own.isReady && (own.hasAnswers || readyCount === 0);
 }
 
-function finish({ kind, own, onMarkReady, onFinishBlocked }: BuildTransitionArgs): StageTransition {
+function finish({ kind, own, alone, onFinish, onFinishBlocked }: BuildTransitionArgs): StageTransition {
   const qa = kind === 'qa';
-  const label = own.isReady
+  const label = alone ? t('runs', 'finishAndPublish') : own.isReady
     ? (qa ? t('qa', 'runHeaderAssessmentFinished') : t('extraction', 'runHeaderExtractionFinished'))
     : (qa ? t('qa', 'runHeaderFinishAssessment') : t('extraction', 'runHeaderFinishExtraction'));
   // `to` names the display node only: finishing never advances the run.
   if (own.left > 0) {
     return { to: 'consensus', label, gate: { ok: false, reason: count(t('runs', 'finishBlocked'), own.left) }, onAdvance: onFinishBlocked };
   }
-  const tooltip = own.isReady ? t('runs', 'finishedTooltip') : t('runs', 'finishTooltip');
-  return { to: 'consensus', label, tooltip, gate: { ok: true }, onAdvance: onMarkReady };
+  const tooltip = alone ? t('runs', 'finishAndPublishTooltip') : own.isReady ? t('runs', 'finishedTooltip') : t('runs', 'finishTooltip');
+  return { to: 'consensus', label, tooltip, gate: { ok: true }, onAdvance: onFinish };
 }
 
 function approveBlockedReason({ kind, consensus }: BuildTransitionArgs): string | null {
@@ -77,9 +80,9 @@ function approveBlockedReason({ kind, consensus }: BuildTransitionArgs): string 
 
 /** Null where the caller has no primary action. */
 export function buildTransition(args: BuildTransitionArgs): StageTransition | null {
-  const { stage, canResolveConflicts, canReview } = args;
+  const { stage, alone, canResolveConflicts, canReview } = args;
   if (stage === 'extract') {
-    if (canResolveConflicts && !finishComesFirst(args)) {
+    if (canResolveConflicts && !alone && !finishComesFirst(args)) {
       return {
         to: 'consensus',
         label: t('extraction', 'runHeaderStartConsensus'),

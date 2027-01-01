@@ -92,6 +92,8 @@ vi.mock('@/hooks/extraction/useExtractionBatches', () => ({
 vi.mock('@/hooks/extraction/useLlmEngine', () => ({
   useLlmEngine: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
+const { team } = vi.hoisted(() => ({ team: { current: undefined as undefined | { user_id: string; role: string }[] } }));
+vi.mock('@/hooks/hitl/useProjectMembers', () => ({ useProjectMembers: () => ({ data: team.current }) }));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({ role: 'manager', isManager: true, loading: false }),
 }));
@@ -142,6 +144,7 @@ beforeEach(() => {
     ['a-done', own('extract', { values: [{}], finished_by_caller: true })],
   ];
   scopeIds.current = ['a-new', 'a-wip', 'a-done'];
+  team.current = undefined;
 });
 
 const ROW = 'hitl-quality_assessment-row-';
@@ -195,6 +198,18 @@ describe('HITLArticleTable rows', () => {
     expect(action('a-new')).toHaveAccessibleName('Start');
     expect(action('a-wip')).toHaveAccessibleName('Continue');
     expect(action('a-done')).toHaveAccessibleName('View');
+  });
+
+  it.each([
+    ['somebody who works alone', [['user-1', 'manager'], ['guest', 'viewer']], 'Next: you publish it'],
+    ['a manager on a team', [['user-1', 'manager'], ['peer', 'reviewer']], 'Next: you start consensus'],
+    ['a reviewer', [['user-1', 'reviewer'], ['boss', 'manager']], 'Next: a manager compares'],
+  ])('tells %s what comes after their part, under finished articles only', async (_who, members, line) => {
+    team.current = members.map(([user_id, role]) => ({ user_id, role }));
+    renderTable();
+    await openControl('All done');
+    expect(row('a-done')).toHaveTextContent(`You finished${line}`);
+    expect(screen.getAllByText(/^Next: /)).toHaveLength(1);
   });
 
   it('offers only View to somebody who may not answer', async () => {

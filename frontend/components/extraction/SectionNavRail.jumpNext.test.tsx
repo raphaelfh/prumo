@@ -27,8 +27,10 @@ describe('SectionNavRail jump-to-next-unfilled', () => {
     expect(onJump).toHaveBeenCalledTimes(1);
   });
 
-  it('hides the jump control once every required field is filled', () => {
-    render(<SectionNavRail items={complete} activeId={null} onSelect={vi.fn()} onJumpToNextPending={vi.fn()} />);
+  it('stays while an optional question is empty, and goes when there is nowhere to go', () => {
+    const { rerender } = render(<SectionNavRail items={complete} activeId={null} onSelect={vi.fn()} onJumpToNextPending={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /sectionNavJumpNext/ })).toBeEnabled();
+    rerender(<SectionNavRail items={complete} activeId={null} onSelect={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /sectionNavJumpNext/ })).not.toBeInTheDocument();
   });
 

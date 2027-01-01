@@ -28,16 +28,21 @@ import { useProjectWorklist } from '@/hooks/shared/useProjectArticlesQuery';
 import { useScopeSelection } from '@/hooks/shared/useScopeSelection';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
 import { useGuardedNavigate } from '@/hooks/useLeaveGuard';
+import { ApiError } from '@/integrations/api/client';
 import { t } from '@/lib/copy';
 import type { ErrorResult } from '@/lib/error-utils';
 import { deriveCanReopenExtraction } from '@/lib/extraction/reopenExtraction';
+import { publishedBeforeMap } from '@/lib/extraction/publishedValues';
 import { isValueEmpty, toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
 import { nextArticleTarget } from '@/lib/extraction/worklistNav';
 import { parseScopeParam, SCOPE_PARAM, withScopeParam } from '@/lib/scope';
 import { buildTransition } from '@/lib/runs/buildTransition';
-import type { RunGap } from '@/lib/runs/nextGap';
+import type { FormQuestion, RunGap } from '@/lib/runs/nextGap';
 import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
+import { unkeptPublished } from '@/lib/runs/unkeptPublished';
+import { nextStepFor } from '@/lib/runs/reviewerExpectation';
 import {
+  answersDifferQuestion,
   finalizeQuestion,
   reopenRevisionQuestion,
   reopenToExtractQuestion,
@@ -45,6 +50,7 @@ import {
   startConsensusQuestion,
   type RunQuestion,
 } from '@/lib/runs/runQuestions';
+import { projectKeys } from '@/lib/query-keys';
 import { runScreenSpec, type RunScreenKind } from '@/lib/runs/runScreenKind';
 import { fetchRunView, runLifecycleService } from '@/services/runLifecycleService';
 import { setManagerReviewVisibility } from '@/services/hitlConfigService';
@@ -52,7 +58,7 @@ import type { RunHeaderValue, StageTransition } from '@/components/runs/header';
 import type { ExtractionRunStage } from '@/types/ai-extraction';
 
 import { runsKeys, type RunViewResponse } from './types';
-import { coordKey } from '@/lib/runs/coord';
+import { coordKey, type Coord } from '@/lib/runs/coord';
 
 // =================== RUN VIEW ===================
 
@@ -132,7 +138,7 @@ type LifecycleOp =
   | 'ready'
   | 'advance'
   | 'consensus'
-  | 'approve-finalize'
+  | 'publish'
   | 'reopen'
   | 'reopen-extraction';
 
@@ -143,7 +149,11 @@ interface CommandVariables {
 
 /** The term only one kind has. */
 type KindTerms =
-  | { kind: 'extraction' }
+  | {
+      kind: 'extraction';
+      /** Required questions still empty on the caller's form: Finish waits for them, as publishing does. */
+      ownLeft: number;
+    }
   | {
       kind: 'qa';
       /** Required questions in scope that nobody answered: publishing asks first, and never refuses (ADR-0018). */
@@ -152,10 +162,11 @@ type KindTerms =
 
 export type UseRunLifecycleScreenArgs = KindTerms & {
   /**
-   * Required questions still empty on the caller's form. Finish waits for them
-   * in extraction, whose publish does too; in quality assessment it asks.
+   * The caller's questions with no answer, as Finish counts them: every one of
+   * an extraction form, and the required ones of a quality assessment, whose
+   * other fields are notes.
    */
-  ownLeft: number;
+  empty: readonly (Coord & { gap: FormQuestion['gap'] })[];
   projectId: string | undefined;
   runId: string | null;
   runDetail: RunViewResponse | undefined;
@@ -163,6 +174,10 @@ export type UseRunLifecycleScreenArgs = KindTerms & {
   currentUserId: string;
   /** The caller's form, by `coordKey`. */
   values: Record<string, unknown>;
+  /** Published before the reopen, and neither kept, changed nor cleared by the caller. */
+  unkept: Coord[];
+  /** Records published values as the caller's own answers; false when that failed. */
+  keepPublished: (coordinates: Coord[]) => Promise<boolean>;
   /** Flush pending autosave; rejects when the flush failed. */
   saveNow: () => Promise<unknown>;
   goToNextArticle: () => { title: string | null } | null;
@@ -177,11 +192,33 @@ export type UseRunLifecycleScreenArgs = KindTerms & {
   refreshReaders?: () => Promise<unknown>;
   /** A finalized run found by a separate lookup — the reopen target when the open run is not it. */
   finalizedRunId?: string | null;
-  /** Blocked Finish: goes to the next empty required field and names it. */
-  goToNextGap?: () => RunGap | null;
+  /** Goes to the next question with no answer, the required ones first, and names it. */
+  goToNextGap: () => RunGap | null;
 };
 
-const SUBMITTING_OPS: ReadonlySet<LifecycleOp> = new Set(['ready', 'advance', 'approve-finalize']);
+/**
+ * One step of the primary action at a time, from the click to the last
+ * re-read: a second click in between, from the button, the menu or ⌘K, would
+ * ask the server for the same step again. `work` settles its own failures.
+ */
+function useOneAtATime() {
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const exclusive = (work: () => Promise<void>): Promise<void> => {
+    if (running.current) return Promise.resolve();
+    running.current = true;
+    setBusy(true);
+    const done = () => {
+      running.current = false;
+      setBusy(false);
+    };
+    return work().then(done, (err: unknown) => {
+      done();
+      return Promise.reject(err);
+    });
+  };
+  return { busy, exclusive };
+}
 
 interface OpenScreen {
   runId: string | null;
@@ -199,6 +236,10 @@ function useCurrentScreen({ runId, goToNextArticle }: OpenScreen): () => OpenScr
   }, [runId, goToNextArticle]);
   return () => ref.current;
 }
+
+/** How many published answers the server found missing when it refused to publish, or null for another refusal. */
+const droppedCount = (err: unknown): number | null =>
+  err instanceof ApiError && err.code === 'PUBLISHED_VALUES_DROPPED' ? Number(err.details?.count) : null;
 
 const errorMessage = (err: unknown, fallback: string) =>
   (err instanceof Error && err.message) || fallback;
@@ -226,7 +267,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const expectedReviewerCount = useExpectedReviewerCount(projectId, reviewerSummary.reviewers.length);
   // Until the members are read the expected count is only the participants, so
   // a ready count over it would mislead ("1/1 ready").
-  const membersRead = useProjectMembers(projectId).data !== undefined;
+  const members = useProjectMembers(projectId).data;
+  const membersRead = members !== undefined;
+  const nextStep = nextStepFor(members, currentUserId);
+  // Finishing and publishing are one step for somebody nobody else works with.
+  const alone = nextStep === 'publish' && permissions.canResolveConflicts;
   // Where every coordinate stands: the one source of each count below.
   const resolution = deriveConsensusResolution({
     consensusDecisions: runDetail?.consensus_decisions ?? [],
@@ -236,13 +281,23 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     participantCount: reviewerSummary.reviewers.length,
     requiredCoords,
   });
+  // What a reopened article had published, and nobody answered or settled since:
+  // publishing now would drop it.
+  const publishedBefore = runDetail && inConsensusStage ? publishedBeforeMap(runDetail) : {};
+  const dropped = unkeptPublished(publishedBefore, (key) =>
+    reviewerSummary.decisionsByCoord.has(key) || resolution.resolvedByCoord.has(key));
+  const unkeptKeys = new Set(args.unkept.map((c) => coordKey(c.instanceId, c.fieldId)));
+  const isUnkept = (q: Coord) => unkeptKeys.has(coordKey(q.instanceId, q.fieldId));
+  // Required, empty, and published before: keeping the published answers fills them.
+  const requiredToKeep = args.empty.filter((q) => q.gap === 'required' && isUnkept(q)).length;
+  const ownOwed = args.kind === 'extraction' ? args.ownLeft - requiredToKeep : 0;
   const readyCount = runDetail?.ready_count ?? 0;
   const reviewersHeader: RunHeaderValue['reviewers'] = {
     count: reviewerSummary.reviewers.length,
     required: expectedReviewerCount,
     unresolved: resolution.conflictCount,
     toResolve: resolution.needsAttentionCount,
-    ...(stage === 'extract' && runDetail && membersRead
+    ...(stage === 'extract' && runDetail && membersRead && !alone
       ? { ready: readyCount, readyTotal: Math.max(expectedReviewerCount, readyCount) }
       : {}),
   };
@@ -270,56 +325,125 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // A refetch failure after a successful command is not the command's failure.
   const reread = () =>
     Promise.all([invalidateRun(), refreshReaders?.()]).catch(() => undefined);
-  // The stage commands toast their own rejection (e.g. a backend gate refusal).
-  const toastFailure = (fallback: string) => (err: unknown) => {
+  // A step refused: say the server's reason, and show the run as it is now.
+  const toastFailure = (fallback: string) => async (err: unknown) => {
     toast.error(errorMessage(err, fallback));
+    await reread();
     return false;
   };
+
+  const { busy, exclusive } = useOneAtATime();
 
   const [compareChosen, setCompareChosen] = useState(false);
 
   // ---- The question before a step other people feel ----
   const [question, setQuestion] = useState<RunQuestion | null>(null);
-  const ask = (text: Omit<RunQuestion, 'onConfirm'> | null, onConfirm: () => Promise<void>) => {
+  const ask = (
+    text: Omit<RunQuestion, 'onConfirm'> | null,
+    onConfirm: () => void | Promise<void>,
+  ): void | Promise<void> => {
     if (!text) return onConfirm();
+    const closing = (act: () => void | Promise<void>) => () => {
+      setQuestion(null);
+      return act();
+    };
     setQuestion({
       ...text,
-      onConfirm: () => {
-        setQuestion(null);
-        return onConfirm();
-      },
+      onConfirm: closing(onConfirm),
+      others: text.others?.map((other) => (other.shows ? other : { ...other, onSelect: closing(other.onSelect) })),
     });
     return undefined;
   };
 
   // The article is settled for this person: open the next one, and say so. A
   // person who went elsewhere meanwhile stays there.
-  const moveOn = (done: string) => {
+  const moveOn = (done: string, then?: string) => {
     const now = currentScreen();
     if (now?.runId !== runId) {
-      toast.success(done);
+      if (then) toast.success(done, { description: then });
+      else toast.success(done);
       return;
     }
     const next = now.goToNextArticle();
-    toast.success(done, {
-      description: next
-        ? t('runs', 'nextArticle').replace('{{title}}', next.title ?? t('runs', 'untitledArticle'))
-        : t('runs', 'backToList'),
-    });
+    const where = next
+      ? t('runs', 'nextArticle').replace('{{title}}', next.title ?? t('runs', 'untitledArticle'))
+      : t('runs', 'backToList');
+    toast.success(done, { description: then ? `${then} ${where}` : where });
   };
 
   // "Finish" (reviewer): the advisory ready flag — the run stays in EXTRACT and
   // re-editing stays possible; then the next article opens.
-  const markReady = async () => {
-    if (!runId || !(await flushed())) return;
-    const ok = await run('ready', () => runLifecycleService.markReady(runId, { ready: true }))
+  const markReady = async (id: string) => {
+    const ok = await run('ready', () => runLifecycleService.markReady(id, { ready: true }))
       .then(() => true)
       .catch(toastFailure(t('extraction', 'errors_markReadyFailed')));
     if (!ok) return;
     await reread();
-    moveOn(spec.markReadySuccess);
+    const after = nextStep === 'consensus' ? t('runs', 'afterFinishYou')
+      : nextStep === 'manager' ? t('runs', 'afterFinishManager') : undefined;
+    moveOn(spec.markReadySuccess, after);
   };
-  const onMarkReady = () => ask(isReady ? null : finishQuestion({ left: args.ownLeft }), markReady);
+
+  // Both publish doors: they answer a refusal the same way. The server counts
+  // what would be dropped again, and asks when it is more than was agreed to.
+  const publish = async (call: (drop: number) => Promise<ErrorResult<unknown>>, drop: number): Promise<void> => {
+    const failure = await run('publish', () => call(drop)).then(() => null, (err: unknown) => ({ err }));
+    if (!failure) {
+      await reread();
+      moveOn(spec.finalizeSuccess);
+      return;
+    }
+    const droppedNow = droppedCount(failure.err);
+    if (droppedNow !== null) {
+      await reread();
+      const text = finalizeQuestion({ participants: 0, expected: 0, singleFiller: 0, unanswered: 0, dropped: droppedNow });
+      void ask(text, () => exclusive(() => publish(call, droppedNow)));
+    } else if (failure.err instanceof ApiError && failure.err.code === 'ANSWERS_DIFFER' && stage === 'extract') {
+      void ask(answersDifferQuestion(), () => exclusive(openConsensus));
+    } else {
+      // Somebody may have joined since the team was read.
+      void queryClient.invalidateQueries({ queryKey: projectKeys.members(projectId ?? '') });
+      await toastFailure(t('extraction', 'errors_advanceFailed'))(failure.err);
+    }
+  };
+
+  /** Finishes, keeping the published answers or leaving `drop` of them out. */
+  const finish = (choice: { keep: Coord[] } | { drop: number }) =>
+    exclusive(async () => {
+      if (!runId || !(await flushed())) return;
+      if ('keep' in choice && choice.keep.length > 0 && !(await args.keepPublished(choice.keep))) {
+        toast.error(t('extraction', 'reviewDecisionSaveFailed'));
+        return;
+      }
+      if (!alone) {
+        await markReady(runId);
+        return;
+      }
+      await publish(
+        (drop) => runLifecycleService.finishAndPublish(runId, { drop_published: drop }),
+        'drop' in choice ? choice.drop : 0,
+      );
+    });
+  const showNextGap = () => {
+    // The compare view covers the form: close it first, so the question is there to go to.
+    flushSync(() => setCompareChosen(false));
+    return args.goToNextGap();
+  };
+  const askFinish = (): void | Promise<void> => {
+    const left = { unkept: args.unkept.length, empty: args.empty.filter((q) => !isUnkept(q)).length };
+    const text = isReady && !alone ? null : finishQuestion(left, alone);
+    if (!text) return finish({ drop: 0 });
+    const others: RunQuestion['others'] = [];
+    // A required question stays owed without them, and nothing publishes then.
+    if (left.unkept > 0 && (kind === 'qa' || requiredToKeep === 0)) {
+      others.push({
+        label: alone ? t('runs', 'publishWithout') : t('runs', 'finishWithout'),
+        onSelect: () => finish({ drop: left.unkept }),
+      });
+    }
+    if (left.empty > 0) others.push({ label: t('runs', 'showFirstEmpty'), onSelect: () => void showNextGap(), shows: true });
+    return ask({ ...text, others }, () => finish({ keep: args.unkept }));
+  };
 
   // "Start consensus" (arbitrator): EXTRACT → CONSENSUS, at will (ADR-0015);
   // asks when someone has not finished. The backend
@@ -338,31 +462,30 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const startConsensus = () =>
     ask(
       startConsensusQuestion({ ready: readyCount, expected: Math.max(expectedReviewerCount, readyCount) }),
-      openConsensus,
+      () => exclusive(openConsensus),
     );
 
   // "Approve & finalize" (arbitrator): publish every agreed value, then
   // consensus → finalized, backend-atomic. Asks when something is missing that
   // the server lets through; a gate refusal toasts.
-  const approveFinalize = async () => {
-    if (!runId) return;
-    const ok = await run('approve-finalize', () => runLifecycleService.approveFinalize(runId))
-      .then(() => true)
-      .catch(toastFailure(t('extraction', 'errors_advanceFailed')));
-    if (!ok) return;
-    await reread();
-    moveOn(spec.finalizeSuccess);
+  const [droppedShown, setDroppedShown] = useState(0);
+  const askPublish = (): void | Promise<void> => {
+    const text = finalizeQuestion({
+      participants: reviewerSummary.reviewers.length,
+      expected: expectedReviewerCount,
+      singleFiller: resolution.singleFillerCount,
+      unanswered: args.kind === 'qa' ? args.unanswered : 0,
+      dropped: dropped.length,
+    });
+    const others = dropped.length > 0
+      ? [{ label: t('runs', 'finalizeShowDropped'), onSelect: () => setDroppedShown((n) => n + 1), shows: true }]
+      : undefined;
+    return ask(text && { ...text, others }, () =>
+      exclusive(async () => {
+        if (!runId) return;
+        await publish((drop) => runLifecycleService.approveFinalize(runId, { drop_published: drop }), dropped.length);
+      }));
   };
-  const onApproveFinalize = () =>
-    ask(
-      finalizeQuestion({
-        participants: reviewerSummary.reviewers.length,
-        expected: expectedReviewerCount,
-        singleFiller: resolution.singleFillerCount,
-        unanswered: args.kind === 'qa' ? args.unanswered : 0,
-      }),
-      approveFinalize,
-    );
 
   // Consensus resolution toasts the refusal (e.g. a value-contract 422) and
   // rejects, so the panel keeps its editor open.
@@ -376,10 +499,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   };
 
   const onFinishBlocked = () => {
-    // The compare view covers the form: close it first, so the field is there to go to.
-    flushSync(() => setCompareChosen(false));
-    const gap = args.goToNextGap?.();
-    const left = t('runs', 'finishBlocked').replace('{{count}}', String(args.ownLeft));
+    const gap = showNextGap();
+    const left = t('runs', 'finishBlocked').replace('{{count}}', String(ownOwed));
     toast.info(left, gap ? { description: t('runs', 'nextGap').replace('{{field}}', gap.label).replace('{{place}}', gap.place) } : undefined);
   };
 
@@ -394,7 +515,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     stage,
     canResolveConflicts: permissions.canResolveConflicts,
     canReview,
-    own: { isReady, hasAnswers: Object.values(args.values).some((v) => !isValueEmpty(v)), left: args.kind === 'extraction' ? args.ownLeft : 0 },
+    alone,
+    own: { isReady, hasAnswers: Object.values(args.values).some((v) => !isValueEmpty(v)), left: ownOwed },
     readyCount,
     consensus: {
       // Nothing filled and nothing resolved: approve-finalize would 400.
@@ -402,9 +524,9 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       conflictCount: resolution.conflictCount,
       requiredGapCount: resolution.requiredGapCount,
     },
-    onMarkReady,
+    onFinish: askFinish,
     onStartConsensus: startConsensus,
-    onApproveFinalize,
+    onApproveFinalize: askPublish,
     onFinishBlocked,
     onApproveBlocked: (reason) => toast.info(reason),
   });
@@ -434,7 +556,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     setReopening(false);
   };
 
-  const reopenRevision = () => void ask(reopenRevisionQuestion(), forkRevision);
+  const reopenRevision = () => void ask(reopenRevisionQuestion(), () => exclusive(forkRevision));
 
   // To extract (arbitrator, consensus only): the SAME run goes back to extract,
   // its consensus work discarded server-side.
@@ -448,7 +570,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       .catch(toastFailure(spec.reopenError));
   };
   const reopenToExtract = () =>
-    void ask(reopenToExtractQuestion(kind, resolution.resolvedCount), sendBackToExtract);
+    void ask(reopenToExtractQuestion(kind, resolution.resolvedCount), () => exclusive(sendBackToExtract));
 
   // ---- Reveal (ADR-0012) ----
   // The persistent project toggle, offered only to a blind manager DURING
@@ -491,15 +613,17 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     /** The step waiting for an answer, or null. */
     question,
     dismissQuestion: () => setQuestion(null),
+    /** Nobody else works on this article: no word about the others, or about comparing. */
+    alone,
     /** Set while the arbitrator may start consensus and the header's primary is something else. */
     startConsensus:
-      stage === 'extract' && permissions.canResolveConflicts && transition?.onAdvance !== startConsensus
+      stage === 'extract' && !alone && permissions.canResolveConflicts && transition?.onAdvance !== startConsensus
         ? () => void startConsensus()
         : undefined,
     /** Consensus runs without this caller: their answers are locked, and the screen says why. */
     lockedByConsensus: inConsensusStage && canReview && permissions.roleKnown && !permissions.canResolveConflicts,
     /** Any primary command in flight (the header PrimaryAction spinner). */
-    submitting: pendingOp !== null && SUBMITTING_OPS.has(pendingOp),
+    submitting: busy,
     reviewers: { summary: reviewerSummary, profiles: reviewerProfiles, header: reviewersHeader },
     compare: {
       available: compareAvailable,
@@ -510,6 +634,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     },
     consensus: {
       resolution,
+      /** What was published before the reopen and nobody's answer holds now; `shown` counts the asks to see it. */
+      dropped: { before: publishedBefore, coords: dropped, shown: droppedShown },
       onSelectExisting: (p: { instanceId: string; fieldId: string; decisionId: string }) =>
         resolve({
           instance_id: p.instanceId,

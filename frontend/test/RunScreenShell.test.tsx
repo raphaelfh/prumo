@@ -76,6 +76,7 @@ const noValues: ComponentProps<typeof RunScreenShell>["values"] = {
   lastSavedAt: null,
   saveNow: vi.fn(async () => undefined),
   publishedBefore: {},
+  unkept: [],
   keepPublished: vi.fn(async () => true),
 };
 
@@ -89,10 +90,13 @@ interface HarnessProps {
 }
 
 function Harness({ kind, view, permissions, worklist, progress, values }: HarnessProps) {
-  const kindTerms = kind === "extraction" ? ({ kind } as const) : ({ kind, unanswered: 0 } as const);
+  const kindTerms = kind === "extraction" ? ({ kind, ownLeft: 0 } as const) : ({ kind, unanswered: 0 } as const);
   const lifecycle = useRunLifecycleScreen({
     ...kindTerms,
-    ownLeft: 0,
+    empty: [],
+    unkept: [],
+    keepPublished: async () => true,
+    goToNextGap: () => null,
     projectId: "p1",
     runId: view.run.id,
     runDetail: view,

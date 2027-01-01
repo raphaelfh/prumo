@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { KeepAllPublished, PublishedBefore, PublishedBeforeProvider } from './PublishedBefore';
+import { unkeptPublished } from '@/lib/runs/unkeptPublished';
 import { RunEditabilityProvider } from './RunEditabilityContext';
 
 const FIELD = { id: 'f', label: 'Study design', allowed_values: [{ value: 'coh', label: 'Cohort' }] };
@@ -11,7 +12,7 @@ function show({ before = { i_f: 'coh', i_g: 7, i_h: 'x' } as Record<string, unkn
   const keep = vi.fn();
   render(
     <RunEditabilityProvider stage={stage} forceReadOnly={viewer}>
-      <PublishedBeforeProvider value={{ before, values, keep, busy }}>
+      <PublishedBeforeProvider value={{ before, unkept: unkeptPublished(before, (key) => key in values), values, keep, busy }}>
         <PublishedBefore instanceId="i" field={FIELD} />
         <KeepAllPublished />
       </PublishedBeforeProvider>
@@ -47,6 +48,12 @@ describe('PublishedBefore', () => {
     expect(keepAll()).toHaveTextContent('Keep all published values (2)');
     await userEvent.click(keepAll()!);
     expect(keep).toHaveBeenCalledExactlyOnceWith([{ instanceId: 'i', fieldId: 'f' }, { instanceId: 'i', fieldId: 'h' }]);
+  });
+
+  it('leaves a question the person cleared out of "keep all", and keeps its own button', () => {
+    show({ values: { i_f: '', i_g: 1, i_h: 'y' } });
+    expect(keepAll()).not.toBeInTheDocument();
+    expect(keepOne()).toBeInTheDocument();
   });
 
   it('offers nothing to keep when every question is answered', () => {

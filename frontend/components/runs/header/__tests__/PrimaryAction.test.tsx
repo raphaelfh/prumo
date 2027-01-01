@@ -6,7 +6,7 @@ vi.mock('@/lib/copy', () => ({ t: (_n: string, k: string) => k }));
 
 const base = {
   kind: 'extraction' as const, stage: 'extract' as const, isRevision: false,
-  role: 'manager' as const, isBlind: false, canReveal: false,
+  role: 'manager' as const, alone: false, isBlind: false, canReveal: false,
   progress: { completed: 3, total: 30, pct: 10 }, reviewers: { count: 0, required: 0, unresolved: 0, toResolve: 0 },
 };
 

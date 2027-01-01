@@ -42,6 +42,7 @@ import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { ApiError } from '@/integrations/api/client';
 import { t } from '@/lib/copy';
 import { acceptedProposal, mergeConfirmedRows, reversalPayload, reviewerCoordinateHistory, reviewerHistoriesByCoord } from '@/lib/extraction/proposalDecisionState';
+import { unkeptPublished } from '@/lib/runs/unkeptPublished';
 import { currentValuesToValuesMap, publishedBeforeMap } from '@/lib/extraction/publishedValues';
 import { isValueEmpty, toConsensusValueEnvelope, valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { dispatchValueUpdates } from '@/lib/extraction/valueUpdates';
@@ -99,6 +100,8 @@ export function useRunValues(args: UseRunValuesArgs) {
   const values = form.values;
   const publishedBefore = useMemo(
     () => (runDetail?.run.stage === 'extract' ? publishedBeforeMap(runDetail) : EMPTY_VALUES), [runDetail]);
+  // A stored blank was cleared on purpose; what was typed and erased before it was stored was not.
+  const unkept = unkeptPublished(publishedBefore, key => !isValueEmpty(values[key]) || !!form.known[key]?.head);
 
   // The coordinates a read changed flash in the form (useJustUpdatedValue).
   useEffect(() => {
@@ -453,6 +456,8 @@ export function useRunValues(args: UseRunValuesArgs) {
     values,
     updateValue,
     publishedBefore,
+    /** Published before, and neither kept, changed nor cleared by this person. */
+    unkept,
     keepPublished,
     acceptProposal,
     rejectProposal,
