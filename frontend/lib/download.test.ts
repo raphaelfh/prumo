@@ -8,7 +8,7 @@
  */
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {triggerDownload} from './download';
+import {downloadCsv, triggerDownload} from './download';
 
 // jsdom implements neither half of the object-URL API.
 const createObjectURL = vi.fn();
@@ -44,11 +44,23 @@ describe('triggerDownload', () => {
     expect(anchor.download).toBe('report.json');
   });
 
-  it('revokes the object URL it created', () => {
+  it('revokes the object URL it created, but never in the same task', async () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     triggerDownload(new Blob(['payload']), 'report.json');
 
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url'));
+  });
+});
+
+describe('downloadCsv', () => {
+  it('starts the file with a byte order mark, so that Excel reads the accents', async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    downloadCsv('título', 'a.csv');
+
+    const blob = createObjectURL.mock.calls[0][0] as Blob;
+    expect([...new Uint8Array(await blob.arrayBuffer())].slice(0, 4)).toEqual([0xef, 0xbb, 0xbf, 0x74]);
   });
 });
