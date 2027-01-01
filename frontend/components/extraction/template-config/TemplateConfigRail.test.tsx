@@ -153,15 +153,15 @@ describe('TemplateConfigGridPanel — outline rail collapse', () => {
 
     const toggle = screen.getByRole('button', {name: 'gridOutlineToggle'});
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('navigation', {name: 'configHeaderTitle'})).toBeInTheDocument();
+    expect(screen.getByRole('navigation', {name: 'tabConfiguration'})).toBeInTheDocument();
 
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('navigation', {name: 'configHeaderTitle'})).toBeNull();
+    expect(screen.queryByRole('navigation', {name: 'tabConfiguration'})).toBeNull();
 
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('navigation', {name: 'configHeaderTitle'})).toBeInTheDocument();
+    expect(screen.getByRole('navigation', {name: 'tabConfiguration'})).toBeInTheDocument();
   });
 
   it('collapsing the rail leaves the grid and the inspector untouched', async () => {
@@ -212,7 +212,7 @@ describe('TemplateConfigGridPanel — rail click reveals the section', () => {
     render(panel());
 
     await userEvent.click(
-      within(screen.getByRole('navigation', {name: 'configHeaderTitle'})).getByRole(
+      within(screen.getByRole('navigation', {name: 'tabConfiguration'})).getByRole(
         'button',
         {name: /Section A/},
       ),
@@ -226,7 +226,7 @@ describe('TemplateConfigGridPanel — rail click reveals the section', () => {
     render(panel());
 
     await userEvent.click(
-      within(screen.getByRole('navigation', {name: 'configHeaderTitle'})).getByRole(
+      within(screen.getByRole('navigation', {name: 'tabConfiguration'})).getByRole(
         'button',
         {name: /Section A/},
       ),
@@ -240,7 +240,7 @@ describe('TemplateConfigGridPanel — rail click reveals the section', () => {
     render(panel());
 
     await userEvent.click(
-      within(screen.getByRole('navigation', {name: 'configHeaderTitle'})).getByRole(
+      within(screen.getByRole('navigation', {name: 'tabConfiguration'})).getByRole(
         'button',
         {name: /Prediction Models/},
       ),
@@ -261,7 +261,7 @@ describe('TemplateConfigGridPanel — rail click reveals the section', () => {
     scrollTo.mockClear();
 
     await userEvent.click(
-      within(screen.getByRole('navigation', {name: 'configHeaderTitle'})).getByRole(
+      within(screen.getByRole('navigation', {name: 'tabConfiguration'})).getByRole(
         'button',
         {name: /Model Performance/},
       ),

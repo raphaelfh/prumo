@@ -171,7 +171,7 @@ describe('AnalysisView states', () => {
     serve(preview({rows: [], omitted: [], missing: {rows: 0, rows_with_gaps: 0, by_role: []}}));
     view();
     expect(await screen.findByText('No numbers yet')).toBeInTheDocument();
-    expect(screen.getByText('Rows appear once an article is published.')).toBeInTheDocument();
+    expect(screen.getByText('Rows appear once the answers of an article are published.')).toBeInTheDocument();
   });
 });
 
@@ -223,7 +223,7 @@ describe('AnalysisView dataset', () => {
   it('notes visibly when some rows predate the mapping', async () => {
     serve(preview());
     view();
-    expect(await screen.findByText(/older than the current mapping/)).toBeInTheDocument();
+    expect(await screen.findByText(/extracted with an older version of the form\. Their/)).toBeInTheDocument();
   });
 
   it('summarises what is missing from the server counts', async () => {
@@ -262,7 +262,7 @@ describe('AnalysisView dataset', () => {
     const omitted = await screen.findByText('1 omitted row');
     await userEvent.click(omitted);
     expect(screen.getByRole('link', {name: 'Brown 2019'})).toHaveAttribute('href', `/projects/p1/extraction/${ART_B}`);
-    expect(screen.getByText('Article not published')).toBeInTheDocument();
+    expect(screen.getByText('Answers not published yet')).toBeInTheDocument();
   });
 
   it('warns when the preview is truncated', async () => {
@@ -287,7 +287,7 @@ describe('AnalysisView gaps and unknown values', () => {
   it('shows an ambiguous-siblings gap with its own copy', async () => {
     serve(preview({rows: [row({gaps: [{role: 'lower', reason: 'ambiguous_siblings'}]})]}));
     view();
-    expect(await screen.findByText(/Several estimate fields in this section/)).toBeInTheDocument();
+    expect(await screen.findByText(/Several questions in this section ask for an estimate/)).toBeInTheDocument();
   });
 
   it('shows a gap on an identity cell', async () => {

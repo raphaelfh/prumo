@@ -138,7 +138,7 @@ describe('while a check is open', () => {
     serve(chosen(), checkRead({kept: 6, answered: 112, waiting_for_me: ['a1'], next: ['a1']}));
     open(LIST);
     await SCREENS.list();
-    expect(await screen.findByText(/The check waits for 1 record you have not answered\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/The check waits for 1 article you have not answered\.$/)).toBeInTheDocument();
     await user.click(button('Open it'));
     await SCREENS.queue();
     expect(address()).toContain('article=art1');
@@ -236,7 +236,7 @@ describe('the start', () => {
     await SCREENS.list();
     const setup = await openSetup();
     await user.click(await setup.findByText('Check the AI on random articles'));
-    expect(setup.getByText(/You get one check of these 1,664 records with these criteria and this model/)).toBeInTheDocument();
+    expect(setup.getByText(/You get one check of these 1,664 articles with these criteria and this model/)).toBeInTheDocument();
     expect(setup.getByText(/who decides cannot be changed\.$/)).toBeInTheDocument();
     follow(true);
     await user.click(setup.getByRole('button', {name: 'Start the check'}));
@@ -253,7 +253,7 @@ describe('the start', () => {
     await user.click(await setup.findByText('Check the AI on random articles'));
     expect(setup.getByText('Add a full-text step first.')).toBeInTheDocument();
     expect(setup.queryByRole('button', {name: 'Start the check'})).toBeNull();
-    expect(setup.queryByText(/these \d* ?records/)).toBeNull();
+    expect(setup.queryByText(/these \d* ?articles/)).toBeNull();
   });
 
   it('refused, it says why', async () => {

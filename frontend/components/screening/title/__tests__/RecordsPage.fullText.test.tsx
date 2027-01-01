@@ -188,7 +188,7 @@ describe('RecordsPage at full text', () => {
     await first.user.click(await screen.findByRole('button', {name: 'Add PDFs'}));
     const dialog = await screen.findByRole('dialog', {name: 'Add PDFs to full-text articles'});
     await first.user.upload(within(dialog).getByLabelText('Select PDFs'), new File(['x'], 'a.pdf', {type: 'application/pdf'}));
-    await first.user.click(await within(dialog).findByRole('combobox', {name: 'Report for a.pdf'}));
+    await first.user.click(await within(dialog).findByRole('combobox', {name: 'Article for a.pdf'}));
     for (const name of ['With one', 'Lost', 'Out']) {
       expect(await screen.findByRole('option', {name: new RegExp(name)})).toBeInTheDocument();
     }

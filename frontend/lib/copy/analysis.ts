@@ -12,7 +12,7 @@ export const analysis = {
   setupMember: 'Ask a project manager to choose the numbers for the analysis.',
   setupLink: 'Choose the numbers',
   emptyTitle: 'No numbers yet',
-  emptyBody: 'Rows appear once an article is published.',
+  emptyBody: 'Rows appear once the answers of an article are published.',
   facetsLabel: 'Filter the rows',
   facetAll: 'All',
   rowCount: '{{n}} rows',
@@ -54,5 +54,5 @@ export const analysis = {
   omitNoEstimate: 'No estimate',
   omitEstimateNotAnswered: 'Estimate not answered',
   omitNotJoinable: 'Cannot be linked to one outcome or model',
-  omitNotFinalized: 'Article not published',
+  omitNotFinalized: 'Answers not published yet',
 } as const;

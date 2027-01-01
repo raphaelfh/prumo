@@ -291,9 +291,9 @@ describe('Use and Dismiss', () => {
     await open();
     await screen.findByText(odd);
     expect((await texts()).map((text) => text!.replace(/Use,.*/, ''))).toEqual([
-      `${odd}1 Adults · in 14 recordsWhy ${odd}`,
-      'nursing home2 Home care · in 1 recordWhy nursing home',
-      'miceOld words · in 1,200 recordsWhy mice',
+      `${odd}1 Adults · in 14 articlesWhy ${odd}`,
+      'nursing home2 Home care · in 1 articleWhy nursing home',
+      'miceOld words · in 1,200 articlesWhy mice',
     ]);
     expect([...marked(), ...listed()].join()).not.toContain('nursing');
   });

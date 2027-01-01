@@ -36,7 +36,7 @@ describe('how far a random check is', () => {
       step: 'gap',
     });
     expect(checkLine(read({waiting_for_me: ['a', 'b'], waits_for_others: true}), false).text).toMatch(
-      /The check waits for 2 records you have not answered\.$/,
+      /The check waits for 2 articles you have not answered\.$/,
     );
     expect(checkLine(read({waits_for_others: true}), false)).toEqual({
       text: 'Random check: 6 of 10 kept, 112 answered. Some articles before these still wait for an outcome.',
@@ -102,9 +102,9 @@ describe('what a finished check found', () => {
   it('names what may have swayed the answers, what left the review, and that it is not the first check', () => {
     const done = read({state: 'result', number: 3, left_the_review: 2, result: {...result, placed_before: 1, seen_before: 4}});
     expect(resultLines(done).slice(2)).toEqual([
-      '1 answer was on a record that the AI match had placed before.',
+      '1 answer was on an article that the AI match had placed before.',
       '4 answers came after an AI result was seen.',
-      '2 records left the review.',
+      '2 articles left the review.',
       'This is check 3 of this review. Each new check makes it more likely that one looks good by chance.',
     ]);
   });

@@ -6,7 +6,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
+vi.mock('@/lib/copy', () => ({
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';

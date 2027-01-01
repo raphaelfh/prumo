@@ -174,7 +174,7 @@ test.describe("Extraction reopen UI flow", () => {
     // The current stage node carries data-testid="run-stage-current" and
     // contains the "Published" label.
     await expect(
-      page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),
+      page.getByTestId("run-stage-current").filter({ hasText: /published/i }),
     ).toBeVisible({ timeout: 20000 });
 
     // Reopen is exposed in the overflow Menu (MoreHorizontal trigger

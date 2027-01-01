@@ -92,7 +92,7 @@ export const extraction = {
     sectionExtractionErrorNoKey: 'The AI needs a key',
     sectionExtractionErrorNoEntryKey: 'Entry key missing',
     sectionExtractionErrorRunBusy: 'AI extraction is paused during consensus',
-    sectionExtractionErrorRunFinalized: 'This article is already published',
+    sectionExtractionErrorRunFinalized: 'The answers of this article are already published',
     sectionExtractionErrorEndpointUnavailable: 'The AI connection for this engine is unavailable',
     fullAICompleteSummary: 'Suggestions: {{n}}. Sections read: {{ok}} of {{total}}.',
     // Field/template management toasts
@@ -356,7 +356,7 @@ export const extraction = {
     exportShapeComplete: 'Review workbook',
     exportShapeCompleteDesc: 'Everything: the answers on one sheet for each part of the form, a summary for each article, and the codebook.',
     exportShapeDictionary: 'Codebook only',
-    exportShapeDictionaryDesc: 'The questions of the form and their allowed answers. It holds no answers, so you can download it before any article is published.',
+    exportShapeDictionaryDesc: 'The questions of the form and their allowed answers. It holds no answers, so you can download it before any answers are published.',
     exportShapePublication: 'Publication tables',
     exportShapePublicationDesc: 'Tables to paste into your paper, with the DOI of each article. Notes under each table explain the short codes, such as NR for not reported.',
     exportShapeAnalysis: 'Analysis dataset',

@@ -531,9 +531,9 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     );
     // Adopt buttons carry the real aria-label copy.
     expect(
-      screen.getAllByRole("button", { name: /publish this reviewer/i }).length,
+      screen.getAllByRole("button", { name: /use the answer of this reviewer/i }).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /^override$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^write another answer$/i })).toBeInTheDocument();
   });
 
   it("consensus: a plain reviewer gets no resolve chrome (arbitrator-only writes)", async () => {
@@ -546,9 +546,9 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     expect(
-      screen.queryByRole("button", { name: /publish this reviewer/i }),
+      screen.queryByRole("button", { name: /use the answer of this reviewer/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^override$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^write another answer$/i })).not.toBeInTheDocument();
   });
 
   it("consensus: an arbitrator can reopen the assessment from the More menu", async () => {
@@ -624,9 +624,9 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     expect(
-      screen.queryByRole("button", { name: /publish this reviewer/i }),
+      screen.queryByRole("button", { name: /use the answer of this reviewer/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^override$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^write another answer$/i })).not.toBeInTheDocument();
   });
 
   it("consensus: arbitrator with an unresolved divergence — Publish is gated, click never posts", async () => {

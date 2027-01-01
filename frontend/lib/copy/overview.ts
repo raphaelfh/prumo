@@ -47,7 +47,7 @@ export const overview = {
   reasonNotPublishedOne: '{{n}} included article is not published yet',
   reasonNoQualityTool: 'No quality tool chosen yet',
   lineNoQualityTool: 'The data of every included article is published.',
-  reasonAllPublished: 'Every included article is published',
+  reasonAllPublished: 'The answers of every included article are published',
   lineAllPublished: 'The flow diagram and the methods are in Reporting.',
   waitingOnYou: 'Waiting on you',
   cardProtocol: 'Protocol',

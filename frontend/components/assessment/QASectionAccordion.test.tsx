@@ -17,7 +17,10 @@ vi.mock("@/hooks/extraction/useSectionExtraction", async () => {
     }),
   };
 });
-vi.mock("@/lib/copy", () => ({ t: (_ns: string, key: string) => key }));
+vi.mock("@/lib/copy", () => ({ 
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 
 import { QASectionAccordion } from "@/components/assessment/QASectionAccordion";
 import { RunEditabilityProvider } from "@/components/runs/RunEditabilityContext";
@@ -264,7 +267,7 @@ describe("QASectionAccordion — recommendation card (v2)", () => {
 
   it("the header badge counts only select questions, never text boxes", () => {
     renderV2();
-    expect(screen.getByText("1 signaling question")).toBeInTheDocument();
+    expect(screen.getByText("signalingCountOne")).toBeInTheDocument();
   });
 
   it("shows an out-of-scope hint when the study type excludes this part", () => {

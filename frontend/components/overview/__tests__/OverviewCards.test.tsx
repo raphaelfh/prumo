@@ -143,7 +143,7 @@ describe('OverviewCards protocol, references and review stages', () => {
 
     expect(screen.getByText('2 inclusion criteria · 2 exclusion reasons · 7 to register')).toBeInTheDocument();
     expect(screen.getByText('3 fields left')).toBeInTheDocument();
-    expect(screen.getByText('40 references')).toBeInTheDocument();
+    expect(screen.getByText('40 articles')).toBeInTheDocument();
     expect(screen.getByText('44 found, 4 duplicates removed')).toBeInTheDocument();
   });
 
@@ -200,7 +200,7 @@ describe('OverviewCards protocol, references and review stages', () => {
 
     const links: Array<[string, string]> = [
       ['Protocol', '?tab=protocol'],
-      ['References', '?tab=articles'],
+      ['Articles', '?tab=articles'],
       ['Screening', '?tab=screening&screeningTab=title_abstract'],
       ['Full text', '?tab=screening&screeningTab=full_text'],
       ['Data extraction', '?tab=extraction'],
@@ -222,19 +222,19 @@ describe('OverviewCards references', () => {
   it('has no second line while nothing was removed', () => {
     renderCards(references({identified: 40, removed_duplicates: 0}));
 
-    expect(numbers(card('References'))).toEqual(['40']);
+    expect(numbers(card('Articles'))).toEqual(['40']);
   });
 
   it('says how many groups of copies wait, to who may compare them', () => {
     renderCards(references({duplicate_groups: 2}));
 
-    expect(within(card('References')).getByText('2 groups of possible duplicates to compare')).toBeInTheDocument();
+    expect(within(card('Articles')).getByText('2 groups of possible duplicates to compare')).toBeInTheDocument();
   });
 
   it('reads the previous API, which sends only how many articles there are', () => {
     renderCards({references: {total: 40, removed_duplicates: 4} as never});
 
-    expect(numbers(card('References'))).toEqual(['40']);
+    expect(numbers(card('Articles'))).toEqual(['40']);
   });
 });
 
@@ -373,7 +373,7 @@ describe('OverviewCards bars', () => {
     expect(filled('Screening')).toBeCloseTo((5 / 9) * 100);
     expect(filled('Full text')).toBeCloseTo((3 / 7) * 100);
     expect(filled('Data extraction')).toBeCloseTo((4 / 12) * 100);
-    expect(bar('References')).toBeNull();
+    expect(bar('Articles')).toBeNull();
     expect(bar('Quality assessment')).toBeNull();
   });
 
@@ -434,7 +434,7 @@ describe('OverviewCards singular and plural counts', () => {
     ['inclusion criteria', (n) => ({protocol: {inclusion_criteria: n, exclusion_reasons: 5, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 inclusion criterion · 5 exclusion reasons', '2 inclusion criteria · 5 exclusion reasons'],
     ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 16, to_register: 0}}), '5 inclusion criteria · 1 exclusion reason', '5 inclusion criteria · 2 exclusion reasons'],
     ['fields left', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: 5, needed_missing: n, needed_total: 16, to_register: 0}}), '1 field left', '2 fields left'],
-    ['references', (n) => ({references: {total: n, identified: n, removed_duplicates: 0, unique: n, duplicate_groups: 0}}), '1 reference', '2 references'],
+    ['references', (n) => ({references: {total: n, identified: n, removed_duplicates: 0, unique: n, duplicate_groups: 0}}), '1 article', '2 articles'],
     ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 to resolve', '2 to resolve'],
     ['missing PDFs', (n) => ({full_text: {enabled: true, missing_pdfs: n, progress: phaseFixture()}}), '1 full text still needs a PDF', '2 full texts still need a PDF'],
     ['included articles', (n) => ({extraction: {active_templates: 0, in_scope: n, published: 0}, quality: {active_templates: 1, in_scope: n, published: 0}}), '1 included article', '2 included articles'],

@@ -93,11 +93,11 @@ describe('the AI in Who decides', () => {
     release();
     expect(
       await screen.findByText(
-        'The AI will read 1,648 records with Claude Haiku 4.5, on your key. Price level of this model: $$.',
+        'The AI will read 1,648 articles with Claude Haiku 4.5, on your key. Price level of this model: $$.',
       ),
     ).toBeVisible();
     expect(screen.getByText('It may read up to 2,472 articles in all, new imports included.')).toBeVisible();
-    expect(screen.getByText(/^You still read every record\./)).toBeVisible();
+    expect(screen.getByText(/^You still read every article\./)).toBeVisible();
     await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
     await user.click(save());
     await waitFor(() => expect(seen.saves).toHaveLength(1));
@@ -112,9 +112,9 @@ describe('the AI in Who decides', () => {
     seen.refuse = () => refused('SCREENING_AI_OFFER_CHANGED', {offer: {...OFFER, records: 1650}});
     const user = userEvent.setup();
     await user.click(await tick());
-    await screen.findByText(/^The AI will read 1,648 records/);
+    await screen.findByText(/^The AI will read 1,648 articles/);
     await user.click(save());
-    expect(await screen.findByText(/^The AI will read 1,650 records/)).toBeVisible();
+    expect(await screen.findByText(/^The AI will read 1,650 articles/)).toBeVisible();
     expect(await tick()).toBeChecked();
     expect(toast.error).toHaveBeenCalledWith('What the AI would read has changed. Check it and try again.');
     seen.refuse = null;
@@ -219,8 +219,8 @@ describe('one person, AI first', () => {
     const seen = show({cfg: chosen(false, 'after')});
     const user = userEvent.setup();
     await user.click(await first());
-    expect(screen.getByText(/^The AI reads each record first\. You then read it and answer every one\./)).toBeVisible();
-    const offer = await screen.findByText(/^The AI will read 1,648 records/);
+    expect(screen.getByText(/^The AI reads each article first\. You then read it and answer every one\./)).toBeVisible();
+    const offer = await screen.findByText(/^The AI will read 1,648 articles/);
     // Under its own line, before the next choice.
     expect(offer.compareDocumentPosition(line(TWO_PEOPLE)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));

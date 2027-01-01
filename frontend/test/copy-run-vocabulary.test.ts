@@ -53,7 +53,7 @@ describe('user-facing copy does not leak the internal "Run" entity', () => {
       'utf8',
     );
     // The panel is shared by extraction + QA, so the finalize affordance is
-    // phrased neutrally ("Finalize") rather than leaking the internal "run".
+    // phrased neutrally ("Publish") rather than leaking the internal "run".
     expect(src).not.toMatch(/Finalize run/);
     expect(src).not.toMatch(/finalize the run/);
   });

@@ -99,7 +99,7 @@ describe('the reading', () => {
     show(role);
     expect(await screen.findByText('The AI has stopped reading.')).toBeVisible();
     expect(screen.getByText('AI has read 312 of 1,664.')).toBeVisible();
-    expect(screen.getByText(/^56 of the 58 records/)).toBeVisible();
+    expect(screen.getByText(/^56 of the 58 articles/)).toBeVisible();
     await pause();
     for (const control of ['button', 'slider', 'link', 'checkbox']) expect(screen.queryByRole(control)).toBeNull();
     expect(ai.asked).toEqual(['progress']);
@@ -126,12 +126,12 @@ describe('the reading', () => {
     expect(
       await screen.findByText('What the AI is asked has changed. 1,648 articles were read before.'),
     ).toBeVisible();
-    expect(screen.getByText(/^The AI will read 1,648 records with Claude Haiku 4.5, on your key/)).toBeVisible();
+    expect(screen.getByText(/^The AI will read 1,648 articles with Claude Haiku 4.5, on your key/)).toBeVisible();
     expect(buttons()).toEqual(['Read them']);
     ai.refuseWrite = () => refused('SCREENING_AI_OFFER_CHANGED', {offer: {...OFFER, records: 1650}});
     await userEvent.click(screen.getByRole('button', {name: 'Read them'}));
     expect(ai.writes[0]).toEqual({action: 'read', phase: 'title_abstract', consent: OFFER});
-    expect(await screen.findByText(/^The AI will read 1,650 records/)).toBeVisible();
+    expect(await screen.findByText(/^The AI will read 1,650 articles/)).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('What the AI would read has changed. Check it and try again.');
   });
 

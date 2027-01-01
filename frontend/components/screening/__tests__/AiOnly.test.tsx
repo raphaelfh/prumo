@@ -82,7 +82,7 @@ describe('the acceptance', () => {
       screen.getByText(/^You kept 10 of 187/),
       await screen.findByText('A lost trial'),
       screen.getByText(/^Check 1, .+: no result, 4 of 50 kept\.$/),
-      screen.getByText(/^The AI will exclude 1,204 records, and nobody will read them\./),
+      screen.getByText(/^The AI will exclude 1,204 articles, and nobody will read them\./),
       screen.getByText('240 articles were not in the check: you answer them.'),
       screen.getByText(/^Your name, this result and the date go to Methods\./),
       screen.getByRole('checkbox', {name: SURE}),
@@ -114,7 +114,7 @@ describe('the acceptance', () => {
     await waitFor(() => expect(screen.getByRole('heading', {name: 'AI only'})).toHaveFocus());
     expect(screen.getByText('Ana Silva let the AI decide on Dec 28, 2026.')).toBeInTheDocument();
     expect(screen.getByText(WARNING)).toBeInTheDocument();
-    expect(await screen.findByText('The AI is deciding. 1,077 records to go.')).toBeInTheDocument();
+    expect(await screen.findByText('The AI is deciding. 1,077 articles to go.')).toBeInTheDocument();
     expect(screen.getByText('The AI is deciding.').closest('[role="status"]')).not.toBeNull();
     expect(screen.queryByRole('button', {name: 'Let the AI decide'})).toBeNull();
   });
@@ -129,7 +129,7 @@ describe('the acceptance', () => {
       return refused('SCREENING_AI_CHECK_CHANGED');
     };
     await user.click(await letIt());
-    expect(await screen.findByText(/^The AI will exclude 1,203 records/)).toBeInTheDocument();
+    expect(await screen.findByText(/^The AI will exclude 1,203 articles/)).toBeInTheDocument();
     expect(screen.getByText('The figures changed. Look at the new ones and try again.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', {name: SURE})).not.toBeChecked();
     await user.click(await letIt());
@@ -145,7 +145,7 @@ describe('the acceptance', () => {
     await user.click(screen.getByRole('checkbox', {name: SURE}));
     decide('ai_only');
     await user.click(await letIt());
-    const end = 'The AI excluded 1,204 records that nobody has read, kept 131 records for full text and left 142 records to you.';
+    const end = 'The AI excluded 1,204 articles that nobody has read, kept 131 articles for full text and left 142 articles to you.';
     // On the page, and in the live region.
     await waitFor(() => expect(screen.getAllByText(end)).toHaveLength(2));
     expect(screen.getAllByText(end).filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
@@ -159,7 +159,7 @@ describe('the acceptance', () => {
     expect(screen.queryByText(WARNING)).toBeNull();
   });
 
-  it('with few records left says that people answer them', async () => {
+  it('with few articles left says that people answer them', async () => {
     serve(chosen('one_person', MANAGER), {...FOUND, acceptance: {can_accept: false, why_not: 'few_left'}});
     open(PAGE);
     expect(await screen.findByText('Fewer than 10 articles of this check are left. You answer them.')).toBeInTheDocument();
@@ -188,11 +188,11 @@ describe('how far the AI is', () => {
       const {ai, state} = serve(chosen('ai_only', MANAGER), ACCEPTED);
       ai.decisions = decisionsRead({to_go: 1077});
       open(LIST);
-      expect(await screen.findByText('The AI is deciding. 1,077 records to go.')).toBeInTheDocument();
+      expect(await screen.findByText('The AI is deciding. 1,077 articles to go.')).toBeInTheDocument();
       const reads = state.recordReads.length;
       ai.decisions = decisionsRead();
       await vi.advanceTimersByTimeAsync(5100);
-      const end = /^The AI excluded 1,204 records that nobody has read/;
+      const end = /^The AI excluded 1,204 articles that nobody has read/;
       await waitFor(() => expect(screen.getAllByText(end)).toHaveLength(1));
       expect(screen.getByText(end).closest('[role="status"]')).not.toBeNull();
       expect(screen.queryByText(/articles to go/)).toBeNull();
@@ -206,10 +206,10 @@ describe('how far the AI is', () => {
     const {ai} = serve(chosen('ai_only', MANAGER), ACCEPTED);
     ai.decisions = decisionsRead();
     open(PAGE);
-    const end = await screen.findByText(/^The AI excluded 1,204 records that nobody has read/);
+    const end = await screen.findByText(/^The AI excluded 1,204 articles that nobody has read/);
     expect(end.closest('[role="status"]')).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.getAllByText(/^The AI excluded 1,204 records that nobody has read/)).toHaveLength(1);
+    expect(screen.getAllByText(/^The AI excluded 1,204 articles that nobody has read/)).toHaveLength(1);
   });
 
   it('is gone from the page of the result once it was stopped, and nothing is offered there', async () => {
@@ -230,7 +230,7 @@ describe('how far the AI is', () => {
     ai.afterDecisions.continue = decisionsRead({to_go: 1077, stalled: true});
     open(LIST);
     await user.click(await screen.findByRole('button', {name: 'Continue deciding'}));
-    expect(await screen.findByText('The AI is deciding. 1,077 records to go.')).toBeInTheDocument();
+    expect(await screen.findByText('The AI is deciding. 1,077 articles to go.')).toBeInTheDocument();
     expect(ai.writes).toEqual([{action: 'continue'}]);
     expect(screen.queryByRole('button', {name: 'Continue deciding'})).toBeNull();
   });
@@ -375,7 +375,7 @@ describe('taking it back', () => {
     const setup = await openSetup();
     await user.click(await setup.findByRole('button', {name: TAKE}));
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByText(/^1,310 records return to you\. 22 records have a person's answer, which stays\. 3 records keep/)).toBeInTheDocument();
+    expect(dialog.getByText(/^1,310 articles return to you\. 22 articles have a person's answer, which stays\. 3 articles keep/)).toBeInTheDocument();
     expect(ai.writes).toEqual([]);
     decide('one_person');
     await user.click(dialog.getByRole('button', {name: TAKE}));

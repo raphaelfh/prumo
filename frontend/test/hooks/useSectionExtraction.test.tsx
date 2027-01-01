@@ -41,6 +41,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/lib/copy', () => ({
   t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
 }));
 
 vi.mock('@/services/extractionRunService', async (importOriginal) => {

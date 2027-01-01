@@ -144,7 +144,7 @@ test.describe("Quality Assessment HITL flow", () => {
     await page.goto(
       `${env.frontendUrl}/projects/${env.projectId}/articles/${env.articleId}/quality-assessment/${qaTemplateId}`,
     );
-    await expect(page.getByTestId("qa-kind-badge")).toContainText("Quality Assessment");
+    await expect(page.getByTestId("qa-kind-badge")).toContainText("Quality assessment");
     await expect(page.getByTestId("qa-form-panel")).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("qa-domains")).toBeVisible({ timeout: 15000 });
     // The staged action lives in RunHeader.PrimaryAction. A manager who may
@@ -301,12 +301,12 @@ test.describe("Quality Assessment HITL flow", () => {
     // (data-testid="run-stage-current") reads "Published", and survives a reload.
     await page.goto(qaRunUrl);
     await expect(
-      page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),
+      page.getByTestId("run-stage-current").filter({ hasText: /published/i }),
     ).toBeVisible({ timeout: 30000 });
 
     await page.reload();
     await expect(
-      page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),
+      page.getByTestId("run-stage-current").filter({ hasText: /published/i }),
     ).toBeVisible({ timeout: 20000 });
 
     // Confirm via API: run is in stage=finalized.

@@ -356,7 +356,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       expect(posted("reopen-extraction")?.[1]).toEqual({ method: "POST" });
       expect(refreshReaders).toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith(
-        kind === "qa" ? "reopenAssessmentToast" : "reopenExtractionToast",
+        kind === "qa" ? "reopenSuccess" : "extractionScreenReopenSuccess",
       );
     });
 

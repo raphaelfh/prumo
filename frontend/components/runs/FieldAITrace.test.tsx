@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 vi.mock('@/lib/copy', () => ({
   t: (_ns: string, key: string) =>
     key === 'fieldTraceAria' ? 'AI suggestions for this question' : key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
 }));
 
 import { FieldAITrace } from './FieldAITrace';

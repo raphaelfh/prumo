@@ -31,7 +31,7 @@ const PLAIN_FILE = 'TY  - JOUR\nTI  - Study 1\nER  - \n';
 const NOT_SEEN: Seen = {imported_at: null, file_name: null, search: null};
 const IN_EMBASE: SearchRef = {id: 's1', source: 'embase', source_label: null, searched_on: '2026-12-01'};
 const SEEN: Seen = {imported_at: '2026-12-12T12:00:00Z', file_name: 'refs.ris', search: IN_EMBASE};
-const SEEN_TEXT = /^This file was imported on Dec 12, 2026\. Importing it again adds only records/;
+const SEEN_TEXT = /^This file was imported on Dec 12, 2026\. Importing it again adds only references/;
 const JOINED_TEXT = 'This file already belongs to a search in Embase of Dec 1, 2026. Its references stay there.';
 const TEXT_NOT_SAVED = 'The search text you wrote was not saved.';
 
@@ -266,7 +266,7 @@ describe('RISImportDialog and a file the project has', () => {
 
     expect(await screen.findByText(SEEN_TEXT)).toBeInTheDocument();
     expect(screen.getByText(SEEN_TEXT)).toHaveClass('wrap-anywhere');
-    expect(screen.queryByText(/Its records stay under/)).toBeNull();
+    expect(screen.queryByText(/Its references stay under/)).toBeNull();
     expect(hashes).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)]);
   });
 

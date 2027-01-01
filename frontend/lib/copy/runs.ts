@@ -36,7 +36,7 @@ export const runs = {
   statusRequiredFields: '{{done}} of {{total}} required questions',
   statusViewDivergence: 'View',
   statusYouReviewAs: 'You review as {{role}}',
-  statusRevisionNote: 'This article was published before, then reopened.',
+  statusRevisionNote: 'The answers of this article were published before, then reopened.',
   // PrimaryAction: what the button does, or why it waits
   finishTooltip: 'Tell the team you are done with this article, and open the next one.',
   finishedTooltip: 'You finished this article. You can still change your answers. Click to open the next article.',

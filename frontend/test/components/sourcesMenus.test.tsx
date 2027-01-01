@@ -445,7 +445,7 @@ describe('Add files or log a search', () => {
     );
     await addSearch('Import files');
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.queryByText(/These records go to your search/)).toBeNull();
+    expect(dialog.queryByText(/These references go to your search/)).toBeNull();
     const file = new File(['TY  - JOUR\nTI  - Study 1\nER  - \n'], 'a.ris');
     await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, file);
     await userEvent.click(await dialog.findByRole('combobox', {name: 'Where the references came from'}));

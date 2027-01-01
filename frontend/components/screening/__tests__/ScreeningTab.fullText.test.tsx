@@ -232,7 +232,7 @@ describe('ScreeningTab: full text', () => {
   it.each(['title_abstract', 'full_text'])('a viewer who opens the queue of %s by its address gets the counts', async (view) => {
     backend(config({...VIEWER, ...FULL_TEXT}));
     open(`screeningTab=${view}&read=1`);
-    expect(await screen.findByRole('heading', {name: /^2 records\. \d decided\.$/})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: /^2 articles\. \d decided\.$/})).toBeInTheDocument();
     expect(screen.queryByRole('group', {name: 'Your answer'})).toBeNull();
   });
 

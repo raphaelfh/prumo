@@ -302,7 +302,7 @@ describe('RISImportDialog telling what went in', () => {
 
     await userEvent.click(importButton('1,200'));
 
-    expect(await screen.findByText('500 of 1,200 records')).toBeInTheDocument();
+    expect(await screen.findByText('500 of 1,200 references')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
     expect(screen.getByRole('button', {name: 'Cancel'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Select file'})).toBeDisabled();
@@ -544,13 +544,13 @@ describe('RISImportDialog telling what went in', () => {
     setup();
     await upload(risFile('TY  - JOUR\nTI  - A\nTI- Broken\nER  - \n'));
 
-    expect(await screen.findByText('1 lines could not be read')).toBeInTheDocument();
+    expect(await screen.findByText('1 line could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
 
     await userEvent.click(importButton('1'));
 
     expect(await screen.findByText('1 imported')).toBeInTheDocument();
-    expect(screen.getByText('1 lines could not be read')).toBeInTheDocument();
+    expect(screen.getByText('1 line could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
   });
 
@@ -585,7 +585,7 @@ describe('RISImportDialog telling what went in', () => {
     await settle();
 
     expect(screen.getByText('2 references found. Preview:')).toBeInTheDocument();
-    expect(screen.queryByText(/7 record/)).toBeNull();
+    expect(screen.queryByText(/7 reference/)).toBeNull();
   });
 
   it('ignores a read that ends after the dialog was closed', async () => {
@@ -679,7 +679,7 @@ describe('RISImportDialog after the browser check', () => {
     await userEvent.click(importButton('1'));
 
     expect(await screen.findByText('1 could not be imported')).toBeInTheDocument();
-    expect(screen.getByText('1 lines could not be read')).toBeInTheDocument();
+    expect(screen.getByText('1 line could not be read')).toBeInTheDocument();
     for (const row of [screen.getByText(/^Line 1: x/), screen.getByText(/^Line 3: TI- y/)]) {
       expect(row.closest('ul')!.parentElement).toHaveClass('max-h-60', 'overflow-y-auto', 'min-w-0', 'break-words');
     }

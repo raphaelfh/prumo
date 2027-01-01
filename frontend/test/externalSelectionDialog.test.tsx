@@ -124,13 +124,13 @@ describe('ExternalSelectionDialog', () => {
     expect(screen.queryByText('Already in')).not.toBeInTheDocument();
   });
 
-  it('names a report without a title', async () => {
+  it('names an article without a title', async () => {
     vi.mocked(previewExternalSelection).mockResolvedValue(
       ok({...PREVIEW, items: [item('a1', 'will_enter', null)], entering: 1, overlapping: 0}),
     );
     renderDialog();
     const entering = await screen.findByRole('list', {name: 'Articles that will enter the external scope'});
-    expect(within(entering).getByText('Untitled report')).toBeInTheDocument();
+    expect(within(entering).getByText('Untitled article')).toBeInTheDocument();
     expect(screen.getByText('1 article will be selected')).toBeInTheDocument();
   });
 

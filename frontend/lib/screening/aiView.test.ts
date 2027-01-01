@@ -63,7 +63,7 @@ it('names the verdicts', () => {
 describe('offerLines', () => {
   it('says records, model, key, price level and limit', () => {
     expect(offerLines(OFFER)).toEqual([
-      'The AI will read 1,648 records with Claude Haiku 4.5, on your key. Price level of this model: $$.',
+      'The AI will read 1,648 articles with Claude Haiku 4.5, on your key. Price level of this model: $$.',
       '16 articles have no abstract and are not read.',
       'It may read up to 2,472 articles in all, new imports included.',
     ]);
@@ -71,10 +71,10 @@ describe('offerLines', () => {
 
   it('leaves out what is not known or not there', () => {
     expect(offerLines({...OFFER, key_owner: 'project', price_level: null, no_abstract: 0, records: 1})[0]).toBe(
-      "The AI will read 1 record with Claude Haiku 4.5, on the project's key.",
+      "The AI will read 1 article with Claude Haiku 4.5, on the project's key.",
     );
     expect(offerLines({...OFFER, no_abstract: 0})).toHaveLength(2);
-    expect(offerLines({...OFFER, records: 0})[0]).toMatch(/^The AI will read new records with/);
+    expect(offerLines({...OFFER, records: 0})[0]).toMatch(/^The AI will read new articles with/);
   });
 
   it.each([

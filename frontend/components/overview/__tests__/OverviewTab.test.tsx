@@ -239,7 +239,7 @@ describe('OverviewTab next step reason', () => {
     ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every included article is published.'],
     ['assess_reports', 2, '2 articles for you to assess', 'Quality assessment'],
     ['open_quality_reports', 1, '1 included article is not published yet', 'Quality assessment'],
-    ['open_reporting', null, 'Every included article is published', 'The flow diagram and the methods are in Reporting.'],
+    ['open_reporting', null, 'The answers of every included article are published', 'The flow diagram and the methods are in Reporting.'],
   ])('says why for %s with %s', async (labelKey, n, reason, context) => {
     const panel = await serveReason(labelKey, n);
 
