@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 from uuid import UUID, uuid4
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import NotFoundError
 from app.main import app
 from app.models.article import ArticleFile
+from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.extraction import (
     ExtractionEntityType,
     ExtractionField,
@@ -531,8 +533,75 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     quality = await _runs_of(db, project_id, articles, TemplateKind.QUALITY_ASSESSMENT)
     assert await step(MANAGER) == ("assess_reports", 2)
     assert await step(reviewer) == ("assess_reports", 2)
+    await _move(db, quality[:1], ExtractionRunStage.FINALIZED)
+    # An assessment that is not published moves nothing but the count of those that wait.
+    assert (await _overview(db, reviewer, project_id)).quality.incomplete == 1
     await _move(db, quality, ExtractionRunStage.FINALIZED)
     assert await step(MANAGER) == await step(reviewer) == ("open_reporting", 2)
+    # Published with no answer at all: the Overview tells everybody that questions are left.
+    view = await _overview(db, reviewer, project_id)
+    assert (view.quality.published, view.quality.incomplete) == (2, 2)
+    assert (view.extraction.published, view.extraction.incomplete) == (2, 0)
+
+
+async def test_a_type_of_review_without_a_quality_tool_ends_with_extraction(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="one_person", full_text="none")
+    await _adults_only(db, project_id)
+    article = await make_screening_article(db, project_id)
+    [assignment] = await enroll_articles(db, project_id, [article], by=MANAGER)
+    await add_decision(db, assignment, MANAGER, "include")
+    runs = await _runs_of(db, project_id, [article], TemplateKind.EXTRACTION)
+    await _move(db, runs, ExtractionRunStage.FINALIZED)
+
+    async def step(review_type: str) -> tuple[bool | None, str | None]:
+        await db.execute(
+            text("UPDATE public.projects SET review_type = :t WHERE id = :p"),
+            {"t": review_type, "p": str(project_id)},
+        )
+        db.expire_all()
+        view = await _overview(db, MANAGER, project_id)
+        return view.quality_tool_fits, view.next_action and view.next_action.label_key
+
+    # Nobody chose this type: it is what a project starts with.
+    assert await step("interventional") == (None, "choose_quality_tool")
+    assert await step("diagnostic") == (True, "choose_quality_tool")
+    assert await step("prognostic") == (False, "open_reporting")
+    # A tool somebody chose all the same is used first.
+    await _runs_of(db, project_id, [article], TemplateKind.QUALITY_ASSESSMENT)
+    assert await step("prognostic") == (False, "assess_reports")
+
+
+async def test_while_duplicates_are_looked_for_nobody_is_sent_to_screening(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    await _adults_only(db, project_id)
+    await make_screening_article(db, project_id)
+    check = ArticleDuplicateCheck(
+        project_id=project_id, status="pending", requested_at=datetime.now(UTC)
+    )
+    db.add(check)
+    await db.flush()
+
+    async def read() -> tuple[bool, str | None]:
+        view = await _overview(db, MANAGER, project_id)
+        return (
+            view.references.checking_duplicates,
+            view.next_action and view.next_action.label_key,
+        )
+
+    assert await read() == (True, None)
+    check.status, check.started_at = "running", datetime.now(UTC)
+    await db.flush()
+    assert await read() == (True, None)
+    check.status, check.finished_at = "done", datetime.now(UTC)
+    await db.flush()
+    assert await read() == (False, "set_up_screening")
 
 
 async def test_somebody_alone_is_sent_to_publish_what_they_finished(

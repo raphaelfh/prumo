@@ -23,6 +23,9 @@ vi.mock('@/components/articles/ArticleForm', () => ({
         </div>
     ),
 }));
+vi.mock('@/components/articles/ArticleDetails', () => ({
+    ArticleDetails: ({articleId}: {articleId: string}) => <div data-testid="article-details">{articleId}</div>,
+}));
 vi.mock('@/components/runs/RunPdfContent', () => ({
     RunPdfContent: ({articleId}: {articleId: string}) => (
         <div data-testid="run-pdf-content">{articleId}</div>
@@ -73,6 +76,30 @@ describe('ArticleSidePanel', () => {
 
         expect(screen.getByTestId('article-form')).toBeInTheDocument();
         expect(screen.queryByTestId('run-pdf-content')).not.toBeInTheDocument();
+    });
+
+    it('gives somebody who may not change the article its details to read, not the form', () => {
+        roleMock.mockReturnValue({role: 'viewer', isManager: false, loading: false});
+        render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="details"/>);
+
+        expect(screen.getByTestId('article-details')).toHaveTextContent('a1');
+        expect(screen.queryByTestId('article-form')).not.toBeInTheDocument();
+    });
+
+    it('tells a viewer who opens the address of a new article who adds them', () => {
+        roleMock.mockReturnValue({role: 'viewer', isManager: false, loading: false});
+        render(<ArticleSidePanel {...baseProps} mode="add" view="details"/>);
+
+        expect(screen.getByText('viewerCannotAdd')).toBeInTheDocument();
+        expect(screen.queryByTestId('article-form')).not.toBeInTheDocument();
+    });
+
+    it('shows neither while the role is not read', () => {
+        roleMock.mockReturnValue({role: null, isManager: false, loading: true});
+        render(<ArticleSidePanel {...baseProps} mode="edit" articleId="a1" view="details"/>);
+
+        expect(screen.queryByTestId('article-form')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('article-details')).not.toBeInTheDocument();
     });
 
     it('renders the document viewer in document view', () => {

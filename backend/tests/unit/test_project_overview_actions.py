@@ -69,6 +69,8 @@ def facts(**over: Any) -> OverviewFacts:
         in_scope=0,
         extraction=stage(),
         quality=stage(),
+        checking_duplicates=False,
+        quality_tool_fits=None,
     )
     return replace(base, **over)
 
@@ -254,3 +256,38 @@ def test_every_action_key_has_one_href_and_every_href_names_a_valid_tab() -> Non
     for href in HREFS.values():
         assert href.startswith("?"), href
         assert parse_qs(href[1:])["tab"][0] in _TABS, href
+
+
+def test_nobody_is_sent_to_screening_while_duplicates_are_looked_for() -> None:
+    fresh = facts(screening_configured=False, to_screen_title_abstract=9)
+    assert pick(fresh) == ("set_up_screening", _TA, None)
+    checking = replace(fresh, checking_duplicates=True)
+    assert pick(checking) is None
+    assert pick(replace(checking, duplicate_groups=2)) is None
+    reviewer = replace(checking, can_manage=False, screening_configured=True)
+    assert pick(reviewer) is None
+    assert pick(replace(reviewer, to_screen_title_abstract=0, to_screen_full_text=1)) is None
+    # What no duplicate can change goes on.
+    assert pick(replace(checking, eligibility_planned=False)) == (
+        "plan_eligibility",
+        "?tab=protocol&section=eligibility",
+        None,
+    )
+    assert pick(replace(reviewer, conflicts=1)) == ("resolve_conflicts", _SECOND_LOOK, 1)
+
+
+def test_without_a_quality_tool_for_the_type_of_review_the_next_step_is_reporting() -> None:
+    extracted = facts(in_scope=5, extraction=stage(published=5), quality=stage(templates=0))
+    assert pick(extracted) == ("choose_quality_tool", "?tab=quality", 5)
+    assert pick(replace(extracted, quality_tool_fits=True)) == (
+        "choose_quality_tool",
+        "?tab=quality",
+        5,
+    )
+    none_fits = replace(extracted, quality_tool_fits=False)
+    assert pick(none_fits) == ("open_reporting", "?tab=prisma", 5)
+    assert pick(replace(none_fits, extraction=stage(published=4))) is None
+    # A tool was chosen all the same: its articles are assessed first.
+    chosen = replace(none_fits, quality=stage(yours=5))
+    assert pick(chosen) == ("assess_reports", _QUALITY, 5)
+    assert pick(replace(chosen, quality=stage())) is None

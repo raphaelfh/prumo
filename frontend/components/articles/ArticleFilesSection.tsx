@@ -18,12 +18,12 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '@/components/ui/card';
-import {Download, Eye, FileText, Plus, Trash2, Upload} from 'lucide-react';
+import {Plus, Trash2, Upload} from 'lucide-react';
 import {t} from '@/lib/copy';
+import {ArticleFileRow, OpenFileButtons} from './ArticleFileRow';
 import type {FileRole} from '@/lib/file-constants';
 import type {ArticleFileRecord} from '@/services/articlesService';
 
@@ -101,35 +101,16 @@ export function ArticleFilesSection({
                 </CardHeader>
                 <CardContent className="p-4 pt-2">
                     {files.length > 0 || stagedFiles.length > 0 ? (
-                        <div className="space-y-2">
+                        <ul className="space-y-2">
                             {stagedFiles.map((staged) => (
-                                <div
+                                <ArticleFileRow
                                     key={staged.id}
-                                    className="flex items-center justify-between gap-2 rounded-md border border-dashed border-border/50 px-2 py-2"
+                                    name={staged.file.name}
+                                    role={staged.role}
+                                    bytes={staged.file.size}
+                                    staged
+                                    failed={Boolean(staged.error)}
                                 >
-                                    <div className="flex min-w-0 items-center gap-2">
-                                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground"/>
-                                        <div className="min-w-0">
-                                            <p className="truncate text-[13px] font-medium">{staged.file.name}</p>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                                <Badge variant="outline"
-                                                       className="h-5 px-1.5 text-[10px] font-normal">
-                                                    {staged.role}
-                                                </Badge>
-                                                <span className="text-[11px] text-muted-foreground">
-                                                    {(staged.file.size / 1024 / 1024).toFixed(2)} MB
-                                                </span>
-                                                <span className="text-[11px] text-muted-foreground/70">
-                                                    {t('articles', 'stagedPending')}
-                                                </span>
-                                            </div>
-                                            {staged.error && (
-                                                <p className="mt-1 text-[11px] text-destructive">
-                                                    {t('articles', 'stagedUploadFailed')}
-                                                </p>
-                                            )}
-                                        </div>
-                                    </div>
                                     <IconButton
                                         label={t('articles', 'stagedRemoveAria')}
                                         className="text-destructive hover:text-destructive"
@@ -137,63 +118,27 @@ export function ArticleFilesSection({
                                         onClick={() => onRemoveStaged(staged.id)}
                                         icon={<Trash2 />}
                                     />
-                                </div>
+                                </ArticleFileRow>
                             ))}
                             {files.map((file) => (
-                                <div
+                                <ArticleFileRow
                                     key={file.id}
-                                    className="flex items-center justify-between gap-2 rounded-md border border-border/50 px-2 py-2"
+                                    name={file.original_filename}
+                                    role={file.file_role}
+                                    bytes={file.bytes}
                                 >
-                                    <div className="flex min-w-0 items-center gap-2">
-                                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground"/>
-                                        <div className="min-w-0">
-                                            <p className="truncate text-[13px] font-medium">
-                                                {file.original_filename || 'document.pdf'}
-                                            </p>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                                <Badge variant="outline"
-                                                       className="h-5 px-1.5 text-[10px] font-normal">
-                                                    {file.file_role}
-                                                </Badge>
-                                                {file.bytes != null && (
-                                                    <span className="text-[11px] text-muted-foreground">
-                                                        {(file.bytes / 1024 / 1024).toFixed(2)} MB
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div className="flex shrink-0 gap-1">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => onView(file)}
-                                        >
-                                            <Eye className="mr-1 h-3 w-3"/>
-                                            {t('articles', 'formViewPdf')}
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => onDownload(file)}
-                                        >
-                                            <Download className="mr-1 h-3 w-3"/>
-                                            {t('articles', 'formDownloadPdf')}
-                                        </Button>
-                                        {canEdit && (
-                                            <IconButton
-                                                label={t('articles', 'removeFile')}
-                                                className="text-destructive hover:text-destructive"
-                                                onClick={() => onRequestDelete(file)}
-                                                icon={<Trash2 />}
-                                            />
-                                        )}
-                                    </div>
-                                </div>
+                                    <OpenFileButtons onView={() => onView(file)} onDownload={() => onDownload(file)}/>
+                                    {canEdit && (
+                                        <IconButton
+                                            label={t('articles', 'removeFile')}
+                                            className="text-destructive hover:text-destructive"
+                                            onClick={() => onRequestDelete(file)}
+                                            icon={<Trash2 />}
+                                        />
+                                    )}
+                                </ArticleFileRow>
                             ))}
-                        </div>
+                        </ul>
                     ) : (
                         <div className="py-8 text-center text-[13px] text-muted-foreground">
                             <Upload className="mx-auto mb-3 h-9 w-9 opacity-40"/>

@@ -277,6 +277,12 @@ class MethodsForm(BaseModel):
     name: str
     versions: list[int] = Field(description="The form's versions behind the answers, ascending.")
     published: int = Field(description="Reports with published answers, as an export counts them.")
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    incomplete: int = Field(
+        default_factory=lambda: 0,
+        description="Of `published`, the quality assessments in which a required question has no "
+        "answer. Always 0 for extraction, which is not published with one.",
+    )
     by_one: int = Field(description="Of them, those in which one person gave answers.")
     by_two: int = Field(
         description="Those in which two or more people did. In neither figure when nobody's own "

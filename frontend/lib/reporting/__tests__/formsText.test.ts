@@ -53,6 +53,13 @@ describe('what Methods says of extraction and quality', () => {
     );
   });
 
+  it('says in how many published assessments a required question has no answer', () => {
+    const tool = (incomplete: number) => lines(FORM, {...TOOL, incomplete})[1];
+    expect(tool(2)).toContain('(versions 1 and 3). In 2 of them, required questions have no answer. One person');
+    expect(tool(1)).toContain('In 1 of them, required questions have no answer.');
+    expect(tool(0)).not.toContain('required questions');
+  });
+
   it('says when nobody differed', () => {
     const none = {by_one: 0, by_two: 5, differed: 0, settled_by_answerer: 0, settled_by_other: 0};
     expect(line(none)).toContain(

@@ -35,7 +35,7 @@ import { deriveCanReopenExtraction } from '@/lib/extraction/reopenExtraction';
 import { publishedBeforeMap } from '@/lib/extraction/publishedValues';
 import { isValueEmpty, toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
 import { nextArticleToDo } from '@/lib/extraction/worklistNav';
-import { waitsForCaller } from '@/lib/hitl/articleStatus';
+import { waitsForCaller, waitsToBeCompared } from '@/lib/hitl/articleStatus';
 import { parseScopeParam, SCOPE_PARAM, withScopeParam } from '@/lib/scope';
 import { buildTransition } from '@/lib/runs/buildTransition';
 import type { FormQuestion, RunGap } from '@/lib/runs/nextGap';
@@ -117,21 +117,29 @@ export function useRunWorklist(p: {
   const currentId = p.articleId ?? '';
   const keep = (path: string) => (requested ? withScopeParam(path, requested) : path);
   const exitRoute = keep(`/projects/${p.projectId}?tab=${runScreenSpec(p.kind).projectTab}`);
+  const currentArticle = everything.worklist.find((a) => a.id === currentId) ?? null;
   return {
     articles: scoped.worklist,
-    currentArticle: everything.worklist.find((a) => a.id === currentId) ?? null,
+    currentArticle,
     isLoading: selection.status === 'loading' || scoped.isLoading || everything.isLoading,
     error: scoped.error ?? everything.error,
     currentId,
     exitRoute,
     goToArticle: (articleId: string) => navigate(keep(p.articleRoute(articleId))),
-    /** The next article that waits for this person, as it stands now: null when none does, undefined when it cannot be told. */
+    /**
+     * The article this person goes on with, as it stands now: null when none waits, undefined when it cannot be
+     * told. In the order of the Overview: what is to be compared, this article first, then what is still to answer.
+     */
     findNextToDo: async (templateId: string, userId: string) => {
       if (scoped.worklist.length === 0) return undefined;
       const progress = await queryClient
         .fetchQuery(articleProgressQuery(p.projectId ?? '', templateId, userId, runScreenSpec(p.kind).reviewKind))
         .catch(() => null);
-      return progress ? nextArticleToDo(scoped.worklist, currentId, (id) => waitsForCaller(progress.get(id))) : undefined;
+      if (!progress) return undefined;
+      const toCompare = (id: string) => waitsToBeCompared(progress.get(id));
+      if (currentArticle && toCompare(currentId)) return currentArticle;
+      return nextArticleToDo(scoped.worklist, currentId, toCompare)
+        ?? nextArticleToDo(scoped.worklist, currentId, (id) => waitsForCaller(progress.get(id)));
     },
     exit: () => navigate(exitRoute),
     goToOverview: () => navigate(`/projects/${p.projectId}?tab=overview`),
@@ -381,7 +389,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     return undefined;
   };
 
-  // The article is settled for this person: open the next one, and say so. A
+  // This person's part is done: open what they go on with, and say so. A
   // person who went elsewhere meanwhile stays there.
   const moveOn = async (done: string, then?: string) => {
     const next = wentElsewhere() || !runDetail
@@ -391,6 +399,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     if (now?.runId !== runId) {
       if (then) toast.success(done, { description: then });
       else toast.success(done);
+      return;
+    }
+    // Everybody has finished this one: the step that follows is on the screen already.
+    if (next && next.id === runDetail?.run.article_id) {
+      toast.success(done, { description: t('runs', 'everybodyFinished') });
       return;
     }
     if (next) now.worklist.goToArticle(next.id);
@@ -689,7 +702,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
         ? () => void startConsensus()
         : undefined,
     /** Consensus runs without this caller: their answers are locked, and the screen says why. */
-    lockedByConsensus: inConsensusStage && canReview && permissions.roleKnown && !permissions.canResolveConflicts,
+    lockedByConsensus: inConsensusStage && !closed && canReview && permissions.roleKnown && !permissions.canResolveConflicts,
     /** Any primary command in flight (the header PrimaryAction spinner). */
     submitting: busy,
     reviewers: { summary: reviewerSummary, profiles: reviewerProfiles, header: reviewersHeader },

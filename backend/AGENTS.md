@@ -334,6 +334,10 @@ guard that drifted or was never made.
 - **What Methods says of extraction and quality** → `reporting_forms_methods.forms_facts`: reports whose
   current run is finalized only, chosen by the export's `eligible_consensus`. No figure, null or gap there
   may move with the work on a report that is not published (`test_reporting_forms_methods.py`).
+- **Which required questions have no answer** → `required_answers.unanswered_required`, for the refusal to publish
+  an extraction and for the published assessments that the Overview and Methods count and the list names (`incomplete_assessments`).
+- **Which type of review a quality tool is made for** → `made_for` of the catalogue (`template_catalogue_service`);
+  the Overview asks `offers_tool_for`.
 - **"May THIS person see a colleague's key term"** → `screening_term_service.visible_terms`,
   the only reader of `screening_terms` for a page. It asks `assignment_states`' loader and
   `reveals_peers` for the records the rows name, and runs the same queries whether or not a

@@ -136,7 +136,7 @@ export function Toolbar({
                     <RotateCw strokeWidth={1.5} className="mr-2 size-4" />
                     <span className="flex min-w-0 flex-col">
                       <span>{t('pdf', 'viewerRotateView')}</span>
-                      <span className="text-xs text-muted-foreground">{t('pdf', 'viewerRotateViewHint')}</span>
+                      <span className="text-xs text-muted-foreground [@media(pointer:coarse)]:hidden">{t('pdf', 'viewerRotateViewHint')}</span>
                     </span>
                   </DropdownMenuItem>
                 )}

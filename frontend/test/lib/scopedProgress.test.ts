@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { scopedRowProgress } from "@/lib/qa/scopedProgress";
+import { scopedRequiredLeft, scopedRowProgress } from "@/lib/qa/scopedProgress";
 import type { ExtractionField } from "@/types/extraction";
 
 const field = (id: string, name: string, required: boolean): ExtractionField =>
@@ -77,5 +77,21 @@ describe("scopedRowProgress", () => {
 
   it("returns 0 for an article with no instances", () => {
     expect(scopedRowProgress(SCHEMA, ENTITY_TYPES, [], [])).toBe(0);
+  });
+});
+
+describe("scopedRequiredLeft", () => {
+  const left = (values: { instance_id: string; field_id: string; value: unknown }[], schema: unknown = SCHEMA) =>
+    scopedRequiredLeft(schema, ENTITY_TYPES, INSTANCES, values);
+
+  it("counts the required questions without an answer", () => {
+    expect(left([classifiedAs("combination"), devJudged, evalJudged])).toBe(0);
+    expect(left([classifiedAs("combination"), devJudged])).toBe(1);
+    expect(left([])).toBe(3);
+  });
+
+  it("leaves out a part that the study type takes out of play", () => {
+    expect(left([classifiedAs("development_only"), devJudged])).toBe(0);
+    expect(left([classifiedAs("development_only"), devJudged], null)).toBe(1);
   });
 });

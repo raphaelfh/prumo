@@ -162,14 +162,13 @@ class DuplicateCheckService:
     async def read(self, project_id: UUID) -> DuplicateCheckRead:
         """The state of the project's latest check."""
         check = await self.repo.check(project_id=project_id)
+        on_its_way = await self._reads_on_its_way(check)
         records = await ScreeningRepository(self.db).count_project_articles(project_id=project_id)
         if check is None:
             return DuplicateCheckRead(
                 status="never", finished_at=None, records=records, outdated=False
             )
-        lost = check.status in ("pending", "running") and not _on_its_way(
-            check, await self.repo.clock()
-        )
+        lost = check.status in ("pending", "running") and not on_its_way
         return DuplicateCheckRead.model_validate(
             {
                 "status": "failed" if lost else check.status,
@@ -178,6 +177,15 @@ class DuplicateCheckService:
                 "outdated": made_by_other_rules(check),
             }
         )
+
+    async def on_its_way(self, project_id: UUID) -> bool:
+        """A check was asked for and has not ended."""
+        return await self._reads_on_its_way(await self.repo.check(project_id=project_id))
+
+    async def _reads_on_its_way(self, check: ArticleDuplicateCheck | None) -> bool:
+        if check is None or check.status not in ("pending", "running"):
+            return False
+        return _on_its_way(check, await self.repo.clock())
 
     async def _start(self, project_id: UUID) -> datetime | None:
         """Set the check running and commit; ``None`` when there is nothing to do."""
