@@ -12,8 +12,14 @@ the number of project articles.
 A search's record id is *strong* when the source gave it, and *weak* when it is
 missing or made here (``fp:`` a fingerprint of the row, ``zotero:`` an item key):
 a strong id names one record of its source, while a weak one only tells apart
-the rows of one import. A run without a search counts only on the PubMed
-channel, as it did before searches were logged.
+the rows of one import.
+
+PRISMA 2020 counts every record found, and asks for the number of each source
+only where that is feasible. So a file whose source nobody named counts its
+copies too, under ``ris``. Each such file is a source of its own (the same file
+again is not), since its ids cannot be compared with those of another. A Zotero
+import without a search counts only its articles: it matches by item key alone,
+so it leaves out no copy of a record from elsewhere.
 
 A record is *unsearched* when no live logged search of the source it counts
 under found it, whatever the order of the imports.
@@ -42,8 +48,9 @@ FOUND_STATUSES = (
 #: record's first event in the run has its real status, ``not_found`` or ``failed`` included.
 PROOF_STATUSES = tuple(status for status in FOUND_STATUSES if status != "duplicate_in_request")
 
-# ``src`` and ``lbl`` name a group together: ``lbl`` is the lower-cased label of
-# an ``other`` search and '' for everything else. ``n`` is the order of events.
+# ``src`` and ``lbl`` name a source together: ``lbl`` is the lower-cased label of an
+# ``other`` search, the file of a ``ris`` import without a search (they are one group
+# at the end), and '' for everything else. ``n`` is the order of events.
 #
 # No two sets of the project's size are joined: articles and events are stacked
 # and read by window per article. Just after a large import the planner still
@@ -58,10 +65,12 @@ WITH searches AS (
 ),
 runs AS (
     SELECT r.id, r.source AS chan, s.id IS NOT NULL AS logged, coalesce(s.live, true) AS live,
-           coalesce(s.src, r.source) AS src, coalesce(s.lbl, '') AS lbl
+           coalesce(s.src, r.source) AS src,
+           CASE WHEN s.id IS NULL AND r.source = 'ris' THEN coalesce(r.file_sha256, r.id::text)
+                ELSE coalesce(s.lbl, '') END AS lbl
     FROM public.article_sync_runs r
     LEFT JOIN searches s ON s.id = r.search_run_id
-    WHERE r.project_id = :project_id AND (r.source = 'pubmed' OR s.id IS NOT NULL)
+    WHERE r.project_id = :project_id AND (r.source IN ('pubmed', 'ris') OR s.id IS NOT NULL)
 ),
 -- One row per project article (``chan`` set) and one per event that found a record.
 stacked AS (
@@ -88,15 +97,17 @@ found AS (
     SELECT *, max(chan) OVER (PARTITION BY article_id) AS art_chan FROM stacked
 ),
 -- ``own_n`` is the event that names the origin: the article's own channel first; failing that,
--- and only when a withdrawn search created the article, the first import that still holds it.
+-- and only when a withdrawn search created the article, the first import that still holds it. An
+-- article older than the events of its file has the first file without a search that holds it.
 owned AS (
     SELECT *, coalesce(
         min(n) FILTER (WHERE live AND art_chan IN ('pubmed', 'zotero', 'clinicaltrials')
                              AND run_chan = art_chan) OVER article,
-        min(n) FILTER (WHERE live AND logged AND art_chan = 'ris' AND run_chan = 'ris'
+        min(n) FILTER (WHERE live AND art_chan = 'ris' AND run_chan = 'ris'
                              AND status = 'inserted') OVER article,
         CASE WHEN bool_or(NOT live AND status IN ('inserted', 'success')) OVER article
-             THEN min(n) FILTER (WHERE live) OVER article END
+             THEN min(n) FILTER (WHERE live) OVER article END,
+        min(n) FILTER (WHERE NOT logged AND art_chan = 'ris' AND run_chan = 'ris') OVER article
     ) AS own_n
     FROM found
     WHERE art_chan IS NOT NULL
@@ -167,11 +178,10 @@ parts AS (
     ) further
     GROUP BY src, lbl
     UNION ALL
-    -- Rows of one run that shared an article, beyond the strong ids already counted. Only a
-    -- logged run gives weak ids, so none of these is unsearched.
-    SELECT src, lbl, sum(more), NULL, NULL, 0, NULL, NULL
+    -- Rows of one run that shared an article, beyond the strong ids already counted.
+    SELECT src, lbl, sum(more), NULL, NULL, sum(more) FILTER (WHERE NOT logged), NULL, NULL
     FROM (
-        SELECT src, lbl,
+        SELECT src, lbl, bool_or(logged) AS logged,
                greatest(0, max(run_ids) - count(DISTINCT rid) FILTER (WHERE NOT weak)) AS more
         FROM ranked
         WHERE first_strong IS NOT NULL
@@ -205,12 +215,13 @@ SELECT p.src AS source, p.count, s.label, s.kind, s.first_on AS first_searched_o
        s.last_on AS last_searched_on, p.first_imported, p.last_imported, p.unsearched_count,
        p.first_unsearched_import, p.last_unsearched_import
 FROM (
-    SELECT src, lbl, CAST(sum(records) AS bigint) AS count, min(first_at) AS first_imported,
+    SELECT src, CASE WHEN src = 'ris' THEN '' ELSE lbl END AS lbl,
+           CAST(sum(records) AS bigint) AS count, min(first_at) AS first_imported,
            max(last_at) AS last_imported, CAST(sum(unsearched) AS bigint) AS unsearched_count,
            min(first_unsearched_at) AS first_unsearched_import,
            max(last_unsearched_at) AS last_unsearched_import
     FROM parts
-    GROUP BY src, lbl
+    GROUP BY 1, 2
     HAVING sum(records) > 0
 ) p
 LEFT JOIN searched s ON s.src = p.src AND s.lbl = p.lbl
