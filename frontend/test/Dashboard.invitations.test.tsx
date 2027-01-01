@@ -6,18 +6,20 @@ import {http, HttpResponse} from 'msw';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+let projects: ProjectListItem[] = [];
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u9', email: 'cleo@example.com'}})}));
 vi.mock('@/hooks/useArchiveProject', () => ({useArchiveProject: () => ({mutate: vi.fn()})}));
 vi.mock('@/hooks/useProjectsQuery', () => ({
-  useProjectsQuery: () => ({data: [], isLoading: false, isError: false, refetch: vi.fn()}),
+  useProjectsQuery: () => ({data: projects, isLoading: false, isError: false, refetch: vi.fn()}),
   projectsListKey: (userId: string) => ['projects', 'list', {userId}],
 }));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {toast} from 'sonner';
+import type {ProjectListItem} from '@/types/project';
 
 import Dashboard from '@/pages/Dashboard';
 import type {MyInvitation} from '@/services/projectTeamService';
@@ -43,6 +45,7 @@ let mine: MyInvitation[];
 beforeEach(() => {
   vi.clearAllMocks();
   mine = [invitation];
+  projects = [];
   server.use(http.get('*/api/v1/invitations', () => ok(mine)));
 });
 
@@ -149,5 +152,25 @@ describe('somebody who waits', () => {
     expect(screen.queryByText(HINT)).toBeNull();
     await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await acceptButton()).toBeVisible();
+  });
+});
+
+describe('somebody with projects, signed in with another email than the invited one', () => {
+  const OTHER = 'Invited to a review that is not here? You are signed in as cleo@example.com. Sign in with the email the invitation names.';
+  beforeEach(() => {
+    projects = [{id: 'p1', name: 'Mine', description: null, review_title: null, is_active: true, project_members: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z'} as ProjectListItem];
+  });
+
+  it('reads under the list which email they use', async () => {
+    mine = [];
+    renderHub();
+    expect(await screen.findByText(OTHER)).toBeVisible();
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it('reads the same with an invitation above, so the line tells nothing about invitations', async () => {
+    renderHub();
+    expect(await acceptButton()).toBeVisible();
+    expect(screen.getByText(OTHER)).toBeVisible();
   });
 });

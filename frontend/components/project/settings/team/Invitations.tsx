@@ -18,7 +18,7 @@ import {useProjectsQuery} from '@/hooks/useProjectsQuery';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {formatLocalDate} from '@/lib/format-date';
-import {invitationErrorMessage, invitationText} from '@/lib/project/team';
+import {canTryAgain, invitationErrorMessage, invitationText} from '@/lib/project/team';
 import {fill} from '@/lib/reporting/fill';
 import type {Invitation, InvitationDraft} from '@/services/projectTeamService';
 import {MEMBER_ROLES} from '@/types/project';
@@ -123,21 +123,20 @@ export function Invitations({projectId}: {projectId: string}) {
   const projectName = projects?.find(({id}) => id === projectId)?.name ?? '';
   const ready = invitations.find(({id, status}) => id === readyId && status === 'waiting');
 
-  const make = (invited: InvitationDraft, onMade?: () => void) =>
+  const make = (invited: InvitationDraft) =>
     send.mutate(invited, {
       onSuccess: ({id}) => {
         setReadyId(id);
-        onMade?.();
+        // What was typed or chosen for the next person meanwhile stays.
+        setDraft((now) => (now.email.trim() === invited.email && now.role === invited.role ? NOBODY : now));
       },
-      onError: (error) => toast.error(invitationErrorMessage(error)),
     });
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (send.isPending || !draft.email.trim()) return;
     setReadyId(null);
-    // What was typed or chosen for the next person meanwhile stays.
-    make({...draft, email: draft.email.trim()}, () => setDraft((now) => (now === draft ? NOBODY : now)));
+    make({...draft, email: draft.email.trim()});
   };
 
   const remove = ({id, email: address}: Invitation) =>
@@ -176,6 +175,19 @@ export function Invitations({projectId}: {projectId: string}) {
             </Button>
           </div>
         </form>
+        {send.isError && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <p role="alert" className="min-w-0 text-[13px] break-words text-destructive">
+              {fill(t('invitations', 'notMade'), {email: send.variables.email})}
+              {!canTryAgain(send.error) && ` ${invitationErrorMessage(send.error)}`}
+            </p>
+            {canTryAgain(send.error) && (
+              <Button type="button" variant="outline" size="xs" onClick={() => make(send.variables)}>
+                {t('invitations', 'tryAgain')}
+              </Button>
+            )}
+          </div>
+        )}
         {ready && <ReadyToSend key={ready.id + ready.expires_at} invitation={ready} text={invitationText(ready, projectName)} isNextStep={draft === NOBODY} />}
       </SettingsGroup>
 
