@@ -479,10 +479,11 @@ describe('leave guard: while the question is open', () => {
     await mount('overview', held);
     await ask(signOut, 'overview');
     await act(async () => auth.emit('SIGNED_OUT', null));
-    await screen.findByText('on auth');
-    await waitFor(() => expect(questions()).toHaveLength(0));
+    // The page waits for its person (`AuthContext`), and asks nothing else.
+    await waitFor(() => expect(questions()).toEqual([screen.getByRole('alertdialog', {name: 'Sign in again to go on'})]));
     await settle();
     expect(auth.signOuts).toBe(0);
+    expect(screen.queryByText('on auth')).toBeNull();
   });
 
   it.each([

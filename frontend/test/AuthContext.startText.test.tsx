@@ -69,7 +69,13 @@ describe('the start-box text store and the account', () => {
     expect(useStrategyDrafts.getState()).toEqual({});
     keepStartText('p1', 'Their idea');
     patchStrategyDraft('p1', {status: 'failed'});
+    // A session that ends by itself keeps it for the same person; a sign-out they chose, here or in another tab, does not.
     await act(async () => hoisted.listener?.('SIGNED_OUT', null));
+    expect(startTextOf('p1')).toBe('Their idea');
+    await act(async () => {
+      localStorage.setItem('prumo:signed-out', '1');
+      hoisted.listener?.('SIGNED_OUT', null);
+    });
     expect(startTextOf('p1')).toBe('');
     expect(useStrategyDrafts.getState()).toEqual({});
   });

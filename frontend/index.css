@@ -495,3 +495,9 @@
         --message-floor: calc(100dvh - 120px) !important;
     }
 }
+
+/* The session ended and the page waits for its person (`SignInAgain`): only that dialog is drawn or reached,
+   whatever else the page has put on the body. */
+body:has(> .signs-in-again) > :not(.signs-in-again) {
+    display: none !important;
+}

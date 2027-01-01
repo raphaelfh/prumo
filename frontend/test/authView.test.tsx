@@ -1,6 +1,8 @@
 import {render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: null})}));
 
 import {t} from '@/lib/copy';
 import Auth from '@/pages/Auth';

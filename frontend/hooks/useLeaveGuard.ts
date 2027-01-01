@@ -10,9 +10,9 @@
  * and nothing else would be lost. An answer refused while a sign-out waits is
  * said in the question, which then waits for the user.
  *
- * Not covered: a session that expires by itself. A reload, a closed tab and a
- * Back out of the app get the browser's own question, armed by the dialog
- * component.
+ * A session that ends by itself asks nothing: the page waits behind
+ * `SignInAgain`. A reload, a closed tab and a Back out of the app get the
+ * browser's own question, armed by the dialog component.
  */
 import {useCallback, useEffect, useRef} from 'react';
 import {useLocation, useNavigate, type NavigateOptions} from 'react-router';
@@ -88,6 +88,9 @@ export function useLeaveGuard(
 
 /** What only the end of the session loses: start-box text, screening answers and search strategies not stored yet. */
 const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedStrategy();
+
+/** Whether the end of the session would lose something that the person typed or chose. */
+export const holdsUnsavedWork = (): boolean => useLeaveGuardStore.getState().pages.length > 0 || sessionHoldsWork();
 
 /** The page holds no edits any more: the exit that asked about them runs, unless it would still lose something else. */
 function release(page: GuardedPage): void {
