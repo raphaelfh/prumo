@@ -774,10 +774,7 @@ export function ArticleForm({
           articleId={effectiveArticleId}
           projectId={projectId}
           mainAlreadyStaged={stagedFiles.some(f => f.role === FILE_ROLES.MAIN)}
-          onFileUploaded={() => {
-            loadFiles();
-            setShowFileUpload(false);
-          }}
+          onFileUploaded={loadFiles}
           onFilesStaged={(picked) =>
             setStagedFiles(prev => [
               ...prev,

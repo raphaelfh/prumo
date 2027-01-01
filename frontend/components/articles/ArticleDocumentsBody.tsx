@@ -72,7 +72,6 @@ export function ArticleDocumentsBody({
           onOpenChange={setUploadOpen}
           articleId={articleId}
           projectId={projectId}
-          onFileUploaded={() => setUploadOpen(false)}
         />
       )}
     </>

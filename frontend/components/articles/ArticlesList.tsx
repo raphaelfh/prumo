@@ -656,10 +656,7 @@ export function ArticlesList({
           onOpenChange={setUploadDialogOpen}
           articleId={articleToUpload as string}
           projectId={projectId}
-          onFileUploaded={() => {
-            onArticlesChange();
-            setArticleToUpload(null);
-          }}
+          onFileUploaded={onArticlesChange}
         />
       )}
         </div>
