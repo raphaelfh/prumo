@@ -10,6 +10,7 @@
 import { t } from '@/lib/copy';
 import type { RunScreenKind } from '@/lib/runs/runScreenKind';
 import type { ExtractionRunStage } from '@/types/ai-extraction';
+import type { RunViewResponse } from '@/hooks/runs/types';
 import type { StageTransition } from '@/components/runs/header/RunHeaderContext';
 
 export interface BuildTransitionArgs {
@@ -18,6 +19,9 @@ export interface BuildTransitionArgs {
   canResolveConflicts: boolean;
   /** The caller may answer the form, so the server takes their Mark ready. */
   canReview: boolean;
+  /** The server's word about the others on this article. `none`: Finish publishes too. `left`: what
+   * somebody who can no longer answer wrote is compared first. Null: not for the caller to know. */
+  others: RunViewResponse['others'];
   /** The caller's own form. */
   own: {
     isReady: boolean;
@@ -33,7 +37,8 @@ export interface BuildTransitionArgs {
    * form and a complete run. Mirrors the server's finalize gates.
    */
   consensus: { nothingRecorded: boolean; conflictCount: number; requiredGapCount: number };
-  onMarkReady: () => void | Promise<void>;
+  /** Finishes the caller's form, and publishes it when nobody else works on the article. */
+  onFinish: () => void | Promise<void>;
   onStartConsensus: () => void | Promise<void>;
   /** Publish every agreed value, then finalize (ADR-0015). */
   onApproveFinalize: () => void | Promise<void>;
@@ -46,21 +51,22 @@ export interface BuildTransitionArgs {
 const count = (text: string, n: number) => text.replace('{{count}}', String(n));
 
 /** Whether Finish comes before Start consensus for someone who can do both. */
-function finishComesFirst({ canReview, own, readyCount }: BuildTransitionArgs): boolean {
-  return canReview && !own.isReady && (own.hasAnswers || readyCount === 0);
+function finishComesFirst({ canReview, own, others, readyCount }: BuildTransitionArgs): boolean {
+  return canReview && others !== 'left' && !own.isReady && (own.hasAnswers || readyCount === 0);
 }
 
-function finish({ kind, own, onMarkReady, onFinishBlocked }: BuildTransitionArgs): StageTransition {
+function finish({ kind, own, others, onFinish, onFinishBlocked }: BuildTransitionArgs): StageTransition {
+  const alone = others === 'none';
   const qa = kind === 'qa';
-  const label = own.isReady
+  const label = alone ? t('runs', 'finishAndPublish') : own.isReady
     ? (qa ? t('qa', 'runHeaderAssessmentFinished') : t('extraction', 'runHeaderExtractionFinished'))
     : (qa ? t('qa', 'runHeaderFinishAssessment') : t('extraction', 'runHeaderFinishExtraction'));
   // `to` names the display node only: finishing never advances the run.
   if (own.left > 0) {
     return { to: 'consensus', label, gate: { ok: false, reason: count(t('runs', 'finishBlocked'), own.left) }, onAdvance: onFinishBlocked };
   }
-  const tooltip = own.isReady ? t('runs', 'finishedTooltip') : t('runs', 'finishTooltip');
-  return { to: 'consensus', label, tooltip, gate: { ok: true }, onAdvance: onMarkReady };
+  const tooltip = alone ? t('runs', 'finishAndPublishTooltip') : own.isReady ? t('runs', 'finishedTooltip') : t('runs', 'finishTooltip');
+  return { to: 'consensus', label, tooltip, gate: { ok: true }, onAdvance: onFinish };
 }
 
 function approveBlockedReason({ kind, consensus }: BuildTransitionArgs): string | null {
@@ -77,9 +83,9 @@ function approveBlockedReason({ kind, consensus }: BuildTransitionArgs): string 
 
 /** Null where the caller has no primary action. */
 export function buildTransition(args: BuildTransitionArgs): StageTransition | null {
-  const { stage, canResolveConflicts, canReview } = args;
+  const { stage, others, canResolveConflicts, canReview } = args;
   if (stage === 'extract') {
-    if (canResolveConflicts && !finishComesFirst(args)) {
+    if (canResolveConflicts && others !== 'none' && !finishComesFirst(args)) {
       return {
         to: 'consensus',
         label: t('extraction', 'runHeaderStartConsensus'),

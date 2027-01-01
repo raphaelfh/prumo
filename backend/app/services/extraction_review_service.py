@@ -1,7 +1,7 @@
 """Service: validate reviewer decisions, write append-only, upsert ReviewerState."""
 
 from collections.abc import Collection
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import select
@@ -24,10 +24,16 @@ from app.repositories.extraction_reviewer_decision_repository import (
 from app.repositories.extraction_reviewer_state_repository import (
     ExtractionReviewerStateRepository,
 )
-from app.services.extraction_run_write import open_run_for_write
-from app.services.extraction_snapshot import pinned_field
+from app.schemas.extraction_run import RunViewField
+from app.services.article_read_service import hold_run_for_work
+from app.services.extraction_run_write import assert_on_coordinates, open_run_for_write
+from app.services.extraction_snapshot import entity_types_for_version, pinned_field
 from app.services.value_contract import canonicalize_value
 from app.services.value_semantics import disposition_to_marker, resolve_reviewer_value
+
+# The start of a stored rationale, followed by the proposal's id: the value a person
+# saved and never decided on, carried over when the comparison starts.
+CARRIED_OVER_RATIONALE: Final[str] = "Materialized from human proposal"
 
 
 class InvalidDecisionError(Exception):
@@ -43,6 +49,28 @@ class DecisionConflictError(AppError):
             message="The current reviewer decision changed. Refresh before trying again.",
             status_code=409,
         )
+
+
+def _is_answer(head: ExtractionReviewerDecision | None) -> bool:
+    """An accepted proposal stores no value of its own; it is an answer."""
+    return head is not None and (
+        head.decision == ExtractionReviewerDecisionType.ACCEPT_PROPOSAL.value
+        or resolve_reviewer_value(head.decision, head.value, None) is not None
+    )
+
+
+def _carried_over(value: Any, field: RunViewField | None) -> Any:
+    """A system carry-over keeps the stored value (even for a field the pinned
+    tree lacks); only the retired in-band disposition string is translated (ADR-0016)."""
+    if field is None:
+        return value
+    return disposition_to_marker(
+        value,
+        field.allowed_values,
+        allows_no_information=field.allows_no_information,
+        allows_not_applicable=field.allows_not_applicable,
+        allows_not_evaluated=field.allows_not_evaluated,
+    )
 
 
 class ExtractionReviewService:
@@ -65,6 +93,7 @@ class ExtractionReviewService:
         value: dict[str, Any] | None = None,
         rationale: str | None = None,
         enforce_contract: bool = True,
+        guarded: bool = False,
         expected_current_decision_id: UUID | None = None,
     ) -> ExtractionReviewerDecision:
         """Append one reviewer decision (and re-point the ReviewerState).
@@ -74,7 +103,16 @@ class ExtractionReviewService:
         (``ValueContractError``, 422). Only a system carry-over of an
         ALREADY-STORED value turns it off, so a template that changed after
         the fact cannot strand its own history.
+
+        ``guarded`` refuses to replace an answer its writer has not seen: the
+        reviewer's latest decision must be ``expected_current_decision_id``, and
+        None says that there is none yet. An answer that is stored already is
+        returned whatever was expected, so a retry whose reply got lost is none
+        the wiser.
         """
+        if enforce_contract:
+            # A carry-over copies a stored value, so the article has work already.
+            await hold_run_for_work(self.db, run_id)
         run = await open_run_for_write(
             self.db,
             run_id,
@@ -99,8 +137,7 @@ class ExtractionReviewService:
                 or proposal.field_id != field_id
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} does not belong to "
-                    f"(run={run_id}, instance={instance_id}, field={field_id})"
+                    "This suggestion does not belong to this question. Reload the page."
                 )
         elif proposal_record_id is not None:
             # D0 (consensus AI trace): any other decision kind may carry the AI
@@ -118,8 +155,7 @@ class ExtractionReviewService:
                 or proposal.source == "human"
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} must reference an "
-                    f"AI proposal on (instance={instance_id}, field={field_id})"
+                    "This AI suggestion does not belong to this question. Reload the page."
                 )
         if decision_value == "edit" and value is None:
             raise InvalidDecisionError("decision='edit' requires value")
@@ -135,17 +171,8 @@ class ExtractionReviewService:
                 if field is None:
                     raise InvalidDecisionError("field is not part of this run's template version")
                 value = canonicalize_value(value, field)
-            elif field is not None:
-                # A system carry-over keeps the stored value (even for a field
-                # the pinned tree lacks); only the retired in-band disposition
-                # string is translated (ADR-0016).
-                value = disposition_to_marker(
-                    value,
-                    field.allowed_values,
-                    allows_no_information=field.allows_no_information,
-                    allows_not_applicable=field.allows_not_applicable,
-                    allows_not_evaluated=field.allows_not_evaluated,
-                )
+            else:
+                value = _carried_over(value, field)
 
         # Idempotent re-record: an unchanged decision replay (form remount,
         # retry) must not append a duplicate row. Compare the decision kind,
@@ -155,19 +182,16 @@ class ExtractionReviewService:
         latest = await self._decisions.get_latest_for_coord(
             run_id, reviewer_id, instance_id, field_id
         )
-        # A conditional write must match even when its payload would deduplicate.
-        # The run lock keeps this check and the append in one atomic transaction.
-        if expected_current_decision_id is not None and (
-            latest is None or latest.id != expected_current_decision_id
-        ):
-            raise DecisionConflictError()
-        if (
-            latest is not None
-            and latest.decision == decision_value
-            and latest.value == value
-            and latest.proposal_record_id == proposal_record_id
-        ):
+        same_answer = (
+            latest is not None and latest.decision == decision_value and latest.value == value
+        )
+        if latest is not None and same_answer and latest.proposal_record_id == proposal_record_id:
             return latest
+        # The run lock keeps this check and the append in one atomic transaction.
+        if guarded and (latest.id if latest else None) != expected_current_decision_id:
+            if latest is not None and same_answer and value is not None:
+                return latest
+            raise DecisionConflictError()
 
         record = ExtractionReviewerDecision(
             run_id=run_id,
@@ -180,13 +204,7 @@ class ExtractionReviewService:
             rationale=rationale,
         )
         await self._decisions.add(record)
-        await self._states.upsert(
-            run_id=run_id,
-            reviewer_id=reviewer_id,
-            instance_id=instance_id,
-            field_id=field_id,
-            current_decision_id=record.id,
-        )
+        await self._states.point_at([record])
         return record
 
     async def keep_published(
@@ -202,6 +220,9 @@ class ExtractionReviewService:
         rationale names the version it came from. A coordinate the caller has
         answered in the meantime is left as it is and not returned; one that was
         not published refuses the whole request.
+
+        One read or write per step however many questions: the run stays locked
+        for the whole request, and a form holds hundreds.
         """
         run = await open_run_for_write(self.db, run_id, expect=ExtractionRunStage.EXTRACT.only())
         seeds = {
@@ -218,31 +239,47 @@ class ExtractionReviewService:
             raise InvalidDecisionError(
                 f"{len(unpublished)} of the questions had no published value in this revision"
             )
-        answered = {
-            (decision.instance_id, decision.field_id)
+        heads = {
+            (decision.instance_id, decision.field_id): decision
             for decision in await self._states.current_decisions(run_id, reviewer_id)
-            # An accepted proposal stores no value of its own; it is an answer.
-            if decision.decision == ExtractionReviewerDecisionType.ACCEPT_PROPOSAL.value
-            or resolve_reviewer_value(decision.decision, decision.value, None) is not None
         }
-        return [
-            await self.record_decision(
-                run_id=run_id,
-                instance_id=instance_id,
-                field_id=field_id,
-                reviewer_id=reviewer_id,
-                decision=ExtractionReviewerDecisionType.EDIT,
-                value=seeds[instance_id, field_id].proposed_value,
-                rationale=(
-                    "Kept from the previous published version "
-                    f"(run {run.parameters.get('parent_run_id')})."
-                ),
-                # An already-stored value: see ``record_decision``.
-                enforce_contract=False,
+        open_coords = [coord for coord in wanted if not _is_answer(heads.get(coord))]
+        await assert_on_coordinates(self.db, run_id=run_id, coordinates=open_coords)
+        pinned = {
+            field.id: field
+            for section in await entity_types_for_version(
+                self.db, version_id=run.version_id, template_id=run.template_id
             )
-            for instance_id, field_id in wanted
-            if (instance_id, field_id) not in answered
-        ]
+            for field in section.fields
+        }
+        edit = ExtractionReviewerDecisionType.EDIT.value
+        rationale = (
+            f"Kept from the previous published version (run {run.parameters.get('parent_run_id')})."
+        )
+        kept: list[ExtractionReviewerDecision] = []
+        new: list[ExtractionReviewerDecision] = []
+        for coord in open_coords:
+            value = _carried_over(seeds[coord].proposed_value, pinned.get(coord[1]))
+            head = heads.get(coord)
+            # A replay records nothing twice: see ``record_decision``.
+            if head and (head.decision, head.value, head.proposal_record_id) == (edit, value, None):
+                kept.append(head)
+                continue
+            new.append(
+                ExtractionReviewerDecision(
+                    run_id=run_id,
+                    instance_id=coord[0],
+                    field_id=coord[1],
+                    reviewer_id=reviewer_id,
+                    decision=edit,
+                    value=value,
+                    rationale=rationale,
+                )
+            )
+            kept.append(new[-1])
+        await self._decisions.add_many(new)
+        await self._states.point_at(new)
+        return kept
 
     async def materialize_qa_decisions(self, run: ExtractionRun) -> int:
         """One-shot QA parity (D8-c), called by ``advance_stage`` inside the
@@ -318,7 +355,7 @@ class ExtractionReviewService:
                 decision=ExtractionReviewerDecisionType.EDIT,
                 value=proposal.proposed_value,
                 proposal_record_id=None,
-                rationale=f"Materialized from human proposal {proposal.id} at consensus entry",
+                rationale=f"{CARRIED_OVER_RATIONALE} {proposal.id} at consensus entry",
                 # A system carry-over of human proposals, not a client write:
                 # the value was stored under the template as it stood then.
                 # The read-only value-envelope audit covers it; a refusal here

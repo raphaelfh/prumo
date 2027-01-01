@@ -148,12 +148,10 @@ export function TemplateConfigPublishControls({
     "{{who}}",
     configStatus?.draft_holder_name ?? t("templateConfig", "historyUnknownAuthor"),
   );
-  // Design review 11 P0: at <640px this cluster is the bar's own
-  // horizontal-scroll track (TemplateConfigEditor.tsx:303-315), and it
-  // has no scroll affordance — an annotation line that never folds pushes
-  // Discard/Publish clean off-canvas with no visual cue that they still
-  // exist. Same idiom as the section-count span (TemplateConfigEditor.tsx:320),
-  // the first thing to fold when space runs out; the text stays reachable
+  // Design review 11 P0: an annotation line that never folds takes the room
+  // of Discard and Publish. Same idiom as the section-count span
+  // (TemplateConfigEditor), the first thing to fold when space runs out; the
+  // text stays reachable
   // below the fold threshold via the always-visible trigger's own tooltip
   // (the draft chip below, the Take-over button further down), never
   // dropped with no alternative.
@@ -255,7 +253,7 @@ export function TemplateConfigPublishControls({
       <Tooltip>
         <TooltipTrigger asChild>
           {/* span keeps the tooltip alive while the button is disabled */}
-          <span className="inline-flex">
+          <span className="inline-flex max-sm:ml-auto">
             <Button
               variant="outline"
               size="sm"
@@ -282,15 +280,14 @@ export function TemplateConfigPublishControls({
       <Tooltip>
         <TooltipTrigger asChild>
           {/* span keeps the tooltip alive while the button is disabled */}
-          <span className="inline-flex max-sm:sticky max-sm:right-0 max-sm:bg-card max-sm:pl-1">
+          <span className="inline-flex">
             <Button
               size="sm"
               onClick={handlePublish}
               disabled={!hasPendingChanges && !saving}
               aria-label={t("extraction", "configPublishTooltip")}
             >
-              {/* The LAST rung, below Discard's. On a phone the bar scrolls
-                  and Publish stays at its right edge, always whole. */}
+              {/* The LAST rung, below Discard's. */}
               <UploadCloud
                 className="h-4 w-4 @[28rem]/configbar:mr-2"
                 aria-hidden

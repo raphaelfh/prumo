@@ -36,15 +36,16 @@ from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_read_service import waiting_groups
 from app.services.duplicate_rules import RULE_VERSION, FoundPair
 from app.worker.tasks import duplicate_tasks
-from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
-from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
+from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.form_answers import extract_article
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
     add_ruling,
     enroll_articles,
     make_screening_article,
+    move_article,
     withdraw_decision,
 )
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
@@ -220,13 +221,6 @@ async def _answer_at_full_text(db: AsyncSession, project_id: UUID, article_id: U
     await add_decision(db, assignment, MANAGER, "include")
 
 
-async def _extract(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
-    template_id = await TemplateFactory(db, project_id, MANAGER).create(name=f"t-{uuid4().hex}")
-    await run_in_extract_at(
-        db, project_id=project_id, article_id=article_id, template_id=template_id
-    )
-
-
 async def _select_elsewhere(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
     db.add(
         ExternalSelection(
@@ -270,7 +264,14 @@ async def _flag_overlap(db: AsyncSession, project_id: UUID, article_id: UUID) ->
 
 @pytest.mark.parametrize(
     "work",
-    [_decide, _answer_at_full_text, _extract, _select_elsewhere, _link_to_study, _flag_overlap],
+    [
+        _decide,
+        _answer_at_full_text,
+        extract_article,
+        _select_elsewhere,
+        _link_to_study,
+        _flag_overlap,
+    ],
 )
 async def test_a_copy_a_person_worked_on_is_never_removed(
     db_session: AsyncSession, work: Any
@@ -305,7 +306,7 @@ async def test_the_copy_with_the_most_advanced_work_is_the_one_to_keep(
 ) -> None:
     """Rising work on the newer record, a title/abstract answer on the older one."""
     db = db_session
-    for work in (_answer_at_full_text, _rule_at_full_text, _extract):
+    for work in (_answer_at_full_text, _rule_at_full_text, extract_article):
         project_id = await make_project(db)
         older, newer = await _twins(db, project_id)
         await _decide(db, project_id, older)
@@ -327,7 +328,7 @@ async def test_the_sources_say_which_work_exists(db_session: AsyncSession) -> No
         ((_decide_and_withdraw,), None),
         ((_decide,), "title_abstract"),
         ((_decide, _answer_at_full_text), "full_text"),
-        ((_answer_at_full_text, _extract), "extraction"),
+        ((_answer_at_full_text, extract_article), "extraction"),
     ):
         article_id = await make_screening_article(db, project_id)
         for act in acts:
@@ -437,9 +438,7 @@ async def test_a_record_that_left_between_the_reads_is_ignored(
     _, copy = await _twins(db, project_id)
 
     async def leave() -> None:
-        await db.execute(
-            update(Article).where(Article.id == copy).values(project_id=await make_project(db))
-        )
+        await move_article(db, copy, await make_project(db))
 
     _between_the_reads(monkeypatch, leave)
     await _check(db, project_id)

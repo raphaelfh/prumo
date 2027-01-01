@@ -10,6 +10,7 @@ import {
 import {
   useSaveInstructionDraft,
   useTemplateInstruction,
+  type SetInstructionDraft,
 } from "@/hooks/extraction/useTemplateInstruction";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
 import { t } from "@/lib/copy";
@@ -26,7 +27,7 @@ interface TemplateInstructionControlProps {
   templateId: string;
   /** Owned by the host — see `TemplateInstructionPane`. */
   draft: string | null;
-  onDraftChange: (draft: string | null) => void;
+  onDraftChange: SetInstructionDraft;
   /** Only passed when the host tracks expansion (an inline expander); a
    * dialog-style host that doesn't need `aria-expanded` omits it. */
   expanded?: boolean;

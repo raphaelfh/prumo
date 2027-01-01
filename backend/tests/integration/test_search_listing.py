@@ -22,6 +22,7 @@ from app.models.search_run import SearchRun
 from app.models.search_strategy import SearchStrategy
 from app.schemas.search_run import ImportSearch
 from app.services.article_delete_service import delete_project_articles
+from app.services.search.identified import identified_by_source
 from app.services.search.listing import _OUTSTANDING, list_searches
 from app.services.search.render.pubmed import render_query
 from app.services.search.strategy import save_strategy
@@ -37,7 +38,7 @@ from tests.integration.helpers.ris_import import (
     ris_record,
     send_batch,
 )
-from tests.integration.helpers.screening_fixtures import add_member
+from tests.integration.helpers.screening_fixtures import add_member, make_screening_article
 from tests.integration.helpers.search_events import (
     add_event,
     add_run,
@@ -144,6 +145,172 @@ async def test_more_than_the_site_showed(session_factory: Factory) -> None:
         row = await only_search(session_factory, pid)
 
         assert (row.reported_count, row.imported) == (800, 812)
+
+
+async def test_a_file_without_a_source_is_listed_until_it_is_named(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, _records(3))
+        await import_file(session_factory, pid, _records(2, "M"), sha=OTHER_SHA, search=_embase())
+
+        read = await list_of(session_factory, pid)
+
+        assert [(f.file_name, f.records) for f in read.unnamed_files] == [("search.ris", 3)]
+        assert read.unnamed_records == 0
+
+        await import_file(session_factory, pid, _records(3), search=_embase())
+
+        assert (await list_of(session_factory, pid)).unnamed_files == []
+
+
+async def test_records_that_came_without_a_file_or_a_source_are_counted(
+    session_factory: Factory,
+) -> None:
+    """Of a Zotero import: importing it again with its source names them."""
+    async with throwaway_project(session_factory) as pid:
+        async with writing(session_factory) as session:
+            unnamed = await add_run(session, pid, "zotero")
+            articles = [
+                await make_screening_article(session, pid, ingestion_source="Zotero")
+                for _ in range(2)
+            ]
+            for n, article in enumerate(articles):
+                await add_event(session, unnamed, article, "success", f"zotero:K{n}")
+
+        read = await list_of(session_factory, pid)
+        assert (read.unnamed_records, read.unnamed_files) == (2, [])
+
+        async with writing(session_factory) as session:
+            search = await add_search(session, pid, "embase")
+            named = await add_run(session, pid, "zotero", search=search)
+            for n, article in enumerate(articles):
+                await add_event(session, named, article, "updated", f"zotero:K{n}")
+
+        assert (await list_of(session_factory, pid)).unnamed_records == 0
+
+
+async def _gap(factory: Factory, project_id: UUID) -> int:
+    """What the search report prints as "Records with no search recorded" (``gapsOf``)."""
+    async with factory() as session:
+        counts = await identified_by_source(session, project_id)
+    return sum(row.unsearched_count for row in counts if row.source != "manual")
+
+
+async def _unnamed(factory: Factory, project_id: UUID) -> tuple[list[int], int]:
+    """The section's lines, whose sum is always the report's gap."""
+    read = await list_of(factory, project_id)
+    files = [file.records for file in read.unnamed_files]
+    assert sum(files) + read.unnamed_records == await _gap(factory, project_id)
+    return files, read.unnamed_records
+
+
+def _known(count: int, prefix: str) -> list[Any]:
+    """Records with a DOI: another file that holds one finds the same article."""
+    return [
+        embase_record(f"{prefix}{n}", f"{prefix} study {n}", doi=f"10.1000/{prefix}{n}")
+        for n in range(count)
+    ]
+
+
+async def _pubmed_ids(session: Any, project_id: UUID, ids: range, *, withdrawn: bool) -> UUID:
+    search = await add_search(session, project_id, "pubmed")
+    run = await add_run(session, project_id, "pubmed", search=search)
+    for n in ids:
+        article = await make_screening_article(session, project_id, ingestion_source="PUBMED")
+        await add_event(session, run, article, "inserted", str(n), str(n))
+    if withdrawn:
+        await withdraw_search(session, search)
+    return search
+
+
+async def test_what_has_no_search_recorded_adds_up_to_the_gap_of_the_report(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        assert await _unnamed(session_factory, pid) == ([], 0)
+
+        await import_file(session_factory, pid, _known(3, "A"), sha="a" * 64)
+        await import_file(session_factory, pid, _known(2, "B"), sha="b" * 64, search=_embase())
+        [gone] = await import_file(
+            session_factory,
+            pid,
+            _known(4, "C"),
+            sha="c" * 64,
+            search=ImportSearch.model_validate({"source": "scopus", "searched_on": _DAY}),
+        )
+        assert gone.search is not None
+        # One record of each file before it, and one of its own.
+        mixed = [*_known(1, "A"), *_known(1, "B"), *_known(1, "C"), *_known(1, "D")]
+        await import_file(session_factory, pid, mixed, sha="d" * 64)
+        async with writing(session_factory) as session:
+            await withdraw_search(session, gone.search.id)
+            await _pubmed_ids(session, pid, range(1, 3), withdrawn=True)
+            await _pubmed_ids(session, pid, range(3, 6), withdrawn=False)
+            zotero = await add_run(session, pid, "zotero")
+            item = await make_screening_article(session, pid, ingestion_source="Zotero")
+            await add_event(session, zotero, item, "success", "zotero:K1")
+            await make_screening_article(session, pid, ingestion_source="MANUAL")
+
+        files, others = await _unnamed(session_factory, pid)
+
+        assert len(files) == 3
+        # Two withdrawn PubMed records and one Zotero item.
+        assert others == 3
+
+
+async def test_the_file_of_a_withdrawn_search_is_listed_until_it_is_named_again(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        [answer] = await import_file(session_factory, pid, _records(3), search=_embase())
+        assert answer.search is not None
+        async with writing(session_factory) as session:
+            await withdraw_search(session, answer.search.id)
+
+        assert await _unnamed(session_factory, pid) == ([3], 0)
+
+        again = ImportSearch.model_validate({"source": "scopus", "searched_on": _DAY})
+        await import_file(session_factory, pid, _records(3), search=again)
+
+        assert await _unnamed(session_factory, pid) == ([], 0)
+
+
+async def test_a_withdrawn_file_whose_records_another_search_found_asks_for_nothing(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        [answer] = await import_file(session_factory, pid, _known(3, "L"), search=_embase())
+        assert answer.search is not None
+        scopus = ImportSearch.model_validate({"source": "scopus", "searched_on": _DAY})
+        await import_file(session_factory, pid, _known(2, "L"), sha=OTHER_SHA, search=scopus)
+        async with writing(session_factory) as session:
+            await withdraw_search(session, answer.search.id)
+
+        assert await _unnamed(session_factory, pid) == ([1], 0)
+
+
+async def test_the_records_of_a_withdrawn_pubmed_search_are_counted_alone(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        async with writing(session_factory) as session:
+            await _pubmed_ids(session, pid, range(1, 3), withdrawn=True)
+
+        assert await _unnamed(session_factory, pid) == ([], 2)
+
+
+async def test_a_file_from_before_its_bytes_were_known_is_counted_without_a_name(
+    session_factory: Factory,
+) -> None:
+    """No import can name it: the same file is not known again."""
+    async with throwaway_project(session_factory) as pid:
+        async with writing(session_factory) as session:
+            run = await add_run(session, pid, "ris")
+            article = await make_screening_article(session, pid, ingestion_source="RIS")
+            await add_event(session, run, article, "inserted", "L1")
+
+        assert await _unnamed(session_factory, pid) == ([], 1)
 
 
 # ---- records without a file

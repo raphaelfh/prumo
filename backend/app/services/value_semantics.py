@@ -12,8 +12,9 @@ their own copy:
   earlier real value in the dedup.
 
 A value is empty when, after peeling one ``{"value": X}`` envelope, the value is
-``None`` or the empty string. Whitespace, ``0``, ``False``, ``[]`` and
-non-envelope dicts all count as filled — the frontend
+``None`` or the empty string, a multi-select with nothing chosen and nothing
+typed, or "Other" with nothing typed in its box. Whitespace, ``0``, ``False`` and
+other dicts count as filled — the frontend
 ``frontend/lib/extraction/valueSemantics.ts`` mirrors this rule 1:1 (a shared
 cross-checked test vector keeps the two in lock-step).
 
@@ -112,15 +113,28 @@ def value_absent_reason(raw: Any) -> str | None:
     return None
 
 
+def _is_blank(item: Any) -> bool:
+    return item is None or (isinstance(item, str) and item == "")
+
+
 def is_value_empty(raw: Any) -> bool:
-    """True when *raw* carries no information — no resolved ``absent_reason``
-    marker, and ``None`` or the empty string after peeling one ``{"value": X}``
-    envelope. The inverse of ``is_value_filled``.
+    """True when *raw* carries no information: no resolved ``absent_reason``
+    marker, and after peeling one ``{"value": X}`` envelope nothing typed and
+    nothing chosen. The inverse of ``is_value_filled``.
     """
     if value_absent_reason(raw) is not None:
         return False
     value = unwrap_value_envelope(raw)
-    return value is None or (isinstance(value, str) and value == "")
+    if isinstance(value, list):
+        return all(_is_blank(item) for item in value)
+    if isinstance(value, dict) and "selected" in value:
+        selected, others = value["selected"], value.get("other_texts")
+        if selected == "other":
+            return _is_blank(value.get("other_text"))
+        return isinstance(selected, list) and all(
+            _is_blank(item) for item in [*selected, *(others if isinstance(others, list) else [])]
+        )
+    return _is_blank(value)
 
 
 def is_value_filled(raw: Any) -> bool:

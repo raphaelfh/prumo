@@ -10,6 +10,7 @@ import io
 import re
 import zipfile
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -19,14 +20,16 @@ from app.core.logging import LoggerMixin
 from app.infrastructure.storage.base import StorageAdapter
 from app.models.article import Article
 from app.repositories.article_repository import ArticleRepository
-from app.repositories.project_repository import ProjectMemberRepository
+from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
 from app.services.exports.csv_cell import csv_cell
+from app.services.exports.file_name import export_file_name
 
 
 def _sanitize_folder_name(title: str | None, article_id: UUID) -> str:
-    """Build a folder name: id_sanitized_title. Strips invalid characters."""
+    """Build a folder name: id_sanitized_title. Strips invalid characters, and cuts the title so
+    that the files in it stay under the path limit of Windows."""
     safe = (title or "").strip()
-    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", safe)[:80].strip() or "article"
+    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", safe)[:40].strip() or "article"
     safe = re.sub(r"\s+", "_", safe)
     return f"{article_id}_{safe}"
 
@@ -192,6 +195,13 @@ class ArticlesExportService(LoggerMixin):
         if not articles:
             return b"", "application/octet-stream", "export.bin", []
 
+        project = await ProjectRepository(self.db).get_by_id(project_id)
+        named = partial(
+            export_file_name,
+            project.name if project else "",
+            "articles",
+            generated_at=datetime.now(UTC),
+        )
         skipped: list[dict[str, Any]] = []
         bucket = "articles"
 
@@ -201,23 +211,28 @@ class ArticlesExportService(LoggerMixin):
                 fmt = formats[0].lower()
                 if fmt == "csv":
                     content = _build_csv(articles)
-                    return content, "text/csv", "articles_export.csv", []
+                    return content, "text/csv", named(extension="csv"), []
                 if fmt == "ris":
                     content = _build_ris(articles)
-                    return content, "application/x-research-info-systems", "articles_export.ris", []
+                    return (
+                        content,
+                        "application/x-research-info-systems",
+                        named(extension="ris"),
+                        [],
+                    )
                 if fmt == "rdf":
                     content = _build_rdf(articles)
-                    return content, "application/rdf+xml", "articles_export.rdf", []
+                    return content, "application/rdf+xml", named(extension="rdf"), []
             # Multiple formats -> ZIP
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
                 if "csv" in [f.lower() for f in formats]:
-                    zf.writestr("articles_export.csv", _build_csv(articles))
+                    zf.writestr("articles.csv", _build_csv(articles))
                 if "ris" in [f.lower() for f in formats]:
-                    zf.writestr("articles_export.ris", _build_ris(articles))
+                    zf.writestr("articles.ris", _build_ris(articles))
                 if "rdf" in [f.lower() for f in formats]:
-                    zf.writestr("articles_export.rdf", _build_rdf(articles))
-            return buf.getvalue(), "application/zip", "articles_export.zip", []
+                    zf.writestr("articles.rdf", _build_rdf(articles))
+            return buf.getvalue(), "application/zip", named(extension="zip"), []
 
         # file_scope main_only or all: always a ZIP
         zip_buf = io.BytesIO()
@@ -225,11 +240,11 @@ class ArticlesExportService(LoggerMixin):
             if file_scope == "main_only":
                 # Flat: metadata files + one file per article (main)
                 if "csv" in [f.lower() for f in formats]:
-                    zf.writestr("articles_export.csv", _build_csv(articles))
+                    zf.writestr("articles.csv", _build_csv(articles))
                 if "ris" in [f.lower() for f in formats]:
-                    zf.writestr("articles_export.ris", _build_ris(articles))
+                    zf.writestr("articles.ris", _build_ris(articles))
                 if "rdf" in [f.lower() for f in formats]:
-                    zf.writestr("articles_export.rdf", _build_rdf(articles))
+                    zf.writestr("articles.rdf", _build_rdf(articles))
                 for art in articles:
                     main_file = next(
                         (
@@ -285,7 +300,7 @@ class ArticlesExportService(LoggerMixin):
                     f"{s['article_id']}\t{s['storage_key']}\t{s['reason']}" for s in skipped
                 )
                 zf.writestr("README_export.txt", manifest)
-        return zip_buf.getvalue(), "application/zip", "articles_export.zip", skipped
+        return zip_buf.getvalue(), "application/zip", named(extension="zip"), skipped
 
     async def run_export_async(
         self,
@@ -296,13 +311,13 @@ class ArticlesExportService(LoggerMixin):
         job_id: str,
     ) -> dict[str, Any]:
         """
-        Run the export and upload the ZIP to storage; returns download_url, expires_at, skipped_files.
+        Run the export and upload its file, under its own name, to storage; returns download_url, expires_at, skipped_files.
         """
-        content, _ct, _name, skipped = await self.run_export(
+        content, content_type, name, skipped = await self.run_export(
             project_id, article_ids, formats, file_scope, job_id=job_id
         )
-        path = f"exports/{self.user_id}/{job_id}.zip"
-        await self.storage.upload("articles", path, content, "application/zip")
+        path = f"exports/{self.user_id}/{job_id}/{name}"
+        await self.storage.upload("articles", path, content, content_type)
         expires_in = 3600
         download_url = await self.storage.get_signed_url("articles", path, expires_in=expires_in)
         from datetime import timedelta

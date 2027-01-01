@@ -7,6 +7,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {invalidateProtocol} from '@/hooks/protocol/invalidateProtocol';
 import {useFinishedDraft} from '@/hooks/protocol/useProtocolDraft';
 import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
+import {isNoConnection} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {
   fieldLabel,
@@ -62,6 +63,9 @@ import {
   startTextOf,
   takeArrival,
 } from '@/stores/protocolStartText';
+
+const whyFailed = (error: unknown, failure: string): string =>
+  isNoConnection(error) ? t('protocolFields', 'noConnection') : failure;
 
 /** A criterion the page put back into a list, said where it happens (see the ledger). */
 function tellPutBack(putBack: {key: ProtocolFieldKey; text: string}[], labels: Record<string, string>): void {
@@ -255,7 +259,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     busy.current = true;
     setSaving(true);
     const result = await operation().catch((error: unknown) => {
-      if (!(error instanceof AccountChanged)) toast.error(failure);
+      if (!(error instanceof AccountChanged)) toast.error(whyFailed(error, failure));
       return failedAs;
     });
     busy.current = false;
@@ -293,9 +297,10 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     void invalidateProtocol(queryClient, projectId, userId);
   };
 
-  /** The stored protocol now, never an older one than the page shows. Null when it could not be read. */
+  /** The stored protocol now, never an older one than the page shows. Null when it could not be read; rejects without a connection. */
   const fetchFresh = async (): Promise<ProtocolRead | null> => {
     const result = await forThisAccount(fetchProtocol(projectId));
+    if (!result.ok && isNoConnection(result.error)) throw result.error;
     if (!result.ok || result.data.base_version < latest.current.read.base_version) return null;
     // A background read asked before this one can answer after it, with the same base and an older mark.
     await forThisAccount(queryClient.cancelQueries({queryKey: documentKey}));
@@ -304,7 +309,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   /** `asked` is Load latest's alone: theirs for every waiting clash. A refused write leaves them waiting. */
   const reload = async (asked?: Edits): Promise<boolean> => {
-    const read = await fetchFresh();
+    const read = await fetchFresh().catch(unlessAccountChanged(null));
     if (!read) return false;
     const rebased = asked ? rebase(latest.current, edits(), read, {asked}) : settle(latest.current, edits(), read, {});
     const shown = structuredClone(form.getValues());
@@ -372,7 +377,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       if (problems.length === 0 || unplaced) toast.error(unplaced?.message || t('protocolFields', 'saveFailed'));
       return 'invalid';
     }
-    toast.error(t('protocolFields', 'saveFailed'));
+    toast.error(whyFailed(result.error, t('protocolFields', 'saveFailed')));
     return 'failed';
   };
 

@@ -72,7 +72,7 @@ export function TemplateExportButton({projectId, templateId}: TemplateExportButt
             {/* The label earns its room from the BAR's width, not the
                 viewport's — and at the same rung as its Import twin, so the
                 pair never reads as two unrelated controls. */}
-            <span className="hidden @[64rem]/configbar:inline">{t('extraction', 'exportButton')}</span>
+            <span className="sr-only @[64rem]/configbar:not-sr-only">{t('extraction', 'exportButton')}</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent>{t('templateConfig', 'exportTemplateTooltip')}</TooltipContent>

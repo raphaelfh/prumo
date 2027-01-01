@@ -34,6 +34,7 @@ _HEADERS = [
     "prompt_version",
     "ai_result",
     "value",
+    "other_text",
     "unit",
     "confidence",
     "rationale",
@@ -114,6 +115,7 @@ def test_row_carries_keys_and_generation_facts() -> None:
         "prompt_version": "v2",
         "ai_result": "Answered",
         "value": 5,
+        "other_text": None,
         "unit": None,
         "confidence": 0.93,
         "rationale": "reason",
@@ -136,10 +138,11 @@ def test_value_of_an_absent_proposal_is_its_code() -> None:
     ("value", "result"),
     [
         (export_value("absent", absent_code="no_information"), "Looked and found nothing"),
-        (export_value("blank"), "Looked and found nothing"),
+        (export_value("cleared"), "Looked and found nothing"),
         (export_value("absent", absent_code="not_applicable"), "Answered"),
         (export_value(value_text="NI", value_label="No information"), "Answered"),
         (export_value(value_num=0), "Answered"),
+        (export_value(other_text="Registry data"), "Answered"),
     ],
 )
 def test_finding_nothing_is_told_apart_from_an_answer(value: ExportValue, result: str) -> None:
@@ -149,6 +152,12 @@ def test_finding_nothing_is_told_apart_from_an_answer(value: ExportValue, result
 def test_value_of_a_select_is_its_code_not_its_label() -> None:
     picked = export_value(value_text="cohort", value_label="Cohort study")
     assert _cells(_spec(_layout(_ai_row(value=picked))))["value"] == "cohort"
+
+
+def test_what_the_ai_typed_under_other_has_its_own_column() -> None:
+    picked = export_value(value_text="cohort", other_text="Registry data")
+    cells = _cells(_spec(_layout(_ai_row(value=picked))))
+    assert (cells["value"], cells["other_text"]) == ("cohort", "Registry data")
 
 
 def test_field_outside_the_codebook_has_a_blank_code() -> None:

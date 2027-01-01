@@ -51,6 +51,15 @@ describe('extractionErrorToast', () => {
     });
   });
 
+  it('maps ARTICLE_REMOVED_DUPLICATE to the removed-article title + the backend message', () => {
+    const message = 'This article was removed as a duplicate. A manager can undo that in Duplicates.';
+    expect(extractionErrorToast('ARTICLE_REMOVED_DUPLICATE', message)).toEqual({
+      title: 'sectionExtractionErrorRemovedDuplicate',
+      description: message,
+      duration: 8000,
+    });
+  });
+
   it('maps LLM_ENDPOINT_UNAVAILABLE to the unavailable-endpoint title + the backend message', () => {
     const message = 'The configured endpoint did not answer.';
     expect(extractionErrorToast('LLM_ENDPOINT_UNAVAILABLE', message)).toEqual({

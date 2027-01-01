@@ -13,9 +13,9 @@ const FADE_MS = 300;
  *  - "Saving…" while a write is in flight,
  *  - a brief "✓ Saved" that stays for SAVED_VISIBLE_MS then fades to opacity-0
  *    (kept mounted through the FADE_MS transition so it really fades),
- *  - "Not saved" persists (red), with a button that tries again.
+ *  - "Not saved" persists (red), with a button that tries again while trying can help.
  */
-export function SaveSlot({ state, lastSavedAt, hidden, onRetry }: { state: SaveState; lastSavedAt: Date | null; hidden?: boolean; onRetry: () => void }) {
+export function SaveSlot({ state, lastSavedAt, hidden, onRetry }: { state: SaveState; lastSavedAt: Date | null; hidden?: boolean; onRetry?: () => void }) {
   // The "Saved" pill is keyed by the timestamp of the save it represents, so a
   // NEW save restarts the show→fade→gone lifecycle.
   const savedKey = state === 'saved' && lastSavedAt ? lastSavedAt.getTime() : null;
@@ -78,7 +78,7 @@ export function SaveSlot({ state, lastSavedAt, hidden, onRetry }: { state: SaveS
       <span className="whitespace-nowrap sr-only @[34rem]/headerbar:not-sr-only">{label}</span>
     </span>
   );
-  if (!failed) return status;
+  if (!failed || !onRetry) return status;
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       {status}

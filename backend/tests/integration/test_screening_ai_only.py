@@ -30,14 +30,12 @@ from app.models.screening_ai import (
 from app.models.user import Profile
 from app.repositories.screening_repository import ScreeningRepository
 from app.services import screening_ai_decisions, screening_ai_only
-from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_ai_decisions import decide_batch
 from app.services.screening_ai_reading import identity_now
 from app.services.screening_ai_results import readings_of
 from app.services.screening_ai_rule import ai_decision
 from app.services.screening_review_service import included_article_ids
 from app.worker.tasks import screening_ai_tasks
-from tests.factories.template_factory import TemplateFactory
 from tests.integration.helpers.ai_check import (
     AGAINST,
     answer_all,
@@ -75,6 +73,7 @@ from tests.integration.helpers.ai_only import (
     finished_check,
     taken_back,
 )
+from tests.integration.helpers.form_answers import extract_article
 from tests.integration.helpers.screening_ai_fixtures import add_view, request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -395,13 +394,7 @@ async def test_the_config_says_that_the_ai_was_let_decide(db_session: AsyncSessi
 
 
 async def _extract(db: AsyncSession, project: UUID, record: UUID) -> None:
-    """Extraction was started on the article of the record."""
-    await RunLifecycleService(db).create_run(
-        project_id=project,
-        article_id=await _article(db, record),
-        project_template_id=await TemplateFactory(db, project, MANAGER).create(),
-        user_id=MANAGER,
-    )
+    await extract_article(db, project, await _article(db, record))
 
 
 async def test_the_preview_from_two_people_to_ai_only_equals_what_happens(

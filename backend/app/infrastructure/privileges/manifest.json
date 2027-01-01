@@ -411,6 +411,11 @@
       "authenticated": [],
       "public": []
     },
+    "refuse_article_project_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "refuse_protocol_mark_change()": {
       "anon": [],
       "authenticated": [],

@@ -10,7 +10,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -20,9 +19,9 @@ from app.services.screening_assignment_states import AssignmentSnapshot, assignm
 from app.services.screening_policy import load_policy
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import ScreeningReviewService, included_article_ids
-from tests.factories.template_factory import TemplateFactory
-from tests.integration.conftest import SEED
-from tests.integration.helpers.engine_setup import run_in_extract_at
+from tests.integration.conftest import SEED, clone_charms
+from tests.integration.helpers.export_fixtures import make_run
+from tests.integration.helpers.form_answers import answer_form, extract_article
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -60,11 +59,8 @@ def _change(title_abstract: str = "one_person", full_text: str = "none") -> dict
 
 
 async def _extraction(db: AsyncSession, project_id: UUID, article_ids: list[UUID]) -> None:
-    template_id = await TemplateFactory(db, project_id, MANAGER).create(name=f"t-{uuid4().hex}")
     for article_id in article_ids:
-        await run_in_extract_at(
-            db, project_id=project_id, article_id=article_id, template_id=template_id
-        )
+        await extract_article(db, project_id, article_id)
 
 
 async def _answers(
@@ -306,35 +302,33 @@ async def test_the_reviewer_count_is_of_the_answers_not_of_the_choice(
     assert [row.ta_reviewer_count for row in records.rows] == [1]
 
 
-async def test_an_article_with_only_an_instance_is_affected(db_session: AsyncSession) -> None:
+async def test_an_article_with_an_answer_in_its_form_is_affected_and_one_only_opened_is_not(
+    db_session: AsyncSession,
+) -> None:
     db = db_session
     project_id = await make_project(db)
     colleague = await add_member(db, project_id, "reviewer")
     await add_member(db, project_id, "reviewer")
     await set_policy(db, project_id, title_abstract="two_people")
-    article = await make_screening_article(db, project_id, title="Manual entry")
+    article = await make_screening_article(db, project_id, title="Extracted")
     (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
     await add_decision(db, assignment, colleague, "include")
-    factory = TemplateFactory(db, project_id, MANAGER)
-    template_id = await factory.create()
-    section = await factory.add_study_section(template_id, name="study")
-    db.add(
-        ExtractionInstance(
-            project_id=project_id,
-            article_id=article,
-            template_id=template_id,
-            entity_type_id=section,
-            label="Study",
-            created_by=MANAGER,
+    opened = await make_screening_article(db, project_id, title="Only opened")
+    (assignment,) = await enroll_articles(db, project_id, [opened], by=MANAGER)
+    await add_decision(db, assignment, colleague, "include")
+    template = (await clone_charms(db, project_id, MANAGER)).project_template_id
+    for form in (article, opened):
+        run = await make_run(
+            db, project_id=project_id, article_id=form, template_id=template, profile_id=MANAGER
         )
-    )
-    await db.flush()
+        if form == article:
+            await answer_form(db, run)
 
     preview = await ScreeningPolicyService(db).preview(
         project_id, ScreeningPolicyChange(title_abstract="one_person", full_text="none")
     )
 
-    assert (preview.affected, preview.affected_titles) == (1, ["Manual entry"])
+    assert (preview.affected, preview.affected_titles) == (1, ["Extracted"])
 
 
 #: ``preview``: the choices, the clock, two assignment reads, removals by a person, answers, rulings,

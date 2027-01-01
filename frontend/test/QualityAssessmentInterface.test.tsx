@@ -298,7 +298,7 @@ describe('QualityAssessmentInterface tabs', () => {
   it('names the tool on the dashboard and counts the articles of the scope', async () => {
     db.rows.articles = [ARTICLE_1, { ...ARTICLE_1, id: 'article-2' }, { ...ARTICLE_1, id: 'article-3' }];
     progress.valuesByArticle = new Map([
-      ['article-1', { stage: 'finalized', finished_by_caller: false, ready_to_compare: null, instances: [], values: [] }],
+      ['article-1', { stage: 'finalized', finished_by_caller: false, ready_to_compare: null, others: null, instances: [], values: [] }],
     ]);
     renderInterface(at('dashboard'));
     // The scope answers article-1 and article-2; article-3 is outside it.

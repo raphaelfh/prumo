@@ -14,6 +14,7 @@ not theirs to destroy.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import delete, func, or_, select
@@ -68,20 +69,15 @@ async def _assert_own_unanswered(
     db: AsyncSession,
     *,
     entries: list[ExtractionInstance],
-    project_id: UUID,
-    article_id: UUID,
-    template_id: UUID,
+    stages: Sequence[str],
     user_id: UUID,
 ) -> None:
     """``user_id`` added every entry and nobody else has put anything in them.
 
     Every answer is written, and every entry added, under the run's row lock
-    (``open_run_for_write``, ``lock_runs_at``), so holding it here means nothing
-    of a colleague's can land between this check and the delete.
+    (``open_run_for_write``, ``lock_runs_at``), which ``delete_entries`` holds,
+    so nothing of a colleague's can land between this check and the delete.
     """
-    stages = await lock_runs_at(
-        db, project_id=project_id, article_id=article_id, template_id=template_id
-    )
     open_for_answers = ExtractionRunStage.EXTRACT.value in stages
     if not open_for_answers or any(entry.created_by != user_id for entry in entries):
         raise EntryNotYoursToRemoveError
@@ -152,6 +148,11 @@ async def delete_entries(
     Validation runs over the WHOLE set before the first row is touched, so a
     refusal is inert: the caller sees the same tree it saw before.
     """
+    # For a manager too: an answer on its way in lands first and goes with the
+    # entry, or waits and is told that the entry was removed.
+    stages = await lock_runs_at(
+        db, project_id=project_id, article_id=article_id, template_id=template_id
+    )
     # The scoped read is the BOLA guard — `get_in_coordinate` holds the one
     # implementation of the instance-in-coordinate predicate, and it binds
     # the scope in the WHERE clause, so a foreign row is never loaded and
@@ -193,9 +194,7 @@ async def delete_entries(
         await _assert_own_unanswered(
             db,
             entries=found,
-            project_id=project_id,
-            article_id=article_id,
-            template_id=template_id,
+            stages=stages,
             user_id=only_own_of,
         )
 

@@ -39,8 +39,8 @@ interface AcceptCheckProps {
  *
  * Nothing is fabricated by this. The displayed state is DERIVED from
  * `pending`, so a failed decision needs no rollback — `pending` clears, the
- * check snaps back to the authoritative `accepted`, and the reviewer sees the
- * error alert `ReviewQuickActions` already renders from `decisions.error`.
+ * check snaps back to the authoritative `accepted`, and a toast
+ * says why (`useRunValues`).
  * (This supersedes #925's "shows no acceptance until confirmed", whose pulse
  * also contradicted that same PR's "no control remounts or blinks" goal.)
  */

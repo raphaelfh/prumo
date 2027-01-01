@@ -5,9 +5,9 @@ To ask for a check: ``request``, commit, then ``kick_duplicate_check`` when it a
 ``run`` compares every record with no lock held, then applies under the project row lock: every
 writer of a verdict takes that row for update, and an answer, an external selection, a study link
 and an overlap flag take it for share, so what is read again there is what stands when the
-removals commit. Each of them takes the project row before any other row lock. The insert of an
-extraction run or instance holds the project row for key share, by its foreign key, so one in
-flight is waited for.
+removals commit. So does opening a form, and the first answer, proposal or final answer written in
+one (``article_read_service.hold_for_extraction``, ``hold_run_for_work``). Each of them takes the
+project row before any other row lock.
 """
 
 from __future__ import annotations

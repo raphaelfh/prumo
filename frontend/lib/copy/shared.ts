@@ -21,6 +21,7 @@ export const shared = {
     fieldLabel: 'Question',
     youLabel: 'You',
     // RunReviewerComparison (shared extraction + QA side-by-side compare)
+    comparePublished: 'Published',
     compareNoPeers: 'No other reviewers to compare yet.',
     compareNoPeersDesc:
         'The answers of other reviewers appear here once they give them (and, for managers, once reviewer visibility is on).',

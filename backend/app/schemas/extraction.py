@@ -430,6 +430,14 @@ class ExtractionErrorCode(str, Enum):
       coordinate already holds (``EntryKeyDuplicateError``), refused as a 409
       rather than silently renaming the entry the way the retired model path
       did ("Cox Model (2)").
+    - ``ENTRIES_CLOSED``   — an entry was to be added or renamed while the
+      article takes no answers: published, being compared or cancelled
+      (``EntriesClosedError``, 409). Reopen the article first.
+    - ``ENTRY_REMOVED``    — an answer was sent for an entry that is no longer
+      in the article (``EntryRemovedError``, 409). It was not saved, and
+      sending it again cannot save it.
+    - ``RUN_NOT_STARTED``  — somebody who can only read opened an article that
+      has no run yet (``RunNotStartedError``, 404). Nothing was created.
     - ``RUN_BUSY``         — the coordinate's live run is in consensus, which
       accepts no new AI proposals (``RunWriteError.run_busy``; enqueue-time
       refusal is a 409 ``RunBusyError``), e.g. the run reached consensus
@@ -438,6 +446,9 @@ class ExtractionErrorCode(str, Enum):
       waits until it is reopened (``RunWriteError.run_finalized``;
       enqueue-time refusal is a 409 ``RunFinalizedError``), e.g. the run was
       finalized while the job was queued.
+    - ``ARTICLE_REMOVED_DUPLICATE`` — the article was removed as a duplicate
+      while the job was queued or running (``ArticleRemovedDuplicateError``);
+      the AI stops before its next call.
     - ``EXTRACTION_FAILED``— generic catch-all for everything else.
     """
 
@@ -447,8 +458,12 @@ class ExtractionErrorCode(str, Enum):
     LLM_ENDPOINT_UNAVAILABLE = "LLM_ENDPOINT_UNAVAILABLE"
     MISSING_ENTITY_KEY = "MISSING_ENTITY_KEY"
     ENTRY_KEY_DUPLICATE = "ENTRY_KEY_DUPLICATE"
+    ENTRIES_CLOSED = "ENTRIES_CLOSED"
+    ENTRY_REMOVED = "ENTRY_REMOVED"
+    RUN_NOT_STARTED = "RUN_NOT_STARTED"
     RUN_BUSY = "RUN_BUSY"
     RUN_FINALIZED = "RUN_FINALIZED"
+    ARTICLE_REMOVED_DUPLICATE = "ARTICLE_REMOVED_DUPLICATE"
     EXTRACTION_FAILED = "EXTRACTION_FAILED"
 
 

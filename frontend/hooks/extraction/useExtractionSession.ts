@@ -18,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { runsKeys, type RunViewResponse } from "@/hooks/runs/types";
 import { t } from '@/lib/copy';
+import { noFormReason, type NoForm, type OpenFailure } from "@/lib/runs/openFailure";
 import { openExtractionSession } from "@/services/extractionRunService";
 
 // Monotonically-increasing generation token. Each effect-driven call to
@@ -44,6 +45,8 @@ interface UseExtractionSessionResult {
   session: ExtractionSession | null;
   loading: boolean;
   error: string | null;
+  /** There is no form to show, which is no error: ``error`` is set too. */
+  noForm: NoForm | null;
   refetch: () => Promise<void>;
 }
 
@@ -55,7 +58,7 @@ export function useExtractionSession({
 }: UseExtractionSessionProps): UseExtractionSessionResult {
   const [session, setSession] = useState<ExtractionSession | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<OpenFailure | null>(null);
   const generationRef = useRef(0);
   const queryClient = useQueryClient();
 
@@ -99,7 +102,7 @@ export function useExtractionSession({
     }
     if (willOpen) {
       setLoading(true);
-      setError(null);
+      setFailure(null);
     }
   }
 
@@ -122,7 +125,7 @@ export function useExtractionSession({
       // extraction route renders its loader until the session resolves. Without this log a silent backend rejection
       // (BOLA, 401, 404) is invisible to support.
       console.error("[useExtractionSession] open() failed:", result.error);
-      setError(result.error.message || t('extraction', 'errors_loadExtractionData'));
+      setFailure({ message: result.error.message || t('extraction', 'errors_loadExtractionData'), noForm: noFormReason(result.error) });
       setLoading(false);
       return;
     }
@@ -147,7 +150,7 @@ export function useExtractionSession({
   const refetch = async () => {
     if (!enabled || !projectId || !articleId || !projectTemplateId) return;
     setLoading(true);
-    setError(null);
+    setFailure(null);
     await openCore();
   };
 
@@ -169,5 +172,5 @@ export function useExtractionSession({
     };
   }, [openCore]);
 
-  return { session, loading, error, refetch };
+  return { session, loading, error: failure?.message ?? null, noForm: failure?.noForm ?? null, refetch };
 }

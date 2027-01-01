@@ -53,7 +53,8 @@ import { withReviewDecisionStatus } from "@/lib/extraction/proposalDecisionState
 import { rationaleGapCoords } from "@/lib/qa/rationaleGaps";
 import { outOfScopeSectionsOnForm } from "@/lib/qa/studyTypeScope";
 import { coordKey } from "@/lib/runs/coord";
-import { isRunEditable } from "@/lib/runs/editability";
+import { isRunEditable, mayAnswer } from "@/lib/runs/editability";
+import { noFormText } from "@/lib/runs/openFailure";
 import { runAnswers } from "@/lib/runs/requiredCoords";
 import { firstPendingInstanceId } from "@/lib/runs/suggestionLocate";
 
@@ -64,11 +65,6 @@ export default function QualityAssessmentFullScreen() {
     templateId: string;
   }>();
 
-  // The one AI kickoff gate, computed here and threaded down: hidden while
-  // the role loads, when no membership was found, and for a viewer.
-  const { role, loading: roleLoading } = useProjectMemberRole(projectId ?? "");
-  const canRunAI = !roleLoading && role !== null && role !== "viewer";
-
   // The ``:templateId`` segment names the project's QA template or a
   // catalogue one; the session-open request takes each in its own field.
   const { resolution: resolvedTemplate } = useQATemplateResolution(projectId, templateId);
@@ -77,6 +73,7 @@ export default function QualityAssessmentFullScreen() {
     session,
     loading: sessionLoading,
     error: sessionError,
+    noForm,
     refetch: refetchSession,
   } = useQAAssessmentSession({
     projectId,
@@ -100,6 +97,11 @@ export default function QualityAssessmentFullScreen() {
   });
 
   const { data: runDetail, refetch: refetchRun } = useRunView(session?.runId);
+
+  // The one AI kickoff gate, computed here and threaded down: hidden while
+  // the role loads, when no membership was found, and for whoever may not answer.
+  const { role, loading: roleLoading } = useProjectMemberRole(projectId ?? "");
+  const canRunAI = !roleLoading && role !== null && mayAnswer(runDetail, role);
 
   // The :templateId segment is carried through verbatim — it may name either
   // a project or a global template, so reconstructing it from the resolved
@@ -125,7 +127,7 @@ export default function QualityAssessmentFullScreen() {
   const runValues = useRunValues({
     runDetail,
     currentUserId: userId,
-    enabled: permissions.userRole !== "viewer",
+    enabled: mayAnswer(runDetail, permissions.userRole),
   });
   const { values, updateValue, lastSavedAt, saveNow } = runValues;
 
@@ -148,7 +150,7 @@ export default function QualityAssessmentFullScreen() {
   // While the reviewer can write, their confirmed decisions own which
   // suggestion is accepted (the server's caller-scoped status cannot express
   // a reversal) — the same reading extraction's review table makes.
-  const editable = !!runDetail && isRunEditable(runDetail.run.stage) && permissions.userRole !== "viewer";
+  const editable = !!runDetail && isRunEditable(runDetail.run.stage) && mayAnswer(runDetail, permissions.userRole);
   const aiSuggestions = editable
     ? withReviewDecisionStatus(loadedSuggestions, runValues.isAccepted)
     : loadedSuggestions;
@@ -229,7 +231,7 @@ export default function QualityAssessmentFullScreen() {
 
   const lifecycle = useRunLifecycleScreen({
     kind: "qa",
-    ownLeft: sectionNav.questions.filter((question) => question.pending).length,
+    empty: sectionNav.questions.filter((question) => question.gap === "required"),
     unanswered: unansweredRequired,
     projectId,
     runId: session?.runId ?? null,
@@ -237,8 +239,12 @@ export default function QualityAssessmentFullScreen() {
     permissions,
     currentUserId: userId ?? "",
     values,
+    unkept: runValues.unkept,
+    keepPublished: runValues.keepPublished,
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
+    goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
+    goToFirst: (questions) => sectionNavRef.current?.goToFirst(questions),
     // Owed override rationales, and what strands the run without them: see
     // lib/qa/rationaleGaps.
     requiredCoords: rationaleGapCoords(runDetail?.derived_judgments, session?.instancesByEntityType),
@@ -315,7 +321,12 @@ export default function QualityAssessmentFullScreen() {
 
   const formPanel = (
     <div className="space-y-3 p-4" data-testid="qa-form-panel">
-      {error ? (
+      {noForm ? (
+        <div className="space-y-1 py-8 text-center text-sm" data-testid={noForm}>
+          <p className="font-medium">{noFormText(noForm).title}</p>
+          <p className="text-muted-foreground">{noFormText(noForm).desc}</p>
+        </div>
+      ) : error ? (
         <div
           className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
           data-testid="qa-error"
@@ -334,7 +345,8 @@ export default function QualityAssessmentFullScreen() {
             decisionsByCoord={lifecycle.reviewers.summary.decisionsByCoord}
             entityTypes={compareEntityTypes}
             instances={compareInstances}
-            ownValues={values}
+            formValues={values}
+            finalized={lifecycle.finalized}
             currentUserId={userId ?? null}
             reviewerLabelById={lifecycle.reviewers.profiles.labelById}
             reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
@@ -395,6 +407,7 @@ export default function QualityAssessmentFullScreen() {
                         }}
                         instanceId={instanceId}
                         aiSuggestions={aiSuggestions}
+                        proposals={runDetail?.proposals}
                         onAcceptAI={acceptAISuggestion}
                         onRejectAI={rejectAISuggestion}
                         selectSuggestion={selectAISuggestion}
@@ -459,7 +472,7 @@ export default function QualityAssessmentFullScreen() {
           ? {
               entityTypes: compareEntityTypes,
               instances: compareInstances,
-              ownValues: values,
+              formValues: values,
               aiTrace: {
                 articleId,
                 getHistory: (i, f) => getAISuggestionsHistory(i, f, 50),

@@ -219,7 +219,7 @@ async def test_record_decision_rejects_incoherent_coordinates(
         pytest.skip("Need >=2 entity_types with fields.")
 
     service = ExtractionReviewService(db_session)
-    with pytest.raises(RunWriteError, match="Coordinate mismatch"):
+    with pytest.raises(RunWriteError, match="not on the article's form"):
         await service.record_decision(
             run_id=run_id,
             instance_id=instance_id,
@@ -434,12 +434,14 @@ async def test_reversal_appends_without_rewriting_earlier_decisions(_engine) -> 
             decision=ExtractionReviewerDecisionType.EDIT,
             value={"value": 5},
             rationale="changed my mind",
+            guarded=True,
             expected_current_decision_id=accepted.id,
         )
         after_edit = await stored()
         restored = await decide(
             decision=ExtractionReviewerDecisionType.ACCEPT_PROPOSAL,
             proposal_record_id=proposal_id,
+            guarded=True,
             expected_current_decision_id=edited.id,
         )
         history = await stored()
@@ -546,9 +548,10 @@ async def test_reviewer_state_points_at_the_decision_after_record_decision(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "condition",
-    ["matching", "missing", "stale", "identical_stale", "omitted", "null", "foreign_reviewer"],
+    ["matching", "missing", "stale", "omitted", "none_expected", "foreign_reviewer"],
 )
 async def test_decision_current_head_condition(db_session: AsyncSession, condition: str) -> None:
+    """``guarded`` with no id says "I expect no answer yet"; without it nothing is compared."""
     from uuid import uuid4
 
     from app.core.error_handler import AppError
@@ -577,10 +580,13 @@ async def test_decision_current_head_condition(db_session: AsyncSession, conditi
     kwargs = (
         {}
         if condition == "omitted"
-        else {"expected_current_decision_id": None if condition == "null" else expected}
+        else {
+            "guarded": True,
+            "expected_current_decision_id": None if condition == "none_expected" else expected,
+        }
     )
-    value = {"value": 1 if condition == "identical_stale" else 2}
-    if condition in ("missing", "stale", "identical_stale"):
+    value = {"value": 2}
+    if condition in ("missing", "stale", "none_expected"):
         with pytest.raises(AppError) as exc:
             await service.record_decision(**params, value=value, **kwargs)
         assert (exc.value.status_code, exc.value.code) == (409, "DECISION_CONFLICT")
@@ -596,6 +602,56 @@ async def test_decision_current_head_condition(db_session: AsyncSession, conditi
         result = await service.record_decision(**params, value=value, **kwargs)
         assert result.value == value
         assert result.id != first.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("expected", ["none", "another"])
+async def test_the_answer_that_is_stored_already_is_no_conflict(
+    db_session: AsyncSession, expected: str
+) -> None:
+    """A try whose reply got lost, or the same answer given in another tab: it is there."""
+    from uuid import uuid4
+
+    fx = await _setup_review_run(db_session)
+    assert fx is not None
+    run_id, instance_id, field_id, reviewer_id, _, _ = fx
+    params = {
+        "run_id": run_id,
+        "instance_id": instance_id,
+        "field_id": field_id,
+        "reviewer_id": reviewer_id,
+        "decision": "edit",
+    }
+    service = ExtractionReviewService(db_session)
+    # Typed as text, kept as the number it is.
+    stored = await service.record_decision(**params, value={"value": "5"})
+    assert stored.value == {"value": 5}
+    again = await service.record_decision(
+        **params,
+        value={"value": "5"},
+        guarded=True,
+        expected_current_decision_id=None if expected == "none" else uuid4(),
+    )
+    assert again.id == stored.id
+
+
+@pytest.mark.asyncio
+async def test_a_first_answer_to_a_question_nobody_answered_is_stored(
+    db_session: AsyncSession,
+) -> None:
+    fx = await _setup_review_run(db_session)
+    assert fx is not None
+    run_id, instance_id, field_id, reviewer_id, _, _ = fx
+    first = await ExtractionReviewService(db_session).record_decision(
+        run_id=run_id,
+        instance_id=instance_id,
+        field_id=field_id,
+        reviewer_id=reviewer_id,
+        decision="edit",
+        value={"value": 1},
+        guarded=True,
+    )
+    assert first.value == {"value": 1}
 
 
 @pytest.mark.asyncio
@@ -642,7 +698,8 @@ async def test_conditional_undo_checks_committed_head_after_run_lock(
             attempt = asyncio.create_task(
                 ExtractionReviewService(client_a).record_decision(
                     **params,
-                    value={"value": 2},
+                    value={"value": 3},
+                    guarded=True,
                     expected_current_decision_id=d1.id,
                 )
             )

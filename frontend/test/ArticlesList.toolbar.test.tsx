@@ -33,6 +33,14 @@ vi.mock("@/services/externalSelectionService", () => ({
     fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
 }));
 
+vi.mock("@/services/screeningService", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    fetchRecordSources: vi.fn(async () => ({
+        ok: true,
+        data: {sources: [{source: "embase", label: null, article_ids: ["named"]}]},
+    })),
+}));
+
 vi.mock("@/hooks/useZoteroIntegration", () => ({
     useZoteroIntegration: () => ({data: {id: 'z1'}}),
 }));
@@ -118,8 +126,8 @@ describe("ArticlesList filter", () => {
         await user.click(screen.getByRole("button", {name: "Filter"}));
         const source = async () => within(await screen.findByRole("dialog")).findByLabelText("Source");
         await user.click(await source());
-        await user.type(await screen.findByRole("searchbox", {name: "Search options"}), "zot");
-        screen.getAllByRole("checkbox", {name: /zotero/i})[0].focus();
+        await user.type(await screen.findByRole("searchbox", {name: "Search options"}), "man");
+        screen.getAllByRole("checkbox", {name: /manual/i})[0].focus();
         await user.keyboard("f");
         await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
@@ -203,6 +211,26 @@ describe("ArticlesList source of a register study", () => {
         await user.click(screen.getByRole("checkbox", {name: "ClinicalTrials.gov"}));
         expect(screen.queryByRole("button", {name: "Other", hidden: true})).toBeNull();
         expect(screen.getByRole("button", {name: "Trial", hidden: true})).toBeInTheDocument();
+    });
+
+    it("names a file by the source it was given, and filters by the same words", async () => {
+        const user = userEvent.setup();
+        localStorage.setItem("articles-list-visible-columns-v3", JSON.stringify({source: true}));
+        renderList([
+            {...article("named", "Named"), ingestion_source: "RIS"} as Article,
+            {...article("plain", "Plain"), ingestion_source: "RIS"} as Article,
+        ]);
+
+        const table = within(screen.getByRole("table"));
+        expect(await table.findByText("Embase")).toBeInTheDocument();
+        expect(table.getByText("Source not recorded")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", {name: "Filter"}));
+        await user.click(screen.getByLabelText("Source"));
+        expect(screen.queryByRole("checkbox", {name: "PubMed"})).toBeNull();
+        await user.click(screen.getByRole("checkbox", {name: "Source not recorded"}));
+        expect(screen.queryByRole("button", {name: "Named", hidden: true})).toBeNull();
+        expect(screen.getByRole("button", {name: "Plain", hidden: true})).toBeInTheDocument();
     });
 
     it("names it on the card", () => {

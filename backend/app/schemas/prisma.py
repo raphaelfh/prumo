@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -48,6 +49,24 @@ class PrismaSourceCount(BaseModel):
     last_unsearched_import: datetime | None = Field(
         default=None, description="Latest import of such an article; null as above."
     )
+
+
+class RecordSource(BaseModel):
+    """One named source and the articles that count under it."""
+
+    source: str
+    label: str | None = Field(description="The name the source was given; only with `other`.")
+    article_ids: list[UUID]
+
+
+class RecordSourcesRead(BaseModel):
+    """The source of each article whose way in does not tell it.
+
+    An article in none of them counts under its `ingestion_source`; for a file or a Zotero
+    import that means that nobody named the source.
+    """
+
+    sources: list[RecordSource]
 
 
 class PrismaReasonCount(BaseModel):

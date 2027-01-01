@@ -32,7 +32,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schemas.prisma import PrismaSourceCount
+from app.schemas.prisma import PrismaSourceCount, RecordSource
+from app.schemas.search_run import UnnamedFileRead
 
 #: The statuses of an event that found a record.
 FOUND_STATUSES = (
@@ -56,7 +57,7 @@ PROOF_STATUSES = tuple(status for status in FOUND_STATUSES if status != "duplica
 # and read by window per article. Just after a large import the planner still
 # expects a handful of rows, and a join between such sets becomes a nested loop
 # that does not finish.
-_IDENTIFIED = text(f"""
+_ORIGIN = f"""
 WITH searches AS (
     SELECT id, source AS src, CASE WHEN source = 'other' THEN lower(source_label) ELSE '' END AS lbl,
            source_label, kind, searched_on, created_at, withdrawn_at IS NULL AS live
@@ -65,6 +66,7 @@ WITH searches AS (
 ),
 runs AS (
     SELECT r.id, r.source AS chan, s.id IS NOT NULL AS logged, coalesce(s.live, true) AS live,
+           r.file_sha256, r.file_name, r.started_at,
            coalesce(s.src, r.source) AS src,
            CASE WHEN s.id IS NULL AND r.source = 'ris'
                 THEN dense_rank() OVER (ORDER BY coalesce(r.file_sha256, r.id::text))::text
@@ -122,13 +124,20 @@ sourced AS (
     WINDOW article AS (PARTITION BY article_id)
 ),
 origin AS (
-    SELECT coalesce(max(own_src), max(art_chan)) AS src, coalesce(max(own_lbl), '') AS lbl,
+    SELECT article_id, max(art_chan) AS chan,
+           coalesce(max(own_src), max(art_chan)) AS src, coalesce(max(own_lbl), '') AS lbl,
            max(created_at) AS created_at,
            coalesce(bool_or(live AND logged AND src = coalesce(own_src, art_chan)
                             AND lbl = coalesce(own_lbl, '')), false) AS searched
     FROM sourced
     GROUP BY article_id
-),
+)
+"""
+
+# Every record identified, by the source it counts under and the file of a ``ris`` import without
+# a search.
+_PARTS = f"""
+{_ORIGIN},
 -- The distinct ids each live run holds for an article. ``rid`` is null when it gave none, and so
 -- is ``weak`` then: neither ``weak`` nor ``NOT weak`` holds, so a match without an id is no record.
 held AS (
@@ -195,7 +204,11 @@ parts AS (
     FROM owned
     WHERE live AND logged
     GROUP BY src, lbl
-),
+)
+"""
+
+_IDENTIFIED = text(f"""
+{_PARTS},
 -- Only a search that found a record lends its date, label and kind: one whose import was not
 -- queued, or whose events all failed or found nothing, says nothing of the records.
 searched AS (
@@ -229,8 +242,93 @@ LEFT JOIN searched s ON s.src = p.src AND s.lbl = p.lbl
 ORDER BY p.src <> 'pubmed', p.src, p.lbl
 """)
 
+# The unsearched records, by file where one file brought them: the row without a name has the
+# total, so that the files and the rest always add up to what the counts print. An article added
+# by hand comes from no search.
+_UNNAMED = text(f"""
+{_PARTS},
+-- A file without a search is its label in ``parts``. The articles that only a withdrawn search
+-- brought have no origin: each goes to the first such file that held it.
+by_file AS (
+    SELECT r.file_sha256, p.unsearched AS records
+    FROM (SELECT lbl, sum(unsearched) AS unsearched FROM parts WHERE src = 'ris' GROUP BY lbl) p
+    JOIN (SELECT DISTINCT lbl, file_sha256 FROM runs WHERE chan = 'ris' AND NOT logged) r
+      ON r.lbl = p.lbl
+    UNION ALL
+    SELECT r.file_sha256, w.records
+    FROM (
+        SELECT run_id, count(*) AS records
+        FROM (
+            SELECT (array_agg(run_id ORDER BY n)
+                    FILTER (WHERE NOT live AND run_chan = 'ris'))[1] AS run_id
+            FROM sourced
+            WHERE own_n IS NULL AND art_chan = 'ris'
+            GROUP BY article_id
+        ) held_by
+        GROUP BY run_id
+    ) w
+    JOIN runs r ON r.id = w.run_id
+),
+files AS (
+    SELECT file_sha256, min(started_at) AS first_import, max(started_at) AS last_import,
+           (array_agg(file_name ORDER BY started_at DESC, id) FILTER (WHERE file_name IS NOT NULL))[1]
+               AS file_name
+    FROM runs
+    WHERE file_sha256 IS NOT NULL
+    GROUP BY file_sha256
+)
+SELECT NULL AS file_name, CAST(coalesce(sum(unsearched), 0) AS bigint) AS records,
+       NULL AS first_import, NULL AS last_import
+FROM parts
+WHERE src <> 'manual'
+UNION ALL
+SELECT f.file_name, CAST(b.records AS bigint), f.first_import, f.last_import
+FROM (SELECT file_sha256, sum(records) AS records FROM by_file GROUP BY file_sha256) b
+JOIN files f ON f.file_sha256 = b.file_sha256
+WHERE b.records > 0
+ORDER BY first_import NULLS FIRST, file_name
+""")
+
+_NAMED = text(f"""
+{_ORIGIN}
+SELECT o.src AS source, s.label, o.article_ids
+FROM (
+    SELECT src, lbl, array_agg(article_id) AS article_ids
+    FROM origin
+    WHERE src <> chan
+    GROUP BY src, lbl
+) o
+LEFT JOIN (
+    SELECT src, lbl,
+           (array_agg(source_label ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS label
+    FROM searches
+    WHERE live
+    GROUP BY src, lbl
+) s ON s.src = o.src AND s.lbl = o.lbl
+ORDER BY o.src, o.lbl
+""")
+
 
 async def identified_by_source(db: AsyncSession, project_id: UUID) -> list[PrismaSourceCount]:
     """Records identified per source, PubMed first; the counts sum to ``identified_total``."""
     rows = (await db.execute(_IDENTIFIED, {"project_id": project_id})).mappings()
     return [PrismaSourceCount.model_validate(dict(row)) for row in rows]
+
+
+async def unsearched_imports(
+    db: AsyncSession, project_id: UUID
+) -> tuple[list[UnnamedFileRead], int]:
+    """The files that brought records no live search found, in the order they came, and the
+    number of such records that no file is known for. Together they are the report's gap."""
+    total, *files = (await db.execute(_UNNAMED, {"project_id": project_id})).mappings()
+    read = [UnnamedFileRead.model_validate(dict(row)) for row in files]
+    return read, total["records"] - sum(file.records for file in read)
+
+
+async def named_sources(db: AsyncSession, project_id: UUID) -> list[RecordSource]:
+    """The articles that count under a source their way in does not tell, by that source.
+
+    An article in none of them counts under its ``ingestion_source``.
+    """
+    rows = (await db.execute(_NAMED, {"project_id": project_id})).mappings()
+    return [RecordSource.model_validate(dict(row)) for row in rows]

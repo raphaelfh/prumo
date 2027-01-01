@@ -30,6 +30,7 @@ import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {AlertTriangle, CheckCircle2, FileText, Import, Layers, Loader2} from 'lucide-react';
 import {useGlobalTemplateCatalogue, useInvalidateProjectTemplates} from '@/hooks/hitl/useProjectTemplates';
+import {useReviewType} from '@/hooks/protocol/useReviewType';
 import {importGlobalTemplate} from '@/services/templateImportService';
 
 import {ImportTemplateFilePane} from './ImportTemplateFilePane';
@@ -62,6 +63,7 @@ export function ImportTemplateDialog({
   const catalogue = useGlobalTemplateCatalogue('extraction', {enabled: open});
   const templates = catalogue.data ?? [];
   const loadingTemplates = catalogue.isPending;
+  const reviewType = useReviewType(projectId);
   const invalidateProjectTemplates = useInvalidateProjectTemplates();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -173,6 +175,9 @@ export function ImportTemplateDialog({
               </Alert>
             ) : (
               <div className="space-y-4">
+                {reviewType && reviewType !== 'predictive_model' && (
+                  <p className="text-[13px] text-foreground">{t('extraction', 'formNoneFits')}</p>
+                )}
                 {/* The catalogue, one card per template */}
                 <RadioGroup value={selectedTemplateId || ''} onValueChange={setSelectedTemplateId}>
                   <div className="space-y-1.5">

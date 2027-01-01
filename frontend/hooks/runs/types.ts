@@ -4,6 +4,7 @@
  * These mirror the FastAPI schemas in backend/app/schemas/extraction_run.py.
  */
 
+import type {components} from '@/types/api/schema';
 import type {OptionItem} from '@/lib/extraction/options';
 
 export interface CreateConsensusRequest {
@@ -23,6 +24,8 @@ export interface AdvanceStageRequest {
     | "finalized"
     | "cancelled";
 }
+
+export type PublishRequest = components['schemas']['PublishRequest'];
 
 export interface MarkReadyRequest {
   ready: boolean;
@@ -200,6 +203,10 @@ export interface RunViewResponse extends RunDetailResponse {
   ready_count?: number;
   reviewer_count?: number;
   reviewers_ready?: string[];
+  /** Whether others work, or worked, on this article. Null: not for the caller to know. */
+  others?: components['schemas']['RunViewResponse']['others'];
+  /** Removed as a duplicate before anybody worked on it: every write is refused. */
+  article_removed?: boolean;
   /** Scope rules frozen in the run's pinned template version (QA runs only);
    * the QA screen's out-of-scope badges read these, never the live template. */
   scope_rules?: Record<string, unknown> | null;

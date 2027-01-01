@@ -258,6 +258,41 @@ async function refocus() {
   });
 }
 
+describe('the imports that no search stands for', () => {
+  const unnamed = {
+    unnamed_files: [{file_name: 'export.ris', records: 3, last_import: '2026-12-30T12:00:00Z'}],
+    unnamed_records: 1,
+  };
+
+  it('names each file with its count, says how to name its source, and opens the import', async () => {
+    serve(() => [row()], true, unnamed);
+    renderSearch();
+    const section = within(await screen.findByRole('region', {name: 'No search recorded'}));
+    expect(section.getByText('export.ris')).toBeInTheDocument();
+    expect(section.getByText('3 with no search, last imported on Dec 30, 2026')).toBeInTheDocument();
+    expect(section.getByText(/^1 more record, from Zotero/)).toBeInTheDocument();
+    expect(section.getByText(/import them again in the same way and choose the source/)).toBeInTheDocument();
+    await userEvent.click(section.getByRole('button', {name: 'Import files'}));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('a viewer sees the files and is asked to do nothing', async () => {
+    serve(() => [row()], false, unnamed);
+    renderSearch();
+    const section = within(await screen.findByRole('region', {name: 'No search recorded'}));
+    expect(section.getByText('export.ris')).toBeInTheDocument();
+    expect(section.queryByRole('button')).toBeNull();
+    expect(section.queryByText(/choose the source/)).toBeNull();
+  });
+
+  it('is not there once every import has its search', async () => {
+    serve(() => [row()], true, {unnamed_files: [], unnamed_records: 0});
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    expect(screen.queryByRole('region', {name: 'No search recorded'})).toBeNull();
+  });
+});
+
 describe('a row and the files of its search', () => {
   it('offers Add file and Log it again where they apply', async () => {
     serve(() => [

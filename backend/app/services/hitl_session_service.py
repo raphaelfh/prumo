@@ -8,6 +8,8 @@ Single entry point for both kinds:
 * ``kind=extraction`` requires ``project_template_id`` directly — extraction
   templates are authored per-project, not cloned from a global pool.
 
+Somebody who can only read (``read_existing``) gets what is there, and nothing is made.
+
 Either way, this service ensures the article has one instance per top-level
 entity type, opens (or resumes) a Run, and parks it in ``EXTRACT`` so the
 UI can immediately record decisions.
@@ -18,12 +20,19 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import AppError
 from app.models.extraction import (
     ExtractionEntityType,
     ProjectExtractionTemplate,
     TemplateKind,
 )
-from app.services.article_read_service import ArticleNotFoundError, hold_for_extraction
+from app.models.extraction_instance import ExtractionInstance
+from app.schemas.extraction import ExtractionErrorCode
+from app.services.article_read_service import (
+    ArticleNotFoundError,
+    hold_for_extraction,
+    owned_article,
+)
 from app.services.current_run import CurrentRunResolver
 from app.services.instance_seeding import ensure_instances
 from app.services.template_clone_service import (
@@ -35,6 +44,20 @@ from app.services.template_versioning import PendingConfigDraftError, clone_temp
 
 class HITLSessionInputError(Exception):
     """The caller passed a kind / template-id combination that doesn't make sense."""
+
+
+class RunNotStartedError(AppError):
+    """A reader opened an article that nobody has started.
+
+    Typed 404 (``error.code = "RUN_NOT_STARTED"``).
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            code=ExtractionErrorCode.RUN_NOT_STARTED.value,
+            message="Nobody has started this article yet, so there is nothing to see.",
+            status_code=404,
+        )
 
 
 class HITLSession:
@@ -56,6 +79,10 @@ class HITLSession:
         # Issue #32: distinguish a freshly created Run (HTTP 201) from a
         # resumed one (HTTP 200) so the endpoint can return correct status.
         self.created = created
+
+
+def _foreign_article(project_id: UUID, article_id: UUID) -> HITLSessionInputError:
+    return HITLSessionInputError(f"article {article_id} does not belong to project {project_id}")
 
 
 class HITLSessionService:
@@ -123,6 +150,54 @@ class HITLSessionService:
             created=created,
         )
 
+    async def read_existing(
+        self,
+        *,
+        kind: TemplateKind,
+        project_id: UUID,
+        article_id: UUID,
+        project_template_id: UUID | None = None,
+        global_template_id: UUID | None = None,
+    ) -> HITLSession:
+        """What :meth:`open_or_resume` would resume, read and not touched.
+
+        For somebody who can only read: opening must leave no run, entry or template behind.
+        """
+        try:
+            await owned_article(self.db, project_id=project_id, article_id=article_id)
+        except ArticleNotFoundError as exc:
+            raise _foreign_article(project_id, article_id) from exc
+        if project_template_id is not None:
+            template_id = await self._named_template(kind, project_id, project_template_id)
+        else:
+            clone = (
+                await self._clone.resolve_existing_clone(project_id, global_template_id)
+                if global_template_id is not None
+                else None
+            )
+            if clone is None:
+                raise RunNotStartedError
+            template_id = clone.id
+        run = await CurrentRunResolver(self.db).resolve(
+            project_id=project_id, article_id=article_id, template_id=template_id
+        )
+        if run is None:
+            raise RunNotStartedError
+        instances = await self.db.execute(
+            select(ExtractionInstance.entity_type_id, ExtractionInstance.id).where(
+                ExtractionInstance.project_id == project_id,
+                ExtractionInstance.article_id == article_id,
+                ExtractionInstance.template_id == template_id,
+            )
+        )
+        return HITLSession(
+            run_id=run.id,
+            kind=kind,
+            project_template_id=template_id,
+            instances_by_entity_type={str(section): str(entry) for section, entry in instances},
+            created=False,
+        )
+
     async def _hold_article(self, *, project_id: UUID, article_id: UUID) -> None:
         # One implementation of the article-in-project predicate, with the
         # scope in the WHERE clause (`.claude/rules/backend.md` § Ownership
@@ -131,9 +206,22 @@ class HITLSessionService:
         try:
             await hold_for_extraction(self.db, project_id=project_id, article_id=article_id)
         except ArticleNotFoundError as exc:
+            raise _foreign_article(project_id, article_id) from exc
+
+    async def _named_template(
+        self, kind: TemplateKind, project_id: UUID, project_template_id: UUID
+    ) -> UUID:
+        tpl = await self.db.get(ProjectExtractionTemplate, project_template_id)
+        if tpl is None or tpl.project_id != project_id:
             raise HITLSessionInputError(
-                f"article {article_id} does not belong to project {project_id}"
-            ) from exc
+                f"project_template_id {project_template_id} not found in project"
+            )
+        if tpl.kind != kind.value:
+            raise HITLSessionInputError(
+                f"project_template_id {project_template_id} has kind={tpl.kind}, "
+                f"expected {kind.value}"
+            )
+        return tpl.id
 
     async def _resolve_project_template(
         self,
@@ -145,17 +233,7 @@ class HITLSessionService:
         user_id: UUID,
     ) -> UUID:
         if project_template_id is not None:
-            tpl = await self.db.get(ProjectExtractionTemplate, project_template_id)
-            if tpl is None or tpl.project_id != project_id:
-                raise HITLSessionInputError(
-                    f"project_template_id {project_template_id} not found in project"
-                )
-            if tpl.kind != kind.value:
-                raise HITLSessionInputError(
-                    f"project_template_id {project_template_id} has kind={tpl.kind}, "
-                    f"expected {kind.value}"
-                )
-            return tpl.id
+            return await self._named_template(kind, project_id, project_template_id)
 
         if kind == TemplateKind.QUALITY_ASSESSMENT:
             if global_template_id is None:

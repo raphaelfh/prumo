@@ -125,6 +125,7 @@ export const protocolFields = {
     limitItemCharacters: 'Each item holds at most {{n}} characters',
     noNullCharacter: 'Remove the null character (U+0000)',
     saveFailed: 'Could not save the protocol',
+    noConnection: 'prumo could not be reached. Your text is kept. Check your internet connection and try again.',
     loadLatestFailed: 'Could not load the latest text. Your edits are kept.',
     restoreFailed: 'Could not restore this version',
     confirmFailed: 'Could not confirm the review type. Try again.',

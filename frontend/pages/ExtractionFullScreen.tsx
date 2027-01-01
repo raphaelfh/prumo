@@ -52,8 +52,9 @@ import {entityTypesFromRunView, instancesFromRunView} from '@/lib/extraction/run
 import {resolveExtractionViewState} from '@/lib/extraction/extractionViewState';
 import {withReviewDecisionStatus} from '@/lib/extraction/proposalDecisionState';
 import {countActionableSuggestions} from '@/lib/ai-extraction/suggestionUtils';
-import {isRunEditable} from '@/lib/runs/editability';
-import {requiredCoordKeys} from '@/lib/runs/requiredCoords';
+import {isRunEditable, mayAnswer} from '@/lib/runs/editability';
+import {noFormText} from '@/lib/runs/openFailure';
+import {emptyQuestions, requiredCoordKeys} from '@/lib/runs/requiredCoords';
 import {firstPendingInstanceId} from '@/lib/runs/suggestionLocate';
 import {t} from '@/lib/copy';
 import type {ExtractionRunStage} from '@/types/ai-extraction';
@@ -76,8 +77,8 @@ export default function ExtractionFullScreen() {
     articleId,
     articleRoute: (id) => `/projects/${projectId}/extraction/${id}`,
   });
-  // Null when the article is not in the project (or not visible to the
-  // caller): the page renders its "not found" state with a Back affordance.
+  // Null when the article is not in the project's list: removed as a duplicate,
+  // and then its run may still open, or not the caller's to see.
   const article = worklist.currentArticle;
   const loading = templatesQuery.isLoading || worklist.isLoading;
   // A failed read, or a project with no active extraction template, surfaces
@@ -137,7 +138,7 @@ export default function ExtractionFullScreen() {
   // The one AI kickoff gate, computed here and threaded down: hidden while
   // the role loads, when no membership was found, and for a viewer.
   const {role, loading: roleLoading} = useProjectMemberRole(projectId ?? '');
-  const canRunAI = !roleLoading && role !== null && role !== 'viewer';
+  const canRunAI = !roleLoading && role !== null && mayAnswer(runDetail, role);
 
   // The comparison access + the viewer write gate.
   const permissions = useComparisonPermissions(projectId || '', currentUserId, 'extraction');
@@ -149,7 +150,7 @@ export default function ExtractionFullScreen() {
   const runValues = useRunValues({
     runDetail,
     currentUserId,
-    enabled: permissions.userRole !== 'viewer',
+    enabled: mayAnswer(runDetail, permissions.userRole),
   });
   const { values, updateValue, saveNow } = runValues;
 
@@ -187,7 +188,7 @@ export default function ExtractionFullScreen() {
   });
 
   // The editable review table: an editing reviewer's surface.
-  const reviewTable = runDetail?.run.kind === 'extraction' && isRunEditable(stage) && permissions.userRole !== 'viewer';
+  const reviewTable = runDetail?.run.kind === 'extraction' && isRunEditable(stage) && mayAnswer(runDetail, permissions.userRole);
   const reader = useRunReader(
     runDetail && !permissions.loading ? !!reviewTable : null,
   );
@@ -195,12 +196,15 @@ export default function ExtractionFullScreen() {
   const lifecycle = useRunLifecycleScreen({
     kind: 'extraction',
     ownLeft: totalFields - completedFields,
+    empty: emptyQuestions(instances, entityTypes, values),
     projectId,
     runId: activeRunId,
     runDetail,
     permissions,
     currentUserId,
     values,
+    unkept: runValues.unkept,
+    keepPublished: runValues.keepPublished,
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
     requiredCoords: requiredCoordKeys(instances, entityTypes),
@@ -208,6 +212,7 @@ export default function ExtractionFullScreen() {
     refreshReaders: refreshFinalizedRun,
     finalizedRunId: finalizedRun?.id ?? null,
     goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
+    goToFirst: (questions) => sectionNavRef.current?.goToFirst(questions),
   });
 
   const selectSuggestion = async (instanceId: string, fieldId: string, id: string, value: unknown) => {
@@ -292,6 +297,7 @@ export default function ExtractionFullScreen() {
     values,
     currentUserId,
     isManager: permissions.userRole === 'manager',
+    onRemoving: runValues.leaveEntries,
     onRemoved: refetchRun,
   });
 
@@ -322,9 +328,11 @@ export default function ExtractionFullScreen() {
   // "template has no fields" (the #324 masking regression).
   const viewState = resolveExtractionViewState({
     bootstrapLoading: loading,
-    hasArticleAndTemplate: !!article && !!template,
+    hasTemplate: !!template,
+    listed: !!article,
     runDetailLoaded: !!runDetail,
     sessionError: sessionResult.error,
+    noForm: sessionResult.noForm,
     runError: runIsError,
     runErrorMessage: runErrorObj instanceof Error ? runErrorObj.message : null,
     questionsCount: entityTypes.reduce((sum, section) => sum + section.fields.length, 0),
@@ -340,6 +348,21 @@ export default function ExtractionFullScreen() {
         <div className="text-center space-y-4">
           <p className="text-destructive">{t('pages', 'extractionScreenErrorLoad')}</p>
           <Button onClick={worklist.exit}>{t('common', 'back')}</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (viewState.kind === 'no-form') {
+    const text = noFormText(viewState.reason);
+    return (
+      <div className="h-full flex items-center justify-center p-4" data-testid={viewState.reason}>
+        <div className="text-center space-y-4 max-w-md">
+          <div className="space-y-2">
+            <h3 className="text-lg font-semibold">{text.title}</h3>
+            <p className="text-muted-foreground">{text.desc}</p>
+          </div>
+          <Button variant="outline" onClick={worklist.exit}>{t('common', 'back')}</Button>
         </div>
       </div>
     );
@@ -398,9 +421,9 @@ export default function ExtractionFullScreen() {
     );
   }
 
-  // Only ``ready`` reaches here, where article and template are non-null;
-  // the guard narrows them for TypeScript.
-  if (!article || !template) {
+  // Only ``ready`` reaches here, where the template is non-null; the guard
+  // narrows it for TypeScript.
+  if (!template) {
     return null;
   }
 
@@ -443,7 +466,8 @@ export default function ExtractionFullScreen() {
         decisionsByCoord: lifecycle.reviewers.summary.decisionsByCoord,
         entityTypes,
         instances,
-        ownValues: values,
+        formValues: values,
+        finalized: lifecycle.finalized,
         currentUserId: userId,
         reviewerLabelById: lifecycle.reviewers.profiles.labelById,
         reviewerAvatarById: lifecycle.reviewers.profiles.avatarById,
@@ -462,7 +486,7 @@ export default function ExtractionFullScreen() {
         reader={reader}
         projectId={projectId || ''}
         articleId={articleId || ''}
-        title={article.title}
+        title={article?.title ?? ''}
         progress={{ completed: completedFields, total: totalFields, pct: completionPercentage }}
         values={runValues}
         ai={{
@@ -489,7 +513,7 @@ export default function ExtractionFullScreen() {
         consensus={{
           entityTypes,
           instances,
-          ownValues: values,
+          formValues: values,
           // A deeper history window (50) so adopted versions rarely fall
           // outside it; a not-yet-loaded/failed map passes null so no coord mislabels.
           aiTrace: {

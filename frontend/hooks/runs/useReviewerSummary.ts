@@ -41,6 +41,8 @@ export interface ReviewerSummary {
   filledCoords: Set<string>;
   /** All distinct (instance, field) coords any reviewer has answered. */
   touchedCoords: Set<string>;
+  /** The reviewers whose latest answer is a cleared one, per coord. */
+  leftEmptyBy: Map<string, string[]>;
 }
 
 const EMPTY_SUMMARY: ReviewerSummary = {
@@ -50,6 +52,7 @@ const EMPTY_SUMMARY: ReviewerSummary = {
   divergentCoords: new Set(),
   filledCoords: new Set(),
   touchedCoords: new Set(),
+  leftEmptyBy: new Map(),
 };
 
 function reviewerKey(
@@ -97,6 +100,7 @@ export function useReviewerSummary(
     const reviewers = new Set<string>();
     const touchedCoords = new Set<string>();
     const filledCoords = new Set<string>();
+    const leftEmptyBy = new Map<string, string[]>();
     const decisionsByCoord = new Map<string, ReviewerDecisionResponse[]>();
     const currentDecisions = new Map<string, ReviewerDecisionResponse>();
 
@@ -104,8 +108,11 @@ export function useReviewerSummary(
       reviewers.add(d.reviewer_id);
       // A cleared answer is no answer: the server publishes without it, so it
       // neither disagrees with a peer's nor fills a required question.
-      if (d.decision === "edit" && isValueEmpty(d.value)) continue;
       const ck = coordKey(d.instance_id, d.field_id);
+      if (d.decision === "edit" && isValueEmpty(d.value)) {
+        leftEmptyBy.set(ck, [...(leftEmptyBy.get(ck) ?? []), d.reviewer_id]);
+        continue;
+      }
       touchedCoords.add(ck);
       if (d.decision !== "reject") filledCoords.add(ck);
 
@@ -138,5 +145,6 @@ export function useReviewerSummary(
     divergentCoords,
     filledCoords,
     touchedCoords,
+    leftEmptyBy,
   };
 }

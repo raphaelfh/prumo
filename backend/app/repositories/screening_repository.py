@@ -57,9 +57,8 @@ def live_assignments(project_id: UUID, phase: ScreeningPhase) -> Select[tuple[Sc
     """The project's ``phase`` assignments whose article is still in the project
     and is not a removed duplicate.
 
-    Members can move an article to another project through PostgREST and nothing binds an
-    assignment's project_id to the article's current project, so a moved article must read as
-    missing. Asked of :data:`LIVE_ARTICLE`, whose lookup keeps the read off the whole article
+    An article may have changed project before migration 0127 refused that, and its assignment
+    stayed behind: it must read as missing. Asked of :data:`LIVE_ARTICLE`, whose lookup keeps the read off the whole article
     list for each assignment.
     """
     return (

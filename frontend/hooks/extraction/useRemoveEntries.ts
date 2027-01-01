@@ -30,6 +30,8 @@ interface UseRemoveEntriesArgs {
   values: Record<string, unknown>;
   currentUserId: string;
   isManager: boolean;
+  /** Told before the removal, so the form does not blame somebody else for it. Call the result when it was refused. */
+  onRemoving: (instanceIds: string[]) => () => void;
   /** Re-derives the instances after a removal (the run view refetch). */
   onRemoved: () => Promise<unknown>;
 }
@@ -44,14 +46,18 @@ function refusal(error: unknown): string {
 }
 
 export function useRemoveEntries(args: UseRemoveEntriesArgs) {
-  const {projectId, articleId, templateId, entityTypes, instances, values, currentUserId, isManager, onRemoved} = args;
+  const {projectId, articleId, templateId, entityTypes, instances, values, currentUserId, isManager, onRemoving, onRemoved} = args;
   const [openId, setOpenId] = useState<string | null>(null);
 
   /** Null when it worked, else the sentence to show. */
   const remove = async (instanceIds: string[]): Promise<string | null> => {
     if (!projectId || !articleId || !templateId || instanceIds.length === 0) return null;
+    const stillThere = onRemoving(instanceIds);
     const failed = await deleteEntries({projectId, articleId, templateId, instanceIds}).then(() => null, refusal);
-    if (failed !== null) return failed;
+    if (failed !== null) {
+      stillThere();
+      return failed;
+    }
     await onRemoved();
     toast.success(t('extraction', 'removeEntryDone'));
     return null;

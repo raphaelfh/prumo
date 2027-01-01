@@ -22,6 +22,7 @@ import {
     DialogTitle
 } from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
+import {ConfirmAction} from "@/components/patterns/ConfirmAction";
 import {RefusedFiles} from "@/components/patterns/RefusedFiles";
 import {IconButton} from "@/components/patterns/IconButton";
 import {Label} from "@/components/ui/label";
@@ -95,11 +96,12 @@ export function ArticleFileUploadDialogNew({
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<FileWithRole[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [asksToClose, setAsksToClose] = useState(false);
   /** Files being opened, to know what they are. */
   const [isReading, setIsReading] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [refused, setRefused] = useState<RefusedFile[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  // The caller closes it too, as soon as a file is stored: what was chosen goes either way.
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
@@ -107,21 +109,24 @@ export function ArticleFileUploadDialogNew({
       setFiles([]);
       setRefused([]);
       setIsReading(false);
+      setIsUploading(false);
+      setIsDragOver(false);
     }
   }
   /** Counts the picks: what is read after the dialog closed is dropped. */
   const picks = useRef(0);
-  /** Closes it a while after everything was stored; never a later opening. */
-  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Counts the openings: an upload left running ends without touching a later one. */
+  const openings = useRef(0);
   useEffect(() => {
-    if (open) return;
-    clearTimeout(closing.current);
-    picks.current += 1;
+    if (!open) return undefined;
+    return () => {
+      picks.current += 1;
+      openings.current += 1;
+    };
   }, [open]);
-  useEffect(() => () => clearTimeout(closing.current), []);
+  const close = () => onOpenChange(false);
   const [hasMainFile, setHasMainFile] = useState(false);
   const [mainFileInfo, setMainFileInfo] = useState<{ filename: string } | null>(null);
-  const [isDragOver, setIsDragOver] = useState(false);
   const [uploadStats, setUploadStats] = useState({
     total: 0,
     completed: 0,
@@ -325,8 +330,7 @@ export function ArticleFileUploadDialogNew({
       return;
     }
     onFilesStaged?.(files.map(({file, role}) => ({file, role})));
-    setFiles([]);
-    onOpenChange(false);
+    close();
   };
 
   // Upload every selected file
@@ -353,7 +357,9 @@ export function ArticleFileUploadDialogNew({
       return;
     }
 
+    const opening = openings.current;
     setIsUploading(true);
+    setAsksToClose(false);
 
     // Set status to uploading with initial progress 0
     setFiles(prev => prev.map(f => ({
@@ -401,37 +407,20 @@ export function ArticleFileUploadDialogNew({
       if (articleId) void queryClient.invalidateQueries({queryKey: articleKeys.files(articleId)});
       if (failedFiles > 0) {
         toast.warning(t('articles', 'uploadPartialCount').replace('{{completed}}', String(completedFiles)).replace('{{failed}}', String(failedFiles)));
-        onFileUploaded?.();
       } else if (unparsedFiles > 0) {
-        // Saved, so the lists refresh; but not "ok": the dialog stays open on the
-        // rows that say which file still needs its parse retried.
         toast.warning(tn('articles', unparsedFiles, 'uploadSavedParseNotQueuedOne', 'uploadSavedParseNotQueued'));
-        onFileUploaded?.();
       } else {
         toast.success(tn('articles', completedFiles, 'uploadSuccessCountOne', 'uploadSuccessCount'));
-        onFileUploaded?.();
-        // Close after 2 seconds
-        closing.current = setTimeout(() => {
-          handleClose();
-        }, 2000);
       }
+      onFileUploaded?.();
     }
 
+    if (opening !== openings.current) return;
     setIsUploading(false);
+    if (completedFiles > 0) close();
   };
 
-  // Close the dialog
-  const handleClose = () => {
-    if (isUploading) {
-        const confirm = window.confirm(t('articles', 'uploadCancelConfirm'));
-      if (!confirm) return;
-    }
-
-    setFiles([]);
-    setIsUploading(false);
-    setIsDragOver(false);
-    onOpenChange(false);
-  };
+  const handleClose = () => (isUploading ? setAsksToClose(true) : close());
 
     // File selection via input
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -764,6 +753,17 @@ export function ArticleFileUploadDialogNew({
           )}
         </DialogFooter>
       </DialogContent>
+      <ConfirmAction
+        // Answered by itself once the last file is there.
+        open={asksToClose && isUploading}
+        onOpenChange={setAsksToClose}
+        title={t('articles', 'uploadCloseTitle')}
+        about={t('articles', 'uploadCloseAbout')}
+        confirmLabel={t('common', 'close')}
+        cancelLabel={t('articles', 'keepOpen')}
+        confirmVariant="default"
+        onConfirm={close}
+      />
     </Dialog>
   );
 }

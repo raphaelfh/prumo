@@ -28,13 +28,12 @@ export function answerText(raw: unknown, field?: AnswerField): string | null {
     return isValueEmpty(measured.value) ? null : `${String(measured.value)} ${String(measured.unit)}`;
   }
   if (typeof inner === 'boolean') return inner ? t('extraction', 'yes') : t('extraction', 'no');
-  if (Array.isArray(inner)) return inner.length ? inner.map(one).join(', ') : null;
+  if (Array.isArray(inner)) return inner.map(one).join(', ');
   if (inner && typeof inner === 'object') {
     const choice = inner as { selected?: unknown; other_text?: unknown; other_texts?: unknown };
     if (Array.isArray(choice.selected)) {
       const others = Array.isArray(choice.other_texts) ? choice.other_texts.filter(Boolean) : [];
-      const all = [...choice.selected.map(one), ...others.map(String)];
-      return all.length ? all.join(', ') : null;
+      return [...choice.selected.map(one), ...others.map(String)].join(', ');
     }
     if ('selected' in choice) return String(choice.other_text || one(choice.selected));
     return JSON.stringify(inner);

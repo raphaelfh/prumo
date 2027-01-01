@@ -18,10 +18,8 @@ from app.models.external_selection import ExternalSelection
 from app.models.screening import ScreeningAssignment
 from app.models.screening_ai import ScreeningAiCheck
 from app.services import screening_ai_only
-from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_ai_only import start_check
 from app.worker.tasks import screening_ai_tasks
-from tests.factories.template_factory import TemplateFactory
 from tests.integration.helpers.ai_check import (
     AGAINST,
     answer_all,
@@ -51,6 +49,7 @@ from tests.integration.helpers.ai_match import (
     url,
     views,
 )
+from tests.integration.helpers.form_answers import extract_article
 from tests.integration.helpers.screening_ai_fixtures import add_view, request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -146,13 +145,7 @@ async def test_the_pool_leaves_out(db_session: AsyncSession) -> None:
     seen = await reading_of(db, project, left_out["seen"])
     await add_view(db, seen, left_out["seen"], reviewer, what="findings")
     await _select_elsewhere(db, project, left_out["selected"])
-    template = await TemplateFactory(db, project, MANAGER).create()
-    await RunLifecycleService(db).create_run(
-        project_id=project,
-        article_id=await _article(db, left_out["work"]),
-        project_template_id=template,
-        user_id=MANAGER,
-    )
+    await extract_article(db, project, await _article(db, left_out["work"]))
     await _hold(db, project, records[20], records[21])
     await db.execute(
         text("UPDATE articles SET abstract = '  ' WHERE id = :a"),

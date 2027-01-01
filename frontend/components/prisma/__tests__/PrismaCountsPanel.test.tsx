@@ -284,7 +284,7 @@ describe('PrismaCountsPanel', () => {
     expect(screen.getByRole('heading', {name: 'Title and abstract screening'})).toBeInTheDocument();
     for (const name of [
       'PubMed 3',
-      'RIS 1',
+      'Source not recorded 1',
       'Records identified 4',
       'Duplicates removed 1',
       'Records not retrieved from the source 1',
@@ -431,7 +431,7 @@ describe('PrismaCountsPanel', () => {
     );
     renderPanel();
 
-    expect(await screen.findByRole('row', {name: 'Zotero 2'})).toBeInTheDocument();
+    expect(await screen.findByRole('row', {name: 'Zotero, source not recorded 2'})).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'Manual 1'})).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'Scopus 4'})).toBeInTheDocument();
     expect(screen.getByRole('row', {name: 'hand_search 6'})).toBeInTheDocument();

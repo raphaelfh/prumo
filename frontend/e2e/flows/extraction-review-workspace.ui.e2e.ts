@@ -443,7 +443,7 @@ test.describe('coarse pointer', () => {
     const handle = page.getByRole('separator', {name: 'Question', exact: true}).first();
     await expect(handle).toBeVisible();
     expect((await handle.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(24);
-    for (const action of [rowFor(page, workspace.coordinates[0].label).getByRole('button', {name: 'Accept extraction', exact: true}), toolbar(page).getByRole('button', {name: 'Next pending question', exact: true})]) {
+    for (const action of [rowFor(page, workspace.coordinates[0].label).getByRole('button', {name: 'Accept extraction', exact: true}), toolbar(page).getByRole('button', {name: 'Next question with no answer', exact: true})]) {
       // The painted control is smaller than its target: ask what a finger 21px off centre hits.
       const missed = await action.evaluate(el => {
         el.scrollIntoView({block: 'center'});

@@ -55,16 +55,13 @@ describe('triggerDownload', () => {
 });
 
 describe('downloadFromUrl', () => {
-  it.each([
-    ['a_b.zip', 'https://s.test/f/1.zip?token=t&download=a_b.zip'],
-    [undefined, 'https://s.test/f/1.zip?token=t&download='],
-  ])('asks the storage for an attachment named %s, in this window', (filename, href) => {
+  it('asks the storage for an attachment under its own name, in this window', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-    downloadFromUrl('https://s.test/f/1.zip?token=t', filename);
+    downloadFromUrl('https://s.test/f/1.zip?token=t');
 
     const anchor = click.mock.contexts[0] as HTMLAnchorElement;
-    expect(anchor.href).toBe(href);
+    expect(anchor.href).toBe('https://s.test/f/1.zip?token=t&download=');
     expect(anchor.target).toBe('');
   });
 });

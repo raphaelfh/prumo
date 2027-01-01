@@ -58,6 +58,12 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
     const resolvedPlaceholder = placeholder ?? t('ui', 'multiSelectPlaceholder');
 
   const [open, setOpen] = useState(false);
+  // The box that Add just made takes the focus; opened again, none does.
+  const [addedIdx, setAddedIdx] = useState<number | null>(null);
+  const changeOpen = (next: boolean) => {
+    setAddedIdx(null);
+    setOpen(next);
+  };
   const [internalSelected, setInternalSelected] = useState<string[]>(() => splitMultiValue(value).selected);
   const [internalOthers, setInternalOthers] = useState<string[]>(() => splitMultiValue(value).others);
 
@@ -90,6 +96,7 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
   };
 
   const addOther = () => {
+    setAddedIdx(internalOthers.length);
     setInternalOthers([...internalOthers, '']);
   };
 
@@ -107,9 +114,9 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
-        <Button aria-label={props.ariaLabel} variant="outline" size={size} className={cn('w-full justify-between', className)} disabled={disabled}>
+        <Button aria-label={props.ariaLabel && `${props.ariaLabel}: ${summary || resolvedPlaceholder}`} variant="outline" size={size} className={cn('w-full justify-between', className)} disabled={disabled}>
             <span className={cn('truncate text-left font-normal', !summary && 'text-muted-foreground')}>{summary || resolvedPlaceholder}</span>
           <ChevronDown aria-hidden className="text-muted-foreground" />
         </Button>
@@ -139,7 +146,7 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
               <div className="space-y-2">
                 {internalOthers.map((txt, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                      <Input value={txt} placeholder={otherPlaceholder ?? t('ui', 'multiSelectTypeHere')}
+                      <Input autoFocus={idx === addedIdx} value={txt} placeholder={otherPlaceholder ?? t('ui', 'multiSelectTypeHere')}
                              onChange={(e) => updateOther(idx, e.target.value)} disabled={disabled}/>
                     <IconButton label={t('ui', 'multiSelectRemoveOther')} onClick={() => removeOther(idx)} disabled={disabled} icon={<X />} />
                   </div>

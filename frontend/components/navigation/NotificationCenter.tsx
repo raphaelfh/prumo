@@ -144,8 +144,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
       updateJob(job.id, {status: 'failed', error: t('navigation', 'exportExpired')});
       return;
     }
-    // The articles file is stored under the id of its job.
-    downloadFromUrl(link.data.url, job.type === 'articles-export' ? 'articles_export.zip' : undefined);
+    downloadFromUrl(link.data.url);
   };
 
     // Observe job status transitions to surface completion/failure toasts.

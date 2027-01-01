@@ -75,7 +75,10 @@ export function ProfileSection() {
     setSaving(true);
     const result = await saveProfile({fullName: values.full_name, avatarUrl});
     if (result.ok) {
+      const typed = form.getValues('full_name');
       form.reset(values);
+      // The field stays open during a save: a newer name is an edit over the saved one.
+      if (typed !== values.full_name) form.setValue('full_name', typed, {shouldDirty: true});
       toast.success(t('user', 'profileUpdated'));
     } else {
       console.error('Error saving profile:', result.error);

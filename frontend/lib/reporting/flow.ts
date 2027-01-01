@@ -1,8 +1,8 @@
 /**
  * PRISMA 2020 flow model: a pure layout over the server's counts. It prints the
  * numbers it is given; whether they add up is the server's `invariant_violations`,
- * checked before this runs. Of its own it only joins the records without a recorded
- * source, and takes the exclusions by AI from the total for those by a person.
+ * checked before this runs. Of its own it only takes the exclusions by AI from the
+ * total for those by a person.
  */
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -128,8 +128,7 @@ function identifiedLines(identified: Identified): Line[] {
   const lines = (rows: Identified) => rows.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count));
   // No logged search names a source of the project, or an older server sends no kind.
   if (!identified.some((s) => s.kind)) return lines(identified);
-  const isUnnamed = ({source, kind}: Identified[number]) => !kind && UNNAMED.includes(source);
-  const unnamed = identified.filter(isUnnamed).reduce((sum, s) => sum + s.count, 0);
+  const isUnnamed = ({source}: Identified[number]) => UNNAMED.includes(source);
   const grouped = GROUPS.flatMap(([group, key]) => {
     const rows = identified.filter((s) => !isUnnamed(s) && groupOf(s) === group);
     if (rows.length === 0) return [];
@@ -138,7 +137,7 @@ function identifiedLines(identified: Identified): Line[] {
     return [{box: heading, full: heading.replace(/:$/, '')}, ...lines(rows)];
   });
   // Before the first heading: after a group it would read as one of its sources.
-  return unnamed > 0 ? [sourceLine(t('reporting', 'sourceNotRecorded'), unnamed), ...grouped] : grouped;
+  return [...lines(identified.filter(isUnnamed)), ...grouped];
 }
 
 function specs(c: PrismaCountsRead): Spec[] {

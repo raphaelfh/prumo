@@ -7,6 +7,8 @@ state-transition events (run created, stage advanced) since those are
 the ones that drive consensus + publish later.
 """
 
+from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -24,6 +26,7 @@ from app.api.v1.endpoints._integrity import (
     is_one_live_run_conflict,
 )
 from app.core.deps import DbSession
+from app.core.error_handler import AppError
 from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
 from app.schemas.extraction_run import (
@@ -38,6 +41,7 @@ from app.schemas.extraction_run import (
     KeepPublishedResponse,
     MarkReadyRequest,
     PublishedStateResponse,
+    PublishRequest,
     ReviewerDecisionResponse,
     RunDetailResponse,
     RunReadyStateResponse,
@@ -65,7 +69,7 @@ from app.services.extraction_run_read_service import (
     list_run_participants,
     scrub_results_ranby,
 )
-from app.services.extraction_run_write import RunWriteError
+from app.services.extraction_run_write import EntryRemovedError, RunWriteError
 from app.services.run_lifecycle_service import (
     CannotReopenRunError,
     CreateRunInputError,
@@ -84,9 +88,11 @@ def _trace(request: Request) -> str | None:
     return getattr(request.state, "trace_id", None)
 
 
-def _run_write_status(exc: RunWriteError) -> int:
-    """A refused coordinate is an unprocessable id (422); a refused stage is 400."""
-    return 422 if exc.reason == "coordinate" else 400
+def _run_write_refusal(exc: RunWriteError) -> AppError | HTTPException:
+    """An entry that is gone is a typed 409, a question off the form 422, a wrong stage 400."""
+    if exc.reason == "entry":
+        return EntryRemovedError()
+    return HTTPException(status_code=422 if exc.reason == "coordinate" else 400, detail=str(exc))
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -250,6 +256,7 @@ async def create_decision(
             proposal_record_id=body.proposal_record_id,
             value=body.value,
             rationale=body.rationale,
+            guarded="expected_current_decision_id" in body.model_fields_set,
             expected_current_decision_id=body.expected_current_decision_id,
         )
     except RunWriteError as e:
@@ -262,7 +269,7 @@ async def create_decision(
             field_id=str(body.field_id),
             error=str(e),
         )
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidDecisionError as e:
         logger.warning(
             "hitl_decision_rejected",
@@ -302,7 +309,7 @@ async def keep_published(
             coordinates=[(c.instance_id, c.field_id) for c in body.coordinates],
         )
     except RunWriteError as e:
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidDecisionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     await db.commit()
@@ -379,7 +386,7 @@ async def create_consensus(
             field_id=str(body.field_id),
             error=str(e),
         )
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidConsensusError as e:
         logger.warning(
             "hitl_consensus_rejected",
@@ -427,18 +434,15 @@ async def advance_run(
     current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[RunSummaryResponse]:
     member_run = await load_run_for_member(db, run_id, current_user_sub)
-    # Reviewer-role gate (mirrors the write endpoints): a stage transition is
-    # a write — and since D8-c a QA extract->consensus advance also
-    # materializes reviewer decision rows. Viewers 403; manager/reviewer/
-    # consensus roles all pass.
-    await ensure_project_reviewer(db, member_run.project_id, current_user_sub)
-    # Finalizing publishes canonical state — an adjudicator action for both
-    # kinds (mirrors /consensus + /approve-finalize). Reviewers drive the
-    # earlier transitions but must not flip a run to FINALIZED, so the direct
-    # /advance route cannot bypass the arbitrator-only finalize authority.
-    # Literal "finalized" (not the model enum) keeps the api→models layering —
+    # Opening the form for answers is anybody's who can review. Every later step
+    # ends the answering for everybody — comparing, publishing, cancelling — so it
+    # belongs to whoever may settle differences, for both kinds, like /consensus,
+    # /approve-finalize and "ready to compare".
+    # Literal "extract" (not the model enum) keeps the api→models layering —
     # the request schema already validates target_stage against the stage set.
-    if body.target_stage == "finalized":
+    if body.target_stage == "extract":
+        await ensure_project_reviewer(db, member_run.project_id, current_user_sub)
+    else:
         await ensure_project_arbitrator(db, member_run.project_id, current_user_sub)
     service = RunLifecycleService(db)
     trace_id = _trace(request)
@@ -456,7 +460,7 @@ async def advance_run(
             target_stage=str(body.target_stage),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         logger.warning(
             "hitl_stage_transition_run_not_found",
@@ -484,34 +488,19 @@ async def advance_run(
     )
 
 
-@router.post("/{run_id}/approve-finalize")
-async def approve_and_finalize_run(
+async def _publish(
+    step: Callable[[RunLifecycleService], Awaitable[tuple[Any, int]]],
+    *,
     run_id: UUID,
     request: Request,
     db: DbSession,
-    current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ApproveFinalizeResponse]:
-    """One-action consensus → finalized for extraction and QA runs.
-
-    Publishes the agreed value for every existing-instance × field coord that is not
-    yet published (reusing the per-coord consensus path), then advances to FINALIZED —
-    atomically, in one transaction/commit. This makes the finalize gates (EmptyFinalize/
-    IncompleteFinalize) satisfiable naturally for a complete run, retiring the
-    no-divergence dead-end. Rejects when a field still diverges unresolved.
-
-    Manager / consensus only — this publishes canonical values and finalizes; the
-    gate lives at the API layer because the service-role session bypasses RLS.
-    """
-    run_summary = await load_run_for_member(db, run_id, current_user_sub)
-    await ensure_project_arbitrator(db, run_summary.project_id, current_user_sub)
-    service = RunLifecycleService(db)
+    """Publish through one of the two doors, and answer every refusal the same way."""
     trace_id = _trace(request)
     try:
-        run, published_count = await service.approve_and_finalize(
-            run_id=run_id, user_id=current_user_sub
-        )
+        run, published_count = await step(RunLifecycleService(db))
     except RunWriteError as e:
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidConsensusError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except OptimisticConcurrencyError as e:
@@ -523,7 +512,7 @@ async def approve_and_finalize_run(
             run_id=str(run_id),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     await db.commit()
@@ -539,6 +528,66 @@ async def approve_and_finalize_run(
             published_count=published_count,
         ),
         trace_id=trace_id,
+    )
+
+
+@router.post("/{run_id}/approve-finalize")
+async def approve_and_finalize_run(
+    run_id: UUID,
+    request: Request,
+    db: DbSession,
+    body: PublishRequest | None = None,
+    current_user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ApproveFinalizeResponse]:
+    """One-action consensus → finalized for extraction and QA runs.
+
+    Publishes the agreed value for every existing-instance × field coord that is not
+    yet published (reusing the per-coord consensus path), then advances to FINALIZED —
+    atomically, in one transaction/commit. This makes the finalize gates (EmptyFinalize/
+    IncompleteFinalize) satisfiable naturally for a complete run, retiring the
+    no-divergence dead-end. Rejects when a field still diverges unresolved, and, for a
+    reopened article, when it would drop published answers the body does not name.
+
+    Manager / consensus only — this publishes canonical values and finalizes; the
+    gate lives at the API layer because the service-role session bypasses RLS.
+    """
+    run_summary = await load_run_for_member(db, run_id, current_user_sub)
+    await ensure_project_arbitrator(db, run_summary.project_id, current_user_sub)
+    drop_published = body.drop_published if body else 0
+    return await _publish(
+        lambda service: service.approve_and_finalize(
+            run_id=run_id, user_id=current_user_sub, drop_published=drop_published
+        ),
+        run_id=run_id,
+        request=request,
+        db=db,
+    )
+
+
+@router.post("/{run_id}/finish-and-publish")
+async def finish_and_publish_run(
+    run_id: UUID,
+    request: Request,
+    db: DbSession,
+    body: PublishRequest | None = None,
+    current_user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ApproveFinalizeResponse]:
+    """Finish and publish in one step, for somebody who has the article to themselves.
+
+    The three steps of a team (ready, consensus, approve) in one transaction, with the same
+    gates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can
+    answer, or did before they left (the run view's ``others``); any refusal leaves the article as it was.
+    """
+    run_summary = await load_run_for_member(db, run_id, current_user_sub)
+    await ensure_project_arbitrator(db, run_summary.project_id, current_user_sub)
+    drop_published = body.drop_published if body else 0
+    return await _publish(
+        lambda service: service.finish_and_publish(
+            run_id=run_id, user_id=current_user_sub, drop_published=drop_published
+        ),
+        run_id=run_id,
+        request=request,
+        db=db,
     )
 
 
@@ -593,7 +642,7 @@ async def reopen_run(
             run_id=str(run_id),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         logger.warning(
             "hitl_reopen_run_not_found",
@@ -664,7 +713,7 @@ async def reopen_run_to_extract(
             run_id=str(run_id),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         logger.warning(
             "hitl_reopen_to_extract_run_not_found",

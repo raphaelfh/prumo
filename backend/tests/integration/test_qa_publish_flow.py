@@ -442,11 +442,7 @@ async def test_qa_advance_to_finalized_requires_arbitrator(
     db_session: AsyncSession,
     auth_as_profile: UUID,  # noqa: ARG001
 ) -> None:
-    """Finalizing is an adjudicator action (mirror extraction): a plain reviewer
-    cannot flip a QA run to FINALIZED via the /advance route, closing the
-    bypass around the arbitrator-only /approve-finalize + /consensus gates. The
-    reviewer can still reach earlier stages (advance to consensus stays
-    reviewer-level, matching extraction)."""
+    """Finalizing through /advance belongs to whoever may settle differences."""
     setup = await _qa_run_in_consensus(db_client, db_session)
     if setup is None:
         pytest.skip("Need a seeded QA template")
@@ -603,8 +599,9 @@ async def test_finalize_rejected_from_wrong_stage(
         json={"target_stage": "finalized"},
     )
     assert res.status_code == 400, res.text
-    # The error message must name the bad transition.
-    assert "cannot transition" in res.json()["error"]["message"].lower()
+    # The message says where the article stands, never the engine's words.
+    assert res.json()["error"]["code"] == "STEP_REFUSED"
+    assert "so nothing was changed" in res.json()["error"]["message"]
 
 
 # ===================== Manual override requires only a value =====================

@@ -17,9 +17,12 @@
  * No hooks, no side-effects, no copy — safe to unit-test and import anywhere.
  */
 
+import type { NoForm } from '@/lib/runs/openFailure';
+
 export type ExtractionViewState =
   | {kind: 'loading'}
   | {kind: 'load-error'}
+  | {kind: 'no-form'; reason: NoForm}
   | {kind: 'run-error'; message: string | null}
   | {kind: 'no-fields'}
   | {kind: 'ready'};
@@ -27,12 +30,16 @@ export type ExtractionViewState =
 export interface ExtractionViewStateInput {
   /** Page bootstrap (templates/worklist) is still loading. */
   bootstrapLoading: boolean;
-  /** Bootstrap finished and produced both an article and a template. */
-  hasArticleAndTemplate: boolean;
+  /** Bootstrap found the project's form. */
+  hasTemplate: boolean;
+  /** The article is in the project's list. One removed as a duplicate is not, and its run may still open. */
+  listed: boolean;
   /** The RunView (``runDetail``) is present — the run has loaded. */
   runDetailLoaded: boolean;
   /** Session-open error message, if the open() call failed. */
   sessionError: string | null;
+  /** Why there is no form to open, when that is no failure. */
+  noForm: NoForm | null;
   /** The RunView fetch (``useRun``) is in an error state. */
   runError: boolean;
   /** Optional RunView error message for display. */
@@ -47,7 +54,7 @@ export function resolveExtractionViewState(
   if (input.bootstrapLoading) {
     return {kind: 'loading'};
   }
-  if (!input.hasArticleAndTemplate) {
+  if (!input.hasTemplate) {
     return {kind: 'load-error'};
   }
 
@@ -55,7 +62,9 @@ export function resolveExtractionViewState(
   // (surface it, with retry) from work still in flight (keep the loader) —
   // never fall through to the "no fields" empty state here.
   if (!input.runDetailLoaded) {
+    if (input.noForm) return {kind: 'no-form', reason: input.noForm};
     if (input.sessionError || input.runError) {
+      if (!input.listed) return {kind: 'load-error'};
       return {kind: 'run-error', message: input.sessionError ?? input.runErrorMessage ?? null};
     }
     return {kind: 'loading'};

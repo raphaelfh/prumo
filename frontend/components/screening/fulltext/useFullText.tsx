@@ -62,7 +62,7 @@ export function useFullText({projectId, isFullText, articleId, rows, canAdd, hea
         onOpenChange={(isOpen) => change(upload.id, {isOpen})}
         articleId={upload.articleId}
         projectId={projectId}
-        onFileUploaded={() => change(upload.id, {isOpen: false, isAdded: true})}
+        onFileUploaded={() => change(upload.id, {isAdded: true})}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           const back = upload.isAdded ? null : addPdfRef.current;

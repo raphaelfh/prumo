@@ -19,8 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
+from app.models.extraction import ExtractionRun
 from tests.integration.conftest import SEED, get_config_draft_marker
 from tests.integration.helpers.batch_fixtures import make_article, remove_as_duplicate
+from tests.integration.helpers.form_answers import answer_form
 
 _SESSION_URL = "/api/v1/hitl/sessions"
 
@@ -1478,6 +1480,11 @@ async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
 
     opened = await db_client.post(_SESSION_URL, json=session(worked))
     assert opened.status_code == 201, opened.text
+    run = await db_session.get(ExtractionRun, UUID(opened.json()["data"]["run_id"]))
+    assert run is not None
+    await answer_form(db_session, run)
+    only_opened = await db_client.post(_SESSION_URL, json=session(untouched))
+    assert only_opened.status_code == 201, only_opened.text
     for article_id in (worked, untouched):
         await remove_as_duplicate(db_session, SEED.primary_project, article_id)
     await db_session.commit()
@@ -1498,3 +1505,33 @@ async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
     for response in (refused, manual):
         assert response.status_code == 409, response.text
         assert response.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"
+
+
+@pytest.mark.asyncio
+async def test_a_form_open_on_a_removed_duplicate_reads_as_closed_and_cannot_be_finished(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_seed_primary: UUID,  # noqa: ARG001
+) -> None:
+    """Somebody has the form open while the article is removed: nothing is answered in it yet."""
+    article_id = await make_article(db_session, SEED.primary_project, "open in a tab")
+    opened = await db_client.post(
+        _SESSION_URL,
+        json={
+            "kind": "extraction",
+            "project_id": str(SEED.primary_project),
+            "article_id": str(article_id),
+            "project_template_id": str(SEED.primary_template),
+        },
+    )
+    assert opened.status_code == 201, opened.text
+    assert opened.json()["data"]["run_view"]["article_removed"] is False
+    run = f"/api/v1/runs/{opened.json()['data']['run_id']}"
+    await remove_as_duplicate(db_session, SEED.primary_project, article_id)
+
+    view = await db_client.get(f"{run}/view")
+    assert view.json()["data"]["article_removed"] is True
+    for door, body in (("ready", {"ready": True}), ("finish-and-publish", {})):
+        refused = await db_client.post(f"{run}/{door}", json=body)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"

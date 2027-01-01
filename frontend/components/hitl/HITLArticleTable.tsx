@@ -33,7 +33,7 @@ import {
 import {Table, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {useArticleSelection} from '@/hooks/extraction/useArticleSelection';
-import {useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
+import {NOTHING_DONE, useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import type {ReviewKind} from '@/lib/comparison/permissions';
@@ -98,7 +98,7 @@ export function HITLArticleTable({
 
   const read = useArticleStatuses({kind, projectId, templateId, templateSchema, scope});
   const articles = read.state === 'ready' ? read.articles : [];
-  const standingOf = read.state === 'ready' ? read.standingOf : () => ({status: 'todo' as const, percent: 0});
+  const standingOf = read.state === 'ready' ? read.standingOf : () => NOTHING_DONE;
 
   const statuses = read.state === 'ready' ? read.statuses : [];
   const fields = filterFields(statuses);

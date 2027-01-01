@@ -14,9 +14,7 @@ import { toFormValue } from '@/lib/extraction/valueSemantics';
  * sibling key (e.g. `unit`) does.
  *
  * Caveat: JS has no int/float distinction, so `5` and `5.0` both stringify to
- * `"5"` here while the backend keeps `5` vs `5.0`. Harmless in practice — form
- * values are stored as strings (`"5"`), never bare JSON numbers — so a numeric
- * mismatch would only arise from a non-form writer, which is out of scope.
+ * `"5"` here. Harmless: the server stores a whole number as an integer.
  */
 export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
@@ -30,7 +28,8 @@ export function stableStringify(value: unknown): string {
  * True when a stored decision holds the same answer as a version or a draft.
  * The decision is a stored envelope and the other a form value, so both are
  * read by `toFormValue` first: comparing the raw shapes made an accepted number
- * with a unit never read as accepted. '' and null are the same emptiness: the
+ * with a unit never read as accepted. The form types a number as text and the
+ * server stores the number, so "5" is 5. '' and null are the same emptiness: the
  * write path stores null for both, and a verbatim adoption of an empty version
  * must not read "Edited by".
  */
@@ -39,9 +38,18 @@ export function decisionMatchesVersion(
   versionValue: unknown,
 ): boolean {
   if (decisionEnvelope === null || decisionEnvelope === undefined) return false;
-  const form = (raw: unknown) => {
-    const value = toFormValue(raw);
-    return stableStringify(value === '' ? null : value);
-  };
-  return form(decisionEnvelope) === form(versionValue);
+  const a = toFormValue(decisionEnvelope);
+  const b = toFormValue(versionValue);
+  return stableStringify(blankAsNull(likeOther(a, b))) === stableStringify(blankAsNull(likeOther(b, a)));
 }
+
+const blankAsNull = (value: unknown) => (value === '' ? null : value);
+
+/** `value`, with a typed number read as one where `other` holds the number. */
+function likeOther(value: unknown, other: unknown): unknown {
+  if (isUnitValue(value) && isUnitValue(other)) return { ...value, value: likeOther(value.value, other.value) };
+  return typeof other === 'number' && typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+}
+
+const isUnitValue = (value: unknown): value is { value: unknown; unit: unknown } =>
+  !!value && typeof value === 'object' && 'value' in value && 'unit' in value;
