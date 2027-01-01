@@ -171,6 +171,6 @@ async def test_resolved_layout_renders_new_sheets(db_session: AsyncSession) -> N
         if value is not None
     )
     assert layout.template_name in flat
-    assert "Consensus" in flat
+    assert "Published answers" in flat
 
     await db_session.rollback()
