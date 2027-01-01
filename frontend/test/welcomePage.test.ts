@@ -10,7 +10,7 @@ import {describe, expect, it, vi} from 'vitest';
 
 vi.hoisted(() => vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co'));
 
-import {SUPABASE_STORAGE_KEY} from '@/config/supabase-env';
+import {SUPABASE_STORAGE_KEY, SUPABASE_URL} from '@/config/supabase-env';
 import {WELCOME_COPY, type WelcomeLanguage} from '@/welcome/copy';
 import {renderWelcome, welcomePage} from '@/welcome/plugin';
 
@@ -28,7 +28,9 @@ function visit(url: string, storage: Record<string, string> | null, language = '
       return Object.create({getItem: (key: string) => storage[key] ?? null}, Object.getOwnPropertyDescriptors(storage));
     },
   };
-  new Function('window', 'location', 'navigator', script.text)(window, {pathname, search, hash, replace}, {language});
+  // Vite fills the address in when it builds the page.
+  const text = script.text.replace('%VITE_SUPABASE_URL%', SUPABASE_URL);
+  new Function('window', 'location', 'navigator', text)(window, {pathname, search, hash, replace}, {language});
   return replace.mock.calls.map(([to]) => to as string);
 }
 
@@ -48,6 +50,10 @@ describe('the way to the welcome page', () => {
   it('leaves a browser that holds a session in the app', () => {
     expect(visit('/', {[SUPABASE_STORAGE_KEY]: '{}'})).toEqual([]);
     expect(visit('/', {[`${SUPABASE_STORAGE_KEY}-code-verifier`]: 'x', 'sb-auth-token': 'x'})).toEqual(['/welcome/']);
+  });
+
+  it('greets a browser left with the session of another Supabase project, which the app never clears', () => {
+    expect(visit('/', {'sb-old-auth-token': '{}'})).toEqual(['/welcome/']);
   });
 
   it.each(['/auth', '/projects/1', '/auth/reset-password', '/oauth/consent'])('leaves %s alone', (path) => {
