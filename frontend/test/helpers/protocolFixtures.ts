@@ -9,6 +9,7 @@ import path from 'node:path';
 
 import {http, HttpResponse} from 'msw';
 
+import {firstBlank} from '@/lib/protocol/blanks';
 import {
   PROTOCOL_FIELDS,
   REVIEW_PHASES,
@@ -129,7 +130,7 @@ const needsOf = (values: Flat, typeChosen: boolean = values.review_type != null)
     key,
     section,
     minimum,
-    missing: key === 'review_type' ? !typeChosen : itemsOf(values[key]) < minimum,
+    missing: key === 'review_type' ? !typeChosen : itemsOf(values[key]) < minimum || firstBlank(values[key]) !== undefined,
   }));
 
 const LABELS = Object.fromEntries(SLOTS.map((slot) => [slot, slot.replaceAll('_', ' ')]));

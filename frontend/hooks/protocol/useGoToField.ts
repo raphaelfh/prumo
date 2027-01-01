@@ -4,7 +4,8 @@ import {useLocation, useNavigate} from 'react-router';
 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {strategyQueryOptions, strategyView} from '@/hooks/search/useStrategyRead';
-import {fieldId, PROTOCOL_KEYS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {firstBlank} from '@/lib/protocol/blanks';
+import {fieldId, PROTOCOL_KEYS, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fieldTarget} from '@/lib/protocol/fieldTarget';
 import {editsIn} from '@/lib/protocol/ledger';
 import {searchViewLink, VIEW_PARAM, viewOf} from '@/lib/protocol/view';
@@ -70,7 +71,8 @@ const newRequest = (): number => (requests.count += 1);
  * Brings a field into view and puts the cursor in it, where `fieldTarget` says it is. In another view it
  * is handed over through the history entry, by its key alone: `ProtocolBody` takes it for the document,
  * `ProtocolSearchView` for Search and its panel. `select` is applied after the focus, and scrolled to
- * inside a long text area; it does not go along to another view.
+ * inside a long text area; it does not go along to another view. Without one, the first blank of a
+ * starting text that is still in the field is selected.
  */
 export function useGoToField(doc: ProtocolDocumentApi): (key: ProtocolFieldKey, select?: Selection) => void {
   const location = useLocation();
@@ -85,9 +87,10 @@ export function useGoToField(doc: ProtocolDocumentApi): (key: ProtocolFieldKey, 
     [location.pathname, location.search],
   );
 
-  return (key, select) => {
+  return (key, asked) => {
     const request = newRequest();
     const {form, ledger, projectId} = doc;
+    const select = asked ?? firstBlank(readValue(form.getValues(), key));
     const params = new URLSearchParams(location.search);
     const view = viewOf(params);
     const typedOrRefused =

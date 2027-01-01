@@ -13108,17 +13108,20 @@ export interface components {
         };
         /**
          * ProtocolNeed
-         * @description One field the protocol needs, and whether it still falls short.
+         * @description One field the protocol needs, or one with a blank to fill, and whether it falls short.
          */
         ProtocolNeed: {
             /** Key */
             key: string;
             /**
              * Minimum
-             * @description Non-blank items the field needs: 1 for a text.
+             * @description Non-blank items the field needs: 1 for a text, 0 for a field that is listed only because a starting text in it still has a [blank].
              */
             minimum: number;
-            /** Missing */
+            /**
+             * Missing
+             * @description Too few items, or a [blank] of a starting text is still in the field.
+             */
             missing: boolean;
             /**
              * Section

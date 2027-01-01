@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from app.services.protocol_blanks import BLANKS
 from app.services.protocol_fields import field_values
 from app.services.protocol_needs import protocol_needs
 
@@ -122,3 +125,39 @@ def test_every_other_type_needs_the_same_sixteen(review_type: str) -> None:
 
     assert _outside_registration(needs) == {k for s, k in NEEDED if s != "registration"}
     assert f"{_M}certainty" not in {n.key for n in needs}
+
+
+def test_a_field_with_a_blank_of_a_starting_text_is_still_open() -> None:
+    def plan(text: str) -> bool:
+        return _missing(_needs(protocol_metadata={"screening_plan": text}), f"{_M}screening_plan")
+
+    assert plan("Two reviewers, or if needed [a third reviewer].") is True
+    assert plan("Two reviewers, or if needed a third one.") is False
+
+
+def test_other_brackets_are_the_persons_own_text() -> None:
+    needs = _needs(
+        search_strategy='"back pain"[tiab] AND exercise[MeSH Terms]',
+        review_rationale="As others found [12], effects vary [0.5 to 0.9].",
+    )
+
+    assert _missing(needs, "search_strategy") is False
+    assert _missing(needs, "review_rationale") is False
+
+
+def test_a_field_nobody_needs_is_listed_while_it_holds_a_blank() -> None:
+    other = f"{_M}other_id_methods"
+    needs = _needs(
+        protocol_metadata={"other_id_methods": "Only two will be searched, [name the two]."}
+    )
+
+    assert next((n.minimum, n.missing) for n in needs if n.key == other) == (0, True)
+    assert other not in {n.key for n in _needs(protocol_metadata={"other_id_methods": "Experts"})}
+
+
+def test_the_blanks_are_those_of_the_starting_texts() -> None:
+    texts = Path(__file__).parents[3] / "frontend/lib/copy/protocolTexts.ts"
+    inserted = re.findall(r"^\s+\w+Text: '(.*)',$", texts.read_text(), re.MULTILINE)
+
+    assert inserted
+    assert set(BLANKS) == {b for text in inserted for b in re.findall(r"\[[^\]]+\]", text)}

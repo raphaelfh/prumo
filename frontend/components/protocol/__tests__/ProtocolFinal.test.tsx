@@ -12,7 +12,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
 import {protocolFinal} from '@/lib/copy/protocolFinal';
-import {fieldId, type ProtocolRead} from '@/lib/protocol/fields';
+import {fieldId, fieldLabel, type ProtocolRead} from '@/lib/protocol/fields';
 import {previousRead} from '@/test/helpers/protocolFixtures';
 import {serveStrategy} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
@@ -160,6 +160,20 @@ describe('the final mark in the header', () => {
     await userEvent.click(inside.getByRole('button', {name: 'Registration fields still open (1)'}));
     expect(rows()).toHaveLength(3);
     expect(inside.getByText('Funding')).toBeInTheDocument();
+  });
+
+  it('names a field that still holds a blank of a starting text, and goes to the blank', async () => {
+    const plan = 'protocol_metadata.screening_plan';
+    await mount({values: {...written((need) => need.section === 'registration'), [plan]: 'Two reviewers, or [a third reviewer].'}});
+    const inside = within(await openMark());
+    expect(inside.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      `${fieldLabel(plan, {})}Fill in the [brackets] of the starting textGo to field`,
+    ]);
+    await userEvent.click(inside.getByRole('button', {name: /^Go to field/}));
+    await closed();
+    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId(plan)));
+    const area = document.activeElement as HTMLTextAreaElement;
+    expect(area.value.slice(area.selectionStart, area.selectionEnd)).toBe('[a third reviewer]');
   });
 
   it('the button counts the open fields without registration; with none it says so and has no number', async () => {

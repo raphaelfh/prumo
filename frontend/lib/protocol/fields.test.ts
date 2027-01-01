@@ -66,6 +66,17 @@ describe('protocol fields', () => {
     expect(openNeeds({}, read)).toHaveLength(22);
   });
 
+  it('counts a field that holds a blank of a starting text, needed or not, and no other bracket', () => {
+    const plan = 'protocol_metadata.screening_plan';
+    const other = 'protocol_metadata.other_id_methods';
+    const read = protocolReadWith({[plan]: 'By two reviewers.'});
+    const open = (edits: Parameters<typeof openNeeds>[0]) => openNeeds(edits, read).map((need) => need.key);
+    expect(open({[plan]: 'Or with [a third reviewer].'})).toContain(plan);
+    expect(open({[plan]: 'As in others [12].'})).not.toContain(plan);
+    expect(open({[other]: 'Only two, [name the two].'})).toContain(other);
+    expect(open({[other]: 'Experts.'})).not.toContain(other);
+  });
+
   it('an unedited field takes the server\'s word, an edited one is counted', () => {
     const read = protocolReadWith({review_type: 'interventional'}, {review_type_chosen: false});
     read.needs = read.needs.map((need) => (need.key === 'review_type' ? {...need, missing: true} : need));
