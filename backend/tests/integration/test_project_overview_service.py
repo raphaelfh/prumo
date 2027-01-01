@@ -432,12 +432,19 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     extraction = await runs(CHARMS_GLOBAL_ID, TemplateKind.EXTRACTION)
     assert await step(MANAGER) == ("extract_reports", 2)
     assert await step(reviewer) == ("extract_reports", 2)
-    # A colleague's mark moves nothing of mine; my own does.
+    # A colleague's mark moves nothing of a reviewer's; their own does.
     ready = ExtractionReviewerReadyRepository(db)
     await ready.upsert(run_id=extraction[0].id, reviewer_id=MANAGER, is_ready=True)
-    assert await step(reviewer) == ("extract_reports", 2)
+    assert (await step(MANAGER), await step(reviewer)) == (
+        ("extract_reports", 1),
+        ("extract_reports", 2),
+    )
     await ready.upsert(run_id=extraction[0].id, reviewer_id=reviewer, is_ready=True)
-    assert await step(reviewer) == ("extract_reports", 1)
+    # Everybody finished it: whoever may compare the answers is told, a reviewer is not.
+    assert (await step(MANAGER), await step(reviewer)) == (
+        ("publish_extraction", 1),
+        ("extract_reports", 1),
+    )
     # Once answers are compared, nobody adds one: the report waits for no reviewer.
     extraction[1].stage = ExtractionRunStage.CONSENSUS.value
     await db.flush()
@@ -446,10 +453,9 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     extraction[1].stage = ExtractionRunStage.EXTRACT.value
     await db.flush()
     assert await step(reviewer) == ("extract_reports", 1)
-    assert await step(MANAGER) == ("extract_reports", 1)
     await ready.upsert(run_id=extraction[1].id, reviewer_id=reviewer, is_ready=True)
-    # What a colleague finished is not told.
-    assert (await step(MANAGER), await step(reviewer)) == (("extract_reports", 1), None)
+    # A manager is asked to answer only where nobody else does.
+    assert (await step(MANAGER), await step(reviewer)) == (("publish_extraction", 2), None)
 
     await publish(extraction)
     assert (await step(MANAGER), await step(reviewer)) == (("choose_quality_tool", 2), None)

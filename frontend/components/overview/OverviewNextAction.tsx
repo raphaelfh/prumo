@@ -91,9 +91,12 @@ const ACTIONS: Record<NextAction['label_key'], ActionCopy> = {
   open_reporting: {label: 'actionOpenReporting', reason: 'reasonAllPublished', line: 'lineAllPublished'},
 };
 
-/** Records that somebody else, and not the caller, still has to answer. */
-function waitsForOthers({screening, full_text: fullText}: ProjectOverviewRead): boolean {
-  return [screening.title_abstract, fullText.progress].some((phase) => phase && phase.team.decided < phase.team.enrolled);
+/** Records or included articles that somebody else, and not the caller, still has to answer or publish. */
+function waitsForOthers({screening, full_text: fullText, extraction, quality}: ProjectOverviewRead): boolean {
+  return (
+    [screening.title_abstract, fullText.progress].some((phase) => phase && phase.team.decided < phase.team.enrolled) ||
+    [extraction, quality].some((stage) => stage.active_templates > 0 && stage.published < stage.in_scope)
+  );
 }
 
 export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {

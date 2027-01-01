@@ -45,16 +45,16 @@ HREFS: dict[OverviewActionKey, str] = {
 
 @dataclass(frozen=True, slots=True)
 class StageFacts:
-    """Extraction or quality, of the included reports. What is in none of the three counts the
-    caller has finished; whether a colleague has is nowhere here."""
+    """Extraction or quality, of the included reports. What is in none of the three counts waits
+    for somebody else."""
 
     templates: int
     """The active forms or tools that ask something."""
     published: int
-    comparing: int
-    """In consensus: the stage of the report, the same for every member."""
+    to_publish: int
+    """Being compared, or finished by everybody; the second is told only to who may compare."""
     yours: int
-    """Neither published nor compared, and not finished by the caller."""
+    """In neither count, and not finished by the caller."""
     unpublished_form: bool
     """No active form asks anything, and one has questions that nobody published."""
 
@@ -118,24 +118,21 @@ def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
         return _action("publish_form")
     if f.extraction.templates == 0:
         return _action("set_up_extraction", f.in_scope)
-    if step := _open_reports(f.extraction, f.in_scope, "extract_reports", "publish_extraction"):
+    if step := _open_reports(f.extraction, "extract_reports", "publish_extraction"):
         return step
     if f.quality.templates == 0:
-        return _action("choose_quality_tool", f.in_scope)
-    return _open_reports(f.quality, f.in_scope, "assess_reports", "publish_quality")
+        done = f.extraction.published >= f.in_scope
+        return _action("choose_quality_tool", f.in_scope) if done else None
+    return _open_reports(f.quality, "assess_reports", "publish_quality")
 
 
 def _open_reports(
-    stage: StageFacts, in_scope: int, answer: OverviewActionKey, publish: OverviewActionKey
+    stage: StageFacts, answer: OverviewActionKey, publish: OverviewActionKey
 ) -> OverviewNextAction | None:
-    """What the reports that are not published lack: a manager publishes those being compared,
-    then answers what they have not finished, then publishes what they have."""
-    if stage.yours > 0:
-        if stage.comparing > 0:
-            return _action(publish, stage.comparing)
-        return _action(answer, stage.yours)
-    left = in_scope - stage.published
-    return _action(publish, left) if left > 0 else None
+    """A manager publishes what is ready, then answers what they have not finished."""
+    if stage.to_publish > 0:
+        return _action(publish, stage.to_publish)
+    return _action(answer, stage.yours) if stage.yours > 0 else None
 
 
 def _reviewer_step(f: OverviewFacts) -> OverviewNextAction | None:

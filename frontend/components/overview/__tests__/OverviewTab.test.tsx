@@ -173,7 +173,20 @@ describe('OverviewTab next action', () => {
     ).toBeInTheDocument();
   });
 
-  it('says nothing needs attention when a reviewer has no action and every record is decided', async () => {
+  it('says it too while a colleague still has an included article', async () => {
+    const done = phaseFixture({team: {enrolled: 5, decided: 5}, personal: {to_screen: 0, conflicts_for_you: 0}});
+    serve({
+      screening: {configured: true, title_abstract: done},
+      full_text: {enabled: true, missing_pdfs: 0, progress: done},
+      extraction: {active_templates: 1, in_scope: 5, published: 4},
+      next_action: null,
+    });
+    renderTab();
+
+    expect(await screen.findByText(/^Nothing for you to do now\./)).toBeInTheDocument();
+  });
+
+  it('says nothing needs attention when a reviewer has no action and everything is decided and published', async () => {
     const done = phaseFixture({team: {enrolled: 5, decided: 5}, personal: {to_screen: 0, conflicts_for_you: 0}});
     serve({
       can_manage: false,
@@ -181,6 +194,8 @@ describe('OverviewTab next action', () => {
       next_action: null,
       screening: {configured: true, title_abstract: done},
       full_text: {enabled: true, missing_pdfs: 0, progress: done},
+      extraction: {active_templates: 1, in_scope: 5, published: 5},
+      quality: {active_templates: 0, in_scope: 5, published: 0},
     });
     renderTab();
 

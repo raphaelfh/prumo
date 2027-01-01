@@ -43,6 +43,7 @@ from app.schemas.project_overview import (
     ProjectOverviewRead,
 )
 from app.schemas.screening import ScreeningPhase
+from app.services.article_progress_service import articles_ready_to_compare
 from app.services.current_run import CurrentRunResolver
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies, waiting_group_count
@@ -143,17 +144,19 @@ async def _stage(
     kind: TemplateKind,
     in_scope: Sequence[UUID],
     *,
-    reviewer_id: UUID | None,
+    user_id: UUID,
+    can_review: bool,
 ) -> tuple[OverviewStage, StageFacts]:
-    """The card of a stage, and with ``reviewer_id`` how many reports are left for them: those
-    whose current run still takes answers, or that have none, and that they have not marked as
-    finished. It reads only their own mark, so it says nothing of a colleague. A form that was
-    published with no question asks nobody anything: no report is left for it."""
+    """The card of a stage, what can be published, and for who can review how many reports are left
+    for them: those whose current run still takes answers, or that have none, and that they have
+    not marked as finished. Of a colleague's mark only ``articles_ready_to_compare`` tells
+    anything. A form that was published with no question asks nobody anything: no report is left
+    for it."""
     template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
     questions = await ExtractionTemplateVersionRepository(db).questions_of(template_ids)
     resolver = CurrentRunResolver(db)
     published: set[UUID] = set()
-    comparing: set[UUID] = set()
+    to_publish: set[UUID] = set()
     article_of: dict[UUID, UUID] = {}
     for template_id in template_ids:
         runs = await resolver.current_by_article(
@@ -162,18 +165,29 @@ async def _stage(
         published |= {
             a for a, run in runs.items() if run.stage == ExtractionRunStage.FINALIZED.value
         }
-        comparing |= {
+        to_publish |= {
             a for a, run in runs.items() if run.stage == ExtractionRunStage.CONSENSUS.value
         }
+        to_publish |= (
+            await articles_ready_to_compare(
+                db,
+                project_id=project_id,
+                template_id=template_id,
+                user_id=user_id,
+                kind=kind.value,
+            )
+            or set()
+        ).intersection(in_scope)
         article_of |= {run.id: a for a, run in runs.items()}
     asking = sum(published for published, _ in questions)
     yours = 0
-    if reviewer_id is not None and asking:
+    to_publish -= published
+    if can_review and asking:
         ready = await ExtractionReviewerReadyRepository(db).ready_run_ids(
-            reviewer_id=reviewer_id, run_ids=article_of.keys()
+            reviewer_id=user_id, run_ids=article_of.keys()
         )
         yours = len(
-            set(in_scope) - published - comparing - {article_of[run_id] for run_id in ready}
+            set(in_scope) - published - to_publish - {article_of[run_id] for run_id in ready}
         )
     card = OverviewStage(
         active_templates=len(template_ids), in_scope=len(in_scope), published=len(published)
@@ -181,7 +195,7 @@ async def _stage(
     return card, StageFacts(
         templates=asking,
         published=len(published),
-        comparing=len(comparing - published),
+        to_publish=len(to_publish),
         yours=yours,
         unpublished_form=not asking and any(drafted for _, drafted in questions),
     )
@@ -228,7 +242,8 @@ async def build_overview(
         project_id,
         templates,
         in_scope=included.ids,
-        reviewer_id=user_id if roles.can_review else None,
+        user_id=user_id,
+        can_review=roles.can_review,
     )
     extraction, extraction_facts = await stage(kind=TemplateKind.EXTRACTION)
     quality, quality_facts = await stage(kind=TemplateKind.QUALITY_ASSESSMENT)

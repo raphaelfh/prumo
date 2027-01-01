@@ -37,14 +37,14 @@ _QUALITY = "?tab=quality&scope=included"
 def stage(
     templates: int = 1,
     published: int = 0,
-    comparing: int = 0,
+    to_publish: int = 0,
     yours: int = 0,
     unpublished_form: bool = False,
 ) -> StageFacts:
     return StageFacts(
         templates=templates,
         published=published,
-        comparing=comparing,
+        to_publish=to_publish,
         yours=yours,
         unpublished_form=unpublished_form,
     )
@@ -96,13 +96,13 @@ MANAGER_STEPS: list[tuple[dict[str, Any], tuple[str, str, int | None]]] = [
         ("publish_form", "?tab=extraction&extractionTab=configuration", None),
     ),
     ({"extraction": stage(published=2, yours=2)}, ("extract_reports", _EXTRACTION, 2)),
-    ({"extraction": stage(published=2)}, ("publish_extraction", _EXTRACTION, 3)),
+    ({"extraction": stage(published=2, to_publish=3)}, ("publish_extraction", _EXTRACTION, 3)),
     (
         {"quality": stage(templates=0)},
         ("choose_quality_tool", "?tab=quality&qaTab=configuration", 5),
     ),
     ({"quality": stage(published=2, yours=3)}, ("assess_reports", _QUALITY, 3)),
-    ({"quality": stage(published=4)}, ("publish_quality", _QUALITY, 1)),
+    ({"quality": stage(published=4, to_publish=1)}, ("publish_quality", _QUALITY, 1)),
     ({}, ("open_reporting", "?tab=prisma", 5)),
 ]
 #: Five included reports, all published in both stages.
@@ -130,16 +130,18 @@ def test_eligibility_is_planned_before_screening_and_never_after_it_began() -> N
     )
 
 
-def test_what_is_being_compared_is_published_before_a_manager_goes_on_extracting() -> None:
-    """The stage is everybody's; who has finished is told of nobody but the caller."""
-    manager = facts(in_scope=5, extraction=stage(published=1, comparing=1, yours=2))
+def test_what_everybody_finished_is_published_before_a_manager_goes_on_extracting() -> None:
+    manager = facts(in_scope=5, extraction=stage(published=1, to_publish=1, yours=2))
     assert pick(manager) == ("publish_extraction", _EXTRACTION, 1)
-    # Nothing is left for them: what they finished waits with what is compared.
-    assert pick(replace(manager, extraction=stage(published=1, comparing=1))) == (
-        "publish_extraction",
-        _EXTRACTION,
-        4,
-    )
+    manager = replace(manager, extraction=stage(published=1, yours=2))
+    assert pick(manager) == ("extract_reports", _EXTRACTION, 2)
+
+
+def test_what_waits_for_a_colleague_is_no_step_of_a_manager() -> None:
+    waiting = facts(in_scope=5, extraction=stage(published=1), quality=stage(yours=5))
+    assert pick(waiting) == ("assess_reports", _QUALITY, 5)
+    # No tool is asked for while data is missing: its step says that all of it is published.
+    assert pick(replace(waiting, quality=stage(templates=0))) is None
 
 
 def test_reporting_is_offered_only_when_nothing_of_the_project_is_open() -> None:

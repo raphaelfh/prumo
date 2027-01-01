@@ -35,17 +35,17 @@ viewer gets none.
 | `attach_missing_pdfs` | manager | a full text needs a PDF |
 | `publish_form` | manager | articles are included and the form has questions, but none that is published |
 | `set_up_extraction` | manager | articles are included and there is no form, or one without a question |
-| `publish_extraction` | manager | the answers of an article are being compared, or the caller has finished every article that is not published |
+| `publish_extraction` | manager | the answers of an article are being compared, or everybody has finished it (`articles_ready_to_compare`) |
 | `extract_reports` | manager, reviewer | an included article is not finished by the caller |
-| `choose_quality_tool` | manager | there is no quality tool |
+| `choose_quality_tool` | manager | every included article has a published extraction and there is no quality tool |
 | `publish_quality`, `assess_reports` | as for the extraction | the same, for the assessments |
 | `open_reporting` | manager, reviewer | every record has an outcome and every included article is published in both stages |
 
 Until somebody chose who decides, a manager gets the steps of the set-up and not the records to screen.
-Whether a colleague finished an article is never told: a manager who finished theirs is sent to
-publish. The rule is `_open_reports` in `services/project_overview_actions.py`.
+Only somebody who may compare the answers is told that everybody finished an article. What waits for a
+colleague is no step.
 
-With no step left, the page says whether records still wait for other people.
+With no step left, the page says whether records or included articles still wait for other people.
 
 An empty project shows the ways to get references (`components/articles/ProjectEntryActions.tsx`) and how
 many needed fields the protocol has left. A viewer is offered none of them and reads who can.
