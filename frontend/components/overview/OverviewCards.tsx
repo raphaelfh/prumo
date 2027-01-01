@@ -107,11 +107,14 @@ function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; no
       {t('overview', 'publishedOutside').replace('{{published}}', String(outsidePublished)).replace('{{n}}', String(outside))}
     </Muted>
   );
+  // Of both, so it comes after both.
+  const incompleteLine = incomplete > 0 && <Muted>{count('incomplete', incomplete, 'incompleteOne')}</Muted>;
   if (included === 0) {
     return (
       <>
         <State>{articles}</State>
         {outsideLine}
+        {incompleteLine}
       </>
     );
   }
@@ -123,8 +126,8 @@ function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; no
           .replace('{{included}}', String(included))}
       </Lead>
       <Bar part={published} whole={included}/>
-      {incomplete > 0 && <Muted>{count('incomplete', incomplete, 'incompleteOne')}</Muted>}
       {outsideLine}
+      {incompleteLine}
     </>
   );
 }

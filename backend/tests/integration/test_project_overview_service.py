@@ -543,6 +543,23 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     assert (view.quality.published, view.quality.incomplete) == (2, 2)
     assert (view.extraction.published, view.extraction.incomplete) == (2, 0)
 
+    # One selected outside prumo counts here as it does in Methods.
+    [outside] = await _articles(db, project_id, 1)
+    await _select(db, project_id, outside)
+    run = await make_run(
+        db,
+        project_id=project_id,
+        article_id=outside,
+        template_id=quality[0].template_id,
+        profile_id=MANAGER,
+        kind=TemplateKind.QUALITY_ASSESSMENT,
+    )
+    await _move(db, [run], ExtractionRunStage.FINALIZED)
+    stage = (await _overview(db, reviewer, project_id)).quality
+    assert (stage.published, stage.external_published, stage.incomplete) == (2, 1, 3)
+    forms = (await forms_facts(db, project_id)).forms
+    assert [f.incomplete for f in forms if f.kind == "quality_assessment"] == [3]
+
 
 async def test_a_type_of_review_without_a_quality_tool_ends_with_extraction(
     db_session: AsyncSession,

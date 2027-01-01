@@ -11155,7 +11155,7 @@ export interface components {
             in_scope: number;
             /**
              * Incomplete
-             * @description Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
+             * @description Of `published` and `external_published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
              */
             incomplete?: number;
             /**
