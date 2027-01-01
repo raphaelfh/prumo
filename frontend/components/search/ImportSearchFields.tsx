@@ -26,12 +26,12 @@ export function ImportSearchFields({value, onChange, disabled}: ImportSearchFiel
       <div className="grid gap-2">
         <Label htmlFor={`${id}-source`}>{t('search', 'importedFrom')}</Label>
         <Select
-          value={value.source ?? NOT_RECORDED}
+          value={value.source === undefined ? '' : (value.source ?? NOT_RECORDED)}
           onValueChange={(next) => onChange({...value, source: next === NOT_RECORDED ? null : (next as SearchSource)})}
           disabled={disabled}
         >
           <SelectTrigger id={`${id}-source`} size="sm">
-            <SelectValue/>
+            <SelectValue placeholder={t('search', 'chooseSource')}/>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NOT_RECORDED}>{t('search', 'notRecorded')}</SelectItem>
@@ -77,7 +77,7 @@ export function ImportSearchFields({value, onChange, disabled}: ImportSearchFiel
         </div>
       )}
 
-      {value.source !== null && (
+      {value.source && (
         <>
           <div className="grid gap-2">
             <Label htmlFor={`${id}-date`}>{t('search', 'searchedOn')}</Label>

@@ -211,12 +211,15 @@ describe('RISImportDialog and the search of a file', () => {
     expect(mixed()).not.toBeInTheDocument();
   });
 
-  it('without a source the body has no search key', async () => {
+  it('waits for the source, and without one the body has no search key', async () => {
     const bodies = serveImport();
     setup();
     await pick(PLAIN_FILE);
-    expect(source()).toHaveTextContent('Several databases / not recorded');
+    expect(source()).toHaveTextContent('Choose a source');
+    expect(importButton()).toBeDisabled();
+    expect(importButton()).toHaveAccessibleDescription('Say where the records came from.');
 
+    await choose('Several databases / not recorded');
     await runImport();
 
     expect(bodies[0]).not.toHaveProperty('search');
@@ -254,7 +257,7 @@ describe('RISImportDialog and the search of a file', () => {
     await choose('Scopus');
 
     await pick(PLAIN_FILE);
-    expect(source()).toHaveTextContent('Several databases / not recorded');
+    expect(source()).toHaveTextContent('Choose a source');
   });
 });
 
@@ -315,6 +318,7 @@ describe('RISImportDialog and a file the project has', () => {
     serveImport(IN_EMBASE);
     setup();
     await pick(PLAIN_FILE);
+    await choose('Several databases / not recorded');
 
     await runImport();
 
@@ -416,7 +420,7 @@ describe('RISImportDialog and a file the project has', () => {
     await release.first();
 
     expect(screen.queryByText(/This file was imported on/)).toBeNull();
-    expect(source()).toHaveTextContent('Several databases / not recorded');
+    expect(source()).toHaveTextContent('Choose a source');
   });
 
   it('an import started while the check is pending keeps its search, and says which one it joined', async () => {

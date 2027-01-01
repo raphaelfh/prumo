@@ -1,6 +1,7 @@
 /**
  * RIS import dialog: parses the file in the browser, previews the records, asks
- * which search found them (unless the project has the file under one already),
+ * which search found them (unless the project has the file under one already; nothing is
+ * preset when the file does not say it, since the source is a figure of the paper),
  * sends them in batches to the typed import endpoint and shows what happened
  * (progress, created, fields left out, copies, refused records, unread lines),
  * with a way to go on after a failed batch and on to Screening. A PubMed file
@@ -277,7 +278,7 @@ export function RISImportDialog({
             setRisFile(read.data);
             setDatabases(bvsDatabaseCounts(read.data.records));
             const keptDraft = kept?.sha256 === read.data.sha256 ? kept.draft : null;
-            setDraft(keptDraft ?? emptySearchDraft(guessSource(read.data.records)));
+            setDraft(keptDraft ?? emptySearchDraft(guessSource(read.data.records) ?? undefined));
             if (read.data.records.length === 0) setWithoutRecords(read.data.format);
         }
     };
