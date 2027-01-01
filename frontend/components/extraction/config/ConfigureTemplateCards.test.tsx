@@ -48,7 +48,7 @@ describe('ConfigureTemplateCards', () => {
   ])('says that no ready form is made for another type of review (%s)', (type, lines) => {
     reviewType.current = type;
     view();
-    expect(screen.queryAllByText(/making your own form is the normal way/)).toHaveLength(lines);
+    expect(screen.queryAllByText(/Making your own form is the normal way/)).toHaveLength(lines);
   });
 
   it('leads with the ready form, CHARMS, in a review of prediction models', () => {

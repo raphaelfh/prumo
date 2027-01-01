@@ -131,15 +131,15 @@ function buildDefaultVisibleColumns(): Record<string, boolean> {
 
 export const DEFAULT_VISIBLE_COLUMNS = buildDefaultVisibleColumns();
 
-/** Up to Screening they fit beside the open sidebar at 1280. */
+/** Up to Screening, with its longest chip, they fit beside the open sidebar at 1280. */
 export const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
-    title: 300,
+    title: 280,
     pdf: 100,
     source: 150,
-    authors: 140,
-    journal: 140,
+    authors: 120,
+    journal: 132,
     year: 80,
-    screening: 160,
+    screening: 204,
     keywords: 160,
     doi: 200,
     abstract: 220,
