@@ -17,6 +17,7 @@ Architectural notes:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -263,15 +264,16 @@ class AIProposalRow:
 @dataclass(frozen=True)
 class AppraisalRow:
     """One record's appraisal roll-up (§7). ``domain_verdicts`` aligns to
-    ``AppraisalModel.domain_fields``; ``overall`` is the worst-case rollup of
-    their rendered labels (consensus / single-user). ``per_reviewer_overall``
-    (``reviewer_id -> Overall``) is populated only in All-users mode.
+    ``AppraisalModel.domain_fields``. ``overall`` is the recorded value
+    (``ExportValue``) of ``AppraisalModel.overall_field``, or, for a tool
+    without that question, the worst-case rollup of the rendered domain labels.
+    ``per_reviewer_overall`` holds the same per reviewer, in All-users mode.
     """
 
     article_id: UUID
     record_label: str
     domain_verdicts: tuple[ExportValue | None, ...]
-    overall: Any  # worst-case rollup (consensus / single-user)
+    overall: Any  # recorded ExportValue, else the worst-case label
     per_reviewer_overall: dict[UUID, Any]  # all-users only: reviewer_id -> Overall
     # Computed overalls, aligned to ``AppraisalModel.derived_labels``; empty for
     # templates that declare no derivation spec.
@@ -293,9 +295,13 @@ class AppraisalModel:
     domain_fields: tuple[FieldDescriptor, ...]  # the verdict field, aligned to domain_labels
     rows: tuple[AppraisalRow, ...]
     # Labels of the template's computed overalls (``derived_judgments`` on its
-    # ``schema`` JSONB). When non-empty they REPLACE the legacy single
-    # worst-case ``Overall`` column; empty keeps the legacy behaviour.
+    # ``schema`` JSONB). When non-empty they REPLACE the
+    # single overall column; empty keeps it.
     derived_labels: tuple[str, ...] = ()
+    # The tool's own "Overall risk of bias" question (PROBAST, QUADAS-2). Its
+    # recorded answer is the ONE overall: it is not a domain, and nothing is
+    # worked out beside it. None: the tool asks no such question.
+    overall_field: FieldDescriptor | None = None
 
 
 @dataclass(frozen=True)
@@ -340,6 +346,10 @@ class ExportLayout:
 # ----------------------------------------------------------------------
 # Service
 # ----------------------------------------------------------------------
+
+
+#: Machine name of the overall question of the seeded tools (app/seed.py).
+_RECORDED_OVERALL_FIELD = "overall_risk_of_bias"
 
 
 def _is_risk_verdict(field: FieldDescriptor) -> bool:
@@ -696,7 +706,9 @@ class ExtractionExportService(LoggerMixin):
         deterministically picks risk_of_bias. The descriptor carries no machine
         ``name``, so selection keys on ``allowed_values``, not the field name.
 
-        Overall = worst-case rollup over the record's rendered domain verdicts.
+        Overall = the recorded answer when the tool asks for one
+        (``overall_risk_of_bias``), else the worst-case rollup over the record's
+        rendered domain verdicts.
         Mode-aware: consensus / single_user -> AppraisalRow.overall from the
         primary slot; all_users -> that plus one rollup per reviewer, in order.
 
@@ -749,13 +761,21 @@ class ExtractionExportService(LoggerMixin):
                 warn_dangling_spec_refs(spec_entries, known)
         derived_labels = tuple(label_by_id.values())
 
+        recorded_overall = next(
+            (pair for pair in domains if pair[1].name == _RECORDED_OVERALL_FIELD), None
+        )
+        if derived_labels:
+            recorded_overall = None
+        elif recorded_overall is not None:
+            domains.remove(recorded_overall)
+
         domain_section_ids = tuple(s.entity_type_id for s, _ in domains)
         domain_labels = tuple(s.label for s, _ in domains)
         domain_fields = tuple(vfield for _, vfield in domains)
         primary = primary_rater(mode, reviewer_id)
         raters = (primary, *(r.reviewer_id for r in reviewers))  # reviewers: all_users only
 
-        def _overall(verdicts: Sequence[ExportValue | None]) -> Any:
+        def _worst_case(verdicts: Sequence[ExportValue | None]) -> Any:
             shown = (
                 None if v is None else display_value(v, f, target="matrix")
                 for v, f in zip(verdicts, domain_fields, strict=True)
@@ -768,14 +788,18 @@ class ExtractionExportService(LoggerMixin):
             if run_id is None:
                 continue
             verdicts: dict[UUID | None, list[ExportValue | None]] = {r: [] for r in raters}
-            for section, vfield in domains:
+            overalls: dict[UUID | None, Any] = {}
+            for section, vfield in (*domains, *([recorded_overall] if recorded_overall else ())):
                 iid = root_instance(article, section.entity_type_id)
-                for rater, column in verdicts.items():
+                for rater in raters:
                     key = None if iid is None else value_key(run_id, iid, vfield.field_id, rater)
-                    column.append(None if key is None else value_map.get(key))
-            per_reviewer_overall = {
-                r.reviewer_id: _overall(verdicts[r.reviewer_id]) for r in reviewers
-            }
+                    value = None if key is None else value_map.get(key)
+                    if recorded_overall is not None and section is recorded_overall[0]:
+                        overalls[rater] = value
+                    else:
+                        verdicts[rater].append(value)
+            if recorded_overall is None:
+                overalls = {rater: _worst_case(column) for rater, column in verdicts.items()}
             # Blank under an overall this article's own version does not define.
             derived_values: tuple[str | None, ...] = tuple(None for _ in label_by_id)
             spec = spec_by_article[article.article_id]
@@ -810,8 +834,10 @@ class ExtractionExportService(LoggerMixin):
                     article_id=article.article_id,
                     record_label=article.article_label,
                     domain_verdicts=tuple(verdicts[primary]),
-                    overall=_overall(verdicts[primary]),
-                    per_reviewer_overall=per_reviewer_overall,
+                    overall=overalls[primary],
+                    per_reviewer_overall={
+                        r.reviewer_id: overalls[r.reviewer_id] for r in reviewers
+                    },
                     derived_values=derived_values,
                 )
             )
@@ -822,6 +848,7 @@ class ExtractionExportService(LoggerMixin):
             domain_fields=domain_fields,
             rows=tuple(rows),
             derived_labels=derived_labels,
+            overall_field=recorded_overall[1] if recorded_overall else None,
         )
 
     # ------------------------------------------------------------------
@@ -1532,9 +1559,14 @@ _SURNAME_PARTICLES = frozenset({
 # fmt: on
 
 
+#: Initials after a surname, as PubMed writes them: "Nguyen T", "Smith JA".
+_INITIALS_RE = re.compile(r"[A-Z]{1,3}")
+
+
 def _extract_surname(first_author: str) -> str:
     """Publication-style surname keeping particles: "Carlo De Feo" → "De Feo";
-    "van der Berg, Anna" → "van der Berg" (the text before a comma)."""
+    "van der Berg, Anna" → "van der Berg" (the text before a comma);
+    "Nguyen T" → "Nguyen" (the text before trailing initials)."""
     cleaned = first_author.strip()
     if not cleaned:
         return ""
@@ -1546,6 +1578,8 @@ def _extract_surname(first_author: str) -> str:
     tokens = cleaned.split()
     if len(tokens) == 1:
         return tokens[0]
+    if _INITIALS_RE.fullmatch(tokens[-1]):
+        return " ".join(tokens[:-1])
 
     # Walk back from the last token; absorb leading particle tokens.
     surname_tokens = [tokens[-1]]

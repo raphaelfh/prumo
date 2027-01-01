@@ -118,7 +118,7 @@ describe('RecordsPage at full text', () => {
   it("nothing left: the included reports, or the colleague's number", async () => {
     const first = openFull([excluded(1)]);
     expect(await heading('You are done')).toBeInTheDocument();
-    expect(await screen.findByRole('link', {name: 'Open included reports'})).toBeInTheDocument();
+    expect(await screen.findByRole('link', {name: 'Open included articles'})).toBeInTheDocument();
     first.unmount();
     clearAnswerQueues();
 

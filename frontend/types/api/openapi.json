@@ -8418,12 +8418,35 @@
             "title": "Article Id",
             "type": "string"
           },
+          "finished_by_caller": {
+            "description": "The caller marked their own work on the current run as finished. Nothing here tells what another person did.",
+            "title": "Finished By Caller",
+            "type": "boolean"
+          },
           "instances": {
             "items": {
               "$ref": "#/components/schemas/ArticleProgressInstanceRead"
             },
             "title": "Instances",
             "type": "array"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "extract",
+                  "consensus",
+                  "finalized"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stage of the article's current run on this template; null when it has none.",
+            "title": "Stage"
           },
           "values": {
             "items": {
@@ -8435,6 +8458,8 @@
         },
         "required": [
           "article_id",
+          "stage",
+          "finished_by_caller",
           "instances",
           "values"
         ],
@@ -22048,7 +22073,7 @@
             "title": "Instrument"
           },
           "overall_labels": {
-            "description": "Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.",
+            "description": "Column names of the overall judgments: the template's derived overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`.",
             "items": {
               "type": "string"
             },

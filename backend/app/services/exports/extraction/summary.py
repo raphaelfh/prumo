@@ -97,7 +97,7 @@ def build_summary(layout: ExportLayout, titles: SheetTitles) -> SheetSpec:
 
     if layout.omitted:
         rows.append(())
-        rows.append((Cell("Reports left out of this file", _HEADER), Cell("Why", _HEADER)))
+        rows.append((Cell("Articles left out of this file", _HEADER), Cell("Why", _HEADER)))
         rows.extend(
             (Cell(o.article_label), Cell(OMIT_REASON_LABELS[o.reason])) for o in layout.omitted
         )

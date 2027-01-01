@@ -203,7 +203,7 @@ def test_summary_lists_each_omitted_article():
     layout = _layout((), (), {}, omitted=omitted)
     spec = build_summary(layout, allocate_titles(layout, ExportShape.COMPLETE, include_matrix=True))
     rows = [tuple(c.value for c in r) for r in spec.rows]
-    start = rows.index(("Reports left out of this file", "Why")) + 1
+    start = rows.index(("Articles left out of this file", "Why")) + 1
     assert rows[start:] == [("Smith 2020b", "Not started"), ("Jones 2019", "Not finished yet")]
 
 

@@ -363,7 +363,7 @@ def test_summary_sheet_lists_each_omitted_article():
     )
     data = build_workbook(layout, ExportShape.COMPLETE, include_matrix=True)
     rows = [tuple(row) for row in _open(data)["Summary"].iter_rows(values_only=True)]
-    assert ("Reports left out of this file", "Why", None, None, None) in rows
+    assert ("Articles left out of this file", "Why", None, None, None) in rows
     assert ("Smith 2020", "Not finished yet", None, None, None) in rows
     assert ("Jones 2019", "Not started", None, None, None) in rows
 

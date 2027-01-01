@@ -20,7 +20,7 @@ from app.services.current_run import CurrentRunResolver
 
 #: How a file names a reason; the export dialog says the same (``lib/copy/scope.ts``).
 OMIT_REASON_LABELS: Final[Mapping[str, str]] = {
-    "outside_scope": "Outside the chosen reports",
+    "outside_scope": "Outside the chosen articles",
     "no_run": "Not started",
     "pending": "Opened, no answers yet",
     "extract": "Not finished yet",

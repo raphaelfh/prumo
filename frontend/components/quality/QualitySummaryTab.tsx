@@ -1,21 +1,22 @@
 /**
- * Quality > Summary: the finalized consensus judgments of the reports in scope
- * as a report-by-domain table, plus a traffic-light plot for the instruments
+ * Quality > Summary: the finalized consensus judgments of the articles in scope
+ * as an article-by-domain table, plus a traffic-light plot for the instruments
  * that have one. The server decides every tone and which overalls exist; the
  * client prints them. A tone is never carried by colour alone.
  */
 import {useRef, type ReactNode} from 'react';
 import {Download} from 'lucide-react';
-import {Link} from 'react-router';
 
 import {HITLActiveTemplateBar} from '@/components/hitl/HITLActiveTemplateBar';
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {ChooseQualityTool} from '@/components/quality/ChooseQualityTool';
 import {TrafficLightPlot} from '@/components/quality/TrafficLightPlot';
 import {ScopedView} from '@/components/scope/ScopedView';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import type {ScopeSelection} from '@/hooks/shared/useScopeSelection';
 import type {ProjectTemplate} from '@/hooks/hitl/useHITLProjectTemplates';
+import type {UseProjectMemberRoleReturn} from '@/hooks/useProjectMemberRole';
 import {useQualitySummary} from '@/hooks/quality/useQualitySummary';
 import {t} from '@/lib/copy';
 import {triggerDownload} from '@/lib/download';
@@ -43,11 +44,11 @@ function JudgmentCell({label, tone}: {label: string | null; tone: Tone}) {
 interface BodyProps {
   projectId: string;
   scope: ListScope;
-  templateId: string | null;
-  isManager: boolean;
+  templateId: string;
+  member: UseProjectMemberRoleReturn;
 }
 
-export function QualitySummaryBody({projectId, scope, templateId, isManager}: BodyProps) {
+export function QualitySummaryBody({projectId, scope, templateId, member}: BodyProps) {
   const query = useQualitySummary(projectId, scope, templateId);
   const plotRef = useRef<HTMLDivElement>(null);
 
@@ -64,18 +65,8 @@ export function QualitySummaryBody({projectId, scope, templateId, isManager}: Bo
   }
 
   const summary = query.data;
-  if (summary.status === 'no_template') {
-    return isManager ? (
-      <Note>
-        {t('qa', 'summaryNoTemplateManager')}{' '}
-        <Link className="underline" to={`/projects/${projectId}?tab=quality&qaTab=configuration`}>
-          {t('qa', 'summaryOpenConfiguration')}
-        </Link>
-      </Note>
-    ) : (
-      <Note>{t('qa', 'summaryNoTemplate')}</Note>
-    );
-  }
+  // The tool was switched off while the tab was open.
+  if (summary.status === 'no_template') return <ChooseQualityTool projectId={projectId} member={member} />;
   if (summary.status === 'no_reports') return <Note>{t('qa', 'summaryNoReports')}</Note>;
 
   const downloadPlot = () => {
@@ -97,7 +88,7 @@ export function QualitySummaryBody({projectId, scope, templateId, isManager}: Bo
           <caption className="sr-only">{t('qa', 'summaryTableLabel')}</caption>
           <thead>
             <tr className="border-b border-border/50 text-left text-muted-foreground">
-              <th scope="col" className="px-2 py-1 font-medium">{t('qa', 'summaryReport')}</th>
+              <th scope="col" className="px-2 py-1 font-medium">{t('qa', 'summaryArticle')}</th>
               {summary.domains.map((domain) => (
                 <th key={domain} scope="col" className="px-2 py-1 font-medium">{domain}</th>
               ))}
@@ -147,21 +138,21 @@ interface TabProps {
   projectId: string;
   selection: ScopeSelection;
   templates: ProjectTemplate[];
-  activeTemplate: ProjectTemplate | null;
+  activeTemplate: ProjectTemplate;
   onSelectTemplate: (templateId: string) => void;
-  isManager: boolean;
+  member: UseProjectMemberRoleReturn;
 }
 
 /** The scope bar and the template selector, around the summary of the chosen scope and template. */
-export function QualitySummaryTab({projectId, selection, templates, activeTemplate, onSelectTemplate, isManager}: TabProps) {
+export function QualitySummaryTab({projectId, selection, templates, activeTemplate, onSelectTemplate, member}: TabProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="px-2">
+      <div className="@container/listbar">
         <HITLActiveTemplateBar templates={templates} activeTemplate={activeTemplate} onSelect={onSelectTemplate} />
       </div>
-      <ScopedView projectId={projectId} selection={selection} templateId={activeTemplate?.id}>
+      <ScopedView projectId={projectId} selection={selection} templateId={activeTemplate.id}>
         {(scope) => (
-          <QualitySummaryBody projectId={projectId} scope={scope} templateId={activeTemplate?.id ?? null} isManager={isManager} />
+          <QualitySummaryBody projectId={projectId} scope={scope} templateId={activeTemplate.id} member={member} />
         )}
       </ScopedView>
     </div>

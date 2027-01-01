@@ -504,7 +504,7 @@ describe("HITLExportDialog", () => {
         renderDialog({currentListIds: []});
         expect(screen.getByTestId("extraction-export-submit")).toBeDisabled();
         await user.click(screen.getByLabelText(/^Codebook only$/i));
-        expect(screen.queryByText(/no reports in this list/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no articles in this list/i)).not.toBeInTheDocument();
         await user.click(screen.getByTestId("extraction-export-submit"));
         await waitFor(() => expect(startExportMock).toHaveBeenCalled());
         expect(startExportMock.mock.calls[0][1]).toMatchObject({
@@ -543,7 +543,7 @@ describe("HITLExportDialog", () => {
         });
         renderDialog();
         expect(screen.getByTestId("extraction-export-preview")).toHaveTextContent(
-            "Reports in this file: 1 of 2",
+            "Articles in this file: 1 of 2",
         );
         expect(screen.getByText("Not finished yet").parentElement).toHaveTextContent("Not finished yet 1");
         // One count, never the length of the list beside it (it said 3 here).
@@ -568,7 +568,7 @@ describe("HITLExportDialog", () => {
         const user = userEvent.setup();
         renderDialog({templates: [PROBAST, QUADAS]});
         await user.click(screen.getByLabelText("QUADAS-2"));
-        expect(screen.getByTestId("extraction-export-preview")).toHaveTextContent("Reports in the PROBAST file: 2 of 6");
+        expect(screen.getByTestId("extraction-export-preview")).toHaveTextContent("Articles in the PROBAST file: 2 of 6");
     });
 
     it("says that a long file is prepared in the background, and nothing when it downloads at once", async () => {

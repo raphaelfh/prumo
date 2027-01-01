@@ -58,6 +58,20 @@ async def test_matrix_and_overall_reuse_the_export_judgment(db_session: AsyncSes
     assert row["overalls"] == [{"label": "High", "tone": "high"}]
 
 
+async def test_a_recorded_overall_replaces_the_worked_out_one(db_session: AsyncSession) -> None:
+    """PROBAST asks for the overall itself: one overall, as recorded, never a second one."""
+    fx = await seed_finalized_qa_run(db_session, domain2_is_overall=True)
+    if fx is None:
+        pytest.skip("dev DB is not seeded")
+    _, body = await _get(
+        db_session, fx.project_id, fx.user_id, f"?scope=all&template_id={fx.qa_template_id}"
+    )
+    data = body["data"]
+    assert data["domains"] == [fx.domain1_label]
+    assert data["overall_labels"] == ["Overall risk of bias"]
+    assert data["rows"][0]["overalls"] == [{"label": "High", "tone": "high"}]
+
+
 async def test_any_instrument_gets_the_table_but_only_three_get_the_plot(
     db_session: AsyncSession,
 ) -> None:

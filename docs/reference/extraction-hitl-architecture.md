@@ -750,6 +750,9 @@ QUADAS-2 are seeded as `extraction_templates_global` rows with
   these two; PROBAST+AI derives them (below).
 - **Overall** = a special domain (`cardinality='one'`) with
   `overall_risk_of_bias` + `overall_applicability` summary fields.
+  The recorded `overall_risk_of_bias` is the only overall of the Appraisal sheet,
+  the quality summary and its figure; a worst-case `Overall` is worked out only for
+  a tool that does not ask the question.
 
 Both flows open a session through the unified
 `POST /api/v1/hitl/sessions` endpoint:

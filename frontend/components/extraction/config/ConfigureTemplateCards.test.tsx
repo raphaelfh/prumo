@@ -1,20 +1,30 @@
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+const reviewType = vi.hoisted(() => ({current: null as string | null | undefined}));
+vi.mock('@/hooks/protocol/useReviewType', () => ({useReviewType: () => reviewType.current}));
 
 import {ConfigureTemplateCards} from './ConfigureTemplateCards';
 
+function view() {
+  const onCreateTemplate = vi.fn();
+  const onImportTemplate = vi.fn();
+  render(
+    <ConfigureTemplateCards projectId="p1" onCreateTemplate={onCreateTemplate} onImportTemplate={onImportTemplate} />,
+  );
+  return {onCreateTemplate, onImportTemplate};
+}
+const actions = () => screen.getAllByRole('button').map((el) => el.textContent);
+
+beforeEach(() => {
+  reviewType.current = null;
+});
+
 describe('ConfigureTemplateCards', () => {
-  it('offers the two ways to get a template and reports each once', async () => {
+  it('offers the two ways to get a form and reports each once', async () => {
     const user = userEvent.setup();
-    const onCreateTemplate = vi.fn();
-    const onImportTemplate = vi.fn();
-    render(
-      <ConfigureTemplateCards
-        onCreateTemplate={onCreateTemplate}
-        onImportTemplate={onImportTemplate}
-      />,
-    );
+    const {onCreateTemplate, onImportTemplate} = view();
 
     await user.click(screen.getByTestId('extraction-open-create'));
     expect(onCreateTemplate).toHaveBeenCalledTimes(1);
@@ -24,14 +34,24 @@ describe('ConfigureTemplateCards', () => {
     expect(onImportTemplate).toHaveBeenCalledTimes(1);
   });
 
-  it('reaches import without naming a specific template', () => {
-    render(<ConfigureTemplateCards onCreateTemplate={vi.fn()} onImportTemplate={vi.fn()} />);
+  it.each([null, 'interventional', 'qualitative'])('leads with an own form and never names CHARMS (%s)', (type) => {
+    reviewType.current = type;
+    view();
+    expect(actions()).toEqual(['Create a form', 'Choose a form']);
+    expect(screen.queryByText(/CHARMS|prediction/i)).toBeNull();
+  });
 
-    // The old screen listed the catalogue here, so the only way in was to
-    // pick an arbitrary template first. The catalogue now lives solely in
-    // the dialog; a per-template entry point must not come back.
-    expect(screen.getByTestId('extraction-open-import')).toBeInTheDocument();
-    expect(document.querySelector('table')).toBeNull();
-    expect(screen.queryByText(/CHARMS/i)).not.toBeInTheDocument();
+  it('leads with the ready form, CHARMS, in a review of prediction models', () => {
+    reviewType.current = 'predictive_model';
+    view();
+    expect(actions()).toEqual(['Choose a form', 'Create a form']);
+    expect(screen.getByText(/CHARMS is made for reviews of prediction models/)).toBeInTheDocument();
+  });
+
+  it('waits for the review type, so that nothing changes place under the hand', () => {
+    reviewType.current = undefined;
+    view();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('status')).toBeInTheDocument();
   });
 });

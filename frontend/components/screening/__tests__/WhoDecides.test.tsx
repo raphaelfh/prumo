@@ -355,7 +355,7 @@ describe('WhoDecides', () => {
 
     const dialog = await openStart(user);
     expect(dialog).toHaveTextContent(
-      '3 articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+      '3 articles already have extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
     );
     expect(dialog).not.toHaveTextContent('may enter or leave');
     expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
@@ -400,7 +400,7 @@ describe('WhoDecides', () => {
     const dialog = await openStart(user);
 
     expect(dialog).toHaveTextContent(
-      '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+      '1 article already has extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
     );
     expect(tick(dialog, 'Mark it as selected outside prumo. You find it under Externally selected.')).toBeChecked();
   });
