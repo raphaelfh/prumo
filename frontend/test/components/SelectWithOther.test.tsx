@@ -66,14 +66,15 @@ describe('MultiSelectWithOther', () => {
         ariaLabel="Stages"
       />,
     );
-    expect(screen.getByRole('button', {name: 'Stages'})).toHaveTextContent('Development only');
+    // The name holds the answer too: an aria-label hides the text inside the button.
+    expect(screen.getByRole('button', {name: 'Stages: Development only'})).toHaveTextContent('Development only');
   });
 
   it('stores the code when an option is checked', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<MultiSelectWithOther options={OPTIONS} value={[]} onChange={onChange} ariaLabel="Stages" />);
-    await user.click(screen.getByRole('button', {name: 'Stages'}));
+    await user.click(screen.getByRole('button', {name: 'Stages: multiSelectPlaceholder'}));
     await user.click(await screen.findByRole('checkbox', {name: 'Development only'}));
     expect(onChange).toHaveBeenCalledWith(['dev']);
   });

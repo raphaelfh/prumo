@@ -15,6 +15,7 @@ import {cn} from '@/lib/utils';
 import type {ExtractionField} from '@/types/extraction';
 import type {AISuggestion} from '@/types/ai-extraction';
 import type {ExtractionReviewTableProps} from './ExtractionReviewTable';
+import {aiNotRunOn} from '@/lib/runs/aiCoverage';
 import {coordKey} from '@/lib/runs/coord';
 import {questionRowId} from '@/lib/runs/questionRow';
 import {PublishedBefore} from '@/components/runs/PublishedBefore';
@@ -29,7 +30,6 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
   const focused = !!review?.navigation.focused && sameReviewCoordinate(review.navigation.current, coordinate);
   const hidden = !!review?.navigation.focused && !focused;
   const history = review?.proposals.filter(proposal => proposal.source === 'ai' && proposal.instance_id === instanceId && proposal.field_id === field.id) ?? [];
-  const aiRan = !!review?.proposals.some(proposal => proposal.source === 'ai');
   const acceptedId = review?.decisions.acceptedProposalIdFor(instanceId, field.id);
   const pendingDecision = review?.decisions.pendingDecision ?? null;
   const pendingProposalId = sameReviewCoordinate(pendingDecision, coordinate) ? pendingDecision?.proposalId : null;
@@ -68,7 +68,7 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
         <PublishedBefore instanceId={instanceId} field={field}/>
       </td>
       <td role="cell" className={cn(cellClass, stacked && '-mt-2 pt-0 pb-2')}>
-        {latest ? <ProposalPreview latest={latest} count={Math.max(history.length, 1)} expanded={expanded} onExpand={() => open()} fieldType={field.field_type} allowedValues={field.allowed_values} accepted={isAccepted(latest)} saving={busy} pending={!!pendingProposalId && pendingProposalId === latest.id} onToggle={() => toggle(latest)} acceptedOlder={!!acceptedOlder} onOpenAccepted={() => open(acceptedOlder?.id)} disclosureId={disclosureId}/> : aiRan ? <span className={cn('block text-xs text-muted-foreground', stacked && 'px-1 pt-1')}>{t('extraction', 'aiNotRun')}</span> : null}
+        {latest ? <ProposalPreview latest={latest} count={Math.max(history.length, 1)} expanded={expanded} onExpand={() => open()} fieldType={field.field_type} allowedValues={field.allowed_values} accepted={isAccepted(latest)} saving={busy} pending={!!pendingProposalId && pendingProposalId === latest.id} onToggle={() => toggle(latest)} acceptedOlder={!!acceptedOlder} onOpenAccepted={() => open(acceptedOlder?.id)} disclosureId={disclosureId}/> : aiNotRunOn(review?.proposals, coordinate) ? <span className={cn('block text-xs text-muted-foreground', stacked && 'px-1 pt-1')}>{t('extraction', 'aiNotRun')}</span> : null}
       </td>
     </tr>
     {(visited || expanded) && getSuggestionsHistory && <tr role="row" hidden={hidden || !expanded} className={cn(stacked && 'block', (hidden || !expanded) && 'hidden')}><td role="cell" colSpan={3} className={cn('min-w-0 px-2 pb-3', stacked && 'block')}>

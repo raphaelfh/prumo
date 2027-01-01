@@ -395,6 +395,7 @@ export default function QualityAssessmentFullScreen() {
                         }}
                         instanceId={instanceId}
                         aiSuggestions={aiSuggestions}
+                        proposals={runDetail?.proposals}
                         onAcceptAI={acceptAISuggestion}
                         onRejectAI={rejectAISuggestion}
                         selectSuggestion={selectAISuggestion}

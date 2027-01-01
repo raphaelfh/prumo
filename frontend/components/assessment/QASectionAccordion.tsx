@@ -47,6 +47,8 @@ import {
   type AISuggestionHistoryItem,
 } from "@/types/ai-extraction";
 import type { components } from "@/types/api/schema";
+import type { RunViewResponse } from "@/hooks/runs/types";
+import { aiNotRunOn } from "@/lib/runs/aiCoverage";
 import { coordKey } from "@/lib/runs/coord";
 import { reviewerName } from "@/lib/runs/reviewerName";
 
@@ -100,6 +102,8 @@ interface QASectionAccordionProps {
    * page passes it down already shaped.
    */
   aiSuggestions?: Record<string, AISuggestion>;
+  /** The run's proposals: what tells a question the AI was not asked. */
+  proposals?: RunViewResponse["proposals"];
   onAcceptAI?: (instanceId: string, fieldId: string) => Promise<void> | void;
   onRejectAI?: (instanceId: string, fieldId: string) => Promise<void> | void;
   selectSuggestion?: (
@@ -143,6 +147,7 @@ export function QASectionAccordion({
   reviewerActivity,
   instanceId,
   aiSuggestions,
+  proposals,
   onAcceptAI,
   onRejectAI,
   selectSuggestion,
@@ -151,7 +156,6 @@ export function QASectionAccordion({
   outOfScope = false,
 }: QASectionAccordionProps) {
   const { entityType, fields } = domain;
-  const aiRan = Object.keys(aiSuggestions ?? {}).length > 0;
 
   // Spec-declared pairings (empty maps for v1 clones / classic templates,
   // which keeps every partition below byte-identical to the old behavior).
@@ -279,7 +283,7 @@ export function QASectionAccordion({
         onChange={onChange ?? ((v) => onValueChange(field.id, v))}
         projectId={projectId}
         aiSuggestion={aiSuggestion}
-        aiRan={withAi && aiRan}
+        aiNotRun={withAi && aiNotRunOn(proposals, { instanceId, fieldId: field.id })}
         onAcceptAI={
           withAi && onAcceptAI ? () => onAcceptAI(instanceId, field.id) : undefined
         }
