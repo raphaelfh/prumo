@@ -290,12 +290,12 @@ test.describe("Quality Assessment HITL flow", () => {
     await expect(question).toContainText(/Required questions with no answer: \d+/);
     await question.getByRole("button", { name: "Publish", exact: true }).click();
 
-    // The article is done: the screen goes to the next article that waits for
-    // this person, or stays and says that none does.
-    const nothingLeft = page.getByText("Nothing is left for you to do in this list.");
-    await expect
-      .poll(async () => page.url() !== qaRunUrl || (await nothingLeft.isVisible()), { timeout: 30000 })
-      .toBe(true);
+    // The article is done, so the screen leaves it: the next article in the
+    // worklist, or the project's quality tab at end-of-queue (2026-08-22).
+    await expect(page).not.toHaveURL(qaRunUrl, { timeout: 30000 });
+    await expect(page).toHaveURL(
+      new RegExp(`/projects/${env.projectId}(/articles/[^/]+/quality-assessment/|\\?tab=quality)`),
+    );
 
     // Re-open the finalized run: the RunHeader RunStatus chip
     // (data-testid="run-stage-current") reads "Published", and survives a reload.
