@@ -14,7 +14,9 @@
  *   - ``error``   last save failed; retries on the next keystroke, when the
  *     browser is back online, and by itself after a growing delay. ``unsaved``
  *     stays true from the failure until a save succeeds, so the leave guard
- *     does not let go while a retry is in flight.
+ *     does not let go while a retry is in flight. Not retried when the
+ *     refusal is final (``isFinal``). An answer in an entry that somebody
+ *     removed is no failure: it is given up, and the others go on.
  *
  * Survivability:
  *   - ``useEffect`` cleanup on unmount fires ``performSave`` so a
@@ -48,6 +50,7 @@ import { t } from '@/lib/copy';
 import { extractValueForSave } from '@/lib/validations/selectOther';
 import { fingerprintCoord, selectDirtyEntries } from '@/lib/extraction/autosaveDirty';
 import { coordKey, parseCoordKey } from '@/lib/runs/coord';
+import { finalSaveText, isEntryRemoved } from '@/lib/runs/refusedSave';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
@@ -154,7 +157,9 @@ interface SaveStatus {
   final?: boolean;
 }
 
-/** The person left the project (403) or what they write to is gone (404): no later try can work. */
+/** The person may not write here any more (403: they left the project, or are a viewer now), or the run
+ * is gone (404): no later try of ANY answer can work. What ends one answer alone (``isEntryRemoved``) is
+ * not in here; every other status is tried again. */
 const isFinal = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 403 || error.status === 404);
 
@@ -348,6 +353,12 @@ export function useAutoSaveProposals(
             // the write never re-dirties its own coord, and a later link-only
             // change still does.
             runAcks[key] = fingerprintCoord(valueData, link);
+            return true;
+          }, (error: unknown) => {
+            // Its entry is gone: this answer is owed no more, and was not saved.
+            if (!isEntryRemoved(error)) throw error;
+            runAcks[key] = fingerprintCoord(valueData, currentLinkByKey[key]);
+            return false;
           });
         }),
       ).then((results) => {
@@ -364,7 +375,7 @@ export function useAutoSaveProposals(
         // up in the computed overall. The error surface is untouched —
         // SaveStatusBadge returns on `saveState === 'error'` before it reads
         // the timestamp.
-        if (isCurrent() && results.some((r) => r.status === 'fulfilled')) patchStatus(currentRun, { lastSavedAt: new Date() });
+        if (isCurrent() && results.some((r) => r.status === 'fulfilled' && r.value)) patchStatus(currentRun, { lastSavedAt: new Date() });
 
         const failures = results.filter(
           (r): r is PromiseRejectedResult => r.status === 'rejected',
@@ -394,7 +405,7 @@ export function useAutoSaveProposals(
             failuresRef.current += 1;
             const final = isFinal(err);
             patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current, final });
-            if (first || asked) toast.error(t('extraction', final ? 'errors_saveNoLongerPossible' : 'errors_autoSaveFailed'));
+            if (first || asked) toast.error(final ? finalSaveText(err) : t('extraction', 'errors_autoSaveFailed'));
           } else {
             // The flush of an article already left: nothing on screen shows it.
             toast.error(t('runs', 'saveFailedElsewhere'));
