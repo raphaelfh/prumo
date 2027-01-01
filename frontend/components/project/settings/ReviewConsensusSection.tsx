@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ErrorState } from '@/components/patterns/ErrorState';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
@@ -98,20 +99,16 @@ export function ReviewConsensusSection({
     ? projectConfig.data.scope_kind === 'project'
     : false;
 
-  // The fallback is named only once the config has loaded cleanly and says so.
+  // The fallback is named only once the config has loaded and says so.
   const showSystemDefault =
-    !projectConfig.isLoading &&
-    !projectConfig.isError &&
-    projectConfig.data !== undefined &&
-    projectConfig.data.scope_kind !== 'project';
+    projectConfig.data !== undefined && projectConfig.data.scope_kind !== 'project';
 
   const isArbitratorIncomplete =
     draft.consensus_rule === 'arbitrator' && !draft.arbitrator_id;
   const saveDisabled =
     !isManager ||
     upsertProject.isPending ||
-    isArbitratorIncomplete ||
-    projectConfig.isLoading;
+    isArbitratorIncomplete;
 
   const handleSaveProject = async () => {
     try {
@@ -139,8 +136,9 @@ export function ReviewConsensusSection({
     }
   };
 
-  const templatesLoading =
-    extractionTemplates.isLoading || qaTemplates.isLoading;
+  const templateReads = [extractionTemplates, qaTemplates].filter((read) => read.data === undefined);
+  const templatesUnread = templateReads.length > 0;
+  const templatesFailed = templateReads.some((read) => read.isError);
 
   return (
     <SettingsPage
@@ -152,7 +150,13 @@ export function ReviewConsensusSection({
       }
     >
       <SettingsGroup title={t('consensus', 'projectDefaultTitle')} hint={t('consensus', 'projectDefaultDesc')}>
-        {projectConfig.isLoading ? (
+        {projectConfig.data === undefined && projectConfig.isError ? (
+          <ErrorState
+            title={t('consensus', 'loadErrorTitle')}
+            message={t('consensus', 'loadErrorBody')}
+            onRetry={() => void projectConfig.refetch()}
+          />
+        ) : projectConfig.data === undefined ? (
           <>
             <Skeleton className="h-8 w-full" />
             <Skeleton className="h-8 w-full" />
@@ -216,7 +220,13 @@ export function ReviewConsensusSection({
       )}
 
       <SettingsGroup title={t('consensus', 'templatesTitle')} hint={t('consensus', 'templatesDesc')}>
-        {templatesLoading ? (
+        {templatesFailed ? (
+          <ErrorState
+            title={t('consensus', 'loadErrorTitle')}
+            message={t('consensus', 'loadErrorBody')}
+            onRetry={() => templateReads.forEach((read) => void read.refetch())}
+          />
+        ) : templatesUnread ? (
           <p className="text-[13px] text-muted-foreground">{t('consensus', 'templatesLoading')}</p>
         ) : allTemplates.length === 0 ? (
           <p className="text-[13px] text-muted-foreground">{t('consensus', 'templatesEmpty')}</p>

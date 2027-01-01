@@ -8,8 +8,8 @@
  */
 
 import {useEffect, useMemo, useState} from 'react';
-import {Bell, CheckCircle2, Clock, Loader2, X, XCircle} from 'lucide-react';
-import {Button} from '@/components/ui/button';
+import {Bell, CheckCircle2, Clock, Download, Loader2, X, XCircle} from 'lucide-react';
+import {Button, buttonVariants} from '@/components/ui/button';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {
@@ -41,8 +41,14 @@ import type {
 } from '@/types/background-jobs';
 import {t} from '@/lib/copy';
 import {extractionExportErrorText} from '@/lib/extraction-export-errors';
-import {getExportStatus as getArticlesExportStatus, type ExportStatusResponse} from '@/services/articlesExportService';
-import {getExportStatus as getExtractionExportStatus} from '@/services/extractionExportService';
+import {downloadFromUrl} from '@/lib/download';
+import {
+    isExportGone,
+    isExportReadFinal,
+    readExportJob,
+    readExportLink,
+    type ExportJob,
+} from '@/services/exportJobService';
 
 interface NotificationCenterProps {
   /** Narrow run header: the bell lives in the kebab. The component stays mounted (it
@@ -78,66 +84,41 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
             isInFlight = true;
             const exportJobs = useBackgroundJobs
                 .getState()
-                .jobs.filter(
-                    (job) =>
-                        (job.type === 'articles-export' || job.type === 'extraction-export') &&
-                        (job.status === 'pending' || job.status === 'running')
-                ) as Array<ArticlesExportJob | ExtractionExportJob>;
+                .jobs.filter(isExportJob)
+                .filter((job) => job.status === 'pending' || job.status === 'running');
 
-            if (exportJobs.length > 0) {
-                await Promise.all(
-                    exportJobs.map((job) => {
-                        // Select the right fetch promise outside any try/catch so
-                        // ternary / conditional expressions are not inside a try
-                        // block (React Compiler restriction: no value-blocks in
-                        // try/catch). Use .then().catch() for the same reason.
-                        const statusFetch =
-                            job.type === 'articles-export'
-                                ? getArticlesExportStatus(job.metadata.backendJobId)
-                                : getExtractionExportStatus(
-                                    job.metadata.projectId,
-                                    job.metadata.backendJobId,
-                                );
-                        return statusFetch.then((status) => {
-                            const exportStatus = status as ExportStatusResponse;
-                            const nextStatus = status.status === 'pending' ? 'running' : status.status;
-                            updateJob(job.id, {
-                                status: nextStatus,
-                                startedAt: job.startedAt ?? Date.now(),
-                                completedAt:
-                                    status.status === 'completed' ||
-                                    status.status === 'failed' ||
-                                    status.status === 'cancelled'
-                                        ? Date.now()
-                                        : undefined,
-                                error: status.error,
-                                progress: exportStatus.progress
-                                    ? {
-                                        phase: exportStatus.progress.stage,
-                                        current: exportStatus.progress.current,
-                                        total: exportStatus.progress.total,
-                                        message: exportStatus.progress.stage,
-                                    }
-                                    : undefined,
-                                metadata: {
-                                    ...job.metadata,
-                                    downloadUrl: status.download_url ?? job.metadata.downloadUrl,
-                                },
-                                stats:
-                                    exportStatus.skipped_files && exportStatus.skipped_files.length > 0
-                                        ? {skipped: exportStatus.skipped_files.length}
-                                        : undefined,
-                            });
-                        }).catch((error: unknown) => {
-                            updateJob(job.id, {
-                                status: 'failed',
-                                completedAt: Date.now(),
-                                error: error instanceof Error ? error.message : t('navigation', 'exportStatusCheckFailed'),
-                            });
+            await Promise.all(
+                exportJobs.map(async (job) => {
+                    const read = await readExportJob(job);
+                    if (!read.ok) {
+                        // A lost connection loses no export: the next read asks again.
+                        if (!isExportReadFinal(read.error)) return;
+                        updateJob(job.id, {
+                            status: 'failed',
+                            completedAt: Date.now(),
+                            error: isExportGone(read.error) ? t('navigation', 'exportExpired') : read.error.message,
                         });
-                    })
-                );
-            }
+                        return;
+                    }
+                    const status = read.data;
+                    const ended = ['completed', 'failed', 'cancelled'].includes(status.status);
+                    updateJob(job.id, {
+                        status: status.status === 'pending' ? 'running' : status.status,
+                        startedAt: job.startedAt ?? Date.now(),
+                        completedAt: ended ? Date.now() : undefined,
+                        error: status.error,
+                        progress: status.progress
+                            ? {
+                                phase: status.progress.stage,
+                                current: status.progress.current,
+                                total: status.progress.total,
+                                message: status.progress.stage,
+                            }
+                            : undefined,
+                        stats: status.skipped_files?.length ? {skipped: status.skipped_files.length} : undefined,
+                    });
+                }),
+            );
             isInFlight = false;
         };
 
@@ -150,6 +131,22 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
             clearInterval(id);
         };
     }, [updateJob]);
+
+  /** The link is asked at the click, as the one of the last read may be too old. */
+  const downloadExport = async (job: ExportJob) => {
+    const link = await readExportLink(job);
+    if (!link.ok) {
+      toast.error(t('navigation', 'exportDownloadFailed'));
+      return;
+    }
+    if (link.data === 'expired') {
+      // The card says it from now on, and a job that fails says so in a message.
+      updateJob(job.id, {status: 'failed', error: t('navigation', 'exportExpired')});
+      return;
+    }
+    // The articles file is stored under the id of its job.
+    downloadFromUrl(link.data.url, job.type === 'articles-export' ? 'articles_export.zip' : undefined);
+  };
 
     // Observe job status transitions to surface completion/failure toasts.
   useBackgroundJobPolling({
@@ -180,6 +177,14 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
         }
         return;
       }
+      if (isExportJob(job)) {
+        // It stays until it is closed: the file is what the person waited for.
+        toast.success(t('navigation', 'exportReady'), {
+          duration: Infinity,
+          action: {label: t('navigation', 'exportDownload'), onClick: () => void downloadExport(job)},
+        });
+        return;
+      }
       toast.success(getCompletionMessage(job), {
         duration: 5000,
           action:
@@ -191,20 +196,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
                           navigate(`/projects/${zoteroJob.metadata.projectId}`);
                       },
                   }
-                  : job.type === 'articles-export' || job.type === 'extraction-export'
-                      ? {
-                          label:
-                              job.type === 'articles-export'
-                                  ? t('articles', 'exportDownload')
-                                  : t('extraction', 'exportButton'),
-                          onClick: () => {
-                              const exportJob = job as ArticlesExportJob | ExtractionExportJob;
-                              if (exportJob.metadata.downloadUrl) {
-                                  window.open(exportJob.metadata.downloadUrl, '_blank', 'noopener,noreferrer');
-                              }
-                          },
-                      }
-                      : undefined,
+                  : undefined,
       });
     },
     onJobFailed: (job) => {
@@ -213,7 +205,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
         toast.error(stopCodeMessage(stopCode), {duration: 7000, action: engineProblemAction(stopCode, projectId)});
         return;
       }
-      if (job.type === 'extraction-export') {
+      if (isExportJob(job)) {
         toast.error(extractionExportErrorText(undefined, job.error), {duration: 7000});
         return;
       }
@@ -264,16 +256,6 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
       navigate(`/projects/${zoteroJob.metadata.projectId}`);
       setOpen(false);
         return;
-    }
-      if (
-          (job.type === 'articles-export' || job.type === 'extraction-export') &&
-          job.status === 'completed'
-      ) {
-          const exportJob = job as ArticlesExportJob | ExtractionExportJob;
-          if (exportJob.metadata.downloadUrl) {
-              window.open(exportJob.metadata.downloadUrl, '_blank', 'noopener,noreferrer');
-          }
-          setOpen(false);
     }
   };
 
@@ -349,6 +331,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
                   job={job}
                   onRemove={handleRemoveJob}
                   onClick={handleJobClick}
+                  onDownload={(exportJob) => void downloadExport(exportJob)}
                   onCancelBatch={handleCancelBatch}
                 />
               ))}
@@ -370,17 +353,15 @@ interface NotificationItemProps {
   job: BackgroundJob;
   onRemove: (jobId: string, e: React.MouseEvent) => void;
   onClick: (job: BackgroundJob) => void;
+  onDownload: (job: ExportJob) => void;
   onCancelBatch: (batchId: string) => void;
 }
 
-function NotificationItem({ job, onRemove, onClick, onCancelBatch }: NotificationItemProps) {
+function NotificationItem({ job, onRemove, onClick, onDownload, onCancelBatch }: NotificationItemProps) {
   const icon = getJobIcon(job);
     const isClickable =
         job.type === 'ai-batch' ||
-        (job.status === 'completed' &&
-            (job.type === 'zotero-import' ||
-                job.type === 'articles-export' ||
-                job.type === 'extraction-export'));
+        (job.status === 'completed' && job.type === 'zotero-import');
 
   return (
     <div
@@ -463,6 +444,18 @@ function NotificationItem({ job, onRemove, onClick, onCancelBatch }: Notificatio
                 <span>{job.stats.pdfsDownloaded} {t('navigation', 'pdfsLabel')}</span>
               )}
             </div>
+          )}
+
+          {isExportJob(job) && job.status === 'completed' && (
+            // A menuitem for the same reason as the stretched one above.
+            <DropdownMenuItem
+              aria-label={t('navigation', 'exportDownloadNamed').replace('{{name}}', getJobTitle(job))}
+              onSelect={() => onDownload(job)}
+              className={cn(buttonVariants({variant: 'outline', size: 'sm'}), 'mt-1 w-fit')}
+            >
+              <Download aria-hidden />
+              {t('navigation', 'exportDownload')}
+            </DropdownMenuItem>
           )}
 
           {/* Timestamp */}
@@ -549,6 +542,10 @@ function AiBatchStatus({job, onCancelBatch}: AiBatchNotificationBodyProps) {
 
 // =================== HELPERS ===================
 
+function isExportJob(job: BackgroundJob): job is ExportJob {
+  return job.type === 'articles-export' || job.type === 'extraction-export';
+}
+
 function getJobIcon(job: BackgroundJob) {
   switch (job.status) {
     case 'running':
@@ -610,7 +607,7 @@ function getJobDescription(job: BackgroundJob): string {
             const skipped = job.stats?.skipped ?? 0;
             return skipped > 0
                 ? t('articles', 'exportSkippedFilesCount').replace('{{n}}', String(skipped))
-                : t('articles', 'exportDownloadReady');
+                : t('navigation', 'exportReady');
         }
         if (job.status === 'failed') {
             return job.error || t('articles', 'exportFailed');
@@ -626,13 +623,13 @@ function getJobDescription(job: BackgroundJob): string {
             return `${t('extraction', 'exportGenerating')} (${metadata.articleCount} ${t('navigation', 'unitArticles')}, ${templateName})`;
         }
         if (job.status === 'completed') {
-            return t('extraction', 'exportSuccessToast');
+            return t('navigation', 'exportReady');
         }
         if (job.status === 'failed') {
             return extractionExportErrorText(undefined, job.error);
         }
         if (job.status === 'cancelled') {
-            return t('extraction', 'exportCancel');
+            return t('articles', 'exportCancelled');
         }
     }
 
@@ -652,13 +649,6 @@ function getCompletionMessage(job: BackgroundJob): string {
 
       return `${t('navigation', 'importComplete')} ${parts.join(', ')}`;
   }
-    if (job.type === 'articles-export') {
-        return t('articles', 'exportDownloadReady');
-    }
-    if (job.type === 'extraction-export') {
-        return t('extraction', 'exportSuccessToast');
-    }
-
     return t('navigation', 'taskCompleteSuccess');
 }
 

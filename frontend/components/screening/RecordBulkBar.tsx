@@ -1,18 +1,9 @@
-/** What stands over a list while rows are checked, and the CSV download it shares with the export of excluded reports. */
+/** What stands over a list while rows are checked. */
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {downloadCsv} from '@/lib/download';
 import {recordsToCsv} from '@/lib/screening/records';
 import type {ScreeningRecordRow} from '@/services/screeningService';
-
-export function downloadCsv(csv: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  // Revoking synchronously can cancel the download in Safari and Firefox.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
 
 /** "N selected" with Export selected (CSV). */
 export function RecordBulkBar({rows, checkedIds}: {rows: ScreeningRecordRow[]; checkedIds: ReadonlySet<string>}) {

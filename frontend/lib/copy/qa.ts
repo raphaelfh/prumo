@@ -8,7 +8,20 @@
  */
 export const qa = {
   // QualityAssessmentInterface (project landing)
-  noTemplatesTitle: 'No quality-assessment templates seeded',
+  toolsErrorTitle: 'The quality tools could not be loaded',
+  // Before a tool is chosen (ChooseQualityTool)
+  noToolTitle: 'There is no tool yet',
+  noToolOthers: 'The project manager has not chosen a tool yet.',
+  chooseToolTitle: 'Choose a quality tool',
+  chooseToolBody: 'Your team uses it to judge every article. You can add another tool later, in Configuration.',
+  chooseToolNoneFits: 'None of these tools is made for your type of review. Check that the one you choose fits.',
+  // What each tool is for; a tool made elsewhere shows its own description.
+  toolForProbast: 'For studies of prediction models (2019).',
+  toolForProbastAi: 'For studies of prediction models, also those made with AI (2025). It has more questions than PROBAST.',
+  toolForQuadas2: 'For studies of how well a test finds a condition (2011).',
+  toolFits: 'Fits your review type',
+  useTool: 'Use this tool',
+  useToolNamed: 'Use this tool: {{name}}',
   untitledArticle: 'Untitled article',
   tableOpenRowAria: 'Open assessment for {{title}}',
 
@@ -72,17 +85,14 @@ export const qa = {
   tabSummary: 'Summary',
   tabConfiguration: 'Configuration',
 
-  // Summary tab (consensus judgments of the reports in scope)
+  // Summary tab (consensus judgments of the articles in scope)
   summaryLoading: 'Loading the quality summary',
   summaryError: 'Could not load the quality summary',
-  summaryNoTemplate: 'No assessment template is active for this project.',
-  summaryNoTemplateManager: 'No assessment template is active. Enable one in Configuration.',
-  summaryOpenConfiguration: 'Open Configuration',
-  summaryNoReports: 'No reports with finalized assessments are in this scope.',
-  summaryReport: 'Report',
+  summaryNoReports: 'No assessment is published yet. An article appears here once its assessment is published.',
+  summaryArticle: 'Article',
   summaryTruncated:
-    'The table and plot show only the first reports in scope; the in-scope total counts all of them. Export the assessment to get every report.',
-  summaryTableLabel: 'Consensus judgments by report and domain',
+    'The table and plot show only the first articles in scope; the in-scope total counts all of them. Export the assessment to get every article.',
+  summaryTableLabel: 'Consensus judgments by article and domain',
   summaryDownloadSvg: 'Download SVG',
   plotTitle: 'Risk of bias traffic light plot',
   toneHigh: 'High',
@@ -90,20 +100,14 @@ export const qa = {
   toneLow: 'Low',
   toneNone: 'Not judged',
 
-  // Dashboard cards
-  dashboardAssessmentsStarted: 'Assessments started',
-  dashboardShareStarted: 'Share of articles started',
-
   // Tab descriptions
-  dashboardDesc: 'Project-level quality-assessment progress',
-  dashboardLoadError: 'Couldn’t load quality-assessment progress.',
   configurationDesc: 'Choose which quality-assessment tools the project runs',
 
   // Configuration tab
   configHeader: 'Quality-assessment tools',
   configCountFormat: '{{enabled}}/{{total}} enabled',
   configEmptyGlobals:
-    'No quality-assessment templates available. Seed PROBAST, PROBAST+AI and QUADAS-2 first.',
+    'No quality tool is available here. Ask the person who runs this prumo server to add them.',
   configToggleEnable: 'Enable',
   configToggleDisable: 'Disable',
 
@@ -146,10 +150,4 @@ export const qa = {
 
   // Active template bar
   activeTemplateLabel: 'Active tool:',
-  activeTemplateNone:
-    'No tool enabled — open Configuration to enable PROBAST, PROBAST+AI or QUADAS-2.',
-
-  // Empty article-table state
-  noArticlesForListTitle: 'No articles to assess',
-  noArticlesForListDesc: 'Once articles are added to the project they appear here.',
 };

@@ -825,26 +825,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/articles/match-files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Match Article Files
-         * @description One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.
-         */
-        post: operations["match_article_files_api_v1_projects__project_id__articles_match_files_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{project_id}/articles/scope": {
         parameters: {
             query?: never;
@@ -4958,23 +4938,6 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[MatchFilesResult] */
-        ApiResponse_MatchFilesResult_: {
-            /** @description Response data */
-            data?: components["schemas"]["MatchFilesResult"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
         /** ApiResponse[MeshHeadingRead] */
         ApiResponse_MeshHeadingRead_: {
             /** @description Response data */
@@ -6855,8 +6818,18 @@ export interface components {
              * Format: uuid
              */
             article_id: string;
+            /**
+             * Finished By Caller
+             * @description The caller marked their own work on the current run as finished. Nothing here tells what another person did.
+             */
+            finished_by_caller: boolean;
             /** Instances */
             instances: components["schemas"]["ArticleProgressInstanceRead"][];
+            /**
+             * Stage
+             * @description Stage of the article's current run on this template; null when it has none.
+             */
+            stage: ("pending" | "extract" | "consensus" | "finalized") | null;
             /** Values */
             values: components["schemas"]["ArticleProgressValueRead"][];
         };
@@ -8675,56 +8648,6 @@ export interface components {
             total_results?: number | null;
         };
         /**
-         * FileMatchCandidate
-         * @description A full-text report a file may belong to. Nothing about its screening state.
-         */
-        FileMatchCandidate: {
-            /**
-             * Article Id
-             * Format: uuid
-             */
-            article_id: string;
-            /**
-             * Has Main
-             * @description The report already has a MAIN file.
-             */
-            has_main: boolean;
-            /** Title */
-            title: string;
-        };
-        /**
-         * FileMatchItem
-         * @description One picked file: its name (echoed back) and the identifiers read from its metadata.
-         */
-        FileMatchItem: {
-            /** Doi */
-            doi?: string | null;
-            /** Filename */
-            filename: string;
-            /** Pmid */
-            pmid?: string | null;
-        };
-        /**
-         * FileMatchResult
-         * @description ``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.
-         */
-        FileMatchResult: {
-            /** Candidates */
-            candidates: components["schemas"]["FileMatchCandidate"][];
-            /** Filename */
-            filename: string;
-            /**
-             * Index
-             * @description Zero-based position of the file in the request.
-             */
-            index: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "matched" | "ambiguous" | "unmatched";
-        };
-        /**
          * FormRunsRequest
          * @description Request body for POST /api/v1/articles/form-runs.
          *
@@ -9460,19 +9383,6 @@ export interface components {
              */
             ready: boolean;
         };
-        /** MatchFilesRequest */
-        MatchFilesRequest: {
-            /** Files */
-            files: components["schemas"]["FileMatchItem"][];
-        };
-        /** MatchFilesResult */
-        MatchFilesResult: {
-            /**
-             * Results
-             * @description One entry per requested file, in request order.
-             */
-            results: components["schemas"]["FileMatchResult"][];
-        };
         /**
          * MeshHeadingHit
          * @description A MeSH heading and its descriptor.
@@ -9944,6 +9854,8 @@ export interface components {
             every_search_has_query?: boolean;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
+            /** @description Always sent; null only from an older API. */
+            forms?: components["schemas"]["MethodsForms"] | null;
             full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
@@ -9981,6 +9893,83 @@ export interface components {
              * @description Retired; always null.
              */
             title_abstract_reviewers?: null;
+        };
+        /**
+         * MethodsForm
+         * @description One active form, over the reports of the review whose answers are published.
+         */
+        MethodsForm: {
+            /** Ai Models */
+            ai_models: string[];
+            /**
+             * Ai Reports
+             * @description Of `published`, those in which an AI suggested answers.
+             */
+            ai_reports: number;
+            /**
+             * By One
+             * @description Of them, those in which one person gave answers.
+             */
+            by_one: number;
+            /**
+             * By Two
+             * @description Those in which two or more people did. In neither figure when nobody's own answer is stored.
+             */
+            by_two: number;
+            /**
+             * Differed
+             * @description Of them, those with differing answers.
+             */
+            differed: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "extraction" | "quality_assessment";
+            /** Name */
+            name: string;
+            /**
+             * Published
+             * @description Reports with published answers, as an export counts them.
+             */
+            published: number;
+            /**
+             * Questions By Two
+             * @description Questions that two or more people answered in the same report.
+             */
+            questions_by_two: number;
+            /**
+             * Settled By Answerer
+             * @description Of `differed`, those settled by one of the people who answered.
+             */
+            settled_by_answerer: number;
+            /**
+             * Settled By Other
+             * @description Those settled by somebody who had not answered.
+             */
+            settled_by_other: number;
+            /**
+             * Versions
+             * @description The form's versions behind the answers, ascending.
+             */
+            versions: number[];
+        };
+        /**
+         * MethodsForms
+         * @description Data extraction and quality assessment. Nothing in it is about a report whose answers are
+         *     not published, beyond how many reports the review has.
+         */
+        MethodsForms: {
+            /**
+             * Forms
+             * @description Active forms with a published report, extraction first.
+             */
+            forms: components["schemas"]["MethodsForm"][];
+            /**
+             * In Review
+             * @description Included reports and those selected outside prumo; every record while screening is not set up.
+             */
+            in_review: number;
         };
         /**
          * MethodsPhaseFacts
@@ -13138,7 +13127,7 @@ export interface components {
             instrument: string | null;
             /**
              * Overall Labels
-             * @description Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.
+             * @description Column names of the overall judgments: the template's derived overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`.
              */
             overall_labels: string[];
             /** Rows */
@@ -15198,6 +15187,11 @@ export interface components {
              * @default false
              */
             settled_by_me: boolean;
+            /**
+             * Settled By Name
+             * @description Who recorded what was agreed, for a caller who sees the answers of the record. Null when nobody did, or their profile has no name.
+             */
+            settled_by_name?: string | null;
         };
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {
@@ -19547,53 +19541,6 @@ export interface operations {
                 content?: never;
             };
             /** @description The hash is not 64 lower-case hexadecimal digits */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    match_article_files_api_v1_projects__project_id__articles_match_files_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MatchFilesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_MatchFilesResult_"];
-                };
-            };
-            /** @description A member without a reviewer-capable role (a viewer) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not a member of the project, or no such project */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No files, more than 200, a blank file name, or an unknown or oversized field */
             422: {
                 headers: {
                     [name: string]: unknown;

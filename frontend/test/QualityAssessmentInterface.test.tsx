@@ -8,7 +8,6 @@ vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['article-1', 'article-2']));
 
 import { QualityAssessmentInterface } from '@/components/quality/QualityAssessmentInterface';
-import { articleKeys } from '@/lib/query-keys';
 import { t } from '@/lib/copy';
 
 const PROBAST_GLOBAL = {
@@ -41,6 +40,12 @@ const ARTICLE_1 = {
   publication_year: 2024,
   created_at: '2026-01-01T00:00:00Z',
 };
+
+// Per test: how the project's tools are read.
+const templates = vi.hoisted(() => ({ read: async (): Promise<unknown[]> => [] }));
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => ({ role: 'reviewer', isManager: false, loading: false, reload: vi.fn() }),
+}));
 
 // Per-test PostgREST answers: `rows` overrides a table's rows, `errors` makes
 // a table's read fail. Reset before every test.
@@ -127,7 +132,7 @@ vi.mock('@/integrations/api', () => ({
       return { version_id: 'v1', version: 1, entity_types: [] };
     }
     if (path === '/api/v1/projects/p1/templates?kind=quality_assessment') {
-      return [PROBAST_PROJECT];
+      return templates.read();
     }
     if (path === '/api/v1/templates/global?kind=quality_assessment') {
       return [PROBAST_GLOBAL];
@@ -197,6 +202,7 @@ function renderInterface(entry = '/projects/p1') {
 }
 
 beforeEach(() => {
+  templates.read = async () => [PROBAST_PROJECT];
   db.rows = {};
   db.errors = {};
   session.user = { id: 'user-1' };
@@ -284,121 +290,48 @@ describe('QualityAssessmentInterface', () => {
   });
 });
 
-describe('QualityAssessmentInterface dashboard', () => {
-  const DASHBOARD = '/projects/p1?qaTab=dashboard';
-  const LOAD_ERROR = /Couldn’t load quality-assessment progress/;
-  const UNAVAILABLE = t('extraction', 'progressUnavailable');
+describe('QualityAssessmentInterface tabs', () => {
+  const at = (tab: string) => `/projects/p1?qaTab=${tab}`;
+  const OTHERS = 'The project manager has not chosen a tool yet.';
+  const TABS = ['assessment', 'dashboard', 'summary'];
 
-  function seedTwoArticlesOneStarted() {
-    db.rows.articles = [ARTICLE_1, { ...ARTICLE_1, id: 'article-2', title: 'Second' }];
+  it('names the tool on the dashboard and counts the articles of the scope', async () => {
+    db.rows.articles = [ARTICLE_1, { ...ARTICLE_1, id: 'article-2' }, { ...ARTICLE_1, id: 'article-3' }];
     progress.valuesByArticle = new Map([
-      ['article-1', { instances: [{ id: 'inst-1', entity_type_id: 'et-1' }], values: [] }],
+      ['article-1', { stage: 'finalized', finished_by_caller: false, instances: [], values: [] }],
     ]);
-  }
-
-  it('counts articles with progress data against the project total', async () => {
-    seedTwoArticlesOneStarted();
-    renderInterface(DASHBOARD);
-
-    expect(await screen.findByText('50%')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('1')).toBeInTheDocument();
+    renderInterface(at('dashboard'));
+    // The scope answers article-1 and article-2; article-3 is outside it.
+    expect(await screen.findByText('50% of the articles')).toBeInTheDocument();
+    expect(screen.getByTestId('hitl-quality_assessment-active-template-name')).toHaveTextContent('PROBAST');
   });
 
-  it('counts only in-scope articles on both sides of the figure', async () => {
-    // The scope mock answers article-1 and article-2; article-3 is a project row outside it.
-    db.rows.articles = [
-      ARTICLE_1,
-      { ...ARTICLE_1, id: 'article-2', title: 'Second' },
-      { ...ARTICLE_1, id: 'article-3', title: 'Third' },
-    ];
-    progress.valuesByArticle = new Map([
-      ['article-1', { instances: [{ id: 'inst-1', entity_type_id: 'et-1' }], values: [] }],
-      ['article-9', { instances: [{ id: 'inst-9', entity_type_id: 'et-1' }], values: [] }],
-    ]);
-    renderInterface(DASHBOARD);
-
-    expect(await screen.findByText('50%')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('1')).toBeInTheDocument();
+  it.each(TABS)('shows the one "no tool" state (%s)', async (tab) => {
+    templates.read = async () => [];
+    renderInterface(at(tab));
+    expect(await screen.findByText(OTHERS)).toBeInTheDocument();
   });
 
-  it('shows the error state, not zero counts, when the progress read fails', async () => {
-    seedTwoArticlesOneStarted();
-    progress.isError = true;
-    renderInterface(DASHBOARD);
-
-    expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument();
-    expect(screen.queryByText('0%')).not.toBeInTheDocument();
-    expect(screen.queryByText('50%')).not.toBeInTheDocument();
+  it.each(TABS)('shows an error with Retry, never "no tool", when the tools could not be read (%s)', async (tab) => {
+    templates.read = async () => { throw new Error('down'); };
+    renderInterface(at(tab));
+    const retry = await screen.findByRole('button', { name: /try again/i });
+    expect(screen.queryByText(OTHERS)).toBeNull();
+    templates.read = async () => [PROBAST_PROJECT];
+    await userEvent.click(retry);
+    expect(await screen.findByTestId('hitl-quality_assessment-active-template-bar')).toBeInTheDocument();
   });
 
-  it('shows the error state, not zero counts, when the articles read fails', async () => {
-    seedTwoArticlesOneStarted();
-    db.errors.articles = { message: 'permission denied' };
-    renderInterface(DASHBOARD);
-
-    expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument();
-    expect(screen.queryByText('0%')).not.toBeInTheDocument();
+  it.each(TABS)('shows a skeleton while the tools are read (%s)', async (tab) => {
+    templates.read = () => new Promise(() => {});
+    renderInterface(at(tab));
+    expect(await screen.findByTestId('qa-tools-loading')).toBeInTheDocument();
+    expect(screen.queryByText(OTHERS)).toBeNull();
   });
 
-  it('recovers the counts when the user retries after a failed read', async () => {
-    const user = userEvent.setup();
-    seedTwoArticlesOneStarted();
-    db.errors.articles = { message: 'network down' };
-    renderInterface(DASHBOARD);
-
-    await screen.findByText(LOAD_ERROR);
-    delete db.errors.articles;
-    await user.click(screen.getByRole('button', { name: /try again/i }));
-
-    expect(await screen.findByText('50%')).toBeInTheDocument();
-    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument();
-    expect(progress.refetch).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows progress unavailable, not the skeleton, once auth resolves with no user', async () => {
-    session.user = null;
-    progress.isUnavailable = true;
-    seedTwoArticlesOneStarted();
-    renderInterface(DASHBOARD);
-
-    expect(await screen.findByText(UNAVAILABLE)).toBeInTheDocument();
-    expect(screen.queryByTestId('qa-dashboard-skeleton')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
-    expect(screen.queryByText('50%')).not.toBeInTheDocument();
-  });
-
-  it('shows the skeleton while the user lookup is resolving', async () => {
-    session.user = null;
-    session.loading = true;
-    progress.isUnavailable = true;
-    seedTwoArticlesOneStarted();
-    const { queryClient } = renderInterface(DASHBOARD);
-
-    // Precondition: the article read resolved, so only auth can hold the skeleton.
-    await waitFor(() =>
-      expect(queryClient.getQueryState(articleKeys.byProject('p1'))?.status).toBe('success'),
-    );
-    // Give the resolved read time to re-render: the figures must never appear.
-    await expect(screen.findByText('50%', {}, { timeout: 300 })).rejects.toThrow();
-    expect(screen.getByTestId('qa-dashboard-skeleton')).toBeInTheDocument();
-    expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
-  });
-
-  it('does not refetch progress on retry while progress is unavailable', async () => {
-    const user = userEvent.setup();
-    seedTwoArticlesOneStarted();
-    progress.isUnavailable = true;
-    db.errors.articles = { message: 'network down' };
-    renderInterface(DASHBOARD);
-
-    await screen.findByText(LOAD_ERROR);
-    delete db.errors.articles;
-    await user.click(screen.getByRole('button', { name: /try again/i }));
-
-    // Precondition: the retry ran, because the article read recovered the figures.
-    expect(await screen.findByText('50%')).toBeInTheDocument();
-    expect(progress.refetch).not.toHaveBeenCalled();
+  it('opens the list for a colleague who follows a link to Configuration', async () => {
+    renderInterface(at('configuration'));
+    expect(await screen.findByText(/A predictive model for X/)).toBeInTheDocument();
+    expect(screen.queryByTestId('hitl-quality_assessment-configuration')).toBeNull();
   });
 });

@@ -41,6 +41,7 @@ import {
   isAiOnly,
   isCheckOpen,
   isNewRecords,
+  nextStep,
   rememberDone,
   whoDecides,
   type HomeCounts,
@@ -64,6 +65,7 @@ import {AiReadingLines} from './AiReadingLines';
 import {EnterButton} from './EnterButton';
 import {LastRecord} from './LastRecord';
 import {ListFrame} from './ListFrame';
+import {NextStep} from './NextStep';
 import {forgetSearch, leftSearch, listKey, rememberSearch} from './listMemory';
 import {lastAnswered} from './RecordFrame';
 import {useOpenRecord} from './RecordRows';
@@ -327,22 +329,14 @@ function Page({
       if (undone && mounted.current) openQueue();
     });
 
-  let main: {label: string; run: () => void} | null = null;
-  let goesToDuplicates = false;
+  const step = nothingLeft ? nextStep(phase, {...counts, duplicates: config.can_manage ? held.length : 0}) : null;
+  const mainClass = '@max-[30rem]/frame:order-2';
+  let main: ReactNode = null;
   if (left > 0 && !viewer) {
-    main = {label: t('screeningHome', holds.answered > 0 ? 'continue' : 'start'), run: openQueue};
-  } else if (nothingLeft && counts.second_look > 0) {
-    const n = counts.second_look;
-    main = {
-      label: n === 1 ? t('screeningHome', 'resolveOne') : fill(t('screeningHome', 'resolveMany'), {n: count(n)}),
-      run: () => go('second_look'),
-    };
-  } else if (nothingLeft && counts[other] > 0) {
-    main = {label: t('screeningHome', isFullText ? 'openTitle' : 'openFullText'), run: () => go(other)};
-  } else if (nothingLeft && held.length > 0 && config.can_manage) {
-    goesToDuplicates = true;
-    main = {label: t('screeningHome', 'openDuplicates'), run: () => go('duplicates')};
-  }
+    main = (
+      <EnterButton label={t('screeningHome', holds.answered > 0 ? 'continue' : 'start')} onPress={openQueue} className={mainClass} />
+    );
+  } else if (step) main = <NextStep view={step} toResolve={counts.second_look} className={mainClass} />;
 
   /** Nothing at all waits for this person, as far as is read: only then does it say so. */
   const isDone =
@@ -432,7 +426,7 @@ function Page({
         <HeldCopies
           held={held.length}
           canManage={config.can_manage}
-          onCompare={config.can_manage && !goesToDuplicates ? () => go('duplicates') : undefined}
+          onCompare={config.can_manage && step !== 'duplicates' ? () => go('duplicates') : undefined}
         />
       )}
       {nothingLeft && <SecondAnswers projectId={projectId} userId={userId} waiting={waiting} />}
@@ -451,7 +445,7 @@ function Page({
           {t('screening', 'showAllReports')}
         </Button>
       )}
-      {nothingLeft && main === null && <OpenIncludedReportsLink projectId={projectId} />}
+      {nothingLeft && step === null && <OpenIncludedReportsLink projectId={projectId} />}
       {isFullText && show === 'all' && rows.some((row) => row.status === 'excluded') && (
         <ExportExcludedReportsButton rows={rows} />
       )}
@@ -510,7 +504,7 @@ function Page({
       lines={lines}
       beside={
         <>
-          {main && <EnterButton label={main.label} onPress={main.run} className="@max-[30rem]/frame:order-2" />}
+          {main}
           {!viewer && (
             <div
               role="group"

@@ -2,11 +2,11 @@
  * The Quality-assessment list's Active tool control: which tool the article
  * table shows and, when more than one is enabled, a menu to switch. It sits
  * in the list toolbar, left of search (``HITLArticleTable``'s
- * ``toolbarLeading`` slot).
+ * ``toolbarLeading`` slot), and above the Dashboard and the Summary.
  *
  * The selection lives in a ``?template=<uuid>`` URL query param so a page
- * reload keeps the view. With no tool enabled it renders the dashed hint
- * instead.
+ * reload keeps the view. Without an enabled tool there is no bar: the page
+ * shows ``ChooseQualityTool``.
  *
  * The "Active tool:" label folds to ``sr-only`` when the toolbar
  * (``@container/listbar``) is narrow, so the accessible name always reads
@@ -28,27 +28,16 @@ import { t } from "@/lib/copy";
 import type { ProjectTemplate } from "@/hooks/hitl/useHITLProjectTemplates";
 
 interface Props {
+  /** The enabled tools; at least the active one. */
   templates: ProjectTemplate[];
-  activeTemplate: ProjectTemplate | null;
+  activeTemplate: ProjectTemplate;
   onSelect: (templateId: string) => void;
 }
 
 const TEST_ID = "hitl-quality_assessment-active-template";
 
 export function HITLActiveTemplateBar({ templates, activeTemplate, onSelect }: Props) {
-  if (templates.length === 0) {
-    return (
-      <div
-        className="flex items-center gap-2 rounded-md border border-dashed border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
-        data-testid={`${TEST_ID}-bar-empty`}
-      >
-        <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-        <span>{t("qa", "activeTemplateNone")}</span>
-      </div>
-    );
-  }
-
-  const name = activeTemplate?.name ?? templates[0].name;
+  const { name } = activeTemplate;
   const content = (
     <>
       <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />

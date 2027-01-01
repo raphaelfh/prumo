@@ -25,6 +25,7 @@ vi.mock("@/services/extractionExportService", () => ({
 vi.mock("@/services/articlesExportService", () => ({
     getExportStatus: vi.fn().mockResolvedValue({job_id: "x", status: "completed"}),
 }));
+vi.mock("@/lib/download", () => ({downloadFromUrl: vi.fn()}));
 vi.mock("@/hooks/useAiBatchJobSync", () => ({
     useAiBatchJobSync: vi.fn(),
 }));
@@ -39,10 +40,13 @@ vi.mock("@/components/extraction/batch/BatchDetailsSheet", () => ({
 import {NotificationCenter} from "../NotificationCenter";
 import {useEngineProblemStore} from '@/stores/engineProblem';
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
-import {createExtractionExportJob} from "@/types/background-jobs";
+import {ApiError} from "@/integrations/api/client";
+import {downloadFromUrl} from "@/lib/download";
+import {getExportStatus as getArticlesExportStatus} from "@/services/articlesExportService";
+import {createArticlesExportJob, createExtractionExportJob} from "@/types/background-jobs";
 import {getExportStatus as getExtractionExportStatus} from "@/services/extractionExportService";
 import {toast} from "sonner";
-import type {AiBatchJob} from "@/types/background-jobs";
+import type {AiBatchJob, BackgroundJob} from "@/types/background-jobs";
 import type {ExtractionExportStatus} from "@/types/extraction-export";
 
 function completedExportJob(id: string) {
@@ -53,7 +57,6 @@ function completedExportJob(id: string) {
             articleCount: 5,
             includeAiMetadata: false,
             anonymizeReviewerNames: false,
-            downloadUrl: "https://example.test/export.xlsx",
         }),
         id,
         status: "completed" as const,
@@ -106,6 +109,25 @@ function aiBatchJob(metadata: Partial<AiBatchJob["metadata"]> = {}, status: AiBa
     };
 }
 
+const READY: ExtractionExportStatus = {
+    job_id: "x",
+    status: "completed",
+    download_url: "https://example.test/export.xlsx?token=t",
+    expires_at: "2999-01-01T00:00:00+00:00",
+};
+
+async function openExportBell(user: ReturnType<typeof userEvent.setup>, job: BackgroundJob) {
+    act(() => {
+        useBackgroundJobs.setState({jobs: [job], lastReadAt: Date.now()});
+    });
+    render(
+        <MemoryRouter>
+            <NotificationCenter />
+        </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("button", {name: /notifications/i}));
+}
+
 async function openBellWith(job: AiBatchJob) {
     const user = userEvent.setup();
     act(() => {
@@ -121,6 +143,9 @@ async function openBellWith(job: AiBatchJob) {
 
 beforeEach(() => {
     vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(downloadFromUrl).mockClear();
+    vi.mocked(getExtractionExportStatus).mockClear();
     // The bell polls every in-flight export job on mount. Re-establish the
     // default terminal result each time so a per-test override cannot leak.
     vi.mocked(getExtractionExportStatus).mockResolvedValue({
@@ -189,61 +214,99 @@ describe("NotificationCenter", () => {
         expect(screen.queryByRole("button", {name: /unread/i})).toBeNull();
     });
 
-    it("opens a finished job from the keyboard, without nesting its remove button", async () => {
+    it("downloads a finished export from the keyboard, with a link asked at that moment", async () => {
         const user = userEvent.setup();
-        const open = vi.spyOn(window, "open").mockImplementation(() => null);
-        act(() => {
-            useBackgroundJobs.setState({jobs: [completedExportJob("job-1")], lastReadAt: Date.now()});
-        });
-        render(
-            <MemoryRouter>
-                <NotificationCenter />
-            </MemoryRouter>,
-        );
-
-        await user.click(screen.getByRole("button", {name: /notifications/i}));
+        vi.mocked(getExtractionExportStatus).mockResolvedValue(READY);
+        await openExportBell(user, completedExportJob("job-1"));
         // Radix menus swallow Tab, so the only keyboard path into an item is a
         // real menuitem reached with the arrow keys.
-        const item = await screen.findByRole("menuitem", {name: "Export to Excel"});
-        // The remove button is a sibling of the stretched control, never a child.
-        expect(item.querySelector("button")).toBeNull();
+        const item = await screen.findByRole("menuitem", {name: "Download Export to Excel"});
+        expect(item).toHaveTextContent("Download");
+        expect(getExtractionExportStatus).not.toHaveBeenCalled();
 
         await user.keyboard("{ArrowDown}");
         expect(item).toHaveFocus();
         await user.keyboard("{Enter}");
 
-        expect(open).toHaveBeenCalledWith("https://example.test/export.xlsx", "_blank", "noopener,noreferrer");
-        open.mockRestore();
+        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url, undefined));
+        expect(getExtractionExportStatus).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "backend-job-1");
     });
 
-    it("exposes a clickable job as a menuitem named by its title, and clicking it fires the click handler", async () => {
+    it("gives the articles file a name, as it is stored under an id", async () => {
         const user = userEvent.setup();
-        const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+        vi.mocked(getArticlesExportStatus).mockResolvedValue(READY);
+        await openExportBell(user, {
+            ...createArticlesExportJob("p1", "backend-a", {formats: ["csv"], fileScope: "none", articleCount: 3}),
+            id: "job-a",
+            status: "completed" as const,
+            completedAt: Date.now(),
+        });
+        await user.click(await screen.findByRole("menuitem", {name: "Download Export articles"}));
+        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url, "articles_export.zip"));
+    });
+
+    it.each([
+        ["the server has forgotten the job", () => Promise.reject(new ApiError("NOT_FOUND", "Job not found or expired.", 200))],
+        ["the link is too old", () => Promise.resolve({...READY, expires_at: "2020-01-01T00:00:00+00:00"})],
+    ])("says that an export has expired when %s, and offers no download again", async (_why, answer) => {
+        const user = userEvent.setup();
+        vi.mocked(getExtractionExportStatus).mockImplementation(answer);
+        await openExportBell(user, completedExportJob("job-1"));
+        await user.click(await screen.findByRole("menuitem", {name: /^Download/}));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This export has expired. Export again.", expect.anything()));
+        expect(downloadFromUrl).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button", {name: /notifications/i}));
+        expect(await screen.findByText("This export has expired. Export again.")).toBeInTheDocument();
+        expect(screen.queryByRole("menuitem", {name: /^Download/})).toBeNull();
+    });
+
+    it("keeps the download when the connection fails", async () => {
+        const user = userEvent.setup();
+        vi.mocked(getExtractionExportStatus).mockRejectedValue(new ApiError("NETWORK_ERROR", "x", 0));
+        await openExportBell(user, completedExportJob("job-1"));
+        await user.click(await screen.findByRole("menuitem", {name: /^Download/}));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not get the file. Check your connection and try again."));
+        expect(useBackgroundJobs.getState().jobs[0].status).toBe("completed");
+    });
+
+    it("keeps the message of a finished export until it is closed, and its Download works", async () => {
+        vi.mocked(getExtractionExportStatus).mockResolvedValue(READY);
         act(() => {
-            useBackgroundJobs.setState({
-                jobs: [completedExportJob("job-1")],
-                lastReadAt: Date.now(),
-            });
+            useBackgroundJobs.setState({jobs: [runningExportJobWithoutTemplateName("job-1")], lastReadAt: Date.now()});
         });
         render(
             <MemoryRouter>
                 <NotificationCenter />
             </MemoryRouter>,
         );
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        const [message, options] = vi.mocked(toast.success).mock.calls[0];
+        const {duration, action} = options as unknown as {duration: number; action: {label: string; onClick: () => void}};
+        expect([message, duration, action.label]).toEqual(["Export ready", Infinity, "Download"]);
+        act(() => action.onClick());
+        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url, undefined));
+    });
 
-        await user.click(screen.getByRole("button", {name: /notifications/i}));
-
-        // A menuitem, not a button: see the keyboard test above.
-        const jobItem = await screen.findByRole("menuitem", {name: "Export to Excel"});
-        await user.click(jobItem);
-
-        expect(openSpy).toHaveBeenCalledWith("https://example.test/export.xlsx", "_blank", "noopener,noreferrer");
-        openSpy.mockRestore();
+    it("goes on asking about a running export after one failed read", async () => {
+        vi.mocked(getExtractionExportStatus).mockRejectedValue(new ApiError("NETWORK_ERROR", "x", 0));
+        act(() => {
+            useBackgroundJobs.setState({jobs: [runningExportJobWithoutTemplateName("job-1")], lastReadAt: Date.now()});
+        });
+        render(
+            <MemoryRouter>
+                <NotificationCenter />
+            </MemoryRouter>,
+        );
+        await waitFor(() => expect(getExtractionExportStatus).toHaveBeenCalled());
+        await act(async () => {});
+        expect(useBackgroundJobs.getState().jobs[0].status).toBe("running");
+        expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("dismisses a job without firing the click handler", async () => {
         const user = userEvent.setup();
-        const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
         act(() => {
             useBackgroundJobs.setState({
                 jobs: [completedExportJob("job-1")],
@@ -260,8 +323,7 @@ describe("NotificationCenter", () => {
         await user.click(screen.getByRole("button", {name: /dismiss/i}));
 
         expect(useBackgroundJobs.getState().jobs).toHaveLength(0);
-        expect(openSpy).not.toHaveBeenCalled();
-        openSpy.mockRestore();
+        expect(downloadFromUrl).not.toHaveBeenCalled();
     });
 
     it("names a generic template noun when the job carries no template name", async () => {
@@ -288,7 +350,7 @@ describe("NotificationCenter", () => {
         // must degrade to a generic noun — never to the export dialog's own
         // title, which reads as nonsense in this sentence.
         expect(
-            await screen.findByText("Generating… (5 articles, Template)"),
+            await screen.findByText("Preparing… (5 articles, Template)"),
         ).toBeInTheDocument();
     });
 });

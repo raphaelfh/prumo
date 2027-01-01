@@ -177,7 +177,9 @@ async def test_export_is_manager_only_and_payload_free(db_session: AsyncSession)
     as_json = await _export(db_session, project_id, SEED.primary_profile, "json")
 
     assert ok.status_code == 200 and ok.headers["content-type"].startswith("text/csv")
-    assert f"audit-{project_id}.csv" in ok.headers["content-disposition"]
+    assert 'filename="audit-log.csv"' in ok.headers["content-disposition"]
+    assert ok.content.startswith(b"\xef\xbb\xbf")  # so that Excel reads the accents
+    assert not as_json.content.startswith(b"\xef\xbb\xbf")
     assert "propose_extraction" in ok.text and "probe-model" in ok.text
     assert SECRET not in ok.text and SECRET not in as_json.text
     assert as_json.status_code == 200

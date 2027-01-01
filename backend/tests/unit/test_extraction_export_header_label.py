@@ -22,6 +22,9 @@ from app.services.extraction_export_service import _base_label, _suffix_labels
         (["Andrew Gaca"], 2011, "Gaca 2011"),
         # "Comma, given" form: surname is before the comma.
         (["Smith, John"], 2000, "Smith 2000"),
+        # PubMed form: surname, then initials.
+        (["Nguyen T"], 2017, "Nguyen 2017"),
+        (["van der Berg JA"], 2017, "van der Berg 2017"),
         # No year — bare surname.
         (["De Feo, Carlo"], None, "De Feo"),
     ],

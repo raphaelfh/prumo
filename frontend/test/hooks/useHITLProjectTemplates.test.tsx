@@ -50,7 +50,6 @@ function renderTemplates() {
       useHITLProjectTemplates({
         projectId: 'p',
         kind: 'quality_assessment',
-        includeInactive: true,
       }),
     {
       wrapper: ({children}: {children: ReactNode}) => (
@@ -96,9 +95,9 @@ describe('useHITLProjectTemplates', () => {
     // The row exists only AFTER the clone — so a stale read would name ''.
     fetchProjectTemplates.mockResolvedValue({ok: true, data: [PROBAST]});
 
-    let created: {name: string} | null = null;
+    let ok: boolean | undefined;
     await act(async () => {
-      created = await result.current.cloneTemplate('g-probast');
+      ok = await result.current.enableTemplate('g-probast');
     });
 
     expect(apiClient).toHaveBeenCalledWith('/api/v1/projects/p/templates/clone', {
@@ -106,10 +105,23 @@ describe('useHITLProjectTemplates', () => {
       body: {global_template_id: 'g-probast', kind: 'quality_assessment'},
       timeout: 120_000,
     });
-    expect(created).toMatchObject({id: 'tpl-probast', name: 'PROBAST'});
+    expect(ok).toBe(true);
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('PROBAST'));
     await waitFor(() => expect(result.current.templates).toHaveLength(1));
     expect(result.current.isTemplateImported('g-probast')).toBe(true);
+  });
+
+  it('a tool switched off earlier is switched on again, not copied a second time', async () => {
+    fetchProjectTemplates.mockResolvedValue({ok: true, data: [{...PROBAST, is_active: false}]});
+    const {result} = renderTemplates();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    apiClient.mockResolvedValueOnce({project_template_id: 'tpl-probast', is_active: true});
+    await act(async () => {
+      expect(await result.current.enableTemplate('g-probast')).toBe(true);
+    });
+    expect(apiClient).toHaveBeenCalledExactlyOnceWith('/api/v1/projects/p/templates/tpl-probast', {
+      method: 'PATCH', body: {is_active: true},
+    });
   });
 
   it('a clone the server treated as a no-op reports nothing', async () => {
@@ -126,23 +138,23 @@ describe('useHITLProjectTemplates', () => {
     fetchProjectTemplates.mockResolvedValue({ok: true, data: [PROBAST]});
 
     await act(async () => {
-      await result.current.cloneTemplate('g-probast');
+      await result.current.enableTemplate('g-probast');
     });
 
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('a refused clone toasts and resolves to null', async () => {
+  it('a refused clone toasts and resolves to false', async () => {
     const {result} = renderTemplates();
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     apiClient.mockRejectedValueOnce(new Error('boom'));
-    let created: unknown = 'unset';
+    let ok: boolean | undefined;
     await act(async () => {
-      created = await result.current.cloneTemplate('g-probast');
+      ok = await result.current.enableTemplate('g-probast');
     });
 
-    expect(created).toBeNull();
+    expect(ok).toBe(false);
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('boom'));
     expect(toast.success).not.toHaveBeenCalled();
   });
@@ -166,11 +178,15 @@ describe('useHITLProjectTemplates', () => {
     expect(ok).toBe(false);
   });
 
-  it('surfaces a failed list read as a message', async () => {
-    fetchProjectTemplates.mockResolvedValue({ok: false, error: new Error('down')});
+  it('a failed read is an error, not an empty list, and retry reads only that one again', async () => {
+    fetchProjectTemplates.mockResolvedValueOnce({ok: false, error: new Error('down')});
     const {result} = renderTemplates();
-    await waitFor(() => expect(result.current.error).toBe('down'));
-    expect(result.current.templates).toEqual([]);
+    await waitFor(() => expect(result.current.error).toBe(true));
+    expect(result.current.loading).toBe(false);
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.error).toBe(false));
+    expect(fetchProjectTemplates).toHaveBeenCalledTimes(2);
+    expect(fetchGlobalTemplates).toHaveBeenCalledTimes(1);
   });
 });
 

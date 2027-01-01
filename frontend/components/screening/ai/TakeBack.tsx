@@ -10,6 +10,7 @@ import {t} from '@/lib/copy';
 import {decidingLine, takeBackLines} from '@/lib/screening/aiDecides';
 import {checkErrorMessage} from '@/lib/screening/aiOnly';
 import {isAiOnly, isCheckOpen} from '@/lib/screening/home';
+import {TO_HEADING} from '@/lib/screening/place';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {useSetupPlace} from '../title/setupPlace';
@@ -32,7 +33,7 @@ export function TakeBack({projectId, config}: {projectId: string; config: Screen
         // The button goes: the page says how many are left now.
         onSuccess: () => {
           leave();
-          leadTo('title_abstract', {toHeading: true});
+          leadTo('title_abstract', TO_HEADING);
         },
       },
     );

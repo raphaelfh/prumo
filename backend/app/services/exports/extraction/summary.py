@@ -20,6 +20,7 @@ from app.services.exports.descriptors import (
     root_groups,
     value_key,
 )
+from app.services.exports.extraction.eligibility import OMIT_REASON_LABELS
 from app.services.exports.extraction.sheet_spec import Cell, CellStyle, SheetSpec
 from app.services.exports.values import display_value
 from app.services.extraction_export_service import (
@@ -96,8 +97,10 @@ def build_summary(layout: ExportLayout, titles: SheetTitles) -> SheetSpec:
 
     if layout.omitted:
         rows.append(())
-        rows.append((Cell("Articles omitted", _HEADER),))
-        rows.extend((Cell(o.article_label), Cell(o.reason)) for o in layout.omitted)
+        rows.append((Cell("Articles left out of this file", _HEADER), Cell("Why", _HEADER)))
+        rows.extend(
+            (Cell(o.article_label), Cell(OMIT_REASON_LABELS[o.reason])) for o in layout.omitted
+        )
 
     return SheetSpec(
         title=titles.fixed["summary"],

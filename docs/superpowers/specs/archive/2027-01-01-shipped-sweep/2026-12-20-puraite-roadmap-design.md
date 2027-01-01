@@ -306,10 +306,10 @@ link) and `scope-run` (export and batch scope, dialog, MCP).
   `extraction-export.e2e.ts`, `qa-export.e2e.ts`,
   `qa-consensus-ai-trace.e2e.ts`, `extraction-article-pager.ui.e2e.ts`.
 
-### 5.5 `fulltext` — missing PDFs and confirmed batch attachment (frontend + one endpoint)
+### 5.5 `fulltext` — missing PDFs and confirmed batch attachment (frontend)
 
 Plan task seams: `fulltext-inline` (filter, attach, retry) and
-`fulltext-batch` (dialog, match endpoint).
+`fulltext-batch` (dialog).
 
 - `pdf` filter state is lifted to the URL (`?pdf=missing`) and a
   **Missing PDFs (n)** shortcut sits in the full-text toolbar.
@@ -319,22 +319,25 @@ Plan task seams: `fulltext-inline` (filter, attach, retry) and
   **Retry parse** → existing `POST /article-files/{id}/reparse`) and the human
   outcome `Not retrieved` are three distinct states; attaching after
   `Not retrieved` never changes the outcome.
-- **Batch attach.** `BatchPdfAttachDialog`: pick several PDFs →
-  `POST /api/v1/projects/{id}/articles/match-files` with
-  `[{filename, doi?, pmid?}]` (identifiers read client-side from PDF metadata
-  when present) → proposed article per file by exact DOI or PMID among
-  full-text rows the caller may see; ties and misses are picked by hand.
+- **Batch attach.** `BatchPdfAttachDialog`: pick several PDFs; the browser
+  reads the metadata and the first page of each (`lib/pdfFirstPage.ts`) and
+  proposes one report (`lib/screening/reportMatch.ts`, whose header holds the
+  rules): by DOI or PMID in the metadata or the file name, by DOI or PMID on
+  page 1 when the title there is the report's too, else by the whole title of
+  one report without a PDF. Each proposal says what it was matched by. Two that
+  fit, and files with no match, are chosen from a list searched by author, year
+  and title, reports without a PDF first. Nothing is uploaded before the
+  person confirms.
   Confirmed pairs upload through the existing per-article path, three at a
   time, with a per-file result and retry of failed files only. A file whose
   target already has a MAIN is flagged before upload.
 - Acceptance: ten files including two ambiguous names, two files proposing
   the same article, one existing MAIN and one parse failure; read-only member
-  sees no attach action; the match endpoint never returns an article outside
-  the project or a row hidden by a conflict the caller may not see; tests for
+  sees no attach action; an erratum, a comment, a supplement or a paper that
+  cites a report is never proposed for it; tests for
   `?pdf=missing` deep link, inline Attach in the abstract view, the three
   distinct states, **Retry parse**, attaching after `Not retrieved` leaving
-  the outcome, match request loading/error, and "Missing PDFs (0)" as an
-  explanatory empty state.
+  the outcome, and "Missing PDFs (0)" as an explanatory empty state.
 
 ### 5.6 `external` — externally selected reports (backend migration + frontend)
 

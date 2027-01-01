@@ -44,11 +44,13 @@ import {AlertCircle, Loader2} from "lucide-react";
 import {toast} from "sonner";
 import {t} from "@/lib/copy";
 import {triggerDownload} from "@/lib/download";
+import {fill} from "@/lib/reporting/fill";
 import {ApiError} from "@/integrations/api/client";
 import {extractionExportErrorText} from "@/lib/extraction-export-errors";
 import {useEligibleReviewers} from "@/hooks/exports/useEligibleReviewers";
 import {useAuth} from "@/contexts/AuthContext";
 import {startExport} from "@/services/extractionExportService";
+import {useFocusReturn} from "@/hooks/useFocusReturn";
 import {useExportPreview} from "@/hooks/extraction/useExportPreview";
 import type {ListScope} from "@/lib/scope";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
@@ -83,8 +85,6 @@ interface HITLExportDialogProps {
     scope: ListScope;
     /** Whether the current user has the project manager role. */
     isManager: boolean;
-    /** Total field count in the active template — drives the live preview. */
-    fieldCount?: number;
 }
 
 type ExportOmitReason = ExtractionExportPreview["omitted"][number]["reason"];
@@ -129,7 +129,6 @@ export function HITLExportDialog({
     currentListIds,
     scope,
     isManager,
-    fieldCount,
 }: HITLExportDialogProps) {
     const {addJob} = useBackgroundJobs();
     const {user} = useAuth();
@@ -139,6 +138,7 @@ export function HITLExportDialog({
     const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>(
         templates.length > 0 ? [templates[0].id] : [],
     );
+    const giveFocusBack = useFocusReturn(open);
     const [includeAiMetadata, setIncludeAiMetadata] = useState(false);
     const [anonymizeReviewerNames, setAnonymizeReviewerNames] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -242,6 +242,7 @@ export function HITLExportDialog({
     // "N of M reports": what the server would export for the first selected
     // tool in this scope. A Codebook carries no article data, so it has none.
     const previewTemplateId = selectedTemplateIds[0] ?? null;
+    const previewTemplateName = templates.find((tpl) => tpl.id === previewTemplateId)?.name ?? "";
     const scopePreview = useExportPreview(
         projectId,
         open && shape !== "dictionary" && previewTemplateId && modeReady
@@ -276,30 +277,6 @@ export function HITLExportDialog({
 
     const expectedSync =
         mode !== "all_users" && !includeAiMetadata && articleCount <= SYNC_EXPORT_MAX_ARTICLES;
-
-    // FR-027 live preview line. When the parent doesn't know the field
-    // count (e.g. the template metadata hasn't been fetched), drop the
-    // fields clause entirely rather than printing a dangling "× — fields".
-    const previewLine = (() => {
-        const delivery = expectedSync
-            ? t("extraction", "exportPreviewDeliveryInline")
-            : t("extraction", "exportPreviewDeliveryAsync");
-        // A dictionary-only workbook carries no article data at all, so
-        // promising a count of them describes the wrong thing.
-        if (shape === "dictionary") {
-            return t("extraction", "exportPreviewLineDictionaryFmt")
-                .replace("{delivery}", delivery);
-        }
-        if (fieldCount == null) {
-            return t("extraction", "exportPreviewLineNoFieldsFmt")
-                .replace("{articles}", String(articleCount))
-                .replace("{delivery}", delivery);
-        }
-        return t("extraction", "exportPreviewLineFmt")
-            .replace("{articles}", String(articleCount))
-            .replace("{fields}", String(fieldCount))
-            .replace("{delivery}", delivery);
-    })();
 
     // Build the request payload for one template.
     //
@@ -418,7 +395,7 @@ export function HITLExportDialog({
 
     return (
         <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : dismiss())}>
-            <DialogContent size="md">
+            <DialogContent size="md" onCloseAutoFocus={giveFocusBack}>
                 <DialogHeader>
                     <DialogTitle>{t("extraction", "exportDialogTitle")}</DialogTitle>
                     <DialogDescription>
@@ -506,8 +483,9 @@ export function HITLExportDialog({
                                     <SelectContent>
                                         {reviewers.map((r) => (
                                             <SelectItem key={r.id} value={r.id}>
-                                                {r.name}
-                                                {r.id === user?.id ? " (you)" : ""}
+                                                {r.id === user?.id
+                                                    ? fill(t("extraction", "exportReviewerYou"), {name: r.name})
+                                                    : r.name}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -635,37 +613,30 @@ export function HITLExportDialog({
                         </div>
                     </div>
 
-                    {/* Live preview line (FR-027) */}
-                    {articleCount > 0 && !noEligibleReviewers && !analysisShape && (
-                        <p
-                            className="text-xs text-muted-foreground"
+                    {/* What the file will hold (FR-027); a Codebook holds no reports. */}
+                    {shape !== "dictionary" && articleCount > 0 && !noEligibleReviewers && (
+                        <div
+                            className="space-y-1 text-[13px] text-foreground"
                             aria-live="polite"
                             data-testid="extraction-export-preview"
                         >
-                            {previewLine}
-                        </p>
-                    )}
-                    {shape !== "dictionary" && !noEligibleReviewers && (
-                        <div
-                            className="text-xs text-muted-foreground"
-                            aria-live="polite"
-                            data-testid="extraction-export-scope-preview"
-                        >
                             {scopePreview.isPending ? (
-                                <p>{t("scope", "previewLoading")}</p>
+                                <p className="text-muted-foreground">{t("scope", "previewLoading")}</p>
                             ) : scopePreview.isError || !scopePreview.data ? (
                                 <p role="status">{t("scope", "previewError")}</p>
                             ) : (
                                 <>
-                                    <p>
-                                        {t("scope", "previewLine")
-                                            .replace("{{m}}", String(scopePreview.data.exportable_count))
-                                            .replace("{{n}}", String(scopePreview.data.resolved_count))}
+                                    <p className="font-medium tabular-nums">
+                                        {fill(t("scope", selectedTemplateIds.length > 1 ? "previewLineForm" : "previewLine"), {
+                                            form: previewTemplateName,
+                                            m: scopePreview.data.exportable_count,
+                                            n: scopePreview.data.resolved_count,
+                                        })}
                                     </p>
                                     {omittedByReason.length > 0 && (
-                                        <details>
-                                            <summary>{t("scope", "previewOmittedTitle")}</summary>
-                                            <ul className="list-disc pl-4">
+                                        <>
+                                            <p className="text-muted-foreground">{t("scope", "previewOmittedTitle")}</p>
+                                            <ul className="list-disc pl-4 text-muted-foreground">
                                                 {omittedByReason.map(([reason, count]) => (
                                                     <li key={reason}>
                                                         <span>{t("scope", OMIT_REASON_COPY[reason])}</span>{" "}
@@ -673,7 +644,10 @@ export function HITLExportDialog({
                                                     </li>
                                                 ))}
                                             </ul>
-                                        </details>
+                                        </>
+                                    )}
+                                    {!expectedSync && !nothingToExport && (
+                                        <p>{t("extraction", "exportPreviewDeliveryAsync")}</p>
                                     )}
                                 </>
                             )}

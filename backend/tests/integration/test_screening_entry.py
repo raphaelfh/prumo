@@ -8,13 +8,11 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.article import Article
 from app.models.extraction import TemplateKind
 from app.models.screening import ScreeningAssignment, ScreeningDecision
-from app.schemas.article_file_match import FileMatchItem
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.schemas.project_overview import OverviewPhase
 from app.schemas.screening import (
@@ -23,7 +21,6 @@ from app.schemas.screening import (
     ScreeningUndo,
 )
 from app.services import external_selection_service as selection
-from app.services.article_file_match_service import ArticleFileMatchService
 from app.services.article_scope_service import resolve_scope
 from app.services.hitl_session_service import HITLSessionService
 from app.services.prisma_service import prisma_counts
@@ -259,22 +256,21 @@ async def test_a_report_at_full_text_never_reads_selected_elsewhere(
     assert not any(row.selected_elsewhere for row in read.rows)
 
 
-async def test_full_text_off_matches_no_pdf_and_opens_no_full_text_record(
+async def test_full_text_off_lists_no_report_and_opens_no_full_text_record(
     db_session: AsyncSession,
 ) -> None:
     db = db_session
     scope = await build_review_scope(db)
-    await db.execute(update(Article).where(Article.id == scope.inclusion_a).values(doi="10.1/a"))
-    file = FileMatchItem(filename="a.pdf", doi="10.1/a")
     report = scope.ft_assignments[scope.inclusion_a]
-    [matched] = (await ArticleFileMatchService(db).match(scope.project_id, [file])).results
-    assert matched.status == "matched"
-    assert (await ScreeningReviewService(db).get_assignment(report, MANAGER)).id == report
+    service = ScreeningReviewService(db)
+    read = await service.records(scope.project_id, MANAGER, "full_text")
+    assert report in {row.assignment_id for row in read.rows}
+    assert (await service.get_assignment(report, MANAGER)).id == report
 
     await turn_full_text_off(db, scope.project_id)
 
-    [unmatched] = (await ArticleFileMatchService(db).match(scope.project_id, [file])).results
-    assert unmatched.status == "unmatched"
+    with pytest.raises(ScreeningStateError, match="not set up"):
+        await service.records(scope.project_id, MANAGER, "full_text")
     with pytest.raises(AssignmentNotFoundError):
         await ScreeningReviewService(db).get_assignment(report, MANAGER)
 

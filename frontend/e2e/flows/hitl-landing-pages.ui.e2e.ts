@@ -50,11 +50,11 @@ test.describe("Data Extraction landing", () => {
     await page.goto(`${env.frontendUrl}/projects/${env.projectId}?tab=extraction`);
 
     // List tab is the default. Wait until either the article table or the
-    // "configure template first" empty state is rendered before flipping
+    // "set up the form" empty state is rendered before flipping
     // tabs — landing on a half-loaded shell makes the tab clicks racy.
     const listOrEmpty = page
       .getByRole("table")
-      .or(page.getByText(/configure the template first/i));
+      .or(page.getByTestId("extraction-open-create"));
     await expect(listOrEmpty.first()).toBeVisible({ timeout: 15000 });
 
     // Dashboard tab. This is the one where the broken
@@ -95,10 +95,10 @@ test.describe("Quality Assessment landing", () => {
     await page.goto(`${env.frontendUrl}/projects/${env.projectId}?tab=quality`);
 
     // Assessment tab is default. Either the active-template bar or the
-    // "no QA tool enabled" hint shows up — both are valid landing states.
+    // "choose a tool" state shows up — both are valid landing states.
     const assessmentLanded = page
       .getByTestId("hitl-quality_assessment-active-template-bar")
-      .or(page.getByTestId("hitl-quality_assessment-active-template-bar-empty"));
+      .or(page.getByTestId("choose-quality-tool"));
     await expect(assessmentLanded.first()).toBeVisible({ timeout: 15000 });
     await expectNoErrorToast(page);
 

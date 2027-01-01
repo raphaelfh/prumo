@@ -17,6 +17,8 @@ import {useAiOrder} from '@/hooks/screening/useScreeningAi';
 import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
+import {count} from '@/lib/screening/aiView';
 import {noticeText} from '@/lib/screening/notices';
 import type {ScreeningPlace} from '@/lib/screening/place';
 import {atFullText} from '@/lib/screening/recordMode';
@@ -158,6 +160,7 @@ function QueueRecord(props: RecordScreenProps) {
         turn={turn}
         terms={terms}
         ai={ai}
+        left={fill(t('screeningHome', 'left'), {n: count(state.left)})}
         fullText={isFullText ? {hasPdf, titleAnswer} : undefined}
         question={
           isFullText
