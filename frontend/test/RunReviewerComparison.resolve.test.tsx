@@ -127,6 +127,11 @@ describe('RunReviewerComparison — the caller in read-only mode', () => {
 });
 
 describe('RunReviewerComparison — resolve mode', () => {
+  it('each cell names its column itself: a narrow pane stacks them without the head', () => {
+    renderResolve(buildResolution());
+    expect(screen.getAllByRole('cell').map((cell) => cell.getAttribute('data-label'))).toEqual(['Alice', 'Bob', 'consensusColumnLabel']);
+  });
+
   it('hides You, shows the Consensus column and defaults to Needs attention', () => {
     renderResolve(buildResolution());
     expect(screen.queryByText('youLabel')).not.toBeInTheDocument();
