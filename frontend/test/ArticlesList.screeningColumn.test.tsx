@@ -64,6 +64,24 @@ function useConfig(reviewerCount: number | null) {
   );
 }
 
+function serveRecords(rows: ReturnType<typeof row>[], removed: string[] = []) {
+  server.use(
+    http.get('*/api/v1/projects/p1/screening/records', () =>
+      HttpResponse.json({
+        ok: true,
+        data: {
+          exclusion_reasons: [],
+          inclusion_criteria: [],
+          phase: null,
+          removed_duplicate_ids: removed,
+          reviewer_count: 1,
+          rows,
+        },
+      }),
+    ),
+  );
+}
+
 function renderList() {
   render(
     <MemoryRouter>
@@ -85,21 +103,7 @@ const rowOf = (title: string) => screen.getByText(title).closest('tr') as HTMLEl
 describe('ArticlesList screening column', () => {
   it('shows a Screening column header and a chip per row', async () => {
     useConfig(1);
-    server.use(
-      http.get('*/api/v1/projects/p1/screening/records', () =>
-        HttpResponse.json({
-          ok: true,
-          data: {
-            exclusion_reasons: [],
-            inclusion_criteria: [],
-            phase: null,
-            removed_duplicate_ids: [],
-            reviewer_count: 1,
-            rows: [row(A1, 'excluded'), row(A2, 'to_screen')],
-          },
-        }),
-      ),
-    );
+    serveRecords([row(A1, 'excluded'), row(A2, 'to_screen')]);
     renderList();
 
     expect(screen.getByRole('columnheader', {name: /Screening/})).toBeInTheDocument();
@@ -107,22 +111,13 @@ describe('ArticlesList screening column', () => {
     expect(await within(rowOf('Second paper')).findByText('Title/abstract · To screen')).toBeInTheDocument();
   });
 
-  it('renders nothing when screening is not configured', async () => {
+  it('before screening is set up shows only which articles are removed duplicates', async () => {
     useConfig(null);
-    const records = vi.fn();
-    server.use(
-      http.get('*/api/v1/projects/p1/screening/records', () => {
-        records();
-        return HttpResponse.json({ok: true, data: {}});
-      }),
-    );
+    serveRecords([row(A1, 'to_screen')], [A2]);
     renderList();
 
-    expect(screen.getByRole('columnheader', {name: /Screening/})).toBeInTheDocument();
-    expect(await screen.findByText('First paper')).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByText('To screen')).not.toBeInTheDocument();
-    expect(records).not.toHaveBeenCalled();
+    expect(await within(rowOf('Second paper')).findByText('Duplicate')).toBeInTheDocument();
+    expect(screen.queryByText(/To screen/)).not.toBeInTheDocument();
   });
 
   it('renders nothing on a records error', async () => {
@@ -143,21 +138,7 @@ describe('ArticlesList screening column', () => {
 
   it('renders nothing for an article absent from the read', async () => {
     useConfig(1);
-    server.use(
-      http.get('*/api/v1/projects/p1/screening/records', () =>
-        HttpResponse.json({
-          ok: true,
-          data: {
-            exclusion_reasons: [],
-            inclusion_criteria: [],
-            phase: null,
-            removed_duplicate_ids: [],
-            reviewer_count: 1,
-            rows: [row(A1, 'excluded')],
-          },
-        }),
-      ),
-    );
+    serveRecords([row(A1, 'excluded')]);
     renderList();
 
     expect(await within(rowOf('First paper')).findByText('Excluded')).toBeInTheDocument();
@@ -166,6 +147,7 @@ describe('ArticlesList screening column', () => {
 
   it('the column can be hidden from Display properties', async () => {
     useConfig(null);
+    serveRecords([]);
     renderList();
     const user = userEvent.setup();
 
