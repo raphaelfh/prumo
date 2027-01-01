@@ -82,6 +82,8 @@ export const consensus = {
     badgeRequiredGap: 'Required · no answer',
     badgeSingleFiller: 'Only one reviewer',
     nothingToReconcile: 'Nothing is left to settle. Choose “Publish” at the top.',
+    // In place of an empty table, for somebody who sees no answer yet
+    waitForPublished: 'The answers of this article are being compared. You can read them here once they are published.',
     // Nothing any reviewer recorded and nothing resolved — approve-finalize has
     // nothing to publish. Resolve mode is arbitrator-only, and every arbitrator
     // has a Reopen action in the More menu (extraction and QA alike).

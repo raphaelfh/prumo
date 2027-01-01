@@ -79,7 +79,9 @@ export const extraction = {
     errorLoadTemplates: 'The form could not be loaded',
     progressUnavailable: 'Progress is unavailable without a signed-in user',
     errors_autoSaveFailed: 'Your last change is not saved yet. prumo tries again by itself.',
-    errors_saveNoLongerPossible: 'Your last change was not saved. You may no longer be in this project, or this article was removed from it. Ask a project manager.',
+    errors_saveNoLongerPossible: 'Your last change was not saved. Your role in this project changed, you are no longer in it, or this article was removed from it. Ask a project manager.',
+    errors_saveViewerNow: 'Your last change was not saved. You are a viewer in this project now: you can read the answers, not change them. Ask a project manager.',
+    errors_entryRemoved: 'This entry was removed by someone in your team. Your answer in it was not saved.',
     errors_advanceFailed: 'This did not work. Reload the page, then try again.',
     errors_markReadyFailed: 'Your answers were not marked as finished. Try again.',
     // useSectionExtraction toasts

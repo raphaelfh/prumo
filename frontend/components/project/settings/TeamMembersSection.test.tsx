@@ -158,9 +158,29 @@ describe('a manager invites', () => {
     await user.type(await emailField(), 'bo@example.com');
     await user.click(create());
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This person is already in the project.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The invitation for bo@example.com was not made. This person is already in the project.',
+    );
+    expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
     expect(await emailField()).toHaveValue('bo@example.com');
     expect(screen.queryByRole('button', {name: 'Copy invitation'})).toBeNull();
+  });
+
+  it('a failed one names its address and can be sent again, while the next one is typed', async () => {
+    server.use(http.post(INVITATIONS, () => refuse(500, 'INTERNAL_ERROR'), {once: true}));
+    const user = renderTeam();
+    await user.type(await emailField(), 'cleo@example.com');
+    await user.click(create());
+    const failed = await screen.findByRole('alert');
+    expect(failed).toHaveTextContent(/^The invitation for cleo@example\.com was not made\.$/);
+
+    await user.clear(await emailField());
+    await user.type(await emailField(), 'dan@example.com');
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
+
+    expect(await screen.findByText(/The invitation for cleo@example.com is ready/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await emailField()).toHaveValue('dan@example.com');
   });
 
   it('lists where each invitation stands, and offers to copy only one that still works', async () => {

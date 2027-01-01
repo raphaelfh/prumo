@@ -16,6 +16,7 @@
  */
 import type {ReactElement} from 'react';
 
+import {useRunEditability} from '@/components/runs/RunEditabilityContext';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 import {useEntryGroup} from '@/hooks/extraction/useEntryGroup';
 import {useExtractionFormAIActions} from '@/hooks/extraction/useExtractionFormAIActions';
@@ -38,6 +39,7 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
   // memoized ancestor stops updating without any build or type error — the
   // silent hazard in `.claude/rules/frontend.md` § React Compiler.
   const form = useEntryForm();
+  const {readOnly} = useRunEditability();
 
   const {entries, entryCards, activeEntryId, setActiveEntryId} = useEntryGroup({
     articleId: form.articleId,
@@ -142,7 +144,7 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
         identifying={ai.identifying}
         extractingAllSections={ai.extractingAllSections}
         extractingAllSectionsForAllEntries={ai.extractingAllSectionsForAllModels}
-        readOnly={form.readOnly}
+        readOnly={readOnly}
       />}
 
       {activeEntryId && (

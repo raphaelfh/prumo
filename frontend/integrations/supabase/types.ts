@@ -2297,14 +2297,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      calculate_model_progress: {
-        Args: { p_article_id: string; p_model_id: string }
-        Returns: {
-          completed_fields: number
-          percentage: number
-          total_fields: number
-        }[]
-      }
       can_read_entity_type: {
         Args: { p_entity_type_id: string; p_user_id: string }
         Returns: boolean

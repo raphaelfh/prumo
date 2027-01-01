@@ -53,6 +53,8 @@ export interface PrumoPdfViewerProps {
   onRetried?: () => void;
   /** Shown where the file itself cannot be opened, which no Retry mends (e.g. a way to replace it). */
   replaceFile?: ReactNode;
+  /** Shown in place of the pages and of the text while there is no `source` (e.g. that no file was added). */
+  emptyState?: ReactNode;
   /** Loading is seen, not announced. */
   quiet?: boolean;
 }
@@ -80,6 +82,7 @@ export function PrumoPdfViewer({
   onToggleExpand,
   onRetried,
   replaceFile,
+  emptyState,
   quiet,
 }: PrumoPdfViewerProps) {
   /** `asked`: opened by the store's `openSearch`, so the focus is elsewhere. */
@@ -134,6 +137,7 @@ export function PrumoPdfViewer({
           readerLoading={readerLoading}
           onRetried={onRetried}
           replaceFile={replaceFile}
+          emptyState={source ? undefined : emptyState}
           quiet={quiet}
         />
       </Viewer.Root>
@@ -146,11 +150,14 @@ function ViewerContent({
   readerLoading,
   onRetried,
   replaceFile,
+  emptyState,
   quiet,
-}: Pick<PrumoPdfViewerProps, 'readerBlocks' | 'readerLoading' | 'onRetried' | 'replaceFile' | 'quiet'>) {
+}: Pick<PrumoPdfViewerProps, 'readerBlocks' | 'readerLoading' | 'onRetried' | 'replaceFile' | 'emptyState' | 'quiet'>) {
   const status = useViewerStore((s) => s.loadStatus);
   const retryLoad = useViewerStore((s) => s.actions.retryLoad);
   const mode = useViewerStore((s) => s.mode);
+
+  if (emptyState) return <div className="flex-1">{emptyState}</div>;
 
   // Reader view is decoupled from the engine load lifecycle — it renders
   // structured text from the API even when the canvas hasn't finished

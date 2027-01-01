@@ -45,6 +45,9 @@ export const invitations = {
   declinedToast: 'You declined the invitation to {{project}}',
   mineError: 'Could not check whether somebody invited you.',
   waitingHint: 'Invited to a review? Give your manager the email you signed up with:',
+  /** Under the projects. Always the same, so it tells nothing about an invitation to another email. */
+  otherEmailHint:
+    'Invited to a review that is not here? You are signed in as {{email}}. Sign in with the email the invitation names.',
 
   // Refusals
   errMember: 'This person is already in the project.',
@@ -52,4 +55,5 @@ export const invitations = {
   errTooMany: 'Too many invitations in one hour. Try again later.',
   errEmail: 'Check the email address.',
   errFailed: 'This did not work. Try again.',
+  notMade: 'The invitation for {{email}} was not made.',
 } as const;

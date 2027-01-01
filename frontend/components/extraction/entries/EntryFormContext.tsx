@@ -96,7 +96,6 @@ export interface EntryFormContextValue {
   activeEntries: Record<string, string>;
   setActiveEntry: (slot: string, entryId: string) => void;
 
-  readOnly?: boolean;
   /** The page's project-role gate: every AI kickoff in the tree reads it. */
   canRunAI: boolean;
 }

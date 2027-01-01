@@ -16,6 +16,7 @@ import {useCreateProject} from "@/hooks/useCreateProject";
 import {useArchiveProject} from "@/hooks/useArchiveProject";
 import type {ProjectListItem} from "@/types/project";
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
 import {cn} from "@/lib/utils";
 import {PILL} from '@/components/ui/pill';
 
@@ -254,7 +255,17 @@ export default function Dashboard() {
       </div>
     );
   } else {
-    body = <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>;
+    body = (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {list}
+        {/* An invitation shows only to the email it names, and nothing else here says which one that is. */}
+        {projects.length > 0 && user?.email && (
+          <p className={cn("border-t border-border/30 py-4 text-[12px] leading-relaxed break-words text-muted-foreground", GUTTER)}>
+            {fill(t('invitations', 'otherEmailHint'), {email: user.email})}
+          </p>
+        )}
+      </div>
+    );
   }
 
   return (

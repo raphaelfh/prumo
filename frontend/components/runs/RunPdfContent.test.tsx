@@ -1,4 +1,5 @@
-import {render} from '@testing-library/react';
+import {render, screen} from '@testing-library/react';
+import type {ReactNode} from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -19,6 +20,8 @@ vi.mock('@prumo/pdf-viewer', () => ({
 }));
 
 const mockSelectedFile = vi.fn();
+const refetchFiles = vi.fn();
+const mockFiles = vi.fn(() => ({filesLoading: false, filesError: false, refetchFiles}));
 vi.mock('@/hooks/extraction/useArticleDocuments', () => ({
   useArticleDocuments: () => ({
     files: [],
@@ -28,6 +31,7 @@ vi.mock('@/hooks/extraction/useArticleDocuments', () => ({
     source: null,
     readerBlocks: [],
     readerLoading: false,
+    ...mockFiles(),
   }),
 }));
 
@@ -111,5 +115,33 @@ describe('RunPdfContent — a stored file that is no PDF', () => {
     renderPanel('article-5');
 
     expect(Boolean(replaceFile())).toBe(can);
+  });
+});
+
+describe('RunPdfContent — no file to show', () => {
+  const empty = () => {
+    mockArticleDetail.mockReturnValue({data: {doi: null}});
+    renderPanel('article-1');
+    return (pdfViewerSpy.mock.calls.at(-1)?.[0] as {emptyState?: ReactNode}).emptyState;
+  };
+
+  it('says so, and where to add one only to somebody who may', () => {
+    const {unmount} = render(<>{empty()}</>);
+    expect(screen.getByText('There is no PDF for this article yet.')).toBeInTheDocument();
+    expect(screen.getByText('You can add one in Articles.')).toBeInTheDocument();
+    unmount();
+    mockRole.mockReturnValue('viewer');
+    render(<>{empty()}</>);
+    expect(screen.queryByText('You can add one in Articles.')).toBeNull();
+  });
+
+  it('says nothing while the files are read, and offers Retry when they could not be', () => {
+    mockFiles.mockReturnValue({filesLoading: true, filesError: false, refetchFiles});
+    expect(empty()).toBeUndefined();
+    mockFiles.mockReturnValue({filesLoading: false, filesError: true, refetchFiles});
+    render(<>{empty()}</>);
+    screen.getByRole('button', {name: 'Retry'}).click();
+    expect(refetchFiles).toHaveBeenCalledOnce();
+    mockFiles.mockReturnValue({filesLoading: false, filesError: false, refetchFiles});
   });
 });

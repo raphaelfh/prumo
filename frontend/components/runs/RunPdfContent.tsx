@@ -21,6 +21,7 @@ import {
   ParseStatusOverlay,
   useParseStatus,
 } from '@/components/extraction/DocumentSwitcher';
+import {Button} from '@/components/ui/button';
 import {ReplacePdf} from '@/components/runs/ReplacePdf';
 import {doiUrl} from '@/lib/doi';
 import {t} from '@/lib/copy';
@@ -46,6 +47,21 @@ export interface RunPdfContentProps {
   quiet?: boolean;
 }
 
+/** Why there is no page to show: the article has no file, or its files could not be read (`onRetry`). */
+function NoDocument({canWriteFiles, onRetry, quiet}: {canWriteFiles: boolean; onRetry?: () => void; quiet?: boolean}) {
+  return (
+    <div
+      role={quiet ? undefined : 'status'}
+      className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center text-sm"
+    >
+      <p className="text-foreground">{t('pdf', onRetry ? 'filesNotRead' : 'noFile')}</p>
+      {onRetry ? (
+        <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>{t('pdf', 'viewerRetry')}</Button>
+      ) : canWriteFiles && <p className="text-muted-foreground">{t('pdf', 'noFileAdd')}</p>}
+    </div>
+  );
+}
+
 function RunPdfContentComponent({articleId, projectId, store, expanded, onToggleExpand, onFocusFreed, quiet}: RunPdfContentProps) {
   const {
     files,
@@ -55,6 +71,9 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
     source,
     readerBlocks,
     readerLoading,
+    filesLoading,
+    filesError,
+    refetchFiles,
   } = useArticleDocuments(articleId);
 
   const {data: article} = useArticleDetail(articleId);
@@ -107,6 +126,11 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
             onReplaced={onFocusFreed}
           />
         ) : undefined
+      }
+      emptyState={
+        filesLoading ? undefined : (
+          <NoDocument canWriteFiles={canWriteFiles} onRetry={filesError ? refetchFiles : undefined} quiet={quiet} />
+        )
       }
       quiet={quiet}
       toolbarMenuItems={parse.isAvailable && canWriteFiles ? <ParseStatusMenuItem control={parse} /> : undefined}
