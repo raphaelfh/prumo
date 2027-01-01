@@ -261,7 +261,7 @@ describe('OverviewTab new project', () => {
     const {onOpenImport} = renderTab();
 
     await userEvent.click(await screen.findByRole('button', {name: 'Import references'}));
-    await userEvent.click(await screen.findByRole('menuitem', {name: 'RIS file'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
 
     expect(onOpenImport).toHaveBeenCalledWith('ris');
   });

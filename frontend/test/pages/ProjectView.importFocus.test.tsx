@@ -70,7 +70,7 @@ function renderAt(tab: string) {
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
 describe('closing an import dialog', () => {
-  it.each(['PubMed IDs', 'RIS file', 'Zotero'])(
+  it.each(['PubMed file or IDs', 'File from a reference manager', 'Zotero library'])(
     'on Articles, %s: Escape gives the focus back to the menu button',
     async (item) => {
       const user = renderAt('articles');
@@ -94,7 +94,7 @@ describe('closing an import dialog', () => {
     expect(content).not.toHaveAttribute('tabindex');
     trigger.focus();
     await user.keyboard('{Enter}');
-    (await screen.findByRole('menuitem', {name: 'PubMed IDs'})).focus();
+    (await screen.findByRole('menuitem', {name: 'PubMed file or IDs'})).focus();
     await user.keyboard('{Enter}');
     await screen.findByRole('dialog');
     // As the empty state's button goes once an import brought articles.

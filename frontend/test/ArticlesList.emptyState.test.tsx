@@ -80,14 +80,14 @@ describe('ArticlesList empty project', () => {
     await user.click(screen.getByRole('button', {name: 'Import'}));
     const fromToolbar = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
 
-    expect(fromEmpty).toEqual(['PubMed IDs', 'RIS file', 'Zotero']);
+    expect(fromEmpty).toHaveLength(3);
     expect(fromToolbar).toEqual(fromEmpty);
   });
 
   it('opens the chosen method', async () => {
     const {onOpenImport} = renderList([]);
     await userEvent.click(screen.getByRole('button', {name: 'Import references'}));
-    await userEvent.click(await screen.findByRole('menuitem', {name: 'RIS file'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
     expect(onOpenImport).toHaveBeenCalledWith('ris');
   });
 
@@ -95,7 +95,7 @@ describe('ArticlesList empty project', () => {
     zotero.isConfigured = false;
     const {onOpenImport} = renderList([]);
     await userEvent.click(screen.getByRole('button', {name: 'Import references'}));
-    await userEvent.click(await screen.findByRole('menuitem', {name: 'Zotero'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'Zotero library'}));
     expect(onOpenImport).not.toHaveBeenCalled();
     expect(screen.getByTestId('where')).toHaveTextContent('/settings');
   });

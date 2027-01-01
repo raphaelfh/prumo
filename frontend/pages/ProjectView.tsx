@@ -20,9 +20,8 @@ import {useImportRunTracker, useSearchImportTracker} from "@/hooks/articles/useP
 import {ReportingTab} from "@/components/reporting/ReportingTab";
 import {SearchSection} from "@/components/search/SearchSection";
 import type {ImportMethod} from "@/components/articles/ImportMenu";
-import {PubMedImportDialog} from "@/components/articles/PubMedImportDialog";
+import {FileImportDialogs} from "@/components/articles/FileImportDialogs";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
-import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
 import {ViewActive} from "@/contexts/ViewActiveContext";
 import {t} from "@/lib/copy";
@@ -53,11 +52,9 @@ export default function ProjectView() {
   // the previous projectId resolves into a no-op instead of overwriting the
   // current project's data (#110).
   const projectLoadRef = useRef(0);
-    // Which import dialog is open; the three dialogs are mounted below. Declared
+    // Which import dialog is open; they are mounted below. Declared
     // above the early returns (rules of hooks).
     const [importDialog, setImportDialog] = useState<ImportMethod | null>(null);
-    const closeImportDialog = (open: boolean, method: ImportMethod) =>
-        setImportDialog(open ? method : importDialog === method ? null : importDialog);
     const importOpener = useRef<HTMLElement | null>(null);
     // The tab's content is always there to take the focus when the opener is not.
     const content = useRef<HTMLDivElement>(null);
@@ -392,25 +389,16 @@ export default function ProjectView() {
       </div>
 
           <ViewActive value={!onSources}>
-            {/* Mounted only while open: it reads the member role, which no other tab needs. */}
-            {importDialog === 'pubmed' && (
-                <PubMedImportDialog
-                    open
-                    onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
-                    onCloseAutoFocus={focusImportOpener}
-                    projectId={projectId || ''}
-                />
-            )}
             <ZoteroImportDialog
                 open={importDialog === 'zotero'}
-                onOpenChange={(open) => closeImportDialog(open, 'zotero')}
+                onOpenChange={(open) => setImportDialog(open ? 'zotero' : null)}
                 onCloseAutoFocus={focusImportOpener}
                 projectId={projectId || ''}
                 onImportComplete={onImportComplete}
             />
-            <RISImportDialog
-                open={importDialog === 'ris'}
-                onOpenChange={(open) => closeImportDialog(open, 'ris')}
+            <FileImportDialogs
+                method={importDialog === 'zotero' ? null : importDialog}
+                onMethodChange={setImportDialog}
                 onCloseAutoFocus={focusImportOpener}
                 projectId={projectId || ''}
                 onImportComplete={onImportComplete}

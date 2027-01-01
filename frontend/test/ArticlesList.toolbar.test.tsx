@@ -83,15 +83,15 @@ describe("ArticlesList toolbar", () => {
         const handlers = renderList([article("a1", "First")]);
 
         await userEvent.click(screen.getByRole("button", {name: "Import"}));
-        await userEvent.click(await screen.findByRole("menuitem", {name: "RIS file"}));
+        await userEvent.click(await screen.findByRole("menuitem", {name: "File from a reference manager"}));
         expect(handlers.onOpenImport).toHaveBeenLastCalledWith("ris");
 
         await userEvent.click(screen.getByRole("button", {name: "Import"}));
-        await userEvent.click(await screen.findByRole("menuitem", {name: "Zotero"}));
+        await userEvent.click(await screen.findByRole("menuitem", {name: "Zotero library"}));
         expect(handlers.onOpenImport).toHaveBeenLastCalledWith("zotero");
 
         await userEvent.click(screen.getByRole("button", {name: "Import"}));
-        await userEvent.click(await screen.findByRole("menuitem", {name: "PubMed IDs"}));
+        await userEvent.click(await screen.findByRole("menuitem", {name: "PubMed file or IDs"}));
         expect(handlers.onOpenImport).toHaveBeenLastCalledWith("pubmed");
     });
 
