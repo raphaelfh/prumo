@@ -18,7 +18,7 @@ it('puts the focus in the box that Add just made, and in none when opened again'
       />
     </TooltipProvider>,
   );
-  await user.click(screen.getByRole('button', {name: 'Countries'}));
+  await user.click(screen.getByRole('button', {name: /^Countries/}));
   expect(screen.getByRole('textbox')).not.toHaveFocus();
   await user.click(screen.getByRole('button', {name: 'Add'}));
   const [first, added] = screen.getAllByRole('textbox');
@@ -26,6 +26,6 @@ it('puts the focus in the box that Add just made, and in none when opened again'
   expect(added).toHaveFocus();
 
   await user.keyboard('{Escape}');
-  await user.click(screen.getByRole('button', {name: 'Countries'}));
+  await user.click(screen.getByRole('button', {name: /^Countries/}));
   for (const box of screen.getAllByRole('textbox')) expect(box).not.toHaveFocus();
 });
