@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.template_portable import (
+    IMPORTING,
     MAX_TOTAL_FIELDS,
     PORTABLE_FORMAT_VERSION,
     PortableField,
@@ -106,8 +107,14 @@ def test_field_options_duplicate_after_canonicalization_rejected() -> None:
 @pytest.mark.parametrize("kind", ["select", "multiselect"])
 def test_a_choice_question_without_options_is_refused(kind: str) -> None:
     """Publish refuses such a question, so a file cannot bring one in published."""
+    question = {"name": "fld", "label": "F", "type": kind}
     with pytest.raises(ValidationError, match="a choice question needs at least one option"):
-        PortableField(name="fld", label="F", type=kind)
+        PortableField.model_validate(question, context=IMPORTING)
+
+
+def test_a_choice_question_still_being_written_can_be_exported() -> None:
+    row = PortableField(name="fld", label="F", type="select")
+    assert PortableField.model_validate(row, from_attributes=True, by_name=True).label == "F"
 
 
 def test_field_options_none_stays_none() -> None:

@@ -17,8 +17,11 @@ _SURNAME_PARTICLES = frozenset({
 # fmt: on
 
 
-#: Initials after a surname, as PubMed writes them: "Nguyen T", "Smith JA".
-_INITIALS_RE = re.compile(r"[A-Z]{1,3}")
+def _are_initials(token: str) -> bool:
+    """One to three capitals after a surname, as PubMed writes them: "Nguyen T", "Smith JA", "Smith J.A.".
+    A surname in capitals after the given name ("Wei LI") reads the same, and is far rarer."""
+    letters = re.sub(r"[.\-]", "", token)
+    return 1 <= len(letters) <= 3 and letters.isalpha() and letters.isupper()
 
 
 def _extract_surname(first_author: str) -> str:
@@ -36,8 +39,10 @@ def _extract_surname(first_author: str) -> str:
     tokens = cleaned.split()
     if len(tokens) == 1:
         return tokens[0]
-    if _INITIALS_RE.fullmatch(tokens[-1]):
-        return " ".join(tokens[:-1])
+    if _are_initials(tokens[-1]):
+        while len(tokens) > 1 and _are_initials(tokens[-1]):
+            tokens.pop()
+        return " ".join(tokens)
 
     # Walk back from the last token; absorb leading particle tokens.
     surname_tokens = [tokens[-1]]

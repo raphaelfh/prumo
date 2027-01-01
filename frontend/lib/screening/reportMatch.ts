@@ -31,8 +31,8 @@ const GREEK: Record<string, string> = {
 /** Its words, in small letters without accents: the same whatever the font, the dashes or the spelling of β. */
 function wordsOf(text: string): string[] {
   const plain = text
-    // A title from PubMed or Zotero may keep the tags of its italics.
-    .replace(/<\/?[a-z]+>/gi, '')
+    // A title from PubMed or Zotero may keep the tags of its italics and its small letters.
+    .replace(/<\/?(?:i|b|u|em|strong|italic|bold|sub|sup|sc|span)>/gi, '')
     .replace(/[™®©*†‡§¶]/g, '')
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')

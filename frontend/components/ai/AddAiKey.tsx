@@ -28,11 +28,11 @@ interface AddAiKeyProps {
 }
 
 interface Saved {
-  outcome: Exclude<AddedKey, 'refused'>;
+  outcome: 'works' | 'unchecked';
   company: string;
 }
 
-const named = (key: 'projectUses' | 'projectUsesAnother' | 'startsWith' | 'get' | 'getHow' | 'refused' | 'works' | 'unchecked', company: string) =>
+const named = (key: 'projectUses' | 'projectUsesAnother' | 'startsWith' | 'get' | 'getHow' | AddedKey, company: string) =>
   t('aiKey', key).replaceAll('{{company}}', () => company);
 
 export function AddAiKey({projectId, providers, projectUses, open}: AddAiKeyProps) {
@@ -113,8 +113,8 @@ function KeyForm({projectId, providers, projectUses, onSaved, onCancel}: KeyForm
 
   const problem = add.isError
     ? t('aiKey', 'notSaved').replace('{{reason}}', () => add.error.message)
-    : add.data === 'refused'
-      ? named('refused', company)
+    : add.data === 'refused' || add.data === 'refusedKept'
+      ? named(add.data, company)
       : undefined;
   const ready = spec && (key.trim() !== '' || spec.key_optional) && (!spec.needs_host || (host !== '' && name !== ''));
 
@@ -128,7 +128,11 @@ function KeyForm({projectId, providers, projectUses, onSaved, onCancel}: KeyForm
         base_url: spec.needs_host ? host : null,
         allowed_models: [],
       },
-      {onSuccess: (outcome) => outcome !== 'refused' && onSaved({outcome, company})},
+      {
+        onSuccess: (outcome) => {
+          if (outcome === 'works' || outcome === 'unchecked') onSaved({outcome, company});
+        },
+      },
     );
   };
 
