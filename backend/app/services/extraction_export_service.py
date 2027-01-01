@@ -17,8 +17,6 @@ Architectural notes:
 
 from __future__ import annotations
 
-import re
-import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -106,6 +104,7 @@ from app.services.exports.extraction_snapshot_reader import (
     AllowedValue,
     section_from_view,
 )
+from app.services.exports.file_name import file_name_part
 from app.services.exports.rater_labels import label_raters, letter_for, short_id
 from app.services.exports.values import (
     ExportValue,
@@ -341,15 +340,6 @@ class ExportLayout:
 # ----------------------------------------------------------------------
 # Service
 # ----------------------------------------------------------------------
-
-
-_FILENAME_SANITISE_RE = re.compile(r"[^A-Za-z0-9._-]+")
-
-
-def _filename_part(name: str) -> str:
-    """``name`` in characters every system takes; an accented letter keeps its letter."""
-    plain = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
-    return _FILENAME_SANITISE_RE.sub("_", plain).strip("_")
 
 
 def _is_risk_verdict(field: FieldDescriptor) -> bool:
@@ -854,8 +844,8 @@ class ExtractionExportService(LoggerMixin):
         """
         ts = (generated_at or datetime.now(UTC)).strftime("%Y%m%d-%H%M%S")
         parts = [
-            _filename_part(project_name) or "project",
-            _filename_part(template_name) or "template",
+            file_name_part(project_name) or "project",
+            file_name_part(template_name) or "template",
             mode.value,
             ts,
         ]
