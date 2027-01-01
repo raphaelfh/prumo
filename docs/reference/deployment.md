@@ -262,9 +262,10 @@ bundle; Vite's dev server answers the same addresses. An inline script in
 session and the address carries no sign-in answer: in the language they chose on
 the page, else in the browser's. Every other address goes to the app.
 
-The launch films, one per language, are not in the repository: `FILMS` in
-`copy.ts` is the address that serves them. A new cut gets a new file name, so
-no cache serves the old one. When a film fails to load, the page shows its text.
+The launch film is on YouTube: `film` in `copy.ts` holds the video id, per
+language. The Portuguese page shows the English film until its own is uploaded.
+The page shows its own poster and loads the player on click. YouTube cannot
+replace a video, so a new cut means a new id.
 
 #### The Supabase ↔ Vercel integration does not feed the Vite build
 

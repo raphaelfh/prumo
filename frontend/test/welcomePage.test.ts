@@ -110,4 +110,10 @@ describe.each(Object.keys(WELCOME_COPY) as WelcomeLanguage[])('the welcome page 
     expect(page.querySelector('.hero a[href="/auth?view=register"]')).not.toBeNull();
     expect(page.querySelector('nav a[href="/auth"]')).not.toBeNull();
   });
+
+  it('links to its film on YouTube, and loads nothing from there by itself', () => {
+    expect(copy.film).toMatch(/^[\w-]{11}$/);
+    expect(page.querySelector('#play')?.getAttribute('href')).toBe(`https://www.youtube.com/watch?v=${copy.film}`);
+    expect(page.querySelector('iframe, video')).toBeNull();
+  });
 });

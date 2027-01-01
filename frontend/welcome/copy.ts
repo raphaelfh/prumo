@@ -3,7 +3,6 @@
  * text from `frontend/lib/copy`. A value may hold inline HTML, because `page.html` is filled at build.
  */
 const REPO = 'https://github.com/raphaelfh/prumo';
-const FILMS = 'https://media.healthnumbers.com.br/prumo';
 
 const en = {
   path: '/welcome/',
@@ -31,12 +30,11 @@ const en = {
   github: 'View on GitHub',
   fit: '<b>Best fit today:</b> reviews of prediction models, diagnostic tests and machine learning in health.',
 
-  film: `${FILMS}/launch-en-v1.mp4`,
+  film: 'swdS9qii7cI',
   poster: '/welcome/poster-en.jpg',
   filmLabel: 'Prumo launch film',
   play: 'Watch the film',
-  playTime: '1:14, with music',
-  filmFailed: 'The film did not load. Here is what it says.',
+  playTime: '1:14, on YouTube',
   filmTextTitle: 'Read the film instead',
   filmText:
     'Every review starts with too many papers. Then someone asks where a number came from, 0.84, and you search page after page. You ask an AI. It answers instantly, but it never says where it found it. So we built one that shows the source. Prumo is an open-source platform for systematic reviews. Bring your papers and define what to extract. AI proposes 0.84 and shows the sentence it found on page 6: “AUC of 0.84 (95% CI 0.79 to 0.88)”. You decide: accept or reject. Two blinded reviewers disagree, 0.84 and 0.48, and a consensus is recorded. Risk of bias is judged study by study. Where did that number come from? A line drops from 0.84 to its sentence. Right here.',
@@ -192,13 +190,12 @@ const pt: typeof en = {
   github: 'Ver no GitHub',
   fit: '<b>Mais indicado hoje para:</b> revisões de modelos de predição, testes diagnósticos e aprendizado de máquina em saúde. O aplicativo está em inglês por enquanto.',
 
-  film: `${FILMS}/launch-pt-v1.mp4`,
+  film: en.film,
   poster: '/welcome/poster-pt.jpg',
-  filmLabel: 'Filme de lançamento do Prumo',
+  filmLabel: 'Filme de lançamento do Prumo, em inglês',
   play: 'Assistir ao filme',
-  playTime: '1:14, com música',
-  filmFailed: 'O filme não carregou. Este é o texto dele.',
-  filmTextTitle: 'Ler o filme em texto',
+  playTime: '1:14, em inglês, no YouTube',
+  filmTextTitle: 'Ler o filme em português',
   filmText:
     'Toda revisão começa com artigos demais. Aí alguém pergunta de onde veio um número, 0,84, e você procura página por página. Você pergunta para uma IA. Ela responde na hora, só não diz onde leu. Então fizemos uma que mostra a fonte. O Prumo é uma plataforma aberta de revisão sistemática. Traga seus artigos e defina o que extrair. A IA propõe 0,84 e mostra a frase que leu na página 6: “AUC de 0,84 (IC 95% 0,79 a 0,88)”. Você decide: aceitar ou rejeitar. Dois revisores, às cegas, discordam, 0,84 e 0,48, e um consenso fica registrado. O risco de viés é avaliado estudo por estudo. De onde veio esse número? Um fio desce do 0,84 até a frase. Daqui.',
 
