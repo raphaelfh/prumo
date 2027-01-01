@@ -4,8 +4,7 @@
  * One dialog, two surfaces: Data Extraction mounts it with a single
  * template, Quality Assessment with every tool the project has enabled.
  * The multi-tool picker renders only above one template, so the extraction
- * surface is visually unchanged and there is no `kind` conditional anywhere
- * in here.
+ * surface is visually unchanged. The one difference by kind is `hasAnalysis`.
  *
  * Sync uploads stream the blob via the browser; async uploads dispatch a
  * BackgroundJob + toast. Selecting N tools starts N exports and produces N
@@ -17,17 +16,18 @@
  * namespace, which `HITLArticleTable` already uses for every shared string.
  */
 
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useId, useRef, useState} from "react";
 import {
     Dialog,
     DialogBody,
     DialogContent,
     DialogDescription,
+    DialogError,
     DialogFooter,
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import {Alert, AlertDescription, AlertTitle} from "@/components/ui/alert";
+import {ChooseNumbersLink} from "@/components/analysis/ChooseNumbersLink";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Label} from "@/components/ui/label";
@@ -40,7 +40,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import {AlertCircle, Loader2} from "lucide-react";
+import {Loader2} from "lucide-react";
 import {toast} from "sonner";
 import {t} from "@/lib/copy";
 import {triggerDownload} from "@/lib/download";
@@ -52,6 +52,7 @@ import {useAuth} from "@/contexts/AuthContext";
 import {startExport} from "@/services/extractionExportService";
 import {useFocusReturn} from "@/hooks/useFocusReturn";
 import {useExportPreview} from "@/hooks/extraction/useExportPreview";
+import {useExtractionAnalysis} from "@/hooks/extraction/useExtractionAnalysis";
 import type {ListScope} from "@/lib/scope";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 import {createExtractionExportJob} from "@/types/background-jobs";
@@ -85,6 +86,8 @@ interface HITLExportDialogProps {
     scope: ListScope;
     /** Whether the current user has the project manager role. */
     isManager: boolean;
+    /** The questions of this form can be chosen for the analysis: extraction, not quality assessment. */
+    hasAnalysis?: boolean;
 }
 
 type ExportOmitReason = ExtractionExportPreview["omitted"][number]["reason"];
@@ -129,6 +132,7 @@ export function HITLExportDialog({
     currentListIds,
     scope,
     isManager,
+    hasAnalysis = false,
 }: HITLExportDialogProps) {
     const {addJob} = useBackgroundJobs();
     const {user} = useAuth();
@@ -138,6 +142,7 @@ export function HITLExportDialog({
     const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>(
         templates.length > 0 ? [templates[0].id] : [],
     );
+    const noRowsId = useId();
     const giveFocusBack = useFocusReturn(open);
     const [includeAiMetadata, setIncludeAiMetadata] = useState(false);
     const [anonymizeReviewerNames, setAnonymizeReviewerNames] = useState(false);
@@ -264,9 +269,21 @@ export function HITLExportDialog({
         selectedTemplateIds.length === 1 &&
         !scopePreview.isError && !scopePreview.isFetching &&
         scopePreview.data?.exportable_count === 0;
+    // An analysis dataset can have no row though articles are published: it says so before it is downloaded.
+    const analysis = useExtractionAnalysis(projectId, open && analysisShape ? previewTemplateId : null, scope);
+    const readingRows = analysisShape && !analysis.isError && (analysis.isPending || analysis.isFetching);
+    const rowsRead = analysisShape && !analysis.isError && !readingRows ? analysis.data : undefined;
+    const listed = new Set(articleIds);
+    const noRows: "unmapped" | "unanswered" | null = !rowsRead
+        ? null
+        : !rowsRead.mapped
+            ? "unmapped"
+            : !rowsRead.truncated && !nothingToExport && !rowsRead.rows.some((row) => listed.has(row.article_id))
+                ? "unanswered"
+                : null;
     // A Codebook carries no article data, so it needs no articles in scope (§3).
     const canSubmit =
-        (articleCount > 0 || shape === "dictionary") && !nothingToExport &&
+        (articleCount > 0 || shape === "dictionary") && !nothingToExport && !readingRows && noRows === null &&
         modeReady && selectedTemplateIds.length > 0 && !submitting;
     const omittedByReason = (() => {
         const counts = new Map<ExportOmitReason, number>();
@@ -565,7 +582,26 @@ export function HITLExportDialog({
                     )}
 
                     {/* 3. Sheets to include */}
-                    <ExportShapeSelector shape={shape} onChange={setShape}/>
+                    <ExportShapeSelector shape={shape} onChange={setShape} hasAnalysis={hasAnalysis}>
+                        {noRows && (
+                            <div
+                                id={noRowsId}
+                                role="status"
+                                className="space-y-1 rounded-md border border-border/50 px-3 py-2 text-[13px] text-foreground"
+                                data-testid="extraction-export-no-rows"
+                            >
+                                {noRows === "unmapped" ? (
+                                    <>
+                                        <p className="font-medium">{t("analysis", "setupTitle")}</p>
+                                        <p>{t("analysis", isManager ? "setupManager" : "setupMember")}</p>
+                                    </>
+                                ) : (
+                                    <p>{t("analysis", "exportNoNumbers")}</p>
+                                )}
+                                {isManager && <ChooseNumbersLink projectId={projectId} onClick={dismiss}/>}
+                            </div>
+                        )}
+                    </ExportShapeSelector>
 
                     {/* 4. Additional content */}
                     <div className="space-y-3">
@@ -659,27 +695,21 @@ export function HITLExportDialog({
                             {t("extraction", "exportEmptyNoArticlesReason")}
                         </p>
                     )}
-
-                    {/* Inline error banner (FR-031) */}
-                    {error && (
-                        <Alert variant="destructive">
-                            <AlertCircle className="h-4 w-4"/>
-                            <AlertTitle>{error}</AlertTitle>
-                            {failures.length > 0 && (
-                                <AlertDescription>
-                                    <ul
-                                        className="list-disc space-y-0.5 pl-4"
-                                        data-testid="extraction-export-failures"
-                                    >
-                                        {failures.map((line) => (
-                                            <li key={line}>{line}</li>
-                                        ))}
-                                    </ul>
-                                </AlertDescription>
-                            )}
-                        </Alert>
-                    )}
                 </DialogBody>
+
+                {/* What failed (FR-031), beside the buttons whatever the body shows. */}
+                {error && (
+                    <DialogError>
+                        <p className="font-medium">{error}</p>
+                        {failures.length > 0 && (
+                            <ul className="list-disc space-y-0.5 pl-4" data-testid="extraction-export-failures">
+                                {failures.map((line) => (
+                                    <li key={line}>{line}</li>
+                                ))}
+                            </ul>
+                        )}
+                    </DialogError>
+                )}
 
                 <DialogFooter>
                     <Button
@@ -699,6 +729,7 @@ export function HITLExportDialog({
                           size="sm"
                             onClick={() => void submit()}
                             disabled={!canSubmit}
+                            aria-describedby={noRows ? noRowsId : undefined}
                             data-testid="extraction-export-submit"
                         >
                             {submitting ? (

@@ -13,6 +13,8 @@ export const analysis = {
   setupLink: 'Choose the numbers',
   emptyTitle: 'No values extracted yet',
   emptyBody: 'Rows appear once an article is finalized.',
+  exportNoNumbers:
+    'The published articles of this list have no number for the analysis. Answer the questions chosen for it, or choose others in the extraction form.',
   facetsLabel: 'Filter the rows',
   facetAll: 'All',
   rowCount: '{{n}} rows',

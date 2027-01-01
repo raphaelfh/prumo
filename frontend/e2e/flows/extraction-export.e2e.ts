@@ -464,7 +464,7 @@ test.describe("Extraction export — UI flow", () => {
     );
   });
 
-  test("the export dialog lists the analysis dataset shape", async ({ page }) => {
+  test("an analysis dataset without numbers says so before it is downloaded", async ({ page }) => {
     const env = loadE2EEnv();
     const exportBtn = await openExportTab(page, env);
     await exportBtn.click();
@@ -472,6 +472,13 @@ test.describe("Extraction export — UI flow", () => {
     await expect(shape).toBeVisible();
     await shape.check();
     await expect(shape).toBeChecked();
+    // The seeded form has no number chosen for the analysis.
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("No numbers are in the analysis yet", { exact: true })).toBeVisible();
+    await expect(dialog.getByTestId("extraction-export-submit")).toBeDisabled();
+    await dialog.getByRole("link", { name: "Choose the numbers", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/extractionTab=configuration/);
   });
 });
 

@@ -232,6 +232,7 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
           currentListIds={exportIds}
           scope={listScope}
           isManager={isManager}
+          hasAnalysis
         />
       )}
     </div>
