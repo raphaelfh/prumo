@@ -22,7 +22,8 @@ type Input = Parameters<typeof resolveExtractionViewState>[0];
 function base(overrides: Partial<Input> = {}): Input {
   return {
     bootstrapLoading: false,
-    hasArticleAndTemplate: true,
+    hasTemplate: true,
+    listed: true,
     runDetailLoaded: true,
     sessionError: null,
     noForm: null,
@@ -43,10 +44,15 @@ describe('resolveExtractionViewState', () => {
     ).toEqual({kind: 'loading'});
   });
 
-  it('shows the load-error when bootstrap finished without an article/template', () => {
-    expect(resolveExtractionViewState(base({hasArticleAndTemplate: false}))).toEqual({
-      kind: 'load-error',
-    });
+  it('shows the load-error without a template, and for an article that is not listed and does not open', () => {
+    expect(resolveExtractionViewState(base({hasTemplate: false}))).toEqual({kind: 'load-error'});
+    expect(resolveExtractionViewState(base({listed: false, runDetailLoaded: false, sessionError: 'Not found'}))).toEqual({kind: 'load-error'});
+  });
+
+  it('an article removed as a duplicate is not listed: its run stays open, or the page says why there is none', () => {
+    expect(resolveExtractionViewState(base({listed: false}))).toEqual({kind: 'ready'});
+    expect(resolveExtractionViewState(base({listed: false, runDetailLoaded: false, sessionError: 'Removed', noForm: 'removed'})))
+      .toEqual({kind: 'no-form', reason: 'removed'});
   });
 
   it('shows run-error (NOT no-fields) when the session-open failed and runDetail is absent', () => {

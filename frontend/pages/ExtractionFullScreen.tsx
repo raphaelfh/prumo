@@ -77,8 +77,8 @@ export default function ExtractionFullScreen() {
     articleId,
     articleRoute: (id) => `/projects/${projectId}/extraction/${id}`,
   });
-  // Null when the article is not in the project (or not visible to the
-  // caller): the page renders its "not found" state with a Back affordance.
+  // Null when the article is not in the project's list: removed as a duplicate,
+  // and then its run may still open, or not the caller's to see.
   const article = worklist.currentArticle;
   const loading = templatesQuery.isLoading || worklist.isLoading;
   // A failed read, or a project with no active extraction template, surfaces
@@ -328,7 +328,8 @@ export default function ExtractionFullScreen() {
   // "template has no fields" (the #324 masking regression).
   const viewState = resolveExtractionViewState({
     bootstrapLoading: loading,
-    hasArticleAndTemplate: !!article && !!template,
+    hasTemplate: !!template,
+    listed: !!article,
     runDetailLoaded: !!runDetail,
     sessionError: sessionResult.error,
     noForm: sessionResult.noForm,
@@ -420,9 +421,9 @@ export default function ExtractionFullScreen() {
     );
   }
 
-  // Only ``ready`` reaches here, where article and template are non-null;
-  // the guard narrows them for TypeScript.
-  if (!article || !template) {
+  // Only ``ready`` reaches here, where the template is non-null; the guard
+  // narrows it for TypeScript.
+  if (!template) {
     return null;
   }
 
@@ -485,7 +486,7 @@ export default function ExtractionFullScreen() {
         reader={reader}
         projectId={projectId || ''}
         articleId={articleId || ''}
-        title={article.title}
+        title={article?.title ?? ''}
         progress={{ completed: completedFields, total: totalFields, pct: completionPercentage }}
         values={runValues}
         ai={{

@@ -30,8 +30,10 @@ export type ExtractionViewState =
 export interface ExtractionViewStateInput {
   /** Page bootstrap (templates/worklist) is still loading. */
   bootstrapLoading: boolean;
-  /** Bootstrap finished and produced both an article and a template. */
-  hasArticleAndTemplate: boolean;
+  /** Bootstrap found the project's form. */
+  hasTemplate: boolean;
+  /** The article is in the project's list. One removed as a duplicate is not, and its run may still open. */
+  listed: boolean;
   /** The RunView (``runDetail``) is present — the run has loaded. */
   runDetailLoaded: boolean;
   /** Session-open error message, if the open() call failed. */
@@ -52,7 +54,7 @@ export function resolveExtractionViewState(
   if (input.bootstrapLoading) {
     return {kind: 'loading'};
   }
-  if (!input.hasArticleAndTemplate) {
+  if (!input.hasTemplate) {
     return {kind: 'load-error'};
   }
 
@@ -62,6 +64,7 @@ export function resolveExtractionViewState(
   if (!input.runDetailLoaded) {
     if (input.noForm) return {kind: 'no-form', reason: input.noForm};
     if (input.sessionError || input.runError) {
+      if (!input.listed) return {kind: 'load-error'};
       return {kind: 'run-error', message: input.sessionError ?? input.runErrorMessage ?? null};
     }
     return {kind: 'loading'};
