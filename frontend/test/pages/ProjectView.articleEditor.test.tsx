@@ -6,7 +6,7 @@
  * enable and render another article's PDF beside a blank add form.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter, Route, Routes} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -27,6 +27,7 @@ vi.mock('@/components/articles/ArticlesSplitShell', () => ({
 import ProjectView from '@/pages/ProjectView';
 import {ProjectProvider} from '@/contexts/ProjectContext';
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 
 // The screening toolbar's "Open included reports" link reads the review scope.
 vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
@@ -75,5 +76,26 @@ describe('ProjectView article editor URL wiring', () => {
         expect(splitShellPropsSpy).toHaveBeenLastCalledWith(
             expect.objectContaining({mode: 'add', articleId: null}),
         );
+    });
+
+    it('Add article asks first while a form holds something typed', async () => {
+        renderAt('/projects/p1?tab=articles&articleEditor=edit&articleId=a1');
+        await screen.findByTestId('articles-split-shell');
+        const list = () => splitShellPropsSpy.mock.lastCall![0].list({onArticleClick: vi.fn()}).props;
+        await waitFor(() => expect(list().onOpenAddArticle).toBeDefined());
+        const page = {
+            stays: (to: string) => to.includes('articleId=a1'),
+            confirmed: vi.fn(),
+            canSave: () => false,
+            save: vi.fn(),
+            savesItself: () => false,
+        };
+        act(() => useLeaveGuardStore.setState({pages: [page]}));
+
+        act(() => list().onOpenAddArticle());
+        expect(splitShellPropsSpy).toHaveBeenLastCalledWith(expect.objectContaining({mode: 'edit', articleId: 'a1'}));
+        act(() => useLeaveGuardStore.getState().waiting!.run());
+        expect(splitShellPropsSpy).toHaveBeenLastCalledWith(expect.objectContaining({mode: 'add', articleId: null}));
+        act(() => useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true));
     });
 });
