@@ -144,6 +144,7 @@ export const articles = {
     titleRequiredToast: 'Title is required',
     errorLoadArticle: 'Error loading article',
     errorUpdateArticle: 'Error updating article',
+    articleNotSaved: 'The article changes as you save. Try again.',
     errorCreateArticle: 'Error creating article',
     errorUnknown: 'Unknown error',
     articleCreatedSuccess: 'Article created successfully!',

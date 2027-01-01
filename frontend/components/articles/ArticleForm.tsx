@@ -4,7 +4,6 @@
  */
 
 import {useEffect, useImperativeHandle, useRef, useState, type Ref} from "react";
-import {useNavigate} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
 import {
@@ -14,7 +13,6 @@ import {
   Tag,
   Upload
 } from "lucide-react";
-import {useAuth} from "@/contexts/AuthContext";
 import {useFormDirty} from '@/hooks/articles/useFormDirty';
 import {useIsBelowDesktop} from '@/hooks/use-mobile';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
@@ -49,46 +47,23 @@ import {
 import {generateStorageKey} from '@/lib/file-validation';
 import {FILE_ROLES} from '@/lib/file-constants';
 import {authorsFromRows, newAuthorRow, rowsFromAuthorsArray, type AuthorFormRow} from '@/lib/articleAuthors';
-import {normalizeArticleKeywordsForSave} from '@/lib/articleKeywords';
+import {
+    ARTICLE_FIELD_LABELS,
+    EMPTY_FORM,
+    changesOf,
+    columnsOf,
+    formOf,
+    type ArticleColumns,
+    type ArticleField,
+    type ArticleFormData,
+} from '@/lib/articleColumns';
+import {failureText, isNoConnection} from '@/lib/error-utils';
+import {focusStaleFields, StaleFieldsBanner} from '@/components/patterns/StaleFieldsBanner';
 import {
     ITEM_TYPE_CUSTOM_SELECT_VALUE,
     ITEM_TYPE_NONE_SELECT_VALUE,
     isKnownZoteroItemType,
 } from '@/lib/zoteroItemTypes';
-
-interface Article {
-  id: string;
-  title: string;
-  abstract: string | null;
-  authors: string[] | null;
-  publication_year: number | null;
-  publication_month: number | null;
-  publication_day: number | null;
-  journal_title: string | null;
-  journal_issn: string | null;
-  journal_eissn: string | null;
-  journal_publisher: string | null;
-  volume: string | null;
-  issue: string | null;
-  pages: string | null;
-  doi: string | null;
-  pmid: string | null;
-  pmcid: string | null;
-  keywords: string[] | null;
-  url_landing: string | null;
-  url_pdf: string | null;
-  language: string | null;
-  article_type: string | null;
-  publication_status: string | null;
-  open_access: boolean | null;
-  license: string | null;
-  arxiv_id: string | null;
-  pii: string | null;
-  mesh_terms: string[] | null;
-  study_design: string | null;
-  conflicts_of_interest: string | null;
-  data_availability: string | null;
-}
 
 // Re-use the service type (same shape)
 type ArticleFile = ArticleFileRecord;
@@ -103,9 +78,10 @@ interface ArticleFormProps {
   mode: 'add' | 'edit';
   projectId: string;
   articleId?: string;
+  /** Everything is saved: nothing of the form is left to do. */
   onComplete?: () => void;
-    /** Called for Back/Cancel. */
-    onDismiss?: () => void;
+    /** Cancel. */
+    onDismiss: () => void;
     /** Reports whether the form holds unsaved edits, so a host panel can guard
      *  navigation away from it. Fires on every transition of the flag. */
     onDirtyChange?: (dirty: boolean) => void;
@@ -117,38 +93,8 @@ interface ArticleFormProps {
 }
 
 
-export interface FormData {
-  title: string;
-  abstract: string;
-  publication_year: string;
-  publication_month: string;
-  publication_day: string;
-  journal_title: string;
-  journal_issn: string;
-  journal_eissn: string;
-  journal_publisher: string;
-  volume: string;
-  issue: string;
-  pages: string;
-  doi: string;
-  pmid: string;
-  pmcid: string;
-  arxiv_id: string;
-  pii: string;
-    keywords: string[];
-  mesh_terms: string;
-  url_landing: string;
-    url_pdf: string;
-  language: string;
-  article_type: string;
-  publication_status: string;
-  study_design: string;
-  conflicts_of_interest: string;
-  data_availability: string;
-  open_access: boolean;
-  license: string;
-}
-
+const fingerprintOf = (form: ArticleFormData, authors: AuthorFormRow[]) =>
+  JSON.stringify({form, authors: authorsFromRows(authors)});
 
 const STEPS: ArticleFormStep[] = [
   {
@@ -193,9 +139,7 @@ export function ArticleForm({
                                 onDirtyChange,
                                 onArticleCreated,
                             }: ArticleFormProps) {
-  const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const {user: _user} = useAuth();
     // Save and the file controls need a reviewer-capable role (unknown while it loads):
     // RLS refuses an article or file write from a viewer.
     const {role} = useProjectMemberRole(projectId);
@@ -205,18 +149,13 @@ export function ArticleForm({
     // of it (the stacked layout's panel). At lg+ they keep their own strip.
     const belowDesktop = useIsBelowDesktop();
 
-    const handleDismiss = () => {
-        if (onDismiss) {
-            onDismiss();
-            return;
-        }
-        navigate(-1);
-    };
-
     const [activeSection, setActiveSection] = useState<FormStep>('basic');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [article, setArticle] = useState<Article | null>(null);
+  /** The columns as this form last read or wrote them: what a save compares with. */
+  const [stored, setStored] = useState<ArticleColumns | null>(null);
+  /** What a colleague saved meanwhile in fields that were changed here too: the person says which one stays. */
+  const [clash, setClash] = useState<{fields: ArticleField[]; now: ArticleColumns} | null>(null);
   const [files, setFiles] = useState<ArticleFile[]>([]);
   const [showFileUpload, setShowFileUpload] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<StagedArticleFile[]>([]);
@@ -226,6 +165,8 @@ export function ArticleForm({
   // from it — `mode` is a prop owned by the URL, and rewriting the URL would
   // remount this tree and destroy the staged `File` objects.
   const [createdArticleId, setCreatedArticleId] = useState<string | null>(null);
+  /** What the first try to add this article sent, when no answer came: it may be stored already. */
+  const [unanswered, setUnanswered] = useState<ArticleColumns | null>(null);
   const [fileToDelete, setFileToDelete] = useState<ArticleFile | null>(null);
   const [deletingFile, setDeletingFile] = useState(false);
 
@@ -242,37 +183,7 @@ export function ArticleForm({
 
     // Form
     const [authorRows, setAuthorRows] = useState<AuthorFormRow[]>(() => [newAuthorRow()]);
-  const [formData, setFormData] = useState<FormData>({
-    title: '',
-    abstract: '',
-    publication_year: '',
-    publication_month: '',
-    publication_day: '',
-    journal_title: '',
-    journal_issn: '',
-    journal_eissn: '',
-    journal_publisher: '',
-    volume: '',
-    issue: '',
-    pages: '',
-    doi: '',
-    pmid: '',
-    pmcid: '',
-    arxiv_id: '',
-    pii: '',
-      keywords: [],
-    mesh_terms: '',
-    url_landing: '',
-      url_pdf: '',
-    language: '',
-      article_type: 'journalArticle',
-    publication_status: '',
-    study_design: '',
-    conflicts_of_interest: '',
-    data_availability: '',
-    open_access: false,
-    license: ''
-  });
+  const [formData, setFormData] = useState<ArticleFormData>(EMPTY_FORM);
 
   /**
    * Dirty tracking. The fingerprint is the SAVED shape, not the widget state:
@@ -280,10 +191,10 @@ export function ArticleForm({
    * load, so comparing rows directly would report dirty forever and make the
    * host panel's guard fire on every row click.
    */
-  const fingerprint = JSON.stringify({formData, authors: authorsFromRows(authorRows)});
+  const fingerprint = fingerprintOf(formData, authorRows);
   const {setTyping, settle} = useFormDirty(
     fingerprint,
-    mode === 'add' || article !== null,
+    mode === 'add' || stored !== null,
     // A file that did not land is still unsaved.
     stagedFiles.length > 0,
     onDirtyChange,
@@ -303,42 +214,10 @@ export function ArticleForm({
       return;
     }
 
-    const data = result.data as any;
-    setArticle(data as Article);
-
-    // Populate form
-    setAuthorRows(rowsFromAuthorsArray(data.authors));
-    setFormData({
-      title: data.title || '',
-      abstract: data.abstract || '',
-      publication_year: data.publication_year?.toString() || '',
-      publication_month: data.publication_month?.toString() || '',
-      publication_day: data.publication_day?.toString() || '',
-      journal_title: data.journal_title || '',
-      journal_issn: data.journal_issn || '',
-      journal_eissn: data.journal_eissn || '',
-      journal_publisher: data.journal_publisher || '',
-      volume: data.volume || '',
-      issue: data.issue || '',
-      pages: data.pages || '',
-      doi: data.doi || '',
-      pmid: data.pmid || '',
-      pmcid: data.pmcid || '',
-      arxiv_id: data.arxiv_id || '',
-      pii: data.pii || '',
-        keywords: (data.keywords ?? []).map((k: string) => k.trim()).filter(Boolean),
-      mesh_terms: data.mesh_terms?.join(', ') || '',
-      url_landing: data.url_landing || '',
-        url_pdf: data.url_pdf || '',
-      language: data.language || '',
-      article_type: data.article_type || '',
-      publication_status: data.publication_status || '',
-      study_design: data.study_design || '',
-      conflicts_of_interest: data.conflicts_of_interest || '',
-      data_availability: data.data_availability || '',
-      open_access: data.open_access || false,
-      license: data.license || ''
-    });
+    const columns = result.data as unknown as ArticleColumns;
+    setStored(columns);
+    setAuthorRows(rowsFromAuthorsArray(columns.authors));
+    setFormData(formOf(columns));
   };
 
   const loadFilesFor = async (targetId: string) => {
@@ -458,7 +337,7 @@ export function ArticleForm({
     (inError ?? section?.querySelector('button'))?.focus();
   };
 
-  const saveOnce = async (): Promise<SaveOutcome> => {
+  const saveOnce = async (seenNow: ArticleColumns | null): Promise<SaveOutcome> => {
     if (!formData.title.trim()) {
         const message = t('articles', 'titleRequiredToast');
         setTitleError(message);
@@ -481,47 +360,7 @@ export function ArticleForm({
 
     setSaving(true);
 
-    // Their ranges were checked above.
-    const parseDateValue = (value: string | undefined): number | null => {
-      if (!value || value.trim() === '') return null;
-      const num = parseInt(value.trim(), 10);
-      if (isNaN(num)) return null;
-      return num;
-    };
-
-    const articleData = {
-      project_id: projectId,
-      title: formData.title.trim(),
-      abstract: formData.abstract.trim() || null,
-        authors: authorsFromRows(authorRows),
-      publication_year: parseDateValue(formData.publication_year),
-      publication_month: parseDateValue(formData.publication_month),
-      publication_day: parseDateValue(formData.publication_day),
-      journal_title: formData.journal_title.trim() || null,
-      journal_issn: formData.journal_issn.trim() || null,
-      journal_eissn: formData.journal_eissn.trim() || null,
-      journal_publisher: formData.journal_publisher.trim() || null,
-      volume: formData.volume.trim() || null,
-      issue: formData.issue.trim() || null,
-      pages: formData.pages.trim() || null,
-      doi: formData.doi.trim() || null,
-      pmid: formData.pmid.trim() || null,
-      pmcid: formData.pmcid.trim() || null,
-      arxiv_id: formData.arxiv_id.trim() || null,
-      pii: formData.pii.trim() || null,
-        keywords: normalizeArticleKeywordsForSave(formData.keywords),
-      mesh_terms: formData.mesh_terms.trim() ? formData.mesh_terms.split(",").map(m => m.trim()) : null,
-      url_landing: formData.url_landing.trim() || null,
-        url_pdf: formData.url_pdf.trim() || null,
-      language: formData.language.trim() || null,
-      article_type: formData.article_type.trim() || null,
-      publication_status: formData.publication_status.trim() || null,
-      study_design: formData.study_design.trim() || null,
-      conflicts_of_interest: formData.conflicts_of_interest.trim() || null,
-      data_availability: formData.data_availability.trim() || null,
-      open_access: formData.open_access,
-      license: formData.license.trim() || null,
-    };
+    const sent = columnsOf(formData, authorRows);
 
     // Creating an article with staged files is two writes: the row, then N
     // uploads. `saving` stays true across BOTH — clearing it after phase one
@@ -529,36 +368,39 @@ export function ArticleForm({
     // would insert a duplicate.
     const isCreating = mode === 'add' && createdArticleId === null;
 
-    let savedArticleId: string;
-    if (isCreating) {
-      const created = await insertArticle({
-        ...articleData,
-        ingestion_source: 'MANUAL',
-        source_lineage: 'manual',
-        sync_state: 'active',
-      });
+    let savedArticleId = articleId ?? createdArticleId;
+    let seen = seenNow;
+    if (savedArticleId === null || seen === null) {
+      const created = await insertArticle(projectId, sent, unanswered);
       if (!created.ok) {
         setSaving(false);
-        toast.error(`${t('articles', 'errorCreateArticle')}: ${created.error.message || t('articles', 'errorCreateArticle')}`);
+        if (isNoConnection(created.error)) setUnanswered(unanswered ?? sent);
+        toast.error(failureText(t('articles', 'errorCreateArticle'), created.error));
         return 'failed'; // staged files are untouched, so the user can fix and retry
       }
       savedArticleId = created.data.id;
+      seen = created.data.stored;
+      setUnanswered(null);
+      setStored(seen);
       setCreatedArticleId(savedArticleId);
       onArticleCreated?.(savedArticleId);
-    } else {
-      const targetId = articleId ?? createdArticleId;
-      if (!targetId) {
-        setSaving(false);
-        toast.error(t('articles', 'errorUpdateArticle'));
-        return 'failed';
-      }
-      const updated = await updateArticle(targetId, articleData);
+    }
+    const changes = changesOf(sent, seen);
+    if (Object.keys(changes).length > 0) {
+      const updated = await updateArticle(savedArticleId, changes, seen);
       if (!updated.ok) {
         setSaving(false);
-        toast.error(`${t('articles', 'errorUpdateArticle')}: ${updated.error.message || t('articles', 'errorUpdateArticle')}`);
+        toast.error(failureText(t('articles', 'errorUpdateArticle'), updated.error));
         return 'failed';
       }
-      savedArticleId = targetId;
+      const {clash: fields, now} = updated.data;
+      if (fields.length > 0) {
+        setSaving(false);
+        setClash({fields, now});
+        return {goTo: focusStaleFields};
+      }
+      // Only what was sent: a colleague's value in another field was not seen in this form.
+      setStored({...seen, ...changes});
     }
     // Phase two. Only files that have not landed yet are retried.
     const failedIds = await uploadStagedFiles(savedArticleId);
@@ -583,29 +425,42 @@ export function ArticleForm({
 
     toast.success(isCreating ? t('articles', 'articleCreatedSuccess') : t('articles', 'articleUpdatedSuccess'));
 
-    if (editedSince) {
-      // Closing would drop what was typed during the save: the form stays, and the list behind it is read again.
-      void invalidateProjectArticles(queryClient, projectId);
-      return 'saved';
-    }
-
-    onComplete?.();
-    if (mode === 'add') {
-        onDismiss?.();
-    }
+    void invalidateProjectArticles(queryClient, projectId);
+    // Closing would drop what was typed during the save.
+    if (!editedSince) onComplete?.();
     return 'saved';
   };
 
   // A second press while a save is on its way waits for that one: no second article.
   const saveInFlight = useRef<Promise<SaveOutcome> | null>(null);
-  const handleSave = (): Promise<SaveOutcome> => {
-    const save = saveInFlight.current ?? saveOnce();
+  const handleSave = (seen = stored): Promise<SaveOutcome> => {
+    const save = saveInFlight.current ?? saveOnce(seen);
     saveInFlight.current = save;
     return save.finally(() => {
       saveInFlight.current = null;
     });
   };
-  useImperativeHandle(formRef, () => ({save: handleSave}));
+  useImperativeHandle(formRef, () => ({save: () => handleSave()}));
+
+  const keepMine = () => {
+    if (!clash || !stored) return;
+    const seen = {...stored, ...Object.fromEntries(clash.fields.map((field) => [field, clash.now[field]]))};
+    setStored(seen);
+    setClash(null);
+    void handleSave(seen);
+  };
+  /** The colleague's values in the fields in question; whatever else was changed here stays. */
+  const loadLatest = () => {
+    if (!clash || !stored) return;
+    const mine = changesOf(columnsOf(formData, authorRows), stored);
+    clash.fields.forEach((field) => delete mine[field]);
+    const merged = {...clash.now, ...mine};
+    setStored(clash.now);
+    setAuthorRows(rowsFromAuthorsArray(merged.authors));
+    setFormData(formOf(merged));
+    settle(fingerprintOf(formOf(clash.now), rowsFromAuthorsArray(clash.now.authors)));
+    setClash(null);
+  };
 
   const downloadFile = async (file: ArticleFile) => {
     const result = await downloadFileBlob(file.storage_key);
@@ -684,7 +539,7 @@ export function ArticleForm({
             mode={mode}
             saving={saving}
             disabled={saving || !canEditFiles}
-            onCancel={handleDismiss}
+            onCancel={onDismiss}
             onSave={() => void handleSave()}
         />
     );
@@ -716,6 +571,13 @@ export function ArticleForm({
                     className="min-h-0 flex-1 overflow-y-auto bg-muted/25 dark:bg-muted/10"
                 >
                     <div className="mx-auto w-full max-w-6xl 2xl:max-w-7xl space-y-8 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+                        {clash && (
+                            <StaleFieldsBanner
+                                fields={clash.fields.map((field) => ARTICLE_FIELD_LABELS[field])}
+                                onLoadLatest={loadLatest}
+                                onKeepMine={keepMine}
+                            />
+                        )}
                         <BasicInfoSection
                             formData={formData}
                             setFormData={setFormData}

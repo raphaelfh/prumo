@@ -297,10 +297,6 @@ export default function ProjectView() {
                         onSelectArticle={openArticleEditorEdit}
                         onDismiss={closeArticleEditor}
                         onRestore={restoreArticleEditor}
-                        onComplete={() => {
-                            refreshArticles();
-                            closeArticleEditor();
-                        }}
                         list={({onArticleClick}) => {
                             if (articlesQuery.data === undefined) {
                                 return articlesQuery.isError ? (

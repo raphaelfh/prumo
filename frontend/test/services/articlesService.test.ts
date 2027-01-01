@@ -25,7 +25,8 @@ vi.mock('@/lib/file-validation', () => ({
 import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
 import {ApiError} from '@/integrations/api/client';
-import type {ErrorResult} from '@/lib/error-utils';
+import type {ArticleColumns} from '@/lib/articleColumns';
+import {isNoConnection, type ErrorResult} from '@/lib/error-utils';
 import {
   deleteArticleFile,
   fetchArticleIdsWithMainFile,
@@ -33,6 +34,7 @@ import {
   insertArticle,
   replaceArticleFile,
   selectAllProjectArticles,
+  updateArticle,
   uploadArticleFile,
 } from '@/services/articlesService';
 
@@ -183,44 +185,107 @@ describe('articlesService.uploadArticleFile — backend confirm', () => {
 // insertArticle
 // ---------------------------------------------------------------------------
 
+const COLUMNS = {
+  title: 'T',
+  pmid: null,
+  publication_month: null,
+  keywords: null,
+} as unknown as ArticleColumns;
+const LOST = {message: 'TypeError: Failed to fetch', code: ''};
+
+/** Answers each request in turn, and keeps what was asked. */
+function answerWith(...answers: Array<{data: unknown; error?: unknown}>) {
+  const asked: Array<Record<string, unknown[][]>> = [];
+  vi.mocked(supabase.from).mockImplementation((() => {
+    const calls: Record<string, unknown[][]> = {};
+    asked.push(calls);
+    const {data, error = null} = answers[asked.length - 1];
+    const chain: unknown = new Proxy(
+      {},
+      {
+        get: (_target, name: string) =>
+          name === 'then'
+            ? (resolve: (answer: unknown) => void) => resolve({data, error})
+            : (...args: unknown[]) => {
+                (calls[name] ??= []).push(args);
+                return chain;
+              },
+      },
+    );
+    return chain;
+  }) as never);
+  return asked;
+}
+
 describe('articlesService.insertArticle', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  function mockInsertResult(result: {data: unknown; error: unknown}) {
-    const chain: Record<string, unknown> = {};
-    chain.insert = vi.fn(() => chain);
-    chain.select = vi.fn(() => chain);
-    chain.single = vi.fn(async () => result);
-    vi.mocked(supabase.from).mockReturnValue(chain as never);
-    return chain;
-  }
-
-  it('returns the id of the row the database created', async () => {
-    mockInsertResult({data: {id: 'art-created-7'}, error: null});
-
-    const result = await insertArticle({project_id: 'proj-1', title: 'T'} as never);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok && result.data).toEqual({id: 'art-created-7'});
+  it('returns the id of the article that was added, and says where it came from', async () => {
+    const asked = answerWith({data: {id: 'new-1'}});
+    expect(await insertArticle('proj-1', COLUMNS, null)).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
+    expect(asked[0].insert[0][0]).toEqual([
+      {...COLUMNS, project_id: 'proj-1', ingestion_source: 'MANUAL', source_lineage: 'manual', sync_state: 'active'},
+    ]);
   });
 
-  it('reports failure when the insert errors', async () => {
-    mockInsertResult({data: null, error: {message: 'row-level security'}});
-
-    const result = await insertArticle({project_id: 'proj-1', title: 'T'} as never);
-
-    expect(result.ok).toBe(false);
+  it.each([
+    ['a refusal', {data: null, error: {message: 'row-level security'}}],
+    ['no row', {data: null}],
+  ])('fails on %s, and looks for nothing', async (_name, answer) => {
+    const asked = answerWith(answer);
+    expect((await insertArticle('proj-1', COLUMNS, null)).ok).toBe(false);
+    expect(asked).toHaveLength(1);
   });
 
-  it('reports failure rather than throwing when the row comes back null', async () => {
-    // PostgREST can answer {data: null, error: null} — reading .id off that is a
-    // TypeError, which would escape as an unhandled rejection rather than an
-    // ErrorResult. The suite's own shared mock returns exactly this shape.
-    mockInsertResult({data: null, error: null});
+  it('without an answer, finds the article that was added all the same', async () => {
+    answerWith({data: null, error: LOST}, {data: [{id: 'other', ...COLUMNS, pmid: '1'}, {id: 'new-1', ...COLUMNS}]});
+    expect(await insertArticle('proj-1', COLUMNS, null)).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
+  });
 
-    const result = await insertArticle({project_id: 'proj-1', title: 'T'} as never);
+  it('without an answer and with no such article, says that prumo could not be reached', async () => {
+    answerWith({data: null, error: LOST}, {data: [{id: 'other', ...COLUMNS, pmid: '1'}]});
+    const result = await insertArticle('proj-1', COLUMNS, null);
+    expect(!result.ok && isNoConnection(result.error) && result.error.message).toContain('could not be reached');
+  });
 
-    expect(result.ok).toBe(false);
+  it('a new try looks for the article of the first one before it adds any', async () => {
+    const asked = answerWith({data: [{id: 'new-1', ...COLUMNS}]});
+    const sent = {...COLUMNS, title: 'T, more'};
+    expect(await insertArticle('proj-1', sent, COLUMNS)).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
+    expect(asked[0].insert).toBeUndefined();
+  });
+});
+
+describe('articlesService.updateArticle', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const row = (over: object) => ({id: 'a1', updated_at: 'v1', ...COLUMNS, ...over});
+
+  it('sends only what changed, over the version it read, and keeps what a colleague saved elsewhere', async () => {
+    const now = row({pmid: '23456789'});
+    const asked = answerWith({data: now}, {data: {...now, publication_month: 5}});
+    const result = await updateArticle('a1', {publication_month: 5}, COLUMNS);
+    expect(result).toMatchObject({ok: true, data: {clash: [], now: {pmid: '23456789', publication_month: 5}}});
+    expect(asked[1].update).toEqual([[{publication_month: 5}]]);
+    expect(asked[1].eq).toEqual([['id', 'a1'], ['updated_at', 'v1']]);
+  });
+
+  it('writes nothing over a field that somebody else changed', async () => {
+    const asked = answerWith({data: row({pmid: '2', title: 'Theirs'})});
+    const result = await updateArticle('a1', {title: 'Mine', publication_month: 5}, COLUMNS);
+    expect(result).toMatchObject({ok: true, data: {clash: ['title'], now: {title: 'Theirs'}}});
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a value that is stored already is no clash and is not sent again', async () => {
+    const asked = answerWith({data: row({title: 'Mine'})});
+    expect(await updateArticle('a1', {title: 'Mine'}, COLUMNS)).toMatchObject({ok: true, data: {clash: []}});
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a save that lands between the read and the write is read again', async () => {
+    const asked = answerWith({data: row({})}, {data: null}, {data: row({updated_at: 'v2', title: 'Theirs'})});
+    expect(await updateArticle('a1', {title: 'Mine'}, COLUMNS)).toMatchObject({ok: true, data: {clash: ['title']}});
+    expect(asked).toHaveLength(3);
   });
 });
 

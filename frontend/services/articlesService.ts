@@ -13,7 +13,8 @@
 import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
 import {ApiError} from '@/integrations/api/client';
-import {toResult, type ErrorResult} from '@/lib/error-utils';
+import {sameValue, type ArticleColumns, type ArticleField} from '@/lib/articleColumns';
+import {isNoConnection, toResult, type ErrorResult} from '@/lib/error-utils';
 import {deleteOne} from '@/lib/supabase/baseRepository';
 import {uploadProblem} from '@/lib/supabase/uploadProblem';
 import {detectFileFormat, generateStorageKey} from '@/lib/file-validation';
@@ -51,95 +52,105 @@ function confirmArticleFileUpload(p: ConfirmUploadParams): Promise<ArticleFileRe
 }
 
 // ---------------------------------------------------------------------------
-// Shared insert payload type (used by insertArticle and updateArticle)
-// ---------------------------------------------------------------------------
-
-export interface ArticleInsertData {
-  project_id: string;
-  title: string;
-  abstract: string | null;
-  authors: string[] | null;
-  publication_year: number | null;
-  publication_month: number | null;
-  publication_day?: number | null;
-  journal_title: string | null;
-  journal_issn: string | null;
-  journal_eissn?: string | null;
-  journal_publisher?: string | null;
-  volume: string | null;
-  issue: string | null;
-  pages: string | null;
-  doi: string | null;
-  pmid: string | null;
-  pmcid: string | null;
-  arxiv_id?: string | null;
-  pii?: string | null;
-  keywords: string[] | null;
-  mesh_terms?: string[] | null;
-  url_landing: string | null;
-  url_pdf?: string | null;
-  language?: string | null;
-  article_type?: string | null;
-  publication_status?: string | null;
-  study_design?: string | null;
-  conflicts_of_interest?: string | null;
-  data_availability?: string | null;
-  open_access?: boolean;
-  license?: string | null;
-  ingestion_source?: string;
-  source_lineage?: string;
-  sync_state?: string;
-}
-
-/** The browser may set these when it adds an article, and never after (migration 0126). */
-type InsertOnlyKey = 'ingestion_source' | 'source_lineage' | 'sync_state';
-
-/** `never`, not only left out: an extra key on a variable would pass the compiler. */
-type ArticleUpdateData = Omit<ArticleInsertData, InsertOnlyKey> & { [K in InsertOnlyKey]?: never };
-
-// ---------------------------------------------------------------------------
 // ArticleForm: save article (insert or update)
 // ---------------------------------------------------------------------------
 
-/**
- * Inserts a new article row (add mode) and returns its id.
- *
- * The id is what lets the form attach staged files immediately after creating
- * the row, instead of making the user reopen the article to reach the picker.
- */
-export function insertArticle(
-  articleData: ArticleInsertData,
-): Promise<ErrorResult<{id: string}>> {
-  return toResult(async () => {
-    const {data, error} = await supabase
-      .from('articles')
-      .insert([articleData])
-      .select('id')
-      .single();
-    if (error) throw error;
-    // PostgREST can answer {data: null, error: null}; reading .id off that
-    // would throw a TypeError past the ErrorResult boundary.
-    const id = (data as {id?: string} | null)?.id;
-    if (!id) throw new Error('Article was created but its id was not returned');
-    return {id};
-  }, 'articlesService.insertArticle');
+/** Where a record came from is set once, when it is added (migration 0126). */
+const ADDED_BY_HAND = {ingestion_source: 'MANUAL', source_lineage: 'manual', sync_state: 'active'};
+
+/** Enough to find the one of a lost answer among articles with the same title. */
+const PAGE_OF_TWINS = 20;
+
+/** The article that a try without an answer did add: added by hand, and the same in every field. */
+async function addedBefore(projectId: string, columns: ArticleColumns): Promise<string | null> {
+  const {data, error} = await supabase
+    .from('articles')
+    .select('*')
+    .eq('project_id', projectId)
+    .eq('title', columns.title)
+    .eq('ingestion_source', ADDED_BY_HAND.ingestion_source)
+    .order('created_at', {ascending: false})
+    .limit(PAGE_OF_TWINS);
+  if (error) throw error;
+  const fields = Object.keys(columns) as ArticleField[];
+  const twin = (data ?? []).find((row) => fields.every((field) => sameValue(row[field], columns[field])));
+  return twin?.id ?? null;
 }
 
 /**
- * Updates an existing article row (edit mode).
+ * Adds an article and returns its id, which is what lets the form attach its files right after.
+ *
+ * `unanswered` is what an earlier try sent without hearing back: that article is looked for first, so
+ * that trying again never makes a second one. The caller then saves what was changed since.
+ */
+export function insertArticle(
+  projectId: string,
+  columns: ArticleColumns,
+  unanswered: ArticleColumns | null,
+): Promise<ErrorResult<{id: string; stored: ArticleColumns}>> {
+  return toResult(async () => {
+    if (unanswered) {
+      const id = await addedBefore(projectId, unanswered);
+      if (id) return {id, stored: unanswered};
+    }
+    try {
+      const {data, error} = await supabase
+        .from('articles')
+        .insert([{...columns, project_id: projectId, ...ADDED_BY_HAND}])
+        .select('id')
+        .single();
+      if (error) throw error;
+      // PostgREST can answer {data: null, error: null}.
+      if (!data) throw new Error('Article was created but its id was not returned');
+      return {id: data.id, stored: columns};
+    } catch (error) {
+      if (!isNoConnection(error)) throw error;
+      const id = await addedBefore(projectId, columns).catch(() => null);
+      if (id === null) throw error;
+      return {id, stored: columns};
+    }
+  }, 'articlesService.insertArticle');
+}
+
+/** How often a save starts over because the row changed between its read and its write. */
+const SAVE_TRIES = 3;
+
+/** `clash`: fields that hold neither what the form saw nor what it sends. Nothing was saved then. */
+export interface ArticleSaved {
+  clash: ArticleField[];
+  now: ArticleColumns;
+}
+
+/**
+ * Saves `changes`, and nothing else, over an article whose values were `seen`. A field that somebody else
+ * changed since is not overwritten: it comes back as a clash. The write names the version it read, so a save
+ * that lands in between is read again and never lost.
  */
 export function updateArticle(
   articleId: string,
-  articleData: ArticleUpdateData,
-): Promise<ErrorResult<void>> {
+  changes: Partial<ArticleColumns>,
+  seen: ArticleColumns,
+): Promise<ErrorResult<ArticleSaved>> {
   return toResult(async () => {
-    const {error} = await supabase
-      .from('articles')
-      .update(articleData)
-      .eq('id', articleId)
-      .select()
-      .single();
-    if (error) throw error;
+    const fields = Object.keys(changes) as ArticleField[];
+    for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
+      const {data: now, error} = await supabase.from('articles').select('*').eq('id', articleId).single();
+      if (error) throw error;
+      const columns: ArticleColumns = now;
+      const open = fields.filter((field) => !sameValue(columns[field], changes[field]));
+      const clash = open.filter((field) => !sameValue(columns[field], seen[field]));
+      if (clash.length > 0 || open.length === 0) return {clash, now: columns};
+      const {data: saved, error: refused} = await supabase
+        .from('articles')
+        .update(changes)
+        .eq('id', articleId)
+        .eq('updated_at', now.updated_at)
+        .select('*')
+        .maybeSingle();
+      if (refused) throw refused;
+      if (saved) return {clash: [], now: saved};
+    }
+    throw new Error(t('articles', 'articleNotSaved'));
   }, 'articlesService.updateArticle');
 }
 
