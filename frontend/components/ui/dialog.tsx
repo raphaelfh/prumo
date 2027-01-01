@@ -10,6 +10,7 @@ import {
   overlayBody,
   overlayCloseButton,
   overlayDescription,
+  overlayError,
   overlayFooter,
   overlayHeader,
   overlayTitle,
@@ -77,6 +78,15 @@ const DialogBody = ({className, ...props}: React.HTMLAttributes<HTMLDivElement>)
 );
 DialogBody.displayName = 'DialogBody';
 
+/**
+ * What went wrong, between the body and the footer: it stands outside what scrolls, so it is seen
+ * from any place in the body, beside the button that was pressed.
+ */
+const DialogError = ({className, ...props}: React.HTMLAttributes<HTMLDivElement>) => (
+  <div role="alert" className={cn(overlayError, className)} {...props} />
+);
+DialogError.displayName = 'DialogError';
+
 const DialogFooter = ({className, ...props}: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn(overlayFooter, className)} {...props} />
 );
@@ -96,4 +106,4 @@ const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
-export {Dialog, DialogContent, DialogHeader, DialogBody, DialogFooter, DialogTitle, DialogDescription};
+export {Dialog, DialogContent, DialogHeader, DialogBody, DialogError, DialogFooter, DialogTitle, DialogDescription};

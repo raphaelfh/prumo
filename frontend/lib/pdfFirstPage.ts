@@ -3,6 +3,7 @@
  * its first page as blocks, each with the size of its letters, so that a title can be told from the rest.
  */
 import {PDF_WORKER_SRC} from '@/lib/pdf-worker';
+import {pdfProblemOf, type PdfProblem} from '@/lib/pdfProblem';
 
 /** Lines of one letter size that stand under each other: a title, a paragraph, a label. */
 export interface PageBlock {
@@ -21,6 +22,8 @@ export interface FirstPage {
   pmid?: string;
   /** From the top down; empty for a scan. */
   blocks: PageBlock[];
+  /** The file itself cannot be opened. */
+  problem?: PdfProblem;
 }
 
 /** One run of text as PDF.js gives it. */
@@ -127,7 +130,7 @@ function blocksOf(runs: readonly PageRun[], height: number): PageBlock[] {
   }));
 }
 
-/** A file that cannot be read says nothing. */
+/** A file that cannot be read says nothing of its article, and why only when the file is to blame. */
 export async function readFirstPage(file: File): Promise<FirstPage> {
   try {
     const pdfjs = await import('pdfjs-dist');
@@ -153,7 +156,8 @@ export async function readFirstPage(file: File): Promise<FirstPage> {
     const doi = DOI.exec(fields)?.[1]?.replace(/[.,;)\]]+$/, '');
     const pmid = PMID.exec(fields)?.[1];
     return {...(doi && {doi}), ...(pmid && {pmid}), blocks: blocksOf(runs, top - bottom)};
-  } catch {
-    return {blocks: []};
+  } catch (error) {
+    const problem = pdfProblemOf(error);
+    return {blocks: [], ...(problem && {problem})};
   }
 }

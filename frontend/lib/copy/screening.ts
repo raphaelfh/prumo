@@ -93,8 +93,6 @@ export const screening = {
     'Each PDF is matched to its report by DOI, PMID or title, in the file name or on the first page. Check each match before you add.',
   batchSelectPdfs: 'Select PDFs',
   batchTooMany: 'Pick at most 100 PDFs',
-  batchSkipped: '{{n}} files skipped (not PDFs or too large)',
-  batchSkippedOne: '1 file skipped (not a PDF or too large)',
   batchError: 'Could not finish the upload',
   batchReportFor: 'Report for {{file}}',
   batchReportPlaceholder: 'Choose a report',

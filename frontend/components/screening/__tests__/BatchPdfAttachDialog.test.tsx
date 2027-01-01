@@ -128,7 +128,7 @@ describe('BatchPdfAttachDialog', () => {
     await waitFor(() => expect(screen.queryByRole('button', {name: /Retry failed/})).toBeNull());
   });
 
-  it('refuses more than 100 files and skips non-PDF files with a message', async () => {
+  it('refuses more than 100 files, and names each one that is no PDF', async () => {
     const user = userEvent.setup({applyAccept: false});
     renderButton(rowsFor('Alpha'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
@@ -144,7 +144,7 @@ describe('BatchPdfAttachDialog', () => {
       pdf('ok.pdf'),
       new File(['x'], 'notes.txt', {type: 'text/plain'}),
     ]);
-    expect(await screen.findByText('1 file skipped (not a PDF or too large)')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not added:notes.txt: This file cannot be opened as a PDF.');
     expect(screen.queryByText('Pick at most 100 PDFs')).toBeNull();
     expect(await screen.findByRole('combobox', {name: 'Report for ok.pdf'})).toBeInTheDocument();
     expect(screen.queryByRole('combobox', {name: 'Report for notes.txt'})).toBeNull();
@@ -154,7 +154,30 @@ describe('BatchPdfAttachDialog', () => {
       new File(['x'], 'a.txt', {type: 'text/plain'}),
       new File(['x'], 'b.txt', {type: 'text/plain'}),
     ]);
-    expect(await screen.findByText('2 files skipped (not PDFs or too large)')).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole('alert')).getAllByRole('listitem')).toHaveLength(2));
+  });
+
+  it('a file that only has the name of a PDF is not offered: it says why', async () => {
+    PAGES['fake.pdf'] = {problem: 'notPdf'};
+    PAGES['locked.pdf'] = {problem: 'locked'};
+    const user = userEvent.setup();
+    renderButton(rowsFor('Alpha'));
+    await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
+    await user.upload(screen.getByLabelText('Select PDFs'), ['fake.pdf', 'good.pdf', 'locked.pdf'].map(pdf));
+
+    expect(await screen.findByRole('combobox', {name: 'Report for good.pdf'})).toBeInTheDocument();
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(within(screen.getByRole('alert')).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'fake.pdf: This file cannot be opened as a PDF.',
+      'locked.pdf: This PDF is locked with a password. Save a copy without the password and add that one.',
+    ]);
+    // It counts only what can be added.
+    expect(screen.getByRole('status')).toHaveTextContent('No report was found. Choose each by hand.');
+
+    await user.upload(screen.getByLabelText('Select PDFs'), [pdf('fake.pdf')]);
+    await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull());
+    expect(screen.getByRole('alert')).toHaveTextContent('fake.pdf');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('keeps the dialog usable when an upload throws: the row fails and the buttons unlock', async () => {

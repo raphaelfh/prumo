@@ -35,6 +35,11 @@ export const pdf = {
     viewerTextRegion: 'Parsed text',
     viewerLoadFailed: 'This PDF did not load.',
     viewerRetry: 'Retry',
+    notPdf: 'This file cannot be opened as a PDF.',
+    locked: 'This PDF is locked with a password. Save a copy without the password and add that one.',
+    replaceFile: 'Replace with another PDF',
+    replaceOldStays:
+      'The new PDF was added, but the old file could not be removed. Remove it in the files of the article.',
     readerEmpty:
       'The parsed text is not ready yet. Parsing usually finishes shortly after upload — try again in a minute, or switch back to the original file.',
     readerLoading: 'Loading parsed text…',

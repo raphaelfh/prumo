@@ -97,3 +97,19 @@ describe('RunPdfContent — re-parse follows the role that may write article fil
     expect(menuItems()).toBeUndefined();
   });
 });
+
+describe('RunPdfContent — a stored file that is no PDF', () => {
+  const replaceFile = () => (pdfViewerSpy.mock.calls.at(-1)?.[0] as {replaceFile?: unknown}).replaceFile;
+
+  it.each([
+    ['reviewer', true],
+    ['viewer', false],
+  ])('a %s: can replace it: %s', (role, can) => {
+    mockSelectedFile.mockReturnValue({id: 'f1', extractionStatus: 'parse_failed', fileRole: 'MAIN'});
+    mockRole.mockReturnValue(role);
+    mockArticleDetail.mockReturnValue({data: {doi: null}});
+    renderPanel('article-5');
+
+    expect(Boolean(replaceFile())).toBe(can);
+  });
+});

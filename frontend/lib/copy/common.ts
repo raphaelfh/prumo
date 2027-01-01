@@ -84,5 +84,6 @@ export const common = {
     /** Aria label for categorical filter option search inside popover */
     listFilterSearchOptionsAria: 'Search options',
     listFilterClearAll: 'Clear all',
+    filesNotAdded: 'Not added:',
 } as const;
 

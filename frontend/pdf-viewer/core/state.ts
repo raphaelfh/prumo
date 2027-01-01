@@ -1,3 +1,5 @@
+import type {PdfProblem} from '@/lib/pdfProblem';
+
 import type {PDFDocumentHandle, PageRotation} from './engine';
 import type {PDFSource} from './source';
 
@@ -5,9 +7,10 @@ import type {PDFSource} from './source';
  * Document load status.
  *
  * Transitions: idle → loading → (ready | error). After error, a new source
- * or `retryLoad` resets to loading.
+ * or `retryLoad` resets to loading. A `PdfProblem` is an error that no new
+ * try mends: the file itself cannot be opened.
  */
-export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error' | PdfProblem;
 
 export interface SearchMatch {
   pageNumber: number;

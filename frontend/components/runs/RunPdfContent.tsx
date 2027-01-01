@@ -21,6 +21,7 @@ import {
   ParseStatusOverlay,
   useParseStatus,
 } from '@/components/extraction/DocumentSwitcher';
+import {ReplacePdf} from '@/components/runs/ReplacePdf';
 import {doiUrl} from '@/lib/doi';
 import {t} from '@/lib/copy';
 
@@ -75,10 +76,10 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
   };
 
   const parse = useParseStatus(articleId, selectedFile ?? null);
-  // The reparse route needs a reviewer-capable role (a viewer would get a 403),
-  // so the entry is not offered to a viewer or while the role is still loading.
+  // Writing a file, and the reparse route, need a reviewer-capable role (a viewer would get a 403),
+  // so neither is offered to a viewer or while the role is still loading.
   const {role} = useProjectMemberRole(projectId);
-  const canReparse = canEditArticles(role);
+  const canWriteFiles = canEditArticles(role);
 
   // One bar: the switcher sits in the viewer toolbar's centre and re-parse in
   // its ☰ menu, not in a second strip above it. The confirm dialog and the
@@ -96,8 +97,19 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
       onToggleExpand={onToggleExpand}
       className="h-full"
       onRetried={onFocusFreed}
+      replaceFile={
+        selectedFile && canWriteFiles ? (
+          <ReplacePdf
+            key={selectedFile.id}
+            projectId={projectId}
+            articleId={articleId}
+            file={selectedFile}
+            onReplaced={onFocusFreed}
+          />
+        ) : undefined
+      }
       quiet={quiet}
-      toolbarMenuItems={parse.isAvailable && canReparse ? <ParseStatusMenuItem control={parse} /> : undefined}
+      toolbarMenuItems={parse.isAvailable && canWriteFiles ? <ParseStatusMenuItem control={parse} /> : undefined}
       toolbarCenter={
         <DocumentSwitcher files={files} selectedFileId={selectedFileId} onSelect={handleSelect} onClosed={onFocusFreed} namesStatus={quiet} />
       }
