@@ -426,8 +426,8 @@ class RunLifecycleService:
         ``(instance_id, field_id, envelope)``.
 
         ``reject`` is skipped; an ``accept_proposal`` with no decision-row value
-        resolves through the referenced proposal; empty values (``None``/``""``
-        after one peel) are dropped; the Verified-mode ``verification`` sibling
+        resolves through the referenced proposal; empty values
+        (``is_value_empty``) are dropped; the Verified-mode ``verification`` sibling
         is stripped (annotated accept == clean edit; approve-all publishes
         clean). Shared by ``_filled_coords`` and ``_agreed_unpublished_values``.
         """
