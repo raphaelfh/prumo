@@ -32,7 +32,7 @@ import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {hasFullTextStep, isAiMatchOn, whoDecides} from '@/lib/screening/home';
-import {isLanding, screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
+import {isLanding, screeningPlace, TO_HEADING, type ScreeningPlace} from '@/lib/screening/place';
 import {isReadOnly} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 
@@ -213,7 +213,7 @@ function Landing({check}: {check: DuplicateCheck}) {
   else if (check.stopped || isLate) view = 'title_abstract';
 
   useOwnRedirect(view, () => {
-    if (view !== null) go(view, {}, {replace: true});
+    if (view !== null) go(view, {}, {replace: true, state: TO_HEADING});
   });
   return (
     <>

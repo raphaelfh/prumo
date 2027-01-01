@@ -39,6 +39,7 @@ import type {ScreeningConfigRead} from '@/services/screeningService';
 import {SetupButton} from '../SetupButton';
 import {EnterButton} from '../title/EnterButton';
 import {SetupView} from '../title/SetupView';
+import {useLedToHeading} from '../title/useLedToHeading';
 import {DuplicateAnnouncer, type Announcement} from './DuplicateAnnouncer';
 import {DuplicateAnswerBar} from './DuplicateAnswerBar';
 import {DuplicateCheckLine} from './DuplicateCheckLine';
@@ -124,6 +125,7 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
   const allow = useAnswerGuard(group?.version);
   const rootRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  useLedToHeading(headingRef);
   const scrollerRef = useRef<HTMLDivElement>(null);
   // Another group is read from its top, wherever the last one was left.
   const shown = group?.version;
