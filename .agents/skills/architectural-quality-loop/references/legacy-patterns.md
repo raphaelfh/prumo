@@ -25,7 +25,6 @@ Two tiers:
 | 5 | `suggestion_status` enum; the AISuggestion-era DTOs `FieldSuggestion` / `SuggestionResponse` / `ReviewSuggestionRequest` | migration `20260428_0019`; DTOs 2026-09-03 | Status now derived from reviewer_state's current decision. Proposal records are status-less append-only; review is a `ReviewerDecision`. |
 | 6 | `extraction_source` enum | migration `0002_drop_extracted_values` | Replaced by `extraction_proposal_source` (ai/human/system). |
 | 7 | `initializeArticleInstances` (frontend hook) and its renamed twin `createInitialInstances` | commit `77bc471`; `createInitialInstances` 2026-08-23 | Backend owns instance creation via `hitl_session_service`. Frontend no longer pre-seeds. |
-| 8 | `calculate_model_progress` calling dropped tables (`extracted_values` or `ai_suggestions`) | 2026-05-17 bug hunt | The function silently referenced dropped tables. `test_schema_drift.py::test_calculate_model_progress_signature_locked` locks only its argument list; `test_calculate_model_progress.py` executes the function, so a body that reads a dropped table fails there. |
 | 9 | `EntityTreeNode` frontend component | commit `04040d5` | Unused after extraction-hooks consolidation. `ExtractionEntityTypeWithFields` is the canonical type. |
 | 10 | `/api/v1/projects/{id}/qa-templates` endpoint | 2026-04-27 unification | Merged into `POST /api/v1/hitl/sessions` with `kind=quality_assessment`. |
 | 11 | `/api/v1/qa-assessments` endpoint | 2026-04-27 unification | Same — merged into `POST /api/v1/hitl/sessions`. |

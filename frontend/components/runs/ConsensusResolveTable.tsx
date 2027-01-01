@@ -15,6 +15,7 @@ import type { FieldValueEditorField } from '@/components/extraction/FieldValueEd
 import { Answer, FieldLabelCell, ReviewerAnswer, ReviewerColumnHeader } from '@/components/runs/ComparisonCells';
 import { ConsensusOverrideEditor } from '@/components/runs/ConsensusOverrideEditor';
 import { ReviewerAITrace } from '@/components/runs/ReviewerAITrace';
+import { STACKED } from '@/components/runs/stackedTable';
 import type {
   ComparisonEntityType,
   ComparisonField,
@@ -32,6 +33,7 @@ import { coordKey } from '@/lib/runs/coord';
 import { entryLabel } from '@/lib/runs/entryLabel';
 import type { CoordStatus, ResolvedConsensusLike } from '@/lib/runs/reconciliation';
 import { reviewerName } from '@/lib/runs/reviewerName';
+import { cn } from '@/lib/utils';
 
 function toEditorField(
   field: ComparisonField,
@@ -182,13 +184,13 @@ export function ConsensusResolveTable({
             {/* No reviewer recorded anything and nothing is resolved: approve-finalize has
                 nothing to publish, so name the arbitrator's real exit instead. */}
             {reviewerIds.length === 0 && view.resolvedCount === 0
-              ? t('consensus', 'nothingRecordedToReconcile')
+              ? t('runs', 'approveNothingRecorded')
               : t('consensus', 'nothingToReconcile')}
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
+          <div className={cn('overflow-x-auto', STACKED.pane)}>
+            <table className={STACKED.table}>
+              <thead className={STACKED.head}>
                 <tr className="border-b border-border/60 text-left">
                   <th className="py-2 pr-4 font-medium text-muted-foreground">
                     {t('shared', 'fieldLabel')}
@@ -201,7 +203,7 @@ export function ConsensusResolveTable({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={STACKED.body}>
                 {visible.map((r, index) => (
                   <ResolveRow
                     key={r.coordKey}
@@ -298,7 +300,7 @@ function ResolveRow({
       <tr
         ref={rowRef}
         tabIndex={rowRef ? -1 : undefined}
-        className="border-b border-border/30 align-top focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={cn(STACKED.row, 'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}
         data-testid={`consensus-coord-${row.coordKey}`}
       >
         <FieldLabelCell
@@ -313,7 +315,7 @@ function ResolveRow({
         {reviewerIds.map((rid) => {
           const decision = peers.find((d) => d.reviewer_id === rid);
           return (
-            <td key={rid} className="px-3 py-2">
+            <td key={rid} data-label={reviewerName(reviewerLabelById, rid)} className={STACKED.cell}>
               {decision && decision.decision !== 'reject' ? (
                 <span className="flex flex-col items-start gap-1">
                   <span className="flex items-center gap-1">
@@ -363,7 +365,7 @@ function ResolveRow({
             </td>
           );
         })}
-        <td className="px-3 py-2 align-top">
+        <td data-label={t('consensus', 'consensusColumnLabel')} className={STACKED.cell}>
           {isResolved && !editing ? (
             <div className="space-y-1" data-testid={`consensus-resolved-${row.coordKey}`}>
               <Badge
@@ -468,8 +470,8 @@ function ResolveRow({
         </td>
       </tr>
       {overrideOpen ? (
-        <tr>
-          <td colSpan={columnCount} className="px-3 pb-3">
+        <tr className="block @[40rem]/compare:table-row">
+          <td colSpan={columnCount} className="block pb-3 @[40rem]/compare:table-cell @[40rem]/compare:px-3">
             <ConsensusOverrideEditor
               coordKey={row.coordKey}
               field={toEditorField(row.field)}

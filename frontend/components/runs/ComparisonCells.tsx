@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 
 import { FieldAITrace } from '@/components/runs/FieldAITrace';
 import type { ComparisonField, ConsensusTraceContext } from '@/components/runs/RunReviewerComparison';
+import { STACKED } from '@/components/runs/stackedTable';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { t } from '@/lib/copy';
 import { buildPeerAdoptionMap } from '@/lib/runs/adoption';
@@ -75,7 +76,7 @@ export function FieldLabelCell({
 }) {
   const traceSlot = fieldTraceSlot(aiTrace, instanceId, field, peers, reviewerLabelById);
   return (
-    <th scope="row" className="py-2 pr-4 text-left font-normal text-muted-foreground">
+    <th scope="row" className={STACKED.question}>
       {/* A section named like its only question would print the same words twice. */}
       {entityLabel.trim().toLowerCase() !== fieldLabel.trim().toLowerCase() && (
         <span className="block text-[11px] uppercase tracking-wide text-muted-foreground/70">
@@ -84,7 +85,7 @@ export function FieldLabelCell({
       )}
       {traceSlot ? (
         <span className="flex items-center gap-1">
-          <span className="min-w-0 truncate">{fieldLabel}</span>
+          <span className="min-w-0 @[40rem]/compare:truncate">{fieldLabel}</span>
           {traceSlot}
         </span>
       ) : (

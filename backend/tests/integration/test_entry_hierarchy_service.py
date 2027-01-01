@@ -429,7 +429,7 @@ async def test_a_quality_assessment_template_is_refused(db_session: AsyncSession
     # the exception type passes with the kind bind DELETED, because the
     # section bind then refuses the same id a step later with the same type —
     # verified by mutation, 2026-09-05.
-    assert str(exc.value) == "Template not found", (
+    assert str(exc.value) == "This form was not found in this project.", (
         "the refusal must come from the template kind bind, not incidentally "
         "from the section bind one step later"
     )

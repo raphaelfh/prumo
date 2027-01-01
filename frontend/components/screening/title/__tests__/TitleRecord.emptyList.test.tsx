@@ -37,7 +37,7 @@ afterEach(() => {
   clearAnswerQueues();
 });
 
-const NOT_LOADED = 'Could not load the records';
+const NOT_LOADED = 'Could not load the articles';
 const WAITS = {status: 'awaiting_me'} as const;
 
 /** The cache holds a read from before any record waited. */
@@ -102,7 +102,7 @@ describe('TitleRecord: the queue opened on an empty list', () => {
     mount(ONE, 'title_abstract&read=1', emptyBefore());
     const main = within(screen.getByRole('main'));
     expect(await main.findByText(NOT_LOADED)).toBeInTheDocument();
-    expect(main.queryByText('The list of records was not read again.')).toBeNull();
+    expect(main.queryByText('The list of articles was not read again.')).toBeNull();
     expect(address()).toBe('title_abstract&read=1');
     lists.fails = false;
     await userEvent.click(button('Retry'));

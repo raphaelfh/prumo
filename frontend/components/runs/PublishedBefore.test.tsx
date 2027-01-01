@@ -45,7 +45,7 @@ describe('PublishedBefore', () => {
 
   it('keeps every question still empty with one click, and counts them', async () => {
     const keep = show({ values: { i_g: 8 } });
-    expect(keepAll()).toHaveTextContent('Keep all published values (2)');
+    expect(keepAll()).toHaveTextContent('Keep all published answers (2)');
     await userEvent.click(keepAll()!);
     expect(keep).toHaveBeenCalledExactlyOnceWith([{ instanceId: 'i', fieldId: 'f' }, { instanceId: 'i', fieldId: 'h' }]);
   });

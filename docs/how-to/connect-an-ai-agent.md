@@ -428,7 +428,7 @@ run them without asking you before each call:
   all-or-nothing: one failing op leaves the draft as it was. The change
   is saved as an **unpublished draft** — reviewers and AI extraction
   don't see it until a manager publishes it, and only a person can
-  publish. Once an agent has edited it, the Configuration tab shows
+  publish. Once an agent has edited it, the Form setup tab shows
   "includes edits via AI agent · `<token name>`".
 
 The ten ops:

@@ -275,7 +275,10 @@ class RunLifecycleService:
                 )
             ).scalar_one()
             if consensus_count == 0:
-                raise EmptyFinalizeError("Nobody has answered yet, so there is nothing to publish.")
+                raise EmptyFinalizeError(
+                    "Nothing is settled yet, so there is nothing to publish. "
+                    "Choose at least one final answer first."
+                )
             # Completeness gate (extraction only): every required field of
             # every existing instance must carry a resolved value before
             # publishing. Mirrors the frontend progress metric on the
@@ -286,8 +289,8 @@ class RunLifecycleService:
                 missing = await self._find_unfilled_required_coords(run)
                 if missing:
                     raise IncompleteFinalizeError(
-                        f"Required questions with no answer: {len(missing)}. "
-                        "Answer them, then publish."
+                        "Not published. Required questions without a final answer: "
+                        f"{len(missing)}. Choose an answer for each, then publish."
                     )
             # Kind-neutral by construction: a template with no derived spec exits first.
             if blocked := await divergence_rationale_failure(self.db, run):
@@ -339,7 +342,7 @@ class RunLifecycleService:
     ) -> tuple[ExtractionRun, int]:
         """Atomically publish every agreed-but-unpublished coord, then finalize.
 
-        The single-action "Approve & finalize" for both run kinds: each
+        The single-action "Publish" for both run kinds: each
         existing-instance × field coord that has a single unambiguous resolved
         reviewer value and no ``PublishedState`` yet is published via
         ``ExtractionConsensusService.record_consensus`` (a ``manual_override``), then the
@@ -360,8 +363,8 @@ class RunLifecycleService:
         to_publish, unresolved = await self._agreed_unpublished_values(run)
         if unresolved:
             raise AnswersDifferError(
-                f"Questions with different answers: {len(unresolved)}. "
-                "Choose the final answer for each, then publish."
+                "Not published. Questions with different answers still to settle: "
+                f"{len(unresolved)}. Settle each one, then publish."
             )
         consensus = ExtractionConsensusService(self.db)
         for (instance_id, field_id), envelope in to_publish.items():

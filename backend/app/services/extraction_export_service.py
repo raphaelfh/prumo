@@ -858,11 +858,15 @@ class ExtractionExportService(LoggerMixin):
     def format_filename(
         project_name: str,
         template_name: str,
-        mode: ExportMode,
+        contents: str,
+        mode: ExportMode | None,
         *,
         generated_at: datetime | None = None,
     ) -> str:
-        """Return ``{project}_{template}_{mode}_{YYYYMMDD-HHMMSS}.xlsx``.
+        """Return ``{project}_{template}_{contents}_{mode}_{YYYYMMDD-HHMMSS}.xlsx``.
+
+        ``contents`` is the kind of file, so that two kinds saved in one folder are
+        told apart. ``mode`` is None for a file whose answers do not depend on it.
 
         All non-filename-safe characters are collapsed to ``_``. The
         timestamp is in UTC — predictable for logs/audit; the dialog's
@@ -872,7 +876,8 @@ class ExtractionExportService(LoggerMixin):
         parts = [
             file_name_part(project_name) or "project",
             file_name_part(template_name) or "template",
-            mode.value,
+            contents,
+            *([mode.value] if mode else []),
             ts,
         ]
         return f"{'_'.join(parts)}.xlsx"
@@ -908,14 +913,11 @@ class ExtractionExportService(LoggerMixin):
         try:
             template = await owned_template(self.db, project_id=project_id, template_id=template_id)
         except ProjectTemplateNotFoundError as exc:
-            raise NotFoundError("Project template") from exc
+            raise NotFoundError("Form") from exc
 
         version = await self._template_versions_repo().get_active(template_id)
         if version is None:
-            raise NotFoundError(
-                f"Project template {template_id} has no active version. "
-                "Configure the template before exporting."
-            )
+            raise NotFoundError("Published version of this form")
         return template, version
 
     async def _pinned_version_rows(

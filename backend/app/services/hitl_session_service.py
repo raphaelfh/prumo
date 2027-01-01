@@ -63,7 +63,7 @@ class HITLSessionService:
 
     Re-calling for the same ``(project, article, project_template)`` reuses
     the existing instances and the latest non-finalized Run. A finalized
-    Run is returned read-only — the UI shows it with a "Reopen for revision"
+    Run is returned read-only — the UI shows it with a "Reopen"
     button rather than silently forking a new run.
     """
 

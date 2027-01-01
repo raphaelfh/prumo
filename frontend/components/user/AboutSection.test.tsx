@@ -51,7 +51,7 @@ describe('AboutSection', () => {
 
   it.each([
     [/open form.*report a problem/i, 'bug'],
-    [/open form.*extraction template/i, 'suggestion'],
+    [/open form.*extraction form/i, 'suggestion'],
   ])('opens the form from %s', async (button, type) => {
     const user = userEvent.setup();
     render(<AboutSection />);
@@ -66,7 +66,7 @@ describe('AboutSection', () => {
     const user = userEvent.setup();
     render(<AboutSection />);
 
-    await user.click(screen.getByRole('button', {name: /extraction template/i}));
+    await user.click(screen.getByRole('button', {name: /extraction form/i}));
     await user.click(screen.getByRole('button', {name: 'Cancel'}));
     await user.click(screen.getByRole('button', {name: /report a problem/i}));
 
@@ -76,7 +76,7 @@ describe('AboutSection', () => {
   it('gives focus back to the button that opened the form', async () => {
     const user = userEvent.setup();
     render(<AboutSection />);
-    const button = screen.getByRole('button', {name: /extraction template/i});
+    const button = screen.getByRole('button', {name: /extraction form/i});
 
     await user.click(button);
     await user.click(screen.getByRole('button', {name: 'Cancel'}));
@@ -133,7 +133,7 @@ describe('AboutSection', () => {
     for (const name of [
       'Copy citation',
       'Open form: Report a problem or idea',
-      'Open form: Suggest an extraction template',
+      'Open form: Suggest an extraction form',
     ]) {
       expect(screen.getByRole('button', {name})).toBeInTheDocument();
     }

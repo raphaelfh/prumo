@@ -324,7 +324,7 @@ async def test_second_look_keeps_people_differ_and_loses_only_the_ai_reason(
     }
     refused = await request(db, one, "POST", f"{path}/arbitration", ruling)
     assert (refused.status_code, code(refused)) == (409, "SCREENING_NOT_IN_CONFLICT")
-    assert refused.json()["error"]["message"] == "This record is not in conflict."
+    assert refused.json()["error"]["message"] == "This article is not in conflict."
 
     await ask_check(db, project, "give_up", check)
     assert (await request(db, one, "POST", f"{path}/arbitration", ruling)).status_code == 200

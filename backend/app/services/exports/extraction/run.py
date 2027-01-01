@@ -32,6 +32,18 @@ from app.services.project_template_active_service import (
 #: The most cells one export may write (spec §13). 2026-11-01: 1 GiB worker, ~340 B/cell, ~6.7 s per 1M cells.
 EXPORT_CELL_BUDGET: Final[int] = 1_500_000
 
+#: What the name of the file says it holds, in the words of the dialog.
+_NAME_OF_SHAPE: Final[dict[ExportShape, str]] = {
+    ExportShape.COMPLETE: "workbook",
+    ExportShape.DICTIONARY: "codebook",
+    ExportShape.PUBLICATION: "publication",
+    ExportShape.ANALYSIS: "analysis",
+}
+#: The codebook holds no answers and the analysis dataset only published ones, whatever was asked.
+_WITHOUT_MODE: Final[frozenset[ExportShape]] = frozenset(
+    {ExportShape.DICTIONARY, ExportShape.ANALYSIS}
+)
+
 XLSX_MIME: Final[str] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -94,7 +106,7 @@ async def authorize_export(db: AsyncSession, req: ExportRequest, *, user_id: str
     try:
         await owned_template(db, project_id=req.project_id, template_id=req.template_id)
     except ProjectTemplateNotFoundError as exc:
-        raise NotFoundError("Project template") from exc
+        raise NotFoundError("Form") from exc
     return await resolve_request_ids(db, req)
 
 
@@ -135,8 +147,8 @@ class EmptyExportError(AppError):
     def __init__(
         self,
         message: str = (
-            "EMPTY_ELIGIBLE_ARTICLES: No eligible articles for the selected mode + scope. "
-            "Finalize at least one Run, then retry."
+            "EMPTY_ELIGIBLE_ARTICLES: None of these articles has answers to export. "
+            "Publish at least one article, then try again."
         ),
     ) -> None:
         super().__init__(code="EMPTY_ELIGIBLE_ARTICLES", message=message, status_code=422)
@@ -201,7 +213,8 @@ async def build_export(
     filename = ExtractionExportService.format_filename(
         project_name=layout.project_name,
         template_name=layout.template_name,
-        mode=req.mode,
+        contents=_NAME_OF_SHAPE[req.shape],
+        mode=None if req.shape in _WITHOUT_MODE else req.mode,
         generated_at=layout.generated_at,
     )
     return ExportFile(content=content, filename=filename)

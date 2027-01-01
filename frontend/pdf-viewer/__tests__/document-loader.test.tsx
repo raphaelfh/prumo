@@ -29,6 +29,21 @@ describe('useDocumentLoader', () => {
     expect(sizesWhenReady).toEqual([{width: 500, height: 700}]);
   });
 
+  it('leaves nothing of the last document when the next article has no file', async () => {
+    const store = createViewerStore();
+    const engine = createMockEngine({numPages: 3, pageSize: {width: 500, height: 700}});
+    const file = {kind: 'url' as const, url: 'mock.pdf'};
+    const wrapper = ({children}: {children: ReactNode}) => <ViewerProvider store={store}>{children}</ViewerProvider>;
+    const {rerender} = renderHook(({source}) => useDocumentLoader({source, engine}), {
+      wrapper,
+      initialProps: {source: file as typeof file | null},
+    });
+    await waitFor(() => expect(store.getState().loadStatus).toBe('ready'));
+
+    rerender({source: null});
+    expect(store.getState()).toMatchObject({source: null, document: null, numPages: 0, loadStatus: 'idle'});
+  });
+
   it('destroys the document when getPage(1) fails after load', async () => {
     const store = createViewerStore();
     const engine = createMockEngine({numPages: 3, pageSize: {width: 500, height: 700}});

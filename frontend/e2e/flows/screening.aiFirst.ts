@@ -21,7 +21,7 @@ import {
   windowOf,
 } from "../_fixtures/screening-title";
 
-const NOT_READ = "The AI has not read this record. You can answer now.";
+const NOT_READ = "The AI has not read this article. You can answer now.";
 
 /**
  * One person, AI first, on a project of its own, run by `screening.ui.e2e.ts`, with stored readings and no
@@ -40,9 +40,9 @@ export function aiFirstTests() {
       await openTitleList(page, projectId);
       const setup = await openSetup(page);
       await whoDecides(page, "title and abstract", "One person, AI first");
-      await expect(setup.getByText(/^The AI reads each record first\. You then read it and answer every one\./)).toBeVisible();
-      await expect(setup.getByRole("checkbox", { name: "AI also reads every record" })).toHaveCount(0);
-      await expect(setup.getByText(/^The AI will read 3 records with .+, on the project's key\./)).toBeVisible();
+      await expect(setup.getByText(/^The AI reads each article first\. You then read it and answer every one\./)).toBeVisible();
+      await expect(setup.getByRole("checkbox", { name: "AI also reads every article" })).toHaveCount(0);
+      await expect(setup.getByText(/^The AI will read 3 articles with .+, on the project's key\./)).toBeVisible();
       await saveWhoDecides(page);
 
       const [low, high, notRead] = await recordsOf(token, projectId, "title_abstract");

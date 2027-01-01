@@ -55,13 +55,18 @@ async def test_a_held_table_is_waited_for_and_no_connection_is_left(
     loop = asyncio.get_running_loop()
     left: list[int] = []
 
-    async def release() -> None:
-        left.append(
-            await holder.fetchval(
-                "SELECT count(*) FROM pg_stat_activity"
-                " WHERE datname = current_database() AND pid <> pg_backend_pid()"
-            )
+    async def connections() -> int:
+        return await holder.fetchval(
+            "SELECT count(*) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND pid <> pg_backend_pid()"
         )
+
+    async def release() -> None:
+        # The server ends a closed connection's process a moment after the client hung up.
+        deadline = loop.time() + 5
+        while await connections() and loop.time() < deadline:
+            await asyncio.sleep(0.05)
+        left.append(await connections())
         await held.rollback()
 
     def sleep(_seconds: float) -> None:

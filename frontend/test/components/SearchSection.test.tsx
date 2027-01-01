@@ -290,7 +290,7 @@ describe('a row and the files of its search', () => {
     await screen.findByRole('region', {name: 'Databases'});
     await rowAction('Add file');
     expect(await screen.findByRole('dialog')).toHaveTextContent(
-      'These records go to your search in Embase of Dec 1, 2026.',
+      'These references go to your search in Embase of Dec 1, 2026.',
     );
   });
 });
@@ -497,7 +497,7 @@ describe('the registers offered in Sources', () => {
     renderSearch();
     await userEvent.click(await screen.findByRole('button', {name: LOG_OFFER}));
     const panel = await screen.findByRole('region', {name: 'Log a search I already ran'});
-    expect(within(panel).getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent('ICTRP');
+    expect(within(panel).getByRole('combobox', {name: 'Where the references came from'})).toHaveTextContent('ICTRP');
   });
 });
 
@@ -607,7 +607,7 @@ describe('the focus after a panel of a register', () => {
     await screen.findByRole('region', {name: 'Registers'});
     await addSearch('Log a search I already ran');
     const log = await screen.findByRole('region', {name: 'Log a search I already ran'});
-    await userEvent.click(within(log).getByRole('combobox', {name: 'Where the records came from'}));
+    await userEvent.click(within(log).getByRole('combobox', {name: 'Where the references came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'ClinicalTrials.gov'}));
     await userEvent.click(within(log).getByRole('button', {name: OFFER}));
     await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));

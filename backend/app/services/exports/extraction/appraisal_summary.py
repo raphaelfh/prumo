@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from app.services.exports.extraction.workbook import ExportShape, SheetTitles
 
 _HEADER_STYLE = CellStyle(bold=True, fill="EEEEEE")
-_RECORD_COL = "Record"
+_RECORD_COL = "Article"
 _OVERALL_COL = "Overall"
 
 # Worst-case severity order, most severe first. Case-insensitive match.

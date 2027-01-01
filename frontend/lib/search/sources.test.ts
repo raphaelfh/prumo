@@ -41,7 +41,8 @@ describe('emptySearchDraft', () => {
     vi.useFakeTimers({now: new Date('2026-12-24T01:00:00Z')});
 
     expect(emptySearchDraft('embase')).toEqual(draft({searchedOn: today}));
-    expect(emptySearchDraft().source).toBeNull();
+    expect(emptySearchDraft(null).source).toBeNull();
+    expect(emptySearchDraft().source).toBeUndefined();
   });
 });
 

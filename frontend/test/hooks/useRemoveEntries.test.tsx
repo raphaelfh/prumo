@@ -75,6 +75,6 @@ describe('useRemoveEntries', () => {
     act(() => result.current.askRemove('theirs'));
     expect(result.current.dialog).toMatchObject({open: true, othersToo: true});
     await act(() => result.current.removeSelected!(['mine', 'theirs']));
-    expect(toast.error).toHaveBeenCalledWith('This item carries published values from a previous revision and cannot be removed.');
+    expect(toast.error).toHaveBeenCalledWith('This entry has a published answer, so it cannot be removed.');
   });
 });

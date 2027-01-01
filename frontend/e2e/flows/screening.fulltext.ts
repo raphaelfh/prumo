@@ -207,7 +207,7 @@ export function fullTextTests() {
       const [first, second] = queue.map((row) => row.title);
       const sent = countAnswers(page);
       await startReading(page, projectId, first);
-      await expect(page.getByText("There is no PDF for this record yet.")).toBeVisible();
+      await expect(page.getByText("There is no PDF for this article yet.")).toBeVisible();
       await expect(answers(page).getByRole("button")).toHaveText([/^Add PDF/, /^Not retrieved/]);
       await pastKeyGuard(page);
       for (const key of ["e", "4", "i"]) {
@@ -378,7 +378,7 @@ export function fullTextTests() {
       expect((await refused).status()).toBe(409);
       await expect(reviewer.getByText("Not saved.", { exact: true })).toBeVisible();
       await expect(
-        reviewer.getByText("A colleague settled this record as Exclude, Wrong outcome, meanwhile.", { exact: true }),
+        reviewer.getByText("A colleague settled this article as Exclude, Wrong outcome, meanwhile.", { exact: true }),
       ).toBeVisible();
       await expect(fullTextTitle(reviewer, first.title)).toBeVisible();
       expect(

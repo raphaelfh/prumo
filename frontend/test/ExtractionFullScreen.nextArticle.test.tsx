@@ -2,7 +2,7 @@
  * Where an extraction screen sends you when you are done with it (2026-08-22).
  *
  * Finishing a form — the reviewer's advisory mark-ready AND the arbitrator's
- * terminal Approve & finalize — opens the NEXT article in the worklist, so a
+ * terminal Publish — opens the NEXT article in the worklist, so a
  * queue of articles can be worked through without a detour via the project
  * page. At end-of-queue there is nothing to open, so both fall back to the
  * project's extraction tab (the same place the back arrow goes).
@@ -63,7 +63,7 @@ vi.mock("@prumo/pdf-viewer", async () => {
 });
 
 // Two reviewers disagreeing on the single required coord — the divergence the
-// arbitrator resolves before Approve & finalize opens.
+// arbitrator resolves before Publish opens.
 const DIVERGENT_DECISIONS = [
   makeDecision({ id: "dec-a", reviewer_id: "peer-a", value: { value: "Yes" } }),
   makeDecision({ id: "dec-b", reviewer_id: "peer-b", value: { value: "No" } }),
@@ -154,7 +154,7 @@ describe("ExtractionFullScreen — worklist navigation", () => {
     );
   });
 
-  it("Approve & finalize opens the next article in the worklist", async () => {
+  it("Publish opens the next article in the worklist", async () => {
     mockedPermissions.mockReturnValue(ARBITRATOR);
     mockRun(
       runView({
@@ -166,7 +166,7 @@ describe("ExtractionFullScreen — worklist navigation", () => {
     );
     renderExtractionPage();
     await userEvent.click(
-      await screen.findByRole("button", { name: /approve & finalize/i }),
+      await screen.findByRole("button", { name: "Publish" }),
     );
     await waitFor(() =>
       expect(screen.getByTestId("probe-location")).toHaveTextContent(
@@ -175,7 +175,7 @@ describe("ExtractionFullScreen — worklist navigation", () => {
     );
   });
 
-  it("Approve & finalize on the LAST article falls back to the extraction tab", async () => {
+  it("Publish on the LAST article falls back to the extraction tab", async () => {
     mockedPermissions.mockReturnValue(ARBITRATOR);
     mockRun(
       runView({
@@ -187,7 +187,7 @@ describe("ExtractionFullScreen — worklist navigation", () => {
     );
     renderExtractionPage("/projects/p1/extraction/a2");
     await userEvent.click(
-      await screen.findByRole("button", { name: /approve & finalize/i }),
+      await screen.findByRole("button", { name: "Publish" }),
     );
     await waitFor(() =>
       expect(screen.getByTestId("probe-location")).toHaveTextContent(

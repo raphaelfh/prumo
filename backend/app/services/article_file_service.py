@@ -29,6 +29,8 @@ logger = get_logger(__name__)
 
 
 ARTICLES_BUCKET = "articles"
+#: Readers look for the header of a PDF this far in: some files carry something before it.
+PDF_HEADER_WITHIN = 1024
 
 
 class StorageUnavailableError(AppError):
@@ -64,6 +66,22 @@ class UploadedObjectMissingError(AppError):
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             details={"storage_key": storage_key},
         )
+
+
+class UploadedFileNotPdfError(AppError):
+    """A file registered as a PDF whose bytes are something else: no reader opens it."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            code="UPLOADED_FILE_NOT_PDF",
+            message="This file cannot be opened as a PDF, so it was not added.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+
+def starts_as_pdf(data: bytes) -> bool:
+    """Whether the start of a file says it is a PDF, whatever its name or its stated type."""
+    return b"%PDF-" in data[:PDF_HEADER_WITHIN]
 
 
 PARSE_NOT_QUEUED_ERROR = "Parsing could not be scheduled; retry the parse."
@@ -133,7 +151,8 @@ class ArticleFileService:
         is a client claim, so a missing object raises :class:`UploadedObjectMissingError` (a size that differs
         from the claimed one raises :class:`UploadedObjectSizeMismatchError`; a storage
         failure raises :class:`StorageUnavailableError`) before any row is written. Binding the key to the article's prefix is the
-        caller's (the endpoint's) job.
+        caller's (the endpoint's) job. What is registered as a PDF must start as one
+        (:class:`UploadedFileNotPdfError`).
 
         The browser already stored the object, so the row is the only handle on
         those bytes: it is kept whatever the queue does. A parse that could not
@@ -143,13 +162,20 @@ class ArticleFileService:
         """
         try:
             stored_bytes = await storage.object_size(ARTICLES_BUCKET, storage_key)
+            if stored_bytes is None:
+                raise UploadedObjectMissingError(storage_key)
+            if bytes_ is not None and bytes_ != stored_bytes:
+                raise UploadedObjectSizeMismatchError(storage_key)
+            if "pdf" in file_type.lower() and not (
+                stored_bytes  # an empty object has no start to ask for
+                and starts_as_pdf(
+                    await storage.read_head(ARTICLES_BUCKET, storage_key, PDF_HEADER_WITHIN)
+                )
+            ):
+                raise UploadedFileNotPdfError
         except StorageError as exc:
             logger.warning("article_file_storage_check_failed", error=str(exc), trace_id=trace_id)
             raise StorageUnavailableError from exc
-        if stored_bytes is None:
-            raise UploadedObjectMissingError(storage_key)
-        if bytes_ is not None and bytes_ != stored_bytes:
-            raise UploadedObjectSizeMismatchError(storage_key)
         article_file = ArticleFile(
             project_id=project_id,
             article_id=article_id,

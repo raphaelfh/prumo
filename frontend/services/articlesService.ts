@@ -16,8 +16,9 @@ import {ApiError} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {deleteOne} from '@/lib/supabase/baseRepository';
 import {uploadProblem} from '@/lib/supabase/uploadProblem';
-import {detectFileFormat} from '@/lib/file-validation';
+import {detectFileFormat, generateStorageKey} from '@/lib/file-validation';
 import {FILE_ROLES, type FileRole} from '@/lib/file-constants';
+import {t} from '@/lib/copy';
 import type {components} from '@/types/api/schema';
 
 // ---------------------------------------------------------------------------
@@ -324,6 +325,30 @@ export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult
     landedUploads.delete(params.file);
     return {parseQueued: registered.extractionStatus !== 'parse_failed'};
   }, 'articlesService.uploadArticleFile');
+}
+
+/**
+ * Another PDF in the place of a stored file, in the same role. The new one is in before the old one
+ * goes, so a failure never leaves the article without a file.
+ */
+export function replaceArticleFile({projectId, articleId, old, file}: {
+  projectId: string;
+  articleId: string;
+  old: {id: string; storageKey: string; fileRole: string};
+  file: File;
+}): Promise<ErrorResult<void>> {
+  return toResult(async () => {
+    const stored = await uploadArticleFile({
+      projectId,
+      articleId,
+      storageKey: generateStorageKey(projectId, articleId, file.name),
+      file,
+      role: old.fileRole as FileRole,
+    });
+    if (!stored.ok) throw stored.error;
+    const removed = await deleteArticleFile(old.id, old.storageKey);
+    if (!removed.ok) throw new Error(t('pdf', 'replaceOldStays'), {cause: removed.error});
+  }, 'articlesService.replaceArticleFile');
 }
 
 // ---------------------------------------------------------------------------

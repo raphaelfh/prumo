@@ -77,7 +77,7 @@ export function duplicatesTests() {
       await expect(third).toBeChecked();
       await pastKeyGuard(phone.page);
       const saved = duplicatesSaved(phone.page);
-      await phone.page.getByRole("button", { name: /^Same record: remove 2/ }).tap();
+      await phone.page.getByRole("button", { name: /^Same article: remove 2/ }).tap();
       expect((await saved).status()).toBe(200);
       await expect(phone.page.getByText("2 removed.", { exact: true }).first()).toBeVisible();
       await phone.page.getByRole("button", { name: /^Undo/ }).tap();
@@ -136,7 +136,7 @@ export function duplicatesTests() {
       await seedCopySelected();
       await page.goto(DUPLICATES_URL);
       await expect(groupHeading(page, 1, 1)).toBeVisible();
-      const ask = page.getByRole("dialog", { name: "These records hold data" });
+      const ask = page.getByRole("dialog", { name: "These articles hold data" });
       await pastKeyGuard(page);
       await page.keyboard.press("s");
       await expect(ask).toContainText(ALPHA_DUPLICATE.title);
@@ -148,7 +148,7 @@ export function duplicatesTests() {
       await page.keyboard.press("s");
       await expect(ask).toBeVisible();
       const saved = duplicatesSaved(page);
-      await ask.getByRole("button", { name: "Same record" }).click();
+      await ask.getByRole("button", { name: "Same article" }).click();
       expect((await saved).status()).toBe(200);
       await expect(page.getByText("No duplicates to compare.")).toBeVisible();
       await context.close();
@@ -166,7 +166,7 @@ export function duplicatesTests() {
         await expect(groupHeading(page, 1, 1)).toBeVisible();
         const buttons = [
           page.getByRole("button", { name: /^None is the same/ }),
-          page.getByRole("button", { name: /^Same record: remove 4/ }),
+          page.getByRole("button", { name: /^Same article: remove 4/ }),
         ];
         const boxes = async () => Promise.all(buttons.map(async (button) => (await button.boundingBox())!));
         const fits = async () => {
@@ -220,7 +220,7 @@ export function duplicatesTests() {
         const panel = page.getByRole("complementary", { name: "Removed" });
         await toggle.click();
         await page.getByRole("button", { name: "Removed", exact: true }).click();
-        await expect(panel.getByRole("heading", { name: "Removed records" })).toBeVisible();
+        await expect(panel.getByRole("heading", { name: "Removed articles" })).toBeVisible();
         if (width >= 800) {
           await fits();
           const after = await boxes();

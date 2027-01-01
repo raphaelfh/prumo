@@ -189,12 +189,12 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     expect(screen.getByTestId("title-adornment")).toBeInTheDocument();
   });
 
-  it("⌘K offers 'View run status', which opens the status popover", async () => {
+  it("⌘K offers 'Show the status of this article', which opens the status popover", async () => {
     renderShell(kind);
     expect(screen.getByTestId("run-stage-current")).toBeInTheDocument();
     // jsdom's userAgent is not a Mac, so ⌘K is Ctrl+K here.
     await userEvent.keyboard("{Control>}k{/Control}");
-    await userEvent.click(await screen.findByText("View run status"));
+    await userEvent.click(await screen.findByText("Show the status of this article"));
     expect(await screen.findByTestId("run-status-popover")).toBeInTheDocument();
   });
 
@@ -377,7 +377,7 @@ describe("RunScreenShell — the status chip", () => {
     ["that read failed", FAILED_PERMISSIONS],
   ])("shows no figure and no dot while %s", (_when, permissions) => {
     renderShell("extraction", { view: makeRunView({ decisions, ready_count: 1 }), permissions, progress });
-    expect(chip()).toHaveAccessibleName("Run status: Extraction, 2 of 2 reviewers");
+    expect(chip()).toHaveAccessibleName("Status: Extraction, 2 of 2 reviewers");
     expect(chip()).toHaveTextContent(/^Extraction$/);
     expect(screen.queryByTestId("run-status-divergent")).not.toBeInTheDocument();
   });
@@ -437,12 +437,12 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
   it("a viewer reads a published run and is offered no Reopen, in banner, menu or palette", async () => {
     renderShell(kind, { view: finalized(), permissions: VIEWER });
     expect(screen.getByTestId(`${kind}-finalized-badge`)).toBeInTheDocument();
-    expect(screen.getByText("Published values — read-only.")).toBeInTheDocument();
+    expect(screen.getByText("Published answers, read-only.")).toBeInTheDocument();
     expect(screen.queryByTestId(`${kind}-reopen-button`)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId("run-stage-current"));
     const popover = await screen.findByTestId("run-status-popover");
-    expect(popover).toHaveTextContent("Published values, read-only.");
+    expect(popover).toHaveTextContent("Published answers, read-only.");
     expect(popover).not.toHaveTextContent(/reopen/i);
     await userEvent.keyboard("{Escape}");
 
@@ -452,7 +452,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
     await userEvent.keyboard("{Escape}");
 
     await userEvent.keyboard("{Control>}k{/Control}");
-    await screen.findByText("View run status");
+    await screen.findByText("Show the status of this article");
     expect(screen.queryByText(/reopen/i)).not.toBeInTheDocument();
   });
 
@@ -463,7 +463,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
   ])("a %s keeps Reopen in the banner and the menu", async (_role, permissions) => {
     renderShell(kind, { view: finalized(), permissions });
     expect(screen.getByTestId(`${kind}-reopen-button`)).toBeInTheDocument();
-    expect(screen.getByText("Published values — read-only. Reopen to edit.")).toBeInTheDocument();
+    expect(screen.getByText("Published answers, read-only. Reopen to change them.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
     expect(screen.getByRole("menuitem", { name: /reopen/i })).toBeInTheDocument();
   });
@@ -476,8 +476,8 @@ describe("RunScreenShell — the kind-specific palette", () => {
   ] as const)("%s: ⌘K offers the reopen items: %s", async (kind, offered) => {
     renderShell(kind, { view: makeRunView({ run: { stage: "finalized" } }) });
     await userEvent.keyboard("{Control>}k{/Control}");
-    const palette = (await screen.findByText("View run status")).closest("[cmdk-root]") as HTMLElement;
-    expect(within(palette).queryByText(/reopen for revision/i) !== null).toBe(offered);
+    const palette = (await screen.findByText("Show the status of this article")).closest("[cmdk-root]") as HTMLElement;
+    expect(within(palette).queryByText(/^reopen$/i) !== null).toBe(offered);
   });
 });
 
@@ -506,7 +506,7 @@ describe("RunScreenShell — review question drift chip", () => {
     const chip = screen.getByText("Review question changed");
     await userEvent.hover(chip);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "This run keeps the review question from its first AI call (revision 1). New runs use revision 3.",
+      "This article keeps the review question of its first AI reading (version 1). Articles started now use version 3.",
     );
   });
 });

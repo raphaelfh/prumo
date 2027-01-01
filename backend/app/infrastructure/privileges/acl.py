@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.infrastructure.privileges.plan import (
+    COLUMNS,
     GRANTEES,
     KINDS,
     Change,
@@ -65,10 +66,9 @@ _LIVE_SQL = {
         + _NOT_EXTENSION.format(catalog="pg_proc", alias="p")
     ),
 }
-# One row per (table, column, grantee, privilege) of a column-level ACL.
+# One row per (table, column, grantee oid, privilege, grantable) of a column-level ACL.
 _COLUMN_ACL_SQL = (
-    "SELECT c.relname, a.attname, "
-    "CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END, x.privilege_type "
+    "SELECT c.relname, a.attname, x.grantee, x.privilege_type, x.is_grantable "
     "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
     "CROSS JOIN LATERAL aclexplode(a.attacl) x "
     "WHERE "
@@ -153,14 +153,22 @@ async def read_live(conn: AsyncConnection) -> Live:
             identity: {g: sorted(p) for g, p in held.items()}
             for identity, held in sorted(objects.items())
         }
-    columns: dict[tuple[str, str], list[str]] = {}
-    for table, column, grantee, privilege in await conn.exec_driver_sql(_COLUMN_ACL_SQL):
-        columns.setdefault((table, column), []).append(f"{grantee}={privilege}")
-    blockers.extend(
-        f"column ACL on {table}.{column} ({', '.join(held)}): the manifest does not track "
-        f"column privileges; REVOKE them"
-        for (table, column), held in columns.items()
-    )
+    columns: dict[str, dict[str, set[str]]] = {}
+    for table, column, grantee, privilege, grantable in await conn.exec_driver_sql(_COLUMN_ACL_SQL):
+        name = roles.get(grantee)
+        if name is None:
+            continue
+        identity = f"{table}.{column}"
+        columns.setdefault(identity, {g: set() for g in GRANTEES})[name].add(privilege)
+        if grantable:
+            blockers.append(
+                f"{name} holds {privilege} WITH GRANT OPTION on "
+                f"column {identity}: revoke it with REVOKE GRANT OPTION FOR"
+            )
+    privileges[COLUMNS] = {
+        identity: {g: sorted(p) for g, p in held.items()}
+        for identity, held in sorted(columns.items())
+    }
     return Live(privileges, foreign_owner, blockers)
 
 

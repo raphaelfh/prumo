@@ -16,7 +16,7 @@ owner: '@raphaelfh'
 
 After the 2026-05-17 bug hunt the team uncovered **seven** classes of
 silent failure in the extraction stack: split active-template selection
-between Configuration and Extraction; a function (`calculate_model_progress`)
+between Configuration and Extraction; a database function
 that referenced a table dropped two migrations ago; parent
 `prediction_models` fields that never rendered; legacy hooks duplicating
 the modern service path; and a missing DB-level enforcement that left
@@ -102,26 +102,6 @@ Each entry: file → invariant it pins → what breaks if it's removed.
   **Why it matters:** Without the backfill, adding a new sub-section
   under `prediction_models` after a model was created leaves the form
   with orphan UI — fields render but have no instance to bind to.
-
-### 3.3 `calculate_model_progress` contract
-
-- **`tests/integration/test_calculate_model_progress.py`**
-  - Argument names (`p_article_id`, `p_model_id`) — the frontend's call
-    site uses them verbatim; drift here surfaces as PGRST202 in the UI.
-  - Return columns (`completed_fields`, `total_fields`, `percentage`).
-  - Reject decisions don't count.
-  - Published states with values count; jsonb-null literals don't.
-  - Unknown model_id returns 0/0 (not NULL) so the frontend fallback
-    isn't load-bearing.
-
-- **`tests/integration/test_schema_drift.py::test_calculate_model_progress_signature_locked`**
-  and `test_calculate_model_progress_is_security_definer` — second
-  axis of the contract, derived from `pg_proc` so it catches drift
-  even without running the function body.
-
-  **Why it matters:** BUG #2 was that this function silently called a
-  table dropped in migration 0002 and had an argument-name mismatch with
-  the frontend. Two test angles (behaviour + catalog) lock both.
 
 ### 3.4 Schema drift catch-all
 

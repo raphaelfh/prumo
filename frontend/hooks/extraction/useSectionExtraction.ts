@@ -5,7 +5,7 @@ import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
 import {ApiError} from '@/integrations/api/client';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import {showExtractionErrorToast} from './helpers/showExtractionErrorToast';
 import {extractionKeys} from '@/lib/query-keys';
 import {articleExtractionValuesKeys} from '@/lib/query-keys/extraction';
@@ -105,7 +105,7 @@ export function useSectionExtraction(options?: {
         description: t('extraction', 'sectionExtractionNoSuggestionsDesc'), duration: 6000,
       });
     } else {
-      toast.success(t('extraction', 'sectionExtractionSuccessTitle').replace('{{n}}', String(created)));
+      toast.success(tn('extraction', created, 'sectionExtractionSuccessTitleOne', 'sectionExtractionSuccessTitle'));
     }
     if (runId) {
       // RunView is server-computed: refetch it, never patch its instances/proposals.

@@ -217,7 +217,7 @@ describe('RunAIBatchDialog', () => {
     render(<RunAIBatchDialog {...base} />);
     await user.click(screen.getByRole('button', {name: 'Run AI'}));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('An AI batch is already running for this tool'),
+      expect(toast.error).toHaveBeenCalledWith('The AI is already running here'),
     );
   });
 

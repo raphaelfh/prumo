@@ -134,6 +134,7 @@ async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
     assert set(data["protocol"]) == {
         "inclusion_criteria", "exclusion_reasons", "needed_missing", "needed_total",
         "to_register",
+        "question_written",
     }  # fmt: skip
     assert set(data["screening"]) == {"configured", "title_abstract"}
     assert set(data["screening"]["title_abstract"]) == {"team", "personal"}

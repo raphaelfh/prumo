@@ -5,7 +5,7 @@
  * page (data-extraction template, not Quality Assessment). Drives:
  *   1. A run advanced through EXTRACT → CONSENSUS → FINALIZED.
  *   2. The extraction page renders the "Published" badge + the
- *      "Reopen for revision" button (because no active run remains).
+ *      "Reopen" button (because no active run remains).
  *   3. Clicking the button asks first, then calls `/runs/{id}/reopen`; the
  *      new run lands in EXTRACT, and the page now shows the "Revision" badge
  *      keyed off `run.parameters.parent_run_id`.
@@ -172,9 +172,9 @@ test.describe("Extraction reopen UI flow", () => {
       page.getByRole("button", { name: /^back$/i }).first(),
     ).toBeVisible({ timeout: 30000 });
     // The current stage node carries data-testid="run-stage-current" and
-    // contains the "Finalized" label.
+    // contains the "Published" label.
     await expect(
-      page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),
+      page.getByTestId("run-stage-current").filter({ hasText: /published/i }),
     ).toBeVisible({ timeout: 20000 });
 
     // Reopen is exposed in the overflow Menu (MoreHorizontal trigger

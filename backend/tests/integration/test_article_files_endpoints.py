@@ -1,6 +1,6 @@
 """Integration tests for the article-file ingest/recovery endpoints."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterator
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
@@ -53,7 +53,15 @@ async def member_article(
 
 
 _EXISTS = "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.object_size"
+_HEAD = "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.read_head"
 _ENQUEUE = "app.services.article_file_service.ArticleFileIngestService.enqueue_parse_at_ingest"
+
+
+@pytest.fixture(autouse=True)
+def stored_head() -> Iterator[AsyncMock]:
+    """Every stored object starts as a PDF, unless a test says else."""
+    with patch(_HEAD, AsyncMock(return_value=b"%PDF-1.7")) as head:
+        yield head
 
 
 def _body(project_id: UUID, article_id: UUID, key: str | None = None) -> dict:
@@ -179,6 +187,25 @@ async def test_confirm_refuses_a_key_with_no_object_in_storage_and_saves_no_row(
     assert res.status_code == 422, res.text
     assert "not found in storage" in res.json()["error"]["message"]
     exists.assert_awaited_once_with("articles", f"{project_id}/{article_id}/doc.pdf")
+    enq.assert_not_called()
+    rows = (
+        await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    ).all()
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_confirm_refuses_a_file_that_is_no_pdf_and_saves_nothing(
+    db_client: AsyncClient, db_session: AsyncSession, member_article, stored_head: AsyncMock
+) -> None:
+    project_id, _, article_id = member_article
+    stored_head.return_value = b"not a real pdf"
+    with patch(_EXISTS, AsyncMock(return_value=1234)), patch(_ENQUEUE) as enq:
+        res = await db_client.post(
+            f"/api/v1/articles/{article_id}/files", json=_body(project_id, article_id)
+        )
+    assert res.status_code == 422, res.text
+    assert res.json()["error"]["code"] == "UPLOADED_FILE_NOT_PDF"
     enq.assert_not_called()
     rows = (
         await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))

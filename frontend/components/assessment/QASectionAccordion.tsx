@@ -35,6 +35,7 @@ import { useSectionOpen } from "@/components/runs/SectionOpenContext";
 import { useRunEditability } from "@/components/runs/RunEditabilityContext";
 import { isJudgmentField, isSignalingSelect } from "@/lib/extraction/judgmentFields";
 import { cn } from "@/lib/utils";
+import { tn } from "@/lib/copy";
 import { qa } from "@/lib/copy/qa";
 import { SectionAIExtractButton } from "@/components/extraction/ai/shared/SectionAIExtractButton";
 import {
@@ -346,8 +347,7 @@ export function QASectionAccordion({
                   </span>
                   {signalingQuestionCount > 0 ? (
                     <Badge variant="secondary" className="text-[10px]">
-                      {signalingQuestionCount} signaling{" "}
-                      {signalingQuestionCount === 1 ? "question" : "questions"}
+                      {tn("qa", signalingQuestionCount, "signalingCountOne", "signalingCount")}
                     </Badge>
                   ) : null}
                   {outOfScope ? (

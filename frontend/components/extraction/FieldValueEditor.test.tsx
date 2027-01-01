@@ -103,6 +103,20 @@ describe('FieldValueEditor', () => {
     expect(screen.getByRole('combobox')).toHaveTextContent('thousands');
   });
 
+  it('number: a unit the form dropped asks for another one, and a closed article asks nothing', () => {
+    const number = {
+      field: base({ field_type: 'number', allowed_units: ['people'] }),
+      value: { value: 15, unit: 'thousands' },
+      onChange: () => {},
+    };
+    const { rerender } = render(<FieldValueEditor {...number} />);
+    expect(screen.getByRole('status')).toHaveTextContent('fieldUnitRetired');
+    rerender(<FieldValueEditor {...number} value={{ value: 15, unit: 'people' }} />);
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(<FieldValueEditor {...number} disabled />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('date: emits the ISO date string', () => {
     const onChange = vi.fn();
     const { container } = render(

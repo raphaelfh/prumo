@@ -31,6 +31,8 @@ import { entryLabel } from '@/lib/runs/entryLabel';
 import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
 import { reviewerName } from '@/lib/runs/reviewerName';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';
+import { STACKED } from '@/components/runs/stackedTable';
+import { cn } from '@/lib/utils';
 
 export interface ComparisonField {
   id: string;
@@ -208,23 +210,27 @@ export function RunReviewerComparison({
     );
   }
 
+  const columnName = (id: string) =>
+    id === currentUserId ? t('shared', 'youLabel') : reviewerName(reviewerLabelById, id);
+  const formColumn = t('shared', finalized ? 'comparePublished' : 'youLabel');
+
   return (
-    <div className="overflow-x-auto" data-testid="run-reviewer-comparison">
-      <table className="w-full border-collapse text-sm">
-        <thead>
+    <div className={cn('overflow-x-auto', STACKED.pane)} data-testid="run-reviewer-comparison">
+      <table className={STACKED.table}>
+        <thead className={STACKED.head}>
           <tr className="border-b border-border/60 text-left">
             <th className="py-2 pr-4 font-medium text-muted-foreground">{t('shared', 'fieldLabel')}</th>
-            <th className="px-3 py-2 font-medium">{t('shared', finalized ? 'comparePublished' : 'youLabel')}</th>
+            <th className="px-3 py-2 font-medium">{formColumn}</th>
             {columns.map((rid) => (
               <ReviewerColumnHeader
                 key={rid}
-                name={rid === currentUserId ? t('shared', 'youLabel') : reviewerName(reviewerLabelById, rid)}
+                name={columnName(rid)}
                 avatar={reviewerAvatarById[rid]}
               />
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className={STACKED.body}>
           {entityTypes.map((et) =>
             (instancesByEntityType.get(et.id) ?? []).map((inst) =>
               et.fields.map((field) => {
@@ -234,7 +240,7 @@ export function RunReviewerComparison({
                 return (
                   <tr
                     key={coordKey(inst.id, field.id)}
-                    className="border-b border-border/30 align-top"
+                    className={STACKED.row}
                   >
                     <FieldLabelCell
                       entityLabel={entityLabel}
@@ -245,9 +251,11 @@ export function RunReviewerComparison({
                       reviewerLabelById={reviewerLabelById}
                       aiTrace={aiTrace}
                     />
-                    <td className="px-3 py-2"><Answer value={formValues[coordKey(inst.id, field.id)]} field={field} /></td>
+                    <td data-label={formColumn} className={STACKED.cell}>
+                      <Answer value={formValues[coordKey(inst.id, field.id)]} field={field} />
+                    </td>
                     {columns.map((rid) => (
-                      <td key={rid} className="px-3 py-2">
+                      <td key={rid} data-label={columnName(rid)} className={STACKED.cell}>
                         <ReviewerAnswer decision={peers.find((d) => d.reviewer_id === rid)} field={field} />
                       </td>
                     ))}

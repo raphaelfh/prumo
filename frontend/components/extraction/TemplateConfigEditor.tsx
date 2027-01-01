@@ -61,6 +61,7 @@ import {
 interface TemplateConfigEditorProps {
   projectId: string;
   templateId: string;
+  templateName: string;
   /** The dialog inside this editor can switch/import the ACTIVE template;
    * the host owns that state (this editor is keyed by it), so it must be
    * told which id is active now. */
@@ -78,6 +79,7 @@ function BarDivider() {
 export function TemplateConfigEditor({
   projectId,
   templateId,
+  templateName,
   onActiveTemplateChanged,
   showNumbers = false,
 }: TemplateConfigEditorProps) {
@@ -325,19 +327,20 @@ export function TemplateConfigEditor({
           (never the control). */}
       <div
         className={cn(
-          "@container/configbar flex shrink-0 items-center gap-2 rounded-md border border-border/40 bg-card px-3",
+          "@container/configbar flex shrink-0 rounded-md border border-border/40 bg-card px-3",
           // Fixed 48px chrome at every width a manager configures a template
           // at. With every label folded, a phone's larger touch controls
-          // still outgrow 390px. Wrapping was tried and read worse (the
-          // elastic identity track claims a whole first line), so the bar
-          // scrolls inside itself with Publish held at its right edge, and
-          // the chrome stays 48px. Viewport, not container:
-          // an element cannot query the container IT declares, so
-          // `@max-*/configbar` here never matches.
-          "h-12 max-sm:overflow-x-auto",
+          // still outgrow 390px: there the form's name has a line of its own
+          // and the commands scroll under it, with Publish held at the right
+          // edge. Viewport, not container: an element cannot query the
+          // container IT declares, so `@max-*/configbar` here never matches.
+          "max-sm:flex-col max-sm:pt-2 sm:h-12 sm:items-center sm:gap-2",
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:hidden">
+        <div className="flex min-w-0 items-center gap-2 sm:flex-1">
+          <h2 className="truncate text-[13px] font-medium text-foreground" title={templateName}>
+            {templateName}
+          </h2>
           {/* A count is a statistic, not a command: muted text, not a
               bordered Badge, and the first thing to fold when space runs out. */}
           <span className="hidden whitespace-nowrap text-[13px] text-muted-foreground @[52rem]/configbar:inline">
@@ -348,7 +351,7 @@ export function TemplateConfigEditor({
               .replace("{{n}}", String(entityTypes.length))}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 max-sm:h-12 max-sm:overflow-x-auto max-sm:*:shrink-0">
           <TemplateInstructionControl
             projectId={projectId}
             templateId={templateId}

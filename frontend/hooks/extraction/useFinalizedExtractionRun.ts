@@ -2,7 +2,7 @@
  * Hook to look up the latest finalized extraction run for
  * (article × project_template).
  *
- * Used purely for the "Reopen for revision" button on the extraction
+ * Used purely for the "Reopen" button on the extraction
  * page — when the open session has no run (or the open run is the
  * finalized one) but there *was* a previously finalized run, we surface
  * this hook's result so the user can re-open it. Read-only: the form's

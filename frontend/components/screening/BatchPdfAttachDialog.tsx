@@ -7,7 +7,7 @@
 import {Loader2} from 'lucide-react';
 import {useRef, useState, type ChangeEvent} from 'react';
 
-import {Alert, AlertDescription} from '@/components/ui/alert';
+import {RefusedFiles} from '@/components/patterns/RefusedFiles';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {
@@ -15,6 +15,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogError,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -23,6 +24,8 @@ import {useBatchAttach, type FileOutcome} from '@/hooks/screening/useBatchAttach
 import {t} from '@/lib/copy';
 import {formatFileSize, validateFile} from '@/lib/file-validation';
 import {readFirstPage} from '@/lib/pdfFirstPage';
+import {pdfProblemText} from '@/lib/pdfProblem';
+import type {RefusedFile} from '@/lib/refusedFile';
 import {
   applyMatches,
   assignTarget,
@@ -167,7 +170,7 @@ function BatchPdfAttachDialog({
   /** The number of the file being read. */
   const [reading, setReading] = useState<number | null>(null);
   const pickRun = useRef(0);
-  const [skipped, setSkipped] = useState(0);
+  const [refused, setRefused] = useState<RefusedFile[]>([]);
   const [tooMany, setTooMany] = useState(false);
   const [submitted, setSubmitted] = useState<UploadItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -183,7 +186,7 @@ function BatchPdfAttachDialog({
       pickRun.current += 1;
       setReading(null);
       setEntries([]);
-      setSkipped(0);
+      setRefused([]);
       setTooMany(false);
       setSubmitted([]);
       reset();
@@ -194,13 +197,16 @@ function BatchPdfAttachDialog({
   const proposeReports = async (picked: BatchEntry[]) => {
     const token = ++pickRun.current;
     const matches = new Map<string, ReportMatch>();
+    const unopened: RefusedFile[] = [];
     for (const {id, file} of picked) {
-      setReading(matches.size + 1);
+      setReading(matches.size + unopened.length + 1);
       const page = await readFirstPage(file);
       if (token !== pickRun.current) return;
-      matches.set(id, matchReport(file.name, page, rows));
+      if (page.problem) unopened.push({name: file.name, why: pdfProblemText(page.problem)});
+      else matches.set(id, matchReport(file.name, page, rows));
     }
-    setEntries(applyMatches(picked, matches, rows));
+    setRefused((before) => [...before, ...unopened]);
+    setEntries(applyMatches(picked.filter(({id}) => matches.has(id)), matches, rows));
     setReading(null);
   };
 
@@ -210,12 +216,13 @@ function BatchPdfAttachDialog({
     if (picked.length > MAX_BATCH_FILES) {
       setTooMany(true);
       setEntries([]);
-      setSkipped(0);
+      setRefused([]);
       return;
     }
-    const valid = picked.filter((file) => isPdf(file) && validateFile(file).valid);
+    const reasons = picked.map((file) => (isPdf(file) ? validateFile(file).error : pdfProblemText('notPdf')));
+    const valid = picked.filter((_, i) => !reasons[i]);
     setTooMany(false);
-    setSkipped(picked.length - valid.length);
+    setRefused(picked.flatMap(({name}, i) => (reasons[i] ? [{name, why: reasons[i]}] : [])));
     const next = valid.map((file) => ({id: crypto.randomUUID(), file, target: null, selected: false}));
     setEntries(next);
     if (next.length > 0) void proposeReports(next);
@@ -264,25 +271,6 @@ function BatchPdfAttachDialog({
               {t('screening', 'batchSelectPdfs')}
             </Button>
           </div>
-          {tooMany && (
-            <Alert variant="destructive">
-              <AlertDescription>{t('screening', 'batchTooMany')}</AlertDescription>
-            </Alert>
-          )}
-          {skipped > 0 && (
-            <Alert>
-              <AlertDescription>
-                {skipped === 1
-                  ? t('screening', 'batchSkippedOne')
-                  : t('screening', 'batchSkipped').replace('{{n}}', String(skipped))}
-              </AlertDescription>
-            </Alert>
-          )}
-          {batchError && (
-            <Alert variant="destructive">
-              <AlertDescription>{batchError}</AlertDescription>
-            </Alert>
-          )}
           <p role="status" className="inline-flex items-center gap-2 text-[13px] text-muted-foreground empty:hidden">
             {reading !== null && (
               <>
@@ -312,6 +300,9 @@ function BatchPdfAttachDialog({
             </div>
           )}
         </DialogBody>
+        {tooMany && <DialogError>{t('screening', 'batchTooMany')}</DialogError>}
+        {batchError && <DialogError>{batchError}</DialogError>}
+        <RefusedFiles files={refused} />
         <DialogFooter>
           <Button variant="outline" disabled={running} onClick={() => close(false)}>
             {attempted ? t('screening', 'batchDone') : t('common', 'cancel')}

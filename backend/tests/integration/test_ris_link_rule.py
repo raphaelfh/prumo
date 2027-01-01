@@ -463,10 +463,10 @@ async def test_character_references_an_older_parser_stored_contradict_nothing(
         assert {e.article_id for e in await ris_events(session_factory, pid)} == {article_id}
 
 
-async def test_without_a_search_the_way_back_adds_to_the_identified(
+async def test_without_a_search_the_way_back_leaves_one_copy_less(
     session_factory: Factory,
 ) -> None:
-    """Such a file counts the articles it holds, so the old join was never a duplicate."""
+    """Such a file counts all its records, so the old join was a duplicate until now."""
     records = [_linked("Kept"), _linked("Lost")]
     async with throwaway_project(session_factory) as pid:
         await import_file(session_factory, pid, records)
@@ -477,7 +477,7 @@ async def test_without_a_search_the_way_back_adds_to_the_identified(
         await import_file(session_factory, pid, records)
 
         after = await _figures(session_factory, pid)
-        assert (before, after) == (({"ris": 1}, 0), ({"ris": 2}, 0))
+        assert (before, after) == (({"ris": 2}, 1), ({"ris": 2}, 0))
         assert after == fresh
 
 

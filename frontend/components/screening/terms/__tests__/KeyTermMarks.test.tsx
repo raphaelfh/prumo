@@ -55,7 +55,7 @@ describe('key terms in the text of a record', () => {
     mount(CFG, 'title_abstract&read=1');
     await reading('Barros');
     await waitFor(() => expect(marked()).toEqual(MARKS));
-    expect(marked(screen.getByRole('complementary', {name: 'About this record'}))).toEqual([]);
+    expect(marked(screen.getByRole('complementary', {name: 'About this article'}))).toEqual([]);
   });
 
   it('leaves the text as it is: the same letters, no markup from it, nothing for a screen reader', async () => {

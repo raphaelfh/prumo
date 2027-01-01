@@ -201,6 +201,13 @@ async def test_reviewer_cannot_read_peer_decision_during_review(
             text("SELECT set_config('request.jwt.claims', :claims, true)"),
             {"claims": json.dumps({"sub": str(reviewer_b), "role": "authenticated"})},
         )
+        # The browser holds no SELECT here (0126): the policy is the floor under any grant.
+        await db_session.execute(
+            text(
+                "GRANT SELECT ON public.extraction_reviewer_decisions, public.extraction_runs "
+                "TO authenticated"
+            )
+        )
         await db_session.execute(text("SET LOCAL ROLE authenticated"))
         visible_peer_rows = (
             await db_session.execute(

@@ -167,7 +167,7 @@ describe("ArticlesList delete gate", () => {
 
         await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a1", "a2"]});
-        expect(toast.success).toHaveBeenCalledWith("2 article(s) deleted successfully!");
+        expect(toast.success).toHaveBeenCalledWith("2 articles deleted");
         expect(screen.queryByText(/selected/)).toBeNull();
         // The deleted records leave every screening read of the project.
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project("p1")});
@@ -186,7 +186,7 @@ describe("ArticlesList delete gate", () => {
 
         await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a1"]});
-        expect(toast.success).toHaveBeenCalledWith("Article deleted successfully!");
+        expect(toast.success).toHaveBeenCalledWith("Article deleted");
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project("p1")});
     });
 

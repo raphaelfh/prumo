@@ -234,7 +234,7 @@ describe("QualityAssessmentFullScreen — header pager, [ / ] and ⌘K", () => {
     expect(
       within(dialog).getByText("Toggle source panel"),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("View run status")).toBeInTheDocument();
+    expect(within(dialog).getByText("Show the status of this article")).toBeInTheDocument();
   });
 });
 describe("QualityAssessmentFullScreen — run-switch hydration (in-place article navigation)", () => {
@@ -402,6 +402,6 @@ describe("QualityAssessmentFullScreen — status popover reviewer denominator", 
     renderQaPage();
     await userEvent.click(await screen.findByTestId("run-stage-current"));
     const popover = await screen.findByTestId("run-status-popover");
-    await waitFor(() => expect(popover).toHaveTextContent("2 of 4 reviewers · 0/4 ready"));
+    await waitFor(() => expect(popover).toHaveTextContent("2 of 4 reviewers · 0/4 finished"));
   });
 });

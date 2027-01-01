@@ -116,7 +116,7 @@ async function dialogStates(page: Page, look: (state: string) => Promise<void>):
   await box(page).fill(`${LONG_TEXT}${"x".repeat(100)}`);
   await expect(draftButton(page)).toBeDisabled();
   await look("dialog, over the limit");
-  await page.getByRole("button", { name: "I already have records" }).click();
+  await page.getByRole("button", { name: "I already have references" }).click();
   await page.getByLabel("Project name").fill("ab");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByText("Write at least 3 characters.")).toBeVisible();

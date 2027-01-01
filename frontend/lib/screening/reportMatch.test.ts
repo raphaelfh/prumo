@@ -158,6 +158,6 @@ describe('no report is proposed', () => {
 
   it('a file that cannot be read says nothing, but its name does', async () => {
     const broken = new File(['not a PDF'], '30183501.pdf');
-    expect(await readFirstPage(broken)).toEqual({blocks: []});
+    expect(await readFirstPage(broken)).toEqual({blocks: [], problem: 'notPdf'});
   });
 });

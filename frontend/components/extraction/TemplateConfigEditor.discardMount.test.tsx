@@ -115,7 +115,7 @@ function renderEditor() {
   return render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <TemplateConfigEditor projectId="p1" templateId="t1" />
+        <TemplateConfigEditor projectId="p1" templateId="t1" templateName="Dose form" />
       </TooltipProvider>
     </QueryClientProvider>,
   );

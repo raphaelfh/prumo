@@ -3,11 +3,14 @@ import { type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '@/test/mocks/server';
 import type { ReviewerDecisionResponse, RunViewResponse } from '@/hooks/runs/types';
+import { runsKeys } from '@/hooks/runs/types';
 import { useRunValues } from '@/hooks/runs/useRunValues';
+import { useLeaveGuardStore } from '@/stores/leaveGuard';
 import type { components } from '@/types/api/schema';
 
 import { makeDecision, makeRunView } from '../helpers/runScreenFixtures';
@@ -22,6 +25,7 @@ let history: ReviewerDecisionResponse[];
 let requests: components['schemas']['CreateDecisionRequest'][];
 beforeEach(() => {
   history = []; requests = [];
+  vi.mocked(toast.error).mockClear();
   server.use(
     http.get('*/api/v1/runs/:run/view', () => HttpResponse.json({ok: true, data: {run: {id: 'run', stage: 'extract'}, decisions: history}})),
     http.post('*/api/v1/runs/:run/decisions', async ({request}) => {
@@ -34,8 +38,9 @@ beforeEach(() => {
   );
 });
 
+let queryClient: QueryClient;
 function render(initial: RunViewResponse) {
-  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const wrapper = ({children}: {children: ReactNode}) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return renderHook(({runDetail, currentUserId}) => useRunValues({runDetail, currentUserId, enabled: true, debounceMs: 60000}),
     {wrapper, initialProps: {runDetail: initial, currentUserId: 'me'}});
@@ -65,5 +70,34 @@ describe('an entry removed from the run', () => {
     view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
     view.rerender({currentUserId: 'me', runDetail: viewOf('kept', 'new')});
     expect(view.result.current.values).toEqual({new_a: 'typed'});
+  });
+
+  describe('by somebody else, while an answer in it is on its way', () => {
+    const removed = () => server.use(http.post('*/api/v1/runs/:run/decisions', () =>
+      HttpResponse.json({ok: false, error: {code: 'ENTRY_REMOVED', message: 'From the server'}}, {status: 409})));
+    const SAID = 'This entry was removed by someone in your team. Your answer in it was not saved.';
+
+    it('says it once, reads the run again and holds nobody back', async () => {
+      const view = render(viewOf('i', 'kept'));
+      const reread = vi.spyOn(queryClient, 'invalidateQueries');
+      removed();
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      act(() => view.result.current.updateValue('i', 'b', 'two'));
+      await act(async () => {await view.result.current.saveNow();});
+      const calls = vi.mocked(toast.error).mock.calls;
+      // Two answers in one entry share one toast.
+      expect(new Set(calls.map(([text, options]) => `${String(text)}/${String(options?.id)}`))).toEqual(new Set([`${SAID}/entry-removed-i`]));
+      expect(reread).toHaveBeenCalledWith({queryKey: runsKeys.detail('run')});
+      expect(view.result.current).toMatchObject({error: null, conflicted: false});
+      expect(useLeaveGuardStore.getState().pages).toEqual([]);
+    });
+
+    it('accepting a suggestion in it leaves no error behind either', async () => {
+      const view = render(viewOf('i', 'kept'));
+      removed();
+      await act(async () => {await view.result.current.acceptProposal({instanceId: 'i', fieldId: 'a', id: 'p', value: 'x'});});
+      expect(toast.error).toHaveBeenCalledWith(SAID, {id: 'entry-removed-i'});
+      expect(view.result.current.error).toBeNull();
+    });
   });
 });

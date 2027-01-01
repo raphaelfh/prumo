@@ -25,8 +25,14 @@ vi.mock('./ProjectTemplatesList', () => ({
   ),
 }));
 vi.mock('./ImportTemplateFilePane', () => ({
-  ImportTemplateFilePane: ({onImported}: {onImported: (id: string) => void}) => (
-    <button data-testid="stub-import" onClick={() => onImported('imported-id')} />
+  ImportTemplateFilePane: ({onImported, onProblem}: {
+    onImported: (id: string) => void;
+    onProblem: (problem: {lines: string[]; hidden: number}) => void;
+  }) => (
+    <>
+      <button data-testid="stub-import" onClick={() => onImported('imported-id')} />
+      <button data-testid="stub-refuse" onClick={() => onProblem({lines: ['sections[0]: bad'], hidden: 0})} />
+    </>
   ),
 }));
 const importGlobalTemplate = vi.fn();
@@ -97,9 +103,27 @@ describe('ImportTemplateDialog (add a template)', () => {
     onActiveTemplateChanged.mockClear();
     importGlobalTemplate.mockResolvedValueOnce({ok: false, error: new Error('boom')});
     await user.click(screen.getByTestId('import-template-submit'));
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The form was not added');
+    expect(alert).toHaveTextContent('boom');
+    // Outside the part that scrolls, next to the buttons.
+    expect(alert.parentElement).toBe(screen.getByTestId('import-template-dialog'));
     expect(onActiveTemplateChanged).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it('shows what was refused in a file beside the buttons, until another tab is opened', async () => {
+    const user = userEvent.setup();
+    renderDialog(
+      <ImportTemplateDialog projectId="p" open onOpenChange={vi.fn()} onActiveTemplateChanged={vi.fn()} />,
+    );
+    await openTab(user, 'file');
+    await user.click(screen.getByTestId('stub-refuse'));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('sections[0]: bad');
+    expect(alert.parentElement).toBe(screen.getByTestId('import-template-dialog'));
+    await openTab(user, 'project');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows one pane at a time under the new title, with only Close in the footer', async () => {

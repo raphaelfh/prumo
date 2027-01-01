@@ -237,7 +237,7 @@ async def test_finalize_rejected_from_consensus_stage_when_empty(
         json={"target_stage": "finalized"},
     )
     assert res.status_code == 400, res.text
-    assert "nothing to publish" in res.json()["error"]["message"].lower()
+    assert "nothing is settled yet" in res.json()["error"]["message"].lower()
 
     # Verify the run is still parked at CONSENSUS — no half-finalized state.
     row = (

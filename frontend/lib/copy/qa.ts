@@ -13,8 +13,12 @@ export const qa = {
   noToolTitle: 'There is no tool yet',
   noToolOthers: 'The project manager has not chosen a tool yet.',
   chooseToolTitle: 'Choose a quality tool',
-  chooseToolBody: 'Your team uses it to judge every article. You can add another tool later, in Configuration.',
-  chooseToolNoneFits: 'None of these tools is made for your type of review. Check that the one you choose fits.',
+  chooseToolBody: 'Your team uses it to judge every article. You can add another tool later, in Tool setup.',
+  chooseToolNoneFits: 'None of these tools is made for your type of review. This step is optional: you can judge the articles outside prumo.',
+  usualToolInterventional: 'The usual tools are RoB 2 for randomised trials and ROBINS-I for other studies of a treatment.',
+  usualToolPrognostic: 'The usual tool is QUIPS.',
+  usualToolQualitative: 'The usual tool is the JBI checklist for qualitative research.',
+  usualToolScoping: 'Many scoping reviews have no quality step.',
   // What each tool is for; a tool made elsewhere shows its own description.
   toolForProbast: 'For studies of prediction models (2019).',
   toolForProbastAi: 'For studies of prediction models, also those made with AI (2025). It has more questions than PROBAST.',
@@ -50,7 +54,7 @@ export const qa = {
   derivedInputUnreported: 'Not reported',
   derivedInputInProgress: 'In progress',
   divergenceNeedsRationale:
-    'This is not the judgment suggested from the answers. Write why below, then you can finalize.',
+    'This is not the judgment suggested from the answers. Write why below: without it the assessment cannot be published.',
   outOfScopeBadge: 'Out of scope for this study type',
   // The wire's third input state (`state: "out-of-scope"`) OUTRANKS the other
   // two: a section the study type takes out of play is not unfinished work.
@@ -83,7 +87,7 @@ export const qa = {
   tabAssessment: 'Assessment',
   tabDashboard: 'Dashboard',
   tabSummary: 'Summary',
-  tabConfiguration: 'Configuration',
+  tabConfiguration: 'Tool setup',
 
   // Summary tab (consensus judgments of the articles in scope)
   summaryLoading: 'Loading the quality summary',
@@ -92,7 +96,7 @@ export const qa = {
   summaryArticle: 'Article',
   summaryTruncated:
     'The table and plot show only the first articles in scope; the in-scope total counts all of them. Export the assessment to get every article.',
-  summaryTableLabel: 'Consensus judgments by article and domain',
+  summaryTableLabel: 'Published judgments by article and domain',
   summaryDownloadSvg: 'Download SVG',
   plotTitle: 'Risk of bias traffic light plot',
   toneHigh: 'High',
@@ -101,10 +105,10 @@ export const qa = {
   toneNone: 'Not judged',
 
   // Tab descriptions
-  configurationDesc: 'Choose which quality-assessment tools the project runs',
+  configurationDesc: 'Choose which quality assessment tools the project uses',
 
   // Configuration tab
-  configHeader: 'Quality-assessment tools',
+  configHeader: 'Quality assessment tools',
   configCountFormat: '{{enabled}}/{{total}} enabled',
   configEmptyGlobals:
     'No quality tool is available here. Ask the person who runs this prumo server to add them.',
@@ -114,34 +118,31 @@ export const qa = {
   // Manager review-visibility (per-kind blind toggle, shown in Configuration)
   managerVisibilitySectionTitle: 'Reviewer visibility',
   managerVisibilitySectionDesc:
-    'Control whether managers see other reviewers’ assessments for this project.',
+    'Choose whether managers see the assessments of other reviewers in this project.',
 
   // QualityAssessmentFullScreen — header, status, toasts
-  badge: 'Quality Assessment',
-  loadingTemplate: 'Loading template…',
+  loadingTemplate: 'Loading the quality tool…',
   missingRouteParams: 'This address is not complete. Go back to the project and open the article from Quality assessment.',
   templateNotFound:
-    'Quality-Assessment template {{templateId}} not found. The link may be stale — pick a template from the list and try again.',
-  templateLoadError: 'Couldn’t load this project’s quality-assessment templates. Reload the page to try again.',
-  reopenButton: 'Reopen for revision',
-  reopenProgress: 'Reopening…',
+    'This quality tool was not found. The link may be old. Open the article from Quality assessment again.',
+  templateLoadError: 'The quality tools of this project could not be loaded. Reload the page to try again.',
   finalizationSuccess: 'Assessment published.',
-  reopenSuccess: 'Assessment reopened for revision.',
-  reopenError: 'Failed to reopen assessment',
+  reopenSuccess: 'Assessment reopened.',
+  reopenError: 'Could not reopen the assessment. Try again.',
   // Consensus -> Assessment on the SAME run (arbitrator-only, destructive):
   // ADR-0017, QA included since its 2026-09-10 amendment. The confirm labels
   // reuse the kind-neutral extraction keys.
   reopenAssessmentMenuItem: 'Reopen assessment',
-  reopenAssessmentTitle: 'Reopen for assessment?',
+  reopenAssessmentTitle: 'Reopen the assessment?',
   reopenAssessmentBodyDiscard:
-    'This discards {{count}} resolved consensus decision(s), and any evidence attached to them, and returns the article to Assessment where reviewers can edit again. This cannot be undone.',
-  reopenAssessmentBodyClean:
-    'This returns the article to Assessment so reviewers can edit again. Nothing has been resolved yet, so nothing is discarded.',
-  reopenAssessmentToast: 'Article reopened for assessment.',
-  // Run-header staged transition (extraction-parity: Mark ready / Start
-  // consensus / Approve & finalize — kind-neutral labels reuse the
+    'Reviewers can change their answers again. The judgments already chosen in consensus are deleted, with their evidence: {{count}}. This cannot be undone.',
+  // Run-header staged transition (extraction-parity: Finish / Start
+  // consensus / Publish — kind-neutral labels reuse the
   // extraction namespace keys, these carry the QA-specific wording).
   runHeaderFinishAssessment: 'Finish assessment',
+  signalingCountOne: '1 signaling question',
+  signalingCount: '{{n}} signaling questions',
+  noDomains: 'This quality tool has no domains yet.',
   runHeaderAssessmentFinished: 'Assessment finished',
   approveReasonsOwed: 'Judgments changed by hand that still need a reason: {{count}}.',
   markReadySuccess: 'Assessment finished.',

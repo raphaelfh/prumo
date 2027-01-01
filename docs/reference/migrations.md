@@ -234,7 +234,8 @@ a reset wipes theirs too: `backend/AGENTS.md` § Local database.
 ## Privilege manifest
 
 `backend/app/infrastructure/privileges/manifest.json` is the single source
-of truth for what `anon`, `authenticated` and PUBLIC hold on every non-extension table, sequence and function in `public`. A REVOKE
+of truth for what `anon`, `authenticated` and PUBLIC hold on every non-extension table, sequence and function in `public`,
+and on single columns (`columns`, keyed `table.column`; only columns that hold something beyond their table are listed). A REVOKE
 in a migration is not durable on its own: `pg_restore --no-privileges` drops
 every ACL and Supabase's default privileges re-grant everything.
 
@@ -249,15 +250,22 @@ every ACL and Supabase's default privileges re-grant everything.
   It revokes and grants until the live ACLs equal the manifest, in one
   transaction, and exits non-zero on an object the manifest does not know
   (or the reverse). A second run prints `privileges: no changes`. It also
-  refuses, with a clear message and exit 1, a column-level ACL, a grant option
+  revokes a column grant the manifest does not list and grants again the listed
+  ones a table REVOKE took with it. It refuses, with a clear message and exit 1, a grant option
   held by `anon` or `authenticated`, a missing `anon`/`authenticated` role and
   PostgreSQL older than 17 (the manifest names `MAINTAIN`). PUBLIC grants on
   tables and sequences are revoked.
 - **`check`**: `python -m app.infrastructure.privileges check` prints the exact
   statements `apply` would run and every blocking condition (unknown or missing
-  object, column ACL, grant option, an object owned by a role the connection is
+  object, grant option, an object owned by a role the connection is
   not a member of). It runs in a read-only transaction, so it is safe against
   production; exit 0 means nothing would change, 1 otherwise.
+- **The browser's write rights are a short list** (0126): `authenticated` may
+  write only what `tests/integration/test_browser_rights.py` names, each with its
+  reason, and reads answers, rulings, runs and published values through the API
+  only. A new table's migration revokes them (the test fails otherwise); a right
+  nobody uses any more loses its line there and its grant in the same PR. Policies stay as the
+  floor under any future grant.
 - **Never granted to a client role**: trigger functions (they fire without a
   grant) and `SECURITY DEFINER` functions to `anon` or PUBLIC; the
   invariant tests hold whatever the manifest says. Extension-owned objects

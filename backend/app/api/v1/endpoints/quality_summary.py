@@ -40,6 +40,6 @@ async def get_quality_summary(
         )
     except ProjectTemplateNotFoundError:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Template not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Quality tool not found"
         ) from None
     return ApiResponse.success(data, trace_id=getattr(request.state, "trace_id", None))

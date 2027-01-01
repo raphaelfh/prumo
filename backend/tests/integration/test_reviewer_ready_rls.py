@@ -4,9 +4,10 @@ The 2026-07-02 security review (finding 2) reversed 0029's "knowing someone is
 'done' leaks no values" rationale: WHO marked ready is peer-attributable
 participation metadata under the blind contract (ADR-0012). The API path is
 scrubbed in ``ExtractionReviewerReadyService.ready_summary``; these
-probes pin the PostgREST/devtools path — the SELECT policy must self-scope by
+probes pin the policy, the floor under any grant: it must self-scope by
 ``reviewer_id`` with the 0025 arbitrator/finalized carve-outs, so both read
-paths encode the identical predicate (architecture doc §3).
+paths encode the identical predicate (architecture doc §3). The browser holds no
+SELECT here since 0126, so each probe grants it inside the rolled-back transaction.
 
 Probes run as the ``authenticated`` role with a real JWT sub, mirroring
 ``test_blind_review_isolation.py``.
@@ -50,6 +51,11 @@ async def _visible_ready_rows(
         await db.execute(
             text("SELECT set_config('request.jwt.claims', :claims, true)"),
             {"claims": json.dumps({"sub": str(as_user), "role": "authenticated"})},
+        )
+        await db.execute(
+            text(
+                "GRANT SELECT ON public.extraction_reviewer_ready, public.extraction_runs TO authenticated"
+            )
         )
         await db.execute(text("SET LOCAL ROLE authenticated"))
         return (

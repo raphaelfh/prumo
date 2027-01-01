@@ -184,7 +184,7 @@ describe("QualityAssessmentFullScreen — section rail over an out-of-scope doma
     const rail = screen.getByRole("navigation", { name: "Section navigation" });
     expect(within(rail).getByRole("button", { name: /Development/ })).toHaveTextContent("1/1");
     expect(within(rail).getByRole("button", { name: /Evaluation/ })).toHaveTextContent("0/0");
-    expect(within(rail).getByText("All required fields complete")).toBeInTheDocument();
+    expect(within(rail).getByText("All required questions are answered")).toBeInTheDocument();
     expect(within(rail).queryByRole("button", { name: "Next unanswered" })).not.toBeInTheDocument();
   });
 

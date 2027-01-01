@@ -34,8 +34,20 @@ _EXTRACTION = "?tab=extraction&scope=included"
 _QUALITY = "?tab=quality&scope=included"
 
 
-def stage(templates: int = 1, published: int = 0, yours: int = 0) -> StageFacts:
-    return StageFacts(templates=templates, published=published, yours=yours)
+def stage(
+    templates: int = 1,
+    published: int = 0,
+    to_publish: int = 0,
+    yours: int = 0,
+    unpublished_form: bool = False,
+) -> StageFacts:
+    return StageFacts(
+        templates=templates,
+        published=published,
+        to_publish=to_publish,
+        yours=yours,
+        unpublished_form=unpublished_form,
+    )
 
 
 def facts(**over: Any) -> OverviewFacts:
@@ -45,7 +57,7 @@ def facts(**over: Any) -> OverviewFacts:
         can_review=True,
         can_arbitrate=True,
         total_references=10,
-        inclusion_criteria=2,
+        eligibility_planned=True,
         duplicate_groups=0,
         screening_configured=True,
         missing_pdfs=0,
@@ -69,7 +81,6 @@ def pick(f: OverviewFacts) -> tuple[str, str, int | None] | None:
 #: The project's life in order: each row opens when everything of the rows above it is done.
 MANAGER_STEPS: list[tuple[dict[str, Any], tuple[str, str, int | None]]] = [
     ({"total_references": 0}, ("import_references", "?tab=articles", None)),
-    ({"inclusion_criteria": 0}, ("plan_eligibility", "?tab=protocol&section=eligibility", None)),
     (
         {"duplicate_groups": 7},
         ("compare_duplicates", "?tab=screening&screeningTab=duplicates", 7),
@@ -80,12 +91,18 @@ MANAGER_STEPS: list[tuple[dict[str, Any], tuple[str, str, int | None]]] = [
         {"extraction": stage(templates=0)},
         ("set_up_extraction", "?tab=extraction&extractionTab=configuration", 5),
     ),
-    ({"extraction": stage(published=2)}, ("open_included_reports", _EXTRACTION, 3)),
+    (
+        {"extraction": stage(templates=0, unpublished_form=True)},
+        ("publish_form", "?tab=extraction&extractionTab=configuration", None),
+    ),
+    ({"extraction": stage(published=2, yours=2)}, ("extract_reports", _EXTRACTION, 2)),
+    ({"extraction": stage(published=2, to_publish=3)}, ("publish_extraction", _EXTRACTION, 3)),
     (
         {"quality": stage(templates=0)},
-        ("choose_quality_tool", "?tab=quality&qaTab=configuration", 5),
+        ("choose_quality_tool", "?tab=quality", 5),
     ),
-    ({"quality": stage(published=4)}, ("open_quality_reports", _QUALITY, 1)),
+    ({"quality": stage(published=2, yours=3)}, ("assess_reports", _QUALITY, 3)),
+    ({"quality": stage(published=4, to_publish=1)}, ("publish_quality", _QUALITY, 1)),
     ({}, ("open_reporting", "?tab=prisma", 5)),
 ]
 #: Five included reports, all published in both stages.
@@ -100,6 +117,31 @@ def test_a_manager_gets_the_first_open_step_and_earlier_ones_win(step: int) -> N
     assert pick(alone) == expected
     with_later = {k: v for later, _ in reversed(MANAGER_STEPS[step:]) for k, v in later.items()}
     assert pick(replace(alone, **with_later)) == expected
+
+
+def test_eligibility_is_planned_before_screening_and_never_after_it_began() -> None:
+    manager = facts(eligibility_planned=False, screening_configured=False, duplicate_groups=3)
+    assert pick(manager) == ("plan_eligibility", "?tab=protocol&section=eligibility", None)
+    # Somebody chose who decides, or answered a record: the way on is not held up.
+    assert pick(replace(manager, screening_configured=True)) == (
+        "compare_duplicates",
+        "?tab=screening&screeningTab=duplicates",
+        3,
+    )
+
+
+def test_what_everybody_finished_is_published_before_a_manager_goes_on_extracting() -> None:
+    manager = facts(in_scope=5, extraction=stage(published=1, to_publish=1, yours=2))
+    assert pick(manager) == ("publish_extraction", _EXTRACTION, 1)
+    manager = replace(manager, extraction=stage(published=1, yours=2))
+    assert pick(manager) == ("extract_reports", _EXTRACTION, 2)
+
+
+def test_what_waits_for_a_colleague_is_no_step_of_a_manager() -> None:
+    waiting = facts(in_scope=5, extraction=stage(published=1), quality=stage(yours=5))
+    assert pick(waiting) == ("assess_reports", _QUALITY, 5)
+    # No tool is asked for while data is missing: its step says that all of it is published.
+    assert pick(replace(waiting, quality=stage(templates=0))) is None
 
 
 def test_reporting_is_offered_only_when_nothing_of_the_project_is_open() -> None:
@@ -159,10 +201,25 @@ def test_a_reviewer_who_is_not_a_manager_never_gets_a_manager_step() -> None:
         can_manage=False,
         can_arbitrate=False,
         total_references=0,
-        inclusion_criteria=0,
+        eligibility_planned=False,
         missing_pdfs=4,
     )
     assert pick(reviewer) is None
+
+
+def test_who_may_compare_the_answers_publishes_without_being_a_manager() -> None:
+    consensus = facts(
+        can_manage=False,
+        in_scope=5,
+        extraction=stage(to_publish=3, yours=1),
+        quality=stage(yours=2),
+    )
+    assert pick(consensus) == ("publish_extraction", _EXTRACTION, 3)
+    assert pick(replace(consensus, extraction=stage())) == ("assess_reports", _QUALITY, 2)
+    # A reviewer is told of the articles being compared, and cannot publish them.
+    reviewer = replace(consensus, can_arbitrate=False)
+    assert pick(reviewer) == ("extract_reports", _EXTRACTION, 1)
+    assert pick(replace(reviewer, extraction=stage(to_publish=3), quality=stage())) is None
 
 
 def test_conflicts_come_before_the_callers_own_queue() -> None:

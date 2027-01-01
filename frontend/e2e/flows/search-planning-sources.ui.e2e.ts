@@ -122,7 +122,7 @@ test("the old links open Search and Sources", async ({ page }) => {
   await follow("tab=search", list, onSources);
   for (const [panel, shown] of [
     ["paste", page.getByRole("textbox", { name: "PubMed query", exact: true })],
-    ["log", page.getByRole("combobox", { name: "Where the records came from" })],
+    ["log", page.getByRole("combobox", { name: "Where the references came from" })],
     ["register", page.getByRole("region", { name: "Search ClinicalTrials.gov" })],
   ] as const) {
     await follow(`tab=search&searchPanel=${panel}`, new RegExp(`[?&]searchPanel=${panel}(&|$)`), async () => {

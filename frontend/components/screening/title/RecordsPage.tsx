@@ -486,7 +486,7 @@ function Page({
     body = (
       <EmptyListState
         icon={Search}
-        title={t('screening', isComplete ? 'missingPdfsNone' : 'noRecordsMatch')}
+        title={isComplete ? t('screening', 'missingPdfsNone') : t('extraction', 'tableNoArticles')}
         actionLabel={isComplete || !search ? t('screening', 'showAllReports') : t('screeningHome', 'clearSearch')}
         onAction={() => (isComplete || !search ? setPdf(null) : setSearch(''))}
         className={EMPTY_CLASS}
@@ -536,7 +536,7 @@ function Page({
           {/* One field at every width. Where there is no room it is out of sight until it has the focus or a text. */}
           <ListToolbarSearch
             ref={searchRef}
-            placeholder={t('screening', 'listSearchPlaceholder')}
+            placeholder={t('runs', 'searchArticles')}
             value={search}
             onChange={setSearch}
             onKeyDown={onSearchKey}

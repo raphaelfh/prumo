@@ -70,7 +70,7 @@ export const protocolFields = {
 
     // Methods
     screeningPlanLabel: 'Study selection',
-    screeningPlanAsk: 'Who screens the records, and who settles conflicts?',
+    screeningPlanAsk: 'Who screens the articles, and who settles conflicts?',
     dataExtractionPlanLabel: 'Data extraction',
     dataExtractionPlanAsk: 'Who extracts the data, and how is it checked?',
     robPlanLabel: 'Risk of bias',

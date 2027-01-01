@@ -288,7 +288,7 @@ export default function QualityAssessmentFullScreen() {
     resolvedTemplate.kind === "pending" || sessionLoading || templateLoading;
   const error =
     resolvedTemplate.kind === "missing"
-      ? t("qa", "templateNotFound").replace("{{templateId}}", templateId ?? "")
+      ? t("qa", "templateNotFound")
       : resolvedTemplate.kind === "error"
         ? t("qa", "templateLoadError")
         : (sessionError ?? templateError);
@@ -362,7 +362,7 @@ export default function QualityAssessmentFullScreen() {
 
             {domains.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                This template has no domains defined.
+                {t("qa", "noDomains")}
               </p>
             ) : (
               <div data-testid="qa-domains">
@@ -435,10 +435,10 @@ export default function QualityAssessmentFullScreen() {
           variant="outline"
           className="max-w-24 shrink-0 gap-1 border-warning/30 bg-warning/10 text-warning @[64rem]/headerbar:max-w-64"
           data-testid="qa-kind-badge"
-          title={template ? `${t("qa", "badge")} · ${template.name} v${template.version}` : t("qa", "badge")}
+          title={template ? `${t("layout", "navQualityAssessment")} · ${template.name} v${template.version}` : t("layout", "navQualityAssessment")}
         >
-          <span className="sr-only">{t("qa", "badge")} </span>
-          <span className="truncate">{template?.name || t("qa", "badge")}</span>
+          <span className="sr-only">{t("layout", "navQualityAssessment")} </span>
+          <span className="truncate">{template?.name || t("layout", "navQualityAssessment")}</span>
           {template && <span className="sr-only @[64rem]/headerbar:not-sr-only"> v{template.version}</span>}
         </Badge>
       }

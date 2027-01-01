@@ -25,8 +25,8 @@ _IDENTITY = (
 )
 
 _COLUMN_NOTES: Final[dict[str, str]] = {
-    "article_id": "Internal id of the report; the join key to the other sheets.",
-    "article": "Report label (first author and year).",
+    "article_id": "Internal id of the article; the join key to the other sheets.",
+    "article": "Article label (first author and year).",
     "outcome": _IDENTITY.format(role="outcome"),
     "timepoint": _IDENTITY.format(role="timepoint"),
     "model": _IDENTITY.format(role="model"),
@@ -45,10 +45,10 @@ _COLUMN_NOTES: Final[dict[str, str]] = {
 _FLAG_NOTES: Final[dict[str, str]] = {
     "missing_uncertainty": "The row has neither an interval (lower and upper) nor an se.",
     "unit_mismatch": "Rows of the same outcome, time point and measure carry different units.",
-    "repeated_cohort": "The same cohort label appears in more than one report of the group.",
+    "repeated_cohort": "The same cohort label appears in more than one article of the group.",
     "shared_study": "Two or more reports of the group belong to the same study.",
-    "open_overlap": "Two reports of the group carry an open overlap flag.",
-    "version_differs": "The report was extracted under a template version other than the active one.",
+    "open_overlap": "Two articles of the group may share participants, and nobody has settled it yet.",
+    "version_differs": "The article was extracted with a version of the form other than the present one.",
 }
 _GAP_NOTES: Final[dict[str, str]] = {
     "not_extracted": "No value was recorded for the mapped role.",
@@ -65,7 +65,7 @@ _OMIT_NOTES: Final[dict[str, str]] = {
     "no_estimate": "The entry has no value for the estimate field.",
     "estimate_not_answered": "The estimate is absent, rejected, cleared or nonconforming.",
     "identity_not_joinable": "An identity role is held only by an unrelated repeating section.",
-    "not_finalized": "The report has no finalized run, so no value is read.",
+    "not_finalized": "The article has no published answers, so no value is read.",
 }
 
 
@@ -109,8 +109,8 @@ def build_dictionary_sheet(dataset: Dataset, *, title: str) -> SheetSpec:
             (
                 Cell("note"),
                 Cell(
-                    "No field is mapped to an analysis role. Map fields in the template "
-                    "configuration, republish, and export again.",
+                    "No question is mapped to an analysis role. Map questions in Form setup, "
+                    "publish the form, and export again.",
                     _WRAP,
                 ),
                 Cell("note"),
@@ -120,7 +120,7 @@ def build_dictionary_sheet(dataset: Dataset, *, title: str) -> SheetSpec:
         (
             Cell("note"),
             Cell(
-                "Roles are read from the template's active version. Nothing in this workbook "
+                "Roles are read from the published version of the form. Nothing in this workbook "
                 "is pooled, weighted or recalculated.",
                 _WRAP,
             ),
@@ -142,7 +142,7 @@ def build_omitted_sheet(dataset: Dataset, *, title: str) -> SheetSpec:
     rows = (
         tuple(Cell(h, _BOLD) for h in ("article", "unit", "reason")),
         *(
-            (Cell(o.article_label), Cell(o.detail or "(whole report)"), Cell(o.reason))
+            (Cell(o.article_label), Cell(o.detail or "(whole article)"), Cell(o.reason))
             for o in dataset.omitted
         ),
     )

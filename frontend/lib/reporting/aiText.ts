@@ -207,9 +207,9 @@ function checkSentences(check: Check): (string | null)[] {
       drawn: grouped(check.drawn),
     }),
     ...endSentences(check),
-    checkAnswers(check.placed_before, 'placedOne', 'placedMany'),
+    checkAnswers(check.placed_before, 'mPlacedOne', 'mPlacedMany'),
     checkAnswers(check.seen_before, 'seenOne', 'seenMany'),
-    checkAnswers(check.left_the_review, 'leftOne', 'leftMany'),
+    checkAnswers(check.left_the_review, 'mLeftOne', 'mLeftMany'),
     checkAnswers(check.changed_later, 'mChangedOne', 'mChangedMany'),
     ...acceptedSentences(check),
   ];

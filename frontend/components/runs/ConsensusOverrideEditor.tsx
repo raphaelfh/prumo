@@ -98,7 +98,7 @@ export function ConsensusOverrideEditor({
           }}
           data-testid={`consensus-override-submit-${coordKey}`}
         >
-          {t('consensus', 'panelPublishOverride')}
+          {t('consensus', 'panelUseThisValue')}
         </Button>
       </div>
     </div>

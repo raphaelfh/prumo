@@ -82,7 +82,7 @@ describe('ConsensusConfigForm', () => {
     fireEvent.click(ruleTrigger);
     // Wait for option then click "Majority"
     const majorityOption = screen.getByText(
-      /Majority — most-voted decision wins/i,
+      /Majority — the answer most reviewers gave wins/i,
     );
     fireEvent.click(majorityOption);
 

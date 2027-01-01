@@ -73,7 +73,7 @@ describe('a change and a ruling', () => {
     expect({failed, unsaved}).toEqual({failed: null, unsaved: false});
     expect(notice).toMatchObject({kind: 'refused', record: {id: 'r1'}});
     expect(answerErrorMessage(notice && 'error' in notice && notice.error)).toBe(
-      'A colleague settled this record the same way. Your note was not stored.',
+      'A colleague settled this article the same way. Your note was not stored.',
     );
   });
 
@@ -102,7 +102,7 @@ describe('a change and a ruling', () => {
         notes: {r1: 'We talked'},
         unsaved: true,
       });
-      expect(wording()).toBe('A colleague settled this record as Exclude meanwhile.');
+      expect(wording()).toBe('A colleague settled this article as Exclude meanwhile.');
 
       // With their ruling in view, mine is given again.
       const again = queue.rule(ref('r1'), {decision: 'include', note: 'We talked', ruledOn: ['d1', 'd2'], seen: 'theirs1'});
@@ -119,7 +119,7 @@ describe('a change and a ruling', () => {
       expect(failed).toBeNull();
       expect(notice).toMatchObject({kind: 'refused'});
       expect(answerErrorMessage(notice && 'error' in notice && notice.error)).toBe(
-        'A colleague settled this record the same way.',
+        'A colleague settled this article the same way.',
       );
     });
 

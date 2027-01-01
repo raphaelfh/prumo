@@ -175,7 +175,7 @@ async def test_an_unmapped_template_exports_empty_sheets_with_the_setup_note(
     assert res.status_code == 200, res.text
     wb = _workbook(res.content)
     assert _rows(wb, "Analysis") == []
-    assert "No field is mapped to an analysis role" in str(
+    assert "No question is mapped to an analysis role" in str(
         list(wb["Dictionary"].iter_rows(values_only=True))
     )
 

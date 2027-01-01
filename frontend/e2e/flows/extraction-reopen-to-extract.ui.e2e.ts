@@ -157,8 +157,8 @@ test.describe("Extraction reopen-to-extract UI flow", () => {
     await expect(reopenItem).toBeVisible();
     await reopenItem.click();
 
-    // Destructive AlertDialog: one resolved coord → "Reopen & discard".
-    const confirm = page.getByRole("button", { name: /reopen.*discard/i });
+    // Destructive AlertDialog: one resolved coord → "Reopen and delete them".
+    const confirm = page.getByRole("button", { name: "Reopen and delete them" });
     await expect(confirm).toBeVisible({ timeout: 10000 });
     await confirm.click();
 

@@ -70,9 +70,9 @@ describe('the order in Setup', () => {
   it.each([
     [sorting({kept: 3, excluded: 5}), 'Random. Sorted after you keep 5 and exclude 5. So far: 3 kept, 5 excluded.'],
     [sorting({kept: 5, excluded: 1200}), 'Random for now. Sorted after one of your next answers.'],
-    [SORTED, 'Likely relevant first, learned from 1,085 of your answers. No record is left out.'],
+    [SORTED, 'Likely relevant first, learned from 1,085 of your answers. No article is left out.'],
     // Fewer than 5 and 5 after an Undo: the order there is stays.
-    [{...SORTED, kept: 4, learned_from: 10}, 'Likely relevant first, learned from 10 of your answers. No record is left out.'],
+    [{...SORTED, kept: 4, learned_from: 10}, 'Likely relevant first, learned from 10 of your answers. No article is left out.'],
     [{...SORTED, is_on: false}, 'Random. Sorting is off.'],
   ])('says in which order this person reads: %j', async (order, text) => {
     backend().order = order;

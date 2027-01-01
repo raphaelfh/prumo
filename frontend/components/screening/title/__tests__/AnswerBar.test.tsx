@@ -83,7 +83,7 @@ describe('AnswerBar: the answers', () => {
 describe('AnswerBar: the line', () => {
   const all = {
     notSaved: {record: 'Costa 2020', onRetry: () => {}},
-    refusal: 'This record already has all its reviewers.',
+    refusal: 'This article already has all its reviewers.',
     waits: 'Answer keys wait while Setup is open. Esc closes it.',
     saving: true,
   };

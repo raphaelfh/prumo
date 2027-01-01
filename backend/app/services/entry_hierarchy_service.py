@@ -241,7 +241,7 @@ class EntryHierarchyService:
                 kind=TemplateKind.EXTRACTION.value,
             )
         except ProjectTemplateNotFoundError as exc:
-            raise EntryTargetNotFoundError("Template not found") from exc
+            raise EntryTargetNotFoundError("This form was not found in this project.") from exc
         try:
             return await owned_section(self.db, template_id=template_id, section_id=entity_type_id)
         except SectionNotFoundError as exc:

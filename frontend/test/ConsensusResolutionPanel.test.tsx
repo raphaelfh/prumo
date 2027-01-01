@@ -6,7 +6,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
+vi.mock('@/lib/copy', () => ({
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
@@ -145,5 +148,35 @@ describe('ConsensusResolutionPanel', () => {
     // No resolve chrome, but the per-field trace icon is present on the field row.
     expect(screen.queryByTestId('consensus-filters')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'fieldTraceAria' })).toBeInTheDocument();
+  });
+
+  describe('a caller with nothing to read yet', () => {
+    const nobody: ReviewerSummary = {...summary, reviewers: [], currentDecisions: new Map(), decisionsByCoord: new Map(), divergentCoords: new Set()};
+    const trace = (aiSuggestions: Record<string, never>) => ({articleId: 'a1', getHistory: async () => [], aiSuggestions, showPeerIdentity: false, currentUserId: 'viewer'});
+
+    it('reads that the answers are being compared, and no empty table', () => {
+      render(<ConsensusResolutionPanel {...baseProps} summary={nobody} canResolve={false} aiTrace={trace({})} />);
+      expect(screen.getByText('waitForPublished')).toBeInTheDocument();
+      expect(screen.queryByRole('table')).toBeNull();
+    });
+
+    it('keeps the questions the AI suggested something for', () => {
+      render(<ConsensusResolutionPanel {...baseProps} summary={nobody} canResolve={false}
+        aiTrace={trace({'inst-1_field-1': {id: 'p1', status: 'pending'} as never})} />);
+      expect(screen.getByText('waitForPublished')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'fieldTraceAria'})).toBeInTheDocument();
+    });
+
+    it('with an answer of their own, they read the table', () => {
+      render(<ConsensusResolutionPanel {...baseProps} summary={nobody} formValues={{'inst-1_field-1': 'Yes'}} canResolve={false} aiTrace={trace({})} />);
+      expect(screen.queryByText('waitForPublished')).toBeNull();
+      expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+
+    it('who settles the differences keeps the resolve table', () => {
+      render(<ConsensusResolutionPanel {...baseProps} summary={nobody} canResolve aiTrace={trace({})} />);
+      expect(screen.queryByText('waitForPublished')).toBeNull();
+      expect(screen.getByTestId('consensus-filters')).toBeInTheDocument();
+    });
   });
 });

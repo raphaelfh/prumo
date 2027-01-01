@@ -89,7 +89,7 @@ describe('answerErrorMessage', () => {
 
   it('is the screening wording for the rest', () => {
     expect(answerErrorMessage(new ApiError('SCREENING_REVIEWER_CAP', 'x', 409))).toBe(
-      'This record already has all its reviewers.',
+      'This article already has all its reviewers.',
     );
   });
 });
@@ -111,7 +111,7 @@ describe('screeningErrorMessage', () => {
 
   it('says a decision is final', () => {
     expect(screeningErrorMessage(new ApiError('SCREENING_DECISION_FINAL', 'x', 409))).toBe(
-      'You already decided on this record. Decisions are final.',
+      'You already decided on this article. Decisions are final.',
     );
   });
 
@@ -129,7 +129,7 @@ describe('screeningErrorMessage', () => {
     expect(screeningErrorMessage(new ApiError('UNKNOWN', 'x', 403))).toBe(
       'You do not have permission to do this.',
     );
-    expect(screeningErrorMessage(new ApiError('UNKNOWN', 'x', 404))).toBe('This record no longer exists.');
+    expect(screeningErrorMessage(new ApiError('UNKNOWN', 'x', 404))).toBe('This article no longer exists.');
     expect(screeningErrorMessage(new ApiError('UNKNOWN', 'x', 500))).toBe(
       'Something went wrong. Please try again.',
     );

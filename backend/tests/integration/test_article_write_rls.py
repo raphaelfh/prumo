@@ -1,14 +1,13 @@
 """RLS probes for the article-side write policies tightened by migration 0104.
 
-The Supabase client can write these tables directly, so the policies are the only
-gate: the API's write routes require a reviewer-capable role (manager / reviewer
-/ consensus) and a read-only viewer used to slip past because the policies asked
-only for membership. Per table and command: a reviewer-capable role writes, a
-viewer and a non-member do not.
+The policies are the floor under any grant: the API's write routes require a
+reviewer-capable role (manager / reviewer / consensus), and so do they. Per table
+and command: a reviewer-capable role writes, a viewer and a non-member do not.
 
 Probes run under ``SET LOCAL ROLE authenticated`` with the JWT sub in the
-``request.jwt.claims`` GUC (like ``test_article_files_delete_rls.py``); the grants
-are untouched. A refused INSERT raises 42501, a refused UPDATE/DELETE touches no
+``request.jwt.claims`` GUC (like ``test_article_files_delete_rls.py``). The browser
+holds few of these rights since 0126 (``test_browser_rights.py``), so each probe
+grants the table's inside its rolled-back transaction. A refused INSERT raises 42501, a refused UPDATE/DELETE touches no
 row; both read as "0 rows" here.
 """
 
@@ -156,10 +155,16 @@ async def _seed(db: AsyncSession) -> dict[str, str]:
     return ids
 
 
+_PROBED = ", ".join(f"public.{table}" for table in sorted({table for table, _ in _CASES}))
+
+
 async def _write_as(db: AsyncSession, user_id: UUID, sql: str, params: dict[str, str]) -> int:
     """Run ``sql`` as ``user_id``; returns rows written, 0 when refused. Rolled back."""
     await db.commit()
     try:
+        await db.execute(
+            text(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {_PROBED} TO authenticated")
+        )
         await db.execute(
             text("SELECT set_config('request.jwt.claims', :claims, true)"),
             {"claims": json.dumps({"sub": str(user_id), "role": "authenticated"})},

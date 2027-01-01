@@ -208,7 +208,8 @@ export interface paths {
          * @description Register an already-uploaded object and enqueue its parse.
          *
          *     The object must exist in storage at ``storageKey`` with the size sent (422
-         *     otherwise, nothing saved); the stored size is what the row records.
+         *     otherwise, nothing saved); the stored size is what the row records. An object
+         *     registered as a PDF must start as one (422 ``UPLOADED_FILE_NOT_PDF``).
          *
          *     The row is saved whatever the queue does; ``extractionStatus`` is the truth
          *     about the parse (``pending`` when queued, ``parse_failed`` when it could not
@@ -10932,7 +10933,7 @@ export interface components {
              * @description Copy key the client maps to a label.
              * @enum {string}
              */
-            label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "extract_reports" | "open_included_reports" | "choose_quality_tool" | "assess_reports" | "open_quality_reports" | "open_reporting";
+            label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "publish_form" | "extract_reports" | "publish_extraction" | "choose_quality_tool" | "assess_reports" | "publish_quality" | "open_reporting";
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
@@ -10980,6 +10981,11 @@ export interface components {
              * @description Protocol fields the project needs, registration left out.
              */
             needed_total: number;
+            /**
+             * Question Written
+             * @description Whether an element of the question has a text.
+             */
+            question_written?: boolean;
             /**
              * To Register
              * @description Fields needed only to register the review and still short.
@@ -18773,7 +18779,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No object exists in storage at the given key */
+            /** @description No object exists in storage at the given key, or it is registered as a PDF and is none */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -59,13 +59,13 @@ afterEach(() => {
 });
 
 describe('SecondLook', () => {
-  it('says how many and lists record, why and answers', async () => {
+  it('says how many and lists article, why and answers', async () => {
     serveLists([conflict(1, differ), row({article_id: 'art9', assignment_id: 'a9', title: 'Decided', status: 'included'})]);
     show();
     expect(await screen.findByRole('heading', {name: '1 to resolve'})).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Record',
+      'Article',
       'Why',
       'Answers',
     ]);
@@ -203,7 +203,7 @@ describe('SecondLook', () => {
     serveLists([row()]);
     show();
     expect(await screen.findByRole('heading', {name: 'Nothing to resolve'})).toBeInTheDocument();
-    expect(screen.getByText(/^A record comes here when it needs one more decision: /)).toBeInTheDocument();
+    expect(screen.getByText(/^An article comes here when it needs one more decision: /)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start'})).toBeNull();
   });
 
@@ -245,7 +245,7 @@ describe('SecondLook', () => {
     server.use(http.get('*/api/v1/projects/:projectId/screening/ai/differences', () => HttpResponse.error()));
     serveLists([conflict(1, differ)]);
     show(overrides);
-    expect(await screen.findByText(`A record comes here when it needs one more decision: ${causes}.`)).toBeInTheDocument();
+    expect(await screen.findByText(`An article comes here when it needs one more decision: ${causes}.`)).toBeInTheDocument();
   });
 
   it('tells a viewer who sees it here', async () => {

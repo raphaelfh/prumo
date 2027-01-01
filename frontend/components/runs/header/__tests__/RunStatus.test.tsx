@@ -64,20 +64,20 @@ describe('RunStatus chip figure', () => {
     expect(cls).not.toContain('hidden');
     expect(cls).not.toContain('text-warning');
     expect(cls).toEqual(expect.arrayContaining(['@[40rem]/headerbar:hidden', '@[64rem]/headerbar:inline']));
-    expect(chip()).toHaveAccessibleName('Run status: Extraction, 21 of 33 required fields, 2 of 2 reviewers');
+    expect(chip()).toHaveAccessibleName('Status: Extraction, 21 of 33 required questions, 2 of 2 reviewers');
   });
 
   it('pads the digits, so the chip keeps its width while the form is filled', () => {
     renderStatus({ progress: { completed: 3, total: 33, pct: 9 } });
     expect(chip().textContent).toContain('\u20073 of 33');
     // The padding is visual: the name reads the plain number.
-    expect(chip()).toHaveAccessibleName('Run status: Extraction, 3 of 33 required fields, 2 of 2 reviewers');
+    expect(chip()).toHaveAccessibleName('Status: Extraction, 3 of 33 required questions, 2 of 2 reviewers');
   });
 
   it('shows an arbitrator the ready count, from 64rem, in place of the plain reviewer count', () => {
     renderStatus({ role: 'manager', reviewers: READY });
-    expect(classes('2/2 ready')).toEqual(expect.arrayContaining(['hidden', '@[64rem]/headerbar:inline']));
-    expect(chip()).toHaveAccessibleName('Run status: Extraction, 2 of 2 reviewers ready');
+    expect(classes('2/2 finished')).toEqual(expect.arrayContaining(['hidden', '@[64rem]/headerbar:inline']));
+    expect(chip()).toHaveAccessibleName('Status: Extraction, 2 of 2 reviewers finished');
   });
 
   it('shows an arbitrator in consensus what is left to resolve, in the warning tone', () => {
@@ -85,17 +85,17 @@ describe('RunStatus chip figure', () => {
     expect(classes('4 to resolve')).toEqual(
       expect.arrayContaining(['hidden', '@[64rem]/headerbar:inline', 'text-warning']),
     );
-    expect(chip()).toHaveAccessibleName('Run status: Consensus, 4 to resolve, 2 of 2 reviewers');
+    expect(chip()).toHaveAccessibleName('Status: Consensus, 4 to resolve, 2 of 2 reviewers');
   });
 
   it('puts the amber dot into words where no figure says it', () => {
     renderStatus({ role: 'manager', reviewers: { ...READY, unresolved: 4, toResolve: 4 } });
-    expect(chip()).toHaveAccessibleName('Run status: Extraction, 2 of 2 reviewers ready, 4 differ');
+    expect(chip()).toHaveAccessibleName('Status: Extraction, 2 of 2 reviewers finished, 4 differ');
   });
 
   it('names only the stage when there is nothing else', () => {
     renderStatus({ role: 'viewer', reviewers: { count: 0, required: 0, unresolved: 0, toResolve: 0 } });
-    expect(chip()).toHaveAccessibleName('Run status: Extraction');
+    expect(chip()).toHaveAccessibleName('Status: Extraction');
   });
 });
 
@@ -137,7 +137,7 @@ describe('RunStatus popover', () => {
     await userEvent.click(screen.getByTestId('run-stage-current'));
     const pop = await screen.findByTestId('run-status-popover');
     expect(pop).toHaveTextContent(runs.stageExplainExtract);
-    expect(pop).toHaveTextContent('3 of 30 required fields');
+    expect(pop).toHaveTextContent('3 of 30 required questions');
     expect(pop).toHaveTextContent('2 of 2 reviewers');
     expect(pop).toHaveTextContent(/you review as reviewer/i);
   });
@@ -165,7 +165,7 @@ describe('RunStatus popover', () => {
   it('ready hint renders when provided', async () => {
     renderStatus({ reviewers: { count: 2, required: 2, unresolved: 0, toResolve: 0, ready: 1, readyTotal: 2 } });
     await userEvent.click(screen.getByTestId('run-stage-current'));
-    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent('1/2 ready');
+    expect(await screen.findByTestId('run-status-popover')).toHaveTextContent('1/2 finished');
   });
   it('blind reveal + explainer live in the popover when canReveal', async () => {
     const onReveal = vi.fn();

@@ -91,7 +91,7 @@ describe("a colleague's ruling with another reason", () => {
   });
   const rule = (reason: string) =>
     queue.rule(ref('r1'), {decision: 'exclude', exclusionReason: reason, ruledOn: ['d1', 'd2'], seen: null});
-  const THEIRS = 'A colleague settled this record as Exclude, Wrong population, meanwhile.';
+  const THEIRS = 'A colleague settled this article as Exclude, Wrong population, meanwhile.';
 
   it('made before mine arrives is not taken as the same, and the text names that reason', async () => {
     void rule(OUTCOME);
@@ -119,7 +119,7 @@ describe("a colleague's ruling with another reason", () => {
     server.colleagueRules('r1', 'exclude', OUTCOME);
     await pass(600);
     expect(queue.snapshot().failed).toBeNull();
-    expect(said()).toBe('R1: A colleague settled this record the same way.');
+    expect(said()).toBe('R1: A colleague settled this article the same way.');
   });
 
   it('a ruling of mine that did arrive with another reason is replaced', async () => {
@@ -156,7 +156,7 @@ describe('a ruling given without a reason, where the one that stands has one', (
     server.colleagueRules('r1', 'exclude', POPULATION);
     await pass(600);
     expect(queue.snapshot().failed).toBeNull();
-    expect(said()).toBe('R1: A colleague settled this record the same way.');
+    expect(said()).toBe('R1: A colleague settled this article the same way.');
   });
 });
 

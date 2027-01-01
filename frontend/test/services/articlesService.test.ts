@@ -17,7 +17,10 @@ vi.mock('@/integrations/supabase/client', () => {
 vi.mock('@/integrations/api', () => ({apiClient: vi.fn(async () => ({}))}));
 
 // file-validation is a pure util — let it run, or stub it simply
-vi.mock('@/lib/file-validation', () => ({detectFileFormat: vi.fn(() => 'application/pdf')}));
+vi.mock('@/lib/file-validation', () => ({
+  detectFileFormat: vi.fn(() => 'application/pdf'),
+  generateStorageKey: vi.fn(() => 'proj-1/art-1/new.pdf'),
+}));
 
 import {supabase} from '@/integrations/supabase/client';
 import {apiClient} from '@/integrations/api';
@@ -28,6 +31,7 @@ import {
   fetchArticleIdsWithMainFile,
   fetchProjectArticles,
   insertArticle,
+  replaceArticleFile,
   selectAllProjectArticles,
   uploadArticleFile,
 } from '@/services/articlesService';
@@ -419,5 +423,65 @@ describe('articlesService.deleteArticleFile', () => {
     deleteChain([{id: 'file-1'}]);
     const result = await deleteArticleFile('file-1', 'p/a/f.pdf');
     expect(result.ok).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// replaceArticleFile
+// ---------------------------------------------------------------------------
+
+describe('articlesService.replaceArticleFile', () => {
+  const old = {id: 'old-1', storageKey: 'proj-1/art-1/old.pdf', fileRole: 'SUPPLEMENT'};
+  let steps: string[];
+
+  function storageAndRows(removed: unknown[]) {
+    vi.mocked(supabase.storage.from).mockReturnValue({
+      upload: vi.fn(async (key: string) => {
+        steps.push(`stored ${key}`);
+        return {error: null};
+      }),
+      remove: vi.fn(async () => ({error: null})),
+    } as never);
+    const chain: Record<string, unknown> = {};
+    chain.delete = vi.fn(() => chain);
+    chain.eq = vi.fn((_column: string, id: string) => {
+      steps.push(`removed ${id}`);
+      return chain;
+    });
+    chain.select = vi.fn(async () => ({data: removed, error: null}));
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    steps = [];
+  });
+
+  it('the new file is in before the old one goes, in the same role', async () => {
+    storageAndRows([{id: 'old-1'}]);
+    vi.mocked(apiClient).mockImplementationOnce(async (_path, options) => {
+      steps.push(`registered as ${(options as {body: {fileRole: string}}).body.fileRole}`);
+      return {extractionStatus: 'pending'} as never;
+    });
+    const result = await replaceArticleFile({projectId: 'proj-1', articleId: 'art-1', old, file: FAKE_PDF});
+    expect(result.ok).toBe(true);
+    expect(steps).toEqual(['stored proj-1/art-1/new.pdf', 'registered as SUPPLEMENT', 'removed old-1']);
+  });
+
+  it('a new file that is refused leaves the old one', async () => {
+    storageAndRows([{id: 'old-1'}]);
+    vi.mocked(apiClient).mockRejectedValueOnce(new Error('This file cannot be opened as a PDF'));
+    const result = await replaceArticleFile({projectId: 'proj-1', articleId: 'art-1', old, file: FAKE_PDF});
+    expect(!result.ok && result.error.message).toBe('This file cannot be opened as a PDF');
+    expect(steps).toEqual(['stored proj-1/art-1/new.pdf']);
+  });
+
+  it('an old file that stays is told: the new one is in', async () => {
+    storageAndRows([]);
+    vi.mocked(apiClient).mockResolvedValueOnce({extractionStatus: 'pending'} as never);
+    const result = await replaceArticleFile({projectId: 'proj-1', articleId: 'art-1', old, file: FAKE_PDF});
+    expect(!result.ok && result.error.message).toBe(
+      'The new PDF was added, but the old file could not be removed. Remove it in the files of the article.',
+    );
   });
 });

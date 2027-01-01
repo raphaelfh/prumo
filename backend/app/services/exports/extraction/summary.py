@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 _HEADER = CellStyle(bold=True, fill="EEEEEE")
 
-_HEADERS = ("Record", "Entry", "Fields filled", "Fields total", "Completeness")
+_HEADERS = ("Article", "Entry", "Questions answered", "Questions total", "Completeness")
 
 
 def _completeness(
