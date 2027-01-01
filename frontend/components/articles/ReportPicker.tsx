@@ -11,7 +11,7 @@ import {useRemovedDuplicateIds} from '@/hooks/screening/useDuplicateGroups';
 import {useLibraryArticlesQuery} from '@/hooks/shared/useLibraryArticlesQuery';
 import {t} from '@/lib/copy';
 import {MAX_SEARCH_RESULTS, searchReports} from '@/lib/studies';
-import type {Article} from '@/types/article';
+import type {LibraryArticle} from '@/lib/libraryArticle';
 
 interface ReportPickerProps {
   projectId: string;
@@ -25,7 +25,7 @@ interface ReportPickerProps {
   query: string;
   onQueryChange: (query: string) => void;
   selectedId: string | null;
-  onSelect: (article: Article) => void;
+  onSelect: (article: LibraryArticle) => void;
 }
 
 export function ReportPicker({

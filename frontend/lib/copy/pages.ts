@@ -3,7 +3,7 @@
  */
 export const pages = {
     notFoundTitle: '404',
-    notFoundMessage: 'Oops! Page not found',
+    notFoundMessage: 'Page not found',
     notFoundBackHome: 'Return to Home',
     dashboardNewProject: 'New Project',
     dashboardAuthRequired: 'You must be signed in to create a project',

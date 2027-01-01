@@ -2,10 +2,11 @@ import {Fragment} from "react";
 import {Navigate, useLocation} from "react-router";
 import {useAuth} from "@/contexts/AuthContext";
 import {emailLinkAnswer} from "@/lib/auth/emailLink";
+import type {SignInState} from "@/lib/auth/signInState";
 import {t} from "@/lib/copy";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionEnded } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -23,13 +24,13 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     // A confirmation link comes back to "/". Its answer is for the sign-in page to
     // say, and is no address to return to.
     const emailLink = location.pathname === "/" ? emailLinkAnswer(location) : null;
-    return (
-      <Navigate
-        to="/auth"
-        replace
-        state={emailLink ? {emailLink} : {from: `${location.pathname}${location.search}${location.hash}`}}
-      />
-    );
+    const state: SignInState = emailLink
+      ? {notice: emailLink}
+      : {
+          from: `${location.pathname}${location.search}${location.hash}`,
+          notice: sessionEnded ? "sessionEnded" : undefined,
+        };
+    return <Navigate to="/auth" replace state={state} />;
   }
 
   // The account is part of the subtree's identity, so a change of account

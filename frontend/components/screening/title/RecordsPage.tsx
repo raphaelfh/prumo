@@ -522,7 +522,7 @@ function Page({
                   className={PILL}
                 >
                   {t('screeningHome', SHOW_LABEL[one])}{' '}
-                  <span className={cn('tabular-nums opacity-70', show !== one && '@max-[30rem]/frame:sr-only')}>
+                  <span className={cn('font-normal tabular-nums', show !== one && '@max-[30rem]/frame:sr-only')}>
                     {count(matching[one])}
                   </span>
                 </button>

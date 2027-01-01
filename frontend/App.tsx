@@ -12,6 +12,7 @@ import {ProtectedRoute} from "./components/ProtectedRoute";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import {AppShell} from "./components/layout/AppShell";
 import {EngineProblemDialog} from "./components/ai/EngineProblemDialog";
+import {PageTitle} from "./components/layout/PageTitle";
 import {LeaveGuardDialog} from "./components/layout/LeaveGuardDialog";
 import {OldLinks} from "./components/navigation/OldLinks";
 import {RunWorkspaceShell} from "@/components/runs/RunWorkspaceShell";
@@ -68,6 +69,8 @@ const App = () => {
             <BrowserRouter>
                 <ErrorBoundary context={t('common', 'errorContextAuth')}>
                 <AuthProvider>
+                  {/* Outside the Suspense: a page still loading would hold its effect back. */}
+                  <PageTitle />
                   <Suspense fallback={<PageLoader />}>
                     <GlobalShortcuts>
                     <LeaveGuardDialog />
@@ -128,7 +131,7 @@ const App = () => {
                     path="/projects/:projectId/articles/:articleId/quality-assessment/:templateId"
                     element={
                       <ProtectedRoute>
-                        <ErrorBoundary context="quality-assessment">
+                        <ErrorBoundary context={t('layout', 'navQualityAssessment')}>
                           <RunRoute tab="quality">
                             <QualityAssessmentFullScreen />
                           </RunRoute>

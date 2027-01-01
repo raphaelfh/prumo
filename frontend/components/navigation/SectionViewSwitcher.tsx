@@ -83,7 +83,7 @@ function ViewLabel({ label, count, labelClassName, countClassName }: ViewLabelPr
       {count > 0 && (
         <>
           {' '}
-          <span className={cn('tabular-nums opacity-70', countClassName)}>{count.toLocaleString('en-US')}</span>
+          <span className={cn('font-normal tabular-nums', countClassName)}>{count.toLocaleString('en-US')}</span>
         </>
       )}
     </>

@@ -59,6 +59,9 @@ const validateSessionForEnv = (session: Session | null): EnvCheckResult => {
   }
 };
 
+const hasStoredSession = () =>
+  Boolean(SUPABASE_STORAGE_KEY) && localStorage.getItem(SUPABASE_STORAGE_KEY) !== null;
+
 const clearStoredSession = () => {
   if (SUPABASE_STORAGE_KEY) {
     localStorage.removeItem(SUPABASE_STORAGE_KEY);
@@ -69,6 +72,8 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  /** There was a session and it ended without the person asking for it. */
+  sessionEnded: boolean;
   signOut: () => Promise<void>;
 }
 
@@ -78,13 +83,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // The account the query cache currently holds data for; null while signed
   // out, which is also how the tab starts.
   const cachedIdentity = useRef<string | null>(null);
+  // A session that is there, or was there when the app opened: one that can end.
+  const canEnd = useRef(false);
 
   useEffect(() => {
+    canEnd.current = hasStoredSession();
     /**
      * Announce the account the client state now belongs to, and drop what
      * belonged to the previous one.
@@ -127,6 +136,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const adoptIdentity = (userId: string | null) => {
       const previous = cachedIdentity.current;
       cachedIdentity.current = userId;
+      if (userId) {
+        canEnd.current = true;
+        setSessionEnded(false);
+      } else if (canEnd.current) {
+        canEnd.current = false;
+        setSessionEnded(true);
+      }
       if (previous !== userId) {
         // First, so that no store failing to write its own record can leave the data behind.
         queryClient.clear();
@@ -217,6 +233,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = async () => {
+    // The person asked for it: what follows is no session that ended by itself.
+    canEnd.current = false;
     // auth-js reports a failure as `{error}`, it does not throw: say it, so a
     // failed sign-out neither navigates away nor reads as a success.
     const {error} = await supabase.auth.signOut();
@@ -224,13 +242,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // auth-js removes the local session before the server call: when it is gone the person is
       // signed out here, and only the server's own record is left behind.
       const {data} = await supabase.auth.getSession();
-      if (data.session) throw error;
+      if (data.session) {
+        canEnd.current = true;
+        throw error;
+      }
     }
     navigate("/auth");
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, sessionEnded, signOut }}>
       {children}
     </AuthContext.Provider>
   );

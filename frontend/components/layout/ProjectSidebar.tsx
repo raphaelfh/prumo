@@ -73,6 +73,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
       snapCollapseAt={150}
       collapsed={sidebarCollapsed}
       onCollapse={toggleSidebar}
+      handleLabel={t('layout', 'sidebarResize')}
       tooltipLabel={t('layout', 'resizeHandleTooltip')}
       shortcut={['mod', 'B']}
       className={cn(

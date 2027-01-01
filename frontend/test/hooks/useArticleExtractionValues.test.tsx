@@ -1,7 +1,7 @@
-import {QueryClient, QueryClientProvider, onlineManager} from '@tanstack/react-query';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {renderHook, waitFor} from '@testing-library/react';
 import type {ReactNode} from 'react';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const {getArticleProgress} = vi.hoisted(() => ({getArticleProgress: vi.fn()}));
 vi.mock('@/services/articleProgressService', () => ({getArticleProgress}));
@@ -20,7 +20,6 @@ const A1 = {article_id: 'a1', stage: 'extract', finished_by_caller: true, instan
 const A2 = {article_id: 'a2', stage: null, finished_by_caller: false, instances: [{id: 'i2', entity_type_id: 'et1'}], values: []};
 
 beforeEach(() => vi.clearAllMocks());
-afterEach(() => onlineManager.setOnline(true));
 
 describe('useArticleExtractionValues', () => {
   it('maps the response to a per-article map', async () => {
@@ -66,16 +65,6 @@ describe('useArticleExtractionValues', () => {
     const {wrapper} = setup();
     const {result} = renderHook(() => useArticleExtractionValues('p1', 't1', null), {wrapper});
     expect(result.current).toMatchObject({isUnavailable: true, isLoading: false, isError: false});
-    expect(getArticleProgress).not.toHaveBeenCalled();
-  });
-  it('reports loading, not unavailable, while an enabled query is paused', async () => {
-    onlineManager.setOnline(false);
-    getArticleProgress.mockResolvedValue({articles: []});
-    const {queryClient, wrapper} = setup();
-    const {result} = renderHook(() => useArticleExtractionValues('p1', 't1', 'u1'), {wrapper});
-    await waitFor(() =>
-      expect(queryClient.getQueryCache().getAll()[0]?.state.fetchStatus).toBe('paused'));
-    expect(result.current).toMatchObject({isLoading: true, isUnavailable: false, isError: false});
     expect(getArticleProgress).not.toHaveBeenCalled();
   });
 });

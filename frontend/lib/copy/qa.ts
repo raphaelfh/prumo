@@ -34,10 +34,10 @@ export const qa = {
   // requirement is the SERVER's (`rationale_required` on the run view, the
   // same rule that refuses the finalize) — the screen renders it, and must
   // never decide it, or the two can disagree.
-  derivedDefaultLabel: 'Derived default',
+  derivedDefaultLabel: 'Suggested from the answers',
   derivedDefaultIncomplete: 'Incomplete',
   derivedDefaultIncompleteHint:
-    'Not every signaling question has been answered yet, so no default is derived.',
+    'Not every signaling question has an answer yet, so there is no suggestion.',
   derivedDefaultApply: 'Apply',
   derivedExplainShow: 'From the signaling answers',
   derivedInputNotAnswered: 'Not answered',
@@ -50,7 +50,7 @@ export const qa = {
   derivedInputUnreported: 'Not reported',
   derivedInputInProgress: 'In progress',
   divergenceNeedsRationale:
-    'Overrides the derived default — write the rationale below to finalize.',
+    'This is not the judgment suggested from the answers. Write why below, then you can finalize.',
   outOfScopeBadge: 'Out of scope for this study type',
   // The wire's third input state (`state: "out-of-scope"`) OUTRANKS the other
   // two: a section the study type takes out of play is not unfinished work.
@@ -119,7 +119,7 @@ export const qa = {
   // QualityAssessmentFullScreen — header, status, toasts
   badge: 'Quality Assessment',
   loadingTemplate: 'Loading template…',
-  missingRouteParams: 'Missing route parameters.',
+  missingRouteParams: 'This address is not complete. Go back to the project and open the article from Quality assessment.',
   templateNotFound:
     'Quality-Assessment template {{templateId}} not found. The link may be stale — pick a template from the list and try again.',
   templateLoadError: 'Couldn’t load this project’s quality-assessment templates. Reload the page to try again.',

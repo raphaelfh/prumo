@@ -145,8 +145,7 @@ function QueueRecord(props: RecordScreenProps) {
   let unread;
   if (isInOrder && open !== null && record.isError) {
     unread = {text: t('screeningRead', 'recordNotLoaded'), focus: true, onRetry: () => void record.refetch()};
-  } else if (open === null && !leaves && (records.isError || records.isPaused)) {
-    // Offline the read is paused, and goes on by itself.
+  } else if (open === null && !leaves && records.isError) {
     unread = {text: t('screeningHome', 'loadError'), isList: true, onRetry: () => void records.refetch()};
   }
 

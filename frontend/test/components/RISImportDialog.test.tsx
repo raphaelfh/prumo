@@ -319,7 +319,7 @@ describe('RISImportDialog telling what went in', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(
-      'Stopped at batch 2 of 3. 500 confirmed so far. The last batch may be in too; Continue checks it. Server broke.',
+      'Stopped at batch 2 of 3. 500 confirmed so far. The last batch may be in too; Continue checks it. prumo could not answer. Try again in a moment.',
     );
     expect(alert).not.toHaveTextContent('At least');
     expect(screen.getByText('500 imported')).toBeInTheDocument();
