@@ -106,7 +106,7 @@ const lookAgain = async () => {
 
 beforeEach(() => {
   member.role = 'manager';
-  useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
 });
 afterEach(() => {
   focusManager.setFocused(undefined);

@@ -4,9 +4,9 @@
  * takes the place of a new one. Rendered by the Articles empty state and by the Overview's.
  */
 import {Import, Search} from 'lucide-react';
-import {Link} from 'react-router';
 
 import {ImportMenu, type ImportMethod} from '@/components/articles/ImportMenu';
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Button} from '@/components/ui/button';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
@@ -37,10 +37,10 @@ export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle
         </Button>
       ) : (
         <Button asChild size="default" variant="outline">
-          <Link to={searchViewLink(projectId)}>
+          <GuardedLink to={searchViewLink(projectId)}>
             <Search className="mr-2 h-4 w-4"/>
             {t('articles', 'emptySearchPubmed')}
-          </Link>
+          </GuardedLink>
         </Button>
       )}
       <Button size="default" variant="outline" onClick={onOpenAddArticle} disabled={!canEditArticles(role)}>

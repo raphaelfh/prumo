@@ -23,6 +23,8 @@ import type {FormData} from '../ArticleForm';
 interface BasicInfoSectionProps {
     formData: FormData;
     setFormData: Dispatch<SetStateAction<FormData>>;
+    /** Told while a box of the section holds a text that is not in `formData` yet. */
+    onTyping: (typing: boolean) => void;
     saving: boolean;
     authorRows: AuthorFormRow[];
     onAuthorRowsChange: (rows: AuthorFormRow[]) => void;
@@ -36,6 +38,7 @@ interface BasicInfoSectionProps {
 export function BasicInfoSection({
     formData,
     setFormData,
+    onTyping,
     saving,
     authorRows,
     onAuthorRowsChange,
@@ -67,6 +70,7 @@ export function BasicInfoSection({
                         label={t('articles', 'itemTypeCustom')}
                         value={formData.article_type}
                         onCommit={(next) => setFormData({...formData, article_type: next})}
+                        onTyping={onTyping}
                         placeholder={t('articles', 'itemTypeCustomPlaceholder')}
                         hint={t('articles', 'itemTypeCustomHint')}
                         disabled={saving}
@@ -76,6 +80,7 @@ export function BasicInfoSection({
                     label={t('articles', 'titleRequired')}
                     value={formData.title}
                     onCommit={onTitleCommit}
+                    onTyping={onTyping}
                     control="multiline"
                     placeholder={t('articles', 'titlePlaceholder')}
                     error={titleError}
@@ -84,6 +89,7 @@ export function BasicInfoSection({
                     label={t('articles', 'abstract')}
                     value={formData.abstract}
                     onCommit={(next) => setFormData({...formData, abstract: next})}
+                    onTyping={onTyping}
                     control="multiline"
                     placeholder={t('articles', 'abstractPlaceholder')}
                 />

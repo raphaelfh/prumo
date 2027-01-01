@@ -6,7 +6,7 @@
  * Drawer items are ROWS (`ROW_BASE`), not standard Buttons: they keep the focus ring
  * and a 44px minimum height on touch.
  */
-import React from 'react';
+import React, {useEffect} from 'react';
 import {useLocation} from 'react-router';
 import {Sheet, SheetContent, SheetHeader, SheetTitle} from '@/components/ui/sheet';
 import {isRegistrationEntry} from '@/components/protocol/outline';
@@ -19,6 +19,7 @@ import {BrandMark} from './SidebarBrandHeader';
 import {SidebarNavNest} from './SidebarNavNest';
 import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConfig';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
 import {projectInitial} from '@/lib/projectName';
@@ -42,9 +43,25 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
   // question about unsaved edits leaves it open, with focus on the item.
   const go = ({path, state}: SidebarNavEntry) => navigate(path, {state}, () => onOpenChange(false));
 
+  // A save that was refused takes the person to the reason, which the drawer would cover.
+  useEffect(
+    () =>
+      useLeaveGuardStore.subscribe(({goTo}) => {
+        if (goTo) onOpenChange(false);
+      }),
+    [onOpenChange],
+  );
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="left" size="narrow">
+      <SheetContent
+        side="left"
+        size="narrow"
+        onCloseAutoFocus={(event) => {
+          // The reason has the focus already: the menu button may not take it.
+          if (document.activeElement !== document.body) event.preventDefault();
+        }}
+      >
         <div className="flex flex-col h-full">
           <SheetHeader className="px-3 py-3 pr-14 border-b border-border/40 shrink-0">
             <div className="flex items-center gap-2.5">

@@ -31,7 +31,7 @@ const MARKER = 'zzmarkerquery';
 const TODAY = localToday();
 
 beforeEach(() => {
-  useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
   server.use(
     http.get(`${RIS_URL}/seen`, () =>
       HttpResponse.json({ok: true, data: {imported_at: null, file_name: null, search: null}}),

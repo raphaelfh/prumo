@@ -353,6 +353,7 @@ export function TemplateConfigEditor({
             projectId={projectId}
             templateId={templateId}
             draft={instructionDraft}
+            onDraftChange={setInstructionDraft}
             onActivate={() => showInGrid({ kind: "template" })}
           />
           <BarDivider />

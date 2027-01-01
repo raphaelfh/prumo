@@ -757,17 +757,29 @@ describe('decision save failures that are not conflicts', () => {
   });
 });
 
-
 describe('leaving with an edit that is not saved', () => {
   it.each(KINDS)('the guard is on from the failure until a save succeeds (%s)', async kind => {
     fail = true;
     const {result} = setup({}, {kind});
     act(() => result.current.edit('a', 'typed'));
     await act(async () => {await result.current.saveNow().catch(() => undefined);});
-    expect(useLeaveGuardStore.getState().page?.stays('/projects/p1/extraction/other')).toBe(false);
+    expect(useLeaveGuardStore.getState().pages.map((page) => page.stays('/projects/p1/extraction/other'))).toEqual([false]);
     fail = false;
     await act(async () => {await result.current.saveNow();});
-    expect(useLeaveGuardStore.getState().page).toBeNull();
+    expect(useLeaveGuardStore.getState().pages).toEqual([]);
+  });
+
+  it('Save and leave tries the save again', async () => {
+    fail = true;
+    const {result} = setup();
+    act(() => result.current.edit('a', 'typed'));
+    await act(async () => {await result.current.saveNow().catch(() => undefined);});
+    const [page] = useLeaveGuardStore.getState().pages;
+    await act(async () => {expect(await page.save()).toBe('failed');});
+    expect(useLeaveGuardStore.getState().pages).toEqual([page]);
+    fail = false;
+    await act(async () => {expect(await page.save()).toBe('saved');});
+    expect(useLeaveGuardStore.getState().pages).toEqual([]);
   });
 });
 

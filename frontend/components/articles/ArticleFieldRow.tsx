@@ -72,6 +72,8 @@ export interface ArticleFieldRowProps {
     value: string;
     /** Commit a new value to the parent's form state. Not a save. */
     onCommit: (next: string) => void;
+    /** Told while the box holds a text that `onCommit` has not been given. */
+    onTyping?: (typing: boolean) => void;
     /** Which control edit state renders. Default 'text'. */
     control?: "text" | "multiline" | "select" | "switch";
     /** For control='select'. */
@@ -110,6 +112,7 @@ export function ArticleFieldRow({
     label,
     value,
     onCommit,
+    onTyping,
     control = "text",
     options,
     switchLabels,
@@ -202,6 +205,13 @@ export function ArticleFieldRow({
         restoreFocusRef.current = false;
         wasEditingRef.current = editing;
     }, [editing]);
+
+    const typing = editing && draft !== value;
+    useEffect(() => {
+        if (!typing) return undefined;
+        onTyping?.(true);
+        return () => onTyping?.(false);
+    }, [typing, onTyping]);
 
     const enterEdit = () => {
         if (disabled) return;

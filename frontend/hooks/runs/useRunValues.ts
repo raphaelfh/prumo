@@ -289,14 +289,17 @@ export function useRunValues(args: UseRunValuesArgs) {
     return acceptedProposal([result.data], params.draft);
   };
 
+  // A conflict refuses every write until the caller reads the newer answer: trying again is no help.
+  const canRetry = !(state.session === session && state.conflicted);
   const autosave = useAutoSaveProposals({
     runId, stage, values, baselineValues: server, linkByKey, baselineLinkByKey, writeValue,
     scopeKey: session, enabled: enabled && !!currentUserId, debounceMs: args.debounceMs,
-    // A conflict refuses every write until the caller reads the newer answer: trying again is no help.
-    retryFailed: !(state.session === session && state.conflicted),
+    retryFailed: canRetry,
   });
   // Leaving the article now would lose the edit: every exit asks first.
-  useLeaveGuard(autosave.unsaved, () => false);
+  useLeaveGuard(autosave.unsaved, () => false, {
+    save: canRetry ? () => autosave.saveNow().then(() => 'saved' as const, () => 'failed' as const) : undefined,
+  });
 
   const reconcile = (coordinate: Coord, decision: ReviewerDecisionResponse, draftAtStart: unknown) => {
     if (!isCurrent()) return;

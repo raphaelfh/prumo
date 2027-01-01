@@ -79,7 +79,14 @@ function mount({values = {}, chosen, over = {}, read: given, show = 'fields'}: O
       <>
         {show === 'page' && (
           <HeaderActionsProvider>
-            <ProtocolHeaderActions doc={doc} projectName="Project" saveIsSecond={false} amendAsked={null} />
+            <ProtocolHeaderActions
+              doc={doc}
+              projectName="Project"
+              saveIsSecond={false}
+              amendAsked={null}
+              saveOpen={false}
+              onSaveOpenChange={() => undefined}
+            />
             <Slot />
             <ProtocolNotices doc={doc} readerNote={null} />
           </HeaderActionsProvider>

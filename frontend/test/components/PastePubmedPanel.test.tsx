@@ -34,7 +34,7 @@ const PANEL_PATH = `${LIST_PATH}&searchPanel=paste`;
 const OPEN = 'Paste a PubMed query';
 
 beforeEach(() => {
-  useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
   usePubmedImportRuns.setState({searchRuns: {}});
 });
 

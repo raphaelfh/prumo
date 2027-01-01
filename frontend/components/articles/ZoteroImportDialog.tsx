@@ -3,7 +3,7 @@
  */
 
 import {useEffect, useRef, useState} from 'react';
-import {Link} from 'react-router';
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
 import {
     AlertDialog,
@@ -276,9 +276,9 @@ export function ZoteroImportDialog({
                     <div className="flex flex-wrap items-center gap-2">
                       {retryCollections}
                       <Button asChild variant="outline" size="sm" className="text-foreground">
-                        <Link to={INTEGRATIONS_HREF} state={returnState}>
+                        <GuardedLink to={INTEGRATIONS_HREF} state={returnState}>
                           {t('articles', 'zoteroCheckConnection')}
-                        </Link>
+                        </GuardedLink>
                       </Button>
                     </div>
                   </AlertDescription>

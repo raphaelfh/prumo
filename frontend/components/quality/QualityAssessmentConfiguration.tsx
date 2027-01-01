@@ -71,6 +71,8 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
     null,
   );
   const [drafts, setDrafts] = useState<Record<string, string | null>>({});
+  const setDraft = (templateId: string, draft: string | null) =>
+    setDrafts((prev) => ({ ...prev, [templateId]: draft }));
 
   // Per-kind manager review-visibility (blind toggle). Manager-only; for a
   // manager `canSeeOthers` mirrors the persisted
@@ -204,6 +206,9 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                           projectId={projectId}
                           templateId={activeClone.id}
                           draft={drafts[activeClone.id] ?? null}
+                          onDraftChange={(draft) =>
+                            setDraft(activeClone.id, draft)
+                          }
                           expanded={instructionOpenFor === activeClone.id}
                           onActivate={() =>
                             setInstructionOpenFor((open) =>
@@ -241,10 +246,7 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                             templateId={activeClone.id}
                             draft={drafts[activeClone.id] ?? null}
                             onDraftChange={(draft) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [activeClone.id]: draft,
-                              }))
+                              setDraft(activeClone.id, draft)
                             }
                           />
                         </div>

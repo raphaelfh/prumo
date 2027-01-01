@@ -2,11 +2,10 @@ import { AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "sonner";
 
 import {
+  useSaveInstructionDraft,
   useTemplateInstruction,
-  useUpdateTemplateInstruction,
 } from "@/hooks/extraction/useTemplateInstruction";
 import { t } from "@/lib/copy";
 
@@ -35,7 +34,11 @@ export function TemplateInstructionPane({
   onDraftChange,
 }: TemplateInstructionPaneProps) {
   const { data, isLoading } = useTemplateInstruction(projectId, templateId);
-  const update = useUpdateTemplateInstruction(projectId, templateId);
+  const { save, saving } = useSaveInstructionDraft(
+    projectId,
+    templateId,
+    onDraftChange,
+  );
 
   if (isLoading || !data) {
     return (
@@ -55,27 +58,6 @@ export function TemplateInstructionPane({
   // Counted on what is ON SCREEN, not on the saved value: the warning has to
   // clear as the manager fills the slots, not on the next reload.
   const slotCount = (shown.match(CUSTOMIZE_SLOT) ?? []).length;
-
-  const save = () => {
-    if (draft === null) return;
-    const normalized = draft.trim() === "" ? null : draft;
-    update.mutate(normalized, {
-      onSuccess: () => {
-        toast.success(t("extraction", "instructionSavedToast"));
-        onDraftChange(null);
-      },
-      // The draft is kept: only success clears it. The server's message
-      // (e.g. who holds the draft lock) follows the base copy when present.
-      onError: (err) => {
-        toast.error(
-          `${t("extraction", "errors_saveInstruction")}: ${err instanceof Error && err.message ? err.message : ""}`.replace(
-            /: $/,
-            "",
-          ),
-        );
-      },
-    });
-  };
 
   return (
     <div className="flex flex-col gap-2">
@@ -147,8 +129,10 @@ export function TemplateInstructionPane({
         <Button
           type="button"
           size="sm"
-          onClick={save}
-          disabled={update.isPending || !unsaved}
+          onClick={() => {
+            if (draft !== null) void save(draft);
+          }}
+          disabled={saving || !unsaved}
         >
           {t("extraction", "instructionSave")}
         </Button>

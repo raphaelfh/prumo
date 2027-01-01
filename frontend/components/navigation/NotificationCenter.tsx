@@ -31,7 +31,7 @@ import {useCancelBatch} from '@/hooks/extraction/useExtractionBatches';
 import {BatchDetailsSheet} from '@/components/extraction/batch/BatchDetailsSheet';
 import {cn} from '@/lib/utils';
 import {toast} from 'sonner';
-import {useNavigate} from 'react-router';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import type {
     AiBatchJob,
     ArticlesExportJob,
@@ -58,7 +58,7 @@ interface NotificationCenterProps {
 }
 
 export function NotificationCenter({folded}: NotificationCenterProps = {}) {
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = folded ? folded.open : ownOpen;
   const setOpen = folded ? folded.onOpenChange : setOwnOpen;

@@ -17,8 +17,9 @@
  *    proof that the file WAS staged and the create path DID run.
  */
 
-import {render, screen, waitFor} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {createRef} from 'react';
 import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -43,7 +44,7 @@ vi.mock('@/services/articlesService', async (importOriginal) => ({
     uploadArticleFile: vi.fn(),
 }));
 
-import {ArticleForm} from '@/components/articles/ArticleForm';
+import {ArticleForm, type ArticleFormHandle} from '@/components/articles/ArticleForm';
 import {articleKeys} from '@/lib/query-keys';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
@@ -68,6 +69,8 @@ beforeEach(() => {
 
 /** Renders add mode, types a title, and stages one PDF through the picker. */
 async function stageOnePdf(onDismiss = vi.fn(), onComplete = vi.fn(), query = createQueryWrapper()) {
+    const onDirtyChange = vi.fn();
+    const formRef = createRef<ArticleFormHandle>();
     const user = userEvent.setup();
     render(
         <MemoryRouter>
@@ -76,6 +79,8 @@ async function stageOnePdf(onDismiss = vi.fn(), onComplete = vi.fn(), query = cr
                 projectId="proj-SENTINEL"
                 onDismiss={onDismiss}
                 onComplete={onComplete}
+                onDirtyChange={onDirtyChange}
+                formRef={formRef}
             />
         </MemoryRouter>,
         {wrapper: query.wrapper},
@@ -91,7 +96,7 @@ async function stageOnePdf(onDismiss = vi.fn(), onComplete = vi.fn(), query = cr
     expect(insertArticle).not.toHaveBeenCalled();
     expect(uploadArticleFile).not.toHaveBeenCalled();
 
-    return {user, onDismiss, onComplete};
+    return {user, onDismiss, onComplete, onDirtyChange, formRef};
 }
 
 describe('ArticleForm — staged files', () => {
@@ -127,7 +132,7 @@ describe('ArticleForm — staged files', () => {
             ok: false,
             error: {message: 'storage unavailable'},
         } as never);
-        const {user, onDismiss} = await stageOnePdf();
+        const {user, onDismiss, onDirtyChange} = await stageOnePdf();
 
         await user.click(screen.getByRole('button', {name: /createArticle/}));
 
@@ -137,6 +142,8 @@ describe('ArticleForm — staged files', () => {
         expect(onDismiss).not.toHaveBeenCalled();
         expect(screen.getByText('paper.pdf')).toBeInTheDocument();
         expect(await screen.findByText(/stagedUploadFailed/)).toBeInTheDocument();
+        // …so leaving now would lose it.
+        expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
         // Retrying must not create a second article.
         await user.click(screen.getByRole('button', {name: /createArticle/}));
@@ -182,6 +189,18 @@ describe('ArticleForm — staged files', () => {
         await waitFor(() => expect(onComplete).toHaveBeenCalled());
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('proj-SENTINEL')});
         expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.files('srv-files')});
+    });
+
+    it('two saves at once create one article', async () => {
+        vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: 'srv-once'}} as never);
+        const {formRef, onComplete} = await stageOnePdf();
+        let outcomes: unknown;
+        await act(async () => {
+            outcomes = await Promise.all([formRef.current!.save(), formRef.current!.save()]);
+        });
+        expect(outcomes).toEqual(['saved', 'saved']);
+        expect(insertArticle).toHaveBeenCalledTimes(1);
+        expect(onComplete).toHaveBeenCalledTimes(1);
     });
 
     it('attempts no upload when the article could not be created', async () => {

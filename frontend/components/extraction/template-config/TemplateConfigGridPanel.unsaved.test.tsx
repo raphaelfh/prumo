@@ -29,7 +29,7 @@ import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
 import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
 import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
-function renderPanel(saves: FieldSave[], draft: string | null = null) {
+function renderPanel(saves: FieldSave[]) {
   vi.mocked(useFieldSaves).mockReturnValue({saves, save: vi.fn(), retry: vi.fn(), undo: vi.fn()});
   render(
     <TooltipProvider>
@@ -41,7 +41,7 @@ function renderPanel(saves: FieldSave[], draft: string | null = null) {
         sectionActions={{onCommitRename: vi.fn(), onDelete: vi.fn(), onAddPerGroupSection: vi.fn()}}
         onAddSection={vi.fn()}
         onAddGroup={vi.fn()}
-        instruction={{draft, onDraftChange: vi.fn()}}
+        instruction={{draft: null, onDraftChange: vi.fn()}}
         focusRequest={NO_FOCUS_REQUEST}
       />
     </TooltipProvider>,
@@ -104,10 +104,5 @@ describe('TemplateConfigGridPanel — changes that are not saved', () => {
     renderPanel([save('saving')]);
     expect(screen.getByRole('button', {name: 'Study design'})).toBeInTheDocument();
     expect(asksBeforeLeaving()).toBe(false);
-  });
-
-  it('an AI instruction not saved asks too', () => {
-    renderPanel([], 'Read the appendix.');
-    expect(asksBeforeLeaving()).toBe(true);
   });
 });

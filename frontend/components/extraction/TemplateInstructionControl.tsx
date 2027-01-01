@@ -7,7 +7,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useTemplateInstruction } from "@/hooks/extraction/useTemplateInstruction";
+import {
+  useSaveInstructionDraft,
+  useTemplateInstruction,
+} from "@/hooks/extraction/useTemplateInstruction";
+import { useLeaveGuard } from "@/hooks/useLeaveGuard";
 import { t } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +26,7 @@ interface TemplateInstructionControlProps {
   templateId: string;
   /** Owned by the host — see `TemplateInstructionPane`. */
   draft: string | null;
+  onDraftChange: (draft: string | null) => void;
   /** Only passed when the host tracks expansion (an inline expander); a
    * dialog-style host that doesn't need `aria-expanded` omits it. */
   expanded?: boolean;
@@ -33,7 +38,8 @@ interface TemplateInstructionControlProps {
  * The editing surface is TemplateInstructionPane, mounted by the host: the
  * extraction inspector (this trigger reveals it) or an inline expander on a
  * QA tool row (this trigger toggles it, so the host passes expanded). The
- * host owns the draft.
+ * host owns the draft, which the trigger guards: it is there while the editor is
+ * folded away. Every exit leaves the configuration view, so each one asks.
  *
  * What stays here is what a manager decides on at a glance: is an
  * instruction set, and does it still carry unfilled `[customize:]` slots.
@@ -45,18 +51,25 @@ export function TemplateInstructionControl({
   projectId,
   templateId,
   draft,
+  onDraftChange,
   expanded,
   onActivate,
 }: TemplateInstructionControlProps) {
   const { data, isLoading } = useTemplateInstruction(projectId, templateId);
+  const { save } = useSaveInstructionDraft(
+    projectId,
+    templateId,
+    onDraftChange,
+  );
+  const value = data?.llm_template_instruction ?? "";
+  const unsaved = draft !== null && data !== undefined && draft !== value;
+  useLeaveGuard(unsaved, () => false, { save: () => save(draft ?? "") });
 
   if (isLoading || !data) {
     return <Skeleton className="h-7 w-24 shrink-0 rounded-md" />;
   }
 
-  const value = data.llm_template_instruction ?? "";
   const slotCount = customizeSlotCount(data.llm_template_instruction);
-  const unsaved = draft !== null && draft !== value;
 
   return (
     <Tooltip>

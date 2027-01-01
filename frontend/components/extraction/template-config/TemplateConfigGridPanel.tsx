@@ -166,13 +166,11 @@ export function TemplateConfigGridPanel({
   const unsavedFieldIds = new Set(
     saves.filter((waiting) => waiting.status === 'failed').map((waiting) => waiting.fieldId),
   );
-  // A refused edit, or an AI instruction not saved, waits in memory: leaving
-  // the form asks first.
-  useLeaveGuard(
-    unsavedFieldIds.size > 0 || instruction.draft !== null,
-    () => false,
-    () => forgetFieldSaves(templateId),
-  );
+  // A refused edit waits in memory: leaving the form asks first. It was tried
+  // and refused, so the question offers no save; the AI instruction has its own.
+  useLeaveGuard(unsavedFieldIds.size > 0, () => false, {
+    confirmed: () => forgetFieldSaves(templateId),
+  });
   const [selection, setSelection] = useState<TemplateGridSelection | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState('');

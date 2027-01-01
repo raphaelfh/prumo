@@ -4,8 +4,8 @@
  */
 import {useState} from 'react';
 import type {ReactElement} from 'react';
-import {Link} from 'react-router';
 
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Button} from '@/components/ui/button';
 import {Sheet, SheetContent, SheetHeader, SheetTitle} from '@/components/ui/sheet';
 import {useBatchDetail, useCancelBatch, useResumeBatch} from '@/hooks/extraction/useExtractionBatches';
@@ -143,12 +143,12 @@ export function BatchDetailsSheet({batchId, onOpenChange}: BatchDetailsSheetProp
                         {reasonLine(item) && (
                           <p className="text-[12px] text-muted-foreground">{reasonLine(item)}</p>
                         )}
-                        <Link
+                        <GuardedLink
                           to={articleHref(item, detail)}
                           className="text-[12px] text-info hover:underline"
                         >
                           {t('aiBatch', 'sheetOpenArticle')}
-                        </Link>
+                        </GuardedLink>
                       </li>
                     ))}
                   </ul>

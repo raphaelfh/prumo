@@ -86,11 +86,12 @@ export default function ProjectView() {
         );
     };
 
-    /** Puts an article form back in the URL, in place of what it names. */
+    /** Puts an article form back in the URL, in place of what it names, and on screen. */
     const restoreArticleEditor = ({mode, articleId, view}: ArticleSelection) => {
         setSearchParams(
             (prev) => {
                 const next = new URLSearchParams(prev);
+                next.delete(ARTICLES_VIEW_PARAM);
                 next.set('articleEditor', mode);
                 if (articleId) next.set('articleId', articleId);
                 else next.delete('articleId');

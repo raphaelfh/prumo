@@ -388,10 +388,6 @@ export const articles = {
     viewSources: 'Sources',
     viewsLabel: 'Articles views',
     panelToggle: 'Toggle the article panel',
-    panelDiscardTitle: 'Discard unsaved changes?',
-    panelDiscardBody: 'This article has edits that have not been saved.',
-    panelDiscardConfirm: 'Discard changes',
-    panelDiscardCancel: 'Keep editing',
     // ArticleFieldRow: read/edit label -> value row primitive
     fieldRowEmptyPlaceholder: 'Click to add',
     switchOn: 'On',

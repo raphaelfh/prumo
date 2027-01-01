@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {useLocation, useSearchParams} from 'react-router';
+import {useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ProtocolBody} from '@/components/protocol/ProtocolBody';
@@ -7,14 +7,12 @@ import {ProtocolHeaderActions} from '@/components/protocol/ProtocolHeaderActions
 import {ProtocolNotices} from '@/components/protocol/ProtocolNotices';
 import {ProtocolSearchView} from '@/components/protocol/search/ProtocolSearchView';
 import {RunFormSkeleton} from '@/components/runs/RunScreenSkeleton';
+import {useLeaveProtocol} from '@/hooks/protocol/useLeaveProtocol';
 import {useProtocolDocument, useProtocolRead} from '@/hooks/protocol/useProtocolDocument';
-import {isDirty, useProtocolFact, useSectionsLeft, useStarting} from '@/hooks/protocol/useProtocolFacts';
+import {useSectionsLeft, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {useStrategyDraft} from '@/hooks/search/useStrategyDraft';
-import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
-import {resolveProjectSection} from '@/lib/projectSection';
 import type {ProtocolRead} from '@/lib/protocol/fields';
-import {leaveDecision} from '@/lib/protocol/leaveDecision';
 import {viewOf} from '@/lib/protocol/view';
 import {useProtocolOutline} from '@/stores/protocolOutline';
 
@@ -38,7 +36,6 @@ function useReportLeft(doc: ReturnType<typeof useProtocolDocument>): void {
 function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {initial: ProtocolRead}) {
   const doc = useProtocolDocument(projectId, initial);
   useReportLeft(doc);
-  const {pathname} = useLocation();
   const [searchParams] = useSearchParams();
   const onSearch = viewOf(searchParams) === 'search';
   // Read on the first visit to the Search view; from then on the view stays, hidden while another is shown.
@@ -59,28 +56,13 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
     if (!onSearch) draft.flush();
   });
 
-  // The page's one guard: a second `useLeaveGuard` would overwrite it. Another view of this page (a
-  // section, the board, Search, a version dialog) keeps everything. Text in the start box is not
-  // guarded here: it outlives this page, so the guard reads its store.
-  const unsaved = {
-    protocol: useProtocolFact(doc, isDirty),
-    strategy: visited && draft.unsaved,
-    strategySentOnLeave: draft.sentOnLeave,
+  const [saveOpen, setSaveOpen] = useState(false);
+  useLeaveProtocol(doc, {
+    draft,
+    strategyOpened: visited,
     halfTyped: unfinished > 0,
-  };
-  const leavingTo = (to: string | null) => {
-    if (to === null) return leaveDecision(unsaved, 'out');
-    const target = new URL(to, window.location.origin);
-    const inside = target.pathname === pathname && resolveProjectSection(target.searchParams) === 'protocol';
-    return leaveDecision(unsaved, inside ? 'inside' : 'elsewhere');
-  };
-  useLeaveGuard(
-    leavingTo(null).asks,
-    (to) => !leavingTo(to).asks,
-    (to) => {
-      if (leavingTo(to).dropsStrategy) draft.abandon();
-    },
-  );
+    openSaveDialog: () => setSaveOpen(true),
+  });
 
   // In Search a reviewer edits the strategy, and who only reads is told so by the view.
   const readerNote = !onSearch
@@ -96,6 +78,8 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
         projectName={projectName}
         saveIsSecond={onSearch && draft.document !== null && doc.ledger.read.can_edit}
         amendAsked={amendAsked}
+        saveOpen={saveOpen}
+        onSaveOpenChange={setSaveOpen}
       />
       <ProtocolNotices doc={doc} readerNote={readerNote} />
       <div className="flex min-h-0 flex-1 flex-col">

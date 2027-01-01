@@ -49,6 +49,8 @@ export const layout = {
     leaveLosesStrategy: 'The search strategy you changed is not saved and will be lost.',
     leaveStay: 'Keep editing',
     leaveConfirm: 'Leave without saving',
+    leaveSave: 'Save and leave',
+    leaveSaving: 'Saving…',
 
     // Coming soon placeholder
     comingSoonTitle: 'Coming soon',

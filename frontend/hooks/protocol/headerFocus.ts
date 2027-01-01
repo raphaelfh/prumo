@@ -6,6 +6,7 @@ export const MORE_BUTTON_ID = 'protocol-more-button';
 export const EXPORT_BUTTON_ID = 'protocol-export-button';
 export const CONNECT_BUTTON_ID = 'protocol-connect-button';
 export const MARK_BUTTON_ID = 'protocol-mark-button';
+export const SAVE_BUTTON_ID = 'protocol-save-button';
 /** The line that says what a clash asks and why Save waits: Save points at it. */
 export const CLASH_NOTICE_ID = 'protocol-clash-notice';
 export const CLASH_FIRST_BUTTON_ID = 'protocol-clash-first';
@@ -23,6 +24,22 @@ function focusFirstShown(ids: string[]): void {
       return;
     }
   }
+}
+
+export const focusSave = (): void => document.getElementById(SAVE_BUTTON_ID)?.focus();
+
+/**
+ * After a save that was refused: the first field in error, or the first choice of a conflict. A refusal
+ * that names no field of the page leaves nowhere to go: back to Save.
+ */
+export function focusAfterRefusal(refusal: 'invalid' | 'clash', goToFirstError: () => boolean): void {
+  if (refusal === 'invalid') {
+    if (!goToFirstError()) focusSave();
+    return;
+  }
+  const banner = document.getElementById(CLASH_FIRST_BUTTON_ID);
+  if (banner) banner.focus();
+  else focusSave();
 }
 
 /** Focus the Versions button, or the More actions menu when the bar has folded it away. */

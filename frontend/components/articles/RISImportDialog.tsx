@@ -8,7 +8,6 @@
  */
 
 import {useEffect, useEffectEvent, useRef, useState, type DragEvent} from 'react';
-import {Link} from 'react-router';
 import {
     Dialog,
     DialogBody,
@@ -23,6 +22,7 @@ import {Progress} from '@/components/ui/progress';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {FileText, Loader2, Upload} from 'lucide-react';
 import {mapRisRecordToArticle} from '@/lib/risParser';
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {ImportFileProblem} from '@/components/articles/ImportFileProblem';
 import {FileSeenNotice} from '@/components/search/FileSeenNotice';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
@@ -530,9 +530,9 @@ export function RISImportDialog({
                             )}
                             {outcome && summary.created > 0 && (
                                 <Button asChild variant="outline" size="sm">
-                                    <Link to={{search: '?tab=screening'}} onClick={() => handleOpenChange(false)}>
+                                    <GuardedLink to={{search: '?tab=screening'}} onLeave={() => handleOpenChange(false)}>
                                         {t('articles', 'risGoToScreening')}
-                                    </Link>
+                                    </GuardedLink>
                                 </Button>
                             )}
                         </div>

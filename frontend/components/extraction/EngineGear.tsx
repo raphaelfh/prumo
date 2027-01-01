@@ -10,9 +10,9 @@
  */
 import {Cpu} from 'lucide-react';
 import {useState} from 'react';
-import {Link} from 'react-router';
 import {toast} from 'sonner';
 
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
@@ -275,13 +275,13 @@ export function EngineGear({projectId}: {projectId: string}) {
                         </CommandList>
                         <div className="flex items-center justify-between gap-2 border-t border-border/40 px-3 py-2 text-[12px]">
                             {needsKey ? (
-                                <Link to={INTEGRATIONS_HREF} state={returnState} className="text-primary hover:underline">
+                                <GuardedLink to={INTEGRATIONS_HREF} state={returnState} className="text-primary hover:underline">
                                     {t('llmConnections', 'needsKeyLink')}
-                                </Link>
+                                </GuardedLink>
                             ) : hosts.length === 0 ? (
-                                <Link to={INTEGRATIONS_HREF} state={returnState} className="text-primary hover:underline">
+                                <GuardedLink to={INTEGRATIONS_HREF} state={returnState} className="text-primary hover:underline">
                                     {t('llmConnections', 'noHostsLink')}
-                                </Link>
+                                </GuardedLink>
                             ) : (
                                 <span />
                             )}
