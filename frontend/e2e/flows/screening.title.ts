@@ -36,6 +36,7 @@ import {
   windowOf,
 } from "../_fixtures/screening-title";
 import { settled } from "../_fixtures/settled";
+import { adminSelect } from "../_fixtures/supabase-admin";
 
 const panelToggle = (page: Page) => page.getByTestId("pinned-toggle-right").getByRole("button");
 /** One second with nothing sent: an answer leaves in the same tick as its key. */
@@ -309,17 +310,33 @@ export function titleTests() {
           token,
         )
       ).rows;
-      const run = await fetch(`${loadE2EEnv().apiUrl}/api/v1/hitl/sessions`, {
-        method: "POST",
-        headers: authHeaders(token, createTraceId("e2e-screening-run")),
-        body: JSON.stringify({
-          kind: "quality_assessment",
-          project_id: projectId,
-          article_id: article.article_id,
-          global_template_id: PROBAST_GLOBAL_TEMPLATE_ID,
-        }),
+      const post = async <T>(path: string, body: object): Promise<T> => {
+        const reply = await fetch(`${loadE2EEnv().apiUrl}/api/v1${path}`, {
+          method: "POST",
+          headers: authHeaders(token, createTraceId("e2e-screening-run")),
+          body: JSON.stringify(body),
+        });
+        expect(reply.ok, await reply.clone().text()).toBe(true);
+        return ((await reply.json()) as { data: T }).data;
+      };
+      const opened = await post<{ run_id: string; instances_by_entity_type: Record<string, string> }>("/hitl/sessions", {
+        kind: "quality_assessment",
+        project_id: projectId,
+        article_id: article.article_id,
+        global_template_id: PROBAST_GLOBAL_TEMPLATE_ID,
       });
-      expect(run.ok, await run.clone().text()).toBe(true);
+      // An answer is what counts as data: a form that was only opened does not.
+      const sections = Object.keys(opened.instances_by_entity_type).join(",");
+      const [field] = await adminSelect<{ id: string; entity_type_id: string }>(
+        "extraction_fields",
+        `select=id,entity_type_id&name=eq.risk_of_bias&entity_type_id=in.(${sections})`,
+      );
+      await post(`/runs/${opened.run_id}/decisions`, {
+        instance_id: opened.instances_by_entity_type[field.entity_type_id],
+        field_id: field.id,
+        decision: "edit",
+        value: { value: "Low" },
+      });
 
       await openTitleList(page, projectId);
       await startButton(page).click();
