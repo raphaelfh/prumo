@@ -314,6 +314,7 @@ function Page({
     }
   };
 
+  const last = viewer ? null : lastAnswered({rows, undoable}, state);
   const openRow = useOpenRecord(projectId, phase);
   const open = (row: ScreeningRecordRow) => {
     rememberSearch(memory, search);
@@ -361,7 +362,6 @@ function Page({
     });
   } else if (nothingLeft) title = t('screeningHome', isDone ? 'youAreDone' : 'noneLeft');
 
-  const last = viewer ? null : lastAnswered({rows, undoable}, state.given);
   const hasCriteria = inclusion.length + config.exclusion_reasons.length > 0;
 
   const lines = (
@@ -381,6 +381,7 @@ function Page({
           wrap
           record={last.name}
           answer={last.answer}
+          settled={last.settled}
           reason={isFullText ? last.reason : undefined}
           onLookAgain={() => openArticle(last.articleId)}
           onUndo={last.undo ? undo : undefined}

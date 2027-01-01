@@ -409,6 +409,38 @@ describe('OpenedRecord: settling', () => {
     expect(screen.getByRole('heading', {name: '2 to resolve'})).toBeInTheDocument();
   });
 
+  it.each([
+    ['the next record', 'title_abstract&read=1', {}],
+    ['the list', 'title_abstract&show=all', {status: 'awaiting_others' as const, my_decision: mine('d9', 'include')}],
+  ])('settled from Look again: %s says what was settled, not the older answer', async (_, from, second) => {
+    backend({1: DIFFER, 2: second});
+    mount(TWO, `${from}&article=art1`);
+    await reading('Barros');
+    key('e');
+    await waitFor(() => expect(address()).toBe(from));
+    expect(await screen.findByText('Settled as Exclude.')).toBeInTheDocument();
+    expect(screen.getByText('Barros 2020.')).toBeInTheDocument();
+    expect(screen.queryByText(/^You: /)).toBeNull();
+    // A new ruling corrects it.
+    expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
+    expect(button('Look again')).toBeInTheDocument();
+  });
+
+  it('an answer given after it is the last one again', async () => {
+    backend({1: DIFFER, 2: {}, 3: {}});
+    mount(TWO, 'title_abstract&read=1&article=art1');
+    await reading('Barros');
+    key('e');
+    await reading('Costa');
+    expect(await screen.findByText('Settled as Exclude.')).toBeInTheDocument();
+    quiet();
+    key('i');
+    await reading('Dias');
+    expect(await screen.findByText('You: Include.')).toBeInTheDocument();
+    expect(screen.queryByText('Settled as Exclude.')).toBeNull();
+    await waitFor(() => expect(button('Undo')).toBeEnabled());
+  });
+
   it('a colleague settled it again: the line is gone', async () => {
     const {patch} = backend({1: DIFFER, 2: DIFFER});
     mount(TWO, 'second_look&article=art1');

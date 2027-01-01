@@ -251,6 +251,10 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     return {read, kept: false};
   }
 
+  const overtakeSettled = () => {
+    settled = settled && {...settled, isNewest: false};
+  };
+
   function onStored(write: Write, read: ScreeningAssignmentRead, kept: boolean) {
     const {record} = write;
     const first = !started;
@@ -271,7 +275,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     notes = others;
     const {decision, exclusion_reason: reason} = write.body;
     notice = {kind: 'saved', record, decision, exclusionReason: reason ?? null};
-    if (write.kind === 'ruling' && !kept) settled = {record, decision, exclusionReason: reason ?? null, at: deps.now()};
+    if (write.kind !== 'ruling') overtakeSettled();
+    else if (!kept) settled = {record, decision, exclusionReason: reason ?? null, at: deps.now(), isNewest: true};
     if (write.stays && open?.id === record.id) {
       if (write.check) resume = [];
       go(write.check ? (left()[0] ?? null) : following(record));
@@ -452,6 +457,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         order: null,
       };
       undoable = result.undoable;
+      overtakeSettled();
       // The AI's decision stands again: nobody is asked about the record.
       reopens = assignment.outcome?.kind !== 'ai';
       skipped.delete(undone.id);

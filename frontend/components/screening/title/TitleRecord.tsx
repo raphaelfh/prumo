@@ -125,7 +125,8 @@ function QueueRecord(props: RecordScreenProps) {
       if (screen.openView !== null) screen.panel.close();
     },
     onRetry: retry,
-    onUndo: undo,
+    // What the line names is what Undo takes back, and a settlement is corrected by a new one.
+    onUndo: lastShown?.settled ? undefined : undo,
     onNext: () => (isFullText ? queue.skip() : queue.step(1)),
     onPrevious: () => queue.step(-1),
     onLookAgain: lastShown ? () => lookAgain(lastShown.articleId) : undefined,
