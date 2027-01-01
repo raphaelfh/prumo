@@ -15,4 +15,4 @@
 
 score = 0.0
 last_updated = 2026-05-20
-scope = app/services/extraction_consensus_service.py,app/services/extraction_proposal_service.py,app/services/extraction_review_service.py
+scope = app/services/extraction_consensus_service.py,app/services/extraction_review_service.py

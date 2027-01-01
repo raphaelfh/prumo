@@ -35,34 +35,6 @@ Measure extraction behavior end to end (browser -> API -> service -> database), 
 - latency of critical database operations
 - correlated errors with `trace_id` and `extraction_run_id`
 
-## E2E suite
-
-- Test file: `frontend/e2e/extraction-observability.e2e.ts`
-- Runner: Playwright (`playwright.config.ts`)
-- Script:
-
-```bash
-npm run test:e2e:baseline
-```
-
-## Required environment variables
-
-The baseline test needs real credentials and IDs:
-
-- `E2E_FRONTEND_URL`
-- `E2E_API_URL`
-- `E2E_USER_EMAIL`
-- `E2E_USER_PASSWORD`
-- `E2E_PROJECT_ID`
-- `E2E_ARTICLE_ID`
-- `E2E_TEMPLATE_ID`
-- `E2E_ENTITY_TYPE_ID`
-
-Optional database validation through Supabase REST:
-
-- `E2E_SUPABASE_URL`
-- `E2E_SUPABASE_SERVICE_ROLE_KEY`
-
 ## Instrumented points
 
 ### Request/flow correlation
@@ -93,8 +65,8 @@ Captured:
 
 ## How to inspect results
 
-1. Run baseline suite.
-2. Collect `trace_id` from test annotations/log output.
+1. Run an extraction on the stack you want to measure.
+2. Take the `X-Trace-Id` of its request from the browser network tab.
 3. Filter backend logs by `trace_id`.
 4. Confirm `extraction_runs.results.phase_durations_ms`.
 5. Look for `db_duration_ms` hotspots across repositories.
@@ -102,5 +74,5 @@ Captured:
 ## Known trade-offs
 
 - Service-level DB timing is based on application-side wall time, not database execution plan.
-- Remote Supabase baseline can vary by network and platform load.
+- Timings on a remote Supabase vary by network and platform load.
 - More logging increases payload volume; keep ingestion and retention configured accordingly.
