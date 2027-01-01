@@ -31,6 +31,7 @@ const {
     useAuthMock,
     useEligibleReviewersMock,
     useExportPreviewMock,
+    useProgressMock,
     ApiError,
 } = vi.hoisted(() => {
     // Mirrors integrations/api/client's ApiError. Standing it up here keeps the
@@ -54,6 +55,7 @@ const {
         useAuthMock: vi.fn(),
         useEligibleReviewersMock: vi.fn(),
         useExportPreviewMock: vi.fn(),
+        useProgressMock: vi.fn(),
         ApiError,
     };
 });
@@ -74,6 +76,10 @@ vi.mock("@/contexts/AuthContext", () => ({
 
 vi.mock("@/hooks/exports/useEligibleReviewers", () => ({
     useEligibleReviewers: () => useEligibleReviewersMock(),
+}));
+
+vi.mock("@/hooks/extraction/useCallerArticleProgress", () => ({
+    useCallerArticleProgress: (...args: unknown[]) => useProgressMock(...args),
 }));
 
 vi.mock("@/hooks/extraction/useExportPreview", () => ({
@@ -107,6 +113,7 @@ beforeEach(() => {
     useAuthMock.mockReturnValue({
         user: {id: "00000000-0000-0000-0000-000000000099"},
     });
+    useProgressMock.mockReturnValue({valuesByArticle: new Map(), isLoading: true, isError: false, isUnavailable: false});
     useExportPreviewMock.mockReset();
     useExportPreviewMock.mockReturnValue({data: undefined, isPending: false, isError: false});
     useEligibleReviewersMock.mockReturnValue({
@@ -143,7 +150,7 @@ function renderDialog(
         currentListIds: ["a1", "a2", "a3"],
         scope: "included",
         isManager: true,
-        hasAnalysis: true,
+        kind: "extraction",
         ...overrides,
     };
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -583,6 +590,29 @@ describe("HITLExportDialog", () => {
         );
     });
 
+    it("counts what is left out by the worklist's own statuses", () => {
+        const omitted = [["a", "no_run"], ["b", "extract"], ["c", "extract"], ["d", "extract"], ["e", "consensus"]]
+            .map(([article_id, reason]) => ({article_id, reason}));
+        useExportPreviewMock.mockReturnValue({
+            data: {scope: "included", resolved_count: 5, exportable_count: 0, omitted},
+            isPending: false,
+            isError: false,
+        });
+        const own = (stage: string, values: unknown[] = [], finished = false) =>
+            ({stage, values, finished_by_caller: finished, ready_to_compare: null});
+        useProgressMock.mockReturnValue({
+            // "b" was only opened: for the worklist, and here, that is not a beginning.
+            valuesByArticle: new Map([
+                ["b", own("extract")], ["c", own("extract", [{}])], ["d", own("extract", [{}], true)], ["e", own("consensus")],
+            ]),
+            isLoading: false, isError: false, isUnavailable: false,
+        });
+        renderDialog();
+        expect(useProgressMock).toHaveBeenLastCalledWith("11111111-1111-1111-1111-111111111111", PROBAST.id, "extraction");
+        const rows = [...screen.getByTestId("extraction-export-preview").querySelectorAll("li")].map((li) => li.textContent);
+        expect(rows).toEqual(["To do 2", "In progress 1", "You finished 1", "In consensus 1"]);
+    });
+
     it("names the form that the count is of, when several are exported", async () => {
         useExportPreviewMock.mockReturnValue({
             data: {scope: "included", resolved_count: 6, exportable_count: 2, omitted: []},
@@ -740,6 +770,7 @@ describe("HITLExportDialog — keyboard", () => {
                     currentListIds={["a1"]}
                     scope="included"
                     isManager
+                    kind="extraction"
                 />
             </QueryClientProvider>
         );
