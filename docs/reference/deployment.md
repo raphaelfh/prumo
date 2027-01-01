@@ -253,6 +253,20 @@ Canonical frontend vars (set in the Vercel project for Production + Preview):
 | `VITE_SITE_URL` | yes | Auth redirect base for the sign-up-confirmation and password-reset e-mails (`getAuthRedirectBaseUrl` in `frontend/pages/Auth.tsx`; falls back to `window.location.origin` when unset). Must equal the production origin **and** be allow-listed in Supabase — see [Supabase auth redirects](#supabase-auth-redirects-the-silent-failure) below. |
 | `VITE_SUPABASE_ENV` | optional | `local` points the client at the local Supabase URL; anything else (or unset) means `production`. |
 
+#### The welcome page is static, in two languages
+
+`frontend/welcome/plugin.ts` fills `page.html` from `copy.ts` at build time and
+writes `/welcome/` (English) and `/welcome/pt/` (Portuguese), outside the app
+bundle; Vite's dev server answers the same addresses. An inline script in
+`index.html` sends a visitor there from `/` when the browser holds no Supabase
+session and the address carries no sign-in answer: in the language they chose on
+the page, else in the browser's. Every other address goes to the app.
+
+The launch film is on YouTube: `film` in `copy.ts` holds the video id, per
+language. The Portuguese page shows the English film until its own is uploaded.
+The page shows its own poster and loads the player on click. YouTube cannot
+replace a video, so a new cut means a new id.
+
 #### The Supabase ↔ Vercel integration does not feed the Vite build
 
 Installing the integration auto-syncs (and keeps fresh) these into the Vercel project:
