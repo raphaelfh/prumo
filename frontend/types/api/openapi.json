@@ -8887,6 +8887,11 @@
             "description": "Who else has to do with the article. `none`: nobody else can answer, and nobody else did, so the caller finishes and publishes in one step. `left`: nobody else can answer any more, and somebody did, so the answers are compared first. `team`: somebody else can answer. Told only to whoever may start consensus; null for everybody else. Null too while the article has no run.",
             "title": "Others"
           },
+          "published_unanswered": {
+            "description": "Required questions that a published quality assessment has no answer for; 0 while it is not published, and for extraction, which is not published with one.",
+            "title": "Published Unanswered",
+            "type": "integer"
+          },
           "ready_to_compare": {
             "anyOf": [
               {

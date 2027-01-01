@@ -1,6 +1,7 @@
 /**
- * Worklist completion % for one quality-assessment article, with the sections
- * its own study-type classification takes out of play removed first.
+ * Worklist completion % of one article, and the required questions left in it,
+ * with the sections its own study-type classification takes out of play removed
+ * first.
  *
  * `computeRequiredFieldProgress` is deliberately NOT changed: its numerator
  * maps value keys through the projections it is handed, so dropping an entity
@@ -11,7 +12,7 @@
  *
  * Extraction surfaces pass no schema and are inert by construction.
  */
-import { computeRowProgress } from "@/lib/extraction/progress";
+import { computeRequiredFieldProgress, computeRowProgress, entriesByType, valuesByCoord } from "@/lib/extraction/progress";
 import type { ProgressInstanceRow, ProgressValueRow } from "@/lib/extraction/progress";
 import { outOfScopeSectionsOnRow } from "@/lib/qa/studyTypeScope";
 import type { ExtractionField } from "@/types/extraction";
@@ -23,18 +24,37 @@ interface ScopedEntityType {
   fields: ExtractionField[];
 }
 
+/** The sections the article's own study type leaves in play. */
+function inScope(
+  templateSchema: unknown,
+  entityTypes: ScopedEntityType[],
+  instances: ProgressInstanceRow[],
+  values: ProgressValueRow[],
+): ScopedEntityType[] {
+  const excluded = outOfScopeSectionsOnRow(templateSchema, entityTypes, instances, values);
+  return entityTypes.filter((et) => !excluded.has(et.name));
+}
+
 export function scopedRowProgress(
   templateSchema: unknown,
   entityTypes: ScopedEntityType[],
   instances: ProgressInstanceRow[],
   values: ProgressValueRow[],
 ): number {
-  const excluded = outOfScopeSectionsOnRow(
-    templateSchema,
-    entityTypes,
-    instances,
-    values,
+  return computeRowProgress(instances, values, inScope(templateSchema, entityTypes, instances, values));
+}
+
+/** How many required questions of the form in force one person's answers leave open. */
+export function scopedRequiredLeft(
+  templateSchema: unknown,
+  entityTypes: ScopedEntityType[],
+  instances: ProgressInstanceRow[],
+  values: ProgressValueRow[],
+): number {
+  const {totalFields, completedFields} = computeRequiredFieldProgress(
+    valuesByCoord(values),
+    inScope(templateSchema, entityTypes, instances, values),
+    entriesByType(instances),
   );
-  const inScope = entityTypes.filter((et) => !excluded.has(et.name));
-  return computeRowProgress(instances, values, inScope);
+  return totalFields - completedFields;
 }

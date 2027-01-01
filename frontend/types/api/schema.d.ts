@@ -7221,6 +7221,11 @@ export interface components {
              */
             others: ("none" | "left" | "team") | null;
             /**
+             * Published Unanswered
+             * @description Required questions that a published quality assessment has no answer for; 0 while it is not published, and for extraction, which is not published with one.
+             */
+            published_unanswered?: number;
+            /**
              * Ready To Compare
              * @description Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.
              */

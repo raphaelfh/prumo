@@ -203,22 +203,22 @@ export function computeRowProgress(
     return Math.round((filled / instances.length) * 100);
   }
 
-  const valueMap: Record<string, unknown> = {};
-  for (const v of values) {
-    // Store the RAW envelope; computeRequiredFieldProgress peels + tests emptiness
-    // in one place (the shared oracle), so an absent_reason marker is not stripped
-    // before the predicate sees it.
-    valueMap[coordKey(v.instance_id, v.field_id)] = v.value;
-  }
-  const instanceIdsByEntityType = new Map<string, Set<string>>();
-  for (const inst of instances) {
-    let set = instanceIdsByEntityType.get(inst.entity_type_id);
-    if (!set) {
-      set = new Set();
-      instanceIdsByEntityType.set(inst.entity_type_id, set);
-    }
-    set.add(inst.id);
-  }
-  return computeRequiredFieldProgress(valueMap, entityTypes, instanceIdsByEntityType)
+  return computeRequiredFieldProgress(valuesByCoord(values), entityTypes, entriesByType(instances))
     .completionPercentage;
+}
+
+/** The raw envelopes by `coordKey`: the shared oracle peels them, so an absent reason is not stripped first. */
+export function valuesByCoord(values: readonly ProgressValueRow[]): Record<string, unknown> {
+  return Object.fromEntries(values.map((v) => [coordKey(v.instance_id, v.field_id), v.value]));
+}
+
+/** The entries of a form by section, as `computeRequiredFieldProgress` takes them. */
+export function entriesByType(instances: readonly ProgressInstanceRow[]): Map<string, Set<string>> {
+  const byType = new Map<string, Set<string>>();
+  for (const { id, entity_type_id } of instances) {
+    const set = byType.get(entity_type_id);
+    if (set) set.add(id);
+    else byType.set(entity_type_id, new Set([id]));
+  }
+  return byType;
 }

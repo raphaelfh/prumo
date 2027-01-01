@@ -7,6 +7,7 @@
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import type {ReviewKind} from '@/lib/comparison/permissions';
 import {t} from '@/lib/copy';
 import {countStatuses, type ArticleStatus} from '@/lib/hitl/articleStatus';
@@ -22,6 +23,7 @@ const COUNTED = {
 } as const satisfies Record<ListScope, string>;
 
 const BAR: Record<ArticleStatus, string> = {
+  open: 'bg-muted-foreground/25',
   todo: 'bg-muted-foreground/25',
   in_progress: 'bg-info/45',
   finished: 'bg-info',
@@ -51,8 +53,10 @@ function Tile({figure, label, detail}: {figure: number; label: string; detail?: 
 }
 
 export function ArticleProgressDashboard({kind, projectId, templateId, templateSchema, scope}: Props) {
-  const read = useArticleStatuses({kind, projectId, templateId, templateSchema, scope});
-  if (read.state === 'loading') return <ListSkeleton testId="dashboard-skeleton" />;
+  const {role, loading} = useProjectMemberRole(projectId);
+  const canAnswer = role !== 'viewer';
+  const read = useArticleStatuses({kind, projectId, templateId, templateSchema, scope, canAnswer});
+  if (loading || read.state === 'loading') return <ListSkeleton testId="dashboard-skeleton" />;
   if (read.state === 'signedOut') return <ErrorState message={t('extraction', 'progressUnavailable')} />;
   if (read.state === 'error') {
     return (
@@ -83,7 +87,7 @@ export function ArticleProgressDashboard({kind, projectId, templateId, templateS
             <Tile figure={counts.consensus} label={statusLabel('consensus')} />
             <Tile
               figure={total - counts.published - counts.consensus}
-              label={t('hitl', 'dashboardLeft')}
+              label={canAnswer ? t('hitl', 'dashboardLeft') : statusLabel('open')}
               detail={t('hitl', 'dashboardLeftHint')}
             />
           </dl>
@@ -111,7 +115,11 @@ export function ArticleProgressDashboard({kind, projectId, templateId, templateS
               </li>
             ))}
           </ul>
-          <p className="text-[12px] text-muted-foreground">{t('hitl', read.statuses.includes('ready') ? 'dashboardReadyNote' : 'dashboardOwnNote')}</p>
+          {canAnswer && (
+            <p className="text-[12px] text-muted-foreground">
+              {t('hitl', read.statuses.includes('ready') ? 'dashboardReadyNote' : 'dashboardOwnNote')}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

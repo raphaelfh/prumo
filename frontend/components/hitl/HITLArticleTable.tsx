@@ -33,7 +33,7 @@ import {
 import {Table, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {useArticleSelection} from '@/hooks/extraction/useArticleSelection';
-import {NOTHING_DONE, useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
+import {nothingDone, useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import type {ReviewKind} from '@/lib/comparison/permissions';
@@ -96,9 +96,9 @@ export function HITLArticleTable({
   // State, not a ref: the row window subscribes to the element once it exists.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 
-  const read = useArticleStatuses({kind, projectId, templateId, templateSchema, scope});
+  const read = useArticleStatuses({kind, projectId, templateId, templateSchema, scope, canAnswer});
   const articles = read.state === 'ready' ? read.articles : [];
-  const standingOf = read.state === 'ready' ? read.standingOf : () => NOTHING_DONE;
+  const standingOf = read.state === 'ready' ? read.standingOf : () => nothingDone(canAnswer);
 
   const statuses = read.state === 'ready' ? read.statuses : [];
   const fields = filterFields(statuses);

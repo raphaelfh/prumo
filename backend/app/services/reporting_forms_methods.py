@@ -177,7 +177,11 @@ async def _form(
         name=template.name,
         versions=list(versions),
         published=len(reports),
-        incomplete=len(await incomplete_assessments(db, current)),
+        incomplete=len(
+            await incomplete_assessments(
+                db, project_id=template.project_id, run_ids=[run.id for run in current]
+            )
+        ),
         by_one=sum(len(report.people) == 1 for report in reports),
         by_two=sum(len(report.people) > 1 for report in reports),
         questions_by_two=sum(len(report.by_two) for report in reports),

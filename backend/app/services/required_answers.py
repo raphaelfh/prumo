@@ -1,14 +1,14 @@
 """The required questions of a form that an article leaves without an answer: the one rule.
 
 Publishing an extraction refuses while there is one (``RunLifecycleService``, ADR 0009). A
-quality assessment is published with some left once the person said so, and the Overview and
-Methods count those (``incomplete_assessments``).
+quality assessment is published with some left once the person said so: the list of articles names
+them, and the Overview and Methods count them (``incomplete_assessments``).
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -100,20 +100,29 @@ async def unanswered_required(
     }
 
 
-async def incomplete_assessments(db: AsyncSession, runs: Sequence[ExtractionRun]) -> set[UUID]:
-    """Of ``runs``, the published quality assessments with a required question without an answer.
+async def incomplete_assessments(
+    db: AsyncSession, *, project_id: UUID, run_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    """Of the project's ``run_ids``, the published quality assessments with a required question
+    without an answer, and how many each has.
 
     From published answers only, which every member may read.
     """
-    published = [
-        run
-        for run in runs
-        if run.kind == TemplateKind.QUALITY_ASSESSMENT.value
-        and run.stage == ExtractionRunStage.FINALIZED.value
-    ]
+    if not run_ids:
+        return {}
+    run, state = ExtractionRun, ExtractionPublishedState
+    published = (
+        await db.scalars(
+            select(run).where(
+                run.project_id == project_id,
+                run.id.in_(run_ids),
+                run.kind == TemplateKind.QUALITY_ASSESSMENT.value,
+                run.stage == ExtractionRunStage.FINALIZED.value,
+            )
+        )
+    ).all()
     if not published:
-        return set()
-    state = ExtractionPublishedState
+        return {}
     rows = await db.execute(
         select(state.run_id, state.instance_id, state.field_id, state.value).where(
             state.run_id.in_([run.id for run in published])
@@ -124,4 +133,4 @@ async def incomplete_assessments(db: AsyncSession, runs: Sequence[ExtractionRun]
         if is_value_filled(value):
             answers[run_id][(entry_id, field_id)] = value
     unanswered = await unanswered_required(db, published, answers)
-    return {run_id for run_id, questions in unanswered.items() if questions}
+    return {run_id: len(questions) for run_id, questions in unanswered.items() if questions}

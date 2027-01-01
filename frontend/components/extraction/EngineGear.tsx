@@ -1,10 +1,10 @@
 /**
- * Worklist gear → "Your engine for new runs" (spec §5). Writes the VIEWER's
+ * Worklist gear → "Your engine for new runs" (spec §5). Writes the READER's
  * own row (`PUT /llm-engine/me`); the project default lives in Project
  * Settings. Rows are grouped by provider from the catalogue; each row carries
  * a scope tag from `availability` — a row with none is not selectable and
  * links to Integrations, so a pick can never lead to a guaranteed 409 at
- * kickoff, plus one group per host the viewer owns. The lock binds members, not managers; it is enforced server-side,
+ * kickoff, plus one group per host the reader owns. The lock binds members, not managers; it is enforced server-side,
  * this surface only mirrors it. One row per (user, project): the extraction
  * and QA worklists edit the same choice.
  */
@@ -87,12 +87,18 @@ function groupByProvider(
     return groups;
 }
 
+/** For whoever can start an AI run: nothing for a viewer, nor while the role is unknown. */
 export function EngineGear({projectId}: {projectId: string}) {
+    const {role, isManager} = useProjectMemberRole(projectId);
+    if (role === null || role === 'viewer') return null;
+    return <EnginePicker projectId={projectId} isManager={isManager} />;
+}
+
+function EnginePicker({projectId, isManager}: {projectId: string; isManager: boolean}) {
     const [open, setOpen] = useState(false);
     const engine = useLlmEngine(projectId);
     const setMine = useSetMyEngine(projectId);
     const clearMine = useClearMyEngine(projectId);
-    const {isManager} = useProjectMemberRole(projectId);
     const providers = useProviders();
     const mine = useMyConnections();
     const returnState = useReturnState();

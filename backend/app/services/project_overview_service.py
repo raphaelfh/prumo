@@ -159,7 +159,6 @@ async def _stage(
     questions = await ExtractionTemplateVersionRepository(db).questions_of(template_ids)
     resolver = CurrentRunResolver(db)
     published: set[UUID] = set()
-    incomplete: set[UUID] = set()
     to_publish: set[UUID] = set()
     article_of: dict[UUID, UUID] = {}
     for template_id in template_ids:
@@ -182,8 +181,8 @@ async def _stage(
             )
             or set()
         ).intersection(in_scope)
-        incomplete |= await incomplete_assessments(db, list(runs.values()))
         article_of |= {run.id: a for a, run in runs.items()}
+    incomplete = await incomplete_assessments(db, project_id=project_id, run_ids=article_of.keys())
     asking = sum(published for published, _ in questions)
     finished = await ExtractionReviewerReadyRepository(db).ready_run_ids(
         reviewer_id=user_id, run_ids=article_of.keys()

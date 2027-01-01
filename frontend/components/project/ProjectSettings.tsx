@@ -41,7 +41,8 @@ const SECTIONS: SectionConfig[] = [
   {id: 'advanced', label: t('project', 'tabAdvanced'), icon: SettingsIcon},
 ];
 
-const SECTION_IDS = new Set<string>(SECTIONS.map((s) => s.id));
+/** A viewer starts no AI run, so the engine and its keys are no business of theirs. */
+const VIEWER_SECTIONS = SECTIONS.filter((s) => s.id !== 'ai-engine');
 
 const LEGACY_PROTOCOL_SECTIONS: Record<string, 'eligibility' | 'overview'> = {
   'review-question': 'eligibility',
@@ -57,8 +58,8 @@ const STALE_FIELD_LABELS: Record<string, string> = {
 const LOAD_LATEST_ID = 'project-settings-load-latest';
 
 /** The URL owns the section: read every render, never mirrored into state. */
-function parseSection(value: string | null): SectionId {
-  return value && SECTION_IDS.has(value) ? (value as SectionId) : 'basic';
+function parseSection(value: string | null, sections: readonly SectionConfig[]): SectionId {
+  return sections.find((s) => s.id === value)?.id ?? 'basic';
 }
 
 interface ProjectSettingsProps {
@@ -83,7 +84,9 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
     );
   }, [legacyProtocolTarget, setSearchParams]);
 
-  const activeSection = parseSection(rawSection);
+  const {role, isManager} = useProjectMemberRole(projectId);
+  const sections = role === 'viewer' ? VIEWER_SECTIONS : SECTIONS;
+  const activeSection = parseSection(rawSection, sections);
   const selectSection = (id: SectionId) =>
     setSearchParams(
       (prev) => {
@@ -95,7 +98,6 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
     );
   const {project, loading, hasUnsavedChanges, updateProject, saveProject, staleFields, loadLatest, keepMine} =
     useProjectSettings(projectId);
-  const {isManager} = useProjectMemberRole(projectId);
 
   const {pathname} = useLocation();
   const save = async (): Promise<SaveOutcome> => {
@@ -141,7 +143,7 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
   return (
     <div className="@container/view h-full flex flex-col bg-background">
       <SectionLayout
-        items={SECTIONS}
+        items={sections}
         activeId={activeSection}
         onSelect={(id) => { if (id !== activeSection) selectSection(id); }}
         ariaLabel={t('project', 'settingsSectionsAria')}
