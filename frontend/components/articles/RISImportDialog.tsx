@@ -387,6 +387,7 @@ export function RISImportDialog({
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent
                 size="md"
+                keepsText
                 onCloseAutoFocus={onCloseAutoFocus}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}

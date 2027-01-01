@@ -250,7 +250,7 @@ export function ZoteroImportDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
+        <DialogContent size="lg" keepsText={importing} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
             <DialogTitle>{t('articles', 'zoteroTitle')}</DialogTitle>
           <DialogDescription>

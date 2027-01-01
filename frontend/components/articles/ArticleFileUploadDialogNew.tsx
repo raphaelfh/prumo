@@ -451,7 +451,7 @@ export function ArticleFileUploadDialogNew({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent size="lg" keepsText={isUploading} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
             <DialogTitle>{t('articles', 'addFilesToArticle')}</DialogTitle>
           <DialogDescription>
