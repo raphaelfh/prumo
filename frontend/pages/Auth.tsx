@@ -5,7 +5,7 @@ import {EmailSent} from "@/components/auth/EmailSent";
 import {NewPasswordFields} from "@/components/auth/NewPasswordFields";
 import {PasswordField} from "@/components/auth/PasswordField";
 import {authErrorMessage, isEmailNotConfirmed} from "@/lib/auth/authError";
-import type {EmailLinkAnswer} from "@/lib/auth/emailLink";
+import type {SignInNotice, SignInState} from "@/lib/auth/signInState";
 import {newPasswordProblem} from "@/lib/auth/passwordRules";
 import type {ErrorResult} from "@/lib/error-utils";
 import {resendConfirmation, resetPasswordForEmail, signInWithPassword, signUp} from "@/services/authService";
@@ -124,21 +124,32 @@ function EmailField({id, value, onChange}: { id: string; value: string; onChange
     );
 }
 
-/** What the e-mail link that opened this page did, said before the person has to guess it. */
-function LinkNotice({answer, onNewLink}: { answer: EmailLinkAnswer; onNewLink: () => void }) {
-    const refused = answer === "refused";
-    const Icon = refused ? Info : CheckCircle2;
+const NOTICES = {
+    refused: {
+        title: t("auth", "linkExpiredTitle"), desc: t("auth", "linkExpiredDesc"),
+        icon: Info, box: "border-warning/30 bg-warning/10", mark: "text-warning",
+    },
+    accepted: {
+        title: t("auth", "linkConfirmedTitle"), desc: t("auth", "linkConfirmedDesc"),
+        icon: CheckCircle2, box: "border-success/30 bg-success/10", mark: "text-success",
+    },
+    sessionEnded: {
+        title: t("auth", "sessionEnded"), desc: null,
+        icon: Info, box: "border-warning/30 bg-warning/10", mark: "text-warning",
+    },
+} as const;
+
+function Notice({notice, onNewLink}: { notice: SignInNotice; onNewLink: () => void }) {
+    const {title, desc, icon: Icon, box, mark} = NOTICES[notice];
     return (
-        <div className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm ${
-            refused ? "border-warning/30 bg-warning/10" : "border-success/30 bg-success/10"
-        }`}>
-            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${refused ? "text-warning" : "text-success"}`}/>
+        <div role="status" className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm ${box}`}>
+            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${mark}`}/>
             <div className="min-w-0 space-y-2">
                 <div>
-                    <p className="font-medium">{t("auth", refused ? "linkExpiredTitle" : "linkConfirmedTitle")}</p>
-                    <p>{t("auth", refused ? "linkExpiredDesc" : "linkConfirmedDesc")}</p>
+                    <p className="font-medium">{title}</p>
+                    {desc && <p>{desc}</p>}
                 </div>
-                {refused && (
+                {notice === "refused" && (
                     <Button type="button" variant="outline" onClick={onNewLink}>{t("auth", "sendNewLink")}</Button>
                 )}
             </div>
@@ -157,10 +168,10 @@ interface EmailProps {
 function LoginForm({
     email,
     onEmailChange,
-    linkAnswer,
+    notice,
     goTo,
 }: EmailProps & {
-    linkAnswer: EmailLinkAnswer | null;
+    notice: SignInNotice | null;
     goTo: (view: ViewState) => void;
 }) {
     const navigate = useNavigate();
@@ -184,7 +195,7 @@ function LoginForm({
             return;
         }
         toast.success(t("auth", "loginSuccess"));
-        navigate(safeReturnPath((location.state as {from?: unknown} | null)?.from));
+        navigate(safeReturnPath((location.state as SignInState | null)?.from));
     };
 
     const handleResend = async () => {
@@ -206,8 +217,8 @@ function LoginForm({
                         </Button>
                     )}
                 />
-            ) : linkAnswer && (
-                <LinkNotice answer={linkAnswer} onNewLink={() => goTo("resendConfirmation")}/>
+            ) : notice && (
+                <Notice notice={notice} onNewLink={() => goTo("resendConfirmation")}/>
             )}
 
             <EmailField
@@ -292,7 +303,7 @@ function RegisterForm({email, onEmailChange, goTo}: EmailProps & { goTo: (view: 
         // never arrive.
         if (result.data.sessionReady) {
             toast.success(t("auth", "loginSuccess"));
-            navigate(safeReturnPath((location.state as {from?: unknown} | null)?.from));
+            navigate(safeReturnPath((location.state as SignInState | null)?.from));
         } else {
             goTo("confirmationSent");
         }
@@ -427,9 +438,7 @@ export default function Auth() {
     const [params] = useSearchParams();
     const [view, setView] = useState<ViewState>(params.get("view") === "forgotPassword" ? "forgotPassword" : "login");
     const location = useLocation();
-    const [linkAnswer, setLinkAnswer] = useState<EmailLinkAnswer | null>(
-        (location.state as {emailLink?: EmailLinkAnswer} | null)?.emailLink ?? null,
-    );
+    const [notice, setNotice] = useState<SignInNotice | null>((location.state as SignInState | null)?.notice ?? null);
     const [email, setEmail] = useState("");
     const {title, subtitle} = VIEW_HEADINGS[view];
 
@@ -443,7 +452,7 @@ export default function Auth() {
     }, [view]);
 
     const goTo = (next: ViewState) => {
-        setLinkAnswer(null);
+        setNotice(null);
         setView(next);
     };
     const emailProps = {email, onEmailChange: setEmail};
@@ -471,7 +480,7 @@ export default function Auth() {
                         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
                     </div>
 
-                    {view === "login" && <LoginForm {...emailProps} linkAnswer={linkAnswer} goTo={goTo}/>}
+                    {view === "login" && <LoginForm {...emailProps} notice={notice} goTo={goTo}/>}
                     {view === "register" && <RegisterForm {...emailProps} goTo={goTo}/>}
                     {view === "forgotPassword" && (
                         <EmailRequestForm

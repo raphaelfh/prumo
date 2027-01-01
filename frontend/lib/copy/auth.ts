@@ -41,6 +41,7 @@ export const auth = {
     rightsReserved: 'All rights reserved',
 
     // Login form
+    sessionEnded: 'Your session ended. Sign in to go on.',
     loginSuccess: 'Signed in successfully!',
     email: 'Email',
     emailPlaceholder: 'you@example.com',
