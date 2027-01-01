@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
-from app.models.article_duplicate import ArticleDuplicatePair
-from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
+from app.repositories.duplicate_repository import CandidateSource, LatestVerdict, StoredPair
 from app.schemas.duplicates import MatchLabel
 from app.services.duplicate_rules import (
     Finding,
@@ -51,7 +50,7 @@ class Group:
     """Equal while the group means the same to the person who answers it."""
 
 
-def stored_finding(pair: ArticleDuplicatePair) -> Finding:
+def stored_finding(pair: StoredPair) -> Finding:
     """What the check found between the two records of a stored pair."""
     return Finding(pair.certain, cast(MatchLabel, pair.label), pair.score)
 
@@ -78,9 +77,13 @@ def groups(
     return [_group(by_id, members, edges, distinct) for members in sorted(_parts(edges), key=order)]
 
 
-def group_count(waiting: Sequence[WaitingPair]) -> int:
-    """How many :func:`groups` the waiting pairs make."""
-    return len(_parts(_joined(waiting)))
+def group_count(ends: Iterable[tuple[UUID, UUID]]) -> int:
+    """How many :func:`groups` the pairs between these records make."""
+    edges: defaultdict[UUID, set[UUID]] = defaultdict(set)
+    for a, b in ends:
+        edges[a].add(b)
+        edges[b].add(a)
+    return len(_parts(edges))
 
 
 def held_for(
@@ -114,7 +117,7 @@ def _joined(waiting: Sequence[WaitingPair]) -> _Edges:
     return edges
 
 
-def _parts(edges: _Edges) -> list[set[UUID]]:
+def _parts(edges: Mapping[UUID, Collection[UUID]]) -> list[set[UUID]]:
     """The connected parts, without recursion: a chain may be thousands long."""
     seen: set[UUID] = set()
     parts: list[set[UUID]] = []
@@ -123,7 +126,7 @@ def _parts(edges: _Edges) -> list[set[UUID]]:
             continue
         part, reached = {start}, [start]
         while reached:
-            new = edges[reached.pop()].keys() - part
+            new = set(edges[reached.pop()]) - part
             part |= new
             reached.extend(new)
         seen |= part

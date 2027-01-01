@@ -18,7 +18,7 @@ from app.models.study import Study, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.services.article_delete_service import delete_project_articles
-from app.services.duplicate_read_service import waiting_groups
+from app.services.duplicate_read_service import waiting_group_count, waiting_groups
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
@@ -51,7 +51,10 @@ async def _get(
 async def _read(db: AsyncSession, project_id: UUID, read: str, **params: Any) -> dict[str, Any]:
     response = await _get(db, project_id, read, **params)
     assert response.status_code == 200, response.text
-    return response.json()["data"]
+    data = response.json()["data"]
+    if read == "groups":  # the count is made without the records, and is the same
+        assert await waiting_group_count(db, project_id) == data["total"]
+    return data
 
 
 async def _articles(db: AsyncSession, project_id: UUID, count: int) -> list[UUID]:

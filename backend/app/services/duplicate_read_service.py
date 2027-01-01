@@ -7,6 +7,7 @@ every read, by the rulings that stand now.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +33,13 @@ from app.services.duplicate_check_service import (
     stored_moved_pairs,
 )
 from app.services.duplicate_groups import Group, group_count, groups, held_for, stored_finding
-from app.services.duplicate_rules import FoundPair, WaitingPair, live_record, waiting_pairs
+from app.services.duplicate_rules import (
+    FoundPair,
+    WaitingPair,
+    live_record,
+    standing_pairs,
+    waiting_pairs,
+)
 from app.services.profile_names import profile_names
 
 # What one group sends, and what one page does; the first group is always sent.
@@ -46,9 +53,14 @@ async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
 
 
 async def waiting_group_count(db: AsyncSession, project_id: UUID) -> int:
-    """How many :func:`waiting_groups` there are, without putting their copies in order."""
-    _, waiting, _ = await _waiting(db, project_id)
-    return group_count(waiting)
+    """How many :func:`waiting_groups` there are, without reading what the records say."""
+    at = await _standing(db, project_id)
+    known = at.paired
+    if keepers := at.live - at.paired:
+        repo = DuplicateRepository(db)
+        known = known | await repo.present(project_id=project_id, article_ids=list(keepers))
+    standing = standing_pairs(known, at.found, removed_into=at.removed_into, closed=at.closed)
+    return group_count((a, b) for _, a, b in standing)
 
 
 async def held_copies(db: AsyncSession, project_id: UUID) -> dict[UUID, UUID]:
@@ -66,30 +78,56 @@ async def held_copies(db: AsyncSession, project_id: UUID) -> dict[UUID, UUID]:
     return held_for(by_id, waiting)
 
 
+@dataclass(frozen=True)
+class _Standing:
+    """The stored pairs, and what was ruled since."""
+
+    found: list[FoundPair]
+    paired: set[UUID]
+    """The records of ``found``, all in the project."""
+    latest: list[LatestVerdict]
+    removed_into: dict[UUID, UUID]
+
+    @property
+    def live(self) -> set[UUID]:
+        """What stands for them today; the keeper of a removed record may be in no stored pair."""
+        return {r for end in self.paired if (r := live_record(end, self.removed_into))}
+
+    @property
+    def closed(self) -> set[frozenset[UUID]]:
+        return {
+            frozenset({v.article_id, v.kept_article_id})
+            for v in self.latest
+            if v.verdict in CLOSING
+        }
+
+
+async def _standing(db: AsyncSession, project_id: UUID) -> _Standing:
+    repo = DuplicateRepository(db)
+    stored = await repo.stored_pairs(project_id=project_id)
+    if not stored:
+        return _Standing([], set(), [], {})
+    return _Standing(
+        found=[FoundPair(p.article_id, p.kept_article_id, stored_finding(p)) for p in stored],
+        paired={end for p in stored for end in (p.article_id, p.kept_article_id)},
+        latest=await repo.latest_verdicts(project_id=project_id),
+        removed_into=await repo.removed_into(project_id=project_id),
+    )
+
+
 async def _waiting(
     db: AsyncSession, project_id: UUID
 ) -> tuple[dict[UUID, CandidateSource], list[WaitingPair], list[LatestVerdict]]:
     """The live records of the stored pairs, the pairs that wait and every latest verdict."""
-    repo = DuplicateRepository(db)
-    stored = await repo.stored_pairs(project_id=project_id)
-    if not stored:
+    at = await _standing(db, project_id)
+    if not at.found:
         return {}, [], []
-    latest = await repo.latest_verdicts(project_id=project_id)
-    removed_into = await repo.removed_into(project_id=project_id)
-    paired = {end for p in stored for end in (p.article_id, p.kept_article_id)}
-    # The keeper of a removed record may be in no stored pair.
-    live = {record for end in paired if (record := live_record(end, removed_into))}
-    sources = await repo.article_sources(project_id=project_id, article_ids=list(live))
-    by_id = {s.article_id: s for s in sources}
-    waiting = waiting_pairs(
-        by_id,
-        [FoundPair(p.article_id, p.kept_article_id, stored_finding(p)) for p in stored],
-        removed_into=removed_into,
-        closed={
-            frozenset({v.article_id, v.kept_article_id}) for v in latest if v.verdict in CLOSING
-        },
+    sources = await DuplicateRepository(db).article_sources(
+        project_id=project_id, article_ids=list(at.live)
     )
-    return by_id, waiting, latest
+    by_id = {s.article_id: s for s in sources}
+    waiting = waiting_pairs(by_id, at.found, removed_into=at.removed_into, closed=at.closed)
+    return by_id, waiting, at.latest
 
 
 class DuplicateReadService:
