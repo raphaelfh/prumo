@@ -190,8 +190,10 @@ export function useGuardedHistory(): void {
   useEffect(
     () =>
       trapHistory((to, go) => {
+        const {waiting} = useLeaveGuardStore.getState();
         // Another Back over the question is no answer to it.
-        if (useLeaveGuardStore.getState().waiting === null && closeWhatCovers()) return false;
+        if (waiting !== null && !waiting.quiet) return false;
+        if (waiting === null && closeWhatCovers()) return false;
         const losing = lostBy(to);
         if (losing.length > 0) ask({run: go, to, pages: losing, endsSession: false});
         return losing.length === 0;
