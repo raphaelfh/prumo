@@ -53,7 +53,13 @@ function differenceSentences(form: Form): string[] {
 export function formLines({forms: facts}: MethodsFactsRead): string[] {
   // An older server sends no such field.
   if (!facts || facts.in_review === 0) return [];
-  return KINDS.flatMap(([kind, opening, gap]) => {
+  const {in_review: total, selected_outside: outside = 0} = facts;
+  // Two figures of the diagram make up the total of the sentences below.
+  const split =
+    outside === 0
+      ? []
+      : [fill(t('reporting', 'mInReview'), {total: grouped(total), included: grouped(total - outside), outside: grouped(outside)})];
+  const lines = KINDS.flatMap(([kind, opening, gap]) => {
     const forms = facts.forms.filter((form) => form.kind === kind);
     if (forms.length === 0) return [t('reporting', gap)];
     return forms.map((form) =>
@@ -70,4 +76,5 @@ export function formLines({forms: facts}: MethodsFactsRead): string[] {
       ].join(' '),
     );
   });
+  return [...split, ...lines];
 }

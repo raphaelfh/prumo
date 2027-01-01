@@ -137,6 +137,15 @@ class OverviewStage(BaseModel):
     published: int = Field(
         description="Included reports with a finalized run on an active template."
     )
+    # Always sent; the factories only make them optional in the generated type, for an older API.
+    external_in_scope: int = Field(
+        default_factory=lambda: 0,
+        description="Reports selected outside prumo that screening did not include: counted here, "
+        "never in `in_scope`.",
+    )
+    external_published: int = Field(
+        default_factory=lambda: 0, description="Of `external_in_scope`, those published."
+    )
 
 
 class ProjectOverviewRead(BaseModel):

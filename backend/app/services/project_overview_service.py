@@ -11,7 +11,7 @@ fields, never summed. The read succeeds or fails whole: nothing is returned part
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from uuid import UUID
@@ -19,7 +19,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError
-from app.models.extraction import ExtractionRunStage
+from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.extraction_versioning import TemplateKind
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.extraction_reviewer_ready_repository import (
@@ -47,6 +47,7 @@ from app.services.article_progress_service import articles_ready_to_compare, oth
 from app.services.current_run import CurrentRunResolver
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies, waiting_group_count
+from app.services.external_selection_service import external_scope_ids
 from app.services.prisma_service import identification
 from app.services.project_overview_actions import OverviewFacts, StageFacts, choose_next_action
 from app.services.project_read_service import template_summaries
@@ -137,12 +138,17 @@ async def _may_answer_first(db: AsyncSession, project_id: UUID, roles: Screening
     )
 
 
+def _finalized(runs: Mapping[UUID, ExtractionRun]) -> set[UUID]:
+    return {a for a, run in runs.items() if run.stage == ExtractionRunStage.FINALIZED.value}
+
+
 async def _stage(
     db: AsyncSession,
     project_id: UUID,
     templates: Sequence[McpTemplateSummary],
     kind: TemplateKind,
     in_scope: Sequence[UUID],
+    external: Collection[UUID],
     *,
     user_id: UUID,
     can_review: bool,
@@ -151,20 +157,21 @@ async def _stage(
     for them: those whose current run still takes answers, or that have none, and that they have
     not marked as finished. Of a colleague's mark only ``articles_ready_to_compare`` tells
     anything; what somebody finished alone is theirs to publish. A form that was published with no question asks nobody anything: no report is left
-    for it."""
+    for it. ``external`` are the reports selected outside prumo that screening did not include: the
+    card counts them apart."""
     template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
     questions = await ExtractionTemplateVersionRepository(db).questions_of(template_ids)
     resolver = CurrentRunResolver(db)
     published: set[UUID] = set()
+    external_published: set[UUID] = set()
     to_publish: set[UUID] = set()
     article_of: dict[UUID, UUID] = {}
     for template_id in template_ids:
         runs = await resolver.current_by_article(
-            project_id=project_id, template_id=template_id, article_ids=in_scope
+            project_id=project_id, template_id=template_id, article_ids=[*in_scope, *external]
         )
-        published |= {
-            a for a, run in runs.items() if run.stage == ExtractionRunStage.FINALIZED.value
-        }
+        external_published |= _finalized({a: runs.pop(a) for a in external if a in runs})
+        published |= _finalized(runs)
         to_publish |= {
             a for a, run in runs.items() if run.stage == ExtractionRunStage.CONSENSUS.value
         }
@@ -192,7 +199,11 @@ async def _stage(
             set(in_scope) - published - to_publish - {article_of[run_id] for run_id in finished}
         )
     card = OverviewStage(
-        active_templates=len(template_ids), in_scope=len(in_scope), published=len(published)
+        active_templates=len(template_ids),
+        in_scope=len(in_scope),
+        published=len(published),
+        external_in_scope=len(external),
+        external_published=len(external_published),
     )
     return card, StageFacts(
         templates=asking,
@@ -244,6 +255,7 @@ async def build_overview(
         project_id,
         templates,
         in_scope=included.ids,
+        external=set(await external_scope_ids(db, project_id)).difference(included.ids),
         user_id=user_id,
         can_review=roles.can_review,
     )

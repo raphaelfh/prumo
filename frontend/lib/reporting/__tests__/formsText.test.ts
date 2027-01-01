@@ -83,6 +83,12 @@ describe('what Methods says of extraction and quality', () => {
     expect(formLines(facts({in_review: 0, forms: []}))).toEqual([]);
   });
 
+  it('says how the total is made up once reports were selected outside prumo', () => {
+    const [split] = formLines(facts({in_review: 7, selected_outside: 2, forms: [FORM]}));
+    expect(split).toBe('Reports in the review: 7, of which 5 by screening and 2 selected outside prumo.');
+    expect(lines(FORM).join('\n')).not.toContain('selected outside prumo');
+  });
+
   it.each([[null], [undefined]])('says nothing for an older server that sends %s', (forms) => {
     expect(formLines(facts(forms))).toEqual([]);
     expect(aiUseText(facts(forms))).toBeNull();

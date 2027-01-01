@@ -16022,6 +16022,11 @@
             "description": "Included reports and those selected outside prumo; every record while screening is not set up.",
             "title": "In Review",
             "type": "integer"
+          },
+          "selected_outside": {
+            "description": "Of `in_review`, those selected outside prumo that screening did not include.",
+            "title": "Selected Outside",
+            "type": "integer"
           }
         },
         "required": [
@@ -16064,7 +16069,7 @@
             "type": "integer"
           },
           "settled_by_pair": {
-            "description": "Records with differing answers, settled by one of the people who gave them.",
+            "description": "Records with differing answers, settled by one of the people who gave them, alone.",
             "title": "Settled By Pair",
             "type": "integer"
           },
@@ -17123,6 +17128,16 @@
         "properties": {
           "active_templates": {
             "title": "Active Templates",
+            "type": "integer"
+          },
+          "external_in_scope": {
+            "description": "Reports selected outside prumo that screening did not include: counted here, never in `in_scope`.",
+            "title": "External In Scope",
+            "type": "integer"
+          },
+          "external_published": {
+            "description": "Of `external_in_scope`, those published.",
+            "title": "External Published",
             "type": "integer"
           },
           "in_scope": {

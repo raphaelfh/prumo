@@ -52,7 +52,7 @@ class MethodsPhaseFacts(BaseModel):
         "disagreement. Unanswered records selected outside prumo are not counted."
     )
     settled_by_pair: int = Field(
-        description="Records with differing answers, settled by one of the people who gave them."
+        description="Records with differing answers, settled by one of the people who gave them, alone."
     )
     settled_by_other: int = Field(
         description="Records with differing answers, settled by somebody who did not answer."
@@ -301,6 +301,10 @@ class MethodsForms(BaseModel):
     in_review: int = Field(
         description="Included reports and those selected outside prumo; every record while "
         "screening is not set up."
+    )
+    selected_outside: int = Field(
+        default_factory=lambda: 0,
+        description="Of `in_review`, those selected outside prumo that screening did not include.",
     )
     forms: list[MethodsForm] = Field(
         description="Active forms with a published report, extraction first."
