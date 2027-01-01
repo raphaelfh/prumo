@@ -158,9 +158,7 @@ async def open_run_for_write(
             _stage_message(run, expect), reason="stage", run_id=run_id, stage=run.stage
         )
     if instance_id is not None and field_id is not None:
-        await assert_on_coordinate(
-            db, run_id=run_id, instance_id=instance_id, field_ids=(field_id,)
-        )
+        await assert_on_coordinates(db, run_id=run_id, coordinates=[(instance_id, field_id)])
     return run
 
 
@@ -172,41 +170,48 @@ def _stage_message(run: ExtractionRun, expect: StageSet) -> str:
     return f"Run {run.id} stage is '{run.stage}', not one of {listed}"
 
 
-async def assert_on_coordinate(
-    db: AsyncSession, *, run_id: UUID, instance_id: UUID, field_ids: Collection[UUID]
+async def assert_on_coordinates(
+    db: AsyncSession, *, run_id: UUID, coordinates: Collection[tuple[UUID, UUID]]
 ) -> None:
-    """Every field in ``field_ids`` sits on the run's coordinate through ``instance_id``.
+    """Every ``(instance, field)`` in ``coordinates`` sits on the run.
 
     Coherent means the instance belongs to the run's template AND article
     (runs and instances are both per-article, so a template-coherent instance
-    from another article is still refused — #79), and each field belongs to
-    the instance's entity type. :func:`open_run_for_write` binds one field;
-    ``ProposalLanding`` binds a section's fields in this one read, under the
-    run lock it already holds.
+    from another article is still refused — #79), and the field belongs to
+    the instance's entity type. :func:`open_run_for_write` binds one;
+    ``ProposalLanding`` a section's and ``keep_published`` a form's, each in
+    this one read, under the run lock they already hold.
     """
-    wanted = set(field_ids)
-    result = await db.execute(
-        text(
-            """
-            SELECT count(DISTINCT f.id)
-            FROM public.extraction_runs r
-            JOIN public.extraction_instances i
-              ON i.id = :instance_id
-             AND i.template_id = r.template_id
-             AND i.article_id = r.article_id
-            JOIN public.extraction_entity_types et
-              ON et.id = i.entity_type_id
-            JOIN public.extraction_fields f
-              ON f.id = ANY(:field_ids) AND f.entity_type_id = et.id
-            WHERE r.id = :run_id
-            """
-        ),
-        {"run_id": run_id, "instance_id": instance_id, "field_ids": list(wanted)},
-    )
-    if result.scalar() != len(wanted):
+    wanted = set(coordinates)
+    found = {
+        (instance_id, field_id)
+        for instance_id, field_id in (
+            await db.execute(
+                text(
+                    """
+                    SELECT i.id, f.id
+                    FROM unnest(CAST(:instance_ids AS uuid[]), CAST(:field_ids AS uuid[]))
+                      AS wanted(instance_id, field_id)
+                    JOIN public.extraction_runs r ON r.id = :run_id
+                    JOIN public.extraction_instances i
+                      ON i.id = wanted.instance_id
+                     AND i.template_id = r.template_id
+                     AND i.article_id = r.article_id
+                    JOIN public.extraction_fields f
+                      ON f.id = wanted.field_id AND f.entity_type_id = i.entity_type_id
+                    """
+                ),
+                {
+                    "run_id": run_id,
+                    "instance_ids": [instance_id for instance_id, _ in wanted],
+                    "field_ids": [field_id for _, field_id in wanted],
+                },
+            )
+        ).all()
+    }
+    if missing := sorted(f"{instance}/{field}" for instance, field in wanted - found):
         raise RunWriteError(
-            f"Coordinate mismatch: run={run_id} instance={instance_id} "
-            f"field={', '.join(sorted(str(f) for f in wanted))}",
+            f"Coordinate mismatch: run={run_id} instance/field={', '.join(missing)}",
             reason="coordinate",
             run_id=run_id,
         )

@@ -13479,7 +13479,7 @@
             "items": {
               "$ref": "#/components/schemas/RunCoordinate"
             },
-            "maxItems": 5000,
+            "maxItems": 2000,
             "minItems": 1,
             "title": "Coordinates",
             "type": "array"

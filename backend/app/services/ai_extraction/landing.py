@@ -10,7 +10,7 @@ call:
    AFTER the external work, under the lock — a republish that re-pinned the
    run while the model ran is honoured, a live-only rules change is not;
 3. the section's singleton instance is resolved (created when missing);
-4. ``assert_on_coordinate`` binds every candidate field to the instance's
+4. ``assert_on_coordinates`` binds every candidate field to the instance's
    coordinate — once, for all of them;
 5. N proposal rows land with their evidence, and the section's provenance
    snapshot is merged into ``run.results``.
@@ -51,7 +51,7 @@ from app.repositories import ExtractionInstanceRepository, ExtractionRunReposito
 from app.repositories.extraction_proposal_repository import ExtractionProposalRepository
 from app.schemas.llm_target import LlmTarget
 from app.services.entity_key import resolve_instance
-from app.services.extraction_run_write import assert_on_coordinate, open_run_for_write
+from app.services.extraction_run_write import assert_on_coordinates, open_run_for_write
 from app.services.extraction_snapshot import pinned_template_rules
 from app.services.llm_field_filter import LlmFieldFilter, llm_field_filter_of
 from app.services.run_engine_freeze import build_proposal_engine
@@ -247,11 +247,10 @@ class ProposalLanding:
                 return 0
             if isinstance(instance, SingletonSlot):
                 instance = await self._singleton(locked, section, instance.parent_instance_id)
-            await assert_on_coordinate(
+            await assert_on_coordinates(
                 self._db,
                 run_id=locked.id,
-                instance_id=instance.id,
-                field_ids=[c.field_id for c in kept],
+                coordinates=[(instance.id, c.field_id) for c in kept],
             )
             landed = await self._write(locked.id, instance.id, kept, source, generation)
             await self._db.flush()

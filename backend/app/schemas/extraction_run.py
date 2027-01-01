@@ -62,7 +62,7 @@ class RunCoordinate(BaseModel):
 class KeepPublishedRequest(BaseModel):
     """The questions whose previously published value the caller keeps as their own answer."""
 
-    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=5000)
+    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=2000)
 
 
 class CreateConsensusRequest(BaseModel):
