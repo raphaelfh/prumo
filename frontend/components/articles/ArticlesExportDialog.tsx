@@ -30,6 +30,7 @@ import {
     type FileScope,
     type StartExportResult,
 } from "@/services/articlesExportService";
+import {useFocusReturn} from "@/hooks/useFocusReturn";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 import {createArticlesExportJob} from "@/types/background-jobs";
 
@@ -71,6 +72,7 @@ export function ArticlesExportDialog({
     const [formats, setFormats] = useState<ExportFormat[]>(["csv"]);
     const [fileScope, setFileScope] = useState<FileScope>("none");
     const [articleScope, setArticleScope] = useState<ArticleScope>(defaultArticleScope);
+    const giveFocusBack = useFocusReturn(open);
     const [submitting, setSubmitting] = useState(false);
 
     const articleIds =
@@ -130,7 +132,7 @@ export function ArticlesExportDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent size="md">
+            <DialogContent size="md" onCloseAutoFocus={giveFocusBack}>
                 <DialogHeader>
                     <DialogTitle>{t("articles", "exportTitle")}</DialogTitle>
                     <DialogDescription>{t("articles", "exportDesc")}</DialogDescription>

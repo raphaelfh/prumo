@@ -13,6 +13,7 @@
  *  - single-user mode is single-tool: reviewer eligibility is per template
  */
 
+import {useState} from "react";
 import {describe, it, expect, vi, beforeEach, afterEach} from "vitest";
 import {render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -697,5 +698,35 @@ describe("HITLExportDialog", () => {
             reviewer_id: null,
             include_ai_metadata: false,
         });
+    });
+});
+
+describe("HITLExportDialog — keyboard", () => {
+    function Opener() {
+        const [open, setOpen] = useState(false);
+        return (
+            <QueryClientProvider client={new QueryClient()}>
+                <button type="button" onClick={() => setOpen(true)}>Open export</button>
+                <HITLExportDialog
+                    open={open}
+                    onOpenChange={setOpen}
+                    projectId="p1"
+                    projectName="Demo"
+                    templates={[PROBAST]}
+                    currentListIds={["a1"]}
+                    scope="included"
+                    isManager
+                />
+            </QueryClientProvider>
+        );
+    }
+
+    it("gives the focus back to what opened it", async () => {
+        const user = userEvent.setup();
+        render(<Opener />);
+        await user.click(screen.getByRole("button", {name: "Open export"}));
+        await screen.findByRole("dialog");
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.getByRole("button", {name: "Open export"})).toHaveFocus());
     });
 });

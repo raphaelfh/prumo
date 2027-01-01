@@ -50,6 +50,7 @@ import {extractionExportErrorText} from "@/lib/extraction-export-errors";
 import {useEligibleReviewers} from "@/hooks/exports/useEligibleReviewers";
 import {useAuth} from "@/contexts/AuthContext";
 import {startExport} from "@/services/extractionExportService";
+import {useFocusReturn} from "@/hooks/useFocusReturn";
 import {useExportPreview} from "@/hooks/extraction/useExportPreview";
 import type {ListScope} from "@/lib/scope";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
@@ -137,6 +138,7 @@ export function HITLExportDialog({
     const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>(
         templates.length > 0 ? [templates[0].id] : [],
     );
+    const giveFocusBack = useFocusReturn(open);
     const [includeAiMetadata, setIncludeAiMetadata] = useState(false);
     const [anonymizeReviewerNames, setAnonymizeReviewerNames] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -393,7 +395,7 @@ export function HITLExportDialog({
 
     return (
         <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : dismiss())}>
-            <DialogContent size="md">
+            <DialogContent size="md" onCloseAutoFocus={giveFocusBack}>
                 <DialogHeader>
                     <DialogTitle>{t("extraction", "exportDialogTitle")}</DialogTitle>
                     <DialogDescription>
