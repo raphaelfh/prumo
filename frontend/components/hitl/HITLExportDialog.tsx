@@ -582,26 +582,7 @@ export function HITLExportDialog({
                     )}
 
                     {/* 3. Sheets to include */}
-                    <ExportShapeSelector shape={shape} onChange={setShape} hasAnalysis={hasAnalysis}>
-                        {noRows && (
-                            <div
-                                id={noRowsId}
-                                role="status"
-                                className="space-y-1 rounded-md border border-border/50 px-3 py-2 text-[13px] text-foreground"
-                                data-testid="extraction-export-no-rows"
-                            >
-                                {noRows === "unmapped" ? (
-                                    <>
-                                        <p className="font-medium">{t("analysis", "setupTitle")}</p>
-                                        <p>{t("analysis", isManager ? "setupManager" : "setupMember")}</p>
-                                    </>
-                                ) : (
-                                    <p>{t("analysis", "exportNoNumbers")}</p>
-                                )}
-                                {isManager && <ChooseNumbersLink projectId={projectId} onClick={dismiss}/>}
-                            </div>
-                        )}
-                    </ExportShapeSelector>
+                    <ExportShapeSelector shape={shape} onChange={setShape} hasAnalysis={hasAnalysis}/>
 
                     {/* 4. Additional content */}
                     <div className="space-y-3">
@@ -696,6 +677,26 @@ export function HITLExportDialog({
                         </p>
                     )}
                 </DialogBody>
+
+                {/* Why there is nothing to export yet, where it is seen without scrolling. */}
+                {noRows && (
+                    <DialogError
+                        id={noRowsId}
+                        role="status"
+                        className="text-foreground"
+                        data-testid="extraction-export-no-rows"
+                    >
+                        {noRows === "unmapped" ? (
+                            <>
+                                <p className="font-medium">{t("analysis", "setupTitle")}</p>
+                                <p>{t("analysis", isManager ? "setupManager" : "setupMember")}</p>
+                            </>
+                        ) : (
+                            <p>{t("analysis", "exportNoNumbers")}</p>
+                        )}
+                        {isManager && <ChooseNumbersLink projectId={projectId} onClick={dismiss}/>}
+                    </DialogError>
+                )}
 
                 {/* What failed (FR-031), beside the buttons whatever the body shows. */}
                 {error && (

@@ -81,6 +81,8 @@ describe("HITLExportDialog — an analysis dataset without rows", () => {
             "/projects/p1?tab=extraction&extractionTab=configuration",
         );
         expect(screen.getByTestId("extraction-export-submit")).toBeDisabled();
+        // Outside the part that scrolls, next to the buttons.
+        expect(note.parentElement).toBe(screen.getByRole("dialog"));
         // The reason is tied to the button, for who cannot see the note.
         expect(screen.getByTestId("extraction-export-submit")).toHaveAccessibleDescription(/No numbers are in the analysis yet/);
     });

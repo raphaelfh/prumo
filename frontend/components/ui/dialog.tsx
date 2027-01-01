@@ -80,7 +80,7 @@ DialogBody.displayName = 'DialogBody';
 
 /**
  * What went wrong, between the body and the footer: it stands outside what scrolls, so it is seen
- * from any place in the body, beside the button that was pressed.
+ * from any place in the body, beside the button that was pressed. What only informs says `role="status"`.
  */
 const DialogError = ({className, ...props}: React.HTMLAttributes<HTMLDivElement>) => (
   <div role="alert" className={cn(overlayError, className)} {...props} />

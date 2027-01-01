@@ -2,8 +2,6 @@
  * The "sheets to include" radio group of the HITL export dialog, plus the
  * note shown when the analysis shape locks the other options.
  */
-import type {ReactNode} from "react";
-
 import {Label} from "@/components/ui/label";
 import {RadioGroup, RadioGroupItem} from "@/components/ui/radio-group";
 import {t} from "@/lib/copy";
@@ -41,11 +39,9 @@ interface ExportShapeSelectorProps {
     onChange: (shape: ExtractionExportShape) => void;
     /** Only a form whose questions can be chosen for the analysis has an analysis dataset. */
     hasAnalysis: boolean;
-    /** What the person must know of the kind they chose. */
-    children?: ReactNode;
 }
 
-export function ExportShapeSelector({shape, onChange, hasAnalysis, children}: ExportShapeSelectorProps) {
+export function ExportShapeSelector({shape, onChange, hasAnalysis}: ExportShapeSelectorProps) {
     return (
         <div className="space-y-3">
             <Label>{t("extraction", "exportShapeLabel")}</Label>
@@ -80,7 +76,6 @@ export function ExportShapeSelector({shape, onChange, hasAnalysis, children}: Ex
                     {t("extraction", "exportAnalysisLocked")}
                 </p>
             )}
-            {children}
         </div>
     );
 }
