@@ -40,13 +40,14 @@ export function reopenRevisionQuestion(): QuestionText {
 
 /** What one person's Finish leaves open on their own form. */
 export interface FinishGaps {
-  /** Published before the reopen, and neither kept, changed nor cleared. */
+  /** Published before the reopen, and with no answer on the form now. */
   unkept: number;
   /** Questions with no answer, those left out. */
   empty: number;
 }
 
-/** The words of Finish; `publishes` when the same click publishes (a person alone). Null when nothing is open. */
+/** The words of Finish; `publishes` when the same click publishes (a person alone). On a team a colleague
+ * may still answer what is left out. Null when nothing is open. */
 export function finishQuestion({ unkept, empty }: FinishGaps, publishes: boolean): QuestionText | null {
   if (unkept === 0 && empty === 0) return null;
   const lines: string[] = [];
@@ -56,7 +57,7 @@ export function finishQuestion({ unkept, empty }: FinishGaps, publishes: boolean
       ? counted(empty, t('runs', 'finishEmptyTooOne'), t('runs', 'finishEmptyToo'))
       : counted(empty, t('runs', 'finishEmptyOne'), t('runs', 'finishEmpty')));
   }
-  if (unkept > 0) lines.push(t('runs', 'finishUnkeptEffect'));
+  if (unkept > 0) lines.push(publishes ? t('runs', 'finishUnkeptEffect') : t('runs', 'finishUnkeptTeamEffect'));
   else lines.push(publishes ? t('runs', 'finishPublishEffect') : t('runs', 'finishEffect'));
   const keep = publishes ? t('runs', 'publishKeep') : t('runs', 'finishKeep');
   const anyway = publishes ? t('runs', 'publishAnyway') : t('runs', 'finishAnyway');
@@ -67,17 +68,16 @@ export function finishQuestion({ unkept, empty }: FinishGaps, publishes: boolean
   };
 }
 
-/** A person alone publishes, and somebody who left the project had answered differently. */
-export function answersDifferQuestion(): QuestionText {
-  return {
-    title: t('runs', 'answersDifferTitle'),
-    lines: [t('runs', 'answersDifferEffect')],
-    confirmLabel: t('runs', 'answersDifferConfirm'),
-  };
-}
-
-/** Null when every expected reviewer is ready. The count is all it says about them (blind review). */
-export function startConsensusQuestion(p: { ready: number; expected: number }): QuestionText | null {
+/** Null when every expected reviewer is ready. The count is all it says about them (blind review).
+ * `othersLeft`: whoever else worked here can no longer answer, which is why this person compares. */
+export function startConsensusQuestion(p: { ready: number; expected: number; othersLeft: boolean }): QuestionText | null {
+  if (p.othersLeft) {
+    return {
+      title: t('runs', 'othersLeftTitle'),
+      lines: [t('runs', 'othersLeftEffect'), t('runs', 'startConsensusEffect')],
+      confirmLabel: t('extraction', 'runHeaderStartConsensus'),
+    };
+  }
   if (p.ready >= p.expected) return null;
   return {
     title: t('runs', 'startConsensusTitle'),
@@ -96,7 +96,7 @@ export function finalizeQuestion(p: {
   singleFiller: number;
   /** Required questions nobody answered (quality assessment has no gate on them). */
   unanswered: number;
-  /** Published before the reopen, and in nobody's answers now. */
+  /** Published before the reopen, and with no answer now. */
   dropped: number;
 }): QuestionText | null {
   const lines: string[] = [];

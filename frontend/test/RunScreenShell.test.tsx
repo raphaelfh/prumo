@@ -93,6 +93,7 @@ function Harness({ kind, view, permissions, worklist, progress, values }: Harnes
     unkept: [],
     keepPublished: async () => true,
     goToNextGap: () => null,
+    goToFirst: () => undefined,
     projectId: "p1",
     runId: view.run.id,
     runDetail: view,

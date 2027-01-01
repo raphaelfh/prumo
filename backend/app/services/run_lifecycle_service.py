@@ -104,12 +104,6 @@ class DivergenceRationaleError(InvalidStageTransitionError):
     """A published judgment overrides its derived default with no rationale."""
 
 
-class AnswersDifferError(InvalidStageTransitionError):
-    """Reviewers gave different answers to a question and nobody settled it."""
-
-    CODE = "ANSWERS_DIFFER"
-
-
 class PublishedValuesDroppedError(InvalidStageTransitionError):
     """The revision would leave published answers out, more than the person agreed to.
 
@@ -365,7 +359,7 @@ class RunLifecycleService:
             raise InvalidStageTransitionError(moved_on_message(run.stage))
         to_publish, unresolved = await self._agreed_unpublished_values(run)
         if unresolved:
-            raise AnswersDifferError(
+            raise InvalidStageTransitionError(
                 "Not published. Questions with different answers still to settle: "
                 f"{len(unresolved)}. Settle each one, then publish."
             )

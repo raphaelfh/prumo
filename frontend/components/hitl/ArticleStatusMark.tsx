@@ -45,7 +45,7 @@ function ShareRing({percent}: {percent: number}) {
   );
 }
 
-function Mark({status, percent}: ArticleStanding) {
+function Mark({status, percent}: Pick<ArticleStanding, 'status' | 'percent'>) {
   if (status === 'in_progress') return <ShareRing percent={percent} />;
   const {icon: Icon, className} = MARK[status];
   return <Icon className={`size-3.5 shrink-0 ${className}`} aria-hidden="true" />;
@@ -57,8 +57,7 @@ const NEXT_COPY = {
   manager: 'nextManager',
 } as const satisfies Record<NextStep, string>;
 
-/** `next`: what comes after this person's part, and who does it. Shown once they finished. */
-export function ArticleStatusMark({status, percent, next}: ArticleStanding & {next: NextStep | null}) {
+export function ArticleStatusMark({status, percent, next}: ArticleStanding) {
   const mark = (
     <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-foreground">
       <Mark status={status} percent={percent} />
@@ -67,7 +66,7 @@ export function ArticleStatusMark({status, percent, next}: ArticleStanding & {ne
       </span>
     </span>
   );
-  if (status !== 'finished' || !next) return mark;
+  if (!next) return mark;
   return (
     <span className="flex min-w-0 flex-col">
       {mark}

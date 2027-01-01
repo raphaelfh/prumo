@@ -132,18 +132,24 @@ advance the run),
 `extract → consensus`), and **"Publish"** for a
 manager/consensus in Consensus
 (`POST /runs/{id}/approve-finalize` — publishes every agreed coord then advances,
-enabled only when complete and every divergence is resolved). Where exactly one
-member can answer and they may also publish, the three are one step, **"Finish
+enabled only when complete and every divergence is resolved). Where nobody else
+can answer an article, and nobody else did, the three are one step, **"Finish
 and publish"** (`POST /runs/{id}/finish-and-publish`, one transaction through the
-same rules; `NOT_ALONE` or `ANSWERS_DIFFER` when it does not apply). The screen
-reads that from the team, never from who answered (`nextStepFor`).
+same rules; 409 `NOT_ALONE` when it does not apply). Who that is, per article, has one
+rule, `ExtractionReviewerReadyService.others_on_runs`: `none` (one step), `left`
+(somebody who can no longer answer worked on it, so Start consensus compares their
+answers first) or `team`. The run view and the article lists serve it as `others`,
+null for whoever may not start consensus: it tells that somebody answered. The
+screens turn it into the next step with `nextStepFor`.
 
 No publish drops a previously published value unnoticed: every door to
-`finalized` counts those nobody kept, changed, cleared or settled
+`finalized` counts the published values with no answer in their place, whether
+nobody touched them or they were erased, undone or cleared
 (`published_dropped_gate.dropped_published_count`, the twin of
-`frontend/lib/runs/unkeptPublished.ts`) and answers 409
-`PUBLISHED_VALUES_DROPPED` with the count, unless the body's `drop_published`
-names at least that many. The legacy header
+`frontend/lib/runs/unkeptPublished.ts`), and answers 409
+`PUBLISHED_VALUES_DROPPED` with the count. `/approve-finalize` and
+`/finish-and-publish` go on when the body's `drop_published` names at least that
+many; `/advance` has no such field, so it always refuses. The legacy header
 `instance.status` finalize path is gone — its `extraction_instances.status` column
 and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 `0030_drop_instance_status`); the run lifecycle lives solely on `extraction_runs`. Design:
@@ -258,7 +264,7 @@ the `no_information` marker when allowed, else a bare null; `found` /
 | `extraction_template_versions` | No (mutable `is_active`) | Immutable schema snapshot of a project template. Unique `(project_template_id, version)`; partial unique index keeps exactly one `is_active` per template. Run references via `version_id`. Besides the `entity_types` tree, the snapshot carries the template-level `llm_template_instruction` and the QA rules `derived_judgments` / `scope_rules` only when the template declares them non-empty (0085 backfilled the rules into earlier versions). |
 | `extraction_hitl_configs` | No | HITL config (reviewer count, consensus rule, arbitrator) scoped to `project` or `template`. Resolution: template > project > system default. Generated `scope_project_id` / `scope_template_id` carry `ON DELETE CASCADE` FKs, so a config goes with its project or template (0086). |
 | `extraction_proposal_records` | **Yes** | One row per proposed value for a `(run, instance, field)` triplet. Source: `ai` / `human` / `system`. CHECK: `human` requires `source_user_id`. Append-only of *changes*: `ProposalLanding` (the one writer, `app/services/ai_extraction/landing.py`) re-uses the latest row when an AI value without an attempt is identical to it (an in-place verdict heal aside), so a replayed unchanged value doesn't grow a duplicate. **Attempt-owned AI proposals (0075) follow a different rule**: they carry `extraction_attempt_id` + `generation_snapshot`, a fresh attempt appends even when the value equals an earlier one, and a replay of the same attempt and coordinate returns the existing row without appending evidence (see [Extraction attempts](#extraction-attempts-and-per-call-generation-0075)). |
-| `extraction_reviewer_decisions` | **Yes** | One row per reviewer decision: `accept_proposal` / `reject` / `edit`. CHECKs enforce that `accept_proposal` carries a `proposal_record_id` and `edit` carries a `value`. Same idempotent-re-record rule as proposals: an unchanged decision replay (same decision+value+proposal) is a no-op. A reversal or undo appends a new row; earlier rows are never rewritten. `CreateDecisionRequest.expected_current_decision_id` (optional) makes a write conditional: under the run lock, `ExtractionReviewService` compares it with the coordinate's latest decision and refuses a mismatch with `DecisionConflictError` (409 `DECISION_CONFLICT`). Omitted or `null` keeps the unconditional write. |
+| `extraction_reviewer_decisions` | **Yes** | One row per reviewer decision: `accept_proposal` / `reject` / `edit`. CHECKs enforce that `accept_proposal` carries a `proposal_record_id` and `edit` carries a `value`. Same idempotent-re-record rule as proposals: an unchanged decision replay (same decision+value+proposal) is a no-op. A reversal or undo appends a new row; earlier rows are never rewritten. `CreateDecisionRequest.expected_current_decision_id` (optional) makes a write conditional: under the run lock, `ExtractionReviewService` compares it with the coordinate's latest decision and refuses a mismatch with `DecisionConflictError` (409 `DECISION_CONFLICT`). `null` says that no answer is expected yet; omitted keeps the unconditional write. A write that equals the stored answer returns that one. |
 | `extraction_reviewer_states` | Materialized | Current `decision_id` per `(run, reviewer, instance, field)`. Upserted alongside each decision so reads are O(1). Unique `(run_id, reviewer_id, instance_id, field_id)`. |
 | `extraction_consensus_decisions` | **Yes** | Conflict resolution: `select_existing` (arbitrator picks a reviewer decision) or `manual_override` (writes a value directly; rationale optional since `0032_optional_rationale`). CHECK `manual_override_complete` requires only `value` for an override. |
 | `extraction_published_states` | Mutable with version | Canonical value per `(run, instance, field)` with optimistic concurrency. Update uses `WHERE version = :expected` so 0 rows = 409 conflict. |
@@ -454,11 +460,13 @@ runner for the whole run.
     as its own card, with compare and per-source locate.
   - `ReviewQuickActions`: accept (a toggle that reverses an acceptance),
     focus mode (`F`) and undo.
-- **Acceptance, reversal and undo.** `useProposalDecision` is mounted by the
-  shell, so undo survives question and entry navigation. It records acceptance
+- **Acceptance, reversal and undo.** `useRunValues` is mounted by the
+  page, so undo survives question and entry navigation. It records acceptance
   and reversal as typed reviewer decisions. Undo of the latest confirmed local
   decision (possibly on another question) sends
-  `expected_current_decision_id`.
+  `expected_current_decision_id`. When the answer changed in another tab, that
+  step is dropped and the newer answer shows; only typed text stops saving until
+  the person tries again.
 - **Focus mode** hides the other sections; the section rail follows the
   current navigation section.
 - **Column resize.** The question and value columns resize only when the review
@@ -960,7 +968,8 @@ publish, AI), keep it in the page-specific component.
   in the run; with no reviewer in the project, the managers. N is how many of
   them finished. That a manager did is told only to them and to an unblinded
   caller. `articles_ready_to_compare` applies the same rule to a worklist, for
-  whoever may start consensus.
+  whoever may start consensus, and leaves out an article they have to themselves
+  (`others` is `none`): there is nothing to compare.
   WHO marked ready is peer-attributable participation metadata (ADR-0012): the
   API scrubs `reviewers_ready` to the caller's own entry unless the caller is
   unblinded (`peers_revealed`). Single home of the scrub:

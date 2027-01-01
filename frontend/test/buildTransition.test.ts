@@ -12,7 +12,7 @@ const makeArgs = (overrides: Partial<BuildTransitionArgs> = {}): BuildTransition
   stage: 'extract',
   canResolveConflicts: false,
   canReview: true,
-  alone: false,
+  others: null,
   own: OWN,
   readyCount: 0,
   consensus: SETTLED,
@@ -68,6 +68,11 @@ describe.each(['extraction', 'qa'] as const)('buildTransition, the shared machin
       const r = build({ canResolveConflicts: true, readyCount: 2, onStartConsensus });
       expect(r).toMatchObject({ label: extraction.runHeaderStartConsensus, gate: { ok: true } });
       expect(r!.onAdvance).toBe(onStartConsensus);
+    });
+    it('compares what somebody who left had answered, even with an empty form of their own', () => {
+      for (const own of [OWN, { ...OWN, hasAnswers: true, left: 3 }, { ...OWN, isReady: true }]) {
+        expect(arbitrator({ others: 'left', own })).toBe(extraction.runHeaderStartConsensus);
+      }
     });
     it('without the reviewer capability, only starts consensus', () => {
       expect(arbitrator({ canReview: false })).toBe(extraction.runHeaderStartConsensus);
@@ -129,7 +134,7 @@ it('Finish waits for the required fields, and the click goes to the next one', (
 it.each(['extraction', 'qa'] as const)('alone, Finish publishes too, and nothing starts a consensus (%s)', (kind) => {
   const onFinish = vi.fn();
   for (const isReady of [false, true]) {
-    const r = buildTransition(makeArgs({ kind, alone: true, canResolveConflicts: true, own: { ...OWN, isReady }, readyCount: 1, onFinish }));
+    const r = buildTransition(makeArgs({ kind, others: 'none', canResolveConflicts: true, own: { ...OWN, isReady }, readyCount: 1, onFinish }));
     expect(r).toMatchObject({ label: runs.finishAndPublish, tooltip: runs.finishAndPublishTooltip, gate: { ok: true } });
     expect(r!.onAdvance).toBe(onFinish);
   }

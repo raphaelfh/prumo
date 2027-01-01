@@ -17,7 +17,6 @@ import {useRecordWindow, type RecordWindow} from '@/hooks/useRecordWindow';
 import type {ReviewKind} from '@/lib/comparison/permissions';
 import {t} from '@/lib/copy';
 import type {ArticleStatus} from '@/lib/hitl/articleStatus';
-import type {NextStep} from '@/lib/runs/nextStep';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import type {ArticleListItem} from '@/services/articlesService';
 import {ArticleStatusMark} from './ArticleStatusMark';
@@ -37,8 +36,6 @@ interface ArticleRowsProps {
   batchStatus: ReadonlyMap<string, 'queued' | 'running'>;
   /** False for somebody who may only look: the action opens, it never says "Start". */
   canAnswer: boolean;
-  /** What comes after the reader's own part; null while the team is read. */
-  next: NextStep | null;
   isSelected: (articleId: string) => boolean;
   onToggle: (articleId: string) => void;
   onOpen: (articleId: string) => void;
@@ -118,7 +115,7 @@ export function HITLArticleTableRows({
   );
 }
 
-interface ArticleTableRowProps extends Pick<ArticleRowsProps, 'kind' | 'canAnswer' | 'next' | 'onToggle' | 'onOpen'> {
+interface ArticleTableRowProps extends Pick<ArticleRowsProps, 'kind' | 'canAnswer' | 'onToggle' | 'onOpen'> {
   article: ArticleListItem;
   index: number;
   measureElement: RecordWindow['measureElement'];
@@ -130,7 +127,7 @@ interface ArticleTableRowProps extends Pick<ArticleRowsProps, 'kind' | 'canAnswe
 }
 
 function ArticleTableRow({
-  kind, canAnswer, next, onToggle, onOpen, article, index, measureElement, focusProps, getColumnStyle, standing, batch, selected,
+  kind, canAnswer, onToggle, onOpen, article, index, measureElement, focusProps, getColumnStyle, standing, batch, selected,
 }: ArticleTableRowProps) {
   const title = titleOf(article);
   const open = () => onOpen(article.id);
@@ -194,7 +191,7 @@ function ArticleTableRow({
       </TableCell>
       <TableCell className={TABLE_CELL_CLASS} style={getColumnStyle('status')}>
         <div className="flex items-center gap-1.5">
-          <ArticleStatusMark {...standing} next={next} />
+          <ArticleStatusMark {...standing} />
           <BatchRowStatus status={batch} />
         </div>
       </TableCell>
@@ -206,7 +203,7 @@ function ArticleTableRow({
 }
 
 export function HITLArticleCards({
-  kind, articles, scroller, standingOf, batchStatus, canAnswer, next, isSelected, onToggle, onOpen,
+  kind, articles, scroller, standingOf, batchStatus, canAnswer, isSelected, onToggle, onOpen,
 }: ArticleRowsProps) {
   const {rowWindow, mounted} = useArticleWindow(articles, scroller, CARD_HEIGHT, 0);
   return (
@@ -233,7 +230,7 @@ export function HITLArticleCards({
                 meta={
                   <>
                     {article.publication_year != null && <span>{article.publication_year}</span>}
-                    <ArticleStatusMark {...standing} next={next} />
+                    <ArticleStatusMark {...standing} />
                     <BatchRowStatus status={batchStatus.get(article.id)} />
                   </>
                 }

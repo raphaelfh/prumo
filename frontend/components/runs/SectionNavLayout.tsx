@@ -27,6 +27,7 @@ import { useContainerNarrow } from '@/hooks/shared/useContainerNarrow';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { t } from '@/lib/copy';
 import type { SectionNavItem } from '@/lib/extraction/sectionRegistry';
+import type { Coord } from '@/lib/runs/coord';
 import { nextGap, type FormQuestion } from '@/lib/runs/nextGap';
 import { landOnQuestion, questionRowId } from '@/lib/runs/questionRow';
 import { cn } from '@/lib/utils';
@@ -64,6 +65,8 @@ export interface SectionNavHandle {
    * with no answer, e.g. what the AI did not find.
    */
   goToNextGap: (isGap?: (question: FormQuestion) => boolean) => FormQuestion | null;
+  /** Goes to the first of these questions, in the order of the form. */
+  goToFirst: (among: readonly Coord[]) => void;
 }
 
 export interface SectionNavLayoutProps {
@@ -137,8 +140,13 @@ export function SectionNavLayout({ items, activeId, onSelect, onActivate, questi
     if (gap) revealQuestion(gap, 'control');
     return gap;
   };
+  const goToFirst = (among: readonly Coord[]) => {
+    const wanted = new Set(among.map(questionRowId));
+    const first = questions.find((question) => wanted.has(questionRowId(question)));
+    if (first) revealQuestion(first, 'control');
+  };
   const canJump = !readOnly && nextGap(questions, null) !== null;
-  const handle: SectionNavHandle = { revealSection, revealQuestion, goToNextGap };
+  const handle: SectionNavHandle = { revealSection, revealQuestion, goToNextGap, goToFirst };
   useImperativeHandle(ref, () => handle);
   useImperativeHandle(reviewRef, () => handle);
 

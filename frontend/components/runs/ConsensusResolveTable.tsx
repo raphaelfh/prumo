@@ -210,6 +210,7 @@ export function ConsensusResolveTable({
                     row={r}
                     rowRef={filter === 'dropped' && index === 0 ? firstDropped : undefined}
                     publishedBefore={droppedKeys.has(r.coordKey) ? dropped?.before[r.coordKey] : undefined}
+                    leftEmptyBy={resolution.peersRevealed && droppedKeys.has(r.coordKey) ? dropped?.leftEmptyBy.get(r.coordKey) ?? [] : []}
                     peers={decisionsByCoord.get(r.coordKey) ?? []}
                     reviewerIds={reviewerIds}
                     reviewerLabelById={reviewerLabelById}
@@ -235,6 +236,7 @@ function ResolveRow({
   row,
   rowRef,
   publishedBefore,
+  leftEmptyBy,
   peers,
   reviewerIds,
   reviewerLabelById,
@@ -249,8 +251,10 @@ function ResolveRow({
 }: {
   row: FlatRow;
   rowRef: Ref<HTMLTableRowElement> | undefined;
-  /** Published before the reopen, and in nobody's answers now. */
+  /** Published before the reopen, and with no answer now. */
   publishedBefore: unknown;
+  /** The reviewers who cleared it, where it was published before. */
+  leftEmptyBy: readonly string[];
   peers: ReviewerDecisionResponse[];
   reviewerIds: string[];
   reviewerLabelById: Record<string, string>;
@@ -427,6 +431,11 @@ function ResolveRow({
                   <span className="text-xs text-muted-foreground">
                     {t('runs', 'publishedBefore').replace('{{value}}', answerText(publishedBefore, row.field) ?? '')}
                   </span>
+                  {leftEmptyBy.length > 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                      {t('runs', 'leftEmptyBy').replace('{{names}}', leftEmptyBy.map((id) => reviewerName(reviewerLabelById, id)).join(', '))}
+                    </span>
+                  ) : null}
                   <Button
                     variant="outline"
                     size="sm"

@@ -242,6 +242,7 @@ export default function QualityAssessmentFullScreen() {
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
     goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
+    goToFirst: (questions) => sectionNavRef.current?.goToFirst(questions),
     // Owed override rationales, and what strands the run without them: see
     // lib/qa/rationaleGaps.
     requiredCoords: rationaleGapCoords(runDetail?.derived_judgments, session?.instancesByEntityType),

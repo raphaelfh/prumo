@@ -92,8 +92,6 @@ vi.mock('@/hooks/extraction/useExtractionBatches', () => ({
 vi.mock('@/hooks/extraction/useLlmEngine', () => ({
   useLlmEngine: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
-const { team } = vi.hoisted(() => ({ team: { current: undefined as undefined | { user_id: string; role: string }[] } }));
-vi.mock('@/hooks/hitl/useProjectMembers', () => ({ useProjectMembers: () => ({ data: team.current }) }));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({ role: 'manager', isManager: true, loading: false }),
 }));
@@ -131,7 +129,7 @@ function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode, { k
 }
 
 const own = (stage: string | null, over: object = {}) =>
-  ({ stage, finished_by_caller: false, ready_to_compare: null, instances: [{ id: 'i' }], values: [], ...over });
+  ({ stage, finished_by_caller: false, ready_to_compare: null, others: null, instances: [{ id: 'i' }], values: [], ...over });
 
 const openControl = (title: string) =>
   screen.findByRole('button', { name: `Open assessment for ${title}` });
@@ -144,7 +142,6 @@ beforeEach(() => {
     ['a-done', own('extract', { values: [{}], finished_by_caller: true })],
   ];
   scopeIds.current = ['a-new', 'a-wip', 'a-done'];
-  team.current = undefined;
 });
 
 const ROW = 'hitl-quality_assessment-row-';
@@ -201,11 +198,15 @@ describe('HITLArticleTable rows', () => {
   });
 
   it.each([
-    ['somebody who works alone', [['user-1', 'manager'], ['guest', 'viewer']], 'Next: you publish it'],
-    ['a manager on a team', [['user-1', 'manager'], ['peer', 'reviewer']], 'Next: you start consensus'],
-    ['a reviewer', [['user-1', 'reviewer'], ['boss', 'manager']], 'Next: a manager compares'],
-  ])('tells %s what comes after their part, under finished articles only', async (_who, members, line) => {
-    team.current = members.map(([user_id, role]) => ({ user_id, role }));
+    ['somebody who works on it alone', 'none', 'Next: you publish it'],
+    ['somebody alone where a person who left had worked', 'left', 'Next: you start consensus'],
+    ['a manager on a team', 'team', 'Next: you start consensus'],
+    ['a reviewer, who is told of nobody', null, 'Next: a manager compares'],
+  ])('tells %s what comes after their part, under finished articles only', async (_who, others, line) => {
+    facts.current = [
+      ['a-wip', own('extract', { values: [{}], others })],
+      ['a-done', own('extract', { values: [{}], finished_by_caller: true, others })],
+    ];
     renderTable();
     await openControl('All done');
     expect(row('a-done')).toHaveTextContent(`You finished${line}`);

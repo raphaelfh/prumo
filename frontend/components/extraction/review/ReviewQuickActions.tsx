@@ -47,6 +47,7 @@ export function ReviewQuickActions({review, rows, suggestions, guideOpen, onTogg
       <IconButton label={t('extraction', 'reviewUndoDecision')} hint={hintFor(decisions.undoTarget, 'reviewUndoTarget', 'reviewNoUndoDecision')} icon={<Undo2/>} shortcut={['mod', 'Z']} onClick={undo} disabled={!decisions.canUndo || blocked}/>
       <IconButton label={t('extraction', 'reviewRedoDecision')} hint={hintFor(decisions.redoTarget, 'reviewRedoTarget', 'reviewNoRedoDecision')} icon={<Redo2/>} shortcut={['mod', 'shift', 'Z']} onClick={redo} disabled={!decisions.canRedo || blocked}/>
     </div>
-    {decisions.error && <p role="alert" className="px-2 text-xs text-destructive">{decisions.error}</p>}
+    {/* A failed step is a toast. This stays for as long as nothing can be saved. */}
+    {decisions.conflicted && <p role="alert" className="px-2 text-xs text-destructive">{decisions.error}</p>}
   </div>;
 }

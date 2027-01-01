@@ -332,6 +332,10 @@ guard that drifted or was never made.
   `GET /runs/{id}/reviewers`). "Ready to compare" is
   `article_progress_service.articles_ready_to_compare`, None for anybody who may not start
   consensus; a count of it asks that function.
+- **"Does this person have the article to themselves"** →
+  `ExtractionReviewerReadyService.others_on_runs`, per run; finish-and-publish refuses by it. It tells
+  that somebody answered, so only whoever may start consensus is told (the run view, and
+  `article_progress_service.others_told` for a list and the Overview).
 - **Who may remove an entry of a repeating section** →
   `entry_bulk_delete_service.delete_entries`, the only delete of an entry: a manager any;
   anybody else who can review, one they added and nobody else has answered in

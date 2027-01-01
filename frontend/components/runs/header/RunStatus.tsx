@@ -266,7 +266,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
                   </>
                 )}
               </span>
-              {canReveal && onReveal && !alone && (
+              {canReveal && onReveal && (
                 <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setOpen(false); onReveal(); }}>
                   {t('runs', 'reveal')}
                 </Button>

@@ -211,6 +211,7 @@ export default function ExtractionFullScreen() {
     refreshReaders: refreshFinalizedRun,
     finalizedRunId: finalizedRun?.id ?? null,
     goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
+    goToFirst: (questions) => sectionNavRef.current?.goToFirst(questions),
   });
 
   const selectSuggestion = async (instanceId: string, fieldId: string, id: string, value: unknown) => {
