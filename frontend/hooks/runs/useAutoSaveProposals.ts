@@ -45,8 +45,11 @@ import { toast } from 'sonner';
 import type { WriteProposalParams } from '@/services/extractionRunService';
 import { t } from '@/lib/copy';
 import { extractValueForSave } from '@/lib/validations/selectOther';
-import { fingerprintCoord, selectDirtyEntries } from '@/lib/extraction/autosaveDirty';
+import { fingerprintCoord, selectDirtyEntries, type Baseline, type Written } from '@/lib/extraction/autosaveDirty';
 import { coordKey, parseCoordKey } from '@/lib/runs/coord';
+
+/** A write that trying again cannot mend; its message is the sentence the person reads. */
+export class SaveRefused extends Error {}
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
@@ -63,12 +66,12 @@ export interface UseAutoSaveProposalsProps {
    */
   stage?: string | null;
   /**
-   * Server-persisted values per ``coordKey`` (the map the
-   * form hydrated from). A coord whose current value still equals its
-   * baseline is treated as already saved, so opening a run never re-POSTs
-   * loaded values as fresh proposals/decisions on mount.
+   * What is stored per ``coordKey``, as the form last knew it: value, AI link
+   * and the decision that holds them (``head``). A coord that equals it counts
+   * as saved, so opening a run never re-POSTs loaded values, while a change of
+   * the link alone is still recorded.
    */
-  baselineValues?: Record<string, unknown>;
+  baseline?: Baseline;
   /**
    * ``coordKey`` → the caller's head link while the head still matches the
    * value (``useRunValues``). It is read only by the dirty fingerprint. The
@@ -76,15 +79,6 @@ export interface UseAutoSaveProposalsProps {
    * hold for the written draft, and the queue acknowledges ``[draft, that link]``.
    */
   linkByKey?: Record<string, string>;
-  /**
-   * D0: the PERSISTED link state the form hydrated from (layer-1 of
-   * `deriveAiLinkByKey`, i.e. session events excluded) — the link-side
-   * counterpart of ``baselineValues``. A coord whose value AND link both
-   * equal their baselines is clean on mount; a session adoption that only
-   * changes the link (same value) still dirties the coord so the human
-   * selection event is recorded.
-   */
-  baselineLinkByKey?: Record<string, string>;
   /**
    * Writes one dirty coordinate and resolves with the AI link ``linkByKey``
    * will derive for ``params.draft`` once the decision is recorded; rejects
@@ -104,6 +98,8 @@ export interface UseAutoSaveProposalsReturn {
   hasUnsavedChanges: boolean;
   /** A save failed and nothing succeeded since: leaving the article would lose the edit. */
   unsaved: boolean;
+  /** *Leave without saving*: nothing is sent by itself any more, until the person types on. */
+  discard: () => void;
   /** Cancel any pending debounce and POST every dirty coord immediately. */
   saveNow: (scope?: { instanceId: string; fieldId: string }) => Promise<void>;
   /** Explicit decisions share autosave's queue, including lifecycle flushes. */
@@ -135,10 +131,11 @@ function isWritableStage(stage?: string | null): boolean {
 interface AckCache {
   scopeKey?: object;
   runId: string | null | undefined;
-  byKey: Record<string, string>;
+  byKey: Record<string, Written>;
 }
 
-const NO_ACKS: Record<string, string> = {};
+const NO_BASELINE: Baseline = {};
+const NO_ACKS: Record<string, Written> = {};
 
 /** How the saving of ONE run stands, tagged like ``AckCache``: another run's failure is not this one's. */
 interface SaveStatus {
@@ -157,7 +154,7 @@ const RETRY_MAX_MS = 60_000;
 export function useAutoSaveProposals(
   props: UseAutoSaveProposalsProps,
 ): UseAutoSaveProposalsReturn {
-  const { runId, values, enabled = true, debounceMs = 600, stage, baselineValues, linkByKey, baselineLinkByKey, writeValue: write, retryFailed = true } =
+  const { runId, values, enabled = true, debounceMs = 600, stage, baseline = NO_BASELINE, linkByKey, writeValue: write, retryFailed = true } =
     props;
 
   const fresh: SaveStatus = { runId, scopeKey: props.scopeKey, state: 'idle', lastSavedAt: null, error: null, failures: 0 };
@@ -174,8 +171,9 @@ export function useAutoSaveProposals(
       ...run,
       ...patch,
     }));
-  // The same count, readable when a save ends: only the first failure is told.
+  // The same count, readable when a save ends, and what was said: once, until it is something else.
   const failuresRef = useRef(0);
+  const toldRef = useRef('');
 
   // Refs mirror the latest props so lifecycle handlers (pagehide,
   // unmount cleanup) read fresh values without closing over a stale
@@ -187,20 +185,16 @@ export function useAutoSaveProposals(
   const scopeKeyRef = useRef(props.scopeKey);
   const enabledRef = useRef(enabled);
   const stageRef = useRef(stage);
-  // Server-persisted baseline (see prop docs). Mirrored in a ref so the
-  // diff sees the latest hydrated map without re-creating callbacks.
-  const baselineRef = useRef<Record<string, unknown>>(baselineValues ?? {});
+  const baselineRef = useRef(baseline);
   const linkByKeyRef = useRef<Record<string, string>>(linkByKey ?? {});
-  const baselineLinkRef = useRef<Record<string, string>>(baselineLinkByKey ?? {});
   useEffect(() => {
     valuesRef.current = values;
     runIdRef.current = runId;
     scopeKeyRef.current = props.scopeKey;
     enabledRef.current = enabled;
     stageRef.current = stage;
-    baselineRef.current = baselineValues ?? {};
+    baselineRef.current = baseline;
     linkByKeyRef.current = linkByKey ?? {};
-    baselineLinkRef.current = baselineLinkByKey ?? {};
   });
 
   const revisionsRef = useRef<Record<string, number>>({});
@@ -224,7 +218,7 @@ export function useAutoSaveProposals(
   // batch keeps acknowledging against the run it addressed. Never called
   // during render (refs must not be written there) — the render path reads
   // ``acks`` below.
-  const acksFor = (forRunId: string | null | undefined): Record<string, string> => {
+  const acksFor = (forRunId: string | null | undefined): Record<string, Written> => {
     if (ackRef.current.runId !== forRunId || ackRef.current.scopeKey !== scopeKeyRef.current) {
       ackRef.current = { runId: forRunId, scopeKey: scopeKeyRef.current, byKey: {} };
     }
@@ -237,11 +231,14 @@ export function useAutoSaveProposals(
       acksFor(runIdRef.current),
       baselineRef.current,
       linkByKeyRef.current,
-      baselineLinkRef.current,
     );
+
+  // The values the person chose to leave unsaved; typing on makes new ones.
+  const discardedRef = useRef<Record<string, unknown> | null>(null);
 
   /** ``asked``: a person waits for the result, so a failure is told again. */
   const performSave = (scope?: { instanceId: string; fieldId: string }, asked = false): Promise<boolean> => {
+    if (!asked && discardedRef.current === valuesRef.current) return Promise.resolve(true);
     const revisions = { ...revisionsRef.current };
     // Capture the save context SYNCHRONOUSLY at invocation. The run-switch
     // flush below runs in an effect cleanup; by the time the deferred
@@ -259,7 +256,6 @@ export function useAutoSaveProposals(
     const currentValues = valuesRef.current;
     const currentBaseline = baselineRef.current;
     const currentLinkByKey = linkByKeyRef.current;
-    const currentBaselineLink = baselineLinkRef.current;
     // Captured by identity, never copied: this object IS the run's
     // acknowledgment set, so a queued save sees the in-flight batch's writes
     // and a run switch leaves it behind with the run it addressed.
@@ -281,15 +277,18 @@ export function useAutoSaveProposals(
         !currentRunId ||
         !currentEnabled ||
         !isWritableStage(currentStage)
-      )
-        return true;
+      ) {
+        // An edit that failed while the run still took answers can never be stored now.
+        const lost = isCurrent() && failuresRef.current > 0;
+        if (lost && asked) toast.error(t('extraction', 'reviewDecisionTooLate'));
+        return !lost;
+      }
 
       const dirty = selectDirtyEntries(
         currentValues,
         runAcks,
         currentBaseline,
         currentLinkByKey,
-        currentBaselineLink,
       );
       const scopedDirty = dirty.filter(([key]) =>
         (!scope || key === coordKey(scope.instanceId, scope.fieldId)) &&
@@ -340,7 +339,7 @@ export function useAutoSaveProposals(
             // the one ``linkByKey`` derives once the decision is recorded — so
             // the write never re-dirties its own coord, and a later link-only
             // change still does.
-            runAcks[key] = fingerprintCoord(valueData, link);
+            runAcks[key] = { print: fingerprintCoord(valueData, link), over: currentBaseline[key]?.head };
           });
         }),
       ).then((results) => {
@@ -363,10 +362,9 @@ export function useAutoSaveProposals(
           (r): r is PromiseRejectedResult => r.status === 'rejected',
         );
         if (failures.length > 0) {
-          const first = failures[0].reason;
-          const message =
-            first instanceof Error ? first.message : String(first ?? 'unknown');
-          throw new Error(message);
+          const reasons = failures.map((f): unknown => f.reason);
+          const first = reasons.find((reason) => reason instanceof SaveRefused) ?? reasons[0];
+          throw first instanceof Error ? first : new Error(String(first ?? 'unknown'));
         }
 
         if (isCurrent()) {
@@ -378,16 +376,14 @@ export function useAutoSaveProposals(
       return batchPromise.then(
         () => true,
         (err: unknown) => {
-          const message =
-            err instanceof Error
-              ? err.message
-              : t('extraction', 'errors_autoSaveFailed');
+          const message = err instanceof Error ? err.message : String(err);
           console.error('Auto-save error:', err);
           if (isCurrent()) {
-            const first = failuresRef.current === 0;
+            const told = err instanceof SaveRefused ? message : t('extraction', 'errors_autoSaveFailed');
+            if (asked || failuresRef.current === 0 || told !== toldRef.current) toast.error(told);
+            toldRef.current = told;
             failuresRef.current += 1;
             patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current });
-            if (first || asked) toast.error(t('extraction', 'errors_autoSaveFailed'));
           } else {
             // The flush of an article already left: nothing on screen shows it.
             toast.error(t('runs', 'saveFailedElsewhere'));
@@ -436,9 +432,8 @@ export function useAutoSaveProposals(
       selectDirtyEntries(
         values,
         acks,
-        baselineValues ?? {},
+        baseline,
         linkByKey ?? {},
-        baselineLinkByKey ?? {},
       ).length > 0
     ) {
       patchStatus({ runId, scopeKey: props.scopeKey }, { state: 'dirty' });
@@ -462,7 +457,6 @@ export function useAutoSaveProposals(
   }, [
     values,
     linkByKey,
-    baselineLinkByKey,
     enabled,
     runId,
     stage,
@@ -471,7 +465,9 @@ export function useAutoSaveProposals(
     computeDirtyEntries,
   ]);
 
-  // (2) Flush pending edits on UNMOUNT and on an IN-PLACE RUN SWITCH.
+  // (2) Flush pending edits on UNMOUNT, on an IN-PLACE RUN SWITCH and when the
+  // run moves on to another STAGE: the server then refuses them, and the person
+  // is told instead of finding an answer gone.
   // The article pagers (#657/#671) navigate without unmounting this
   // hook's owner, so an unmount-only flush dropped the armed debounce's
   // edit. ``runId`` in the deps makes the cleanup fire on both paths;
@@ -484,7 +480,7 @@ export function useAutoSaveProposals(
     return () => {
       void performSave();
     };
-  }, [performSave, runId, props.scopeKey]);
+  }, [performSave, runId, stage, props.scopeKey]);
 
   // Failures are counted per run.
   useEffect(() => {
@@ -493,7 +489,7 @@ export function useAutoSaveProposals(
 
   // (2b) A failed save is tried again without the person: when the browser is
   // back online, and after a delay that doubles up to a minute.
-  const failed = retryFailed && status.state === 'error';
+  const failed = retryFailed && isWritableStage(stage) && status.state === 'error';
   useEffect(() => {
     if (!failed) return undefined;
     const retry = () => void performSave();
@@ -546,15 +542,14 @@ export function useAutoSaveProposals(
     selectDirtyEntries(
       values,
       acks,
-      baselineValues ?? {},
+      baseline,
       linkByKey ?? {},
-      baselineLinkByKey ?? {},
     ).length > 0;
 
   const acknowledge = (key: string, value: unknown, link?: string | null) => {
     revisionsRef.current[key] = (revisionsRef.current[key] ?? 0) + 1;
     const byKey = acksFor(runId);
-    byKey[key] = fingerprintCoord(value, link);
+    byKey[key] = { print: fingerprintCoord(value, link), over: baselineRef.current[key]?.head };
     valuesRef.current = { ...valuesRef.current, [key]: value };
     linkByKeyRef.current = { ...linkByKeyRef.current };
     if (link) linkByKeyRef.current[key] = link;
@@ -578,7 +573,11 @@ export function useAutoSaveProposals(
     saveState: status.state,
     lastSavedAt: status.lastSavedAt,
     error: status.error,
-    unsaved: status.failures > 0,
+    // A published article shows what was published: the edit is no longer there to lose.
+    unsaved: status.failures > 0 && stage !== 'finalized',
+    discard: () => {
+      discardedRef.current = valuesRef.current;
+    },
     hasUnsavedChanges,
     saveNow,
     acknowledge,

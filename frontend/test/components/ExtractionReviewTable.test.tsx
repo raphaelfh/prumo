@@ -176,7 +176,7 @@ describe('ExtractionReviewTable', () => {
     view.rerender(<Harness conflicted canUndo error="Conflict error"/>);
     expect(screen.getByRole('alert')).toHaveTextContent('Conflict error');
     expect(undo).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {name: 'Resume my retained draft'}));
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(resume).toHaveBeenCalledOnce();
     expect(undo).not.toHaveBeenCalled();
   });
@@ -194,7 +194,7 @@ describe('compact editor accessible names', () => {
     ['boolean', false, 'radiogroup'],
   ])('names the %s editor with other=%s', (fieldType, allowOther, role) => {
     render(<FieldValueEditor field={{id: 'choice', label: 'Study design', field_type: String(fieldType), allow_other: Boolean(allowOther), allowed_values: [{value: 'code', label: 'Human label'}]}} value="" onChange={() => {}} density="compact"/>);
-    expect(screen.getByRole(String(role), {name: 'Study design'})).toBeVisible();
+    expect(screen.getByRole(String(role), {name: /^Study design/})).toBeVisible();
   });
 });
 

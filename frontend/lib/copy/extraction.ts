@@ -19,8 +19,6 @@ export const extraction = {
     reviewRedoDecision: 'Redo latest undone decision',
     reviewNoRedoDecision: 'No undone decision to redo.',
     reviewRedoTarget: 'Redo applies to {{question}}.',
-    reviewResumeDraft: 'Resume my retained draft',
-    reviewConflictContext: 'The review changed elsewhere. Your draft is retained and saving is paused. Resume only after reviewing the current state.',
     reviewQuestionCount: '{{count}} questions',
 
     reviewCompareExtractions: 'Compare extractions',
@@ -42,7 +40,8 @@ export const extraction = {
     reviewHistoricalInputUnavailable: 'Original input text is unavailable for this extraction.',
     reviewHistoricalInputRecorded: 'Historical input was recorded; its text is not available in this view.',
 
-    reviewDecisionConflict: 'Could not save this decision. Refresh the current review state and try again.',
+    reviewDecisionConflict: 'Not saved: you changed this answer in another tab or window. Try again to keep the answer on this page, or reload the page to see the other one.',
+    reviewDecisionTooLate: 'Your last change was not saved: this article no longer takes answers.',
     reviewDecisionSaveFailed: 'Could not save this decision. Try again.',
     // HeaderPDFControls
     // HeaderNavigation

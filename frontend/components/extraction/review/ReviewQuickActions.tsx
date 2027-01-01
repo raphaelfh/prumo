@@ -49,6 +49,6 @@ export function ReviewQuickActions({review, rows, suggestions, guideOpen, onTogg
       <IconButton label={t('extraction', 'reviewRedoDecision')} hint={hintFor(decisions.redoTarget, 'reviewRedoTarget', 'reviewNoRedoDecision')} icon={<Redo2/>} shortcut={['mod', 'shift', 'Z']} onClick={redo} disabled={!decisions.canRedo || blocked}/>
     </div>
     {decisions.error && <p role="alert" className="px-2 text-xs text-destructive">{decisions.error}</p>}
-    {decisions.conflicted && <div className="px-2 text-xs text-muted-foreground"><p>{t('extraction', 'reviewConflictContext')}</p><Button size="xs" variant="ghost" disabled={decisions.saving} onClick={() => void decisions.resumeDraftAfterConflict()}>{t('extraction', 'reviewResumeDraft')}</Button></div>}
+    {decisions.conflicted && <div className="px-2 text-xs text-muted-foreground"><Button size="xs" variant="ghost" disabled={decisions.saving} onClick={() => void decisions.resumeDraftAfterConflict()}>{t('runs', 'saveRetry')}</Button></div>}
   </div>;
 }
