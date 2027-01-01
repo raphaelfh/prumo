@@ -3621,9 +3621,9 @@ export interface paths {
          *
          *     Advisory only — it never advances the run (the manager opens consensus
          *     manually). Membership-gated AND reviewer-role-gated (a read-only viewer
-         *     cannot mark ready). Returns the "N/M reviewers ready" hint with
-         *     ``reviewers_ready`` scoped to the caller's own entry (this response is the
-         *     caller's toggle echo; an unblinded caller reads the full list via /view).
+         *     cannot mark ready). Returns who has finished as a blinded caller may know
+         *     it (this response is the caller's toggle echo; /view tells the rest to a
+         *     caller who sees the others' work).
          */
         post: operations["mark_run_ready_api_v1_runs__run_id__ready_post"];
         delete?: never;
@@ -3690,16 +3690,11 @@ export interface paths {
         };
         /**
          * List Run Reviewers
-         * @description Display profiles for everyone who participated in the run.
+         * @description Name and picture of everybody who took part in the run.
          *
-         *     Sources of "participation":
-         *       · ProposalRecord with `source='human'` (the proposer's user id)
-         *       · ReviewerDecision (the reviewer's user id)
-         *       · ConsensusDecision (the arbitrator's user id)
-         *
-         *     Returns the union as a list of {id, full_name, avatar_url}. The
-         *     consensus panel and divergence indicators consume this to render
-         *     real names / avatars instead of bare UUIDs.
+         *     Took part: wrote a human proposal, a reviewer decision or a consensus
+         *     decision. While the others' work is hidden from the caller the list holds
+         *     the caller only, or nobody: a name would tell that a colleague has begun.
          */
         get: operations["list_run_reviewers_api_v1_runs__run_id__reviewers_get"];
         put?: never;
@@ -7149,11 +7144,16 @@ export interface components {
             article_id: string;
             /**
              * Finished By Caller
-             * @description The caller marked their own work on the current run as finished. Nothing here tells what another person did.
+             * @description The caller marked their own work on the current run as finished.
              */
             finished_by_caller: boolean;
             /** Instances */
             instances: components["schemas"]["ArticleProgressInstanceRead"][];
+            /**
+             * Ready To Compare
+             * @description Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.
+             */
+            ready_to_compare: boolean | null;
             /**
              * Stage
              * @description Stage of the article's current run on this template; null when it has none.
@@ -14215,13 +14215,13 @@ export interface components {
         };
         /**
          * RunReadyStateResponse
-         * @description The "N/M reviewers ready" hint. Advisory only — readiness gates nothing.
+         * @description Who has finished, of the people this run waits for. Advisory: it gates nothing.
          *
-         *     ``reviewer_count`` is ``max(hitl_config reviewer_count, ready_count)`` so the
-         *     hint never reads "N of M" with N > M (the configured count is often the inert
-         *     default of 1). ``reviewers_ready`` is blind-gated (ADR-0012): it carries only
-         *     the caller's own entry unless the caller is unblinded — the counts stay
-         *     aggregate.
+         *     Expected (``reviewer_count``) are the members whose role is to review, and a
+         *     manager who answered or finished here; with no reviewer, the managers.
+         *     ``ready_count`` counts those of them who finished. That a manager did is told
+         *     only to themselves and to a caller who sees the others' work (ADR-0012), and
+         *     ``reviewers_ready`` holds only the caller's own entry for everybody else.
          */
         RunReadyStateResponse: {
             /** Ready Count */
@@ -14248,13 +14248,11 @@ export interface components {
         };
         /**
          * RunReviewersResponse
-         * @description Lookup table {reviewer_id: profile} for the consensus UI.
+         * @description Who took part in a run, with their names.
          *
-         *     Built from the union of distinct reviewer ids appearing on
-         *     ProposalRecord (source='human'), ReviewerDecision, and
-         *     ConsensusDecision rows for the given run. The frontend uses it to
-         *     render names + avatars instead of raw UUIDs in the consensus
-         *     panel and the divergence indicators.
+         *     The distinct people behind its human proposals, reviewer decisions and
+         *     consensus decisions. Only the caller while the others' work is hidden from
+         *     them: a name here would tell that a colleague has begun.
          */
         RunReviewersResponse: {
             /** Reviewers */
@@ -14272,11 +14270,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /**
-             * Created By
-             * Format: uuid
-             */
-            created_by: string;
             /** Hitl Config Snapshot */
             hitl_config_snapshot: {
                 [key: string]: unknown;

@@ -1,9 +1,8 @@
 /**
  * Centralized exports for the run-screen save state. The values module
  * (./useRunValues) and the lifecycle (./useRunLifecycleScreen) are imported
- * by path: the lifecycle reaches the supabase client through
- * useExpectedReviewerCount, and this barrel must stay importable with only
- * apiClient mocked.
+ * by path: the lifecycle reaches the supabase client, and this barrel must
+ * stay importable with only apiClient mocked.
  */
 
 export { type SaveState } from "./useAutoSaveProposals";

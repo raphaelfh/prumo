@@ -117,13 +117,6 @@ class ExtractionRunStage(str, PyEnum):
         return frozenset({cls.PENDING.value, cls.EXTRACT.value})
 
     @classmethod
-    def reviewing(cls) -> StageSet:
-        """Reviewers extracting or the manager in consensus — the stages where
-        the "N/M reviewers ready" hint means something; for pending /
-        finalized / cancelled runs it is noise and the read is skipped."""
-        return frozenset({cls.EXTRACT.value, cls.CONSENSUS.value})
-
-    @classmethod
     def with_current_values(cls) -> StageSet:
         """Stages whose form hydrates from the materialized reviewer states
         and decisions (``current_values``). In ``extract`` the client also

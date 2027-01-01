@@ -1,17 +1,50 @@
-"""Service for the per-reviewer "ready" signal (HITL Phase 2).
+"""Who is expected to answer an article, and who of them has finished.
 
-Owns the write path (mark/un-mark) and the single home of the "N/M reviewers
-ready" hint rule. Advisory only: readiness never gates a stage transition.
+Owns the write path of the "ready" mark (HITL Phase 2) and the ONE rule of whom a run waits
+for: the "N/M reviewers ready" figure, the questions before consensus and before publishing,
+and "Ready to compare" in the lists all come from it. Advisory: it never gates a stage.
+
+Expected are the members whose role is to review. A manager, or a member who settles
+differences, counts once they have answered or finished in that run; in a project with no
+reviewer the managers are the ones expected. Somebody who left is not waited for.
+
+Blind review (ADR-0012): that a manager answered or finished is told only to the caller
+themselves and to whoever the run reveals peers to. Everybody else gets both figures without
+them. WHO finished follows the same line: ``reviewers_ready`` holds the caller's own entry only.
 """
 
-from typing import Any
+from collections.abc import Iterable
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.project import ProjectMemberRole
 from app.repositories.extraction_reviewer_ready_repository import (
     ExtractionReviewerReadyRepository,
+    MemberOnRun,
 )
+from app.schemas.extraction_run import RunReadyStateResponse
+
+
+def expected_on_run(
+    members: Iterable[MemberOnRun], *, caller_id: UUID, include_peers: bool
+) -> list[MemberOnRun]:
+    """The members this run waits for, as the caller may know them."""
+    by_role: dict[str, list[MemberOnRun]] = {role.value: [] for role in ProjectMemberRole}
+    for member in members:
+        by_role[member.role].append(member)
+    managers = by_role[ProjectMemberRole.MANAGER.value]
+    settling = by_role[ProjectMemberRole.CONSENSUS.value]
+    asked = by_role[ProjectMemberRole.REVIEWER.value]
+    if asked:
+        settling = managers + settling
+    else:
+        asked = managers
+    return asked + [
+        member
+        for member in settling
+        if (member.answered or member.ready) and (include_peers or member.user_id == caller_id)
+    ]
 
 
 class ExtractionReviewerReadyService:
@@ -22,31 +55,38 @@ class ExtractionReviewerReadyService:
     async def mark_ready(self, *, run_id: UUID, reviewer_id: UUID, is_ready: bool) -> None:
         await self._repo.upsert(run_id=run_id, reviewer_id=reviewer_id, is_ready=is_ready)
 
-    async def ready_summary_from(
-        self,
-        *,
-        run_id: UUID,
-        hitl_config_snapshot: dict[str, Any] | None,
-        caller_id: UUID,
-        include_peers: bool = False,
-    ) -> dict[str, Any]:
-        """The "N/M reviewers ready" hint. SINGLE home of the ``M`` rule (D3)
-        and of the blind scrub on ``reviewers_ready``.
+    async def ready_summary(
+        self, *, run_id: UUID, caller_id: UUID, include_peers: bool = False
+    ) -> RunReadyStateResponse:
+        """Of the people this run waits for, how many have finished."""
+        expected = expected_on_run(
+            await self._repo.members_on_run(run_id),
+            caller_id=caller_id,
+            include_peers=include_peers,
+        )
+        ready = [member.user_id for member in expected if member.ready]
+        return RunReadyStateResponse(
+            ready_count=len(ready),
+            reviewer_count=len(expected),
+            reviewers_ready=ready if include_peers else [uid for uid in ready if uid == caller_id],
+        )
 
-        ``N`` = reviewers with ``is_ready``; ``M`` = ``max(configured reviewer_count,
-        N)`` so the hint never reads N > M when more reviewers mark ready than the
-        (often inert, default-1) configured count.
-
-        WHO marked ready is peer-attributable participation metadata under the
-        blind contract (ADR-0012), so ``reviewers_ready`` carries only the
-        caller's own entry unless ``include_peers`` (the run-view passes its
-        effective unblind). The counts stay aggregate — N/M leaks no identity.
-        """
-        ready = await self._repo.ready_reviewer_ids(run_id)
-        reviewer_count = int((hitl_config_snapshot or {}).get("reviewer_count") or 1)
-        visible = ready if include_peers else [uid for uid in ready if uid == caller_id]
+    async def articles_everybody_finished(
+        self, *, project_id: UUID, template_id: UUID, caller_id: UUID, include_peers: bool
+    ) -> set[UUID]:
+        """Articles still being answered on the template whose expected people have all finished."""
+        by_article: dict[UUID, list[MemberOnRun]] = {}
+        for member in await self._repo.members_on_started_runs(
+            project_id=project_id, template_id=template_id
+        ):
+            by_article.setdefault(member.article_id, []).append(member)
         return {
-            "ready_count": len(ready),
-            "reviewer_count": max(reviewer_count, len(ready)),
-            "reviewers_ready": visible,
+            article_id
+            for article_id, members in by_article.items()
+            if all(
+                member.ready
+                for member in expected_on_run(
+                    members, caller_id=caller_id, include_peers=include_peers
+                )
+            )
         }

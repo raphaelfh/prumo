@@ -324,21 +324,17 @@ async def mark_run_ready(
 
     Advisory only — it never advances the run (the manager opens consensus
     manually). Membership-gated AND reviewer-role-gated (a read-only viewer
-    cannot mark ready). Returns the "N/M reviewers ready" hint with
-    ``reviewers_ready`` scoped to the caller's own entry (this response is the
-    caller's toggle echo; an unblinded caller reads the full list via /view).
+    cannot mark ready). Returns who has finished as a blinded caller may know
+    it (this response is the caller's toggle echo; /view tells the rest to a
+    caller who sees the others' work).
     """
     run = await load_run_for_member(db, run_id, current_user_sub)
     await ensure_project_reviewer(db, run.project_id, current_user_sub)
     service = ExtractionReviewerReadyService(db)
     await service.mark_ready(run_id=run_id, reviewer_id=current_user_sub, is_ready=body.ready)
-    summary = await service.ready_summary_from(
-        run_id=run_id,
-        hitl_config_snapshot=run.hitl_config_snapshot,
-        caller_id=current_user_sub,
-    )
+    summary = await service.ready_summary(run_id=run_id, caller_id=current_user_sub)
     await db.commit()
-    return ApiResponse.success(RunReadyStateResponse(**summary), trace_id=_trace(request))
+    return ApiResponse.success(summary, trace_id=_trace(request))
 
 
 @router.post("/{run_id}/consensus", status_code=status.HTTP_201_CREATED)
@@ -553,19 +549,14 @@ async def list_run_reviewers(
     db: DbSession,
     current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[RunReviewersResponse]:
-    """Display profiles for everyone who participated in the run.
+    """Name and picture of everybody who took part in the run.
 
-    Sources of "participation":
-      · ProposalRecord with `source='human'` (the proposer's user id)
-      · ReviewerDecision (the reviewer's user id)
-      · ConsensusDecision (the arbitrator's user id)
-
-    Returns the union as a list of {id, full_name, avatar_url}. The
-    consensus panel and divergence indicators consume this to render
-    real names / avatars instead of bare UUIDs.
+    Took part: wrote a human proposal, a reviewer decision or a consensus
+    decision. While the others' work is hidden from the caller the list holds
+    the caller only, or nobody: a name would tell that a colleague has begun.
     """
-    await load_run_for_member(db, run_id, current_user_sub)
-    reviewers = await list_run_participants(db, run_id)
+    run = await load_run_for_member(db, run_id, current_user_sub)
+    reviewers = await list_run_participants(db, run, caller_id=current_user_sub)
     return ApiResponse.success(
         RunReviewersResponse(reviewers=reviewers),
         trace_id=_trace(request),

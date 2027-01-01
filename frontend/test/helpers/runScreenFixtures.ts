@@ -33,7 +33,6 @@ export function makeRunSummary(overrides: Partial<RunSummaryResponse> = {}): Run
     parameters: {},
     results: {},
     created_at: CREATED_AT,
-    created_by: "u-1",
     ...overrides,
   };
 }
@@ -57,6 +56,7 @@ export function makeRunView({ run, ...overrides }: RunViewOverrides = {}): RunVi
     entity_types: [],
     instances: [],
     current_values: [],
+    reviewer_count: 1,
     ...overrides,
   } as RunViewResponse;
 }
@@ -146,19 +146,15 @@ export const FAILED_PERMISSIONS: ComparisonPermissions = {
  * reads one article by id; everything else goes through `apiClient`.
  *
  * `articles` is the worklist in the order the service returns it (created_at
- * desc). `members` is the caller's own `vi.hoisted` roster for the
- * get_project_members RPC (hoisted state has to be created in the test file).
- * `tables` replaces the rows of each table it names. `userId` is the reviewer
+ * desc). `tables` replaces the rows of each table it names. `userId` is the reviewer
  * AISuggestionService resolves through `auth.getUser()`.
  */
 export function makeSupabaseClientMock({
   articles = WORKLIST_ARTICLES,
-  members = { rows: [] },
   tables = {},
   userId = "reviewer-1",
 }: {
   articles?: Array<{ id: string; title: string | null }>;
-  members?: { rows: Array<Record<string, unknown>> };
   tables?: Record<string, unknown>;
   userId?: string;
 } = {}) {
@@ -205,10 +201,7 @@ export function makeSupabaseClientMock({
     auth: {
       getUser: async () => ({ data: { user: { id: userId } }, error: null }),
     },
-    rpc: (fn: string) =>
-      Promise.resolve(
-        fn === "get_project_members" ? { data: members.rows, error: null } : { data: null, error: null },
-      ),
+    rpc: () => Promise.resolve({ data: null, error: null }),
     from: makeQuery,
   };
 }

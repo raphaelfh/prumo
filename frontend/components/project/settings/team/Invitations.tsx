@@ -21,12 +21,12 @@ import {formatLocalDate} from '@/lib/format-date';
 import {invitationErrorMessage, invitationText} from '@/lib/project/team';
 import {fill} from '@/lib/reporting/fill';
 import type {Invitation, InvitationDraft} from '@/services/projectTeamService';
-import {MEMBER_ROLES, type MemberRole} from '@/types/project';
+import {MEMBER_ROLES} from '@/types/project';
 
 import {RoleSelect} from './RoleSelect';
 
 /** The invitation that was just made: what to send, and that nobody sent it. */
-function ReadyToSend({invitation, text}: {invitation: Invitation; text: string}) {
+function ReadyToSend({invitation, text, isNextStep}: {invitation: Invitation; text: string; isNextStep: boolean}) {
   const id = useId();
   const {copied, copy} = useCopyToClipboard();
   return (
@@ -40,8 +40,8 @@ function ReadyToSend({invitation, text}: {invitation: Invitation; text: string})
         </Label>
         <Textarea id={`${id}-text`} size="sm" readOnly value={text} />
       </div>
-      {/* The next step: whoever pressed Create goes on from here. */}
-      <Button type="button" size="sm" autoFocus aria-describedby={`${id}-about`} onClick={() => void copy(text)}>
+      {/* Whoever pressed Create goes on from here, unless they already write to somebody else. */}
+      <Button type="button" size="sm" autoFocus={isNextStep} aria-describedby={`${id}-about`} onClick={() => void copy(text)}>
         {copied ? t('invitations', 'copied') : t('invitations', 'copy')}
       </Button>
     </div>
@@ -107,11 +107,12 @@ function InvitationRow({invitation, text, isBusy, onRenew, onRemove}: Invitation
   );
 }
 
+const NOBODY: InvitationDraft = {email: '', role: 'reviewer'};
+
 /** For managers only. */
 export function Invitations({projectId}: {projectId: string}) {
   const emailId = useId();
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<MemberRole>('reviewer');
+  const [draft, setDraft] = useState(NOBODY);
   const [readyId, setReadyId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const {data: projects} = useProjectsQuery();
@@ -122,8 +123,8 @@ export function Invitations({projectId}: {projectId: string}) {
   const projectName = projects?.find(({id}) => id === projectId)?.name ?? '';
   const ready = invitations.find(({id, status}) => id === readyId && status === 'waiting');
 
-  const make = (draft: InvitationDraft, onMade?: () => void) =>
-    send.mutate(draft, {
+  const make = (invited: InvitationDraft, onMade?: () => void) =>
+    send.mutate(invited, {
       onSuccess: ({id}) => {
         setReadyId(id);
         onMade?.();
@@ -133,12 +134,10 @@ export function Invitations({projectId}: {projectId: string}) {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (send.isPending || !email.trim()) return;
+    if (send.isPending || !draft.email.trim()) return;
     setReadyId(null);
-    make({email: email.trim(), role}, () => {
-      setEmail('');
-      setRole('reviewer');
-    });
+    // What was typed or chosen for the next person meanwhile stays.
+    make({...draft, email: draft.email.trim()}, () => setDraft((now) => (now === draft ? NOBODY : now)));
   };
 
   const remove = ({id, email: address}: Invitation) =>
@@ -167,17 +166,17 @@ export function Invitations({projectId}: {projectId: string}) {
               aria-label={t('invitations', 'email')}
               aria-describedby={`${emailId}-about`}
               placeholder={t('invitations', 'emailPlaceholder')}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              value={draft.email}
+              onChange={(event) => setDraft({...draft, email: event.target.value})}
               className="min-w-[200px] flex-1"
             />
-            <RoleSelect value={role} label={t('invitations', 'role')} onChange={setRole} />
+            <RoleSelect value={draft.role} label={t('invitations', 'role')} onChange={(role) => setDraft({...draft, role})} />
             <Button type="submit" size="sm" variant={ready ? 'outline' : 'default'} disabled={send.isPending}>
               {t('invitations', 'create')}
             </Button>
           </div>
         </form>
-        {ready && <ReadyToSend key={ready.id + ready.expires_at} invitation={ready} text={invitationText(ready, projectName)} />}
+        {ready && <ReadyToSend key={ready.id + ready.expires_at} invitation={ready} text={invitationText(ready, projectName)} isNextStep={draft === NOBODY} />}
       </SettingsGroup>
 
       {isError && (

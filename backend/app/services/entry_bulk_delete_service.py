@@ -53,8 +53,11 @@ class EntryNotYoursToRemoveError(Exception):
     """A person who is not a manager may not remove one of these entries.
 
     403-class, and ONE message for every cause: added by somebody else, a
-    colleague has answered in it, or the article is past extraction. Naming
-    the cause would tell a blinded reviewer what a colleague did.
+    colleague has answered in it, or the article is past extraction. For an
+    entry the person added themselves, in an article still in extraction, the
+    refusal tells that somebody else worked in it, as the count of finished
+    reviewers tells too. That is accepted; who it was, and what they answered,
+    is never told.
     """
 
     def __init__(self) -> None:
