@@ -17,7 +17,7 @@ export function overviewFixture(over: Partial<ProjectOverviewRead> = {}): Projec
     can_review: true,
     can_arbitrate: true,
     protocol: {inclusion_criteria: 2, exclusion_reasons: 2, needed_missing: 3, needed_total: 16, to_register: 7},
-    references: {total: 40, removed_duplicates: 4},
+    references: {total: 44, identified: 44, removed_duplicates: 4, unique: 40, duplicate_groups: 0},
     screening: {
       configured: true,
       title_abstract: phaseFixture({personal: {to_screen: 2, conflicts_for_you: 0}}),
@@ -32,6 +32,7 @@ export function overviewFixture(over: Partial<ProjectOverviewRead> = {}): Projec
     next_action: {
       label_key: 'screen_title_abstract',
       href: '?tab=screening&screeningTab=title_abstract',
+      count: 2,
     },
     ...over,
   };

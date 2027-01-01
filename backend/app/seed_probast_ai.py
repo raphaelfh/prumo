@@ -618,17 +618,11 @@ _SECTIONS: tuple[tuple[UUID, str, str, str, Any], ...] = (
 
 
 _DESCRIPTION = (
-    "PROBAST+AI — Prediction model Risk Of Bias ASsessment Tool "
-    "for regression- and AI/ML-based prediction models (Moons et "
-    "al., BMJ 2025), digitizing the official form's flow: describe "
-    "the facts, answer the signaling questions, then record each "
-    "domain judgment — a derived default is computed from the "
-    "signaling answers, and diverging from it asks for the paired "
-    "rationale. Model development is judged on Quality; model "
-    "evaluation on Risk of Bias; applicability on domains 1-3 of "
-    "each part. The four overall judgments are computed from the "
-    "recorded domain judgments (worst domain), never entered, each "
-    "beside its Step-4 summary box."
+    "PROBAST+AI judges prediction models built with regression or AI (Moons et al., BMJ 2025). "
+    "Describe the facts, answer the signaling questions, then record a judgment for each domain. "
+    "prumo suggests each judgment from your answers; if yours is different, write why. "
+    "Model development is judged on quality, model evaluation on risk of bias, and both on "
+    "applicability. prumo works out the four overall judgments from your domain judgments."
 )
 
 

@@ -171,7 +171,7 @@ async def _owned_template(
     """BOLA guard: 404 (not 403) so foreign ids don't leak existence."""
     tpl = await db.get(ProjectExtractionTemplate, template_id)
     if tpl is None or tpl.project_id != project_id:
-        raise ProjectTemplateNotFoundError(f"Template {template_id} not found")
+        raise ProjectTemplateNotFoundError("This form was not found in this project.")
     return tpl
 
 
@@ -328,9 +328,7 @@ async def move_field(
     field = await owned_field(db, template_id=template_id, field_id=field_id)
     destination = await db.get(ExtractionEntityType, payload.entity_type_id)
     if destination is None or destination.project_template_id != template_id:
-        raise CrossTemplateMoveError(
-            f"Destination {payload.entity_type_id} is not a section of this template"
-        )
+        raise CrossTemplateMoveError("The section to move to is not in this form.")
     if await _name_taken(
         db,
         entity_type_id=payload.entity_type_id,
@@ -383,7 +381,9 @@ async def reorder_fields(
         )
     ).scalar_one()
     if owned_count != len(ids):
-        raise FieldNotFoundError("One or more fields not found in this template")
+        raise FieldNotFoundError(
+            "Some of these questions are not in this form any more. Reload the page."
+        )
 
     new_orders = values(
         column("id", PG_UUID(as_uuid=True)),

@@ -54,7 +54,7 @@ def _ev(field: FieldDescriptor, code: str) -> ExportValue:
 
 
 _MARKER = {
-    "No information": {"value": None, "absent_reason": "no_information"},
+    "Not reported": {"value": None, "absent_reason": "no_information"},
     "Not applicable": {"value": None, "absent_reason": "not_applicable"},
 }
 
@@ -120,7 +120,7 @@ def test_build_appraisal_model_consensus_rollup() -> None:
 
 def test_build_appraisal_model_excludes_disposition_marker_verdict() -> None:
     # ADR-0016 Phase 4: a coded-disposition verdict renders (display_value)
-    # as its stable label — "No information" here. The
+    # as its stable label — "Not reported" here. The
     # domain CELL keeps that label, but the worst-case Overall EXCLUDES it, so the
     # real "High" wins instead of a fabricated Critical/most-severe. An all-marker
     # record rolls up to a blank Overall while its cells still show the label.
@@ -139,14 +139,14 @@ def test_build_appraisal_model_excludes_disposition_marker_verdict() -> None:
         entries={(d1.entity_type_id, None): (inst1,), (d2.entity_type_id, None): (inst2,)},
     )
 
-    # Mixed: one domain silent (marker → "No information"), one real "High".
+    # Mixed: one domain silent (marker → "Not reported"), one real "High".
     mixed = ExtractionExportService._build_appraisal_model(
         sections=(d1, d2),
         articles=(article,),
         reviewers=(),
         value_map={
             value_key(run_id, inst1, f1): to_export_value(
-                _MARKER["No information"], d1.fields[0], {}
+                _MARKER["Not reported"], d1.fields[0], {}
             ),
             value_key(run_id, inst2, f2): _ev(d2.fields[0], "High"),
         },
@@ -155,7 +155,7 @@ def test_build_appraisal_model_excludes_disposition_marker_verdict() -> None:
     )
     assert mixed is not None
     row = mixed.rows[0]
-    assert _shown(mixed, row) == ("No information", "High")  # cells stay populated
+    assert _shown(mixed, row) == ("Not reported", "High")  # cells stay populated
     assert row.overall == "High"  # marker excluded — real verdict wins
 
     # All-marker: every domain silent → blank Overall, cells still labelled.
@@ -165,7 +165,7 @@ def test_build_appraisal_model_excludes_disposition_marker_verdict() -> None:
         reviewers=(),
         value_map={
             value_key(run_id, inst1, f1): to_export_value(
-                _MARKER["No information"], d1.fields[0], {}
+                _MARKER["Not reported"], d1.fields[0], {}
             ),
             value_key(run_id, inst2, f2): to_export_value(
                 _MARKER["Not applicable"], d2.fields[0], {}
@@ -176,7 +176,7 @@ def test_build_appraisal_model_excludes_disposition_marker_verdict() -> None:
     )
     assert all_marker is not None
     am_row = all_marker.rows[0]
-    assert _shown(all_marker, am_row) == ("No information", "Not applicable")
+    assert _shown(all_marker, am_row) == ("Not reported", "Not applicable")
     assert am_row.overall is None  # nothing assessable => blank, not most-severe
 
 

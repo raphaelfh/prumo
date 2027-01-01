@@ -36,16 +36,9 @@ vi.mock("@/hooks/shared/useComparisonPermissions", () => ({
   useComparisonPermissions: vi.fn(),
 }));
 
-// Mutable roster consumed by the supabase.rpc("get_project_members") stub.
-// Hoisted state has to be created here, not in the helper. Default [] keeps the
-// role-derived denominator at the participant count.
-const membersFixture = vi.hoisted(() => ({
-  rows: [] as Array<Record<string, unknown>>,
-}));
-
 vi.mock("@/integrations/supabase/client", async () => {
   const { makeSupabaseClientMock } = await import("./helpers/runScreenFixtures");
-  return { supabase: makeSupabaseClientMock({ members: membersFixture, userId: "qa-test-reviewer-id" }) };
+  return { supabase: makeSupabaseClientMock({ userId: "qa-test-reviewer-id" }) };
 });
 
 // The PDF viewer pulls in worker/canvas globals (pdfjs/DOMMatrix) not worth
@@ -161,8 +154,8 @@ describe("QualityAssessmentFullScreen — finalized (published, read-only)", () 
     expect(screen.queryByTestId("section-ai-extract-et-1")).not.toBeInTheDocument();
     // The select trigger is disabled (FieldInput consumes the provider):
     const domain = screen.getByTestId("qa-domain-participants");
-    await waitFor(() => expect(within(domain).getByText("Y")).toBeInTheDocument());
-    const trigger = within(domain).getByText("Y").closest("button");
+    await waitFor(() => expect(within(domain).getByText("Yes")).toBeInTheDocument());
+    const trigger = within(domain).getByText("Yes").closest("button");
     expect(trigger).toBeDisabled();
   });
 });

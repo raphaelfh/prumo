@@ -12,12 +12,14 @@ import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {
-  CLASH_FIRST_BUTTON_ID,
   CLASH_NOTICE_ID,
   CONNECT_BUTTON_ID,
+  focusAfterRefusal,
   focusConnectControl,
+  focusSave,
   focusVersionsControl,
   MORE_BUTTON_ID,
+  SAVE_BUTTON_ID,
   VERSIONS_BUTTON_ID,
 } from '@/hooks/protocol/headerFocus';
 import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
@@ -32,10 +34,7 @@ import {editsIn} from '@/lib/protocol/ledger';
 import {connectionAccess} from '@/lib/mcp/agentConnection';
 import {cn} from '@/lib/utils';
 
-const SAVE_BUTTON_ID = 'protocol-save-button';
 const MISSING_TOTAL_ID = 'protocol-missing-total';
-
-const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width). Connect AI agent and
@@ -59,6 +58,8 @@ interface ProtocolHeaderActionsProps {
   saveIsSecond: boolean;
   /** A new object each time the page asks to record an amendment, with what gets the focus back. */
   amendAsked: {opener: HTMLElement} | null;
+  saveOpen: boolean;
+  onSaveOpenChange: (open: boolean) => void;
 }
 
 /**
@@ -67,7 +68,14 @@ interface ProtocolHeaderActionsProps {
  * Export menu (not on the start box), the More actions menu (what the bar has no room for, then
  * Withdraw final mark), Save while there are unsaved edits.
  */
-export function ProtocolHeaderActions({doc, projectName, saveIsSecond, amendAsked}: ProtocolHeaderActionsProps) {
+export function ProtocolHeaderActions({
+  doc,
+  projectName,
+  saveIsSecond,
+  amendAsked,
+  saveOpen,
+  onSaveOpenChange,
+}: ProtocolHeaderActionsProps) {
   const {can_edit: canEdit, version} = doc.ledger.read;
   const dirty = useProtocolFact(doc, isDirty);
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
@@ -77,7 +85,6 @@ export function ProtocolHeaderActions({doc, projectName, saveIsSecond, amendAske
   const total = left > 0 ? fillCopy(t('protocol', 'outlineLeft'), {n: left}) : t('protocol', 'headerNothingMissing');
   const goTo = useGoToField(doc);
   const final = useFinalActions(doc, {goTo, unsaved: dirty, amendAsked});
-  const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const saveOutcome = useRef<SaveOutcome | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -113,7 +120,7 @@ export function ProtocolHeaderActions({doc, projectName, saveIsSecond, amendAske
   };
   const goToFirstError = useGoToFirstError(doc);
   const save = async () => {
-    if (await doc.validate()) setSaveOpen(true);
+    if (await doc.validate()) onSaveOpenChange(true);
     else goToFirstError();
   };
 
@@ -260,22 +267,16 @@ export function ProtocolHeaderActions({doc, projectName, saveIsSecond, amendAske
       <SaveDialog
         doc={doc}
         open={saveOpen}
-        onOpenChange={setSaveOpen}
+        onOpenChange={onSaveOpenChange}
         onOutcome={(outcome) => {
           saveOutcome.current = outcome;
         }}
         onCloseAutoFocus={(event) => {
           const outcome = saveOutcome.current;
           saveOutcome.current = null;
-          if (outcome === 'invalid') {
+          if (outcome === 'invalid' || outcome === 'clash') {
             event.preventDefault();
-            // A refusal that names no field of the page leaves nowhere to go: back to Save.
-            if (!goToFirstError()) focusSave();
-          } else if (outcome === 'clash') {
-            event.preventDefault();
-            const banner = document.getElementById(CLASH_FIRST_BUTTON_ID);
-            if (banner) banner.focus();
-            else focusSave();
+            focusAfterRefusal(outcome, goToFirstError);
           } else if (!document.getElementById(SAVE_BUTTON_ID)) {
             // Saved or discarded: the Save button went with the edits.
             event.preventDefault();

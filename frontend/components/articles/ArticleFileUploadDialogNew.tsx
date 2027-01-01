@@ -22,6 +22,7 @@ import {
     DialogTitle
 } from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
+import {RefusedFiles} from "@/components/patterns/RefusedFiles";
 import {IconButton} from "@/components/patterns/IconButton";
 import {Label} from "@/components/ui/label";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
@@ -35,7 +36,8 @@ import {AlertCircle, CheckCircle, Clock, FileCheck, FileText, Loader2, Plus, Upl
 import {useAuth} from "@/contexts/AuthContext";
 import {FILE_ROLE_DESCRIPTIONS, FILE_ROLE_LABELS, FILE_ROLES, FILE_UPLOAD_CONFIG, type FileRole} from "@/lib/file-constants";
 import {formatFileSize, generateStorageKey, validateFile} from "@/lib/file-validation";
-import {t} from "@/lib/copy";
+import {t, tn} from "@/lib/copy";
+import {sortPicked, type RefusedFile} from "@/lib/refusedFile";
 import {articleKeys} from "@/lib/query-keys";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
@@ -93,17 +95,28 @@ export function ArticleFileUploadDialogNew({
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<FileWithRole[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  /** Files being opened, to know what they are. */
+  const [isReading, setIsReading] = useState(false);
+  const [refused, setRefused] = useState<RefusedFile[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   // The caller closes it too, as soon as a file is stored: what was chosen goes either way.
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) setFiles([]);
+    if (!open) {
+      setFiles([]);
+      setRefused([]);
+      setIsReading(false);
+    }
   }
+  /** Counts the picks: what is read after the dialog closed is dropped. */
+  const picks = useRef(0);
   /** Closes it a while after everything was stored; never a later opening. */
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    if (!open) clearTimeout(closing.current);
+    if (open) return;
+    clearTimeout(closing.current);
+    picks.current += 1;
   }, [open]);
   useEffect(() => () => clearTimeout(closing.current), []);
   const [hasMainFile, setHasMainFile] = useState(false);
@@ -161,16 +174,15 @@ export function ArticleFileUploadDialogNew({
     });
   };
 
-    // Add files
-  const addFiles = (newFiles: File[]) => {
-    const validFiles = newFiles.filter(file => {
-      const validation = validateFile(file);
-      if (!validation.valid) {
-        toast.error(`${file.name}: ${validation.error}`);
-        return false;
-      }
-      return true;
-    });
+    // Add files: each is opened first, for a name says nothing of what a file is
+  const addFiles = async (newFiles: File[]) => {
+    picks.current += 1;
+    const pick = picks.current;
+    setIsReading(true);
+    const {valid: validFiles, refused: notAdded} = await sortPicked(newFiles);
+    if (pick !== picks.current) return;
+    setIsReading(false);
+    setRefused(notAdded);
 
     if (validFiles.length === 0) return;
 
@@ -202,7 +214,7 @@ export function ArticleFileUploadDialogNew({
     setIsDragOver(false);
 
     const droppedFiles = Array.from(e.dataTransfer.files);
-    addFiles(droppedFiles);
+    if (!isReading) void addFiles(droppedFiles);
   };
 
     // Remove file
@@ -393,10 +405,10 @@ export function ArticleFileUploadDialogNew({
       } else if (unparsedFiles > 0) {
         // Saved, so the lists refresh; but not "ok": the dialog stays open on the
         // rows that say which file still needs its parse retried.
-        toast.warning(t('articles', 'uploadSavedParseNotQueued').replace('{{n}}', String(unparsedFiles)));
+        toast.warning(tn('articles', unparsedFiles, 'uploadSavedParseNotQueuedOne', 'uploadSavedParseNotQueued'));
         onFileUploaded?.();
       } else {
-        toast.success(t('articles', 'uploadSuccessCount').replace('{{n}}', String(completedFiles)));
+        toast.success(tn('articles', completedFiles, 'uploadSuccessCountOne', 'uploadSuccessCount'));
         onFileUploaded?.();
         // Close after 2 seconds
         closing.current = setTimeout(() => {
@@ -424,7 +436,7 @@ export function ArticleFileUploadDialogNew({
     // File selection via input
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files || []);
-    addFiles(selectedFiles);
+    void addFiles(selectedFiles);
     e.target.value = ''; // Reset input
   };
 
@@ -507,8 +519,14 @@ export function ArticleFileUploadDialogNew({
                         onChange={handleFileSelect}
                         className="hidden"
                       />
-                      <Button size="sm" className="sm:size-default" onClick={() => inputRef.current?.click()}>
-                        <Plus className="mr-2 h-4 w-4" />
+                      <Button
+                        size="sm"
+                        className="sm:size-default"
+                        disabled={isReading}
+                        aria-busy={isReading || undefined}
+                        onClick={() => inputRef.current?.click()}
+                      >
+                        {isReading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
                         {t('articles', 'uploadSelectFiles')}
                       </Button>
                     </div>
@@ -680,13 +698,15 @@ export function ArticleFileUploadDialogNew({
           )}
         </DialogBody>
 
+        <RefusedFiles files={refused} />
+
         <DialogFooter className="items-stretch sm:items-center sm:justify-between">
           {!isUploading ? (
             <>
               <div className="text-xs sm:text-sm text-muted-foreground text-center sm:text-left">
                 {files.length > 0 && (
                   <span>
-                    {t('articles', 'uploadSelectedCount').replace('{{n}}', String(files.length))}
+                    {tn('articles', files.length, 'uploadSelectedCountOne', 'uploadSelectedCount')}
                   </span>
                 )}
               </div>
@@ -717,7 +737,7 @@ export function ArticleFileUploadDialogNew({
                       <Upload className="mr-2 h-4 w-4" />
                       {isStaging
                         ? t('articles', 'attachToArticle')
-                        : t('articles', 'uploadSendCount').replace('{{n}}', String(files.length))}
+                        : tn('articles', files.length, 'uploadSendCountOne', 'uploadSendCount')}
                     </>
                   )}
                 </Button>

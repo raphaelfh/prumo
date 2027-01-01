@@ -46,7 +46,9 @@ async def _import(db: AsyncSession, project_id: UUID, **replaced: Any) -> Zotero
     pdf = {"contentType": "application/pdf", "filename": "paper.pdf"}
     zotero = MagicMock(
         fetch_attachments=AsyncMock(return_value={"attachments": [{"key": "ATT", "data": pdf}]}),
-        download_attachment=AsyncMock(return_value={"base64": "JVBERg==", "filename": "paper.pdf"}),
+        download_attachment=AsyncMock(
+            return_value={"base64": "JVBERi0xLjc=", "filename": "paper.pdf"}
+        ),
     )
     service._zotero = zotero
     for name, value in replaced.items():

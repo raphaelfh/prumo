@@ -41,6 +41,7 @@ from app.services.extraction_review_service import (
     ExtractionReviewService,
     InvalidDecisionError,
 )
+from app.services.extraction_run_write import lock_runs_at
 from app.services.project_template_active_service import (
     ProjectTemplateNotFoundError,
     owned_template,
@@ -122,6 +123,11 @@ class EntryHierarchyService:
                 "Only a repeating section holds entries; a singleton materializes "
                 "under its parent entry."
             )
+        # Before the parent is read: whoever removes it holds the same lock, so it is
+        # either still there when this entry lands below it, or already gone.
+        await lock_runs_at(
+            self.db, project_id=project_id, article_id=article_id, template_id=template_id
+        )
         await self._bind_parent(
             entity_type=entity_type,
             project_id=project_id,
@@ -235,7 +241,7 @@ class EntryHierarchyService:
                 kind=TemplateKind.EXTRACTION.value,
             )
         except ProjectTemplateNotFoundError as exc:
-            raise EntryTargetNotFoundError("Template not found") from exc
+            raise EntryTargetNotFoundError("This form was not found in this project.") from exc
         try:
             return await owned_section(self.db, template_id=template_id, section_id=entity_type_id)
         except SectionNotFoundError as exc:

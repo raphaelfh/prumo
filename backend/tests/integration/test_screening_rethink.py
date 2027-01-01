@@ -461,7 +461,8 @@ async def test_the_readers_of_an_id_list_take_more_than_one_bind_each(
     screening = ScreeningRepository(db_session)
 
     assert (
-        await screening.count_full_text_without_main(project_id=project_id, assignment_ids=ids) == 0
+        await screening.full_text_without_main(project_id=project_id, assignment_ids=ids)
+        == frozenset()
     )
     assert (
         await ScreeningPolicyRepository(db_session).titles_with_extraction(

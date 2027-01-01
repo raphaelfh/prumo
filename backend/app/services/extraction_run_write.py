@@ -36,7 +36,7 @@ Lock contract (``SELECT … FOR UPDATE``):
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from typing import Literal
 from uuid import UUID
 
@@ -46,6 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import AppError
 from app.models.extraction import ExtractionRun, ExtractionRunStage, StageSet
 from app.repositories.extraction_repository import ExtractionInstanceRepository
+from app.services.advisory_locks import take_advisory_xact_lock
 
 RunWriteRefusal = Literal["missing", "stage", "coordinate"]
 
@@ -103,7 +104,7 @@ class RunBusyError(AppError):
         )
 
 
-RUN_FINALIZED_MESSAGE = "This article is finalized. Reopen it to run AI again."
+RUN_FINALIZED_MESSAGE = "The answers of this article are published. Reopen it to run AI again."
 
 
 class RunFinalizedError(AppError):
@@ -133,6 +134,33 @@ async def load_run_for_update(db: AsyncSession, run_id: UUID) -> ExtractionRun |
         .execution_options(populate_existing=True)
     )
     return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def lock_runs_at(
+    db: AsyncSession, *, project_id: UUID, article_id: UUID, template_id: UUID
+) -> Sequence[str]:
+    """Lock every run of one article and template; return their stages.
+
+    For a write on the entries themselves, which belong to the coordinate and not to one
+    run: adding an entry and removing the one above it wait for each other, and for every
+    answer. Call it after ``hold_for_extraction`` where that applies.
+
+    The coordinate's advisory lock comes first, as where a session opens and a template is
+    published: a publish locks the template and then its runs, and an entry needs the template
+    (its foreign key) after the runs. Without it the two deadlock.
+    """
+    await take_advisory_xact_lock(db, article_id, template_id)
+    stmt = (
+        select(ExtractionRun.stage)
+        .where(
+            ExtractionRun.project_id == project_id,
+            ExtractionRun.article_id == article_id,
+            ExtractionRun.template_id == template_id,
+        )
+        .order_by(ExtractionRun.id)
+        .with_for_update()
+    )
+    return (await db.execute(stmt)).scalars().all()
 
 
 async def open_run_for_write(

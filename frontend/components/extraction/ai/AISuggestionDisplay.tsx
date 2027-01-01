@@ -113,7 +113,7 @@ export function AISuggestionDisplay({
   // accept/reject and still open the review popover when a binding is supplied;
   // they differ in what accepting MEANS, which is what the copy conveys:
   // a `'marker'` fills the coordinate (ADR-0016 decision #3 — accepting
-  // activates the field's "No information" disposition), while `'unmarked'`
+  // activates the field's "Not reported" disposition), while `'unmarked'`
   // only records WHY the field is blank (the §IX trace: left empty *because*
   // the model found nothing, not skipped). The field genuinely stays empty
   // there, so the accepted state says so rather than showing a bare ✓ over a

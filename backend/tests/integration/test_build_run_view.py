@@ -5,7 +5,7 @@ no recorded decisions yet."""
 
 from __future__ import annotations
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
@@ -41,7 +41,7 @@ async def test_build_run_view_blind_caller_ready_ids_self_scoped(
 ) -> None:
     """WHO marked ready is peer-attributable participation metadata: a blind
     caller's reviewers_ready must carry only their own entry, while the
-    aggregate ready_count stays intact (the N/M hint leaks no identity)."""
+    count of the reviewers who finished stays whole."""
     built = await _build_two_reviewer_review_run(db_session)
     if built is None:
         pytest.skip("Seed graph incomplete")
@@ -61,6 +61,31 @@ async def test_build_run_view_blind_caller_ready_ids_self_scoped(
     assert set(unblinded.reviewers_ready) == {reviewer_a, reviewer_b}, (
         "an unblinded caller must still see the full ready list"
     )
+
+
+@pytest.mark.asyncio
+async def test_build_run_view_waits_for_the_reviewers_not_for_an_idle_manager(
+    db_session: AsyncSession,
+) -> None:
+    built = await _build_two_reviewer_review_run(db_session)
+    assert built is not None
+    run_id, reviewer_a, reviewer_b = built
+    service = ExtractionReviewerReadyService(db_session)
+    for reviewer in (reviewer_a, reviewer_b):
+        await service.mark_ready(run_id=run_id, reviewer_id=reviewer, is_ready=True)
+
+    async def figures(caller: UUID, *, sees_peers: bool) -> tuple[int, int]:
+        view = await build_run_view(db_session, run_id, caller_id=caller, can_see_peers=sees_peers)
+        return view.ready_count, view.reviewer_count
+
+    manager = SEED.primary_profile
+    assert await figures(manager, sees_peers=False) == (2, 2)
+
+    # The manager finishes too: they count, and only who may see it is told.
+    await service.mark_ready(run_id=run_id, reviewer_id=manager, is_ready=True)
+    assert await figures(manager, sees_peers=False) == (3, 3)
+    assert await figures(reviewer_a, sees_peers=False) == (2, 2)
+    assert await figures(reviewer_a, sees_peers=True) == (3, 3)
 
 
 @pytest.mark.asyncio

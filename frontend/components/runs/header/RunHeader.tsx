@@ -32,12 +32,14 @@ import { CommandPalette } from './CommandPalette';
  *   48-64rem  The stage chip folds to its dot, stage word and figure with it.
  *             It NEVER drops — it is the status anchor. Compare folds to its
  *             icon (CompareToggle.tsx).
- *   42-48rem  Breadcrumb back arrow drops (Breadcrumb.tsx).
+ *   40-42rem  Breadcrumb back arrow drops (Breadcrumb.tsx).
  *   < 42rem   The pager stays INTACT — it is the highest-priority navigation.
  *             The article title truncates; it is the designated flex cushion.
  *   < 40rem   The controls take a second row, where the chip has room for the
- *             stage word and a reviewer's own figure again. The bell and the
- *             source-panel toggle move into "More options" (Utility.tsx).
+ *             stage word and a reviewer's own figure again, and the back arrow
+ *             returns. The bell and the source-panel toggle move into "More
+ *             options" (Utility.tsx); on a phone the Form / Article switch at the
+ *             bottom (RunSplitShell) replaces the toggle.
  *
  *   Single-article worklist: Worklist renders null and the centre is empty.
  */

@@ -3,8 +3,8 @@
  * sentence is `lib/ai/engineProblem`'s; a place with its own sentence takes `EngineWayOn` alone.
  */
 import type {ReactNode} from 'react';
-import {Link} from 'react-router';
 
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Button, type ButtonProps} from '@/components/ui/button';
 import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
@@ -103,15 +103,15 @@ export function AddKey({
       <p className="text-[13px] text-muted-foreground">{t('aiKey', who)}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant={variant} size="sm">
-          <Link to={INTEGRATIONS_HREF} state={state}>
+          <GuardedLink to={INTEGRATIONS_HREF} state={state}>
             {t('aiKey', isManager && onProjectPage ? 'addMine' : 'add')}
-          </Link>
+          </GuardedLink>
         </Button>
         {isManager && !onProjectPage && (
           <Button asChild variant="outline" size="sm">
-            <Link to={aiEngineHref(projectId)} state={state}>
+            <GuardedLink to={aiEngineHref(projectId)} state={state}>
               {t('aiKey', 'addForProject')}
-            </Link>
+            </GuardedLink>
           </Button>
         )}
         {children}
@@ -145,9 +145,9 @@ function ChooseEngine({
   if (onProjectPage) return null;
   return (
     <Button asChild variant={variant} size="sm">
-      <Link to={aiEngineHref(projectId)} state={state}>
+      <GuardedLink to={aiEngineHref(projectId)} state={state}>
         {t('protocolStart', 'draftChooseEngine')}
-      </Link>
+      </GuardedLink>
     </Button>
   );
 }

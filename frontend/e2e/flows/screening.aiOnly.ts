@@ -41,7 +41,7 @@ import { adminInsert, adminUpdate } from "../_fixtures/supabase-admin";
  * person's answer and its Undo, full text, PRISMA, Methods and the way back; and with two people, who are
  * told nothing before the end and of whom one is enough after it.
  */
-const counted = (n: number) => (n === 1 ? "1 record" : `${n} records`);
+const counted = (n: number, noun = "article") => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
 
 /** 24 records of which the AI would exclude every other one: whichever ten are drawn first, two of each are left. With a colleague two people decide. */
 async function checkedProject(page: Page, token: string, label: string, colleague?: string) {
@@ -68,7 +68,7 @@ async function letTheAiDecide(page: Page, projectId: string): Promise<void> {
   await openTitleList(page, projectId);
   await page.getByRole("button", { name: "See the result", exact: true }).click();
   await expect(page.getByText(/^AI only is not accepted for a review presented as systematic\./)).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("checkbox", { name: "I understand that nobody will read the records the AI excludes." }).click();
+  await page.getByRole("checkbox", { name: "I understand that nobody will read the articles the AI excludes." }).click();
   await page.getByRole("button", { name: "Let the AI decide", exact: true }).click();
   await expect(page.getByText(/ let the AI decide on /)).toBeVisible();
 }
@@ -96,8 +96,8 @@ export function aiOnlyTests() {
       );
       await openTitleList(page, projectId);
       const setup = await openSetup(page);
-      await setup.getByText("Check the AI on random records").click();
-      await expect(setup.getByText(/^You get one check of these 12 records with these criteria and this model\./)).toBeVisible();
+      await setup.getByText("Check the AI on random articles").click();
+      await expect(setup.getByText(/^You get one check of these 12 articles with these criteria and this model\./)).toBeVisible();
       const ai = watchAi(page);
       await setup.getByRole("button", { name: "Start the check" }).click();
       const line = page.locator("[data-list-frame]").getByText(/^Random check:/);
@@ -119,7 +119,7 @@ export function aiOnlyTests() {
       await expect(recordTitle(page, drawn[2].title)).toBeFocused();
       await answerWith(page, "i");
       await openTitleList(page, projectId);
-      await expect(line).toHaveText("Random check: 0 of 10 kept, 1 answered. The check waits for 1 record you have not answered.");
+      await expect(line).toHaveText("Random check: 0 of 10 kept, 1 answered. The check waits for 1 article you have not answered.");
       await page.getByRole("button", { name: "Open it", exact: true }).click();
       await expect(recordTitle(page, drawn[1].title)).toBeFocused();
       await answerWith(page, "e");
@@ -177,20 +177,20 @@ export function aiOnlyTests() {
       const { projectId, rowOf, firstTen } = await checkedProject(page, token, "AI only");
       for (const id of firstTen) await decideByApi(token, id, "include");
       await letTheAiDecide(page, projectId);
-      await expect(page.getByText(/^The AI is deciding\. \d+ records to go\.$/)).toBeVisible();
+      await expect(page.getByText(/^The AI is deciding\. \d+ articles to go\.$/)).toBeVisible();
       const { excluded, kept } = await decideAsTheWorker(projectId);
       expect(excluded.length + kept.length).toBe(14);
       await page.reload();
       await expect(
         page.getByText(
-          `The AI excluded ${counted(excluded.length)} that nobody has read, kept ${counted(kept.length)} for full text and left 0 records to you.`,
+          `The AI excluded ${counted(excluded.length)} that nobody has read, kept ${counted(kept.length)} for full text and left 0 articles to you.`,
         ),
       ).toBeVisible({ timeout: 30_000 });
 
       // The list: what nobody has read, by its own filter.
       const list = `${screeningUrl(projectId)}&screeningTab=title_abstract&show=ai_excluded`;
       const unread = (n: number) =>
-        page.getByText(n === 1 ? "The AI excluded 1 record. Nobody has read it." : `The AI excluded ${n} records. Nobody has read them.`);
+        page.getByText(n === 1 ? "The AI excluded 1 article. Nobody has read it." : `The AI excluded ${n} articles. Nobody has read them.`);
       const titles = page.locator("[data-row-open]");
       await page.goto(list);
       await expect(unread(excluded.length)).toBeVisible({ timeout: 30_000 });
@@ -226,8 +226,8 @@ export function aiOnlyTests() {
       const methods = `/projects/${projectId}?tab=prisma&reportingTab=methods`;
       await page.goto(methods);
       const text = page.getByRole("main");
-      await expect(text).toContainText(`At title and abstract, the AI alone excluded ${counted(excluded.length - 1)}.`, { timeout: 30_000 });
-      await expect(text).toContainText(`Nobody read the ${counted(excluded.length - 1)} the AI excluded.`);
+      await expect(text).toContainText(`At title and abstract, the AI alone excluded ${counted(excluded.length - 1, "record")}.`, { timeout: 30_000 });
+      await expect(text).toContainText(`Nobody read the ${counted(excluded.length - 1, "record")} the AI excluded.`);
       await expect(text).toContainText("prumo found no guidance that accepts a general AI model as the only screener");
       await expect(text).toContainText("A person confirmed 1 decision of the AI.");
 
@@ -236,7 +236,7 @@ export function aiOnlyTests() {
       await setup.getByRole("button", { name: "Take back the AI's decisions" }).click();
       const dialog = page.getByRole("dialog", { name: "Take back the AI's decisions?" });
       const returned = excluded.length + kept.length - 2;
-      await expect(dialog).toContainText(`${returned} records return to you. 1 record has a person's answer, which stays. 1 record keeps`);
+      await expect(dialog).toContainText(`${returned} articles return to you. 1 article has a person's answer, which stays. 1 article keeps`);
       await dialog.getByRole("button", { name: "Take back the AI's decisions" }).click();
       await expect(headline(page)).toHaveText(`${returned} left`);
       await expect(page.getByText(/^The AI excluded/)).toHaveCount(0);
@@ -283,7 +283,7 @@ export function aiOnlyTests() {
       await adminInsert("articles", [{ project_id: projectId, title, abstract: `${title}. Imported after the check.`, publication_year: 2025 }]);
 
       await openTitleList(owner, projectId);
-      await expect(owner.getByText("1 record is not covered by the check.", { exact: false })).toBeVisible();
+      await expect(owner.getByText("1 article is not covered by the check.", { exact: false })).toBeVisible();
       await expect(headline(owner)).toHaveText("1 left");
       const now = async (articleId: string) =>
         (await recordsOf(reviewerToken, projectId, "title_abstract")).find((row) => row.article_id === articleId)!;

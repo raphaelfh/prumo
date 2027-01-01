@@ -74,7 +74,7 @@ export function ExternalSelectionSheet({projectId, isManager, data, open, onOpen
           ) : (
             <ul className="flex-1 divide-y divide-border/40 overflow-auto px-4">
               {data.items.map((item) => {
-                const title = item.title ?? t('external', 'untitled');
+                const title = item.title ?? t('runs', 'untitledArticle');
                 const busy = removing.includes(item.article_id);
                 return (
                   <li key={item.article_id} className="space-y-1 py-3 text-sm">

@@ -11,8 +11,7 @@
  * guard (the "Encontradas 1 → 0 → 1" flapping of 2026-07-05): with no load
  * there is no stale resolution to drop, and no optimistic write to supersede.
  * Per-entry progress comes from the same canonical metric the article list and
- * the dashboard use, rather than the `calculate_model_progress` RPC — one
- * fewer `supabase.rpc` on the client and one fewer async gap to guard.
+ * the dashboard use, with no request of its own.
  *
  * @hook
  */

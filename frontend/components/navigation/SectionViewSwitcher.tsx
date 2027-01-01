@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
+import { useGuardedNavigate } from '@/hooks/useLeaveGuard';
 import { useShellLocation } from '@/hooks/useShellLocation';
 import { useProjectMemberRole } from '@/hooks/useProjectMemberRole';
 import { useHeaderBack } from '@/contexts/HeaderActionsContext';
@@ -91,7 +92,9 @@ function ViewLabel({ label, count, labelClassName, countClassName }: ViewLabelPr
 }
 
 export function SectionViewSwitcher() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const go = useGuardedNavigate();
   const {projectId, activeSection} = useShellLocation();
   const section = activeSection ?? '';
   const hasViews = getSectionViews(section).length > 0;
@@ -121,8 +124,11 @@ export function SectionViewSwitcher() {
     const next = new URLSearchParams(searchParams);
     next.set(urlParam, value);
     PLACE_PARAMS[section]?.forEach((name) => next.delete(name));
+    const isScreening = section === 'screening';
+    // The view that is open already: nothing is left, so nothing is asked.
+    if (!isScreening && next.toString() === searchParams.toString()) return;
     // In Screening the heading of the view takes the focus: Enter is for the button of the page.
-    setSearchParams(next, { replace: true, state: section === 'screening' ? TO_HEADING : null });
+    go(`${pathname}?${next}`, { replace: true, state: isScreening ? TO_HEADING : null });
   };
 
   const ariaLabel =

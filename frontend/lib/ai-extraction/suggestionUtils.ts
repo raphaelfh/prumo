@@ -5,38 +5,10 @@
  */
 
 import type {AISuggestion} from '@/types/ai-extraction';
-import {valueAbsentReason} from '@/lib/extraction/valueSemantics';
-import {optionLabelMap} from '@/lib/extraction/options';
+import {isValueEmpty, valueAbsentReason} from '@/lib/extraction/valueSemantics';
+import {answerText} from '@/lib/runs/answerText';
 import {absentReasonLabel} from '@/lib/extraction/absentReasonLabel';
 import {t} from '@/lib/copy';
-
-/**
- * Field context needed to resolve a select/multiselect option CODE to its human
- * label. Optional everywhere — callers without a select field omit it and the
- * formatters fall back to the raw value (today's behaviour).
- */
-export interface SuggestionFieldContext {
-  fieldType?: string | null;
-  allowedValues?: unknown;
-}
-
-/**
- * Resolve a select/multiselect coded value to human labels. Returns `undefined`
- * for non-select fields so the caller keeps its default formatting; for a
- * select/multiselect it always resolves (comma-joining arrays), falling back to
- * the raw code per item — matching backend `value_str_for_claim`.
- */
-function resolveOptionLabels(value: unknown, field?: SuggestionFieldContext): string | undefined {
-  if (!field || (field.fieldType !== 'select' && field.fieldType !== 'multiselect')) {
-    return undefined;
-  }
-  const labelMap = optionLabelMap(field.allowedValues);
-  const resolveOne = (v: unknown): string => labelMap.get(String(v)) ?? String(v);
-  if (Array.isArray(value)) {
-    return value.map(resolveOne).join(', ');
-  }
-  return resolveOne(value);
-}
 
 /**
  * Calculates formatted confidence percentage
@@ -48,84 +20,22 @@ export function calculateConfidencePercent(confidence: number): number {
   return Math.round(confidence * 100);
 }
 
-/**
- * Formats suggestion value for display
- *
- * Converts values to readable string, truncating if needed.
- *
- * @param value - Value to format
- * @param maxLength - Max length (default: 40)
- * @returns Formatted string
- */
-export function formatSuggestionValue(
-  value: any,
-  maxLength: number = 40,
-  field?: SuggestionFieldContext,
-): string {
-    // Empty string is also a valid value; show "(empty)" only for null/undefined
-  if (value === null || value === undefined) {
-      return '(empty)';
-  }
+const EMPTY_VALUE = '(empty)';
 
-  if (value === '') {
-      return '(empty)';
-  }
-
-  if (typeof value === 'boolean') {
-      return value ? 'Yes' : 'No';
-  }
-
-  // Resolve a select/multiselect option CODE ("Y") to its human label ("Yes")
-  // so the card matches what the user picked. No-op for non-select fields.
-  const resolved = resolveOptionLabels(value, field);
-  if (resolved !== undefined) {
-    return resolved.length > maxLength ? `${resolved.substring(0, maxLength)}...` : resolved;
-  }
-
-  if (typeof value === 'number') {
-    return String(value);
-  }
-
-  if (typeof value === 'object') {
-    const str = JSON.stringify(value);
-    return str.length > maxLength
-      ? `${str.substring(0, maxLength)}...`
-      : str;
-  }
-
-  const str = String(value);
-  return str.length > maxLength
-    ? `${str.substring(0, maxLength)}...`
-    : str;
+/** What the field behind an AI answer contributes to reading it. */
+export interface SuggestionField {
+  fieldType?: string | null;
+  allowedValues?: unknown;
 }
 
-/**
- * Gets full formatted value for tooltip/expanded display
- *
- * @param value - Value to format
- * @returns Full string of value
- */
-export function formatFullSuggestionValue(value: any, field?: SuggestionFieldContext): string {
-  if (value === null || value === undefined) {
-      return '(empty)';
-  }
+/** An AI answer in words, cut to `maxLength`; the whole text is `formatFullSuggestionValue`. */
+export function formatSuggestionValue(value: unknown, maxLength = 40, field?: SuggestionField): string {
+  const text = formatFullSuggestionValue(value, field);
+  return text.length > maxLength ? `${text.substring(0, maxLength)}...` : text;
+}
 
-  // Resolve a select/multiselect option CODE to its human label (no-op for
-  // non-select fields), matching the inline card.
-  const resolved = resolveOptionLabels(value, field);
-  if (resolved !== undefined) {
-    return resolved;
-  }
-
-  if (typeof value === 'string') {
-    return value;
-  }
-
-  if (typeof value === 'number') {
-    return String(value);
-  }
-
-  return JSON.stringify(value);
+export function formatFullSuggestionValue(value: unknown, field?: SuggestionField): string {
+  return answerText(value, {field_type: field?.fieldType, allowed_values: field?.allowedValues}) ?? EMPTY_VALUE;
 }
 
 /**
@@ -149,7 +59,7 @@ export function formatFullSuggestionValue(value: any, field?: SuggestionFieldCon
  * An empty STRING is deliberately NEITHER: it is a genuine extracted value and
  * keeps the ordinary loud rendering, so a real value can never masquerade as an
  * abstention. That distinction survives only because
- * `valueSemantics.unwrapProposedValue` preserves the bare-null envelope instead of
+ * `valueSemantics.toFormValue` preserves the bare-null envelope instead of
  * collapsing it to ''; pass this a RAW `proposed_value` and it will not hold.
  */
 export type ValuelessProposal = 'marker' | 'unmarked';
@@ -161,36 +71,43 @@ export function valuelessProposalKind(value: unknown): ValuelessProposal | null 
   return null;
 }
 
-/**
- * What a review surface shows for a valueless AI proposal, or `null` for an
- * ordinary value. A `no_information` marker keeps the AI wording ("No
- * information found"); any other marker reads as its disposition label ("Not
- * applicable"), so an AI `not_applicable` answer never claims the article was
- * silent; a bare null reads "No value proposed".
- */
-export function valuelessProposalLabel(value: unknown): string | null {
-  const kind = valuelessProposalKind(value);
-  if (kind === null) return null;
-  if (kind === 'unmarked') return t('extraction', 'reviewNoValue');
-  if (valueAbsentReason(value) === 'no_information') return t('extraction', 'reviewNoInformation');
-  return absentReasonLabel(value);
+/** The AI looked and found nothing: a `no_information` marker, or a bare null where the field offers none. */
+function foundNothing(value: unknown): boolean {
+  return valuelessProposalKind(value) === 'unmarked' || valueAbsentReason(value) === 'no_information';
 }
 
 /**
- * Count of UNRESOLVED AI proposals awaiting a human decision — the ONE shared
- * "actionable pending" header metric for BOTH the extraction and QA screens
- * (ADR-0016 Phase 4). An unresolved abstention (`no_information`) proposal IS
- * actionable — it needs a human accept — so it counts like any pending proposal;
- * what differs for an abstention is its rendering (quiet, no confidence badge)
- * and bulk-accept handling (excluded), NOT the count. Already-resolved proposals
- * (accepted/rejected, retained in the map with a flipped status) are excluded, so
- * the badge reflects remaining work rather than the total ever seen.
+ * What a review surface shows for a valueless AI proposal, or `null` for an
+ * ordinary value. Finding nothing is said as what the AI did, never as an
+ * answer; any other marker reads as its label ("Not applicable").
  */
+export function valuelessProposalLabel(value: unknown): string | null {
+  return foundNothing(value) ? t('extraction', 'aiFoundNothing') : absentReasonLabel(value);
+}
+
+/**
+ * True while the AI found nothing for a question and this person has not
+ * answered it: the questions to look up by hand. Reads the person's own value
+ * only, so a count of these tells nobody about a colleague.
+ */
+export function needsLookAfterAI(suggestion: AISuggestion | undefined, ownValue: unknown): boolean {
+  return !!suggestion && isSuggestionPending(suggestion) && foundNothing(suggestion.value) && isValueEmpty(ownValue);
+}
+
+/**
+ * An AI answer awaiting a human decision. A question the AI found nothing for
+ * holds no answer to review: `needsLookAfterAI` counts those apart.
+ */
+export function isActionable(suggestion: AISuggestion): boolean {
+  return isSuggestionPending(suggestion) && !foundNothing(suggestion.value);
+}
+
+/** Count of `isActionable`: the header metric of both run screens. */
 export function countActionableSuggestions(
   suggestions: Record<string, AISuggestion> | AISuggestion[],
 ): number {
   const list = Array.isArray(suggestions) ? suggestions : Object.values(suggestions);
-  return list.filter(isSuggestionPending).length;
+  return list.filter(isActionable).length;
 }
 
 /**

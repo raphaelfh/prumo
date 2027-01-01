@@ -27,11 +27,11 @@ settleRequestsBetweenTests();
 stopAnswerClock();
 
 describe('DuplicatesView: a pair', () => {
-  it('asks one question, with Different on the left and Same record on the right, both neutral', async () => {
+  it('asks one question, with Different on the left and Same article on the right, both neutral', async () => {
     await start([PAIR]);
-    expect(screen.getByText('Is this the same record twice? The copy marked Kept stays.')).toBeInTheDocument();
+    expect(screen.getByText('Is this the same article twice? The copy marked Kept stays.')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    const [different, same] = [button('Different'), button('Same record')];
+    const [different, same] = [button('Different'), button('Same article')];
     expect(different.compareDocumentPosition(same)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(different.className).toContain('border-input bg-background');
     expect(same.className).toContain('border-input bg-background');
@@ -102,13 +102,13 @@ describe('DuplicatesView: with none left to compare', () => {
 describe('DuplicatesView: three or more', () => {
   it('starts with the direct copies ticked, says why another is not, and names every tick', async () => {
     await start([THREE]);
-    expect(screen.getByText('Which of these are the kept record?')).toBeInTheDocument();
+    expect(screen.getByText('Which of these are copies of the kept article?')).toBeInTheDocument();
     expect(tick(2)).toBeChecked();
     expect(tick(3)).not.toBeChecked();
     expect(tick(3)).toHaveAccessibleDescription('Looks like copy 2, not like the kept one');
     // Said once: the tick carries it.
     expect(screen.getByRole('group', {name: /^Copy 3/})).not.toHaveAttribute('aria-describedby');
-    expect(button('Same record: remove 1. 1 more to compare')).toBeEnabled();
+    expect(button('Same article: remove 1. 1 more to compare')).toBeEnabled();
     expect(button('None is the same')).toBeEnabled();
   });
 
@@ -145,7 +145,7 @@ describe('DuplicatesView: three or more', () => {
   it('S is off with nothing ticked, by key too', async () => {
     const {api} = await start([THREE]);
     press('2');
-    expect(button('Same record')).toBeDisabled();
+    expect(button('Same article')).toBeDisabled();
     press('s');
     press('d');
     await waitFor(() => expect(api.answers).toHaveLength(1));
@@ -215,7 +215,7 @@ describe('DuplicatesView: the copies', () => {
 describe('DuplicatesView: the Same button', () => {
   it('keeps its whole name, and a narrow bar shows above it what does not fit', async () => {
     await start([THREE]);
-    const same = within(button('Same record: remove 1. 1 more to compare'));
+    const same = within(button('Same article: remove 1. 1 more to compare'));
     expect(same.getByText('. 1 more to compare')).toHaveClass('hidden', '@[36rem]/answers:inline');
     expect(screen.getByText('1 more to compare')).toHaveClass('@[36rem]/answers:hidden');
   });
@@ -232,7 +232,7 @@ describe('DuplicatesView: how a copy matches', () => {
     expect(screen.getByRole('group', {name: /^Copy 2/})).toHaveAccessibleDescription(words);
     expect(document.body.textContent).not.toMatch(/\d\s*%/);
     expect(document.body.textContent).not.toContain(match_label);
-    expect(button('Same record')).toBeEnabled();
+    expect(button('Same article')).toBeEnabled();
   });
 
   it('a ruling that the copy is different is said instead', async () => {
@@ -258,7 +258,7 @@ describe('DuplicatesView: one press, one group', () => {
     );
     press('s');
     press('s');
-    await waitFor(() => expect(button('Same record')).toBeDisabled());
+    await waitFor(() => expect(button('Same article')).toBeDisabled());
     quiet();
     press('s');
     press('d');
@@ -270,9 +270,9 @@ describe('DuplicatesView: one press, one group', () => {
     await waitFor(() => expect(api.answers).toHaveLength(1));
     release();
     await onGroup(1, 1);
-    await waitFor(() => expect(button('Same record')).toBeEnabled());
+    await waitFor(() => expect(button('Same article')).toBeEnabled());
     press('s');
-    fireEvent.click(button('Same record'));
+    fireEvent.click(button('Same article'));
     fireEvent.click(button('Different'));
     expect(api.answers).toHaveLength(1);
     quiet();
@@ -284,7 +284,7 @@ describe('DuplicatesView: one press, one group', () => {
 
   it('a double click answers one group', async () => {
     const {api} = await start([PAIR, LAST]);
-    await userEvent.setup().dblClick(button('Same record'));
+    await userEvent.setup().dblClick(button('Same article'));
     await onGroup(1, 1);
     expect(api.answers).toHaveLength(1);
   });
@@ -369,7 +369,7 @@ describe('DuplicatesView: refusals', () => {
       return fail(409, 'DUPLICATE_GROUP_CHANGED');
     });
     press('s');
-    expect(await screen.findByText('Which of these are the kept record?')).toBeInTheDocument();
+    expect(await screen.findByText('Which of these are copies of the kept article?')).toBeInTheDocument();
     expect(said()).toBe('This group changed. Nothing was saved.');
     expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
   });
@@ -397,13 +397,13 @@ describe('DuplicatesView: refusals', () => {
     expect(dialog.getByText('Their data stays.')).toBeInTheDocument();
     expect(dialog.getByText('Title k1')).toBeInTheDocument();
     expect(
-      dialog.getByText('The kept record may wait under To resolve and leave the included list until it is settled.'),
+      dialog.getByText('The kept article may wait under To resolve and leave the included list until it is settled.'),
     ).toBeInTheDocument();
     quiet();
     press('d');
     expect(api.answers).toHaveLength(1);
 
-    await userEvent.setup().click(dialog.getByRole('button', {name: 'Same record'}));
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Same article'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.answers[1]).toEqual({...api.answers[0], confirmed: ['k1', 'a1']});
   });
@@ -413,7 +413,7 @@ describe('DuplicatesView: refusals', () => {
     api.replies.push(needed([confirmCopy('b4', {selected: true})]));
     press('s');
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('button', {name: 'Same record: remove 3'})).toBeInTheDocument();
+    expect(dialog.getByRole('button', {name: 'Same article: remove 3'})).toBeInTheDocument();
   });
 
   it('Cancel saves nothing and keeps the group', async () => {
@@ -432,7 +432,7 @@ describe('DuplicatesView: refusals', () => {
     api.replies.push(needed([confirmCopy('a1', {work: 'full_text'})]), needed([]));
     press('s');
     const dialog = within(await screen.findByRole('dialog'));
-    await userEvent.setup().click(dialog.getByRole('button', {name: 'Same record'}));
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Same article'}));
     expect(await screen.findByText('No duplicates to compare.')).toBeInTheDocument();
     expect(api.answers.map((body) => body.confirmed)).toEqual([undefined, ['a1'], []]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -450,7 +450,7 @@ describe('DuplicatesView: refusals', () => {
     const {api} = await start([PAIR, LAST]);
     press('s');
     await onGroup(1, 1);
-    await waitFor(() => expect(button('Same record')).toBeEnabled());
+    await waitFor(() => expect(button('Same article')).toBeEnabled());
     quiet();
     api.replies.push(() => fail(500, 'INTERNAL_ERROR'));
     press('s');
@@ -474,7 +474,7 @@ describe('DuplicatesView: the panel', () => {
     press('j');
     expect(tick(3)).toBeChecked();
     expect(api.answers).toHaveLength(0);
-    await user.click(button('Same record: remove 2'));
+    await user.click(button('Same article: remove 2'));
     await onGroup(1, 1);
     expect(api.answers).toHaveLength(1);
   });
@@ -496,7 +496,7 @@ describe('DuplicatesView: states', () => {
   const EMPTY = 'No duplicates to compare.';
 
   it.each([
-    ['running', check({status: 'running', finished_at: null}), 'Checking 8 records for duplicates.', false],
+    ['running', check({status: 'running', finished_at: null}), 'Checking 8 articles for duplicates.', false],
     ['failed', check({status: 'failed'}), 'The duplicate check did not finish.', false],
     ['never', check({status: 'never', finished_at: null}, {requestFailed: true}), 'The duplicate check did not finish.', false],
     ['unreadable', check(null, {stopped: true}), 'Could not read the duplicate check.', false],
@@ -516,7 +516,7 @@ describe('DuplicatesView: states', () => {
     serve([PAIR]);
     show(check({status: 'running', finished_at: null}));
     await place();
-    expect(screen.getByText('Checking 8 records for duplicates.')).toBeInTheDocument();
+    expect(screen.getByText('Checking 8 articles for duplicates.')).toBeInTheDocument();
     expect(screen.getAllByRole('status')).toHaveLength(1);
   });
 

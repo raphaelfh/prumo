@@ -123,7 +123,7 @@ describe('DuplicatesView: Removed', () => {
     press('?', {shiftKey: true});
     const before = removed.reads;
     removed.items = [removedRecord('r0'), ...removed.items];
-    await user.click(button('Same record'));
+    await user.click(button('Same article'));
     expect(await screen.findByText('No duplicates to compare.')).toBeInTheDocument();
     expect(removed.reads).toBe(before);
     await user.click(panel.getByRole('button', {name: 'Keys'}));
@@ -145,7 +145,7 @@ describe('DuplicatesView: Removed', () => {
     quiet();
     press('s');
     await waitFor(() => expect(restoreOf(panel, 'Removed r1')).toBeDisabled());
-    expect(panel.getByRole('heading', {name: 'Removed records'})).toHaveFocus();
+    expect(panel.getByRole('heading', {name: 'Removed articles'})).toHaveFocus();
     await waitFor(() => expect(api.answers).toHaveLength(1));
     release();
     await waitFor(() => expect(restoreOf(panel, 'Removed r1')).toBeEnabled());
@@ -187,7 +187,7 @@ describe('DuplicatesView: Removed', () => {
     restoreOf(panel, 'Removed r1').focus();
     await user.keyboard('{Enter}');
     expect(await panel.findByText('Nothing is removed.')).toBeInTheDocument();
-    await waitFor(() => expect(panel.getByRole('heading', {name: 'Removed records'})).toHaveFocus());
+    await waitFor(() => expect(panel.getByRole('heading', {name: 'Removed articles'})).toHaveFocus());
   });
 
   it('a record that is not removed anymore leaves the list, said once', async () => {
@@ -199,8 +199,8 @@ describe('DuplicatesView: Removed', () => {
     });
     await user.click(restoreOf(panel, 'Removed r1'));
     await waitFor(() => expect(panel.getAllByRole('listitem')).toHaveLength(1));
-    expect(said()).toBe('This record is not removed anymore.');
-    expect(screen.getAllByText('This record is not removed anymore.')).toHaveLength(2);
+    expect(said()).toBe('This article is not removed anymore.');
+    expect(screen.getAllByText('This article is not removed anymore.')).toHaveLength(2);
     expect(panel.queryByRole('button', {name: 'Undo'})).toBeNull();
   });
 
@@ -222,9 +222,9 @@ describe('DuplicatesView: Removed', () => {
     await user.click(button('Toggle side panel'));
     await user.click(button(/^Removed/));
     const panel = within(screen.getByRole('complementary'));
-    expect(panel.getByLabelText('Loading removed records')).toHaveAttribute('aria-busy', 'true');
+    expect(panel.getByLabelText('Loading removed articles')).toHaveAttribute('aria-busy', 'true');
     release();
-    expect(await panel.findByText('Could not load removed records')).toBeInTheDocument();
+    expect(await panel.findByText('Could not load removed articles')).toBeInTheDocument();
     expect(screen.getByRole('group', {name: 'Kept, PubMed'})).toBeInTheDocument();
     serveRemoved([removedRecord('r1')]);
     await user.click(panel.getByRole('button', {name: 'Try again'}));

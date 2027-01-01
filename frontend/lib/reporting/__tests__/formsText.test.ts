@@ -38,7 +38,7 @@ describe('what Methods says of extraction and quality', () => {
         'In the same report, two or more people answered 120 questions; 8 had different answers. ' +
         'Of these, 5 were settled by a person who had answered and 3 by another team member. ' +
         SEEN,
-      'Quality assessment: 5 of 6 reports have published answers, with the form "PROBAST" (versions 1 and 3). ' +
+      'Quality assessment: 5 of 6 reports have published answers, with the tool "PROBAST" (versions 1 and 3). ' +
         'One person answered for 1 report and two or more people for 4. ' +
         'In the same report, two or more people answered 120 questions; 8 had different answers. ' +
         'Of these, 5 were settled by a person who had answered and 3 by another team member. ' +

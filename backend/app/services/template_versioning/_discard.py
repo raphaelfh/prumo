@@ -234,7 +234,7 @@ async def discard_draft(
     template = await db.get(ProjectExtractionTemplate, template_id)
     if template is None or template.project_id != project_id:
         # 404, never 403 — a foreign template id must not leak its existence.
-        raise ProjectTemplateNotFoundError(f"Template {template_id} not found")
+        raise ProjectTemplateNotFoundError("This form was not found in this project.")
     draft_since = template.config_draft_since
 
     # D9 — the publish locks, before any detection query, in republish's
@@ -245,9 +245,7 @@ async def discard_draft(
     active = await ExtractionTemplateVersionRepository(db).get_active(template_id)
     if active is None:
         _refuse(
-            NoActiveTemplateVersionError(
-                f"Project template {template_id} has no published version to discard back to."
-            ),
+            NoActiveTemplateVersionError("This form has no published version to go back to."),
             project_id=project_id,
             template_id=template_id,
             user_id=user_id,
@@ -256,10 +254,9 @@ async def discard_draft(
     if not baseline_is_restorable(baseline):
         _refuse(
             NarrowBaselineError(
-                "This template's published version predates the current snapshot "
-                "format, so discarding would erase AI instructions and option "
-                "settings across the project. Support for these templates lands "
-                "in B-9x; publish the current configuration instead."
+                "The published version of this form is too old to go back to: AI "
+                "instructions and option settings would be lost. Publish the form "
+                "as it is now instead."
             ),
             project_id=project_id,
             template_id=template_id,
@@ -633,8 +630,8 @@ def _reraise_if_raced(
         return
     _refuse(
         DiscardRacedError(
-            "Someone recorded data on this template while the draft was being "
-            "discarded. Nothing was changed — try again."
+            "Someone answered questions of this form while the draft was being "
+            "discarded. Nothing was changed. Try again."
         ),
         project_id=project_id,
         template_id=template_id,

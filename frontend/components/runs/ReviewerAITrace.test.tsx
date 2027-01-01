@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/copy', () => ({
   t: (_ns: string, key: string) =>
     key === 'traceTitle' ? 'AI used by {{name}}' : key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
 }));
 
 import { ReviewerAITrace } from './ReviewerAITrace';

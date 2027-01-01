@@ -4,7 +4,7 @@
  */
 import type {components} from '@/types/api/schema';
 
-import type {PdfFilter} from './pdfFilter';
+import {needsPdf, type PdfFilter} from './pdfFilter';
 
 type Row = components['schemas']['ScreeningRecordRow'];
 
@@ -35,11 +35,11 @@ function matchesSearch(row: Row, needle: string): boolean {
   );
 }
 
-/** The rows a list shows: what the search text names, of those with or without a PDF where `pdf` says so. */
+/** The rows a list shows: what the search text names, of those with a PDF or still in need of one where `pdf` says so. */
 export function filterRecords(rows: Row[], {search, pdf}: {search: string; pdf: PdfFilter | null}): Row[] {
   const needle = search.trim().toLowerCase();
   return rows.filter(
-    (row) => (needle === '' || matchesSearch(row, needle)) && (pdf === null || row.has_pdf === (pdf === 'attached')),
+    (row) => (needle === '' || matchesSearch(row, needle)) && (pdf === null || (pdf === 'attached' ? row.has_pdf : needsPdf(row))),
   );
 }
 

@@ -5,9 +5,10 @@
  * page calls `useShowWayBack()`, which draws it in place of the breadcrumb, and may offer
  * `useWayBack()` again once the thing is done. It lives in the history entry, so a reload keeps it.
  */
-import {matchPath, useLocation, useNavigate} from 'react-router';
+import {matchPath, useLocation} from 'react-router';
 
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 
 interface ReturnState {
@@ -34,11 +35,11 @@ export interface WayBack extends ReturnState {
 /** Null when nobody sent the person here. */
 export function useWayBack(): WayBack | null {
   const {state} = useLocation();
-  const navigate = useNavigate();
+  const go = useGuardedNavigate();
   const {returnTo, toDo} = readState(state);
   if (returnTo === undefined) return null;
   const match = matchPath({path: '/projects/:projectId', end: false}, returnTo.split('?')[0]);
-  return {returnTo, toDo, goBack: () => navigate(returnTo), projectId: match?.params.projectId ?? null};
+  return {returnTo, toDo, goBack: () => go(returnTo), projectId: match?.params.projectId ?? null};
 }
 
 /** Draws the way back in the top bar while the calling page is on screen. */

@@ -66,7 +66,7 @@ describe('the page of Title & abstract', () => {
     );
     const {user} = renderPage();
     await heading('1 left');
-    expect(screen.getByText('The AI excluded 2 records. Nobody has read them.')).toBeInTheDocument();
+    expect(screen.getByText('The AI excluded 2 articles. Nobody has read them.')).toBeInTheDocument();
     expect(filter(/^Answered 1$/)).toBeInTheDocument();
     await user.click(filter(/^Excluded by AI 2$/)!);
     expect(address()).toContain('show=ai_excluded');
@@ -93,7 +93,7 @@ describe('the page of Title & abstract', () => {
     serveAi();
     serve([byAi('exclude'), row()], only());
     const {unmount} = renderPage();
-    expect(await screen.findByText('The AI excluded 1 record. Nobody has read it.')).toBeInTheDocument();
+    expect(await screen.findByText('The AI excluded 1 article. Nobody has read it.')).toBeInTheDocument();
     unmount();
     serve([row()], only());
     renderPage({at: '&show=ai_excluded'});
@@ -115,8 +115,8 @@ describe('the page of Title & abstract', () => {
     serveAi();
     serve([byAi('exclude'), byAi('exclude'), answered(1, {my_decision: null, outcome: 'include', outcome_kind: 'solo'}), row({status: 'in_review'})], only(VIEWER));
     renderPage();
-    await heading('4 records. 1 decided by people, 2 by the AI.');
-    expect(screen.getByText('The AI excluded 2 records. Nobody has read them.')).toBeInTheDocument();
+    await heading('4 articles. 1 decided by people, 2 by the AI.');
+    expect(screen.getByText('The AI excluded 2 articles. Nobody has read them.')).toBeInTheDocument();
     expect(within(rowOf('Record 1')).getByText('AI: Excluded')).toBeInTheDocument();
     expect(within(rowOf('Record 1')).getByText('Animal study')).toBeInTheDocument();
   });
@@ -142,7 +142,7 @@ describe('records that the check does not cover', () => {
     covered({can_start: true});
     serve([row()], only(MANAGER));
     const {user, unmount} = renderPage();
-    const said = await screen.findByText('240 records are not covered by the check. You answer them, or start a new check.');
+    const said = await screen.findByText('240 articles are not covered by the check. You answer them, or start a new check.');
     expect(said.parentElement).not.toHaveAttribute('data-news');
     await user.click(within(said.parentElement!).getByRole('button', {name: 'Open Setup'}));
     expect(onAiMatch).toHaveBeenCalledTimes(1);
@@ -150,7 +150,7 @@ describe('records that the check does not cover', () => {
 
     covered({can_start: false, why_not: 'too_few'}, 1);
     renderPage();
-    const one = await screen.findByText('1 record is not covered by the check. You answer it.');
+    const one = await screen.findByText('1 article is not covered by the check. You answer it.');
     expect(within(one.parentElement!).queryByRole('button')).toBeNull();
     // It only informs, so one such line shows at a time.
     expect(one.parentElement).toHaveAttribute('data-news');
@@ -233,7 +233,7 @@ describe('a record the AI decided', () => {
     await reading('Barros');
     noAnswers();
     expect(screen.getByText('AI: Excluded')).toBeInTheDocument();
-    expect(screen.getByText('This record already has a full-text answer.')).toBeInTheDocument();
+    expect(screen.getByText('This article already has a full-text answer.')).toBeInTheDocument();
   });
 
   it('a viewer reads the criterion and no quote, and nothing is asked for', async () => {
@@ -245,7 +245,7 @@ describe('a record the AI decided', () => {
     expect(barSays(CRITERION)).toBe(true);
     await opened.pause(50);
     expect(ai.askedFindings).toEqual([]);
-    expect(screen.queryByText('This record already has a full-text answer.')).toBeNull();
+    expect(screen.queryByText('This article already has a full-text answer.')).toBeNull();
   });
 
   it('while a later check is open the word stays, and neither the criterion read before it nor a finding is there', async () => {

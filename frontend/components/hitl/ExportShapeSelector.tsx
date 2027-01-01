@@ -37,9 +37,11 @@ const SHAPES: {
 interface ExportShapeSelectorProps {
     shape: ExtractionExportShape;
     onChange: (shape: ExtractionExportShape) => void;
+    /** Only a form whose questions can be chosen for the analysis has an analysis dataset. */
+    hasAnalysis: boolean;
 }
 
-export function ExportShapeSelector({shape, onChange}: ExportShapeSelectorProps) {
+export function ExportShapeSelector({shape, onChange, hasAnalysis}: ExportShapeSelectorProps) {
     return (
         <div className="space-y-3">
             <Label>{t("extraction", "exportShapeLabel")}</Label>
@@ -48,7 +50,7 @@ export function ExportShapeSelector({shape, onChange}: ExportShapeSelectorProps)
                 onValueChange={(v) => onChange(v as ExtractionExportShape)}
                 className="flex flex-col gap-2"
             >
-                {SHAPES.map((option) => (
+                {SHAPES.filter((option) => hasAnalysis || option.value !== "analysis").map((option) => (
                     <div key={option.value} className="flex items-start space-x-2">
                         <RadioGroupItem
                             value={option.value}

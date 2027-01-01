@@ -50,7 +50,13 @@ QA parks in `consensus` too since ADR-0018 (amended into ADR-0017 on 2026-09-10)
 The discard is deliberate (constitution §IX reconciliation) and confirmed in
 the UI — see [ADR-0017](../adr/0017-reopen-consensus-to-extract.md). Distinct from
 the `finalized` reopen (`reopen_run` / `POST /runs/{id}/reopen`), which forks a
-*new* child run.
+*new* child run. The child carries what was published as `source='system'`
+proposals. They are nobody's answer (in either kind: consensus and publishing
+read decisions only), so the form shows each as "Published before" and a reviewer
+keeps one, or all that are still unanswered, as their own `edit` decision:
+`POST /runs/{id}/decisions/keep-published`
+(`ExtractionReviewService.keep_published`), with the source version in the
+rationale. It never replaces an answer given meanwhile.
 
 `stage` is the lifecycle position; `status` is the execution condition
 (`pending` / `running` / `completed` / `failed`). They are orthogonal —
@@ -104,7 +110,7 @@ are the **internal lifecycle**, NOT the model end users see. The UI presents
 | --- | --- |
 | **Extract** | `pending`, `extract` |
 | **Consensus** | `consensus` |
-| **Finalized** | `finalized` |
+| **Published** | `finalized` |
 
 `extract` is the single editable stage (ADR-0014 collapsed the former
 `proposal` + `review` into it). The AI writes `ai` proposals and humans write
@@ -114,7 +120,7 @@ is no `proposal → review` auto-advance and no boundary materialization. The
 shared RunHeader maps `extract` to a single node labelled **Extraction**
 (extraction runs) or **Assessment** (QA runs), presented as one current-stage
 chip (`RunHeader.RunStatus`) whose popover holds the 3-node timeline —
-Extraction/Assessment → Consensus → Finalized — plus reviewer/divergence/role
+Extraction/Assessment → Consensus → Published — plus reviewer/divergence/role
 status (design:
 `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-02-run-header-declutter-design.md`).
 The primary action is one role/phase-aware control (ADR-0015; labels renamed
@@ -123,7 +129,7 @@ The primary action is one role/phase-aware control (ADR-0015; labels renamed
 per-reviewer ready flag via `POST /runs/{id}/ready` — it does **not**
 advance the run),
 **"Start consensus"** for a manager/consensus in Extract (advances
-`extract → consensus`), and **"Approve & finalize"** for a
+`extract → consensus`), and **"Publish"** for a
 manager/consensus in Consensus
 (`POST /runs/{id}/approve-finalize` — publishes every agreed coord then advances,
 enabled only when complete and every divergence is resolved). The legacy header
@@ -135,7 +141,7 @@ and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 ## 3. Database — final schema
 
 All tables live in the `public` schema with RLS enabled. Last
-migration that touched `extraction_*`: `0104_article_write_reviewer_rls`
+migration that touched `extraction_*`: `0126_browser_rights`
 (post-squash numbering; the head of the whole schema is the last file of
 `backend/alembic/versions/`). Update this line in any PR that adds an
 `extraction_*` migration.
@@ -163,11 +169,13 @@ rows; usage behind a section that failed after answered calls, a degraded
 verify, or a flow that rolled back is in the ledger only — the ledger is
 authoritative for failed paths.
 
-**API-only writes (0081).** `authenticated` holds SELECT but no
-INSERT/UPDATE/DELETE on `article_text_blocks` and the extraction history
-tables (evidence, reviewer decisions and states, consensus decisions,
-published states, proposal records), and no INSERT/UPDATE on
-`article_files` (DELETE stays); the backend is the one writer and the RLS
+**API-only work (0081, 0126).** `authenticated` holds nothing on
+`extraction_runs`, the ready marks and the extraction history tables
+(evidence, reviewer decisions and states, consensus decisions, published
+states, proposal records), and no write right on any other `extraction_*`
+table but DELETE on `extraction_instances`, for pages opened before 0126 and
+managers only by policy. The whole list of what a browser may write, with its
+reasons, is `backend/tests/integration/test_browser_rights.py`. The RLS
 policies remain the floor. The `refuse_append_only_change` trigger refuses
 UPDATE/DELETE on reviewer decisions, consensus decisions and proposal
 records for every role but the table owner, so FK cascades and backend
@@ -215,7 +223,10 @@ universal until `0062_allows_no_information`, so its column defaults `true`
 while its two siblings default `false` — an absent key means "the marker was
 available". It is turned OFF only where the answer set already encodes the
 concept as a value (PROBAST+AI's fifth signaling answer), so one concept
-keeps one control. Historical in-band disposition strings
+keeps one control. The screens also leave it out of a scale with its own
+"Unclear" (`offersNotReported`, the one rule for the AI line, the chip and the
+bulk action). People read it as "Not reported" on screen and in the export
+(`ABSENT_REASON_LABELS`; `NR` in the publication workbook). Historical in-band disposition strings
 (`"No information"`, PROBAST `NI`/`NA`) were rewritten to the marker by
 migration `0039_absent_reason_backfill`. Decision record:
 [ADR-0016](../adr/0016-typed-absent-reason-marker.md).
@@ -240,7 +251,7 @@ the `no_information` marker when allowed, else a bare null; `found` /
 | `extraction_reviewer_states` | Materialized | Current `decision_id` per `(run, reviewer, instance, field)`. Upserted alongside each decision so reads are O(1). Unique `(run_id, reviewer_id, instance_id, field_id)`. |
 | `extraction_consensus_decisions` | **Yes** | Conflict resolution: `select_existing` (arbitrator picks a reviewer decision) or `manual_override` (writes a value directly; rationale optional since `0032_optional_rationale`). CHECK `manual_override_complete` requires only `value` for an override. |
 | `extraction_published_states` | Mutable with version | Canonical value per `(run, instance, field)` with optimistic concurrency. Update uses `WHERE version = :expected` so 0 rows = 409 conflict. |
-| `extraction_reviewer_ready` | Upsert | Per-`(run, reviewer)` advisory "I'm done extracting" flag (`is_ready`, `marked_ready_at`). Unique `(run_id, reviewer_id)`. Does **not** gate any stage transition; surfaces the "N/M reviewers ready" hint. Added `0029` (HITL Phase 2). |
+| `extraction_reviewer_ready` | Upsert | Per-`(run, reviewer)` advisory "I'm done extracting" flag (`is_ready`, `marked_ready_at`). Unique `(run_id, reviewer_id)`. Does **not** gate any stage transition; surfaces the "N/M finished" hint. Added `0029` (HITL Phase 2). |
 
 ### Extraction attempts and per-call generation (0075)
 
@@ -526,7 +537,7 @@ Design: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-15-ai-b
 | `extraction_runs` | + `kind`, `version_id` FK, `hitl_config_snapshot`; composite FK `(template_id, kind)` enforces template-run kind coherence; stage enum reconstructed | 0011 + 0014 |
 | `extraction_evidence` | + `run_id`, `proposal_record_id`, `reviewer_decision_id`, `consensus_decision_id`. Legacy `target_type`/`target_id` columns dropped in 0017; CHECK now requires the workflow path. Target FKs are `ON DELETE CASCADE` — evidence follows its sole workflow target (0044; SET NULL could never satisfy the CHECK). + `content_version` INTEGER NULL (0089) — the `article_files.content_version` a grounded row's `position` was anchored against, stamped by the AI landing on grounded rows only; NULL = unknown and reads current. A row is **stale** when it is grounded, its `content_version` is not NULL and differs from the file's. A reparse (`DocumentParsingService.parse_article_file`) re-anchors, under the same per-file advisory lock (`evidence_reanchor.lock_file_blocks`) and transaction as the block rewrite, every grounded AI row on the file whose version is NULL or the previous one (`evidence_reanchor.reanchor_file`: exact match, then fuzzy): a match rewrites `position` (the stored `anchor.quote` is kept), `page_number` and `content_version`; a miss leaves the locator alone and stamps a NULL version with the previous one, so it reads stale. `text_content` never changes, and evidence on a human proposal, a reviewer decision or a consensus decision never moves. Partial index `idx_extraction_evidence_article_file_id` (`WHERE article_file_id IS NOT NULL`) serves the per-file read. | 0013 + 0017 + 0044 + 0089 |
 | `extraction_entity_types` | **Structure is `parent_entity_type_id` + `cardinality` (0069).** `role`, its ENUM `extraction_entity_role`, the `ck_extraction_entity_types_role_parent` CHECK, the two `uq_..._one_container_per_*` partial unique indexes and the `trg_check_model_section_parent_role` trigger are all dropped: a repeating section is an entry group, a template may hold SEVERAL root groups, and a group may own a group at any depth. Replaced by `ck_extraction_entity_types_noun_on_repeating` (a repeating section always carries `entry_label`) and the deferred `trg_check_section_parent_repeats` (a section may name a parent only if that parent repeats; a section that owns children may not stop repeating). `check_cardinality_one` is dropped with them — B2 retired only the browser call, leaving a SECURITY DEFINER function granted to `authenticated` with no caller. Write RLS manager-gated (B-7): INSERT/UPDATE policies require `is_project_manager` (was member), both with explicit WITH CHECK, plus `template_id IS NULL` — the RLS floor against writing GLOBAL-catalogue sections (cross-tenant prompt injection via cloned `llm_description`; previously only the `template_xor` CHECK stood in the way). SELECT scoped to project members (0058): the policy is `can_read_entity_type(id, auth.uid())` — global-catalogue rows (`project_template_id IS NULL`) stay world-readable because the browser's global-template fallback in `queryEntityTypes` still reads them (the import dialog's section counts come from `GET /api/v1/templates/global`), project-lineage rows require `is_project_member`. It was `USING (true)` with no `TO` clause and a baseline SELECT grant to `anon`, so unauthenticated callers could read every project's sections, fields and authored `llm_description`. Manager DELETE unchanged. Residual: manager JWTs can still write via PostgREST (GRANT survives) — follow-up REVOKE recorded in the 0049 docstring. + `entry_label` TEXT NULL (B-8 entry noun — what reviewers call one entry of a repeating section. Meaningful for **every** `cardinality='many'` section at any depth (unlocked from the container in the entry-group train: the section PATCH, the create request and the portable bundle accept it wherever the section repeats; the AI identification prompt and the run form read it per section, falling back to "entry"). The container keeps its `'model'` default: backfilled `'model'` via a role-only predicate covering BOTH lineages, with the 0048 mark-draft trigger disabled during the backfill; seed stamps `"model"` on the catalogue containers; migration 0026's embedded snapshot SQL intentionally untouched — column post-dates its slot, `llm_template_instruction` precedent). `description` is the section's **AI instruction**: sent with every extraction of the section (`section_extraction` prompt) and, for a repeating section, as the entry-identification instruction (`entry_identification`); the run form never renders it. Editable after creation through the section PATCH (a blank clears it) and offered in every mode of the add-section dialog (entry-group follow-up). | 0049 + 0051 + 0058 0068 stamps the entry noun (`predictor`, `validation`) onto the two seeded global groups that shipped without one; clones are untouched (versioned config). |
-| `extraction_fields` | + `allows_not_applicable`, `allows_not_evaluated`, `allows_no_information` opt-in disposition flags (ADR-0016, the third added by 0062 with a `true` server_default because the marker was universal before it; copied into `version.schema_` by the snapshot builder); write RLS manager-gated (B-7): INSERT/UPDATE require `is_project_manager` through the et→pet chain (global lineage never joins), UPDATE gains explicit WITH CHECK; per-section name uniqueness enforced by unique index `uq_extraction_fields_entity_type_name (entity_type_id, name)` — preceded by a deterministic first-free-suffix heal of pre-existing duplicates (both lineages, 0048 trigger left ENABLED so healed templates stamp as real drift; downgrade drops the index only). SELECT scoped to project members (0058) through the SAME predicate as its parent — `can_read_entity_type(entity_type_id, auth.uid())`; a field is visible exactly when its entity type is, expressed once so the two policies cannot drift (several frontend reads select fields by `entity_type_id` alone and rely on the id list being pre-filtered). `template_field_service` remaps a 23505 on this index to the typed duplicate error. Promotion runs the duplicate + hybrid-row audit from the 0050 docstring against prod FIRST. + `is_entity_key` (0059 — the field whose value identifies an entry of a repeating group; at most one per section via the partial unique index `uq_extraction_fields_one_entity_key`; `app/services/entity_key.py` owns the concept and the seeded coordinate list `ENTITY_KEY_FIELDS`). **Identity is versioned config**: the snapshot builder copies the flag into `version.schema_`, the publish diff reports a key move as two SEMANTIC `is_entity_key` changes (never destructive — it strands no recorded value and changes no gate; entries already materialized under the old key simply will not match a re-run), and Discard/Restore-vN round-trip it — the restore writer parks the key like a name (`false` is the park value) and releases every key the baseline does not grant, because the index is partial, immediate, and the update set settles in snapshot order; a section whose baseline holder is name-conflicted keeps the key where the draft put it rather than ending keyless. Era: snapshots published before this shipped lack the key while 0059/0066 stamped it on the live rows, so migration **0067** wrote each field's live flag into every stored snapshot by field id (the 0017 `role` precedent) — no seed-coordinate list in the diff engine, and a key a manager moved by hand between 0059 and 0067 is captured exactly; a field whose live row was already gone stays absent and reads as `false`. The AI re-run gate reads the PINNED flag too: `entity_key.key_field_of` takes the run's pinned entity type (`entity_types_for_version`, live-row fallback only when the pin carries no such section), so a key moved in an unpublished draft gates nothing until Publish re-pins — the 0067 residual is closed. **Every `cardinality='many'` section is an entry group**, at any depth and regardless of `role`: `app/services/ai_extraction` routes it through `extract_into_instances` (identify → `entity_key.resolve_instance` per entry at the `(article, entity_type, parent_instance)` coordinate → extract per entry with the prompt scoped to that entry — and, since the trees train's B1, every section under an entry is scoped to the whole chain of enclosing entries: `ancestry_of` walks `parent_instance_id` through `get_on_run`, and the section, QA and identification prompts name the chain), which is the model pipeline generalized; a keyless group refuses before any LLM call, and the `instances[0]` collapse that never filled repeats 2..N is gone. `RunViewField.is_entity_key` is on the wire so the run form can name the key: the add dialog (`AddEntryDialog`, every `onAddInstance` and the model selector) labels its input with the key field, lists the siblings and blocks an exact duplicate. **Creation itself is server-side** since the trees train's B2: `POST /api/v1/extraction/instances` (`entry_hierarchy_service`, guarded by `owned_template` WITH `kind`, `owned_article`, `owned_section` and `get_in_coordinate`, behind the member + reviewer gate) creates an entry of ANY repeating section — root or nested — stamps `metadata.entity_key`, materializes the section's `cardinality='one'` children in the same transaction, and records the key value as the caller's ReviewerDecision on the key field. A duplicate key at the `(article, entity_type, parent_instance)` coordinate is refused with a typed 409 `ENTRY_KEY_DUPLICATE` instead of being silently renamed. The model-only `POST /api/v1/extraction/models/manual` and the browser-side PostgREST insert are retired. **Re-key** is a reviewer action folded into rename — `PATCH /api/v1/extraction/instances/{id}` (`instance_identity_service`, guarded by `get_in_coordinate` + the reviewer gate) rewrites `label` and/or `metadata.entity_key` and appends `{who, when, from, to}` to `metadata.entity_key_history` (append-only, constitution §IX; `entity_key.rekey_instance`). Merge stays out (identity spec §7). **Bulk delete** is server-side too (trees B7): `DELETE /api/v1/extraction/instances` takes a distinct, non-empty `instanceIds` list behind the same member + reviewer gate, binds EVERY id to the request coordinate through `get_in_coordinate` before it touches a row, and refuses the whole batch on one unknown or out-of-coordinate id (404, the same answer for both, so it is no existence oracle) or one `cardinality='one'` instance (422). All-or-nothing because an entry cascades to its children, its values and its reviewer decisions: a loop of the browser's single PostgREST delete that gets halfway leaves audit-bearing tables in a state no undo restores. The single delete is still that browser call. + `analysis_role` and `measure` (0101 — optional analysis mapping, spec 5.11: `analysis_role` is one of `estimate`, `lower`, `upper`, `se`, `n`, `events`, `cohort`, `model`, `timepoint`, `outcome`, `none` (CHECK `ck_extraction_fields_analysis_role_enum`, vocabulary in `app/schemas/analysis_roles.py`), `measure` is free text of 1 to 80 characters (CHECK `ck_extraction_fields_measure_len`); both nullable, no backfill, no new table, RLS untouched). **Roles are versioned config**: the snapshot builder emits the keys only when set, so existing versions and unmapped templates stay byte-identical, and the diff engine reports a change as SEMANTIC. A role edit therefore takes effect only after republish, and finalized runs keep the version they were assessed under. Analysis reads roles from the ACTIVE version snapshot by field id and never computes a statistic. Template import and rebuild-from-global paths may overwrite or wipe roles. | 0038 + 0049 + 0050 + 0058 + 0059 + 0062 + 0066 + 0067 + 0101 |
+| `extraction_fields` | + `allows_not_applicable`, `allows_not_evaluated`, `allows_no_information` opt-in disposition flags (ADR-0016, the third added by 0062 with a `true` server_default because the marker was universal before it; copied into `version.schema_` by the snapshot builder); write RLS manager-gated (B-7): INSERT/UPDATE require `is_project_manager` through the et→pet chain (global lineage never joins), UPDATE gains explicit WITH CHECK; per-section name uniqueness enforced by unique index `uq_extraction_fields_entity_type_name (entity_type_id, name)` — preceded by a deterministic first-free-suffix heal of pre-existing duplicates (both lineages, 0048 trigger left ENABLED so healed templates stamp as real drift; downgrade drops the index only). SELECT scoped to project members (0058) through the SAME predicate as its parent — `can_read_entity_type(entity_type_id, auth.uid())`; a field is visible exactly when its entity type is, expressed once so the two policies cannot drift (several frontend reads select fields by `entity_type_id` alone and rely on the id list being pre-filtered). `template_field_service` remaps a 23505 on this index to the typed duplicate error. Promotion runs the duplicate + hybrid-row audit from the 0050 docstring against prod FIRST. + `is_entity_key` (0059 — the field whose value identifies an entry of a repeating group; at most one per section via the partial unique index `uq_extraction_fields_one_entity_key`; `app/services/entity_key.py` owns the concept and the seeded coordinate list `ENTITY_KEY_FIELDS`). **Identity is versioned config**: the snapshot builder copies the flag into `version.schema_`, the publish diff reports a key move as two SEMANTIC `is_entity_key` changes (never destructive — it strands no recorded value and changes no gate; entries already materialized under the old key simply will not match a re-run), and Discard/Restore-vN round-trip it — the restore writer parks the key like a name (`false` is the park value) and releases every key the baseline does not grant, because the index is partial, immediate, and the update set settles in snapshot order; a section whose baseline holder is name-conflicted keeps the key where the draft put it rather than ending keyless. Era: snapshots published before this shipped lack the key while 0059/0066 stamped it on the live rows, so migration **0067** wrote each field's live flag into every stored snapshot by field id (the 0017 `role` precedent) — no seed-coordinate list in the diff engine, and a key a manager moved by hand between 0059 and 0067 is captured exactly; a field whose live row was already gone stays absent and reads as `false`. The AI re-run gate reads the PINNED flag too: `entity_key.key_field_of` takes the run's pinned entity type (`entity_types_for_version`, live-row fallback only when the pin carries no such section), so a key moved in an unpublished draft gates nothing until Publish re-pins — the 0067 residual is closed. **Every `cardinality='many'` section is an entry group**, at any depth and regardless of `role`: `app/services/ai_extraction` routes it through `extract_into_instances` (identify → `entity_key.resolve_instance` per entry at the `(article, entity_type, parent_instance)` coordinate → extract per entry with the prompt scoped to that entry — and, since the trees train's B1, every section under an entry is scoped to the whole chain of enclosing entries: `ancestry_of` walks `parent_instance_id` through `get_on_run`, and the section, QA and identification prompts name the chain), which is the model pipeline generalized; a keyless group refuses before any LLM call, and the `instances[0]` collapse that never filled repeats 2..N is gone. `RunViewField.is_entity_key` is on the wire so the run form can name the key: the add dialog (`AddEntryDialog`, every `onAddInstance` and the model selector) labels its input with the key field, lists the siblings and blocks an exact duplicate. **Creation itself is server-side** since the trees train's B2: `POST /api/v1/extraction/instances` (`entry_hierarchy_service`, guarded by `owned_template` WITH `kind`, `owned_article`, `owned_section` and `get_in_coordinate`, behind the member + reviewer gate) creates an entry of ANY repeating section — root or nested — stamps `metadata.entity_key`, materializes the section's `cardinality='one'` children in the same transaction, and records the key value as the caller's ReviewerDecision on the key field. A duplicate key at the `(article, entity_type, parent_instance)` coordinate is refused with a typed 409 `ENTRY_KEY_DUPLICATE` instead of being silently renamed. The model-only `POST /api/v1/extraction/models/manual` and the browser-side PostgREST insert are retired. **Re-key** is a reviewer action folded into rename — `PATCH /api/v1/extraction/instances/{id}` (`instance_identity_service`, guarded by `get_in_coordinate` + the reviewer gate) rewrites `label` and/or `metadata.entity_key` and appends `{who, when, from, to}` to `metadata.entity_key_history` (append-only, constitution §IX; `entity_key.rekey_instance`). Merge stays out (identity spec §7). **Delete** is server-side too, for one entry or several (trees B7): `DELETE /api/v1/extraction/instances` takes a distinct, non-empty `instanceIds` list behind the same member + reviewer gate; a manager removes any entry, anybody else only one they added and nobody else has answered in while the run is in `extract` (`entry_bulk_delete_service._assert_own_unanswered`, one 403 for every cause, so it does not say what a colleague did). It binds EVERY id to the request coordinate through `get_in_coordinate` before it touches a row, and refuses the whole batch on one unknown or out-of-coordinate id (404, the same answer for both, so it is no existence oracle) or one `cardinality='one'` instance (422). All-or-nothing because an entry cascades to its children, its values and its reviewer decisions: a loop of single deletes that gets halfway leaves audit-bearing tables in a state no undo restores. + `analysis_role` and `measure` (0101 — optional analysis mapping, spec 5.11: `analysis_role` is one of `estimate`, `lower`, `upper`, `se`, `n`, `events`, `cohort`, `model`, `timepoint`, `outcome`, `none` (CHECK `ck_extraction_fields_analysis_role_enum`, vocabulary in `app/schemas/analysis_roles.py`), `measure` is free text of 1 to 80 characters (CHECK `ck_extraction_fields_measure_len`); both nullable, no backfill, no new table, RLS untouched). **Roles are versioned config**: the snapshot builder emits the keys only when set, so existing versions and unmapped templates stay byte-identical, and the diff engine reports a change as SEMANTIC. A role edit therefore takes effect only after republish, and finalized runs keep the version they were assessed under. Analysis reads roles from the ACTIVE version snapshot by field id and never computes a statistic. Template import and rebuild-from-global paths may overwrite or wipe roles. | 0038 + 0049 + 0050 + 0058 + 0059 + 0062 + 0066 + 0067 + 0101 |
 
 ### Legacy tables — fully removed
 
@@ -566,10 +577,13 @@ DEFINER helper), or (c) the run is `finalized`. AI/system proposals
 stay visible to all members. Non-attributable workflow tables keep
 broad `is_project_member` SELECT.
 
-Two read paths MUST encode the identical predicate: this RLS layer
-(PostgREST/devtools path) and the service-layer filter in
-`extraction_run_read_service` (API path, reached as `service_role`
-which bypasses RLS). Before 0025, SELECT gated only on
+Since `0126_browser_rights` the API is the only door: `authenticated` holds
+no right at all on the workflow tables and on `extraction_runs`, and these
+policies are the floor under any future grant.
+
+The policy and the service-layer filter in `extraction_run_read_service`
+(the API connects as the owner, which bypasses RLS) MUST still encode the
+identical predicate. Before 0025, SELECT gated only on
 `is_project_member` and blinding lived in frontend JavaScript — the
 exact posture that produced the blind-review leak. Do not reintroduce
 it.
@@ -772,7 +786,7 @@ extraction. As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage
 flow instead of a one-shot publish: reviewers signal readiness ("Finish
 assessment"), an **arbitrator** opens consensus (`extract → consensus`, which
 materializes reviewer decisions), resolves any divergence in the consensus
-panel, and **Approve & finalize** publishes every agreed value then advances to
+panel, and **Publish** publishes every agreed value then advances to
 `finalized`. Resolving/publishing consensus (`POST /runs/{id}/consensus`) and
 flipping a run to `finalized` (via `approve-finalize` or `advance`) are
 arbitrator-only for **both** kinds; the earlier reviewer-level, single-click QA
@@ -920,7 +934,7 @@ publish, AI), keep it in the page-specific component.
   advances in one transaction, so a complete run always satisfies them. (3) is
   not auto-satisfiable — it reads the run's PUBLISHED states against the
   template's `derived_judgments` spec and refuses a judgment that overrides its
-  derived default with an empty rationale, so "Approve & finalize" can still
+  derived default with an empty rationale, so "Publish" can still
   refuse an otherwise-complete run until a manager records the rationale in
   Resolve divergence. It is data-driven and kind-neutral: a template declaring
   no `derived_judgments` exits on the first lookup, so it is inert for
@@ -929,11 +943,18 @@ publish, AI), keep it in the page-specific component.
 - **ReviewerReady** — advisory per-`(run, reviewer)` "I'm done extracting" flag
   (`extraction_reviewer_ready`, ADR-0015). Toggled via `POST /runs/{id}/ready`
   (membership + reviewer-role gated); does **not** gate any transition. The run
-  view exposes an `N/M reviewers ready` hint (`M = max(reviewer_count, N)`).
+  view exposes an `N/M finished` hint. M is whom the run waits for
+  (`extraction_reviewer_ready_service.expected_on_run`): the members whose role
+  is to review, and a manager or consensus member once they answered or finished
+  in the run; with no reviewer in the project, the managers. N is how many of
+  them finished. That a manager did is told only to them and to an unblinded
+  caller. `articles_ready_to_compare` applies the same rule to a worklist, for
+  whoever may start consensus.
   WHO marked ready is peer-attributable participation metadata (ADR-0012): the
   API scrubs `reviewers_ready` to the caller's own entry unless the caller is
-  unblinded (`peers_revealed`); the counts stay aggregate. Single home of the
-  scrub: `ExtractionReviewerReadyService.ready_summary_from`. The RLS SELECT
+  unblinded (`peers_revealed`). Single home of the scrub:
+  `ExtractionReviewerReadyService.ready_summary`. `GET /runs/{id}/reviewers`
+  names only the caller until the run reveals peers to them. The RLS SELECT
   (`0041`, superseding 0029's member-wide read) self-scopes with the 0025
   carve-outs (own row OR arbitrator OR finalized), so both read paths encode
   the reviewer↔reviewer boundary in lockstep.
@@ -974,7 +995,7 @@ publish, AI), keep it in the page-specific component.
   `EXTRACT → CONSENSUS` explicitly via **"Start consensus"** (ADR-0015; label
   renamed 2026-07-02); reviewers signal completion with the advisory
   **"Finish extraction"** flag (which does not advance).
-  `CONSENSUS → FINALIZED` is the one-action **"Approve & finalize"**
+  `CONSENSUS → FINALIZED` is the one-action **"Publish"**
   (`approve_and_finalize`: publish every agreed coord, then advance). "Run AI" is
   disabled once a run leaves `EXTRACT`.
 

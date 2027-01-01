@@ -27,6 +27,7 @@ from app.schemas.prisma import (
     PrismaCountsRead,
     PrismaExternalGroup,
     PrismaReasonCount,
+    PrismaSourceCount,
 )
 from app.services import study_service
 from app.services.external_selection_service import active_ids, unanswered_groups
@@ -189,6 +190,31 @@ async def _reports_fields(
     }
 
 
+@dataclass(frozen=True, slots=True)
+class Identification:
+    """THE identification figures, also of the Overview: ``identified_total`` is what the
+    searches and imports found, ``removed`` the copies removed after they came in, and
+    ``duplicates_removed`` those with the ones that an import merged."""
+
+    by_source: list[PrismaSourceCount]
+    identified_total: int
+    total: int
+    """Every article of the project, removed copies included."""
+    removed: int
+
+    @property
+    def duplicates_removed(self) -> int:
+        return self.identified_total - self.total + self.removed
+
+
+async def identification(db: AsyncSession, project_id: UUID) -> Identification:
+    screening = ScreeningRepository(db)
+    total = await screening.count_project_articles(project_id=project_id)
+    removed = await screening.count_removed(project_id=project_id)
+    by_source = await identified_by_source(db, project_id)
+    return Identification(by_source, sum(item.count for item in by_source), total, removed)
+
+
 async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     """The project's PRISMA identification and screening counts.
 
@@ -201,12 +227,7 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     ``duplicates_removed`` is never negative; it is not clamped, so a break of
     that rule shows.
     """
-    screening = ScreeningRepository(db)
-    total = await screening.count_project_articles(project_id=project_id)
-    removed = await screening.count_removed(project_id=project_id)
-
-    identified = await identified_by_source(db, project_id)
-    identified_total = sum(item.count for item in identified)
+    found = await identification(db, project_id)
 
     project = await ProjectRepository(db).get_by_id(project_id)
     project_settings = project.settings if project else None
@@ -235,11 +256,15 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     figure = await study_service.studies_figure(db, project_id, project_settings)
 
     read = PrismaCountsRead(
-        identified=identified,
-        identified_total=identified_total,
-        duplicates_removed=identified_total - total + removed,
+        identified=found.by_source,
+        identified_total=found.identified_total,
+        duplicates_removed=found.duplicates_removed,
         records_not_found=await _records_not_found(db, project_id),
-        other_removed=total - len(screened) - not_yet_screened - removed - externally_selected,
+        other_removed=found.total
+        - len(screened)
+        - not_yet_screened
+        - found.removed
+        - externally_selected,
         externally_selected=externally_selected,
         externally_selected_groups=[
             PrismaExternalGroup(source=source, selected_on=on, count=count)

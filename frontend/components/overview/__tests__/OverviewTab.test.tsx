@@ -6,7 +6,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {delay, http, HttpResponse} from 'msw';
-import {MemoryRouter} from 'react-router';
+import {MemoryRouter, useLocation} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
 
 // A session token: apiClient refuses to send a request without one.
@@ -30,7 +30,12 @@ const fail = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
 
 const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false, next_action: null} as const;
-const NEW_PROJECT = {references: {total: 0, removed_duplicates: 0}} as const;
+const NEW_PROJECT = {references: {total: 0, identified: 0, removed_duplicates: 0, unique: 0, duplicate_groups: 0}} as const;
+
+function Where() {
+  const {search, state} = useLocation();
+  return <output data-testid="where">{`${search} ${JSON.stringify(state)}`}</output>;
+}
 
 function renderTab() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
@@ -40,6 +45,7 @@ function renderTab() {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/projects/p1?tab=overview']}>
         <OverviewTab projectId="p1" projectName="Sepsis models" onOpenImport={onOpenImport} onOpenAddArticle={onOpenAddArticle}/>
+        <Where/>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -114,22 +120,39 @@ describe('OverviewTab next action', () => {
   });
 
   const LABELS: Record<NonNullable<ProjectOverviewRead['next_action']>['label_key'], string> = {
-    import_references: 'Import references',
+    import_references: 'Import articles',
     plan_eligibility: 'Plan eligibility criteria',
+    compare_duplicates: 'Compare duplicates',
     set_up_screening: 'Start screening',
     screen_title_abstract: 'Screen titles and abstracts',
     screen_full_text: 'Screen full texts',
-    resolve_conflicts: 'Resolve records',
+    resolve_conflicts: 'Resolve articles',
     attach_missing_pdfs: 'Attach missing PDFs',
     set_up_extraction: 'Set up data extraction',
-    open_included_reports: 'Open included reports',
+    publish_form: 'Publish the form',
+    extract_reports: 'Open data extraction',
+    publish_extraction: 'Open data extraction',
+    choose_quality_tool: 'Choose a quality tool',
+    assess_reports: 'Open quality assessment',
+    publish_quality: 'Open quality assessment',
+    open_reporting: 'Open Reporting',
   };
 
   it.each(Object.entries(LABELS))('labels %s as "%s"', async (labelKey, label) => {
-    serve({next_action: {label_key: labelKey as keyof typeof LABELS, href: '?tab=articles'}});
+    serve({next_action: {label_key: labelKey as keyof typeof LABELS, href: '?tab=articles', count: 2}});
     renderTab();
 
-    expect(await screen.findByRole('link', {name: label})).toHaveAttribute('href', expect.stringContaining('tab=articles'));
+    await screen.findByRole('region', {name: 'Next step'});
+    expect(within(nextStep()).getByRole('link', {name: label})).toBeInTheDocument();
+  });
+
+  it('opens the eligibility criteria themselves, not the start of an empty protocol', async () => {
+    serve({next_action: {label_key: 'plan_eligibility', href: '?tab=protocol&section=eligibility', count: null}});
+    renderTab();
+
+    await userEvent.click(await screen.findByRole('link', {name: 'Plan eligibility criteria'}));
+
+    expect(screen.getByTestId('where')).toHaveTextContent('?tab=protocol&section=eligibility {"goToSection":true}');
   });
 
   it('renders the stage cards under the next action', async () => {
@@ -141,8 +164,39 @@ describe('OverviewTab next action', () => {
     expect(screen.getByRole('region', {name: 'Protocol'})).toBeInTheDocument();
   });
 
-  it('says nothing needs attention when a reviewer has no action', async () => {
+  it('says that records wait for other people when the reviewer has no action and some are undecided', async () => {
     serve({can_manage: false, can_arbitrate: false, next_action: null});
+    renderTab();
+
+    expect(
+      await screen.findByText('Nothing for you to do now. Some articles still wait for other people.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says it too while a colleague still has an included article', async () => {
+    const done = phaseFixture({team: {enrolled: 5, decided: 5}, personal: {to_screen: 0, conflicts_for_you: 0}});
+    serve({
+      screening: {configured: true, title_abstract: done},
+      full_text: {enabled: true, missing_pdfs: 0, progress: done},
+      extraction: {active_templates: 1, in_scope: 5, published: 4},
+      next_action: null,
+    });
+    renderTab();
+
+    expect(await screen.findByText(/^Nothing for you to do now\./)).toBeInTheDocument();
+  });
+
+  it('says nothing needs attention when a reviewer has no action and everything is decided and published', async () => {
+    const done = phaseFixture({team: {enrolled: 5, decided: 5}, personal: {to_screen: 0, conflicts_for_you: 0}});
+    serve({
+      can_manage: false,
+      can_arbitrate: false,
+      next_action: null,
+      screening: {configured: true, title_abstract: done},
+      full_text: {enabled: true, missing_pdfs: 0, progress: done},
+      extraction: {active_templates: 1, in_scope: 5, published: 5},
+      quality: {active_templates: 0, in_scope: 5, published: 0},
+    });
     renderTab();
 
     expect(await screen.findByText('Nothing needs your attention right now.')).toBeInTheDocument();
@@ -154,7 +208,7 @@ describe('OverviewTab next action', () => {
     serve(VIEWER);
     renderTab();
 
-    expect(await screen.findByText('You have view-only access to this project.')).toBeInTheDocument();
+    expect(await screen.findByText('You can view this project, not change it. The cards show how far it is.')).toBeInTheDocument();
     expect(screen.queryByRole('region', {name: 'Next step'})).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText('Nothing needs your attention right now.')).toBeNull();
@@ -172,107 +226,102 @@ describe('OverviewTab heading', () => {
 });
 
 describe('OverviewTab next step reason', () => {
-  type Key = NonNullable<ProjectOverviewRead['next_action']>['label_key'];
-  const phase = (to_screen: number, conflicts_for_you: number) =>
-    phaseFixture({personal: {to_screen, conflicts_for_you}});
-  /** The figures behind every reason, all equal to n. */
-  const figures = (n: number): Partial<ProjectOverviewRead> => ({
-    screening: {configured: true, title_abstract: phase(n, n)},
-    full_text: {enabled: true, missing_pdfs: n, progress: phase(n, n)},
-    extraction: {active_templates: 1, in_scope: n, published: 0},
-  });
+  type Action = NonNullable<ProjectOverviewRead['next_action']>;
 
-  const serveReason = async (label_key: Key, over: Partial<ProjectOverviewRead>) => {
-    serve({...over, next_action: {label_key, href: '?tab=articles'}});
+  const serveReason = async (label_key: Action['label_key'], count: number | null | undefined) => {
+    serve({next_action: {label_key, href: '?tab=articles', count} as Action});
     renderTab();
     return within(await screen.findByRole('region', {name: 'Next step'}));
   };
 
-  it.each<[Key, number, string, string]>([
-    ['resolve_conflicts', 1, '1 record to resolve', 'Full text'],
-    ['resolve_conflicts', 3, '3 records to resolve', 'Full text'],
-    ['screen_title_abstract', 1, '1 record to screen', 'Title and abstract'],
-    ['screen_title_abstract', 9, '9 records to screen', 'Title and abstract'],
+  it('still opens a step that only another version of the server knows', async () => {
+    const step = await serveReason('open_included_reports' as Action['label_key'], 3);
+    expect(step.getByRole('link', {name: 'Open'})).toHaveAttribute('href', expect.stringContaining('tab=articles'));
+  });
+
+  it.each<[Action['label_key'], number | null, string, string]>([
+    ['compare_duplicates', 1, '1 group of possible duplicates to compare', 'Compare them first, so that nobody screens the same article twice.'],
+    ['compare_duplicates', 6, '6 groups of possible duplicates to compare', 'Compare them first, so that nobody screens the same article twice.'],
+    ['resolve_conflicts', 1, '1 article to resolve', 'Screening'],
+    ['resolve_conflicts', 3, '3 articles to resolve', 'Screening'],
+    ['screen_title_abstract', 1, '1 article to screen', 'Title and abstract'],
+    ['screen_title_abstract', 9, '9 articles to screen', 'Title and abstract'],
     ['screen_full_text', 1, '1 full text to screen', 'Full text'],
     ['screen_full_text', 3, '3 full texts to screen', 'Full text'],
-    ['attach_missing_pdfs', 1, '1 full text has no PDF', 'Full text'],
-    ['attach_missing_pdfs', 2, '2 full texts have no PDF', 'Full text'],
-    ['plan_eligibility', 2, 'No eligibility criteria yet', 'Next step'],
-    ['set_up_screening', 2, 'Screening has not started', 'Next step'],
-    ['set_up_extraction', 1, '1 included report', 'Next step'],
-    ['open_included_reports', 5, '5 included reports', 'Next step'],
-    ['import_references', 2, 'No references yet', 'Next step'],
-  ])('says why for %s with %i', async (labelKey, n, reason, context) => {
-    const panel = await serveReason(labelKey, figures(n));
+    ['attach_missing_pdfs', 1, '1 full text still needs a PDF', 'Add the files, or answer Not retrieved for an article nobody can get.'],
+    ['attach_missing_pdfs', 2, '2 full texts still need a PDF', 'Add the files, or answer Not retrieved for an article nobody can get.'],
+    ['plan_eligibility', null, 'No eligibility criteria yet', 'Next step'],
+    ['set_up_screening', null, 'Screening has not started', 'Next step'],
+    ['import_references', null, 'No articles yet', 'Next step'],
+    ['set_up_extraction', 1, '1 included article', 'Choose what data to extract from them.'],
+    ['publish_form', null, 'The extraction form is not published yet', 'Publish it, so that people can answer its questions.'],
+    ['extract_reports', 1, '1 article to extract', 'Answer the questions of each article, then finish it.'],
+    ['extract_reports', 4, '4 articles to extract', 'Answer the questions of each article, then finish it.'],
+    ['publish_extraction', 1, 'Data of 1 article to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
+    ['publish_extraction', 5, 'Data of 5 articles to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
+    ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every included article is published. This step is optional: without it, go to Reporting.'],
+    ['assess_reports', 2, '2 articles to assess', 'Answer the questions of each article, then finish it.'],
+    ['publish_quality', 1, 'Assessment of 1 article to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
+    ['open_reporting', null, 'The answers of every included article are published', 'The flow diagram and the methods are in Reporting.'],
+  ])('says why for %s with %s', async (labelKey, n, reason, context) => {
+    const panel = await serveReason(labelKey, n);
 
     expect(panel.getByRole('heading', {level: 3, name: reason})).toHaveClass('text-base');
     expect(panel.getByText(context)).toHaveClass('text-muted-foreground');
   });
 
-  it.each<[string, Key, Partial<ProjectOverviewRead>]>([
-    ['null', 'attach_missing_pdfs', {full_text: {enabled: true, missing_pdfs: null, progress: null}}],
-    ['0', 'screen_full_text', figures(0)],
-  ])('says only "Next step" when the figure is %s', async (_name, labelKey, over) => {
-    const panel = await serveReason(labelKey, over);
+  it.each([null, undefined, 0])('says only "Next step" when the server sends %s for a figure', async (n) => {
+    const panel = await serveReason('screen_full_text', n);
 
     expect(panel.getByRole('heading', {level: 3, name: 'Next step'})).toBeInTheDocument();
     expect(panel.getAllByText('Next step')).toHaveLength(1);
-    expect(panel.queryByText(/full text|PDF|\b0\b/i, {selector: 'p, h3'})).toBeNull();
-  });
-
-  it('counts the title and abstract conflicts when full text has none', async () => {
-    const panel = await serveReason('resolve_conflicts', {
-      screening: {configured: true, title_abstract: phase(0, 4)},
-      full_text: {enabled: true, missing_pdfs: 0, progress: phase(0, 0)},
-    });
-
-    expect(panel.getByText('4 records to resolve')).toBeInTheDocument();
-    expect(panel.getByText('Title and abstract')).toBeInTheDocument();
-  });
-
-  it('counts the full-text conflicts, not both, when both phases have some', async () => {
-    const panel = await serveReason('resolve_conflicts', {
-      screening: {configured: true, title_abstract: phase(0, 4)},
-      full_text: {enabled: true, missing_pdfs: 0, progress: phase(0, 2)},
-    });
-
-    expect(panel.getByText('2 records to resolve')).toBeInTheDocument();
+    expect(panel.queryByText('Full text')).toBeNull();
   });
 });
 
 describe('OverviewTab new project', () => {
-  it('shows the three entry actions instead of a next-step block', async () => {
+  it('shows the entry actions and the state of the protocol instead of a next-step block', async () => {
     serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
     const {onOpenAddArticle} = renderTab();
 
-    expect(await screen.findByText('No references yet')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', {name: 'Import references'})).toHaveLength(1);
-    expect(screen.queryByRole('link', {name: 'Import references'})).toBeNull();
-    expect(screen.getByRole('link', {name: 'Plan eligibility first'})).toHaveAttribute(
+    expect(await screen.findByText('No articles yet')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', {name: 'Import articles'})).toHaveLength(1);
+    expect(screen.queryByRole('link', {name: 'Import articles'})).toBeNull();
+    expect(screen.getByRole('link', {name: 'Search PubMed'})).toHaveAttribute(
       'href',
-      expect.stringContaining('tab=protocol&section=eligibility'),
+      '/projects/p1?tab=protocol&protocolTab=search',
     );
+    expect(screen.getByText(/The protocol has 3 needed fields left\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Open the protocol'})).toHaveAttribute('href', expect.stringMatching(/tab=protocol$/));
     await userEvent.click(screen.getByRole('button', {name: 'Add manually'}));
     expect(onOpenAddArticle).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when the protocol needs nothing more', async () => {
+    serve({...NEW_PROJECT, protocol: {inclusion_criteria: 2, exclusion_reasons: 1, needed_missing: 0, needed_total: 16, to_register: 0}});
+    renderTab();
+
+    expect(await screen.findByText(/All needed fields of the protocol are filled\./)).toBeInTheDocument();
   });
 
   it('opens the chosen import method', async () => {
     serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
     const {onOpenImport} = renderTab();
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Import references'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Import articles'}));
     await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
 
     expect(onOpenImport).toHaveBeenCalledWith('ris');
   });
 
-  it('shows a viewer of a new project text only', async () => {
+  it('offers a viewer of a new project nothing to add, and says who can', async () => {
     serve({...NEW_PROJECT, ...VIEWER});
     renderTab();
 
-    expect(await screen.findByText('No references yet')).toBeInTheDocument();
-    expect(screen.getByText('References appear here once a team member adds them.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', {name: 'Import references'})).toBeNull());
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(await screen.findByText('No articles yet')).toBeInTheDocument();
+    expect(screen.getByText('A manager or a reviewer adds the articles. They will show here.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Import articles'})).toBeNull());
+    expect(screen.queryByRole('link', {name: 'Search PubMed'})).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

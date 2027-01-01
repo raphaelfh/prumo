@@ -60,7 +60,7 @@ async def update_instance_identity(
         instance_id, project_id=project_id, article_id=article_id, template_id=template_id
     )
     if instance is None:
-        raise InstanceNotFoundError(f"Instance {instance_id} not found")
+        raise InstanceNotFoundError("This entry is no longer here. Reload the page.")
     trimmed = label.strip() if label is not None else None
     if trimmed == "":
         raise ValueError("label cannot be blank")

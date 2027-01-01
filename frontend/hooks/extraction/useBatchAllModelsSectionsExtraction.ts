@@ -246,7 +246,7 @@ export function useBatchAllModelsSectionsExtraction(options?: {
           toast.success(
               t('extraction', 'batchAllModelsSuccessTitle').replace('{{n}}', String(successfulModels)),
             {
-                description: t('extraction', 'batchAllModelsSuccessDesc')
+                description: t('extraction', 'batchChunkedSuccessDesc')
                     .replace('{{suggestions}}', String(totalSuggestionsCreated))
                     .replace('{{tokens}}', String(totalTokensUsed))
                     .replace('{{duration}}', durationSecs),

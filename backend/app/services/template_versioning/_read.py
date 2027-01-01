@@ -72,7 +72,7 @@ async def _scoped_template(
     """
     template = await db.get(ProjectExtractionTemplate, template_id)
     if template is None or template.project_id != project_id:
-        raise ProjectTemplateNotFoundError(f"Template {template_id} not found")
+        raise ProjectTemplateNotFoundError("This form was not found in this project.")
     return template
 
 
@@ -348,8 +348,7 @@ async def get_active_version_tree(
     active = await ExtractionTemplateVersionRepository(db).get_active(template_id)
     if active is None:
         raise NoActiveTemplateVersionError(
-            f"Project template {template_id} has no active version. "
-            "Publish the template configuration first."
+            "This form has no published version yet. Publish it first."
         )
 
     entity_types = await entity_types_for_version(db, version_id=active.id, template_id=template_id)

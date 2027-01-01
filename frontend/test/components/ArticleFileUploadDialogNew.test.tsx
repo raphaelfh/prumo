@@ -8,7 +8,10 @@ import {useState} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {toast} from 'sonner';
 
-vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
+vi.mock('@/lib/copy', () => ({
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), warning: vi.fn()}}));
 vi.mock('@/contexts/AuthContext', () => ({
     useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
@@ -18,9 +21,15 @@ vi.mock('@/services/articlesService', () => ({
     fetchMainFileInfo: vi.fn(),
 }));
 
+/** What a file is, by its name: the real reading is in `pdfFirstPage.test.ts`. */
+vi.mock('@/lib/pdfFirstPage', () => ({
+    readFirstPage: vi.fn(async (file: File) => ({blocks: [], ...(file.name.startsWith('fake') && {problem: 'notPdf'})})),
+}));
+
 import {ArticleFileUploadDialogNew} from '@/components/articles/ArticleFileUploadDialogNew';
 import {articleKeys} from '@/lib/query-keys';
 import {screeningKeys} from '@/lib/query-keys/screening';
+import {readFirstPage} from '@/lib/pdfFirstPage';
 import {fetchMainFileInfo, uploadArticleFile} from '@/services/articlesService';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
 
@@ -98,10 +107,65 @@ describe('ArticleFileUploadDialogNew invalidation', () => {
         const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf')]);
 
         await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(1));
-        expect(toast.warning).toHaveBeenCalledWith('uploadSavedParseNotQueued');
+        expect(toast.warning).toHaveBeenCalledWith('uploadSavedParseNotQueuedOne');
         expect(toast.success).not.toHaveBeenCalled();
         expect(await screen.findByText('uploadParseNotQueuedNote')).toBeInTheDocument();
         expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.files('art-1')});
+    });
+});
+
+describe('ArticleFileUploadDialogNew and a file that is no PDF', () => {
+    it('says so beside the buttons and does not add it; the others stay', async () => {
+        const user = userEvent.setup({applyAccept: false});
+        const onFilesStaged = vi.fn();
+        render(
+            <ArticleFileUploadDialogNew open onOpenChange={vi.fn()} projectId="proj-1" onFilesStaged={onFilesStaged} />,
+            {wrapper: createQueryWrapper().wrapper},
+        );
+        const input = await screen.findByLabelText(/uploadSelectFiles/);
+        await user.upload(input, [PDF('fake.pdf'), PDF('good.pdf'), new File(['x'], 'a.exe')]);
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('fake.pdf: notPdf');
+        expect(alert).toHaveTextContent('a.exe: fileErrorInvalidType');
+        // Out of what scrolls.
+        expect(alert.previousElementSibling).toContainElement(screen.getByText('good.pdf'));
+
+        await user.click(screen.getByRole('button', {name: /attachToArticle/}));
+        expect(onFilesStaged.mock.calls[0][0].map((one: {file: File}) => one.file.name)).toEqual(['good.pdf']);
+    });
+
+    it('a good pick after it takes the sentence away, and a table is not opened as a PDF', async () => {
+        const user = userEvent.setup();
+        render(<ArticleFileUploadDialogNew open onOpenChange={vi.fn()} articleId="art-1" projectId="proj-1" />, {
+            wrapper: createQueryWrapper().wrapper,
+        });
+        const input = await screen.findByLabelText(/uploadSelectFiles/);
+        await user.upload(input, [PDF('fake.pdf')]);
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: /uploadSendCount/})).toBeDisabled();
+        vi.mocked(readFirstPage).mockClear();
+        await user.upload(input, [new File(['a,b'], 'table.csv', {type: 'text/csv'})]);
+        expect(await screen.findByText('table.csv')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(readFirstPage).not.toHaveBeenCalled();
+    });
+
+    it('a dialog closed while it reads the file adds nothing to the next one', async () => {
+        let release = () => {};
+        vi.mocked(readFirstPage).mockImplementationOnce(
+            () => new Promise((resolve) => { release = () => resolve({blocks: []}); }),
+        );
+        const user = userEvent.setup();
+        const dialog = (open: boolean) => (
+            <ArticleFileUploadDialogNew open={open} onOpenChange={vi.fn()} articleId="art-1" projectId="proj-1" />
+        );
+        const {rerender} = render(dialog(true), {wrapper: createQueryWrapper().wrapper});
+        await user.upload(await screen.findByLabelText(/uploadSelectFiles/), [PDF('slow.pdf')]);
+        rerender(dialog(false));
+        await act(async () => release());
+        rerender(dialog(true));
+        expect(await screen.findByRole('dialog')).not.toHaveTextContent('slow.pdf');
     });
 });
 

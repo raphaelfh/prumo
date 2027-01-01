@@ -16,6 +16,7 @@ import {
     DialogBody,
     DialogContent,
     DialogDescription,
+    DialogError,
     DialogFooter,
     DialogHeader,
     DialogTitle,
@@ -33,6 +34,7 @@ import {importGlobalTemplate} from '@/services/templateImportService';
 
 import {ImportTemplateFilePane} from './ImportTemplateFilePane';
 import {ImportTemplateJsonGuidance} from './ImportTemplateJsonGuidance';
+import {ImportTemplateProblem, type TemplateProblem} from './ImportTemplateProblem';
 import {ProjectTemplatesList} from './ProjectTemplatesList';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
@@ -63,6 +65,8 @@ export function ImportTemplateDialog({
   const invalidateProjectTemplates = useInvalidateProjectTemplates();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  /** Why the last try added nothing, kept beside the footer: each pane scrolls. */
+  const [problem, setProblem] = useState<TemplateProblem | null>(null);
 
   const selectedTemplate = templates.find(t => t.id === selectedTemplateId);
 
@@ -73,6 +77,7 @@ export function ImportTemplateDialog({
     }
 
     setImporting(true);
+    setProblem(null);
 
     console.warn('[ImportTemplateDialog] import:', selectedTemplate.name);
 
@@ -82,7 +87,7 @@ export function ImportTemplateDialog({
 
     if (!result.ok) {
       console.error('[ImportTemplateDialog] import failed', result.error);
-      toast.error(`${t('templateConfig', 'importErrorImport')}: ${result.error.message}`);
+      setProblem({heading: 'importErrorImport', lines: [result.error.message], hidden: 0});
       return;
     }
     toast.success(
@@ -113,6 +118,7 @@ export function ImportTemplateDialog({
   const handleClose = () => {
     if (!importing) {
       setSelectedTemplateId(null);
+      setProblem(null);
       onOpenChange(false);
     }
   };
@@ -135,7 +141,11 @@ export function ImportTemplateDialog({
         </DialogHeader>
 
         <DialogBody className="flex flex-col overflow-hidden">
-        <Tabs defaultValue="catalogue" className="flex min-h-0 w-full flex-auto flex-col">
+        <Tabs
+          defaultValue="catalogue"
+          onValueChange={() => setProblem(null)}
+          className="flex min-h-0 w-full flex-auto flex-col"
+        >
           <TabsList className="shrink-0 self-start">
             <TabsTrigger value="catalogue" data-testid="import-template-tab-catalogue">
               {t('templateConfig', 'importTabCatalogue')}
@@ -219,7 +229,7 @@ export function ImportTemplateDialog({
 
                 {/* What importing the selected template would add */}
                 {selectedTemplate && (
-                  <Alert>
+                  <Alert role="status">
                     <CheckCircle2 className="h-4 w-4" />
                     <AlertDescription>
                         <div className="font-medium mb-1">{t('templateConfig', 'importTemplateSelected')}</div>
@@ -258,7 +268,7 @@ export function ImportTemplateDialog({
 
           <TabsContent value="file" className="mt-3 min-h-0 flex-auto space-y-3 overflow-y-auto pr-1">
             <ImportTemplateJsonGuidance />
-            <ImportTemplateFilePane projectId={projectId} onImported={closeAfterImport} />
+            <ImportTemplateFilePane projectId={projectId} onImported={closeAfterImport} onProblem={setProblem} />
           </TabsContent>
 
           <TabsContent value="project" className="mt-3 min-h-0 flex-auto overflow-y-auto pr-1">
@@ -266,6 +276,12 @@ export function ImportTemplateDialog({
           </TabsContent>
         </Tabs>
         </DialogBody>
+
+        {problem && (
+          <DialogError>
+            <ImportTemplateProblem problem={problem} />
+          </DialogError>
+        )}
 
         <DialogFooter>
           <Button

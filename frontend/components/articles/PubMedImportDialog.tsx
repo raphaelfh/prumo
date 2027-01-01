@@ -95,17 +95,15 @@ function Problem({children}: {children: string}) {
   );
 }
 
-/** What is wrong with the list, or what the list leaves out. */
+/** What is wrong with the list, for the place beside the buttons. */
+function inputProblem(result: PmidFileResult | null) {
+  if (!result || result.ok) return null;
+  return result.error === 'format' ? <ImportFileProblem format={result.format} /> : inputErrorMessage(result);
+}
+
+/** What the list leaves out. */
 function InputNote({result}: {result: PmidFileResult | null}) {
-  if (!result) return null;
-  if (!result.ok) {
-    return result.error === 'format' ? (
-      <ImportFileProblem format={result.format} />
-    ) : (
-      <Problem>{inputErrorMessage(result)}</Problem>
-    );
-  }
-  if (result.withoutPmid === 0) return null;
+  if (!result?.ok || result.withoutPmid === 0) return null;
   return (
     <p role="status" className="text-[13px] text-foreground">
       {result.withoutPmid === 1
@@ -349,6 +347,7 @@ export function PubMedImportDialog({
   } else if (showRun) confirm = undefined;
 
   const submitError = dryRun.isError ? dryRun.error : start.isError ? start.error : null;
+  const problem = inputProblem(parsed) ?? (submitError && importErrorMessage(submitError));
 
   return (
     <AppDialog
@@ -362,6 +361,7 @@ export function PubMedImportDialog({
       confirmDisabled={confirmDisabled}
       confirmDescribedBy={confirmDescribedBy}
       isLoading={dryRun.isPending || start.isPending}
+      error={showRun ? null : problem}
       cancelLabel={showRun ? t('pubmedImport', 'importClose') : undefined}
       footerNote={
         !showRun && confirmDescribedBy && (
@@ -418,7 +418,6 @@ export function PubMedImportDialog({
           ) : (
             <ImportSearchFields value={draft} onChange={changeSearch} />
           )}
-          {submitError && <Problem>{importErrorMessage(submitError)}</Problem>}
         </div>
       )}
     </AppDialog>

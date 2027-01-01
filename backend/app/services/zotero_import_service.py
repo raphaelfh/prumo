@@ -27,7 +27,11 @@ from app.repositories.article_repository import (
 )
 from app.schemas.search_run import ImportSearch
 from app.schemas.zotero import ZoteroSyncErrorCode
-from app.services.article_file_service import ArticleFileService, mark_parse_not_queued
+from app.services.article_file_service import (
+    ArticleFileService,
+    mark_parse_not_queued,
+    starts_as_pdf,
+)
 from app.services.article_source_normalization import normalize_zotero_item
 from app.services.queued_import_service import LIVE_RUN_STATUSES, logged_search_id
 from app.services.zotero_service import ZOTERO_PAGE_SIZE, ZoteroService, is_article_item
@@ -582,6 +586,13 @@ class ZoteroImportService(LoggerMixin):
 
             download_result = await self._zotero.download_attachment(attachment_key)
             pdf_bytes = base64.b64decode(download_result["base64"])
+            if not starts_as_pdf(pdf_bytes):  # often the sign-in page of a publisher
+                self.logger.info(
+                    "zotero_attachment_not_a_pdf",
+                    trace_id=self.trace_id,
+                    article_id=str(article_id),
+                )
+                return False
 
             # Rows from before the attachment's name was stored hold the header's one.
             header_name = download_result.get("filename")

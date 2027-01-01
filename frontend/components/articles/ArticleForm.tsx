@@ -3,7 +3,7 @@
  * and a section nav that syncs with scroll (IntersectionObserver). Use variant "panel" inside a Sheet.
  */
 
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useImperativeHandle, useRef, useState, type Ref} from "react";
 import {useNavigate} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
@@ -15,8 +15,10 @@ import {
   Upload
 } from "lucide-react";
 import {useAuth} from "@/contexts/AuthContext";
+import {useFormDirty} from '@/hooks/articles/useFormDirty';
 import {useIsBelowDesktop} from '@/hooks/use-mobile';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
+import type {SaveOutcome} from '@/stores/leaveGuard';
 import {canEditArticles} from '@/types/project';
 import {ArticleFileUploadDialogNew} from './ArticleFileUploadDialogNew';
 import {type StagedArticleFile} from './ArticleFilesSection';
@@ -28,7 +30,7 @@ import {PublicationSection} from './sections/PublicationSection';
 import {IdentifiersSection} from './sections/IdentifiersSection';
 import {AdditionalInfoSection} from './sections/AdditionalInfoSection';
 import {FilesSection} from './sections/FilesSection';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import {articleKeys} from '@/lib/query-keys';
 import {invalidateScreening} from '@/lib/query-keys/screening';
 import {triggerDownload} from '@/lib/download';
@@ -89,7 +91,13 @@ interface Article {
 // Re-use the service type (same shape)
 type ArticleFile = ArticleFileRecord;
 
+export interface ArticleFormHandle {
+  /** What Save and Create do. */
+  save: () => Promise<SaveOutcome>;
+}
+
 interface ArticleFormProps {
+  formRef?: Ref<ArticleFormHandle>;
   mode: 'add' | 'edit';
   projectId: string;
   articleId?: string;
@@ -174,6 +182,7 @@ const STEPS: ArticleFormStep[] = [
 ];
 
 export function ArticleForm({
+                                formRef,
                                 mode,
                                 projectId,
                                 articleId,
@@ -269,27 +278,12 @@ export function ArticleForm({
    * load, so comparing rows directly would report dirty forever and make the
    * host panel's guard fire on every row click.
    */
-  const dirtyFingerprint = JSON.stringify({
-    formData,
-    authors: authorsFromRows(authorRows),
-    staged: stagedFiles.length,
-  });
-  const dirtyBaselineRef = useRef<string | null>(null);
-  const lastReportedDirtyRef = useRef<boolean | null>(null);
-
-  useEffect(() => {
-    // Edit mode captures its baseline only once the fetched article has been
-    // written into formData; add mode's baseline is the empty form at mount.
-    if (dirtyBaselineRef.current === null) {
-      if (mode === 'edit' && !article) return;
-      dirtyBaselineRef.current = dirtyFingerprint;
-    }
-    const dirty = dirtyFingerprint !== dirtyBaselineRef.current;
-    if (lastReportedDirtyRef.current !== dirty) {
-      lastReportedDirtyRef.current = dirty;
-      onDirtyChange?.(dirty);
-    }
-  }, [dirtyFingerprint, mode, article, onDirtyChange]);
+  const fingerprintOf = (staged: number) => JSON.stringify({formData, authors: authorsFromRows(authorRows), staged});
+  const {setTyping, setBaseline} = useFormDirty(
+    fingerprintOf(stagedFiles.length),
+    mode === 'add' || article !== null,
+    onDirtyChange,
+  );
 
   const effectiveArticleId = articleId ?? createdArticleId ?? undefined;
 
@@ -449,13 +443,51 @@ export function ArticleForm({
     validateDateField(field, value);
   };
 
-  const handleSave = async () => {
+  /**
+   * Uploads every staged file against `targetId`, sequentially so a MAIN
+   * conflict surfaces before the rest. Returns the ids that failed; those stay
+   * staged and retryable, and the ones that succeeded are dropped from the list
+   * so a retry never uploads them twice.
+   */
+  const uploadStagedFiles = async (targetId: string): Promise<string[]> => {
+    if (stagedFiles.length === 0) return [];
+
+    const failures = new Map<string, string>();
+    for (const staged of stagedFiles) {
+      const result = await uploadArticleFile({
+        projectId,
+        articleId: targetId,
+        storageKey: generateStorageKey(projectId, targetId, staged.file.name),
+        file: staged.file,
+        role: staged.role,
+      });
+      if (!result.ok) {
+        failures.set(staged.id, result.error.message || t('articles', 'errorUnknown'));
+      }
+    }
+
+    setStagedFiles(prev =>
+      prev
+        .filter(f => failures.has(f.id))
+        .map(f => ({...f, error: failures.get(f.id)})),
+    );
+    return [...failures.keys()];
+  };
+
+  /** Focus on what a refused save is about: the field in error, or what the section offers. */
+  const goToSection = (step: FormStep) => {
+    const section = document.getElementById(`article-section-${step}`);
+    const inError = section?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (inError ?? section?.querySelector('button'))?.focus();
+  };
+
+  const saveOnce = async (): Promise<SaveOutcome> => {
     if (!formData.title.trim()) {
         const message = t('articles', 'titleRequiredToast');
         setTitleError(message);
         toast.error(message);
         scrollToSection('basic');
-      return;
+      return {goTo: () => goToSection('basic')};
     }
     setTitleError(undefined);
 
@@ -467,12 +499,12 @@ export function ArticleForm({
     if (yearError || monthError || dayError) {
         toast.error(t('articles', 'fixDateErrors'));
         scrollToSection('publication');
-      return;
+      return {goTo: () => goToSection('publication')};
     }
 
     setSaving(true);
 
-    // Helper to validate and convert numeric date values
+    // Their ranges were checked above.
     const parseDateValue = (value: string | undefined): number | null => {
       if (!value || value.trim() === '') return null;
       const num = parseInt(value.trim(), 10);
@@ -480,23 +512,14 @@ export function ArticleForm({
       return num;
     };
 
-    const parsedMonth = parseDateValue(formData.publication_month);
-    const validMonth = parsedMonth !== null && parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : null;
-
-    const parsedDay = parseDateValue(formData.publication_day);
-    const validDay = parsedDay !== null && parsedDay >= 1 && parsedDay <= 31 ? parsedDay : null;
-
-    const parsedYear = parseDateValue(formData.publication_year);
-    const validYear = parsedYear !== null && parsedYear >= 1600 && parsedYear <= 2500 ? parsedYear : null;
-
     const articleData = {
       project_id: projectId,
       title: formData.title.trim(),
       abstract: formData.abstract.trim() || null,
         authors: authorsFromRows(authorRows),
-      publication_year: validYear,
-      publication_month: validMonth,
-      publication_day: validDay,
+      publication_year: parseDateValue(formData.publication_year),
+      publication_month: parseDateValue(formData.publication_month),
+      publication_day: parseDateValue(formData.publication_day),
       journal_title: formData.journal_title.trim() || null,
       journal_issn: formData.journal_issn.trim() || null,
       journal_eissn: formData.journal_eissn.trim() || null,
@@ -538,7 +561,7 @@ export function ArticleForm({
       if (!created.ok) {
         setSaving(false);
         toast.error(`${t('articles', 'errorCreateArticle')}: ${created.error.message || t('articles', 'errorCreateArticle')}`);
-        return; // staged files are untouched, so the user can fix and retry
+        return 'failed'; // staged files are untouched, so the user can fix and retry
       }
       savedArticleId = created.data.id;
       setCreatedArticleId(savedArticleId);
@@ -547,14 +570,14 @@ export function ArticleForm({
       const targetId = articleId ?? createdArticleId;
       if (!targetId) {
         setSaving(false);
-        toast.error(t('articles', 'errorUpdateArticle') + ': articleId is required for edit mode');
-        return;
+        toast.error(t('articles', 'errorUpdateArticle'));
+        return 'failed';
       }
       const updated = await updateArticle(targetId, articleData);
       if (!updated.ok) {
         setSaving(false);
         toast.error(`${t('articles', 'errorUpdateArticle')}: ${updated.error.message || t('articles', 'errorUpdateArticle')}`);
-        return;
+        return 'failed';
       }
       savedArticleId = targetId;
     }
@@ -567,17 +590,17 @@ export function ArticleForm({
 
     setSaving(false);
 
-    dirtyBaselineRef.current = JSON.stringify({formData, authors: authorsFromRows(authorRows), staged: failedIds.length});
-    lastReportedDirtyRef.current = false; onDirtyChange?.(false);
+    // A file that did not land is still unsaved.
+    setBaseline(fingerprintOf(0));
 
     if (failedIds.length > 0) {
       // The row persisted, so the sheet MUST stay open: these `File` objects
       // exist nowhere else and dismissing would drop them silently.
       toast.warning(
-        t('articles', 'stagedUploadPartial').replace('{{failed}}', String(failedIds.length)),
+        tn('articles', failedIds.length, 'stagedUploadPartialOne', 'stagedUploadPartial'),
       );
       void loadFilesFor(savedArticleId);
-      return;
+      return {goTo: () => goToSection('files')};
     }
 
     toast.success(isCreating ? t('articles', 'articleCreatedSuccess') : t('articles', 'articleUpdatedSuccess'));
@@ -586,38 +609,19 @@ export function ArticleForm({
     if (mode === 'add') {
         onDismiss?.();
     }
+    return 'saved';
   };
 
-  /**
-   * Uploads every staged file against `targetId`, sequentially so a MAIN
-   * conflict surfaces before the rest. Returns the ids that failed; those stay
-   * staged and retryable, and the ones that succeeded are dropped from the list
-   * so a retry never uploads them twice.
-   */
-  const uploadStagedFiles = async (targetId: string): Promise<string[]> => {
-    if (stagedFiles.length === 0) return [];
-
-    const failures = new Map<string, string>();
-    for (const staged of stagedFiles) {
-      const result = await uploadArticleFile({
-        projectId,
-        articleId: targetId,
-        storageKey: generateStorageKey(projectId, targetId, staged.file.name),
-        file: staged.file,
-        role: staged.role,
-      });
-      if (!result.ok) {
-        failures.set(staged.id, result.error.message || t('articles', 'errorUnknown'));
-      }
-    }
-
-    setStagedFiles(prev =>
-      prev
-        .filter(f => failures.has(f.id))
-        .map(f => ({...f, error: failures.get(f.id)})),
-    );
-    return [...failures.keys()];
+  // A second press while a save is on its way waits for that one: no second article.
+  const saveInFlight = useRef<Promise<SaveOutcome> | null>(null);
+  const handleSave = (): Promise<SaveOutcome> => {
+    const save = saveInFlight.current ?? saveOnce();
+    saveInFlight.current = save;
+    return save.finally(() => {
+      saveInFlight.current = null;
+    });
   };
+  useImperativeHandle(formRef, () => ({save: handleSave}));
 
   const downloadFile = async (file: ArticleFile) => {
     const result = await downloadFileBlob(file.storage_key);
@@ -680,29 +684,12 @@ export function ArticleForm({
         setFormData((prev) => ({...prev, article_type: value}));
     };
 
-  const isStepValid = (step: FormStep): boolean => {
-    switch (step) {
-      case 'basic':
-        return !!formData.title.trim();
-      case 'publication':
-          return true;
-      case 'identifiers':
-          return true;
-      case 'additional':
-          return true;
-      case 'files':
-          return true;
-      default:
-        return true;
-    }
-  };
-
     if (loading) {
         return <ArticleFormLoadingState/>;
     }
 
     const formActions = (
-        // Gating this on `!isStepValid('basic')` used to make a single real
+        // Gating this on an empty title used to make a single real
         // click impossible: the Title row only commits into `formData` on
         // blur, mousedown-before-click fires that blur, and by the time the
         // click itself would fire the button had only JUST re-enabled — a
@@ -714,7 +701,7 @@ export function ArticleForm({
             saving={saving}
             disabled={saving || !canEditFiles}
             onCancel={handleDismiss}
-            onSave={handleSave}
+            onSave={() => void handleSave()}
         />
     );
 
@@ -735,7 +722,7 @@ export function ArticleForm({
                     steps={STEPS}
                     activeStep={activeSection}
                     onSelect={scrollToSection}
-                    titleMissing={!isStepValid('basic')}
+                    titleMissing={!formData.title.trim()}
                     compact
                     actions={belowDesktop ? formActions : undefined}
                 />
@@ -748,6 +735,7 @@ export function ArticleForm({
                         <BasicInfoSection
                             formData={formData}
                             setFormData={setFormData}
+                            onTyping={setTyping}
                             saving={saving}
                             authorRows={authorRows}
                             onAuthorRowsChange={setAuthorRows}
@@ -763,14 +751,15 @@ export function ArticleForm({
                         <PublicationSection
                             formData={formData}
                             setFormData={setFormData}
+                            onTyping={setTyping}
                             validationErrors={validationErrors}
                             onDateFieldChange={handleDateFieldChange}
                             onValidateDateField={validateDateField}
                         />
 
-                        <IdentifiersSection formData={formData} setFormData={setFormData}/>
+                        <IdentifiersSection formData={formData} setFormData={setFormData} onTyping={setTyping}/>
 
-                        <AdditionalInfoSection formData={formData} setFormData={setFormData} saving={saving}/>
+                        <AdditionalInfoSection formData={formData} setFormData={setFormData} onTyping={setTyping} saving={saving}/>
 
                         <FilesSection
                             files={files}

@@ -287,7 +287,11 @@ def _pdf_service(service: ZoteroImportService, filename: str, existing: list | N
         return_value={"attachments": [{"key": "ATT", "data": {"contentType": "application/pdf"}}]}
     )
     service._zotero.download_attachment = AsyncMock(  # type: ignore[attr-defined]
-        return_value={"base64": "JVBERg==", "filename": filename, "content_type": "application/pdf"}
+        return_value={
+            "base64": "JVBERi0xLjc=",
+            "filename": filename,
+            "content_type": "application/pdf",
+        }
     )
     service.storage.upload = AsyncMock(return_value="ok")  # type: ignore[attr-defined]
     service._article_files = MagicMock()
@@ -311,6 +315,17 @@ async def test_a_hostile_attachment_filename_cannot_move_the_object(
     assert key.count("/") == 2  # no extra folder from the name
     row = svc._article_files.create.await_args.args[0]  # type: ignore[attr-defined]
     assert row.storage_key == key and row.original_filename == filename
+
+
+@pytest.mark.asyncio
+async def test_an_attachment_that_is_a_web_page_is_not_stored_as_a_pdf(
+    service: ZoteroImportService,
+) -> None:
+    svc = _pdf_service(service, "paper.pdf")
+    svc._zotero.download_attachment.return_value["base64"] = "PGh0bWw+"  # <html>
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is False
+    svc.storage.upload.assert_not_awaited()  # type: ignore[attr-defined]
+    svc._article_files.create.assert_not_awaited()  # type: ignore[attr-defined]
 
 
 @pytest.mark.asyncio

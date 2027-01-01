@@ -11,7 +11,7 @@ frontend/services/articlesService.ts|articles:4
 frontend/services/extractionFieldService.ts|project_members:1
 frontend/services/profileService.ts|profiles:2
 frontend/services/projectSettingsService.ts|profiles:1
-frontend/services/projectSettingsService.ts|project_members:5
+frontend/services/projectSettingsService.ts|project_members:2
 frontend/services/projectSettingsService.ts|projects:2
 frontend/services/projectsService.ts|projects:2
 frontend/services/qaTemplateService.ts|extraction_entity_types:1

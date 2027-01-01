@@ -13,10 +13,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { server } from '@/test/mocks/server';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
 import { useRunValues } from '@/hooks/runs/useRunValues';
+import { useLeaveGuardStore } from '@/stores/leaveGuard';
 import { extraction } from '@/lib/copy/extraction';
 import type { components } from '@/types/api/schema';
 
-import { makeRunView } from '../helpers/runScreenFixtures';
+import { makeRunView, section, textField } from '../helpers/runScreenFixtures';
 import { settleRequestsBetweenTests } from '../helpers/settleRequests';
 
 type CreateDecisionRequest = components['schemas']['CreateDecisionRequest'];
@@ -88,6 +89,7 @@ function renderValues(initial: RunViewResponse | undefined, {user = 'me' as stri
 /** The decision harness: run `run` in extract for caller `me`, its `current_values` from `hydrated` (field → value). */
 function setup(hydrated: Record<string, unknown> = {}, {kind = 'extraction' as Kind, proposals = [] as unknown[]} = {}) {
   const viewFor = (id: string) => makeRunView({run: {id, kind}, decisions: history, proposals: proposals as RunViewResponse['proposals'],
+    entity_types: [section({id: 's', fields: [textField('a', 'A'), textField('b', 'B')]})],
     current_values: Object.entries(hydrated).map(([field, value]) => current(field, value))});
   const runs: Record<string, RunViewResponse> = {run: viewFor('run'), run2: viewFor('run2'), 'other-run': viewFor('other-run')};
   const {queryClient, wrapper} = wrapperFor();
@@ -755,6 +757,31 @@ describe('decision save failures that are not conflicts', () => {
   });
 });
 
+describe('leaving with an edit that is not saved', () => {
+  it.each(KINDS)('the guard is on from the failure until a save succeeds (%s)', async kind => {
+    fail = true;
+    const {result} = setup({}, {kind});
+    act(() => result.current.edit('a', 'typed'));
+    await act(async () => {await result.current.saveNow().catch(() => undefined);});
+    expect(useLeaveGuardStore.getState().pages.map((page) => page.stays('/projects/p1/extraction/other'))).toEqual([false]);
+    fail = false;
+    await act(async () => {await result.current.saveNow();});
+    expect(useLeaveGuardStore.getState().pages).toEqual([]);
+  });
+
+  it('Save and leave tries the save again', async () => {
+    fail = true;
+    const {result} = setup();
+    act(() => result.current.edit('a', 'typed'));
+    await act(async () => {await result.current.saveNow().catch(() => undefined);});
+    const [page] = useLeaveGuardStore.getState().pages;
+    await act(async () => {expect(await page.save()).toBe('failed');});
+    expect(useLeaveGuardStore.getState().pages).toEqual([page]);
+    fail = false;
+    await act(async () => {expect(await page.save()).toBe('saved');});
+    expect(useLeaveGuardStore.getState().pages).toEqual([]);
+  });
+});
 
 describe('a value-contract refusal on autosave', () => {
   it('lands in error with the server message and keeps the typed value', async () => {

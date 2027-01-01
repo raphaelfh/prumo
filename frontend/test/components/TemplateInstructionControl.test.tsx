@@ -30,6 +30,7 @@ function renderControl({
           projectId="p1"
           templateId="t1"
           draft={draft}
+          onDraftChange={() => undefined}
           expanded={expanded}
           onActivate={onActivate}
         />

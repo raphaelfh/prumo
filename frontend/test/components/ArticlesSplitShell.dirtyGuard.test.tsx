@@ -6,31 +6,58 @@
  * before asserting the dialog. Without that, a shell that never wires
  * onDirtyChange would pass "no dialog when clean" and fail nothing.
  */
-import {render, screen} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type {Ref} from 'react';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-vi.mock('@/components/articles/ArticleSidePanel', () => ({
-    ArticleSidePanel: ({
-        articleId,
-        onDirtyChange,
-    }: {
-        articleId?: string;
-        onDirtyChange?: (d: boolean) => void;
-    }) => (
-        <div data-testid="article-side-panel">
-            {articleId ?? 'none'}
-            <button onClick={() => onDirtyChange?.(true)}>make dirty</button>
-        </div>
-    ),
+const form = vi.hoisted(() => ({save: (): Promise<unknown> => Promise.resolve('saved')}));
+const member = vi.hoisted(() => ({role: 'reviewer'}));
+
+vi.mock('@/components/articles/ArticleSidePanel', async () => {
+    const {useImperativeHandle} = await import('react');
+    return {
+        ArticleSidePanel: ({
+            articleId,
+            view,
+            onDirtyChange,
+            onComplete,
+            formRef,
+        }: {
+            articleId?: string;
+            view: string;
+            onDirtyChange: (d: boolean) => void;
+            onComplete: () => void;
+            formRef: Ref<unknown>;
+        }) => {
+            // As the form does: a save that lands closes it.
+            useImperativeHandle(formRef, () => ({
+                save: async () => {
+                    const outcome = await form.save();
+                    if (outcome === 'saved') onComplete();
+                    return outcome;
+                },
+            }));
+            return (
+                <div data-testid="article-side-panel">
+                    {articleId ?? 'none'} in {view}
+                    <button onClick={() => onDirtyChange(true)}>make dirty</button>
+                </div>
+            );
+        },
+    };
+});
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+    useProjectMemberRole: () => ({role: member.role, isManager: false, loading: false}),
 }));
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
-import {fireEvent} from '@testing-library/react';
-
 import {ArticlesSplitShell} from '@/components/articles/ArticlesSplitShell';
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {isMac} from '@/lib/platform';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 
 /** Renders whatever the current page filled into the panel-toggle slot —
  *  stands in for the shell's pinned box. */
@@ -86,17 +113,17 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
         ...overrides,
     };
     const {rerender} = render(
-        <HeaderActionsProvider>
+        <MemoryRouter><HeaderActionsProvider>
             <ArticlesSplitShell {...props} />
             <PanelToggleOutlet />
-        </HeaderActionsProvider>,
+        <LeaveGuardDialog /></HeaderActionsProvider></MemoryRouter>,
     );
     const rerenderShell = (nextOverrides: Partial<Parameters<typeof ArticlesSplitShell>[0]> = {}) => {
         rerender(
-            <HeaderActionsProvider>
+            <MemoryRouter><HeaderActionsProvider>
                 <ArticlesSplitShell {...props} {...nextOverrides} />
                 <PanelToggleOutlet />
-            </HeaderActionsProvider>,
+            <LeaveGuardDialog /></HeaderActionsProvider></MemoryRouter>,
         );
     };
     return {onSelectArticle, rerenderShell};
@@ -105,6 +132,9 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
 beforeEach(() => {
     vi.clearAllMocks();
     setDesktop();
+    useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
+    member.role = 'reviewer';
+    form.save = () => Promise.resolve('saved');
 });
 
 describe('ArticlesSplitShell dirty guard', () => {
@@ -114,7 +144,7 @@ describe('ArticlesSplitShell dirty guard', () => {
         await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
 
         expect(onSelectArticle).toHaveBeenCalledWith('a2');
-        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
     });
 
     it('asks before swapping when the panel reported dirty', async () => {
@@ -123,7 +153,7 @@ describe('ArticlesSplitShell dirty guard', () => {
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
 
-        expect(await screen.findByText('panelDiscardTitle')).toBeInTheDocument();
+        expect(await screen.findByText('leaveTitle')).toBeInTheDocument();
         expect(onSelectArticle).not.toHaveBeenCalled();
     });
 
@@ -132,18 +162,18 @@ describe('ArticlesSplitShell dirty guard', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
-        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardCancel'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveStay'}));
 
         expect(onSelectArticle).not.toHaveBeenCalled();
         expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
     });
 
-    it('swaps when the changes are discarded', async () => {
+    it('swaps when the person leaves without saving', async () => {
         const {onSelectArticle} = renderShell();
 
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
-        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardConfirm'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveConfirm'}));
 
         expect(onSelectArticle).toHaveBeenCalledWith('a2');
     });
@@ -155,7 +185,7 @@ describe('ArticlesSplitShell dirty guard', () => {
         // Re-clicking the SAME (currently open) row is not a swap and must not nag.
         await userEvent.click(screen.getByRole('button', {name: 'row a1'}));
 
-        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
         // The click still flows through (proving it wasn't just swallowed).
         expect(onSelectArticle).toHaveBeenCalledWith('a1');
     });
@@ -170,7 +200,7 @@ describe('ArticlesSplitShell dirty guard', () => {
 
         await userEvent.click(getToggle());
 
-        expect(await screen.findByText('panelDiscardTitle')).toBeInTheDocument();
+        expect(await screen.findByText('leaveTitle')).toBeInTheDocument();
         expect(screen.getByTestId('article-side-panel')).toBeInTheDocument();
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
     });
@@ -181,23 +211,22 @@ describe('ArticlesSplitShell dirty guard', () => {
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         fireEvent.keyDown(window, {key: 'B', shiftKey: true, [isMac() ? 'metaKey' : 'ctrlKey']: true});
 
-        expect(await screen.findByText('panelDiscardTitle')).toBeInTheDocument();
+        expect(await screen.findByText('leaveTitle')).toBeInTheDocument();
         expect(screen.getByTestId('article-side-panel')).toBeInTheDocument();
     });
 
-    // The discard dialog is a Radix AlertDialog (role="alertdialog"), which
-    // useKeyboardShortcuts' dialog guard does not match — so without its own
-    // gate the chord could rewrite a pending swap into a collapse, and
-    // "Discard" would hide the panel instead of opening the clicked article.
-    it('ignores the panel shortcut while the discard dialog is asking', async () => {
+    // The question is a Radix AlertDialog (role="alertdialog"), which
+    // useKeyboardShortcuts' dialog guard does not match — so the chord must not
+    // rewrite a waiting swap into a collapse.
+    it('ignores the panel shortcut while the question is open', async () => {
         const {onSelectArticle} = renderShell();
 
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
-        expect(await screen.findByText('panelDiscardTitle')).toBeInTheDocument();
+        expect(await screen.findByText('leaveTitle')).toBeInTheDocument();
 
         fireEvent.keyDown(window, {key: 'B', shiftKey: true, [isMac() ? 'metaKey' : 'ctrlKey']: true});
-        await userEvent.click(screen.getByRole('button', {name: 'panelDiscardConfirm'}));
+        await userEvent.click(screen.getByRole('button', {name: 'leaveConfirm'}));
 
         expect(onSelectArticle).toHaveBeenCalledWith('a2');
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
@@ -208,7 +237,7 @@ describe('ArticlesSplitShell dirty guard', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         await userEvent.click(getToggle());
-        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardConfirm'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveConfirm'}));
 
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
         expect(getToggle()).toHaveAttribute('aria-pressed', 'false');
@@ -219,7 +248,7 @@ describe('ArticlesSplitShell dirty guard', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         await userEvent.click(getToggle());
-        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardCancel'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveStay'}));
 
         expect(screen.getByTestId('article-side-panel')).toBeInTheDocument();
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
@@ -230,7 +259,7 @@ describe('ArticlesSplitShell dirty guard', () => {
 
         await userEvent.click(getToggle());
 
-        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
         expect(getToggle()).toHaveAttribute('aria-pressed', 'false');
     });
@@ -243,7 +272,7 @@ describe('ArticlesSplitShell dirty guard', () => {
 
         await userEvent.click(getToggle());
 
-        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
     });
 
@@ -254,29 +283,29 @@ describe('ArticlesSplitShell dirty guard', () => {
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
 
         rerenderShell({mode: null, articleId: null});
-        expect(await screen.findByText('panelDiscardTitle')).toBeInTheDocument();
+        expect(await screen.findByText('leaveTitle')).toBeInTheDocument();
         expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
         expect(onRestore).toHaveBeenCalledExactlyOnceWith({mode: 'edit', articleId: 'a1', view: 'details'});
 
-        // Back in the URL. Discard then goes where the person asked, without another question.
+        // Back in the URL. Leaving then goes where the person asked, without another question.
         rerenderShell({});
-        await userEvent.click(screen.getByRole('button', {name: 'panelDiscardConfirm'}));
+        await userEvent.click(screen.getByRole('button', {name: 'leaveConfirm'}));
         expect(onDismiss).toHaveBeenCalledOnce();
         rerenderShell({mode: null, articleId: null});
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
-        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
         await userEvent.click(getToggle());
-        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
     });
 
-    it('another dirty article asked for by the URL: Discard opens that one', async () => {
+    it('another dirty article asked for by the URL: leaving opens that one', async () => {
         const onRestore = vi.fn();
         const {rerenderShell} = renderShell({onRestore});
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         rerenderShell({mode: 'add', articleId: null});
         expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
         rerenderShell({});
-        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardConfirm'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveConfirm'}));
         expect(onRestore).toHaveBeenLastCalledWith({mode: 'add', articleId: null, view: 'details'});
         rerenderShell({mode: 'add', articleId: null});
         expect(screen.getByTestId('article-side-panel')).toHaveTextContent('none');
@@ -289,13 +318,49 @@ describe('ArticlesSplitShell dirty guard', () => {
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
 
         await userEvent.click(screen.getByRole('button', {name: 'backToList'}));
-        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardCancel'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveStay'}));
         expect(onDismiss).not.toHaveBeenCalled();
         expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
 
         await userEvent.click(screen.getByRole('button', {name: 'backToList'}));
-        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardConfirm'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveConfirm'}));
         expect(onDismiss).toHaveBeenCalledOnce();
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
+    });
+
+    it('Save and leave saves, then opens the row that was clicked', async () => {
+        const onComplete = vi.fn();
+        const {onSelectArticle} = renderShell({onComplete});
+        await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
+        await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveSave'}));
+
+        await waitFor(() => expect(onSelectArticle).toHaveBeenCalledExactlyOnceWith('a2'));
+        expect(onComplete.mock.invocationCallOrder[0]).toBeLessThan(onSelectArticle.mock.invocationCallOrder[0]);
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    });
+
+    it('a save that does not go through keeps the article, and shows the form where the reason is', async () => {
+        const onRestore = vi.fn();
+        const goTo = vi.fn();
+        form.save = () => Promise.resolve({goTo});
+        const {onSelectArticle} = renderShell({view: 'document', onRestore});
+        await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
+        await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'leaveSave'}));
+
+        await waitFor(() => expect(goTo).toHaveBeenCalledOnce());
+        expect(onRestore).toHaveBeenCalledExactlyOnceWith({mode: 'edit', articleId: 'a1', view: 'details'});
+        expect(onSelectArticle).not.toHaveBeenCalled();
+        expect(useLeaveGuardStore.getState().pages).toHaveLength(1);
+    });
+
+    it('who cannot save an article is not offered to', async () => {
+        member.role = 'viewer';
+        renderShell();
+        await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
+        await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
+        expect(await screen.findByRole('button', {name: 'leaveConfirm'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'leaveSave'})).not.toBeInTheDocument();
     });
 });

@@ -50,7 +50,7 @@ const pdf = (name: string) => new File(['%PDF'], name, {type: 'application/pdf'}
 /** Picks the files, then waits until they are read: the list is the sign. */
 async function pickFiles(user: ReturnType<typeof userEvent.setup>, ...names: string[]) {
   await user.upload(screen.getByLabelText('Select PDFs'), names.map(pdf));
-  await screen.findByRole('combobox', {name: `Report for ${names[0]}`});
+  await screen.findByRole('combobox', {name: `Article for ${names[0]}`});
 }
 
 async function pick(user: ReturnType<typeof userEvent.setup>, trigger: string, option: string) {
@@ -84,12 +84,12 @@ describe('BatchPdfAttachDialog', () => {
     renderButton(rowsFor('Alpha', 'Has PDF Epsilon'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf', 'e.pdf', 'f.pdf');
-    await pick(user, 'Report for a.pdf', 'Alpha');
-    await pick(user, 'Report for e.pdf', 'Has PDF Epsilon');
-    await pick(user, 'Report for f.pdf', 'Alpha');
+    await pick(user, 'Article for a.pdf', 'Alpha');
+    await pick(user, 'Article for e.pdf', 'Has PDF Epsilon');
+    await pick(user, 'Article for f.pdf', 'Alpha');
 
     expect(screen.getAllByText('Already has a main PDF; this file will be added as a supplementary file')).toHaveLength(1);
-    expect(screen.getAllByText('Another file is added to this report')).toHaveLength(2);
+    expect(screen.getAllByText('Another file is added to this article')).toHaveLength(2);
     // Ticked by itself: only the first file of a report that has none.
     expect(screen.getByRole('button', {name: 'Add 1 PDF'})).toBeEnabled();
   });
@@ -111,10 +111,10 @@ describe('BatchPdfAttachDialog', () => {
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf', 'd.pdf');
 
-    await pick(user, 'Report for a.pdf', 'Alpha');
-    await pick(user, 'Report for b.pdf', 'Beta');
-    await pick(user, 'Report for c.pdf', 'Gamma');
-    await pick(user, 'Report for d.pdf', 'Delta');
+    await pick(user, 'Article for a.pdf', 'Alpha');
+    await pick(user, 'Article for b.pdf', 'Beta');
+    await pick(user, 'Article for c.pdf', 'Gamma');
+    await pick(user, 'Article for d.pdf', 'Delta');
     await user.click(screen.getByRole('button', {name: 'Add 4 PDFs'}));
 
     expect(await screen.findByRole('button', {name: 'Retry failed (1)'})).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('BatchPdfAttachDialog', () => {
     await waitFor(() => expect(screen.queryByRole('button', {name: /Retry failed/})).toBeNull());
   });
 
-  it('refuses more than 100 files and skips non-PDF files with a message', async () => {
+  it('refuses more than 100 files, and names each one that is no PDF', async () => {
     const user = userEvent.setup({applyAccept: false});
     renderButton(rowsFor('Alpha'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
@@ -144,17 +144,40 @@ describe('BatchPdfAttachDialog', () => {
       pdf('ok.pdf'),
       new File(['x'], 'notes.txt', {type: 'text/plain'}),
     ]);
-    expect(await screen.findByText('1 file skipped (not a PDF or too large)')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not added:notes.txt: This file cannot be opened as a PDF.');
     expect(screen.queryByText('Pick at most 100 PDFs')).toBeNull();
-    expect(await screen.findByRole('combobox', {name: 'Report for ok.pdf'})).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', {name: 'Report for notes.txt'})).toBeNull();
+    expect(await screen.findByRole('combobox', {name: 'Article for ok.pdf'})).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: 'Article for notes.txt'})).toBeNull();
 
     await user.upload(screen.getByLabelText('Select PDFs'), [
       pdf('ok.pdf'),
       new File(['x'], 'a.txt', {type: 'text/plain'}),
       new File(['x'], 'b.txt', {type: 'text/plain'}),
     ]);
-    expect(await screen.findByText('2 files skipped (not PDFs or too large)')).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole('alert')).getAllByRole('listitem')).toHaveLength(2));
+  });
+
+  it('a file that only has the name of a PDF is not offered: it says why', async () => {
+    PAGES['fake.pdf'] = {problem: 'notPdf'};
+    PAGES['locked.pdf'] = {problem: 'locked'};
+    const user = userEvent.setup();
+    renderButton(rowsFor('Alpha'));
+    await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
+    await user.upload(screen.getByLabelText('Select PDFs'), ['fake.pdf', 'good.pdf', 'locked.pdf'].map(pdf));
+
+    expect(await screen.findByRole('combobox', {name: 'Article for good.pdf'})).toBeInTheDocument();
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(within(screen.getByRole('alert')).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'fake.pdf: This file cannot be opened as a PDF.',
+      'locked.pdf: This PDF is locked with a password. Save a copy without the password and add that one.',
+    ]);
+    // It counts only what can be added.
+    expect(screen.getByRole('status')).toHaveTextContent('No article was found. Choose each by hand.');
+
+    await user.upload(screen.getByLabelText('Select PDFs'), [pdf('fake.pdf')]);
+    await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull());
+    expect(screen.getByRole('alert')).toHaveTextContent('fake.pdf');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('keeps the dialog usable when an upload throws: the row fails and the buttons unlock', async () => {
@@ -163,7 +186,7 @@ describe('BatchPdfAttachDialog', () => {
     renderButton(rowsFor('Alpha'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf');
-    await pick(user, 'Report for a.pdf', 'Alpha');
+    await pick(user, 'Article for a.pdf', 'Alpha');
     await user.click(screen.getByRole('button', {name: 'Add 1 PDF'}));
 
     expect(await screen.findByText('network down')).toBeInTheDocument();
@@ -178,7 +201,7 @@ describe('BatchPdfAttachDialog', () => {
     invalidate.mockRejectedValue(new Error('refresh failed'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf');
-    await pick(user, 'Report for a.pdf', 'Alpha');
+    await pick(user, 'Article for a.pdf', 'Alpha');
     await user.click(screen.getByRole('button', {name: 'Add 1 PDF'}));
 
     expect(await screen.findByText('Could not finish the upload: refresh failed')).toBeInTheDocument();
@@ -197,7 +220,7 @@ describe('BatchPdfAttachDialog', () => {
     renderButton(rowsFor('Alpha'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf');
-    await pick(user, 'Report for a.pdf', 'Alpha');
+    await pick(user, 'Article for a.pdf', 'Alpha');
     await user.click(screen.getByRole('button', {name: 'Add 1 PDF'}));
 
     const busy = screen.getByRole('button', {name: 'Add 1 PDF'});
@@ -220,8 +243,8 @@ describe('BatchPdfAttachDialog', () => {
     const {invalidate} = renderButton(rowsFor('Alpha', 'Beta'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf', 'b.pdf');
-    await pick(user, 'Report for a.pdf', 'Alpha');
-    await pick(user, 'Report for b.pdf', 'Beta');
+    await pick(user, 'Article for a.pdf', 'Alpha');
+    await pick(user, 'Article for b.pdf', 'Beta');
     await user.click(screen.getByRole('button', {name: 'Add 2 PDFs'}));
 
     await waitFor(() => expect(screen.getAllByText('Added')).toHaveLength(2));
@@ -251,8 +274,8 @@ describe('BatchPdfAttachDialog', () => {
     expect(screen.getByRole('button', {name: 'Add 0 PDFs'})).toBeDisabled();
     release();
 
-    expect(await screen.findByRole('combobox', {name: 'Report for a.pdf'})).toHaveTextContent('AlphaAuthor1 2000');
-    expect(screen.getByRole('status')).toHaveTextContent('A report was found for 1 of 2 PDFs. Choose the others by hand.');
+    expect(await screen.findByRole('combobox', {name: 'Article for a.pdf'})).toHaveTextContent('AlphaAuthor1 2000');
+    expect(screen.getByRole('status')).toHaveTextContent('An article was found for 1 of 2 PDFs. Choose the others by hand.');
     expect(screen.getByRole('button', {name: 'Add 1 PDF'})).toBeEnabled();
   });
 
@@ -286,25 +309,25 @@ describe('BatchPdfAttachDialog', () => {
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf', 'report.1002.pdf');
 
-    expect(screen.getByRole('combobox', {name: 'Report for a.pdf'})).toHaveTextContent('Alpha');
+    expect(screen.getByRole('combobox', {name: 'Article for a.pdf'})).toHaveTextContent('Alpha');
     expect(screen.getByText('Matched by the DOI stored in the PDF')).toBeInTheDocument();
     expect(screen.getByText('Matched by the DOI in the file name')).toBeInTheDocument();
-    expect(screen.getByText('2 reports may fit. Choose one.')).toBeInTheDocument();
-    expect(screen.getByText('No report found. Choose one.')).toBeInTheDocument();
+    expect(screen.getByText('2 articles may fit. Choose one.')).toBeInTheDocument();
+    expect(screen.getByText('No article found. Choose one.')).toBeInTheDocument();
     // What waits for a choice comes first.
     expect(screen.getAllByRole('combobox').map((field) => field.getAttribute('aria-label'))).toEqual(
-      ['b.pdf', 'c.pdf', 'a.pdf', 'report.1002.pdf'].map((name) => `Report for ${name}`),
+      ['b.pdf', 'c.pdf', 'a.pdf', 'report.1002.pdf'].map((name) => `Article for ${name}`),
     );
 
-    await user.click(screen.getByRole('combobox', {name: 'Report for b.pdf'}));
+    await user.click(screen.getByRole('combobox', {name: 'Article for b.pdf'}));
     const groups = screen.getAllByRole('group').map((group) => [
       group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent,
       ...within(group).getAllByRole('option').map((option) => option.textContent),
     ]);
     expect(groups).toEqual([
       ['May fit this file', 'Beta Author2 2001', 'Delta Author4 2003'],
-      ['Reports without a PDF', 'Alpha Author1 2000'],
-      ['Reports with a PDF', 'Has PDF Gamma Author3 2002'],
+      ['Articles without a PDF', 'Alpha Author1 2000'],
+      ['Articles with a PDF', 'Has PDF Gamma Author3 2002'],
     ]);
   });
 
@@ -316,7 +339,7 @@ describe('BatchPdfAttachDialog', () => {
     renderButton(rows);
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf');
-    const field = screen.getByRole('combobox', {name: 'Report for a.pdf'});
+    const field = screen.getByRole('combobox', {name: 'Article for a.pdf'});
 
     await user.click(field);
     await user.type(screen.getByPlaceholderText('Author, year or title'), '2002 hernandez');
@@ -328,10 +351,10 @@ describe('BatchPdfAttachDialog', () => {
 
     await user.click(field);
     await user.type(screen.getByPlaceholderText('Author, year or title'), 'nobody');
-    expect(screen.getByText('No report found')).toBeInTheDocument();
+    expect(screen.getByText('No article found')).toBeInTheDocument();
     await user.clear(screen.getByPlaceholderText('Author, year or title'));
-    await user.click(screen.getByRole('option', {name: 'No report'}));
-    expect(field).toHaveTextContent('Choose a report');
+    await user.click(screen.getByRole('option', {name: 'No article'}));
+    expect(field).toHaveTextContent('Choose an article');
     expect(screen.getByRole('button', {name: 'Add 0 PDFs'})).toBeDisabled();
   });
 
@@ -344,7 +367,7 @@ describe('BatchPdfAttachDialog', () => {
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
     await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf');
 
-    expect(screen.getByRole('status')).toHaveTextContent('A report was found for every PDF.');
+    expect(screen.getByRole('status')).toHaveTextContent('An article was found for every PDF.');
     expect(screen.getByRole('checkbox', {name: 'Add a.pdf'})).toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Add b.pdf'})).not.toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Add c.pdf'})).not.toBeChecked();

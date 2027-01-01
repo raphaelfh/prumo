@@ -11,7 +11,7 @@ export const consensus = {
     // Project default card
     projectDefaultTitle: 'Project default',
     projectDefaultDesc:
-        'Used for any template that does not have its own override.',
+        'Used for every form and quality tool that has no setting of its own.',
     currentDefaultLabel: 'Current',
     currentSystemDefault: 'System default: every reviewer must agree',
     saveProjectDefault: 'Save project default',
@@ -21,31 +21,31 @@ export const consensus = {
     loadErrorBody: 'Nothing was changed. Check your connection and try again.',
 
     // Templates list
-    templatesTitle: 'Per-template overrides',
+    templatesTitle: 'One form or quality tool',
     templatesDesc:
-        'Override the project default for a specific extraction template or QA tool.',
-    templatesEmpty: 'No active templates yet — import one from the Configuration tab.',
-    templatesLoading: 'Loading templates…',
-    templatesInheritsBadge: 'Inherits from project',
-    templatesOverriddenBadge: 'Overridden',
-    templatesRemoveOverride: 'Remove override',
+        'Give a form or a quality tool a setting of its own, in place of the project default.',
+    templatesEmpty: 'No form or quality tool is in use yet. Add one in Form setup or Tool setup.',
+    templatesLoading: 'Loading forms and quality tools…',
+    templatesInheritsBadge: 'Uses the project default',
+    templatesOverriddenBadge: 'Own setting',
+    templatesRemoveOverride: 'Use the project default',
 
     // Form fields
     ruleLabel: 'Consensus rule',
     ruleHint:
-        'How the canonical value is chosen once enough reviewers have decided.',
+        'How the final answer is chosen once enough reviewers have answered.',
     ruleUnanimous: 'Unanimous — every reviewer must agree',
-    ruleMajority: 'Majority — most-voted decision wins',
-    ruleArbitrator: 'Arbitrator — a designated user resolves disagreements',
+    ruleMajority: 'Majority — the answer most reviewers gave wins',
+    ruleArbitrator: 'Arbitrator — one chosen person settles the differences',
     arbitratorLabel: 'Arbitrator',
     arbitratorHint:
-        'A project member who breaks ties or sets the canonical value when reviewers disagree.',
+        'The project member who chooses the final answer when reviewers disagree.',
     arbitratorPlaceholder: 'Select an arbitrator…',
 
     // Manager review visibility (per-kind blind toggle)
-    managerVisibilityLabel: "Show other reviewers' responses to managers",
+    managerVisibilityLabel: 'Show the answers of other reviewers to managers',
     managerVisibilityHint:
-        'When off, managers review blind — they only see their own values until they turn this on. Reviewers are always blind to each other.',
+        'When off, managers see only their own answers until they turn this on. Reviewers never see the answers of each other.',
     managerVisibilitySaved: 'Reviewer visibility updated.',
     managerVisibilityError: 'Could not update reviewer visibility.',
     arbitratorRequired:
@@ -59,62 +59,54 @@ export const consensus = {
     cancel: 'Cancel',
 
     // Notifications
-    saveSuccessProject: 'Project consensus default saved',
-    saveSuccessTemplate: 'Template override saved',
-    saveError: 'Could not save consensus configuration',
-    resetSuccessProject: 'Project consensus default cleared',
-    resetSuccessTemplate: 'Template override removed',
-    resetError: 'Could not clear consensus configuration',
+    saveSuccessProject: 'Project default saved',
+    saveSuccessTemplate: 'Setting saved',
+    saveError: 'Could not save these settings',
+    resetSuccessProject: 'Back to the system default',
+    resetSuccessTemplate: 'Back to the project default',
+    resetError: 'Could not reset these settings',
 
     // --- Runtime divergence resolution (consensus compare table) ---
-    panelResolveTitle: 'Resolve divergence',
     // Resolve-mode comparison table (spec 2026-07-03)
     filterAttention: 'Needs attention',
+    filterSingle: 'Answered by one person',
     filterAll: 'All',
     filterResolved: 'Resolved',
     statusConflict: 'Conflict',
     statusAgreed: 'Agreed',
     consensusColumnLabel: 'Consensus',
-    overrideAction: 'Override',
-    overrideValueLabel: 'Custom value',
-    adoptValueAria: 'Publish this reviewer’s value as consensus',
-    overrideDispositionRecorded: 'Will be published as the consensus value.',
-    badgeRequiredGap: 'Required · not filled',
+    overrideAction: 'Write another answer',
+    overrideValueLabel: 'Another answer',
+    adoptValueAria: 'Use the answer of this reviewer',
+    overrideDispositionRecorded: 'This will be the agreed answer.',
+    badgeRequiredGap: 'Required · no answer',
     badgeSingleFiller: 'Only one reviewer',
-    nothingToReconcile: 'Nothing to reconcile. Use “Approve & finalize” in the header.',
+    nothingToReconcile: 'Nothing is left to settle. Choose “Publish” at the top.',
+    // In place of an empty table, for somebody who sees no answer yet
+    waitForPublished: 'The answers of this article are being compared. You can read them here once they are published.',
     // Nothing any reviewer recorded and nothing resolved — approve-finalize has
     // nothing to publish. Resolve mode is arbitrator-only, and every arbitrator
     // has a Reopen action in the More menu (extraction and QA alike).
-    nothingRecordedToReconcile:
-      'Nothing was recorded, so there is nothing to publish. Reopen from the More options menu to edit.',
-    panelFinalize: 'Finalize',
-    panelFinalizing: 'Finalizing…',
     panelResolved: 'Resolved',
-    panelUseThisValue: 'Use this value',
+    panelUseThisValue: 'Use this answer',
     panelRationaleLabel: 'Rationale (optional)',
     panelRationalePlaceholder:
-        'Why publish a value none of the reviewers picked?',
-    panelPublishOverride: 'Publish override',
-    overridePublishFailed: 'Could not publish the consensus value',
+        'Why use an answer that no reviewer gave?',
+    overridePublishFailed: 'Could not save this answer',
 
     // Per-cell AI trace (spec 2026-07-04 D1/D4)
     traceTitle: 'AI used by {{name}}',
     traceManualChip: 'Manual',
-    traceManualChipTooltip: 'Entered manually — no AI suggestion in this run for this field.',
+    traceManualChipTooltip: 'The reviewer answered without an AI suggestion: this question has none.',
 
     // Per-field AI trace (spec 2026-07-09 D1) — endorsement-neutral: "the AI
     // proposed something for this field", never "this value is AI-derived".
-    fieldTraceAria: 'AI suggestions for this field',
+    fieldTraceAria: 'AI suggestions for this question',
 
     // Resolved-state summary
     resolvedFromReviewer: 'from {{reviewer}}',
-    resolvedCustom: 'custom value',
+    resolvedCustom: 'another answer',
     resolvedRationaleLabel: 'Rationale',
     change: 'Change',
-
-    // Soft-warn before finalize (Task 6)
-    finalizeWarnTitle: 'Finalize anyway?',
-    finalizeWarnMissingReviewers: 'Only {{count}} of {{required}} expected reviewers submitted.',
-    finalizeWarnSingleFiller: '{{count}} field(s) were filled by a single reviewer.',
 } as const;
 

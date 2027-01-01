@@ -137,6 +137,17 @@ class StorageAdapter(ABC):
         """
         raise NotImplementedError
 
+    async def read_head(self, bucket: str, path: str, length: int) -> bytes:
+        """
+        The first ``length`` bytes of the object, without downloading the rest.
+
+        Not abstract: only adapters that can answer it implement it.
+
+        Raises:
+            StorageError: If storage could not answer.
+        """
+        raise NotImplementedError
+
     async def list_objects(
         self, bucket: str, prefix: str, *, page_size: int | None = None
     ) -> list[StorageObjectInfo]:

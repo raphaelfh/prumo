@@ -2297,14 +2297,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      calculate_model_progress: {
-        Args: { p_article_id: string; p_model_id: string }
-        Returns: {
-          completed_fields: number
-          percentage: number
-          total_fields: number
-        }[]
-      }
       can_read_entity_type: {
         Args: { p_entity_type_id: string; p_user_id: string }
         Returns: boolean
@@ -2316,10 +2308,6 @@ export type Database = {
           p_name: string
           p_review_type?: Database["public"]["Enums"]["review_type"]
         }
-        Returns: string
-      }
-      find_user_id_by_email: {
-        Args: { p_email: string; p_project_id: string }
         Returns: string
       }
       get_project_members: {

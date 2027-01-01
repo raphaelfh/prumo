@@ -56,6 +56,9 @@ const baseProps = {
     onViewChange: vi.fn(),
     onDismiss: vi.fn(),
     onComplete: vi.fn(),
+    dirty: false,
+    onDirtyChange: vi.fn(),
+    formRef: null,
 };
 
 beforeEach(() => {
@@ -77,6 +80,19 @@ describe('ArticleSidePanel', () => {
 
         expect(screen.getByTestId('run-pdf-content')).toHaveTextContent('a1');
         expect(screen.queryByTestId('article-form')).not.toBeInTheDocument();
+    });
+
+    it.each(['document', 'related'] as const)('keeps a form with unsaved edits, out of sight, while %s shows', (view) => {
+        const {rerender} = render(<ArticleSidePanel {...baseProps} dirty mode="edit" articleId="a1" view="details"/>);
+        const form = screen.getByTestId('article-form');
+
+        rerender(<ArticleSidePanel {...baseProps} dirty mode="edit" articleId="a1" view={view}/>);
+        expect(screen.getByTestId('article-form')).toBe(form);
+        expect(form).not.toBeVisible();
+
+        rerender(<ArticleSidePanel {...baseProps} dirty mode="edit" articleId="a1" view="details"/>);
+        expect(screen.getByTestId('article-form')).toBe(form);
+        expect(form).toBeVisible();
     });
 
     it('asks the host to change view when the toggle is pressed', async () => {

@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {StoreApi} from 'zustand';
+import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {pdfProblemText} from '@/lib/pdfProblem';
 import {cn} from '@/lib/utils';
 import {SCROLL_BOX_FOCUS, Viewer} from './primitives/Viewer';
 import {CanvasLayer} from './primitives/CanvasLayer';
@@ -49,6 +51,10 @@ export interface PrumoPdfViewerProps {
   onToggleExpand?: () => void;
   /** Retry was pressed, and its button is gone: the caller takes the focus. */
   onRetried?: () => void;
+  /** Shown where the file itself cannot be opened, which no Retry mends (e.g. a way to replace it). */
+  replaceFile?: ReactNode;
+  /** Shown in place of the pages and of the text while there is no `source` (e.g. that no file was added). */
+  emptyState?: ReactNode;
   /** Loading is seen, not announced. */
   quiet?: boolean;
 }
@@ -75,6 +81,8 @@ export function PrumoPdfViewer({
   expanded,
   onToggleExpand,
   onRetried,
+  replaceFile,
+  emptyState,
   quiet,
 }: PrumoPdfViewerProps) {
   /** `asked`: opened by the store's `openSearch`, so the focus is elsewhere. */
@@ -128,6 +136,8 @@ export function PrumoPdfViewer({
           readerBlocks={readerBlocks}
           readerLoading={readerLoading}
           onRetried={onRetried}
+          replaceFile={replaceFile}
+          emptyState={source ? undefined : emptyState}
           quiet={quiet}
         />
       </Viewer.Root>
@@ -139,11 +149,15 @@ function ViewerContent({
   readerBlocks,
   readerLoading,
   onRetried,
+  replaceFile,
+  emptyState,
   quiet,
-}: Pick<PrumoPdfViewerProps, 'readerBlocks' | 'readerLoading' | 'onRetried' | 'quiet'>) {
+}: Pick<PrumoPdfViewerProps, 'readerBlocks' | 'readerLoading' | 'onRetried' | 'replaceFile' | 'emptyState' | 'quiet'>) {
   const status = useViewerStore((s) => s.loadStatus);
   const retryLoad = useViewerStore((s) => s.actions.retryLoad);
   const mode = useViewerStore((s) => s.mode);
+
+  if (emptyState) return <div className="flex-1">{emptyState}</div>;
 
   // Reader view is decoupled from the engine load lifecycle — it renders
   // structured text from the API even when the canvas hasn't finished
@@ -175,12 +189,26 @@ function ViewerContent({
   if (status === 'error') {
     return (
       <div className="flex-1">
-        <ErrorState
-          onRetry={() => {
-            retryLoad();
-            onRetried?.();
-          }}
-        />
+        {/* Why is a message of the browser or the storage, so it is not shown. */}
+        <ErrorState message={t('pdf', 'viewerLoadFailed')}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              retryLoad();
+              onRetried?.();
+            }}
+          >
+            {t('pdf', 'viewerRetry')}
+          </Button>
+        </ErrorState>
+      </div>
+    );
+  }
+  if (status !== 'ready') {
+    return (
+      <div className="flex-1">
+        <ErrorState message={pdfProblemText(status)}>{replaceFile}</ErrorState>
       </div>
     );
   }

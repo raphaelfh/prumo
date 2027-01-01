@@ -4,7 +4,9 @@
  *
  *  - `extract` / `consensus` — the form shows the caller-scoped current value
  *    per coordinate (`runDetail.current_values`: own decisions over own human
- *    proposals over system seeds, resolved server-side; a `reject` clears).
+ *    proposals, resolved server-side; a `reject` clears). What a reopened
+ *    article published before is `publishedBefore`, shown beside the field and
+ *    an answer only once the caller keeps it (`keepPublished`).
  *  - `finalized` — the form shows published truth (`published_states`) and
  *    nothing else (spec 2026-07-02 D3); every refetch replaces it.
  *  - any other stage, no run, or no signed-in caller — an empty form.
@@ -14,6 +16,8 @@
  *    Another run or another caller replaces the form outright — the old run's
  *    pending edit is carried by the autosave's run-keyed flush, never by state
  *    bleeding into the new run.
+ *  - An entry removed from the run takes its coordinates out of the form. A write
+ *    that meets the removal first says so and reads the run again.
  *
  * Writes are per-reviewer `edit` decisions on `/runs/{id}/decisions`, only in
  * `extract`, each guarded on the caller's local head decision for the coord
@@ -31,20 +35,23 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 import { useAutoSaveProposals } from '@/hooks/runs/useAutoSaveProposals';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
+import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { ApiError } from '@/integrations/api/client';
 import { isEmptyValue } from '@/lib/ai-extraction/valueParser';
 import { t } from '@/lib/copy';
 import { acceptedProposal, mergeConfirmedRows, reversalPayload, reviewerCoordinateHistory, reviewerHistoriesByCoord } from '@/lib/extraction/proposalDecisionState';
-import { currentValuesToValuesMap, publishedStatesToValuesMap } from '@/lib/extraction/publishedValues';
+import { currentValuesToValuesMap, publishedBeforeMap, publishedStatesToValuesMap } from '@/lib/extraction/publishedValues';
 import { toConsensusValueEnvelope, valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { dispatchValueUpdates } from '@/lib/extraction/valueUpdates';
 import { deriveAiLinkByKey } from '@/lib/runs/aiLink';
 import { coordKey, parseCoordKey, type Coord } from '@/lib/runs/coord';
+import { isEntryRemoved } from '@/lib/runs/refusedSave';
 import { decisionMatchesVersion, stableStringify } from '@/lib/runs/valueEquality';
-import { appendReviewerDecision, type WriteProposalParams } from '@/services/extractionRunService';
+import { appendReviewerDecision, keepPublishedValues, type WriteProposalParams } from '@/services/extractionRunService';
 import { fetchRunView } from '@/services/runLifecycleService';
 
 /** A draft that holds no answer: empty by the shared oracle (a no-information marker is filled), a
@@ -74,8 +81,9 @@ export interface UseRunValuesArgs {
   debounceMs?: number;
 }
 
-/** `conflict`: the review authority disagrees (409, moved head, run left extract); `failed`: anything else. */
-type Outcome = 'saved' | 'conflict' | 'failed';
+/** `conflict`: the review authority disagrees (409, moved head, run left extract); `removed`: the entry is
+ * gone, which a toast has told; `failed`: anything else. */
+type Outcome = 'saved' | 'conflict' | 'removed' | 'failed';
 /** `value`/`proposalRecordId` are the action itself, so an undone action can be redone verbatim;
  * `predecessor`/`predecessorLink` are what undo restores. */
 interface LocalDecision extends Coord { id: string; expectedId: string; predecessorId: string | null; predecessor: Record<string, unknown>; predecessorLink: string | null; value: Record<string, unknown>; proposalRecordId: string | null }
@@ -85,10 +93,12 @@ const priorOf = (history: readonly ReviewerDecisionResponse[]): Prior =>
   ({id: history.at(-1)?.id ?? null, value: history.at(-1)?.value ?? {value: null}, link: history.at(-1)?.proposal_record_id ?? null});
 /** The in-flight decision; `proposalId` is null for undo/redo. */
 interface PendingDecision extends Coord { proposalId: string | null }
-/** The form: its values, the server map they were hydrated from, and the coordinates the last hydration added. */
-interface Form { scope: string; server: Record<string, unknown>; values: Record<string, unknown>; added: string[] }
+/** The form: its values, the server map they were hydrated from, the coordinates the last hydration added,
+ * the run's entries as last read, and the entries removed since the form opened. */
+interface Form { scope: string; server: Record<string, unknown>; values: Record<string, unknown>; added: string[]; entries: string[]; removed: ReadonlySet<string> }
 
 const EMPTY_VALUES: Record<string, unknown> = {};
+const NONE_REMOVED: ReadonlySet<string> = new Set();
 const NO_DECISIONS: readonly ReviewerDecisionResponse[] = [];
 
 /** What the server says the caller's form holds — the invariant above, by stage. */
@@ -100,16 +110,20 @@ function serverValues(runDetail: RunViewResponse | undefined, currentUserId: str
   return EMPTY_VALUES;
 }
 
-/** Another scope, or a stage that is not edited, replaces the form; the same scope mid-edit only adopts new coordinates. */
-function hydrate(prev: Form, scope: string, server: Record<string, unknown>, stage: string | undefined): Form {
+/** Another scope, or a stage that is not edited, replaces the form; the same scope mid-edit only adopts new
+ * coordinates and lets go of those in an entry that was removed: a write to them can only fail. An entry the
+ * view does not list YET (just added) is not a removed one. */
+function hydrate(prev: Form, scope: string, server: Record<string, unknown>, stage: string | undefined, entries: string[]): Form {
   if (prev.scope !== scope || (stage !== 'extract' && stage !== 'consensus')) {
-    return {scope, server, values: server, added: stage === 'finalized' ? [] : Object.keys(server)};
+    return {scope, server, values: server, added: stage === 'finalized' ? [] : Object.keys(server), entries, removed: NONE_REMOVED};
   }
+  const gone = prev.entries.filter(id => !entries.includes(id));
+  const removed = gone.length > 0 ? new Set([...prev.removed, ...gone]) : prev.removed;
   const added = Object.keys(server).filter(key => !(key in prev.values));
-  if (added.length === 0) return {...prev, server};
-  const values = {...prev.values};
+  if (added.length === 0 && gone.length === 0) return {...prev, server, entries};
+  const values = Object.fromEntries(Object.entries(prev.values).filter(([key]) => !removed.has(parseCoordKey(key).instanceId)));
   for (const key of added) values[key] = server[key];
-  return {scope, server, values, added};
+  return {scope, server, values, added, entries, removed};
 }
 
 export function useRunValues(args: UseRunValuesArgs) {
@@ -121,11 +135,14 @@ export function useRunValues(args: UseRunValuesArgs) {
 
   // ---- Hydration (render-phase; this render already uses the hydrated form) ----
   const server = useMemo(() => serverValues(runDetail, currentUserId), [runDetail, currentUserId]);
+  const entries = useMemo(() => (runDetail?.instances ?? []).map(entry => entry.id), [runDetail]);
   const scope = `${currentUserId ?? ''}/${runId ?? ''}`;
-  const [storedForm, setForm] = useState<Form>(() => hydrate({scope: '', server: EMPTY_VALUES, values: EMPTY_VALUES, added: []}, scope, server, stage));
-  const form = storedForm.scope === scope && storedForm.server === server ? storedForm : hydrate(storedForm, scope, server, stage);
+  const [storedForm, setForm] = useState<Form>(() => hydrate({scope: '', server: EMPTY_VALUES, values: EMPTY_VALUES, added: [], entries: [], removed: NONE_REMOVED}, scope, server, stage, entries));
+  const form = storedForm.scope === scope && storedForm.server === server ? storedForm : hydrate(storedForm, scope, server, stage, entries);
   if (form !== storedForm) setForm(form);
   const values = form.values;
+  const publishedBefore = useMemo(
+    () => (runDetail?.run.stage === 'extract' ? publishedBeforeMap(runDetail) : EMPTY_VALUES), [runDetail]);
 
   // Newly hydrated coordinates flash in the form (useJustUpdatedValue).
   useEffect(() => {
@@ -154,6 +171,7 @@ export function useRunValues(args: UseRunValuesArgs) {
   const aiProposalIds: ReadonlySet<string> = useMemo(
     () => new Set((runDetail?.proposals ?? []).filter(p => p.source === 'ai').map(p => p.id)), [runDetail?.proposals]);
   const aiIdsRef = useRef(aiProposalIds);
+  const removedRef = useRef(form.removed);
   const [state, setState] = useState({session, saving: false, pending: null as PendingDecision | null, conflicted: false, error: null as string | null, stack: [] as LocalDecision[], redo: [] as LocalDecision[]});
   const [confirmed, setConfirmed] = useState<{session: typeof session; rows: ReviewerDecisionResponse[]}>({session, rows: []});
   const confirmedRef = useRef(confirmed);
@@ -162,13 +180,14 @@ export function useRunValues(args: UseRunValuesArgs) {
     reviewerRef.current = currentUserId;
     decisionsRef.current = decisions;
     aiIdsRef.current = aiProposalIds;
+    removedRef.current = form.removed;
     if (scopeRef.current !== session) {
       scopeRef.current = session;
       stackRef.current = [];
       redoRef.current = [];
       lockRef.current = false;
     }
-  }, [session, values, currentUserId, decisions, aiProposalIds]);
+  }, [session, values, currentUserId, decisions, aiProposalIds, form.removed]);
 
   const isCurrent = () => scopeRef.current === session;
   const sessionRows = (c: typeof confirmed) => (c.session === session ? c.rows : NO_DECISIONS);
@@ -244,6 +263,12 @@ export function useRunValues(args: UseRunValuesArgs) {
    * Both refresh the authoritative history; a known conflict also stops queued writes. */
   const settleFailure = async (error: unknown, coordinate: Coord): Promise<Exclude<Outcome, 'saved'>> => {
     if (!(error instanceof ApiError)) return 'failed';
+    if (isEntryRemoved(error)) {
+      // One toast for an entry, however many answers were on their way to it.
+      toast.error(t('extraction', 'errors_entryRemoved'), {id: `entry-removed-${coordinate.instanceId}`});
+      if (runId) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
+      return 'removed';
+    }
     if (error.status === 409 && error.code === 'DECISION_CONFLICT') {
       freezeConflict();
       await readHistory(coordinate);
@@ -274,9 +299,16 @@ export function useRunValues(args: UseRunValuesArgs) {
     return acceptedProposal([result.data], params.draft);
   };
 
+  // A conflict refuses every write until the caller reads the newer answer: trying again is no help.
+  const canRetry = !(state.session === session && state.conflicted);
   const autosave = useAutoSaveProposals({
     runId, stage, values, baselineValues: server, linkByKey, baselineLinkByKey, writeValue,
     scopeKey: session, enabled: enabled && !!currentUserId, debounceMs: args.debounceMs,
+    retryFailed: canRetry,
+  });
+  // Leaving the article now would lose the edit: every exit asks first.
+  useLeaveGuard(autosave.unsaved, () => false, {
+    save: canRetry ? () => autosave.saveNow().then(() => 'saved' as const, () => 'failed' as const) : undefined,
   });
 
   const reconcile = (coordinate: Coord, decision: ReviewerDecisionResponse, draftAtStart: unknown) => {
@@ -300,7 +332,7 @@ export function useRunValues(args: UseRunValuesArgs) {
       if (isCurrent()) {
         lockRef.current = false;
         const error = outcome === 'conflict' ? t('extraction', 'reviewDecisionConflict') : t('extraction', 'reviewDecisionSaveFailed');
-        setState(prev => ({...prev, session, saving: false, pending: null, error: ok ? null : error}));
+        setState(prev => ({...prev, session, saving: false, pending: null, error: ok || outcome === 'removed' ? null : error}));
       }
       return ok;
     });
@@ -330,12 +362,38 @@ export function useRunValues(args: UseRunValuesArgs) {
     return outcome;
   });
 
+  /** Record published-before values as the caller's own answers, in one request. The server copies
+   * each value and skips a coordinate the caller has answered meanwhile. */
+  const keepPublished = (coordinates: Coord[]): Promise<boolean> => transact(null, async () => {
+    await autosave.saveNow();
+    let outcome: Outcome = 'failed';
+    await autosave.runExclusive(async () => {
+      if (!isCurrent()) return;
+      const drafts = valuesRef.current;
+      const priors = new Map(coordinates.map(c => [coordKey(c.instanceId, c.fieldId), priorOf(latestHistory(c))]));
+      const result = await keepPublishedValues(runId!, {
+        coordinates: coordinates.map(c => ({instance_id: c.instanceId, field_id: c.fieldId})),
+      });
+      if (!result.ok) { outcome = await settleFailure(result.error, coordinates[0]); return; }
+      for (const decision of result.data.decisions) {
+        const coordinate = {instanceId: decision.instance_id, fieldId: decision.field_id};
+        const key = coordKey(coordinate.instanceId, coordinate.fieldId);
+        record(decision, priors.get(key) ?? priorOf([]), true);
+        reconcile(coordinate, decision, drafts[key]);
+      }
+      outcome = 'saved';
+    });
+    return outcome;
+  });
+
   /** Rejecting a proposal clears the coordinate; autosave writes the clear. */
   const rejectProposal = (instanceId: string, fieldId: string) => updateValue(instanceId, fieldId, null);
 
   /** Replays the top of `stack` as a guarded append: the head must still be the entry's expected decision. */
   const replayLocal = (stack: {current: LocalDecision[]}, payload: (entry: LocalDecision) => {value: Record<string, unknown>; proposal_record_id: string | null},
     onSaved: (entry: LocalDecision, decision: ReviewerDecisionResponse) => void): Promise<boolean> => {
+    // What was done in a removed entry cannot be replayed.
+    stack.current = stack.current.filter(entry => !removedRef.current.has(entry.instanceId));
     const top = stack.current.at(-1);
     return transact(top ? {instanceId: top.instanceId, fieldId: top.fieldId, proposalId: null} : null, async () => {
       // Flush all questions before choosing the latest CONFIRMED local write.
@@ -400,9 +458,13 @@ export function useRunValues(args: UseRunValuesArgs) {
     : autosave.saveNow(target);
 
   const activeState = state.session === session ? state : {saving: false, pending: null, conflicted: false, error: null, stack: [], redo: []};
+  const undoable = activeState.stack.filter(entry => !form.removed.has(entry.instanceId));
+  const redoable = activeState.redo.filter(entry => !form.removed.has(entry.instanceId));
   return {
     values,
     updateValue,
+    publishedBefore,
+    keepPublished,
     acceptProposal,
     rejectProposal,
     isAccepted,
@@ -414,10 +476,10 @@ export function useRunValues(args: UseRunValuesArgs) {
     redoLatestLocalDecision,
     resumeDraftAfterConflict,
     pendingDecision: activeState.pending,
-    canUndo: activeState.stack.length > 0,
-    undoTarget: activeState.stack.at(-1) ?? null,
-    canRedo: activeState.redo.length > 0,
-    redoTarget: activeState.redo.at(-1) ?? null,
+    canUndo: undoable.length > 0,
+    undoTarget: undoable.at(-1) ?? null,
+    canRedo: redoable.length > 0,
+    redoTarget: redoable.at(-1) ?? null,
     conflicted: activeState.conflicted,
     saving: activeState.saving || autosave.saveState === 'saving',
     error: activeState.error ?? autosave.error,

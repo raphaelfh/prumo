@@ -193,7 +193,7 @@ async def test_qa_appraisal_renders_through_to_workbook(db_session: AsyncSession
     assert "Appraisal" in wb.sheetnames
     sheet = wb["Appraisal"]
     rows = list(sheet.iter_rows(values_only=True))
-    assert rows[0] == ("Record", fx.domain1_label, fx.domain2_label, "Overall")
+    assert rows[0] == ("Article", fx.domain1_label, fx.domain2_label, "Overall")
     # One data row; its Overall (last cell) is the resolved scalar.
     assert rows[1][-1] == "High"
 
@@ -231,11 +231,11 @@ async def test_qa_appraisal_marker_verdict_excluded_from_overall(
     )
     sheet = wb["Appraisal"]
     rows = list(sheet.iter_rows(values_only=True))
-    assert rows[0] == ("Record", fx.domain1_label, fx.domain2_label, "Overall")
+    assert rows[0] == ("Article", fx.domain1_label, fx.domain2_label, "Overall")
     # domain1 cell renders the resolved disposition LABEL — not a dict, not blank.
-    assert rows[1][1] == "No information"
+    assert rows[1][1] == "Not reported"
     assert rows[1][2] == "High"
-    # Overall excludes the marker → the real "High" wins (NOT "No information").
+    # Overall excludes the marker → the real "High" wins (NOT "Not reported").
     assert rows[1][-1] == "High"
 
     await db_session.rollback()
@@ -285,7 +285,7 @@ async def test_qa_out_of_scope_domain_reads_not_applicable_end_to_end(
 
     # 1. The appraisal sheet: domain 2 is inapplicable, domain 1 untouched.
     rows = list(wb["Appraisal"].iter_rows(values_only=True))
-    assert rows[0] == ("Record", fx.domain1_label, fx.domain2_label, "Overall")
+    assert rows[0] == ("Article", fx.domain1_label, fx.domain2_label, "Overall")
     assert rows[1][1] == "Low"
     assert rows[1][2] == "Not applicable"
     # The out-of-scope "High" no longer inflates the Overall — it is excluded

@@ -86,8 +86,8 @@ export function aiTests() {
       const projectId = await projectWithKey(page, token, "AI match", 3);
       await openTitleList(page, projectId);
       const setup = await openSetup(page);
-      await setup.getByRole("checkbox", { name: "AI also reads every record" }).click();
-      await expect(setup.getByText(/^The AI will read 3 records with .+, on the project's key\./)).toBeVisible();
+      await setup.getByRole("checkbox", { name: "AI also reads every article" }).click();
+      await expect(setup.getByText(/^The AI will read 3 articles with .+, on the project's key\./)).toBeVisible();
       await saveWhoDecides(page);
       await expect(setup.getByText("AI has read 0 of 3.")).toBeVisible();
 
@@ -269,7 +269,7 @@ export function aiTests() {
 
       await openTitleList(page, projectId);
       const setup = await openSetup(page);
-      await setup.getByRole("checkbox", { name: "AI also reads every record" }).click();
+      await setup.getByRole("checkbox", { name: "AI also reads every article" }).click();
       await saveWhoDecides(page);
       const ofPage = watchAi(page);
       const ofOther = watchAi(other);

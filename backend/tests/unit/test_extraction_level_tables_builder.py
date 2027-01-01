@@ -474,12 +474,12 @@ def test_publication_articles_sheet_shows_display_cells_and_footnotes() -> None:
     assert not any(isinstance(h, str) and h.endswith((".unit", ".other")) for h in header)
     row1 = dict(zip(header, _values(spec, 1), strict=True))
     assert (row1["Sample size (participants)"], row1["Dose"], row1["Risk"]) == (7394, "5 mg", "Low")
-    assert (row1["Age"], row1["Sex"], row1["Site"]) == ("NI", "NA", "NE")
+    assert (row1["Age"], row1["Sex"], row1["Site"]) == ("NR", "NA", "NE")
     row2 = dict(zip(header, _values(spec, 2), strict=True))
     assert row2["Sample size (participants)"] == SCOPE_MARKER
     assert all(c.value is None for c in spec.rows[3])
     assert [r[0].value for r in spec.rows[4:]] == list(
-        publication_footnotes({"NI", "NA", "NE", SCOPE_MARKER})
+        publication_footnotes({"NR", "NA", "NE", SCOPE_MARKER})
     )
     assert all(len(r) == 1 for r in spec.rows[4:])
 
@@ -522,4 +522,4 @@ def test_review_workbook_level_sheet_never_abbreviates() -> None:
         for r in s.rows
         for c in r
     }
-    assert cells & {"NI", "NA", "NE", SCOPE_MARKER} == set()
+    assert cells & {"NR", "NA", "NE", SCOPE_MARKER} == set()

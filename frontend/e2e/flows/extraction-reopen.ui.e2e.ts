@@ -5,10 +5,12 @@
  * page (data-extraction template, not Quality Assessment). Drives:
  *   1. A run advanced through EXTRACT → CONSENSUS → FINALIZED.
  *   2. The extraction page renders the "Published" badge + the
- *      "Reopen for revision" button (because no active run remains).
- *   3. Clicking the button calls `/runs/{id}/reopen`, the new run
- *      lands in EXTRACT, and the page now shows the "Revision" badge
+ *      "Reopen" button (because no active run remains).
+ *   3. Clicking the button asks first, then calls `/runs/{id}/reopen`; the
+ *      new run lands in EXTRACT, and the page now shows the "Revision" badge
  *      keyed off `run.parameters.parent_run_id`.
+ *   4. The published values stand beside the questions; "Keep all" records them
+ *      as the caller's own decisions, and they survive a reload.
  *
  * Skips when env doesn't include an article+template ready for
  * extraction.
@@ -37,6 +39,8 @@ test.describe("Extraction reopen UI flow", () => {
     page,
     request,
   }) => {
+    // Publish, reopen, keep and reload in one flow.
+    test.setTimeout(60_000);
     const required = missingEnvKeys([
       "E2E_USER_EMAIL",
       "E2E_USER_PASSWORD",
@@ -168,9 +172,9 @@ test.describe("Extraction reopen UI flow", () => {
       page.getByRole("button", { name: /^back$/i }).first(),
     ).toBeVisible({ timeout: 30000 });
     // The current stage node carries data-testid="run-stage-current" and
-    // contains the "Finalized" label.
+    // contains the "Published" label.
     await expect(
-      page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),
+      page.getByTestId("run-stage-current").filter({ hasText: /published/i }),
     ).toBeVisible({ timeout: 20000 });
 
     // Reopen is exposed in the overflow Menu (MoreHorizontal trigger
@@ -181,6 +185,9 @@ test.describe("Extraction reopen UI flow", () => {
     const reopenItem = page.getByRole("menuitem", { name: /reopen/i });
     await expect(reopenItem).toBeVisible();
     await reopenItem.click();
+    const question = page.getByRole("alertdialog");
+    await expect(question).toContainText(/leaves the export until it is published again/i);
+    await question.getByRole("button", { name: "Reopen", exact: true }).click();
 
     // After reopen the sub-header banner shows the Revision badge
     // (HITLPublishedBanner) once the new run loads.
@@ -205,5 +212,21 @@ test.describe("Extraction reopen UI flow", () => {
     expect(
       (newRuns[0].parameters as Record<string, unknown>).parent_run_id,
     ).toBe(run.id);
+
+    // Nobody has answered the new run yet; one click keeps what was published.
+    const ownDecisions = () =>
+      adminSelect<{ id: string }>(
+        "extraction_reviewer_decisions",
+        `select=id&run_id=eq.${newRuns[0].id}`,
+      );
+    expect(await ownDecisions()).toHaveLength(0);
+    const keepAll = page.getByTestId("keep-all-published");
+    await expect(keepAll).toBeVisible();
+    await keepAll.click();
+    await expect(keepAll).toBeHidden({ timeout: 20000 });
+    expect((await ownDecisions()).length).toBeGreaterThan(0);
+    await page.reload();
+    await expect(page.getByTestId("extraction-revision-badge")).toBeVisible({ timeout: 20000 });
+    await expect(keepAll).toBeHidden();
   });
 });

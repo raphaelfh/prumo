@@ -5,7 +5,7 @@ describe('runs copy namespace', () => {
   it('resolves shared run-header keys', () => {
     expect(t('runs', 'revision')).toBe('Revision');
     expect(t('runs', 'stageConsensus')).toBe('Consensus');
-    expect(t('runs', 'finalize')).toBe('Finalize');
+    expect(t('runs', 'stageFinalized')).toBe('Published');
   });
 
   it('resolves the stage-vocabulary + help + sidebar keys', () => {
@@ -29,7 +29,5 @@ describe('runs copy namespace', () => {
     expect(t('extraction', 'runHeaderFinishExtraction')).toBe('Finish extraction');
     expect(t('extraction', 'runHeaderExtractionFinished')).toBe('Extraction finished');
     expect(t('extraction', 'runHeaderStartConsensus')).toBe('Start consensus');
-    expect(t('extraction', 'runHeaderFinishExtractionTooltip')).not.toBe('');
-    expect(t('extraction', 'runHeaderFinalizeTooltip')).not.toBe('');
   });
 });

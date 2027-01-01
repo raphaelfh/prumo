@@ -20,16 +20,19 @@ import type {FormData} from '../ArticleForm';
 interface AdditionalInfoSectionProps {
     formData: FormData;
     setFormData: Dispatch<SetStateAction<FormData>>;
+    /** Told while a box of the section holds a text that is not in `formData` yet. */
+    onTyping: (typing: boolean) => void;
     saving: boolean;
 }
 
-export function AdditionalInfoSection({formData, setFormData, saving}: AdditionalInfoSectionProps) {
+export function AdditionalInfoSection({formData, setFormData, onTyping, saving}: AdditionalInfoSectionProps) {
     return (
         <section id="article-section-additional" className="scroll-mt-4 space-y-1">
             <SettingsSection title={t('articles', 'additionalInfo')} density="compact">
                 <ArticleKeywordsField
                     value={formData.keywords}
                     onChange={(keywords) => setFormData((prev) => ({...prev, keywords}))}
+                    onTyping={onTyping}
                     disabled={saving}
                     draftInputId="article_keywords_draft"
                 />
@@ -40,6 +43,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     label={t('articles', 'meshTermsLabel')}
                     value={formData.mesh_terms}
                     onCommit={(next) => setFormData({...formData, mesh_terms: next})}
+                    onTyping={onTyping}
                     placeholder={t('articles', 'meshPlaceholder')}
                     disabled={saving}
                 />
@@ -47,6 +51,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     label={t('articles', 'articleUrl')}
                     value={formData.url_landing}
                     onCommit={(next) => setFormData({...formData, url_landing: next})}
+                    onTyping={onTyping}
                     inputType="url"
                     placeholder={t('articles', 'urlPlaceholder')}
                     disabled={saving}
@@ -55,6 +60,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     label={t('articles', 'formPdfUrl')}
                     value={formData.url_pdf}
                     onCommit={(next) => setFormData({...formData, url_pdf: next})}
+                    onTyping={onTyping}
                     inputType="url"
                     placeholder={t('articles', 'urlPlaceholder')}
                     disabled={saving}
@@ -63,6 +69,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     label={t('articles', 'languageLabel')}
                     value={formData.language}
                     onCommit={(next) => setFormData({...formData, language: next})}
+                    onTyping={onTyping}
                     placeholder={t('articles', 'languagePlaceholder')}
                     disabled={saving}
                 />
@@ -70,6 +77,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     label={t('articles', 'formPublicationStatus')}
                     value={formData.publication_status}
                     onCommit={(next) => setFormData({...formData, publication_status: next})}
+                    onTyping={onTyping}
                     disabled={saving}
                 />
                 <ArticleFieldRow
@@ -84,18 +92,21 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     label={t('articles', 'licenseLabel')}
                     value={formData.license}
                     onCommit={(next) => setFormData({...formData, license: next})}
+                    onTyping={onTyping}
                     disabled={saving}
                 />
                 <ArticleFieldRow
                     label={t('articles', 'studyDesignLabel')}
                     value={formData.study_design}
                     onCommit={(next) => setFormData({...formData, study_design: next})}
+                    onTyping={onTyping}
                     disabled={saving}
                 />
                 <ArticleFieldRow
                     label={t('articles', 'conflictsOfInterestLabel')}
                     value={formData.conflicts_of_interest}
                     onCommit={(next) => setFormData({...formData, conflicts_of_interest: next})}
+                    onTyping={onTyping}
                     control="multiline"
                     disabled={saving}
                 />
@@ -103,6 +114,7 @@ export function AdditionalInfoSection({formData, setFormData, saving}: Additiona
                     label={t('articles', 'dataAvailabilityLabel')}
                     value={formData.data_availability}
                     onCommit={(next) => setFormData({...formData, data_availability: next})}
+                    onTyping={onTyping}
                     control="multiline"
                     disabled={saving}
                 />

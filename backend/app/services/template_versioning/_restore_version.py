@@ -91,7 +91,7 @@ async def restore_version(
     template = await db.get(ProjectExtractionTemplate, template_id)
     if template is None or template.project_id != project_id:
         # 404, never 403 — a foreign template id must not leak its existence.
-        raise ProjectTemplateNotFoundError(f"Template {template_id} not found")
+        raise ProjectTemplateNotFoundError("This form was not found in this project.")
 
     # Same lock order as republish/discard, before any detection query.
     await TemplateVersionService(db).acquire_publish_locks(template_id)
@@ -107,16 +107,15 @@ async def restore_version(
         )
     ).scalar_one_or_none()
     if version is None:
-        raise VersionNotFoundError(f"Version {version_id} not found for template {template_id}")
+        raise VersionNotFoundError("This version of the form was not found.")
 
     baseline: dict[str, Any] = version.schema_ or {}
     if not baseline_is_restorable(baseline):
         # Same gate as Discard, and for the same reason: a pre-0026 snapshot
         # would erase AI instructions and option settings project-wide.
         raise NarrowBaselineError(
-            f"Version {version.version} predates the current snapshot format, so "
-            "restoring it would erase AI instructions and option settings across "
-            "the project."
+            f"Version {version.version} is too old to restore: the form would lose its AI "
+            "guidance and option settings. Choose a later version."
         )
 
     reconciled = await reconcile_to_baseline(

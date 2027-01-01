@@ -5,7 +5,7 @@ is a level of its own, and a ``one`` section's fields join its nearest
 repeating ancestor. One row per record and rater slot. The review workbook
 carries machine keys and rule-3 field codes; the publication workbook carries
 labels only, with no UUID column, display cells (§4.6) and a footnote block
-under each table for the NI/NA/NE/NA* markers it uses (D7).
+under each table for the NR/NA/NE/NA* markers it uses (D7).
 """
 
 from __future__ import annotations

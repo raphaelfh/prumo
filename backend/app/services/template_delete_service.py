@@ -49,7 +49,7 @@ class TemplateActiveError(AppError):
     def __init__(self) -> None:
         super().__init__(
             code=TemplateDeleteRefusalCode.TEMPLATE_ACTIVE,
-            message="This template is active. Switch to another template before deleting it.",
+            message="This form is in use. Switch to another form before you delete it.",
             status_code=status.HTTP_409_CONFLICT,
         )
 
@@ -64,13 +64,13 @@ class TemplateInUseError(AppError):
         suffix = "."
         details: dict[str, Any] | None = None
         if runs is not None and instances is not None:
-            suffix = f" ({runs} extraction(s), {instances} extracted item(s))."
+            suffix = f". Extractions: {runs}. Entries: {instances}."
             details = TemplateDeleteRefusalDetails(runs=runs, instances=instances).model_dump(
                 mode="json"
             )
         super().__init__(
             code=TemplateDeleteRefusalCode.TEMPLATE_IN_USE,
-            message="This template cannot be deleted: extractions already reference it" + suffix,
+            message="This form cannot be deleted: articles already have answers in it" + suffix,
             status_code=status.HTTP_409_CONFLICT,
             details=details,
         )

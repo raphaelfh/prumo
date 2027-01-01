@@ -37,7 +37,7 @@ async function expectNoErrorToast(page: import("@playwright/test").Page): Promis
 }
 
 test.describe("Data Extraction landing", () => {
-  test("List → Dashboard → Configuration tabs render without console errors", async ({
+  test("List → Dashboard → Form setup tabs render without console errors", async ({
     page,
   }) => {
     const missing = missingEnvKeys(REQUIRED_BASE);
@@ -67,10 +67,10 @@ test.describe("Data Extraction landing", () => {
     await page.waitForTimeout(700);
     await expectNoErrorToast(page);
 
-    // Configuration tab. The manager role is required for this tab to
+    // Form setup tab. The manager role is required for this tab to
     // appear in the bar; if the seeded user is not a manager we just
     // skip the click (the watcher still asserts on List + Dashboard).
-    const configurationTab = page.getByRole("tab", { name: /configuration/i });
+    const configurationTab = page.getByRole("tab", { name: /form setup/i });
     if (await configurationTab.count()) {
       await configurationTab.click();
       await page.waitForTimeout(500);
@@ -82,7 +82,7 @@ test.describe("Data Extraction landing", () => {
 });
 
 test.describe("Quality Assessment landing", () => {
-  test("Assessment → Dashboard → Configuration tabs render without console errors", async ({
+  test("Assessment → Dashboard → Tool setup tabs render without console errors", async ({
     page,
   }) => {
     const missing = missingEnvKeys(REQUIRED_BASE);
@@ -109,7 +109,7 @@ test.describe("Quality Assessment landing", () => {
     await page.waitForTimeout(700);
     await expectNoErrorToast(page);
 
-    // Configuration tab (manager-only — same skip dance as extraction).
+    // Tool setup tab (manager-only — same skip dance as extraction).
     const configurationTab = page.getByTestId(
       "hitl-quality_assessment-tab-configuration",
     );

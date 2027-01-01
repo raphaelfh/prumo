@@ -2,7 +2,7 @@
 export const pubmedImport = {
   importTitle: 'Import from PubMed',
   importDescription:
-    'Choose a file you saved from PubMed (.nbib, .txt or .csv), or paste PMIDs. prumo gets the records from PubMed, with their abstracts.',
+    'Choose a file you saved from PubMed (.nbib, .txt or .csv), or paste PMIDs. prumo gets the articles from PubMed, with their abstracts.',
   importTabFile: 'Upload file',
   importTabPaste: 'Paste PMIDs',
   importDropHint: 'Drop the PubMed file here, or choose it',
@@ -12,8 +12,8 @@ export const pubmedImport = {
   errEmpty: 'No PMIDs found.',
   errInvalidPmids: 'These are not PMIDs: {{list}}',
   errTooMany: 'Up to 10,000 PMIDs per import.',
-  withoutPmid: '{{n}} records in this file have no PMID. They are not imported. To bring them in, use a RIS file.',
-  withoutPmidOne: '1 record in this file has no PMID. It is not imported. To bring it in, use a RIS file.',
+  withoutPmid: '{{n}} references in this file have no PMID. They are not imported. To bring them in, use a RIS file.',
+  withoutPmidOne: '1 reference in this file has no PMID. It is not imported. To bring it in, use a RIS file.',
   importWaiting: 'An earlier import from PubMed is shown here. Your file {{name}} comes next.',
   importNext: 'Go to my file',
   errPmidsRejected: 'PubMed import refused this list. Check that every entry is a PMID and try again.',
@@ -35,10 +35,10 @@ export const pubmedImport = {
   importStopFollowing: 'Stop following this import',
   importFailed: 'The import stopped. Articles imported so far are kept; you can import the same list again.',
   importFailedNcbi:
-    'PubMed did not respond, so the import stopped. Records imported so far are kept; import the same file again to retry the rest.',
+    'PubMed did not respond, so the import stopped. Articles imported so far are kept; import the same file again to retry the rest.',
   importFailedStale:
-    'The import stopped responding and was ended. Records imported so far are kept; import the same file again to retry the rest.',
+    'The import stopped responding and was ended. Articles imported so far are kept; import the same file again to retry the rest.',
   importFailedTimeLimit:
-    'The import ran out of time. Records imported so far are kept; import the same file again to retry the rest.',
+    'The import ran out of time. Articles imported so far are kept; import the same file again to retry the rest.',
   importRunNotFound: 'This import is no longer available.',
 } as const;

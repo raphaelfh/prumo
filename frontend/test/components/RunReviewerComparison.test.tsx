@@ -44,6 +44,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ i1_f1: 'Retrospective cohort' }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
       />,
@@ -72,14 +73,52 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ i1_f1: { value: 'Retrospective cohort' } }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
       />,
     );
-    expect(screen.getByText('No information')).toBeInTheDocument();
+    expect(screen.getByText('Not reported')).toBeInTheDocument();
     expect(screen.getByText('Not applicable')).toBeInTheDocument();
     expect(screen.getByText('Retrospective cohort')).toBeInTheDocument();
     expect(screen.queryByText('null')).not.toBeInTheDocument();
+  });
+
+  it('shows answers as the words of the form, and the question once', () => {
+    const field = {
+      id: 'f1', label: 'Source of data', field_type: 'select',
+      allowed_values: [{ value: 'Y', label: 'Y' }, { value: 'PN', label: 'PN' }, { value: 'N', label: 'N' }],
+    };
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={new Map([['i1_f1', [decision({ value: { value: 'PN' } })]]])}
+        entityTypes={[{ id: 'e1', label: 'Source of Data', fields: [field] }]}
+        instances={instances}
+        ownValues={{ i1_f1: 'Y' }}
+        currentUserId="me"
+        reviewerLabelById={{ rA: 'Alice' }}
+        reviewerAvatarById={{}}
+      />,
+    );
+    expect(screen.getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByText('Probably no')).toBeInTheDocument();
+    expect(screen.getAllByText(/^source of data$/i)).toHaveLength(1);
+  });
+
+  it('keeps the unit, so 5 mg and 5 g do not read the same', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={new Map([['i1_f1', [decision({ value: { value: 5, unit: 'g' } })]]])}
+        entityTypes={entityTypes}
+        instances={instances}
+        ownValues={{ i1_f1: { value: 5, unit: 'mg' } }}
+        currentUserId="me"
+        reviewerLabelById={{ rA: 'Alice' }}
+        reviewerAvatarById={{}}
+      />,
+    );
+    expect(screen.getByText('5 mg')).toBeInTheDocument();
+    expect(screen.getByText('5 g')).toBeInTheDocument();
   });
 
   it('renders a reject decision as a muted "rejected" cell', () => {
@@ -92,6 +131,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
       />,
@@ -106,6 +146,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
       />,

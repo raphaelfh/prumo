@@ -11,6 +11,8 @@ import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {RunEditabilityProvider} from '@/components/runs/RunEditabilityContext';
+
 import {EntryFormProvider, type EntryFormContextValue} from './EntryFormContext';
 import {useSectionExtractionJobs} from '@/stores/sectionExtractionJobs';
 import {EntrySection} from './EntrySection';
@@ -95,7 +97,7 @@ function ctx(over: Partial<EntryFormContextValue> = {}): EntryFormContextValue {
     rejectSuggestion: vi.fn(),
     selectSuggestion: vi.fn(),
     onAddEntry: vi.fn(),
-    onRemoveInstance: vi.fn(),
+    onRemoveEntry: vi.fn(),
     onRenameInstance: vi.fn(),
     onOpenRenameDialog: vi.fn(),
     onRefreshInstances: vi.fn(async () => {}),
@@ -267,5 +269,32 @@ describe('EntrySection — per-group Identify (trees B6)', () => {
     expect(extractSectionAsync).toHaveBeenCalledWith(
       expect.objectContaining({entityTypeId: 'et-pred', parentInstanceId: 'm-a'}),
     );
+  });
+});
+
+describe('EntrySection: a form nobody can answer', () => {
+  const inRun = (run: {stage: string; forceReadOnly?: boolean}, over: Partial<EntryFormContextValue> = {}) =>
+    render(<RunEditabilityProvider {...run}>{wrap(ctx({onRemoveEntries: vi.fn(), ...over}))}</RunEditabilityProvider>);
+  const controls = () => screen.queryAllByRole('button', {name: /Add new|Rename|Remove/}).map((b) => b.getAttribute('aria-label'));
+
+  it.each([
+    ['published', {stage: 'finalized'}],
+    ['read by a viewer', {stage: 'extract', forceReadOnly: true}],
+  ])('%s, it shows its entries with no way to add, rename or remove one', (_when, run) => {
+    inRun(run);
+    expect(screen.getByRole('tab', {name: 'Cox Model'})).toBeInTheDocument();
+    expect(controls()).toEqual([]);
+    expect(screen.queryByRole('button', {name: 'Select'})).toBeNull();
+  });
+
+  it('published without entries, it says so and offers nothing', () => {
+    inRun({stage: 'finalized'}, {instances: []});
+    expect(screen.getByText('No model added yet')).toBeInTheDocument();
+    expect(controls()).toEqual([]);
+  });
+
+  it('open for answers, it offers all three', () => {
+    inRun({stage: 'extract'});
+    expect(controls()).toEqual(expect.arrayContaining(['Add new model manually', 'Rename active model', 'Remove active model']));
   });
 });

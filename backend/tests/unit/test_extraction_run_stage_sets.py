@@ -16,7 +16,6 @@ from app.models.extraction import ExtractionRunStage, StageSet
     [
         pytest.param(ExtractionRunStage.live(), {"pending", "extract", "consensus"}, id="live"),
         pytest.param(ExtractionRunStage.editable(), {"pending", "extract"}, id="editable"),
-        pytest.param(ExtractionRunStage.reviewing(), {"extract", "consensus"}, id="reviewing"),
         pytest.param(
             ExtractionRunStage.with_current_values(),
             {"extract", "consensus", "finalized"},

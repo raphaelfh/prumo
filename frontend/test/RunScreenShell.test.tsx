@@ -8,14 +8,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 vi.mock("@/services/hitlConfigService", () => ({ setManagerReviewVisibility: vi.fn() }));
-vi.mock("@/hooks/runs/useExpectedReviewerCount", () => ({
-  useExpectedReviewerCount: (_project: string, participants: number) => Math.max(participants, 1),
-}));
-vi.mock("@/hooks/hitl/useProjectMembers", () => ({ useProjectMembers: () => ({ data: [] }) }));
 // Utility mounts NotificationCenter, whose import graph reaches the supabase
 // client; it makes no supabase call here. Its AI-batch hooks are not under test.
 vi.mock("@/integrations/supabase/client", () => ({
@@ -66,7 +63,20 @@ const ARTICLES = [
   { id: "art-3", title: "Article 3" },
 ];
 
+const noValues: ComponentProps<typeof RunScreenShell>["values"] = {
+  values: {},
+  saving: false,
+  conflicted: false,
+  resumeDraftAfterConflict: vi.fn(async () => true),
+  saveState: "idle",
+  lastSavedAt: null,
+  saveNow: vi.fn(async () => undefined),
+  publishedBefore: {},
+  keepPublished: vi.fn(async () => true),
+};
+
 interface HarnessProps {
+  values: typeof noValues;
   kind: RunScreenKind;
   view: RunViewResponse;
   permissions: typeof BLIND_PERMISSIONS;
@@ -74,18 +84,17 @@ interface HarnessProps {
   progress: { completed: number; total: number; pct: number };
 }
 
-function Harness({ kind, view, permissions, worklist, progress }: HarnessProps) {
-  const kindTerms =
-    kind === "extraction"
-      ? ({ kind, formProgress: { isComplete: true, completed: 1, total: 1 } } as const)
-      : ({ kind } as const);
+function Harness({ kind, view, permissions, worklist, progress, values }: HarnessProps) {
+  const kindTerms = kind === "extraction" ? ({ kind } as const) : ({ kind, unanswered: 0 } as const);
   const lifecycle = useRunLifecycleScreen({
     ...kindTerms,
+    ownLeft: 0,
     projectId: "p1",
     runId: view.run.id,
     runDetail: view,
     permissions,
     currentUserId: "reviewer-1",
+    values: {},
     saveNow: async () => undefined,
     goToNextArticle: worklist.goToNextArticle,
     requiredCoords: [],
@@ -105,7 +114,7 @@ function Harness({ kind, view, permissions, worklist, progress }: HarnessProps) 
       title="Article title"
       titleAdornment={<span data-testid="title-adornment" />}
       progress={progress}
-      save={{ state: "idle", lastSavedAt: null }}
+      values={values}
       ai={{ pendingCount: 0, canExtract: false, extracting: false, onExtract: vi.fn(), onOpenSuggestions: vi.fn() }}
       formPanel={<div data-testid="form-panel" />}
       consensus={null}
@@ -134,6 +143,7 @@ function renderShell(
     permissions = BLIND_PERMISSIONS,
     worklist = makeWorklist(),
     progress = { completed: 0, total: 0, pct: 0 },
+    values = noValues,
   }: Partial<HarnessProps> = {},
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -141,7 +151,7 @@ function renderShell(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <SidebarProvider>
-          <Harness kind={kind} view={view} permissions={permissions} worklist={worklist} progress={progress} />
+          <Harness kind={kind} view={view} permissions={permissions} worklist={worklist} progress={progress} values={values} />
         </SidebarProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -175,12 +185,12 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     expect(screen.getByTestId("title-adornment")).toBeInTheDocument();
   });
 
-  it("⌘K offers 'View run status', which opens the status popover", async () => {
+  it("⌘K offers 'Show the status of this article', which opens the status popover", async () => {
     renderShell(kind);
     expect(screen.getByTestId("run-stage-current")).toBeInTheDocument();
     // jsdom's userAgent is not a Mac, so ⌘K is Ctrl+K here.
     await userEvent.keyboard("{Control>}k{/Control}");
-    await userEvent.click(await screen.findByText("View run status"));
+    await userEvent.click(await screen.findByText("Show the status of this article"));
     expect(await screen.findByTestId("run-status-popover")).toBeInTheDocument();
   });
 
@@ -226,6 +236,44 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
       renderShell(kind, { view: consensus() });
       await userEvent.click(screen.getByRole("button", { name: /more/i }));
       expect(screen.queryByRole("menuitem", { name: item })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("steps other people feel", () => {
+    it("the menu starts consensus while the arbitrator's own form is the primary action, and asks", async () => {
+      renderShell(kind, { permissions: ARBITRATOR });
+      expect(screen.getByRole("button", { name: /^finish (extraction|assessment)/i })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /more/i }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: /start consensus/i }));
+      expect(await screen.findByRole("alertdialog")).toHaveTextContent("Finished: 0 of 1 reviewers.");
+    });
+
+    it("a reviewer whose form got locked reads why and by what step", () => {
+      renderShell(kind, { view: makeRunView({ run: { stage: "consensus" } }) });
+      expect(screen.getByTestId(`${kind}-locked-notice`)).toHaveTextContent(/^Consensus has started, so your answers are locked/);
+    });
+
+    it("the published banner's Reopen asks first and says the article leaves the export", async () => {
+      renderShell(kind, { view: makeRunView({ run: { stage: "finalized" } }) });
+      await userEvent.click(screen.getByTestId(`${kind}-reopen-button`));
+      expect(await screen.findByRole("alertdialog")).toHaveTextContent("The article leaves the export until it is published again.");
+    });
+  });
+
+  describe("a failed save", () => {
+    it("offers to try again", async () => {
+      const values = { ...noValues, saveState: "error" as const };
+      renderShell(kind, { values });
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(values.saveNow).toHaveBeenCalledOnce();
+    });
+
+    it("in a conflict, reads the newer answer first", async () => {
+      const values = { ...noValues, saveState: "error" as const, conflicted: true };
+      renderShell(kind, { values });
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(values.resumeDraftAfterConflict).toHaveBeenCalledOnce();
+      expect(values.saveNow).not.toHaveBeenCalled();
     });
   });
 
@@ -325,7 +373,7 @@ describe("RunScreenShell — the status chip", () => {
     ["that read failed", FAILED_PERMISSIONS],
   ])("shows no figure and no dot while %s", (_when, permissions) => {
     renderShell("extraction", { view: makeRunView({ decisions, ready_count: 1 }), permissions, progress });
-    expect(chip()).toHaveAccessibleName("Run status: Extraction, 2 of 2 reviewers");
+    expect(chip()).toHaveAccessibleName("Status: Extraction, 2 of 2 reviewers");
     expect(chip()).toHaveTextContent(/^Extraction$/);
     expect(screen.queryByTestId("run-status-divergent")).not.toBeInTheDocument();
   });
@@ -385,12 +433,12 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
   it("a viewer reads a published run and is offered no Reopen, in banner, menu or palette", async () => {
     renderShell(kind, { view: finalized(), permissions: VIEWER });
     expect(screen.getByTestId(`${kind}-finalized-badge`)).toBeInTheDocument();
-    expect(screen.getByText("Published values — read-only.")).toBeInTheDocument();
+    expect(screen.getByText("Published answers, read-only.")).toBeInTheDocument();
     expect(screen.queryByTestId(`${kind}-reopen-button`)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId("run-stage-current"));
     const popover = await screen.findByTestId("run-status-popover");
-    expect(popover).toHaveTextContent("Published values, read-only.");
+    expect(popover).toHaveTextContent("Published answers, read-only.");
     expect(popover).not.toHaveTextContent(/reopen/i);
     await userEvent.keyboard("{Escape}");
 
@@ -400,7 +448,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
     await userEvent.keyboard("{Escape}");
 
     await userEvent.keyboard("{Control>}k{/Control}");
-    await screen.findByText("View run status");
+    await screen.findByText("Show the status of this article");
     expect(screen.queryByText(/reopen/i)).not.toBeInTheDocument();
   });
 
@@ -411,7 +459,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
   ])("a %s keeps Reopen in the banner and the menu", async (_role, permissions) => {
     renderShell(kind, { view: finalized(), permissions });
     expect(screen.getByTestId(`${kind}-reopen-button`)).toBeInTheDocument();
-    expect(screen.getByText("Published values — read-only. Reopen to edit.")).toBeInTheDocument();
+    expect(screen.getByText("Published answers, read-only. Reopen to change them.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
     expect(screen.getByRole("menuitem", { name: /reopen/i })).toBeInTheDocument();
   });
@@ -424,8 +472,8 @@ describe("RunScreenShell — the kind-specific palette", () => {
   ] as const)("%s: ⌘K offers the reopen items: %s", async (kind, offered) => {
     renderShell(kind, { view: makeRunView({ run: { stage: "finalized" } }) });
     await userEvent.keyboard("{Control>}k{/Control}");
-    const palette = (await screen.findByText("View run status")).closest("[cmdk-root]") as HTMLElement;
-    expect(within(palette).queryByText(/reopen for revision/i) !== null).toBe(offered);
+    const palette = (await screen.findByText("Show the status of this article")).closest("[cmdk-root]") as HTMLElement;
+    expect(within(palette).queryByText(/^reopen$/i) !== null).toBe(offered);
   });
 });
 
@@ -454,7 +502,7 @@ describe("RunScreenShell — review question drift chip", () => {
     const chip = screen.getByText("Review question changed");
     await userEvent.hover(chip);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "This run keeps the review question from its first AI call (revision 1). New runs use revision 3.",
+      "This article keeps the review question of its first AI reading (version 1). Articles started now use version 3.",
     );
   });
 });

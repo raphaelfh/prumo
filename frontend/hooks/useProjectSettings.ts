@@ -29,6 +29,9 @@ import {
 const DETAIL_KEYS = ['name', 'description'] as const;
 type DetailKey = (typeof DETAIL_KEYS)[number];
 
+/** `stale`: somebody else changed a field meanwhile, and the page's banner asks which value stays. */
+type DetailsSaveOutcome = 'saved' | 'stale' | 'failed';
+
 const changedKeys = (edited: Project, loaded: Project): DetailKey[] =>
     DETAIL_KEYS.filter((key) => JSON.stringify(edited[key]) !== JSON.stringify(loaded[key]));
 
@@ -42,9 +45,10 @@ export function useProjectSettings(projectId: string) {
     /** The last server snapshot: the `expected` side of the next save. */
     const [loadedProject, setLoadedProject] = useState<Project | null>(null);
     const [loading, setLoading] = useState(true);
-    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [staleFields, setStaleFields] = useState<string[]>([]);
     const [staleCurrent, setStaleCurrent] = useState<Partial<Project>>({});
+
+    const hasUnsavedChanges = project !== null && loadedProject !== null && changedKeys(project, loadedProject).length > 0;
 
     const clearStale = () => {
         setStaleFields([]);
@@ -69,7 +73,6 @@ export function useProjectSettings(projectId: string) {
         if (!fresh) return;
         setProject(fresh);
         setLoadedProject(fresh);
-        setHasUnsavedChanges(false);
         clearStale();
     };
 
@@ -80,15 +83,11 @@ export function useProjectSettings(projectId: string) {
 
     const updateProject = (updates: Partial<Project>) => {
         setProject((prev) => (prev ? {...prev, ...updates} : null));
-        setHasUnsavedChanges(true);
     };
 
-    const persist = async (edited: Project, snapshot: Project) => {
+    const persist = async (edited: Project, snapshot: Project): Promise<DetailsSaveOutcome> => {
         const keys = changedKeys(edited, snapshot);
-        if (keys.length === 0) {
-            setHasUnsavedChanges(false);
-            return;
-        }
+        if (keys.length === 0) return 'saved';
         const fields = pick(edited, keys);
         const expected = pick(snapshot, keys) as ProjectDetailsExpected;
 
@@ -100,21 +99,21 @@ export function useProjectSettings(projectId: string) {
             if (current) {
                 setStaleFields(Object.keys(current));
                 setStaleCurrent(current as Partial<Project>);
-                return;
+                return 'stale';
             }
             console.error('Error updating project:', result.error);
             toast.error(t('project', 'settingsSaveError'));
-            return;
+            return 'failed';
         }
+        setLoadedProject({...snapshot, ...fields});
         toast.success(t('project', 'settingsSaveSuccess'));
         if (user?.id) void queryClient.invalidateQueries({queryKey: projectsListKey(user.id)});
         await loadProject();
+        return 'saved';
     };
 
-    const saveProject = async () => {
-        if (!project || !loadedProject) return;
-        await persist(project, loadedProject);
-    };
+    const saveProject = async (): Promise<DetailsSaveOutcome> =>
+        project && loadedProject ? persist(project, loadedProject) : 'failed';
 
     /** Overwrite the contested fields with this page's values. */
     const keepMine = async () => {
@@ -133,7 +132,6 @@ export function useProjectSettings(projectId: string) {
         const kept = changedKeys(project, loadedProject).filter((key) => !staleFields.includes(key));
         setProject({...fresh, ...pick(project, kept)});
         setLoadedProject(fresh);
-        setHasUnsavedChanges(kept.length > 0);
         clearStale();
     };
 

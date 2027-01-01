@@ -26,12 +26,12 @@ export function Notice({title, body, children}: {title: string; body?: string; c
 export function NoRecords({canImport}: {canImport: boolean}) {
   return (
     <Notice
-      title={t('screening', 'noArticlesTitle')}
+      title={t('articles', 'listNoArticlesYet')}
       body={t('screening', canImport ? 'noArticlesBody' : 'noArticlesViewerBody')}
     >
       {canImport && (
         <Button asChild size="sm">
-          <Link to={{search: '?tab=articles'}}>{t('screening', 'noArticlesAction')}</Link>
+          <Link to={{search: '?tab=articles'}}>{t('articles', 'importReferences')}</Link>
         </Button>
       )}
     </Notice>

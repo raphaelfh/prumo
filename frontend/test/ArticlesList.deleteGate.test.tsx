@@ -1,5 +1,5 @@
 /**
- * Deleting articles is manager-only on the server (RLS and the API's 403),
+ * A viewer adds no file, so the list offers them none. Deleting articles is manager-only on the server (RLS and the API's 403),
  * so the list shows Delete controls to managers alone and routes every delete
  * through the API, which removes the rows before their PDFs.
  */
@@ -51,9 +51,9 @@ const article = (id: string, title: string): Article =>
 
 const articles = [article("a1", "First"), article("a2", "Second")];
 
-function asRole(isManager: boolean, loading = false) {
+function asRole(isManager: boolean, loading = false, role: "viewer" | "reviewer" = "reviewer") {
     vi.mocked(useProjectMemberRole).mockReturnValue({
-        role: isManager ? "manager" : "reviewer",
+        role: isManager ? "manager" : role,
         isManager,
         loading,
         reload: vi.fn(),
@@ -93,6 +93,24 @@ async function openRowMenu(user: ReturnType<typeof userEvent.setup>) {
     // The menu is portalled; wait for its always-present item.
     await screen.findByRole("menuitem", {name: /Attach file/});
 }
+
+describe("ArticlesList file gate", () => {
+    it("offers a reviewer to add a PDF", async () => {
+        asRole(false);
+        renderList();
+        expect(await screen.findAllByRole("button", {name: /Add PDF/})).toHaveLength(2);
+    });
+
+    it("offers a viewer no upload, in the row or in its menu", async () => {
+        asRole(false, false, "viewer");
+        const user = userEvent.setup();
+        renderList();
+        const [actions] = await screen.findAllByRole("button", {name: "Article actions"});
+        await user.click(actions);
+        expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["View details"]);
+        expect(screen.queryByText("Add PDF")).toBeNull();
+    });
+});
 
 describe("ArticlesList delete gate", () => {
     beforeEach(() => {
@@ -149,7 +167,7 @@ describe("ArticlesList delete gate", () => {
 
         await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a1", "a2"]});
-        expect(toast.success).toHaveBeenCalledWith("2 article(s) deleted successfully!");
+        expect(toast.success).toHaveBeenCalledWith("2 articles deleted");
         expect(screen.queryByText(/selected/)).toBeNull();
         // The deleted records leave every screening read of the project.
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project("p1")});
@@ -168,7 +186,7 @@ describe("ArticlesList delete gate", () => {
 
         await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a1"]});
-        expect(toast.success).toHaveBeenCalledWith("Article deleted successfully!");
+        expect(toast.success).toHaveBeenCalledWith("Article deleted");
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project("p1")});
     });
 

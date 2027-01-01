@@ -42,7 +42,7 @@ function renderView() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/projects/p1']}>
+      <MemoryRouter initialEntries={['/projects/p1?tab=articles']}>
         <ProjectProvider>
           <Routes>
             <Route path="/projects/:projectId" element={<ProjectView/>}/>
@@ -99,6 +99,9 @@ describe('Project read states', () => {
     vi.mocked(loadProjectById).mockResolvedValue({ok: false, error: new ProjectReadError('x', 'not_found')});
     renderView();
     expect(await screen.findByText(projectCopy.viewNotFound)).toBeInTheDocument();
+    // Somebody removed from the team meets this page too: the database hides the project from them.
+    expect(screen.getByText(/You are no longer in this project, or it was deleted/)).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: projectCopy.viewBackToProjects})).toHaveAttribute('href', '/');
   });
 
   it('forbidden is no-access, not not-found', async () => {

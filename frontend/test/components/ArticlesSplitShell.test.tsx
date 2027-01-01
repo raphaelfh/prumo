@@ -13,6 +13,7 @@
  */
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/components/articles/ArticleSidePanel', () => ({
@@ -21,6 +22,9 @@ vi.mock('@/components/articles/ArticleSidePanel', () => ({
     ),
 }));
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+    useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
+}));
 
 import {ArticlesSplitShell} from '@/components/articles/ArticlesSplitShell';
 import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
@@ -80,7 +84,7 @@ function defaultList({onArticleClick}: {onArticleClick: (id: string) => void}) {
 function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]> = {}) {
     const onSelectArticle = vi.fn();
     const utils = render(
-        <HeaderActionsProvider>
+        <MemoryRouter><HeaderActionsProvider>
             <ArticlesSplitShell
                 {...baseProps}
                 mode={null}
@@ -90,7 +94,7 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
                 {...overrides}
             />
             <PanelToggleOutlet />
-        </HeaderActionsProvider>,
+        </HeaderActionsProvider></MemoryRouter>,
     );
     return {onSelectArticle, ...utils};
 }
@@ -202,7 +206,7 @@ describe('ArticlesSplitShell', () => {
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
 
         rerender(
-            <HeaderActionsProvider>
+            <MemoryRouter><HeaderActionsProvider>
                 <ArticlesSplitShell
                     {...baseProps}
                     mode="edit"
@@ -211,7 +215,7 @@ describe('ArticlesSplitShell', () => {
                     list={defaultList}
                 />
                 <PanelToggleOutlet />
-            </HeaderActionsProvider>,
+            </HeaderActionsProvider></MemoryRouter>,
         );
 
         expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1:details');
@@ -227,7 +231,7 @@ describe('ArticlesSplitShell', () => {
         // unconditional "open when hasSelection" effect would re-open here,
         // clobbering the collapse the user just performed.
         rerender(
-            <HeaderActionsProvider>
+            <MemoryRouter><HeaderActionsProvider>
                 <ArticlesSplitShell
                     {...baseProps}
                     mode="edit"
@@ -236,7 +240,7 @@ describe('ArticlesSplitShell', () => {
                     list={defaultList}
                 />
                 <PanelToggleOutlet />
-            </HeaderActionsProvider>,
+            </HeaderActionsProvider></MemoryRouter>,
         );
 
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
@@ -304,10 +308,10 @@ describe('ArticlesSplitShell', () => {
 describe('ArticlesSplitShell when the selection goes', () => {
     function Page({mode, articleId = null, onDismiss = () => {}}: {mode: 'add' | 'edit' | null; articleId?: string | null; onDismiss?: () => void}) {
         return (
-            <HeaderActionsProvider>
+            <MemoryRouter><HeaderActionsProvider>
                 <ArticlesSplitShell {...baseProps} onDismiss={onDismiss} mode={mode} articleId={articleId} list={defaultList}/>
                 <PanelToggleOutlet/>
-            </HeaderActionsProvider>
+            </HeaderActionsProvider></MemoryRouter>
         );
     }
     const list = () => screen.getByTestId('articles-shell-list');

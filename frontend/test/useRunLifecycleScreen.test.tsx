@@ -9,19 +9,10 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const expected = vi.hoisted(() => ({ count: 1, members: [] as unknown[] | undefined }));
-
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/lib/copy", () => ({ t: (_n: string, k: string) => k }));
 vi.mock("@/services/hitlConfigService", () => ({ setManagerReviewVisibility: vi.fn() }));
-// The role-derived denominator reaches the supabase client (project members).
-vi.mock("@/hooks/runs/useExpectedReviewerCount", () => ({
-  useExpectedReviewerCount: () => expected.count,
-}));
-vi.mock("@/hooks/hitl/useProjectMembers", () => ({
-  useProjectMembers: () => ({ data: expected.members }),
-}));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
 import { toast } from "sonner";
@@ -63,7 +54,10 @@ interface Options {
   permissions?: typeof BLIND_PERMISSIONS;
   saveNow?: () => Promise<unknown>;
   finalizedRunId?: string | null;
-  formProgress?: { isComplete: boolean; completed: number; total: number };
+  ownLeft?: number;
+  unanswered?: number;
+  values?: Record<string, unknown>;
+  goToNextGap?: UseRunLifecycleScreenArgs["goToNextGap"];
   requiredCoords?: string[];
 }
 
@@ -73,7 +67,7 @@ function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   });
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const spies = {
-    goToNextArticle: vi.fn(),
+    goToNextArticle: vi.fn((): { title: string | null } | null => ({ title: "Article 2" })),
     refetchSession: vi.fn(async () => undefined),
     refreshReaders: vi.fn(async () => undefined),
     saveNow: vi.fn(
@@ -86,15 +80,18 @@ function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   const view = "view" in opts ? opts.view : makeRunView();
   const kindTerms =
     kind === "extraction"
-      ? { kind, formProgress: opts.formProgress ?? { isComplete: true, completed: 1, total: 1 } }
-      : { kind };
+      ? { kind }
+      : { kind, unanswered: opts.unanswered ?? 0 };
   const args = {
     ...kindTerms,
+    ownLeft: opts.ownLeft ?? 0,
     projectId: "p1",
     runId: view ? view.run.id : null,
     runDetail: view,
     permissions: opts.permissions ?? BLIND_PERMISSIONS,
     currentUserId: "reviewer-1",
+    values: opts.values ?? {},
+    goToNextGap: opts.goToNextGap,
     requiredCoords: opts.requiredCoords ?? [],
     finalizedRunId: opts.finalizedRunId,
     ...spies,
@@ -112,8 +109,6 @@ const posted = (action: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   order.length = 0;
-  expected.count = 1;
-  expected.members = [];
   routeApi();
 });
 
@@ -143,18 +138,22 @@ describe("useRunView", () => {
 
 describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind) => {
   describe("Mark ready", () => {
-    it("flushes autosave, POSTs ready, re-reads the run and its reviewers, then opens the next article", async () => {
+    it("flushes autosave, POSTs ready, re-reads the run, opens the next article and says which", async () => {
       const { result, invalidate, goToNextArticle } = renderLifecycle(kind);
       await act(() => result.current.transition!.onAdvance());
 
       expect(order.indexOf("flush")).toBeLessThan(order.indexOf("/api/v1/runs/run-1/ready"));
       expect(posted("ready")?.[1]).toEqual({ method: "POST", body: { ready: true } });
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1"), exact: true });
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.reviewers("run-1") });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1") });
       expect(goToNextArticle).toHaveBeenCalledOnce();
-      // QA confirms the advisory flag; extraction lets the next article say it.
-      if (kind === "qa") expect(toast.success).toHaveBeenCalledWith("markReadySuccess");
-      else expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description: "nextArticle" });
+    });
+
+    it("after the last article, says the person is back at the list", async () => {
+      const { result, goToNextArticle } = renderLifecycle(kind);
+      goToNextArticle.mockReturnValue(null);
+      await act(() => result.current.transition!.onAdvance());
+      expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description: "backToList" });
     });
 
     it("sends nothing when the autosave flush fails", async () => {
@@ -175,13 +174,61 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
     });
   });
 
+  describe("Start consensus (arbitrator)", () => {
+    const answered = { "i1_f1": { value: "Yes" } };
+
+    it("asks when someone has not finished, with the count only, and sends nothing until the answer", async () => {
+      const { result } = renderLifecycle(kind, {
+        permissions: ARBITRATOR,
+        view: makeRunView({ ready_count: 1, reviewer_count: 2, reviewers_ready: ["reviewer-1"] }),
+        values: answered,
+      });
+      await act(() => result.current.transition!.onAdvance());
+      expect(result.current.question?.title).toBe("startConsensusTitle");
+      expect(order).not.toContain("flush");
+      expect(posted("advance")).toBeUndefined();
+      act(() => result.current.dismissQuestion());
+      expect(result.current.question).toBeNull();
+      expect(posted("advance")).toBeUndefined();
+
+      await act(() => result.current.transition!.onAdvance());
+      await act(() => result.current.question!.onConfirm());
+      expect(result.current.question).toBeNull();
+      expect(posted("advance")).toBeDefined();
+    });
+
+    it("waits in the menu while the arbitrator's own form is not finished", async () => {
+      const { result } = renderLifecycle(kind, { permissions: ARBITRATOR, values: answered });
+      expect(result.current.transition?.label).toBe(kind === "qa" ? "runHeaderFinishAssessment" : "runHeaderFinishExtraction");
+      act(() => result.current.startConsensus!());
+      expect(result.current.question?.title).toBe("startConsensusTitle");
+      // Once it is the primary action, the menu does not repeat it.
+      const ready = renderLifecycle(kind, {
+        permissions: ARBITRATOR,
+        view: makeRunView({ ready_count: 1, reviewers_ready: ["reviewer-1"] }),
+      }).result;
+      expect(ready.current.startConsensus).toBeUndefined();
+    });
+
+    it("is never offered to a reviewer, who reads why their answers are locked once it has begun", () => {
+      expect(renderLifecycle(kind).result.current.startConsensus).toBeUndefined();
+      expect(renderLifecycle(kind).result.current.lockedByConsensus).toBe(false);
+      const view = makeRunView({ run: { stage: "consensus" } });
+      expect(renderLifecycle(kind, { view }).result.current.lockedByConsensus).toBe(true);
+      expect(renderLifecycle(kind, { view, permissions: ARBITRATOR }).result.current.lockedByConsensus).toBe(false);
+    });
+  });
+
   it("Start consensus flushes autosave, advances to consensus and re-reads the run", async () => {
-    const { result, invalidate } = renderLifecycle(kind, { permissions: ARBITRATOR });
+    const { result, invalidate } = renderLifecycle(kind, {
+      permissions: ARBITRATOR,
+      view: makeRunView({ ready_count: 1, reviewers_ready: ["reviewer-1"] }),
+    });
     expect(result.current.transition?.to).toBe("consensus");
     await act(() => result.current.transition!.onAdvance());
     expect(order.indexOf("flush")).toBeLessThan(order.indexOf("/api/v1/runs/run-1/advance"));
     expect(posted("advance")?.[1]).toEqual({ method: "POST", body: { target_stage: "consensus" } });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1"), exact: true });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1") });
   });
 
   describe("in consensus (arbitrator)", () => {
@@ -192,7 +239,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
         peers_revealed: true,
       });
 
-    it("Approve & finalize publishes, re-reads the run and the screen's readers, then opens the next article", async () => {
+    it("Publish publishes, re-reads the run and the screen's readers, then opens the next article", async () => {
       const { result, invalidate, refreshReaders, goToNextArticle } = renderLifecycle(kind, {
         view: consensusView(),
         permissions: ARBITRATOR,
@@ -200,15 +247,16 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       expect(result.current.transition?.gate.ok).toBe(true);
       await act(() => result.current.transition!.onAdvance());
       expect(posted("approve-finalize")?.[1]).toEqual({ method: "POST" });
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1"), exact: true });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1") });
       expect(refreshReaders).toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith(
         kind === "qa" ? "finalizationSuccess" : "extractionScreenFinalizeSuccess",
+        { description: "nextArticle" },
       );
       expect(goToNextArticle).toHaveBeenCalledOnce();
     });
 
-    it("a refused Approve & finalize toasts the gate and stays", async () => {
+    it("a refused Publish toasts the gate and stays", async () => {
       routeApi({ "approve-finalize": new Error("Unresolved divergence") });
       const { result, goToNextArticle } = renderLifecycle(kind, {
         view: consensusView(),
@@ -264,19 +312,38 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       expect(toast.error).toHaveBeenCalledWith("Refused by contract");
     });
 
-    it("Reopen to extract sends the same run back, closes the confirm and re-reads", async () => {
+    it("asks before publishing when a reviewer is missing, and a no sends nothing", async () => {
+      const { result } = renderLifecycle(kind, { view: { ...consensusView(), reviewer_count: 3 }, permissions: ARBITRATOR });
+      await act(() => result.current.transition!.onAdvance());
+      expect(result.current.question?.title).toBe("finalizeTitle");
+      act(() => result.current.dismissQuestion());
+      expect(posted("approve-finalize")).toBeUndefined();
+    });
+
+    it("names what blocks publishing: nothing recorded", () => {
+      const { result } = renderLifecycle(kind, {
+        view: makeRunView({ run: { stage: "consensus" } }),
+        permissions: ARBITRATOR,
+      });
+      expect(result.current.transition?.gate).toEqual({ ok: false, reason: "approveNothingRecorded" });
+      void result.current.transition!.onAdvance();
+      expect(toast.info).toHaveBeenCalledWith("approveNothingRecorded");
+    });
+
+    it("Reopen to extract asks, sends the same run back and re-reads", async () => {
       const { result, refreshReaders } = renderLifecycle(kind, {
         view: consensusView(),
         permissions: ARBITRATOR,
       });
       expect(result.current.reopen.canReopenToExtract).toBe(true);
-      act(() => result.current.reopen.setConfirmOpen(true));
       act(() => result.current.reopen.reopenToExtract());
-      await waitFor(() => expect(result.current.reopen.confirmOpen).toBe(false));
+      expect(posted("reopen-extraction")).toBeUndefined();
+      await act(() => result.current.question!.onConfirm());
+      expect(result.current.question).toBeNull();
       expect(posted("reopen-extraction")?.[1]).toEqual({ method: "POST" });
       expect(refreshReaders).toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith(
-        kind === "qa" ? "reopenAssessmentToast" : "reopenExtractionToast",
+        kind === "qa" ? "reopenSuccess" : "extractionScreenReopenSuccess",
       );
     });
 
@@ -287,16 +354,19 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
     });
   });
 
-  it("Reopen for revision forks a child of the finalized run and re-resolves the session", async () => {
+  it("Reopen asks, then forks a child of the finalized run and re-resolves the session", async () => {
     const { result, invalidate, refetchSession } = renderLifecycle(kind, {
       view: makeRunView({ run: { stage: "finalized" } }),
     });
     expect(result.current.reopen.canReopen).toBe(true);
     expect(result.current.transition).toBeNull();
-    await act(() => result.current.reopen.reopenRevision());
+    act(() => result.current.reopen.reopenRevision());
+    expect(result.current.question?.title).toBe("reopenRevisionTitle");
+    expect(posted("reopen")).toBeUndefined();
+    await act(() => result.current.question!.onConfirm());
     expect(posted("reopen")?.[1]).toEqual({ method: "POST" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1"), exact: true });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-2"), exact: true });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1") });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-2") });
     expect(refetchSession).toHaveBeenCalledOnce();
     expect(result.current.reopen.reopening).toBe(false);
   });
@@ -339,7 +409,6 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       await waitFor(() =>
         expect(invalidate).toHaveBeenCalledWith({
           queryKey: runsKeys.detail("run-1"),
-          exact: true,
         }),
       );
       expect(refreshReaders).toHaveBeenCalled();
@@ -365,50 +434,51 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
 });
 
 describe("useRunLifecycleScreen — the kind-specific terms", () => {
-  it("extraction: an incomplete form blocks Mark ready and guides instead", () => {
-    const { result } = renderLifecycle("extraction", {
-      formProgress: { isComplete: false, completed: 1, total: 3 },
-    });
-    expect(result.current.transition?.gate).toMatchObject({ ok: false, remaining: 2 });
-    result.current.transition!.onAdvance();
-    expect(toast.info).toHaveBeenCalledWith("runHeaderGateBlocked");
+  it("extraction: an incomplete form blocks Mark ready, and the click goes to the next gap and names it", () => {
+    const goToNextGap = vi.fn(() => ({ label: "Sample size", place: "Model 2" }));
+    const { result } = renderLifecycle("extraction", { ownLeft: 2, goToNextGap });
+    expect(result.current.transition?.gate).toEqual({ ok: false, reason: "finishBlocked" });
+    act(() => void result.current.transition!.onAdvance());
+    expect(goToNextGap).toHaveBeenCalledOnce();
+    expect(toast.info).toHaveBeenCalledWith("finishBlocked", { description: "nextGap" });
     expect(posted("ready")).toBeUndefined();
   });
 
   it("extraction: finalize waits on run-level required fields", () => {
-    const view = makeRunView({ run: { stage: "consensus" } });
+    const view = makeRunView({
+      run: { stage: "consensus" },
+      decisions: [makeDecision({ id: "dec-a", reviewer_id: "peer-a" })],
+    });
     const { result } = renderLifecycle("extraction", {
       view,
       permissions: ARBITRATOR,
-      requiredCoords: ["i1_f1"],
+      requiredCoords: ["i1_f1", "i1_f2"],
     });
-    expect(result.current.transition?.gate.ok).toBe(false);
+    expect(result.current.transition?.gate).toEqual({ ok: false, reason: "approveRequiredGaps" });
+    expect(result.current.reviewers.header).toMatchObject({ unresolved: 0, toResolve: 1 });
   });
 
-  it("extraction: a declined soft-warn confirm sends nothing", async () => {
-    expected.count = 3; // two reviewers missing
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { result } = renderLifecycle("extraction", {
-      view: makeRunView({ run: { stage: "consensus" } }),
-      permissions: ARBITRATOR,
-    });
+  it("qa: finishing with own questions left asks once, and never refuses", async () => {
+    const { result } = renderLifecycle("qa", { ownLeft: 27 });
+    expect(result.current.transition?.gate.ok).toBe(true);
     await act(() => result.current.transition!.onAdvance());
-    expect(confirm).toHaveBeenCalledOnce();
-    expect(posted("approve-finalize")).toBeUndefined();
-    confirm.mockRestore();
+    expect(posted("ready")).toBeUndefined();
+    expect(result.current.question).toMatchObject({ title: "finishTitle", lines: ["finishLeft", "finishEffect"] });
+    await act(() => result.current.question!.onConfirm());
+    expect(posted("ready")).toBeDefined();
   });
 
-  it("qa: finalize is refused when nothing was recorded, naming the way out", () => {
-    const { result } = renderLifecycle("qa", {
-      view: makeRunView({ run: { stage: "consensus" } }),
-      permissions: ARBITRATOR,
+  it("qa: unanswered required questions are asked about, never refused (ADR-0018)", async () => {
+    const view = makeRunView({
+      run: { stage: "consensus" },
+      decisions: [makeDecision({ id: "dec-a", reviewer_id: "peer-a" })],
     });
-    expect(result.current.transition?.gate).toMatchObject({
-      ok: false,
-      reason: "runHeaderApproveNothingRecorded",
-    });
-    result.current.transition!.onAdvance();
-    expect(toast.error).toHaveBeenCalledWith("runHeaderApproveNothingRecorded");
+    const { result } = renderLifecycle("qa", { view, permissions: ARBITRATOR, unanswered: 28 });
+    expect(result.current.transition?.gate.ok).toBe(true);
+    await act(() => result.current.transition!.onAdvance());
+    expect(result.current.question).toMatchObject({ title: "finalizeTitle", lines: ["finalizeUnanswered"] });
+    await act(() => result.current.question!.onConfirm());
+    expect(posted("approve-finalize")).toBeDefined();
   });
 
   it("qa: a resolved coord counts as recorded", () => {
@@ -431,34 +501,24 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
     expect(renderLifecycle("qa", { view }).result.current.compare.available).toBe(false);
   });
 
-  it("extraction alone shows the N/M ready hint during extract", () => {
+  it.each(["extraction", "qa"] as const)("%s shows the N/M ready hint during extract", (kind) => {
     const view = makeRunView({ ready_count: 1 });
-    expect(renderLifecycle("extraction", { view }).result.current.reviewers.header).toMatchObject({
-      ready: 1,
-      readyTotal: 1,
-    });
-    expect(renderLifecycle("qa", { view }).result.current.reviewers.header).not.toHaveProperty("ready");
+    expect(renderLifecycle(kind, { view }).result.current.reviewers.header).toMatchObject({ ready: 1, readyTotal: 1 });
   });
 
-  it("shows no ready count until the project's members are read", () => {
-    expected.members = undefined;
-    const { header } = renderLifecycle("extraction", { view: makeRunView({ ready_count: 1 }) }).result.current.reviewers;
-    expect(header).not.toHaveProperty("ready");
-    expect(header).not.toHaveProperty("readyTotal");
-  });
-
-  it("never reports more reviewers ready than expected", () => {
-    const view = makeRunView({ ready_count: 2 });
+  it("waits only for whom the server names, and never counts fewer than took part", () => {
+    const answered = ["peer-a", "peer-b"].map((id) => makeDecision({ id: `dec-${id}`, reviewer_id: id }));
+    const view = makeRunView({ ready_count: 1, reviewer_count: 1, decisions: answered });
     expect(renderLifecycle("extraction", { view }).result.current.reviewers.header).toMatchObject({
-      ready: 2,
-      readyTotal: 2,
+      count: 2, required: 2, ready: 1, readyTotal: 1,
     });
   });
 
   it("extraction: a separately-found finalized run is the reopen target when no run is open", async () => {
     const { result } = renderLifecycle("extraction", { view: undefined, finalizedRunId: "run-0" });
     expect(result.current.reopen).toMatchObject({ canReopen: true, published: true });
-    await act(() => result.current.reopen.reopenRevision());
+    act(() => result.current.reopen.reopenRevision());
+    await act(() => result.current.question!.onConfirm());
     expect(api).toHaveBeenCalledWith("/api/v1/runs/run-0/reopen", { method: "POST" });
   });
 

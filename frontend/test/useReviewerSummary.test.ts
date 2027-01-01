@@ -43,7 +43,6 @@ function runDetail(
       parameters: {},
       results: {},
       created_at: "2026-04-28T09:00:00Z",
-      created_by: "user-a",
       ...(overrides.run ?? {}),
     },
     proposals: overrides.proposals ?? [],
@@ -254,12 +253,7 @@ describe("useReviewerSummary", () => {
     expect(result.current.divergentCoords.has("i1_mv")).toBe(true);
   });
 
-  it("production-fidelity: real double-wrapped form shape diverges on unit, agrees when identical", () => {
-    // The form stores unit values double-wrapped: useAutoSaveProposals builds
-    // {value, unit}, then useRunValues' writer wraps again → decision.value =
-    // {value: {value, unit}} (hooks/runs/useRunValues.ts). Confirm decisionsAgree
-    // (via divergentCoords) handles that real shape: unit differs → divergence;
-    // identical double-wrapped envelope → agreement.
+  it("the unit the server stores beside the value: another unit diverges, the same one agrees", () => {
     const { result } = renderHook(() =>
       useReviewerSummary(
         runDetail({
@@ -268,25 +262,25 @@ describe("useReviewerSummary", () => {
               reviewer_id: "user-a",
               instance_id: "i1",
               field_id: "f1",
-              value: { value: { value: "5", unit: "mg" } },
+              value: { value: "5", unit: "mg" },
             }),
             decision({
               reviewer_id: "user-b",
               instance_id: "i1",
               field_id: "f1",
-              value: { value: { value: "5", unit: "g" } },
+              value: { value: "5", unit: "g" },
             }),
             decision({
               reviewer_id: "user-a",
               instance_id: "i1",
               field_id: "f2",
-              value: { value: { value: "5", unit: "mg" } },
+              value: { value: "5", unit: "mg" },
             }),
             decision({
               reviewer_id: "user-b",
               instance_id: "i1",
               field_id: "f2",
-              value: { value: { value: "5", unit: "mg" } },
+              value: { value: "5", unit: "mg" },
             }),
           ],
         }),
@@ -388,5 +382,23 @@ describe("useReviewerSummary", () => {
     expect(result.current.filledCoords.has("i1_f1")).toBe(false);
     expect(result.current.touchedCoords.has("i1_f2")).toBe(true);
     expect(result.current.filledCoords.has("i1_f2")).toBe(true);
+  });
+
+  it("a cleared answer is no answer: it fills nothing and disagrees with nobody", () => {
+    const { result } = renderHook(() =>
+      useReviewerSummary(
+        runDetail({
+          decisions: [
+            decision({ id: "d1", reviewer_id: "user-a", value: { value: null } }),
+            decision({ id: "d2", reviewer_id: "user-b", value: { value: "x" } }),
+            decision({ id: "d3", reviewer_id: "user-a", field_id: "field-2", value: { value: null } }),
+          ],
+        }),
+      ),
+    );
+    expect(result.current.reviewers).toHaveLength(2);
+    expect(result.current.divergentCoords.size).toBe(0);
+    expect([...result.current.filledCoords]).toEqual(["inst-1_field-1"]);
+    expect(result.current.decisionsByCoord.get("inst-1_field-1")).toHaveLength(1);
   });
 });

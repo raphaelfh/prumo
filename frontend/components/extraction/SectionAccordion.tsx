@@ -21,6 +21,7 @@ import {t} from '@/lib/copy';
 import {useRef} from 'react';
 import {ExtractionReviewTable, type ReviewWorkspace} from './review/ExtractionReviewTable';
 import MemoizedFieldInput from './FieldInput'; // Use memoized version
+import {MarkNotReported} from './MarkNotReported';
 import {InstanceCard} from './InstanceCard';
 import type {EntryIdentityChanges} from './AddEntryDialog';
 import {DEFAULT_ENTRY_NOUN, entryKeyOf, keyFieldOf} from '@/lib/extraction/entryKey';
@@ -187,30 +188,29 @@ export function SectionAccordion(props: SectionAccordionProps) {
         </div>
 
         <AccordionContent {...(compact ? {forceMount: true, hidden: !open} : {})} className={compact ? "p-0" : "px-3 pb-4"}>
-          <div className="space-y-6">
+          <div className="@container space-y-6">
             {instances.length === 0 ? (
               <div className="text-center py-8">
-                  <p className="text-muted-foreground mb-4">{t('extraction', 'sectionNoInstances')}</p>
+                  <p className="text-muted-foreground mb-4">{t('extraction', 'noModelsAdded').replace('{{noun}}', entryLabel)}</p>
                 {isMultiple && !readOnly && props.onAddInstance && (
                   <Button
                     variant="outline"
                     onClick={props.onAddInstance}
                   >
                     <Plus className="mr-2 h-4 w-4" />
-                      {t('extraction', 'sectionAddInstance')} {entityType.label}
+                      {t('extraction', 'addInstanceLabel').replace('{{label}}', entryLabel)}
                   </Button>
                 )}
               </div>
             ) : isMultiple ? (
                 // Multiple section: show instance cards
               <>
-                {instances.map((instance, index) => (
+                {instances.map((instance) => (
                   <div key={instance.id}>
                     <InstanceCard
                       presentation={props.presentation}
                       review={props.review}
                       instance={instance}
-                      index={index + 1}
                       fields={fields}
                       values={values}
                       onValueChange={(fieldId, value) =>
@@ -247,7 +247,7 @@ export function SectionAccordion(props: SectionAccordionProps) {
                       onClick={props.onAddInstance}
                     >
                       <Plus className="mr-2 h-4 w-4" />
-                        {t('extraction', 'addInstanceLabel').replace('{{label}}', entityType.label)}
+                        {t('extraction', 'addInstanceLabel').replace('{{label}}', entryLabel)}
                     </Button>
                   </div>
                 )}
@@ -280,6 +280,15 @@ export function SectionAccordion(props: SectionAccordionProps) {
                 })}
               </div>
             )}
+            <MarkNotReported
+              sectionLabel={entityType.label}
+              questions={instances.flatMap(instance => fields.map(field => ({
+                instanceId: instance.id, fieldId: field.id, field, value: values[coordKey(instance.id, field.id)],
+              })))}
+              suggestions={props.aiSuggestions}
+              onMark={onValueChange}
+              disabled={props.review?.decisions.conflicted}
+            />
           </div>
         </AccordionContent>
       </AccordionItem>

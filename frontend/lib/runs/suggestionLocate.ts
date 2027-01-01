@@ -1,5 +1,5 @@
 import type { AISuggestion } from '@/types/ai-extraction';
-import { isSuggestionPending } from '@/lib/ai-extraction/suggestionUtils';
+import { isActionable } from '@/lib/ai-extraction/suggestionUtils';
 import { parseCoordKey } from '@/lib/runs/coord';
 
 /**
@@ -12,7 +12,7 @@ import { parseCoordKey } from '@/lib/runs/coord';
  * the extraction page, `entrySlotsShowing` first selects the entries holding it.
  */
 export function firstPendingInstanceId(suggestions: Record<string, AISuggestion>): string | null {
-  const entry = Object.entries(suggestions).find(([, s]) => isSuggestionPending(s));
+  const entry = Object.entries(suggestions).find(([, s]) => isActionable(s));
   if (!entry) return null;
   return parseCoordKey(entry[0]).instanceId || null;
 }

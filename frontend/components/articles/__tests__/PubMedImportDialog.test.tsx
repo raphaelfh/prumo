@@ -118,12 +118,19 @@ beforeEach(() => {
   usePubmedImportRuns.setState({runs: {}});
 });
 
+/** Outside the part that scrolls, next to the buttons: seen from any place in a long dialog. */
+function expectBesideTheButtons(alert: HTMLElement) {
+  expect(alert.parentElement).toBe(screen.getByRole('dialog'));
+}
+
 describe('PubMedImportDialog input', () => {
   it('blocks invalid PMIDs before any request', async () => {
     const user = userEvent.setup();
     renderDialog();
     await paste(user, '12 abc');
-    expect(await screen.findByText('These are not PMIDs: abc')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('These are not PMIDs: abc');
+    expectBesideTheButtons(alert);
     expect(screen.queryByText(/\{\{list\}\}/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check'})).toBeDisabled();
   });
@@ -151,9 +158,9 @@ describe('PubMedImportDialog input', () => {
       screen.getByLabelText('Drop the PubMed file here, or choose it'),
       new File(['Title,DOI\nA,10.1/x\n'], 'x.csv'),
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This file is a table without PMIDs (.csv). prumo cannot read it.',
-    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This file is a table without PMIDs (.csv). prumo cannot read it.');
+    expectBesideTheButtons(alert);
     expect(screen.getByRole('button', {name: 'Check'})).toBeDisabled();
   });
 
@@ -227,7 +234,7 @@ describe('PubMedImportDialog files', () => {
     renderDialog();
     await user.upload(input(), new File(['PMID,Title\n1,A\n,B\n,C\n'], 'x.csv'));
     expect(
-      await screen.findByText('2 records in this file have no PMID. They are not imported. To bring them in, use a RIS file.'),
+      await screen.findByText('2 references in this file have no PMID. They are not imported. To bring them in, use a RIS file.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled();
   });
@@ -277,8 +284,8 @@ describe('PubMedImportDialog files', () => {
       forSearch: {search: {id: 'q1', source: 'pubmed'}, name: 'PubMed', searchedOn: '2026-12-01'},
       onStarted,
     });
-    expect(screen.getByText(/^These records go to your search in PubMed of/)).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', {name: 'Where the records came from'})).toBeNull();
+    expect(screen.getByText(/^These references go to your search in PubMed of/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: 'Where the references came from'})).toBeNull();
     await pasteCheckAndImport(user);
     await waitFor(() => expect(started).toEqual([
       {pmids: ['1', '2', '2', '3'], dry_run: false, search: {id: 'q1', source: 'pubmed'}},
@@ -450,15 +457,15 @@ describe('PubMedImportDialog import', () => {
   it.each([
     [
       'NCBI_UNAVAILABLE',
-      'PubMed did not respond, so the import stopped. Records imported so far are kept; import the same file again to retry the rest.',
+      'PubMed did not respond, so the import stopped. Articles imported so far are kept; import the same file again to retry the rest.',
     ],
     [
       'IMPORT_STALE',
-      'The import stopped responding and was ended. Records imported so far are kept; import the same file again to retry the rest.',
+      'The import stopped responding and was ended. Articles imported so far are kept; import the same file again to retry the rest.',
     ],
     [
       'IMPORT_TIME_LIMIT',
-      'The import ran out of time. Records imported so far are kept; import the same file again to retry the rest.',
+      'The import ran out of time. Articles imported so far are kept; import the same file again to retry the rest.',
     ],
   ] as const)('explains a run that failed with %s', async (code, message) => {
     serveImport([run({status: 'failed', persisted: 1, error_code: code})]);
@@ -639,7 +646,7 @@ describe('PubMedImportDialog search', () => {
     const bodies = recordBodies();
     const user = userEvent.setup();
     renderDialog();
-    await user.click(screen.getByRole('combobox', {name: 'Where the records came from'}));
+    await user.click(screen.getByRole('combobox', {name: 'Where the references came from'}));
     await user.click(await screen.findByRole('option', {name: 'Several databases / not recorded'}));
     await user.click(await check(user));
     await waitFor(() => expect(bodies.start).toHaveLength(1));

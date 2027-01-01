@@ -21,7 +21,10 @@ import {useResizableTableColumns} from '@/components/shared/list/useResizableTab
 import {ReviewQuickActions} from './review/ReviewQuickActions';
 import type {ReviewWorkspace} from './review/ExtractionReviewTable';
 import {useContainerNarrow} from '@/hooks/shared/useContainerNarrow';
-import {resolveEntryGroup} from '@/lib/extraction/entrySlots';
+import {entrySlotsShowing, resolveEntryGroup} from '@/lib/extraction/entrySlots';
+import {needsLookAfterAI} from '@/lib/ai-extraction/suggestionUtils';
+import type {FormQuestion} from '@/lib/runs/nextGap';
+import {questionRowId} from '@/lib/runs/questionRow';
 import {isEmptyValue} from '@/lib/ai-extraction/valueParser';
 import {EntrySection} from './entries/EntrySection';
 import {EntryFormProvider, type EntryFormContextValue} from './entries/EntryFormContext';
@@ -36,6 +39,7 @@ import type {
 } from '@/types/extraction';
 import type {AISuggestion, AISuggestionHistoryItem} from '@/hooks/extraction/ai/useAISuggestions';
 import type {EntryIdentityChanges} from './AddEntryDialog';
+import {cn} from '@/lib/utils';
 import {coordKey} from '@/lib/runs/coord';
 
 export interface ExtractionFormViewProps {
@@ -48,8 +52,6 @@ export interface ExtractionFormViewProps {
   activeEntries: Record<string, string>;
   setActiveEntry: (slot: string, entryId: string) => void;
   handleOpenRenameDialog: (instanceId: string) => void;
-  /** Absent for non-managers — see `handleDeleteEntries`. */
-  handleOpenRemoveDialog?: (instanceId: string) => void;
   instances: ExtractionInstance[];
   values: Record<string, unknown>;
   updateValue: (instanceId: string, fieldId: string, value: ExtractionValue) => void;
@@ -60,12 +62,10 @@ export interface ExtractionFormViewProps {
   getSuggestionsHistory?: (instanceId: string, fieldId: string) => Promise<AISuggestionHistoryItem[]>;
   onRefreshInstances: () => Promise<void>;
   handleAddInstance: (entityTypeId: string, parentInstanceId: string | null) => void;
-  /** Absent for non-managers — see `handleDeleteEntries`. */
-  handleRemoveInstance?: (instanceId: string) => void;
-  /** Absent for non-managers: `extraction_instances_delete` is
-   * `USING is_project_manager(...)`, so every delete affordance is hidden
-   * rather than offered and refused. */
-  handleDeleteEntries?: (instanceIds: string[]) => void;
+  /** Asks before removing one entry, or says who can. */
+  handleRemoveEntry: (instanceId: string) => void;
+  /** Several at once; absent for anybody but a manager. */
+  handleRemoveEntries?: (instanceIds: string[]) => void;
   handleRenameInstance?: (instanceId: string, changes: EntryIdentityChanges) => Promise<void>;
   projectId: string;
   articleId: string;
@@ -115,32 +115,44 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
     storageKey: `prumo:extraction-review:${props.reviewerId ?? ''}:${props.templateId}:columns`,
     bounds: {question: {min: 160, max: 2400}, value: {min: 200, max: 2400}},
   });
-  // Question coordinates follow the existing entry tree and registry order;
-  // the section registry remains the owner of section progress and jumps.
+  // Every question of every entry, in the order of the tree the form renders:
+  // what is missing under another entry's tab is missing too.
   const questions: ReviewQuestion[] = [];
   const visited = new Set<string>();
-  const walk = (entity: ExtractionEntityTypeWithFields, parent: string | null) => {
-    if (visited.has(entity.id)) return;
-    visited.add(entity.id);
+  const walk = (entity: ExtractionEntityTypeWithFields, parent: string | null, path: string[], shown: boolean) => {
+    const slot = `${entity.id}/${parent ?? ''}`;
+    if (visited.has(slot)) return;
+    visited.add(slot);
     const {entries, activeEntryId} = resolveEntryGroup(props.articleId, entity.id, parent, props.instances, props.activeEntries);
     const children = props.entityTypes.filter(item => item.parent_entity_type_id === entity.id);
-    const active = entries.find(item => item.id === activeEntryId);
-    const rendered = entity.cardinality === 'many' && children.length ? (active ? [active] : []) : entries;
-    for (const instance of rendered) for (const field of entity.fields) questions.push({instanceId: instance.id, fieldId: field.id, sectionId: entity.id, label: field.label, allowsNoInformation: field.allows_no_information !== false, pending: field.is_required && isEmptyValue(props.values[coordKey(instance.id, field.id)])});
-    if (active) for (const child of children) walk(child, active.id);
+    for (const instance of entries) {
+      const entryPath = entity.cardinality === 'many' ? [...path, instance.label ?? ''] : path;
+      const place = entryPath.filter(Boolean).join(' · ') || entity.label;
+      // A section with children shows one entry; without, all its cards.
+      const instanceShown = shown && (children.length === 0 || instance.id === activeEntryId);
+      for (const field of entity.fields) {
+        const coordinate = {instanceId: instance.id, fieldId: field.id};
+        const key = coordKey(instance.id, field.id);
+        const value = props.values[key];
+        const suggestion = props.aiSuggestions[key];
+        questions.push({...coordinate, sectionId: entity.id, label: field.label, place, shown: instanceShown,
+          allowsNoInformation: field.allows_no_information !== false, pending: field.is_required && isEmptyValue(value),
+          needsLook: needsLookAfterAI(suggestion, value)
+            && !props.reviewDecisions?.isAccepted({...coordinate, id: suggestion.id, value: suggestion.value})});
+      }
+      for (const child of children) walk(child, instance.id, entryPath, instanceShown);
+    }
   };
-  for (const root of roots) walk(root, null);
+  for (const root of roots) walk(root, null, [], true);
   const localNavRef = useRef<SectionNavHandle>(null);
   const navigation = useReviewNavigation({rows: questions, scope: `${props.reviewerId}/${props.runId}/${props.articleId}/${props.templateId}/${reviewEnabled}`,
-    onNavigate: row => {
-      localNavRef.current?.revealSection(row.sectionId, false);
-      requestAnimationFrame(() => {
-        const element = document.getElementById(`review-question-${coordKey(row.instanceId, row.fieldId)}`);
-        element?.scrollIntoView({block: 'nearest'});
-        element?.focus({preventScroll: true});
-      });
-    },
+    onNavigate: row => localNavRef.current?.revealQuestion(row, 'row'),
   });
+  const showQuestion = (question: FormQuestion) => {
+    entrySlotsShowing(props.articleId, question.instanceId, props.instances, props.entityTypes)
+      .forEach(([slot, entryId]) => props.setActiveEntry(slot, entryId));
+    navigation.activate(question);
+  };
   // Focus mode shows one question, so the pane bottoms out and the scroll spy
   // would hand the rail to the last section: the focused question's section owns it.
   const { activeId, registerSection, scrollToSection, activateSection } = useActiveSection(sectionIds,
@@ -174,25 +186,25 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
     onRefreshInstances: props.onRefreshInstances,
     registerSection,
     onAddEntry: props.handleAddInstance,
-    onRemoveInstance: props.handleRemoveInstance,
-    onDeleteEntries: props.handleDeleteEntries,
+    onRemoveEntry: props.handleRemoveEntry,
+    onRemoveEntries: props.handleRemoveEntries,
     onRenameInstance: props.handleRenameInstance ?? (async () => {}),
     onOpenRenameDialog: props.handleOpenRenameDialog,
-    onOpenRemoveDialog: props.handleOpenRemoveDialog,
     activeEntries: props.activeEntries,
     setActiveEntry: props.setActiveEntry,
   };
 
   return (
     <div ref={paneRef} className="min-w-0"><SectionNavLayout ref={sectionNavRef} reviewRef={localNavRef} items={sectionRegistry} activeId={activeId}
+      questions={questions} onShowQuestion={showQuestion}
       onSelect={scrollToSection}
       onReviewSectionSelect={id => {
         if (review) {
           if (guideNarrow) setNarrowGuideOpen(false);
-          const destination = questions.find(row => row.sectionId === id);
+          const destination = questions.find(row => row.sectionId === id && row.shown);
           if (destination) {
             navigation.activate(destination);
-            requestAnimationFrame(() => document.getElementById(`review-question-${coordKey(destination.instanceId, destination.fieldId)}`)?.focus({preventScroll: true}));
+            requestAnimationFrame(() => document.getElementById(questionRowId(destination))?.focus({preventScroll: true}));
           }
         }
       }} onActivate={activateSection}
@@ -214,7 +226,7 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
                 key={entityType.id}
                 ref={(el) => registerSection(entityType.id, el)}
                 tabIndex={-1}
-                className="scroll-mt-4 outline-hidden"
+                className={cn('outline-hidden', review ? 'scroll-mt-12' : 'scroll-mt-4')}
               >
                 <SectionAccordion
                   presentation={props.presentation}
@@ -235,7 +247,6 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
                   selectSuggestion={props.selectSuggestion}
                   getSuggestionsHistory={props.getSuggestionsHistory}
                   onAddInstance={() => props.handleAddInstance(entityType.id, null)}
-                  onRemoveInstance={props.handleRemoveInstance}
                   onRenameInstance={props.handleRenameInstance}
                   onExtractionComplete={props.onExtractionComplete}
                 />

@@ -47,15 +47,15 @@ describe('ProjectProvider tab routing', () => {
     expect(screen.getByTestId('search')).toHaveTextContent('?tab=protocol&section=eligibility');
   });
 
-  it('bare project route is Articles and the URL is not rewritten', () => {
+  it('bare project route is the Overview and the URL is not rewritten', () => {
     renderAt('/projects/p1');
-    expect(screen.getByTestId('tab')).toHaveTextContent('articles');
+    expect(screen.getByTestId('tab')).toHaveTextContent('overview');
     expect(screen.getByTestId('search')).toHaveTextContent(/^$/);
   });
 
-  it('falls back to articles for an unknown tab without rewriting the URL', () => {
+  it('falls back to the Overview for an unknown tab without rewriting the URL', () => {
     renderAt('/projects/p1?tab=bogus');
-    expect(screen.getByTestId('tab')).toHaveTextContent('articles');
+    expect(screen.getByTestId('tab')).toHaveTextContent('overview');
     expect(screen.getByTestId('search')).toHaveTextContent('?tab=bogus');
   });
 

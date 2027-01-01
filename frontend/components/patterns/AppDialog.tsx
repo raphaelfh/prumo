@@ -23,6 +23,7 @@ import {
     DialogBody,
     DialogContent,
     DialogDescription,
+    DialogError,
     DialogFooter,
     DialogHeader,
     DialogTitle,
@@ -49,6 +50,8 @@ interface AppDialogProps {
   confirmDescribedBy?: string;
   /** Kept in view beside the buttons, such as the text `confirmDescribedBy` names. */
   footerNote?: React.ReactNode;
+  /** What went wrong: outside the part that scrolls, beside the buttons, and announced. */
+  error?: React.ReactNode;
   isLoading?: boolean;
   showFooter?: boolean;
 }
@@ -69,6 +72,7 @@ export function AppDialog({
   confirmDisabled = false,
   confirmDescribedBy,
   footerNote,
+  error,
   isLoading = false,
   showFooter = true,
 }: AppDialogProps) {
@@ -93,6 +97,7 @@ export function AppDialog({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <DialogBody>{children}</DialogBody>
+        {error && <DialogError>{error}</DialogError>}
         {showFooter && (
           <DialogFooter>
             {footerNote && <div className="min-w-0 sm:mr-auto sm:self-center">{footerNote}</div>}

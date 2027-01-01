@@ -65,6 +65,7 @@ vi.mock('@/hooks/extraction/useTemplateConfigStatus', () => ({
 }));
 vi.mock('@/hooks/extraction/useTemplateInstruction', () => ({
   useTemplateInstruction: vi.fn(() => ({data: undefined})),
+  useSaveInstructionDraft: () => ({save: vi.fn(), saving: false}),
 }));
 vi.mock('@/hooks/extraction/useDeleteTemplateField', () => ({
   useDeleteTemplateField: vi.fn(() => ({mutate: vi.fn(), isPending: false})),
@@ -114,7 +115,7 @@ function renderEditor() {
   return render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <TemplateConfigEditor projectId="p1" templateId="t1" />
+        <TemplateConfigEditor projectId="p1" templateId="t1" templateName="Dose form" />
       </TooltipProvider>
     </QueryClientProvider>,
   );

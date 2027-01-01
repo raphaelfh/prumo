@@ -31,7 +31,7 @@ import {useCancelBatch} from '@/hooks/extraction/useExtractionBatches';
 import {BatchDetailsSheet} from '@/components/extraction/batch/BatchDetailsSheet';
 import {cn} from '@/lib/utils';
 import {toast} from 'sonner';
-import {useNavigate} from 'react-router';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import type {
     AiBatchJob,
     ArticlesExportJob,
@@ -39,7 +39,7 @@ import type {
     ExtractionExportJob,
     ZoteroImportJob,
 } from '@/types/background-jobs';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import {extractionExportErrorText} from '@/lib/extraction-export-errors';
 import {downloadFromUrl} from '@/lib/download';
 import {
@@ -58,7 +58,7 @@ interface NotificationCenterProps {
 }
 
 export function NotificationCenter({folded}: NotificationCenterProps = {}) {
-  const navigate = useNavigate();
+  const navigate = useGuardedNavigate();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = folded ? folded.open : ownOpen;
   const setOpen = folded ? folded.onOpenChange : setOwnOpen;
@@ -193,7 +193,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
                       label: t('navigation', 'viewProject'),
                       onClick: () => {
                           const zoteroJob = job as ZoteroImportJob;
-                          navigate(`/projects/${zoteroJob.metadata.projectId}`);
+                          navigate(`/projects/${zoteroJob.metadata.projectId}?tab=articles`);
                       },
                   }
                   : undefined,
@@ -253,7 +253,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
     }
     if (job.type === 'zotero-import' && job.status === 'completed') {
       const zoteroJob = job as ZoteroImportJob;
-      navigate(`/projects/${zoteroJob.metadata.projectId}`);
+      navigate(`/projects/${zoteroJob.metadata.projectId}?tab=articles`);
       setOpen(false);
         return;
     }
@@ -601,12 +601,12 @@ function getJobDescription(job: BackgroundJob): string {
         const metadata = (job as ArticlesExportJob).metadata;
         const formats = metadata.formats.join(', ').toUpperCase();
         if (job.status === 'running' || job.status === 'pending') {
-            return `${t('articles', 'exportInProgress')} (${metadata.articleCount} ${t('navigation', 'unitItems')}, ${formats})`;
+            return `${t('articles', 'exportInProgress')} (${tn('scope', metadata.articleCount, 'articleCountOne', 'articleCount')}, ${formats})`;
         }
         if (job.status === 'completed') {
             const skipped = job.stats?.skipped ?? 0;
             return skipped > 0
-                ? t('articles', 'exportSkippedFilesCount').replace('{{n}}', String(skipped))
+                ? tn('articles', skipped, 'exportSkippedFilesCountOne', 'exportSkippedFilesCount')
                 : t('navigation', 'exportReady');
         }
         if (job.status === 'failed') {
@@ -620,7 +620,7 @@ function getJobDescription(job: BackgroundJob): string {
         const metadata = (job as ExtractionExportJob).metadata;
         const templateName = metadata.templateName || t('navigation', 'defaultTemplateName');
         if (job.status === 'running' || job.status === 'pending') {
-            return `${t('extraction', 'exportGenerating')} (${metadata.articleCount} ${t('navigation', 'unitArticles')}, ${templateName})`;
+            return `${t('extraction', 'exportGenerating')} (${tn('scope', metadata.articleCount, 'articleCountOne', 'articleCount')}, ${templateName})`;
         }
         if (job.status === 'completed') {
             return t('navigation', 'exportReady');

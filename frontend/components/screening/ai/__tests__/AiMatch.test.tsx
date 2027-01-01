@@ -99,7 +99,7 @@ describe('the reading', () => {
     show(role);
     expect(await screen.findByText('The AI has stopped reading.')).toBeVisible();
     expect(screen.getByText('AI has read 312 of 1,664.')).toBeVisible();
-    expect(screen.getByText(/^56 of the 58 records/)).toBeVisible();
+    expect(screen.getByText(/^56 of the 58 articles/)).toBeVisible();
     await pause();
     for (const control of ['button', 'slider', 'link', 'checkbox']) expect(screen.queryByRole(control)).toBeNull();
     expect(ai.asked).toEqual(['progress']);
@@ -108,9 +108,9 @@ describe('the reading', () => {
   it('reads what is left under the same consent, and never two buttons at a time', async () => {
     const ai = serveAi({read: 1645, failed: 3}, {not_read: 3});
     show();
-    expect(await screen.findByText('3 records not read.')).toBeVisible();
-    expect(screen.getAllByText('3 records not read.')).toHaveLength(1);
-    expect(screen.getByText('16 records have no abstract and are not read.')).toBeVisible();
+    expect(await screen.findByText('3 articles not read.')).toBeVisible();
+    expect(screen.getAllByText('3 articles not read.')).toHaveLength(1);
+    expect(screen.getByText('16 articles have no abstract and are not read.')).toBeVisible();
     await waitFor(() => expect(buttons()).toEqual(['Read them']));
     expect(screen.queryByText(/^The AI will read/)).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: 'Read them'}));
@@ -124,14 +124,14 @@ describe('the reading', () => {
     );
     show();
     expect(
-      await screen.findByText('What the AI is asked has changed. 1,648 records were read before.'),
+      await screen.findByText('What the AI is asked has changed. 1,648 articles were read before.'),
     ).toBeVisible();
-    expect(screen.getByText(/^The AI will read 1,648 records with Claude Haiku 4.5, on your key/)).toBeVisible();
+    expect(screen.getByText(/^The AI will read 1,648 articles with Claude Haiku 4.5, on your key/)).toBeVisible();
     expect(buttons()).toEqual(['Read them']);
     ai.refuseWrite = () => refused('SCREENING_AI_OFFER_CHANGED', {offer: {...OFFER, records: 1650}});
     await userEvent.click(screen.getByRole('button', {name: 'Read them'}));
     expect(ai.writes[0]).toEqual({action: 'read', phase: 'title_abstract', consent: OFFER});
-    expect(await screen.findByText(/^The AI will read 1,650 records/)).toBeVisible();
+    expect(await screen.findByText(/^The AI will read 1,650 articles/)).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('What the AI would read has changed. Check it and try again.');
   });
 
@@ -153,7 +153,7 @@ describe('the reading', () => {
     const none = {...LINE, value: null, suggested: null, kept: 4, kept_above: null};
     const ai = serveAi({state: 'stopped', why: 'no_progress', read: 312, line: none});
     const {client} = show();
-    await screen.findByText('No line yet. It appears after you keep 10 records.');
+    await screen.findByText('No line yet. It appears after you keep 10 articles.');
     await pause();
     expect(buttons()).toEqual(['Continue']);
     ai.progress = progress({state: 'reading', read: 313, line: none});

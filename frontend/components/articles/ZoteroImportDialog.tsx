@@ -3,8 +3,8 @@
  */
 
 import {useEffect, useRef, useState} from 'react';
-import {Link} from 'react-router';
-import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
+import {GuardedLink} from '@/components/layout/GuardedLink';
+import {Dialog, DialogBody, DialogContent, DialogDescription, DialogError, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -46,7 +46,7 @@ import {emptySearchDraft, searchDraftProblem, toImportSearch} from '@/lib/search
 import {cn} from '@/lib/utils';
 import {INTEGRATIONS_HREF} from '@/lib/routes';
 import {toast} from 'sonner';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 
 interface ZoteroImportDialogProps {
   open: boolean;
@@ -91,7 +91,7 @@ export function ZoteroImportDialog({
     importTags: true,
     conflictResolution: 'update',
   });
-  const [draft, setDraft] = useState(() => emptySearchDraft());
+  const [draft, setDraft] = useState(() => emptySearchDraft(null));
   const searchProblem = searchDraftProblem(draft);
   // One sync per press of Start import: `importing` disables the button only from the next render.
   // Not held until the sync ends, which a minimised one would do to the next.
@@ -105,7 +105,7 @@ export function ZoteroImportDialog({
     if (open) {
       setCurrentStep('select-collection');
       setSelectedCollection(null);
-      setDraft(emptySearchDraft());
+      setDraft(emptySearchDraft(null));
     }
   }
 
@@ -276,9 +276,9 @@ export function ZoteroImportDialog({
                     <div className="flex flex-wrap items-center gap-2">
                       {retryCollections}
                       <Button asChild variant="outline" size="sm" className="text-foreground">
-                        <Link to={INTEGRATIONS_HREF} state={returnState}>
+                        <GuardedLink to={INTEGRATIONS_HREF} state={returnState}>
                           {t('articles', 'zoteroCheckConnection')}
-                        </Link>
+                        </GuardedLink>
                       </Button>
                     </div>
                   </AlertDescription>
@@ -331,8 +331,7 @@ export function ZoteroImportDialog({
                             </div>
                             {collection.meta?.numItems !== undefined && (
                               <p className="text-sm text-muted-foreground mt-1">
-                                {collection.meta.numItems}{' '}
-                                {collection.meta.numItems === 1 ? 'item' : 'items'}
+                                {tn('articles', collection.meta.numItems, 'zoteroItemsOne', 'zoteroItems')}
                               </p>
                             )}
                           </div>
@@ -442,7 +441,7 @@ export function ZoteroImportDialog({
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm gap-2">
-                  {/* A failure is told once, by the alert below. */}
+                  {/* A failure is told once, by the alert beside the buttons. */}
                   <span className="truncate flex-1">{progress.phase === 'error' ? null : progress.message}</span>
                   <span className="text-muted-foreground shrink-0">
                     {progress.total > 0 ? `${progress.current}/${progress.total}` : "—"}
@@ -502,7 +501,7 @@ export function ZoteroImportDialog({
                 <div className="px-3 py-2 rounded-lg bg-muted/30 border border-dashed">
                   <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                      Processing:
+                      {t('articles', 'zoteroReading')}
                   </p>
                   <p 
                     className="text-sm font-medium line-clamp-2 leading-tight" 
@@ -524,16 +523,7 @@ export function ZoteroImportDialog({
                 <Alert>
                   <CheckCircle2 className="h-4 w-4" />
                   <AlertDescription>
-                      Import completed successfully!
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {progress.phase === 'error' && (
-                <Alert variant="destructive">
-                  <XCircle className="h-4 w-4" />
-                  <AlertDescription>
-                    {progress.message}
+                      {t('articles', 'zoteroDone')}
                   </AlertDescription>
                 </Alert>
               )}
@@ -549,6 +539,8 @@ export function ZoteroImportDialog({
             </div>
           )}
         </DialogBody>
+
+        {currentStep === 'importing' && progress?.phase === 'error' && <DialogError>{progress.message}</DialogError>}
 
         <DialogFooter className="sm:justify-between">
           <div className="flex items-center gap-2">

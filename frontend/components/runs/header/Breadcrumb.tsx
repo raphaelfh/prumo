@@ -20,10 +20,9 @@ export function Breadcrumb({ onBack, title }: BreadcrumbProps) {
       <IconButton
         label={t('common', 'back')}
         onClick={onBack}
-        // Lowest-priority identity affordance, so the back arrow folds first.
-        // App-nav escape stays available via the always-present SidebarToggle
-        // (and the MobileNav drawer below lg, plus the browser back button).
-        className="hidden @[42rem]/headerbar:inline-flex"
+        // Folds only where one row is at its tightest (40-42rem); below that the
+        // bar has two rows, and the way back to the list stands beside the title.
+        className="@[40rem]/headerbar:@max-[42rem]/headerbar:hidden"
         icon={<ArrowLeft strokeWidth={1.5} aria-hidden="true" />}
       />
       <TruncatedText text={title} className="min-w-0 text-sm font-medium text-foreground" />

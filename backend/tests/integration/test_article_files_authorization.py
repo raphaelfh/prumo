@@ -119,6 +119,10 @@ async def test_reviewer_and_manager_can_register_a_file(
             "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.object_size",
             AsyncMock(return_value=10),
         ),
+        patch(
+            "app.infrastructure.storage.supabase_storage.SupabaseStorageAdapter.read_head",
+            AsyncMock(return_value=b"%PDF-1.7"),
+        ),
     ):
         reviewer = await client_as_reviewer.post(
             f"/api/v1/articles/{article_id}/files", json=_confirm_body(article_id)

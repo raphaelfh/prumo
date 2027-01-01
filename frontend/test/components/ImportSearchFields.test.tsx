@@ -6,12 +6,12 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {emptySearchDraft, type SearchSource} from '@/lib/search/sources';
 
-function Harness({source = null, disabled}: {source?: SearchSource | null; disabled?: boolean}) {
+function Harness({source, disabled}: {source?: SearchSource; disabled?: boolean}) {
   const [draft, setDraft] = useState(emptySearchDraft(source));
   return <ImportSearchFields value={draft} onChange={setDraft} disabled={disabled}/>;
 }
 
-const source = () => screen.getByRole('combobox', {name: 'Where the records came from'});
+const source = () => screen.getByRole('combobox', {name: 'Where the references came from'});
 const choose = async (name: string) => {
   await userEvent.click(source());
   await userEvent.click(await screen.findByRole('option', {name}));
@@ -22,10 +22,10 @@ afterEach(() => {
 });
 
 describe('ImportSearchFields', () => {
-  it('starts at not recorded, the first option, with no other field', async () => {
+  it('asks for the source, and offers not recorded first, with no other field', async () => {
     render(<Harness/>);
 
-    expect(source()).toHaveTextContent('Several databases / not recorded');
+    expect(source()).toHaveTextContent('Choose a source');
     expect(screen.queryByLabelText('Date of the search')).toBeNull();
     expect(screen.queryByLabelText('Search text (optional)')).toBeNull();
     await userEvent.click(source());

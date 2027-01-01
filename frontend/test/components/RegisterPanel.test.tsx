@@ -651,7 +651,7 @@ describe('RegisterPanel', () => {
     ).toBeInTheDocument();
     await press('Log a WHO ICTRP search');
     expect(await screen.findByRole('heading', {name: 'Log a search I already ran'})).toBeInTheDocument();
-    expect(screen.getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent('ICTRP');
+    expect(screen.getByRole('combobox', {name: 'Where the references came from'})).toHaveTextContent('ICTRP');
     expect(screen.getByRole('link', {name: /ICTRP database/})).toBeInTheDocument();
     expect(screen.queryByRole('heading', {name: 'Search ClinicalTrials.gov'})).toBeNull();
   });

@@ -192,7 +192,7 @@ describe('AppShell', () => {
         ['/', 'Projects · prumo'],
         ['/settings', 'Settings · prumo'],
         ['/projects/p1?tab=screening', 'Screening · Alpha · prumo'],
-        ['/projects/p1', 'Articles · Alpha · prumo'],
+        ['/projects/p1', 'Overview · Alpha · prumo'],
         ['/projects/p1?tab=protocol&protocolTab=search', 'Search · Alpha · prumo'],
         ['/projects/p1/extraction/a9', 'Data extraction · Alpha · prumo'],
         ['/projects/p1/articles/a9/quality-assessment/t1', 'Quality assessment · Alpha · prumo'],

@@ -96,6 +96,9 @@ describe('RenameEntryDialog', () => {
   it('prefills the label and the identity separately', () => {
     render(<RenameEntryDialog {...base} onConfirm={vi.fn()} />);
     expect(screen.getByRole('heading', {name: /Rename model/})).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'Change the name of this model. The AI uses it to find the same model when it reads the article again.',
+    );
     expect(screen.getByLabelText(/^Label/)).toHaveValue('Model 1');
     expect(screen.getByLabelText(/Model name/)).toHaveValue('XGBoost');
   });

@@ -430,7 +430,7 @@ def test_signaling_worst_reads_raw_envelopes_only() -> None:
         ("s", "q1"): {"value": "PN"},
         ("s", "q2"): {"value": None, "absent_reason": "no_information"},
     }
-    resolved = {("s", "q1"): "PN", ("s", "q2"): "No information"}
+    resolved = {("s", "q1"): "PN", ("s", "q2"): "Not reported"}
     a = compute_derived_judgments(spec, raw)[0]
     b = compute_derived_judgments(spec, resolved)[0]
     assert a.value == b.value == "High"

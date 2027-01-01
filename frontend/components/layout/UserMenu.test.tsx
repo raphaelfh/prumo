@@ -11,7 +11,11 @@ vi.mock('@/hooks/useFeedback', () => ({
   useFeedback: () => ({submitFeedback: vi.fn(), submitting: false, error: null}),
 }));
 vi.mock('@/hooks/useNavigation', () => ({
-  useUserProfile: () => ({user: {name: 'Raphael', email: 'r@x.dev', avatar: '', initials: 'R'}}),
+  useUserProfile: () => ({user: {id: 'u1', name: 'Raphael', email: 'r@x.dev', avatar: '', initials: 'R'}}),
+}));
+const role = vi.hoisted(() => ({mine: 'manager'}));
+vi.mock('@/hooks/useProjectsQuery', () => ({
+  useProjectsQuery: () => ({data: [{id: 'p1', project_members: [{user_id: 'u1', role: role.mine}]}]}),
 }));
 
 function UrlProbe() {
@@ -43,9 +47,23 @@ describe('UserMenu', () => {
     expect(screen.getByText('Back to projects')).toBeInTheDocument();
     expect(screen.getByText('Profile')).toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
-    expect(screen.getByText('Invite members')).toBeInTheDocument();
+    // Outside a project there is no team to invite to.
+    expect(screen.queryByText('Invite a colleague')).toBeNull();
     expect(screen.queryByText('Help & support')).toBeNull();
     expect(screen.getByText('Sign out')).toBeInTheDocument();
+  });
+
+  it('takes a manager to the Team page of the project', async () => {
+    const user = await openMenu();
+    await user.click(screen.getByRole('menuitem', {name: 'Invite a colleague'}));
+    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=settings&section=team');
+  });
+
+  it('offers a reviewer nothing that the server would refuse', async () => {
+    role.mine = 'reviewer';
+    await openMenu();
+    expect(screen.queryByRole('menuitem', {name: 'Invite a colleague'})).toBeNull();
+    role.mine = 'manager';
   });
 
   it('opens the feedback form on "bug" and gives focus back when it closes', async () => {

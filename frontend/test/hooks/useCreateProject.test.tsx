@@ -64,7 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(createProject).mockResolvedValue(CREATED);
   clearAllStartText();
-  useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
 });
 
 describe('creating a project', () => {
@@ -113,7 +113,7 @@ describe('creating a project', () => {
     expect(await create({how: 'records', name: '  My records  '})).toBe('created');
 
     expect(createProject).toHaveBeenCalledWith('My records');
-    expect(result.current.address).toBe('/projects/new-1');
+    expect(result.current.address).toBe('/projects/new-1?tab=articles');
     expect(startTextOf('new-1')).toBe(IDEA);
     expect(startTextOf(NEW_PROJECT)).toBe('');
     expect(takeArrival('new-1', 'draft')).toBe(false);
@@ -199,7 +199,9 @@ describe('creating a project', () => {
 
   it('unsaved edits: nothing is noted until the person leaves', async () => {
     keepStartText(NEW_PROJECT, IDEA);
-    useLeaveGuardStore.setState({page: {stays: () => false}});
+    useLeaveGuardStore.setState({
+      pages: [{stays: () => false, confirmed: () => {}, canSave: () => false, save: async () => 'saved'}],
+    });
     const {result, create} = mount();
 
     expect(await create({how: 'draft'})).toBe('created');

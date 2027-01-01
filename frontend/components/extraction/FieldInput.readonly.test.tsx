@@ -42,14 +42,14 @@ describe('FieldInput under a read-only run', () => {
     expect(screen.getByRole('textbox')).toBeDisabled();
   });
 
-  it('disables the disposition buttons', () => {
+  it('offers no disposition to press', () => {
     renderReadOnly(
       <FieldInput field={makeField({})} instanceId="i1" value="" onChange={vi.fn()} projectId="p1" />,
     );
-    expect(screen.getByRole('button', { name: 'dispositionNoInformation' })).toBeDisabled();
+    expect(screen.queryByText('dispositionNoInformation')).not.toBeInTheDocument();
   });
 
-  it('renders a published marker as an active (but disabled) disposition', () => {
+  it('says a published marker in words, with nothing to press', () => {
     renderReadOnly(
       <FieldInput
         field={makeField({})}
@@ -59,9 +59,8 @@ describe('FieldInput under a read-only run', () => {
         projectId="p1"
       />,
     );
-    const btn = screen.getByRole('button', { name: 'dispositionNoInformation' });
-    expect(btn).toHaveAttribute('aria-pressed', 'true');
-    expect(btn).toBeDisabled();
+    expect(screen.getByText('dispositionNoInformation')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('hides the pending-suggestion strip', () => {

@@ -76,7 +76,7 @@ async def start_extraction_batch(
         if exc.left_scope:
             raise AppError(
                 code=ApiErrorCode.BATCH_SCOPE_CHANGED.value,
-                message="Some reports are no longer in the review scope. Nothing was started.",
+                message="Some articles are no longer in the review scope. Nothing was started.",
                 status_code=409,
                 details={"article_ids": [str(a) for a in exc.left_scope]},
             ) from exc

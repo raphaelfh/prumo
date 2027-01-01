@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0124_ai_only"
+    expected_head = "0126_browser_rights"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -5505,3 +5505,69 @@ async def test_ai_only_goes_up_and_down_over_a_check_and_its_result(
     assert await rows(_R124_STATE) == new
     count = text("SELECT count(*) FROM public.screening_ai_decisions")
     assert await rows(count) == [(0,)]
+
+
+# --- 0125: invitations to a project ----------------------------------------------------------
+_R125_STATE = text(
+    "SELECT to_regclass('public.project_invitations') IS NOT NULL, "
+    "to_regprocedure('public.find_user_id_by_email(text, uuid)') IS NOT NULL, "
+    "has_table_privilege('authenticated', 'public.project_members', 'INSERT, UPDATE, DELETE'), "
+    "(SELECT prosrc LIKE '%is_project_member%' FROM pg_proc WHERE proname = 'get_project_members'), "
+    "(SELECT prosrc LIKE '%auth.uid()%' FROM pg_proc WHERE proname = 'create_project_with_member')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0125_gives_the_team_one_door_and_takes_it_back(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    async def state() -> tuple[object, ...]:
+        found = tuple((await migration_session.execute(_R125_STATE)).one())
+        await migration_session.rollback()
+        return found
+
+    new, old = (True, False, False, True, True), (False, True, True, False, False)
+    _run_alembic("upgrade", "0125_project_invitations", database_url=migration_db_url)
+    assert await state() == new
+    _run_alembic("downgrade", "0124_ai_only", database_url=migration_db_url)
+    assert await state() == old
+    _run_alembic("upgrade", "0125_project_invitations", database_url=migration_db_url)
+    assert await state() == new
+
+
+# --- 0126: what the browser may do -----------------------------------------------------------
+_R126_ACL = text(
+    "SELECT c.relname, x.privilege_type FROM pg_class c "
+    "CROSS JOIN LATERAL aclexplode(c.relacl) x "
+    "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' "
+    "AND x.grantee = 'authenticated'::regrole "
+    "UNION SELECT c.relname || '.' || a.attname, x.privilege_type FROM pg_class c "
+    "JOIN pg_attribute a ON a.attrelid = c.oid "
+    "CROSS JOIN LATERAL aclexplode(a.attacl) x "
+    "WHERE c.relnamespace = 'public'::regnamespace AND x.grantee = 'authenticated'::regrole "
+    "UNION SELECT p.proname, 'EXECUTE' FROM pg_proc p WHERE p.pronamespace = "
+    "'public'::regnamespace AND p.proname = 'calculate_model_progress' "
+    "AND has_function_privilege('authenticated', p.oid, 'EXECUTE')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0126_narrows_the_rights_of_the_browser_and_gives_them_back(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    async def rights() -> set[tuple[str, str]]:
+        found = {(row[0], row[1]) for row in await migration_session.execute(_R126_ACL)}
+        await migration_session.rollback()
+        return found
+
+    _run_alembic("downgrade", "0125_project_invitations", database_url=migration_db_url)
+    before = await rights()
+    _run_alembic("upgrade", "0126_browser_rights", database_url=migration_db_url)
+    after = await rights()
+    assert {("extraction_runs", "INSERT"), ("calculate_model_progress", "EXECUTE")} <= before
+    assert ("profiles.full_name", "UPDATE") in after
+    assert not [r for r in after if r[0] in {"extraction_runs", "calculate_model_progress"}]
+    _run_alembic("downgrade", "0125_project_invitations", database_url=migration_db_url)
+    assert await rights() == before
+    _run_alembic("upgrade", "0126_browser_rights", database_url=migration_db_url)
+    assert await rights() == after

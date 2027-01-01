@@ -299,7 +299,7 @@ async def test_a_sweep_where_every_section_fails_fails_the_run(graph, _engine) -
 
     run = await _refreshed(db, scope.run_id)
     assert run.status == "failed"
-    assert "All 1 section(s) failed" in (run.error_message or "")
+    assert "Sections that failed: 1." in (run.error_message or "")
 
 
 async def test_a_standalone_section_failure_fails_the_run_it_created(graph, _engine) -> None:
@@ -510,7 +510,7 @@ async def test_a_batch_on_the_session_run_raises_but_leaves_the_run(
     await seed_article_text(db_session)
     fake = RecordedLlm(during=_failing_on("only_child"))
 
-    with pytest.raises(BatchAllSectionsFailed, match="All 1 section"):
+    with pytest.raises(BatchAllSectionsFailed, match="Sections that failed: 1"):
         await extraction(db_session, fake).run_from_request(
             request(parent_instance_id=parent, run_id=run.id, extract_all_sections=True)
         )
@@ -559,7 +559,7 @@ async def test_the_full_pass_merges_every_entry_and_counts_a_failed_one_once(
     assert result.successful_sections == top.successful_sections + 1
     assert result.failed_sections == top.failed_sections + 1
     (entry_failure,) = [s for s in result.sections if not s["success"]]
-    assert "All 1 section(s) failed" in entry_failure["error"]
+    assert "Sections that failed: 1." in entry_failure["error"]
     # Entry A's child section landed on the same run, merged into the count.
     assert result.total_suggestions_created > top.total_suggestions_created
 

@@ -121,7 +121,7 @@ async def claim_draft_lock(
 
     holder_id, holder_name = await _holder(db, template_id)
     raise DraftLockHeldError(
-        "Another manager is editing this template's configuration.",
+        "Another manager is editing this form.",
         details={
             "holder_id": str(holder_id) if holder_id is not None else None,
             "holder_name": holder_name,

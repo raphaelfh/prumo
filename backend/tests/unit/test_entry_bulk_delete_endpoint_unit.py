@@ -24,7 +24,11 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.endpoints import extraction_instances as ei
 from app.schemas.extraction import EntryBulkDeleteRequest
-from app.services.entry_bulk_delete_service import EntryNotFoundError, EntryNotRepeatingError
+from app.services.entry_bulk_delete_service import (
+    EntryNotFoundError,
+    EntryNotRepeatingError,
+    EntryNotYoursToRemoveError,
+)
 
 CALLER = uuid4()
 
@@ -46,12 +50,14 @@ def _payload(count: int = 2) -> EntryBulkDeleteRequest:
 
 @pytest.fixture
 def gates(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
-    """Both auth gates pass; the handler's own branches are what is under test."""
+    """The gates pass for a manager; the handler's own branches are under test."""
     member = AsyncMock(return_value=None)
-    manager = AsyncMock(return_value=None)
+    reviewer = AsyncMock(return_value=None)
+    manager = AsyncMock(return_value=True)
     monkeypatch.setattr(ei, "ensure_project_member", member)
-    monkeypatch.setattr(ei, "ensure_project_manager", manager)
-    return {"member": member, "manager": manager}
+    monkeypatch.setattr(ei, "ensure_project_reviewer", reviewer)
+    monkeypatch.setattr(ei, "is_project_manager", manager)
+    return {"member": member, "reviewer": reviewer, "manager": manager}
 
 
 def _service(monkeypatch: pytest.MonkeyPatch, outcome: object) -> None:
@@ -84,7 +90,7 @@ async def test_the_handler_returns_the_count_and_commits(
     db.rollback.assert_not_awaited()
     # Both gates run, and BEFORE the delete.
     gates["member"].assert_awaited_once()
-    gates["manager"].assert_awaited_once()
+    gates["reviewer"].assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -157,36 +163,34 @@ async def test_an_unrelated_exception_is_NOT_translated(
 
 
 @pytest.mark.asyncio
-async def test_the_gate_is_MANAGER_not_reviewer(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The RLS policy on this table is `USING is_project_manager(...)` — checked
-    against production — and the single delete beside this endpoint is a
-    browser PostgREST call that RLS refuses to a reviewer. So the endpoint must
-    call the MANAGER guard: `ensure_project_reviewer` would accept
-    manager/reviewer/consensus and make the API the more permissive of two
-    implementations of one predicate, on a path that cascades to reviewer
-    decisions.
-
-    Asserted structurally rather than by outcome: both guards raise the same
-    HTTPException type, so a test that only checked "403 for a reviewer" would
-    pass with the wrong guard wired in.
-    """
-    called: list[str] = []
-    monkeypatch.setattr(ei, "ensure_project_member", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        ei,
-        "ensure_project_manager",
-        AsyncMock(side_effect=lambda *_a, **_k: called.append("manager")),
-    )
-    monkeypatch.setattr(
-        ei,
-        "ensure_project_reviewer",
-        AsyncMock(side_effect=lambda *_a, **_k: called.append("reviewer")),
-    )
-    _service(monkeypatch, 1)
+@pytest.mark.parametrize("manager", [True, False])
+async def test_only_a_manager_is_not_limited_to_their_own_entries(
+    monkeypatch: pytest.MonkeyPatch, gates: dict[str, AsyncMock], manager: bool
+) -> None:
+    gates["manager"].return_value = manager
+    service = AsyncMock(return_value=1)
+    monkeypatch.setattr(ei, "delete_entries", service)
 
     await _handler(request=_request(), payload=_payload(), db=AsyncMock(), current_user_sub=CALLER)
 
-    assert called == ["manager"], f"expected the manager guard only, got {called}"
+    assert service.await_args.kwargs["only_own_of"] == (None if manager else CALLER)
+
+
+@pytest.mark.asyncio
+async def test_an_entry_that_is_not_yours_to_remove_becomes_403_and_rolls_back(
+    monkeypatch: pytest.MonkeyPatch, gates: dict[str, AsyncMock]
+) -> None:
+    del gates
+    _service(monkeypatch, EntryNotYoursToRemoveError())
+    db = AsyncMock()
+
+    with pytest.raises(HTTPException) as exc:
+        await _handler(request=_request(), payload=_payload(), db=db, current_user_sub=CALLER)
+
+    assert exc.value.status_code == 403
+    assert exc.value.detail == "You cannot remove this entry. Ask a manager to remove it."
+    db.rollback.assert_awaited_once()
+    db.commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio

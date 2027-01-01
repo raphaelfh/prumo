@@ -11,6 +11,7 @@ import {hitl} from './hitl';
 import {articles} from './articles';
 import {itemTypes} from './itemTypes';
 import {project} from './project';
+import {invitations} from './invitations';
 import {consensus} from './consensus';
 import {user} from './user';
 import {navigation} from './navigation';
@@ -85,6 +86,7 @@ const copy = {
     articles,
     itemTypes,
     project,
+    invitations,
     consensus,
     user,
     navigation,
@@ -149,6 +151,19 @@ export type CopyNamespace = keyof typeof copy;
 export function t<N extends CopyNamespace>(ns: N, key: keyof (typeof copy)[N]): string {
     const nsObj = copy[ns] as Record<string, string>;
     return nsObj[key as string] ?? '';
+}
+
+/**
+ * A counted sentence: `one` when n is exactly 1, `many` (with `{{n}}` filled) for any other number.
+ * Usage: tn('scope', 3, 'articleCountOne', 'articleCount') => '3 articles'
+ */
+export function tn<N extends CopyNamespace>(
+    ns: N,
+    n: number,
+    one: keyof (typeof copy)[N],
+    many: keyof (typeof copy)[N],
+): string {
+    return n === 1 ? t(ns, one) : t(ns, many).replace('{{n}}', n.toLocaleString('en-US'));
 }
 
 /**

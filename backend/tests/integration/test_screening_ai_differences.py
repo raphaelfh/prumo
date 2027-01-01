@@ -395,7 +395,7 @@ async def test_a_ruling_without_a_second_look_view_is_refused_as_today(
     assert (await results(db, people[0], project, record))[0]["unfit"] is not None
     refused = await _rule(db, people[0], record, "exclude", seen_ruling_id=None)
     assert (refused.status_code, code(refused)) == (409, "SCREENING_NOT_IN_CONFLICT")
-    assert refused.json()["error"]["message"] == "This record is not in conflict."
+    assert refused.json()["error"]["message"] == "This article is not in conflict."
     assert len(await _listed(db, people[1], project)) == 1  # a colleague's look opens nothing
     assert (await _rule(db, people[0], record, "exclude")).status_code == 409
 

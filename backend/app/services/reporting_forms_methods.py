@@ -100,7 +100,7 @@ async def _read_answers(db: AsyncSession, reports: list[_Report]) -> None:
     for run_id, instance_id, field_id, person, kind, value, proposed in rows.all():
         answer = resolve_reviewer_value(kind, value, proposed)
         if answer is not None:
-            # As "Approve & finalize" compares them: the whole envelope, its unit included.
+            # As "Publish" compares them: the whole envelope, its unit included.
             answers[run_id][(instance_id, field_id)][person] = json.dumps(
                 answer, sort_keys=True, default=str
             )

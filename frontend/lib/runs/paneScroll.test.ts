@@ -56,11 +56,13 @@ describe('scrollIntoPane', () => {
     boxes(child, 740, 300, parent, 40, 900);
     const scrollIntoView = vi.fn();
     child.scrollIntoView = scrollIntoView;
+    // What its owner says is sticky above it: a review toolbar here.
+    child.style.scrollMarginTop = '48px';
 
     scrollIntoPane(child, 'start');
 
-    // 740 - 40 = 700 below the pane's top, less the 16px `scroll-mt-4` gap.
-    expect(parent.scrollTop).toBe(500 + 700 - 16);
+    // 740 - 40 = 700 below the pane's top, less the element's own margin.
+    expect(parent.scrollTop).toBe(500 + 700 - 48);
     expect(scrollIntoView).not.toHaveBeenCalled();
     outer.remove();
   });

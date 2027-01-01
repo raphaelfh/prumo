@@ -25,7 +25,8 @@ export interface RunShortcutHandlers {
  * Deliberately absent, and in `RUN_SHORTCUTS` only so the help panel can document
  * them — each is bound through `useKeyboardShortcuts` by what it toggles: ⌘B
  * (sidebar) by RunWorkspaceShell; ⌘⇧B (source panel) by RunHeader.PanelToggle;
- * ⌘↵ (next required field) and ⌘\ (section rail) by SectionNavLayout.
+ * ⌘↵ (next required field) and ⌘\ (section rail) by SectionNavLayout;
+ * ⌘⇧↵ (next question the AI found nothing for) by AIFoundNothingStep.
  */
 export function useRunShortcuts({
   articles,

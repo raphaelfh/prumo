@@ -28,7 +28,7 @@ const fail = (status: number, code: string) =>
 
 const FT_OFF = {
   ta_included: 1,
-  ta_maybe: 2,
+  ta_maybe: 0,
   reports_assessed: null,
   reports_excluded_by_reason: null,
   reports_included: null,
@@ -339,10 +339,26 @@ describe('PrismaCountsPanel', () => {
     renderPanel();
 
     expect(await screen.findByRole('row', {name: 'Records included at title/abstract 1'})).toBeInTheDocument();
-    // Without a full-text step a Maybe waits under Second look: it is never "not assessed".
+    // Without a full-text step a Maybe waits under Second look: it is no outcome, and the server counts none.
     expect(screen.queryByText(/Maybe/)).toBeNull();
     expect(screen.queryByRole('heading', {name: 'Full-text screening'})).toBeNull();
     expect(screen.queryByText('Reports included')).toBeNull();
+  });
+
+  it('gives every record screened its place, those marked Maybe and those without an outcome too', async () => {
+    const counts = {...COUNTS, ...FT_ON, screened: 13, screened_decided: 12, excluded: 6, sought_for_retrieval: 6, ta_included: 5};
+    server.use(http.get(PRISMA_URL, () => ok(counts)));
+    renderPanel();
+
+    for (const name of [
+      'Records screened 13',
+      'Records with an outcome 12',
+      'Records excluded 6',
+      'Records included at title/abstract 5',
+      'Records marked Maybe at title/abstract 1',
+    ]) {
+      expect(await screen.findByRole('row', {name})).toBeInTheDocument();
+    }
   });
 
   it('full text on: the reports box ends in Reports included', async () => {

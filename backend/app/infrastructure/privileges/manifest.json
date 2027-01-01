@@ -1,4 +1,296 @@
 {
+  "columns": {
+    "articles.abstract": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.article_type": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.arxiv_id": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.authors": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.conflicts_of_interest": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.data_availability": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.doi": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.ingestion_source": {
+      "anon": [],
+      "authenticated": [
+        "INSERT"
+      ],
+      "public": []
+    },
+    "articles.issue": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.journal_eissn": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.journal_issn": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.journal_publisher": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.journal_title": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.keywords": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.language": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.license": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.mesh_terms": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.open_access": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.pages": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.pii": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.pmcid": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.pmid": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.project_id": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.publication_day": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.publication_month": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.publication_status": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.publication_year": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.source_lineage": {
+      "anon": [],
+      "authenticated": [
+        "INSERT"
+      ],
+      "public": []
+    },
+    "articles.study_design": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.sync_state": {
+      "anon": [],
+      "authenticated": [
+        "INSERT"
+      ],
+      "public": []
+    },
+    "articles.title": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.url_landing": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.url_pdf": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "articles.volume": {
+      "anon": [],
+      "authenticated": [
+        "INSERT",
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "profiles.avatar_url": {
+      "anon": [],
+      "authenticated": [
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "profiles.full_name": {
+      "anon": [],
+      "authenticated": [
+        "UPDATE"
+      ],
+      "public": []
+    },
+    "zotero_integrations.is_active": {
+      "anon": [],
+      "authenticated": [
+        "UPDATE"
+      ],
+      "public": []
+    }
+  },
   "functions": {
     "assert_project_template_has_active_version()": {
       "anon": [],
@@ -8,13 +300,6 @@
     "assert_workflow_article_coherent()": {
       "anon": [],
       "authenticated": [],
-      "public": []
-    },
-    "calculate_model_progress(uuid,uuid)": {
-      "anon": [],
-      "authenticated": [
-        "EXECUTE"
-      ],
       "public": []
     },
     "can_read_entity_type(uuid,uuid)": {
@@ -69,13 +354,6 @@
     "enter_title_abstract()": {
       "anon": [],
       "authenticated": [],
-      "public": []
-    },
-    "find_user_id_by_email(text,uuid)": {
-      "anon": [],
-      "authenticated": [
-        "EXECUTE"
-      ],
       "public": []
     },
     "get_project_members(uuid)": {
@@ -204,40 +482,28 @@
     "article_annotations": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
     "article_author_links": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
     "article_authors": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
     "article_boxes": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
@@ -267,10 +533,7 @@
     "article_highlights": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
@@ -298,10 +561,7 @@
     "articles": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
@@ -329,30 +589,24 @@
     },
     "extraction_consensus_decisions": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_entity_types": {
       "anon": [],
       "authenticated": [
-        "DELETE",
         "SELECT"
       ],
       "public": []
     },
     "extraction_evidence": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_fields": {
       "anon": [],
       "authenticated": [
-        "DELETE",
         "SELECT"
       ],
       "public": []
@@ -360,10 +614,7 @@
     "extraction_hitl_configs": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
@@ -371,97 +622,65 @@
       "anon": [],
       "authenticated": [
         "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
     "extraction_proposal_records": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_published_states": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_reviewer_decisions": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_reviewer_ready": {
       "anon": [],
-      "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_reviewer_states": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_runs": {
       "anon": [],
-      "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
-      ],
+      "authenticated": [],
       "public": []
     },
     "extraction_template_versions": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
     "extraction_templates_global": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
     "feedback_attachments": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
     "feedback_reports": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
@@ -493,10 +712,7 @@
     "profiles": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
@@ -507,13 +723,15 @@
       ],
       "public": []
     },
+    "project_invitations": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "project_members": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },
@@ -672,10 +890,7 @@
     "zotero_integrations": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     }

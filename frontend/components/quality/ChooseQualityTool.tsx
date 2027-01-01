@@ -15,7 +15,7 @@ import {useHITLProjectTemplates} from '@/hooks/hitl/useHITLProjectTemplates';
 import {useReviewType} from '@/hooks/protocol/useReviewType';
 import type {UseProjectMemberRoleReturn} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
-import {fitsReviewType, toolsByFit} from '@/lib/quality/toolFit';
+import {fitsReviewType, toolsByFit, USUAL_TOOL} from '@/lib/quality/toolFit';
 import type {GlobalTemplateRow} from '@/services/qaTemplateService';
 
 const MADE_FOR = {
@@ -66,7 +66,10 @@ function ToolChoice({projectId}: {projectId: string}) {
         <h2 className="text-base font-medium">{t('qa', 'chooseToolTitle')}</h2>
         <p className="text-[13px] text-muted-foreground">{t('qa', 'chooseToolBody')}</p>
         {reviewType !== null && !someFit && (
-          <p className="text-[13px] text-muted-foreground">{t('qa', 'chooseToolNoneFits')}</p>
+          <p className="text-[13px] text-foreground">
+            {t('qa', 'chooseToolNoneFits')}
+            {reviewType in USUAL_TOOL && ` ${t('qa', USUAL_TOOL[reviewType as keyof typeof USUAL_TOOL])}`}
+          </p>
         )}
       </div>
       {tools.length === 0 ? (

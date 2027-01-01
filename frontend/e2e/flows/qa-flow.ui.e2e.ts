@@ -7,7 +7,7 @@
  *      + parks Run in EXTRACT).
  *   2. Visit /projects/{pid}/articles/{aid}/quality-assessment/{globalTemplateId}.
  *   3. Verify the form rendered and the staged header action is wired
- *      (Start consensus → Approve & finalize; extraction-HITL parity).
+ *      (Start consensus → Publish; extraction-HITL parity).
  *   4. Reload the page and verify the run + project_template_id are reused
  *      (idempotent session).
  *
@@ -144,17 +144,17 @@ test.describe("Quality Assessment HITL flow", () => {
     await page.goto(
       `${env.frontendUrl}/projects/${env.projectId}/articles/${env.articleId}/quality-assessment/${qaTemplateId}`,
     );
-    await expect(page.getByTestId("qa-kind-badge")).toContainText("Quality Assessment");
+    await expect(page.getByTestId("qa-kind-badge")).toContainText("Quality assessment");
     await expect(page.getByTestId("qa-form-panel")).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("qa-domains")).toBeVisible({ timeout: 15000 });
-    // The staged action lives in RunHeader.PrimaryAction — label depends on
-    // role: "Start consensus" (manager) or "Finish assessment" (reviewer).
+    // The staged action lives in RunHeader.PrimaryAction. A manager who may
+    // also fill the form finishes their own work first.
     await expect(
       page.getByRole("button", { name: /start consensus|finish assessment/i }).first(),
     ).toBeVisible();
   });
 
-  test("Staged publish: Start consensus, then Approve & finalize", async ({ page, request }) => {
+  test("Staged publish: Start consensus, then Publish", async ({ page, request }) => {
     // The longest flow in the suite: login, arrange the run back to EXTRACT,
     // load the form, fill a field, drive TWO stage transitions, follow the
     // end-of-queue redirect, then reload and re-read the run. It does not fit
@@ -231,9 +231,7 @@ test.describe("Quality Assessment HITL flow", () => {
 
     // Pick an option that DIFFERS from what the field already holds. Autosave
     // persists a per-reviewer decision on CHANGE, so re-picking the current
-    // value writes nothing — and a run whose fields were seeded by a reopen
-    // already holds the first option, which is exactly how this suite used to
-    // advance a decision-less run into the unrecoverable consensus state.
+    // value writes nothing, and the run would reach consensus with no decision.
     const current = ((await trigger.textContent()) ?? "").trim();
     await trigger.click();
     const options = page.locator("[role='option']");
@@ -270,21 +268,27 @@ test.describe("Quality Assessment HITL flow", () => {
 
     // Staged flow (extraction parity): the manager opens consensus first —
     // the run must LAND on the consensus stage, never skip it.
-    const startConsensus = page.getByRole("button", { name: /start consensus/i });
-    await expect(startConsensus).toBeEnabled({ timeout: 5000 });
-    await startConsensus.click();
+    // Nobody finished, so it waits in the menu and asks first.
+    await page.getByRole("button", { name: /more options/i }).click();
+    await page.getByRole("menuitem", { name: /start consensus/i }).click();
+    const question = page.getByRole("alertdialog");
+    await expect(question).toContainText(/Finished: 0 of \d+ reviewers/);
+    await question.getByRole("button", { name: /start consensus/i }).click();
     await expect(
       page.getByTestId("run-stage-current").filter({ hasText: /consensus/i }),
     ).toBeVisible({ timeout: 30000 });
 
-    // Then Approve & finalize publishes the agreed value and finalizes
+    // Then Publish publishes the agreed value and finalizes
     // (single reviewer → no divergence → the gate is open).
     const qaRunUrl =
       `${env.frontendUrl}/projects/${env.projectId}/articles/${env.articleId}`
       + `/quality-assessment/${qaTemplateId}`;
-    const approveButton = page.getByRole("button", { name: /approve & finalize/i });
+    const approveButton = page.getByRole("button", { name: "Publish", exact: true });
     await expect(approveButton).toBeEnabled({ timeout: 5000 });
     await approveButton.click();
+    // One answer out of the whole instrument: publishing says what is missing, and goes on.
+    await expect(question).toContainText(/Required questions with no answer: \d+/);
+    await question.getByRole("button", { name: "Publish", exact: true }).click();
 
     // The article is done, so the screen leaves it: the next article in the
     // worklist, or the project's quality tab at end-of-queue (2026-08-22).
@@ -294,15 +298,15 @@ test.describe("Quality Assessment HITL flow", () => {
     );
 
     // Re-open the finalized run: the RunHeader RunStatus chip
-    // (data-testid="run-stage-current") reads "Finalized", and survives a reload.
+    // (data-testid="run-stage-current") reads "Published", and survives a reload.
     await page.goto(qaRunUrl);
     await expect(
-      page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),
+      page.getByTestId("run-stage-current").filter({ hasText: /published/i }),
     ).toBeVisible({ timeout: 30000 });
 
     await page.reload();
     await expect(
-      page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),
+      page.getByTestId("run-stage-current").filter({ hasText: /published/i }),
     ).toBeVisible({ timeout: 20000 });
 
     // Confirm via API: run is in stage=finalized.

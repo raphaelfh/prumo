@@ -236,7 +236,7 @@ def test_publication_nonconforming_number_keeps_raw_text():
 
 @pytest.mark.parametrize(
     ("code", "abbr"),
-    [("no_information", "NI"), ("not_applicable", "NA"), ("not_evaluated", "NE")],
+    [("no_information", "NR"), ("not_applicable", "NA"), ("not_evaluated", "NE")],
 )
 def test_absent_marker_is_abbreviated_only_in_publication(code, abbr):
     v = _ev("absent", absent_code=code)
@@ -292,7 +292,7 @@ def test_publication_falsy_values_are_not_blank():  # Review Focus 1
 
 
 def test_footnotes_fixed_order_only_used():
-    assert publication_footnotes({"NE", "NI"}) == ("NI = No information", "NE = Not evaluated")
+    assert publication_footnotes({"NE", "NR"}) == ("NR = Not reported", "NE = Not evaluated")
     assert publication_footnotes(set()) == ()
     assert publication_footnotes({SCOPE_MARKER, "NA"})[0] == "NA = Not applicable"
     assert publication_footnotes({SCOPE_MARKER})[0].startswith("NA* = ")

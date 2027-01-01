@@ -2,8 +2,8 @@
  * The run screen both kinds render (extraction, quality assessment): the
  * split workspace (form left, reader right), the run header with its ⌘K
  * palette and keyboard shortcuts, the published/revision banner, the
- * editability context the form reads, the consensus resolve table, and the
- * reopen-to-extract confirm.
+ * contexts the form reads (editability, what was published before), the
+ * consensus resolve table, and the question before a step others feel.
  *
  * Everything lifecycle-shaped comes from `useRunLifecycleScreen`; a screen
  * supplies only what is its own — its title, progress, AI actions, form panel
@@ -15,8 +15,10 @@ import { History } from 'lucide-react';
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
 import { HITLPublishedBanner } from '@/components/runs/HITLStatusBadges';
+import { PublishedBeforeProvider } from '@/components/runs/PublishedBefore';
 import { RunEditabilityProvider } from '@/components/runs/RunEditabilityContext';
 import { RunPdfContent } from '@/components/runs/RunPdfContent';
+import { RunQuestionDialog } from '@/components/runs/RunQuestionDialog';
 import type {
   ComparisonEntityType,
   ComparisonInstance,
@@ -28,13 +30,12 @@ import { RunHeader } from '@/components/runs/header';
 // app-wide NotificationCenter, which reaches the supabase client, and the
 // shared compound must stay free of that.
 import { Utility } from '@/components/runs/header/Utility';
-import { ReopenExtractionDialog } from '@/components/extraction/dialogs/ReopenExtractionDialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebar } from '@/contexts/SidebarContext';
-import type { SaveState } from '@/hooks/runs';
 import type { RunLifecycleScreen, RunWorklist } from '@/hooks/runs/useRunLifecycleScreen';
 import type { RunReader } from '@/hooks/runs/useRunReader';
 import { useRunShortcuts } from '@/hooks/runs/useRunShortcuts';
+import type { RunValues } from '@/hooks/runs/useRunValues';
 import type { RunViewResponse } from '@/hooks/runs/types';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
 import { t } from '@/lib/copy';
@@ -62,7 +63,8 @@ export interface RunScreenShellProps {
   title: string;
   titleAdornment?: ReactNode;
   progress: { completed: number; total: number; pct: number };
-  save: { state: SaveState | undefined; lastSavedAt: Date | null | undefined };
+  /** The form's values: their save state, and what was published before a reopen. */
+  values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'keepPublished'>;
   ai: {
     pendingCount: number;
     canExtract: boolean;
@@ -76,7 +78,7 @@ export interface RunScreenShellProps {
 }
 
 export function RunScreenShell(props: RunScreenShellProps) {
-  const { lifecycle, runDetail, permissions, worklist, reader } = props;
+  const { lifecycle, runDetail, permissions, worklist, reader, values } = props;
   const { kind, stage, compare, reopen, reveal, consensus } = lifecycle;
   const spec = runScreenSpec(kind);
   // App navigation sidebar (provided by RunWorkspaceShell): SidebarToggle + ⌘B
@@ -110,20 +112,27 @@ export function RunScreenShell(props: RunScreenShellProps) {
   // Each palette entry mirrors a control reachable in the current stage and role.
   const paletteActions: { id: string; label: string; run: () => void }[] = [];
   if (compare.available) {
-    paletteActions.push({ id: 'compare', label: spec.paletteCompare, run: compare.toggle });
+    paletteActions.push({ id: 'compare', label: t('runs', 'compareToggleLabel'), run: compare.toggle });
+  }
+  if (lifecycle.startConsensus) {
+    paletteActions.push({
+      id: 'start-consensus',
+      label: t('extraction', 'runHeaderStartConsensus'),
+      run: lifecycle.startConsensus,
+    });
   }
   if (spec.paletteOffersReopen && reopen.canReopen) {
     paletteActions.push({
       id: 'reopen',
-      label: spec.menu.reopenRevision,
-      run: () => void reopen.reopenRevision(),
+      label: t('runs', 'reopenForRevision'),
+      run: reopen.reopenRevision,
     });
   }
   if (spec.paletteOffersReopen && reopen.canReopenToExtract) {
     paletteActions.push({
       id: 'reopen-extraction',
-      label: spec.menu.reopenToExtract,
-      run: () => reopen.setConfirmOpen(true),
+      label: spec.reopenToExtract,
+      run: reopen.reopenToExtract,
     });
   }
   paletteActions.push({ id: 'panel', label: t('runs', 'togglePanel'), run: reader.pdf.toggle });
@@ -171,8 +180,10 @@ export function RunScreenShell(props: RunScreenShellProps) {
             />
           )}
           <RunHeader.Save
-            state={props.save.state ?? 'idle'}
-            lastSavedAt={props.save.lastSavedAt ?? null}
+            state={values.saveState}
+            lastSavedAt={values.lastSavedAt}
+            // A refused retry is told by the slot itself.
+            onRetry={() => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
             hidden={stage === null || lifecycle.finalized}
           />
         </RunHeader.Left>
@@ -207,17 +218,23 @@ export function RunScreenShell(props: RunScreenShellProps) {
           <RunHeader.PrimaryAction />
           <Utility
             onGoToArticle={pageable && !paged ? () => openPalette('more') : undefined}
-            onTogglePanel={reader.pdf.toggle}
+            // A phone has the switch at the bottom (RunSplitShell).
+            onTogglePanel={reader.pdf.compact ? undefined : reader.pdf.toggle}
             moreRef={moreRef}
           >
+            {lifecycle.startConsensus && (
+              <RunHeader.MenuItem onSelect={lifecycle.startConsensus}>
+                {t('extraction', 'runHeaderStartConsensus')}
+              </RunHeader.MenuItem>
+            )}
             {reopen.canReopen && (
-              <RunHeader.MenuItem onSelect={() => void reopen.reopenRevision()}>
-                {reopen.reopening ? spec.menu.reopening : spec.menu.reopenRevision}
+              <RunHeader.MenuItem onSelect={reopen.reopenRevision}>
+                {t('runs', reopen.reopening ? 'reopening' : 'reopenForRevision')}
               </RunHeader.MenuItem>
             )}
             {reopen.canReopenToExtract && (
-              <RunHeader.MenuItem onSelect={() => reopen.setConfirmOpen(true)}>
-                {spec.menu.reopenToExtract}
+              <RunHeader.MenuItem onSelect={reopen.reopenToExtract}>
+                {spec.reopenToExtract}
               </RunHeader.MenuItem>
             )}
           </Utility>
@@ -238,14 +255,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           (paletteOpener === 'counter' ? counterRef : moreRef).current?.focus();
         }}
       />
-      <ReopenExtractionDialog
-        kind={kind}
-        open={reopen.confirmOpen}
-        onOpenChange={reopen.setConfirmOpen}
-        resolvedCount={consensus.resolvedCount}
-        onConfirm={reopen.reopenToExtract}
-        pending={reopen.reopenToExtractPending}
-      />
+      <RunQuestionDialog question={lifecycle.question} onClose={lifecycle.dismissQuestion} />
     </>
   );
 
@@ -255,12 +265,11 @@ export function RunScreenShell(props: RunScreenShellProps) {
     lifecycle.inConsensusStage && runDetail && consensusInputs ? (
       <div className="h-full min-h-0 overflow-y-auto" data-testid={`${kind}-consensus-area`}>
         <ConsensusResolutionPanel
-          runDetail={runDetail}
+          resolution={consensus.resolution}
           summary={lifecycle.reviewers.summary}
           entityTypes={consensusInputs.entityTypes}
           instances={consensusInputs.instances}
           ownValues={consensusInputs.ownValues}
-          requiredCoords={consensus.requiredCoords}
           peersRevealed={!!runDetail.peers_revealed}
           reviewerLabelById={lifecycle.reviewers.profiles.labelById}
           reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
@@ -275,18 +284,25 @@ export function RunScreenShell(props: RunScreenShellProps) {
           }}
           onSelectExisting={consensus.onSelectExisting}
           onManualOverride={consensus.onManualOverride}
-          onFinalize={consensus.onApproveFinalize}
           isResolving={consensus.resolving}
-          isFinalizing={consensus.finalizing}
-          // The header owns Approve & finalize.
-          showFinalize={false}
         />
       </div>
     ) : (
       props.formPanel
     );
 
+  // Both the banner's "Keep all" and every question's "Published before" read these.
   return (
+    <RunEditabilityProvider
+      stage={stage}
+      // Gates "Run by {name}".
+      showPeerIdentity={lifecycle.showPeerIdentity}
+      // The viewer role renders read-only.
+      forceReadOnly={permissions.userRole === 'viewer'}
+    >
+    <PublishedBeforeProvider
+      value={{ before: values.publishedBefore, values: values.values, keep: values.keepPublished, busy: values.saving }}
+    >
     <RunSplitShell
       pdfState={reader.pdf}
       viewerStore={reader.viewerStore}
@@ -298,30 +314,24 @@ export function RunScreenShell(props: RunScreenShellProps) {
           finalized={reopen.published}
           canReopen={reopen.canReopen}
           parentRunId={lifecycle.parentRunId}
-          onReopen={() => void reopen.reopenRevision()}
+          onReopen={reopen.reopenRevision}
           reopening={reopen.reopening}
+          lockedByConsensus={lifecycle.lockedByConsensus}
         />
       }
-      formPanel={
-        // The viewer role renders read-only; showPeerIdentity gates "Run by {name}".
-        <RunEditabilityProvider
-          stage={stage}
-          showPeerIdentity={lifecycle.showPeerIdentity}
-          forceReadOnly={permissions.userRole === 'viewer'}
-        >
-          {formPanel}
-        </RunEditabilityProvider>
-      }
+      formPanel={formPanel}
       pdfPanel={
         <RunPdfContent
           articleId={props.articleId}
           projectId={props.projectId}
           store={reader.viewerStore}
           expanded={reader.pdf.isExpanded}
-          onToggleExpand={reader.pdf.toggleExpanded}
+          onToggleExpand={reader.pdf.compact ? undefined : reader.pdf.toggleExpanded}
         />
       }
     />
+    </PublishedBeforeProvider>
+    </RunEditabilityProvider>
   );
 }
 

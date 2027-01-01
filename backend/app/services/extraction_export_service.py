@@ -64,7 +64,6 @@ from app.services.derived_judgment_service import (
     scope_filtered_values,
     warn_dangling_spec_refs,
 )
-from app.services.entity_key import key_of
 from app.services.exports.ai_proposal_projection import (
     EngineFacts,
     load_evidence_summaries,
@@ -222,8 +221,8 @@ class ArticleDescriptor:
     template_version: int | None = None
     # (entity_type_id, parent_instance_id) → ORDERED instance ids; read in exports/descriptors.py.
     entries: dict[tuple[UUID, UUID | None], tuple[UUID, ...]] = field(default_factory=dict)
-    # Keyed instance id -> trimmed label (rule 6).
-    keyed_labels: Mapping[UUID, str] = field(default_factory=dict)
+    # Instance id -> the trimmed name it was given (rule 6); read for repeating sections.
+    entry_labels: Mapping[UUID, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -859,11 +858,15 @@ class ExtractionExportService(LoggerMixin):
     def format_filename(
         project_name: str,
         template_name: str,
-        mode: ExportMode,
+        contents: str,
+        mode: ExportMode | None,
         *,
         generated_at: datetime | None = None,
     ) -> str:
-        """Return ``{project}_{template}_{mode}_{YYYYMMDD-HHMMSS}.xlsx``.
+        """Return ``{project}_{template}_{contents}_{mode}_{YYYYMMDD-HHMMSS}.xlsx``.
+
+        ``contents`` is the kind of file, so that two kinds saved in one folder are
+        told apart. ``mode`` is None for a file whose answers do not depend on it.
 
         All non-filename-safe characters are collapsed to ``_``. The
         timestamp is in UTC — predictable for logs/audit; the dialog's
@@ -873,7 +876,8 @@ class ExtractionExportService(LoggerMixin):
         parts = [
             file_name_part(project_name) or "project",
             file_name_part(template_name) or "template",
-            mode.value,
+            contents,
+            *([mode.value] if mode else []),
             ts,
         ]
         return f"{'_'.join(parts)}.xlsx"
@@ -909,14 +913,11 @@ class ExtractionExportService(LoggerMixin):
         try:
             template = await owned_template(self.db, project_id=project_id, template_id=template_id)
         except ProjectTemplateNotFoundError as exc:
-            raise NotFoundError("Project template") from exc
+            raise NotFoundError("Form") from exc
 
         version = await self._template_versions_repo().get_active(template_id)
         if version is None:
-            raise NotFoundError(
-                f"Project template {template_id} has no active version. "
-                "Configure the template before exporting."
-            )
+            raise NotFoundError("Published version of this form")
         return template, version
 
     async def _pinned_version_rows(
@@ -1058,7 +1059,7 @@ class ExtractionExportService(LoggerMixin):
     ) -> list[ArticleDescriptor]:
         """One descriptor per article. ``entries`` takes EVERY instance,
         containers included: a container is the parent key its children are
-        grouped under. A keyed instance carries its trimmed label (rule 6)."""
+        grouped under. Every instance carries its trimmed label (rule 6)."""
         instances_by_run = await self._load_instances_for_runs(kept_run_ids)
         out: list[ArticleDescriptor] = []
         for aid in article_ids:
@@ -1075,9 +1076,7 @@ class ExtractionExportService(LoggerMixin):
                     pmid=ref.pmid if ref else None,
                     template_version=version_numbers.get(run.version_id),
                     entries=build_entries(insts),
-                    keyed_labels={
-                        i.id: (i.label or "").strip() for i in insts if key_of(i) is not None
-                    },
+                    entry_labels={i.id: (i.label or "").strip() for i in insts},
                 )
             )
         return out

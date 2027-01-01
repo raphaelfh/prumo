@@ -1,5 +1,5 @@
 /**
- * The empty project: Import references (the same menu as the toolbar), Add
+ * The empty project: Import articles (the same menu as the toolbar), Add
  * manually, and a way to plan eligibility first.
  */
 import {render, screen} from '@testing-library/react';
@@ -24,8 +24,9 @@ vi.mock('@/services/externalSelectionService', () => ({
 }));
 
 vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => zotero}));
+const member = vi.hoisted(() => ({role: 'reviewer'}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
-  useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
+  useProjectMemberRole: () => ({role: member.role, isManager: false, loading: false}),
 }));
 
 const ARTICLE = {id: 'a1', title: 'First', project_id: 'p1'} as Article;
@@ -57,22 +58,32 @@ beforeEach(() => {
 });
 
 describe('ArticlesList empty project', () => {
-  it('offers Import references, Add manually and Plan eligibility first', async () => {
+  it('offers the ways to add references, and the eligibility criteria', async () => {
     const {onOpenAddArticle} = renderList([]);
 
-    expect(screen.getByRole('button', {name: 'Import references'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import articles'})).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Add manually'}));
     expect(onOpenAddArticle).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('link', {name: 'Plan eligibility first'})).toHaveAttribute(
+    expect(screen.getByRole('link', {name: 'See the eligibility criteria'})).toHaveAttribute(
       'href',
       expect.stringContaining('tab=protocol&section=eligibility'),
     );
   });
 
+  it('offers a viewer none of them, and says who can', () => {
+    member.role = 'viewer';
+    renderList([]);
+    member.role = 'reviewer';
+
+    expect(screen.getByText('A manager or a reviewer adds the articles. They will show here.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Import articles'})).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Search PubMed'})).toBeNull();
+  });
+
   it('the empty state and the toolbar open the same three import methods', async () => {
     const user = userEvent.setup();
     const first = renderList([]);
-    await user.click(screen.getByRole('button', {name: 'Import references'}));
+    await user.click(screen.getByRole('button', {name: 'Import articles'}));
     const fromEmpty = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
     first.unmount();
 
@@ -86,7 +97,7 @@ describe('ArticlesList empty project', () => {
 
   it('opens the chosen method', async () => {
     const {onOpenImport} = renderList([]);
-    await userEvent.click(screen.getByRole('button', {name: 'Import references'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Import articles'}));
     await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
     expect(onOpenImport).toHaveBeenCalledWith('ris');
   });
@@ -94,7 +105,7 @@ describe('ArticlesList empty project', () => {
   it('routes Zotero to settings when it is not configured', async () => {
     zotero.data = null;
     const {onOpenImport} = renderList([]);
-    await userEvent.click(screen.getByRole('button', {name: 'Import references'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Import articles'}));
     await userEvent.click(await screen.findByRole('menuitem', {name: 'Zotero library'}));
     expect(onOpenImport).not.toHaveBeenCalled();
     expect(screen.getByTestId('where')).toHaveTextContent('/settings');
