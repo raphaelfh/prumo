@@ -226,7 +226,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   await owner.getByRole("tab", { name: "Full text 2", exact: true }).click();
   await expect(owner).toHaveURL(/[?&]screeningTab=full_text\b/);
   await expect(headline(owner)).toHaveText("2 left");
-  await expect(owner.getByText("1 has no PDF.")).toBeVisible();
+  await expect(owner.getByText("1 of these still needs a PDF.")).toBeVisible();
 
   // 6. Reviewer B at full text: Start opens the first report. The one with a PDF shows it and is
   //    excluded with a criterion by key; the one without says so and is answered Not retrieved.
@@ -257,16 +257,14 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
       expect((await saved).status()).toBe(200);
     }
   }
-  await expect(ftReviewer.getByText("1 has no PDF.")).toBeVisible();
 
-  // 6b. The old Missing PDFs address lists Gamma alone, though it is answered; a PDF added from
-  //     its page leaves the outcome alone. Nothing is asserted on the page while the upload
+  // 6b. The old Missing PDFs address has nothing to list: Not retrieved waits for no PDF. One added
+  //     later from the page of Gamma leaves the outcome alone. Nothing is asserted on the page while the upload
   //     dialog is open (Radix hides it from role queries).
   await ftReviewer.goto(`${FULL_TEXT_URL}&pdf=missing&status=all`);
   await expect(ftReviewer).toHaveURL(/[?&]show=all&pdf=missing\b|[?&]pdf=missing&show=all\b/);
-  await expect(ftReviewer.getByRole("button", { name: "Show all", exact: true })).toBeVisible();
-  await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
-  await expect(ftReviewer.getByRole("button", { name: ALPHA.title, exact: true })).toHaveCount(0);
+  await expect(ftReviewer.getByText("No full text needs a PDF now.")).toBeVisible();
+  await ftReviewer.getByRole("button", { name: "Show all", exact: true }).click();
   await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
   await ftReviewer.getByRole("button", { name: "Add PDF", exact: true }).click();
   await addPdfInDialog(ftReviewer, "gamma.pdf");
@@ -274,7 +272,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   await ftReviewer.goto(`${FULL_TEXT_URL}&list=1`);
   await expect(ftReviewer).toHaveURL(/[?&]show=all\b/);
   await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
-  await expect(ftReviewer.getByText(/no PDF/)).toHaveCount(0);
+  await expect(ftReviewer.getByText(/needs? a PDF/)).toHaveCount(0);
   await ftContext.close();
 
   // 7. Owner: PRISMA counts the outcomes of both phases.

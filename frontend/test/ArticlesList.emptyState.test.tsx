@@ -24,8 +24,9 @@ vi.mock('@/services/externalSelectionService', () => ({
 }));
 
 vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => zotero}));
+const member = vi.hoisted(() => ({role: 'reviewer'}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
-  useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
+  useProjectMemberRole: () => ({role: member.role, isManager: false, loading: false}),
 }));
 
 const ARTICLE = {id: 'a1', title: 'First', project_id: 'p1'} as Article;
@@ -57,16 +58,26 @@ beforeEach(() => {
 });
 
 describe('ArticlesList empty project', () => {
-  it('offers Import references, Add manually and Plan eligibility first', async () => {
+  it('offers the ways to add references, and the eligibility criteria', async () => {
     const {onOpenAddArticle} = renderList([]);
 
     expect(screen.getByRole('button', {name: 'Import references'})).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Add manually'}));
     expect(onOpenAddArticle).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('link', {name: 'Plan eligibility first'})).toHaveAttribute(
+    expect(screen.getByRole('link', {name: 'See the eligibility criteria'})).toHaveAttribute(
       'href',
       expect.stringContaining('tab=protocol&section=eligibility'),
     );
+  });
+
+  it('offers a viewer none of them, and says who can', () => {
+    member.role = 'viewer';
+    renderList([]);
+    member.role = 'reviewer';
+
+    expect(screen.getByText('A manager or a reviewer adds the references. They will show here.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Import references'})).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Search PubMed'})).toBeNull();
   });
 
   it('the empty state and the toolbar open the same three import methods', async () => {

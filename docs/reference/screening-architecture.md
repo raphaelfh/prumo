@@ -37,7 +37,7 @@ The frontend is under `frontend/components/screening/`; the design is
   means Title & abstract. The decision replaces the history entry.
 - `title/RecordsPage.tsx` is the page of both phases. Its counts and filters read only the caller's own rows. The
   list asks for AI matches only once the person chose Answered or All, and only for answered rows in sight. The order
-  by match comes only under AI first. Counts of missing PDFs, and their filter (`pdf`), are of the records shown.
+  by match comes only under AI first. Counts of missing PDFs, and their filter (`pdf`), are of the records shown that have no file and no outcome (`needsPdf`).
 - An answer given on a record opened from a list goes back to that list. `title/listMemory.ts` keeps its search and
   the place of the row until it shows again; if the row has left, the next one takes the focus. Another tab or
   section forgets both. Only the queue goes on by itself.

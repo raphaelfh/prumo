@@ -2,9 +2,13 @@
 
 Pure: no database. ``choose_next_action`` reads only :class:`OverviewFacts`, which the
 projection fills from caller-scoped figures, so the choice can reveal nothing the caller's
-own figures do not. Order: a conflict the caller may settle, then the caller's own
-queue (full text before title/abstract), then, for a manager only, the next open setup
-step. A viewer gets none.
+own figures do not. Order: a conflict the caller may settle; the caller's own queue, title and
+abstract while it has any, then the full texts they can read, then the PDFs those still lack.
+After that a manager gets the next open step of the project, from the references to Reporting,
+and a reviewer the included reports that are left for them. While nobody chose who decides a
+manager's own queue waits: starting is their step. A viewer gets none.
+
+``count`` is the figure the action is about; the client never derives it.
 """
 
 from __future__ import annotations
@@ -15,19 +19,36 @@ from app.schemas.project_overview import OverviewActionKey, OverviewNextAction
 
 _TA = "?tab=screening&screeningTab=title_abstract"
 _FT = "?tab=screening&screeningTab=full_text"
+_EXTRACTION = "?tab=extraction&scope=included"
+_QUALITY = "?tab=quality&scope=included"
 
 #: THE href of each action: an app-relative query string the client renders as a link.
 HREFS: dict[OverviewActionKey, str] = {
     "import_references": "?tab=articles",
     "plan_eligibility": "?tab=protocol&section=eligibility",
+    "compare_duplicates": "?tab=screening&screeningTab=duplicates",
     "set_up_screening": _TA,
     "screen_title_abstract": _TA,
     "screen_full_text": _FT,
     "resolve_conflicts": "?tab=screening&screeningTab=second_look",
     "attach_missing_pdfs": f"{_FT}&show=all&pdf=missing",
     "set_up_extraction": "?tab=extraction&extractionTab=configuration",
-    "open_included_reports": "?tab=extraction&scope=included",
+    "extract_reports": _EXTRACTION,
+    "open_included_reports": _EXTRACTION,
+    "choose_quality_tool": "?tab=quality&qaTab=configuration",
+    "assess_reports": _QUALITY,
+    "open_quality_reports": _QUALITY,
+    "open_reporting": "?tab=prisma",
 }
+
+
+@dataclass(frozen=True, slots=True)
+class StageFacts:
+    """Extraction or quality: ``yours`` are the unpublished reports the caller has not finished."""
+
+    templates: int
+    published: int
+    yours: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,28 +58,37 @@ class OverviewFacts:
     can_arbitrate: bool
     total_references: int
     inclusion_criteria: int
+    duplicate_groups: int
     screening_configured: bool
-    full_text_enabled: bool
     missing_pdfs: int
     to_screen_title_abstract: int
     to_screen_full_text: int
-    conflicts_title_abstract: int
-    conflicts_full_text: int
+    """Full texts that wait for the caller and have a PDF."""
+    full_texts_without_pdf: int
+    """Full texts that wait for the caller and have none."""
+    conflicts: int
+    undecided: int
+    """Records of both phases with no outcome yet, whoever they wait for."""
     in_scope: int
-    extraction_templates: int
+    extraction: StageFacts
+    quality: StageFacts
 
 
-def _action(key: OverviewActionKey) -> OverviewNextAction:
-    return OverviewNextAction(label_key=key, href=HREFS[key])
+def _action(key: OverviewActionKey, count: int | None = None) -> OverviewNextAction:
+    return OverviewNextAction(label_key=key, href=HREFS[key], count=count)
 
 
 def _personal_work(f: OverviewFacts) -> OverviewNextAction | None:
-    if f.conflicts_full_text > 0 or f.conflicts_title_abstract > 0:
-        return _action("resolve_conflicts")
-    if f.can_review and f.to_screen_full_text > 0:
-        return _action("screen_full_text")
-    if f.can_review and f.to_screen_title_abstract > 0:
-        return _action("screen_title_abstract")
+    if f.conflicts > 0:
+        return _action("resolve_conflicts", f.conflicts)
+    if not f.can_review or (f.can_manage and not f.screening_configured):
+        return None
+    if f.to_screen_title_abstract > 0:
+        return _action("screen_title_abstract", f.to_screen_title_abstract)
+    if f.to_screen_full_text > 0:
+        return _action("screen_full_text", f.to_screen_full_text)
+    if f.full_texts_without_pdf > 0:
+        return _action("attach_missing_pdfs", f.missing_pdfs)
     return None
 
 
@@ -67,22 +97,55 @@ def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
         return _action("import_references")
     if f.inclusion_criteria == 0:
         return _action("plan_eligibility")
+    if f.duplicate_groups > 0:
+        return _action("compare_duplicates", f.duplicate_groups)
     if not f.screening_configured:
         return _action("set_up_screening")
-    if f.full_text_enabled and f.missing_pdfs > 0:
-        return _action("attach_missing_pdfs")
-    if f.in_scope > 0:
-        return _action(
-            "set_up_extraction" if f.extraction_templates == 0 else "open_included_reports"
-        )
+    if f.missing_pdfs > 0:
+        return _action("attach_missing_pdfs", f.missing_pdfs)
+    if f.in_scope == 0:
+        return None
+    if f.extraction.templates == 0:
+        return _action("set_up_extraction", f.in_scope)
+    if f.extraction.published < f.in_scope:
+        return _action("open_included_reports", f.in_scope - f.extraction.published)
+    if f.quality.templates == 0:
+        return _action("choose_quality_tool", f.in_scope)
+    if f.quality.published < f.in_scope:
+        return _action("open_quality_reports", f.in_scope - f.quality.published)
     return None
+
+
+def _reviewer_step(f: OverviewFacts) -> OverviewNextAction | None:
+    if f.extraction.yours > 0:
+        return _action("extract_reports", f.extraction.yours)
+    if f.quality.yours > 0:
+        return _action("assess_reports", f.quality.yours)
+    return None
+
+
+def _all_published(f: OverviewFacts) -> bool:
+    """Nothing of the project is open any more: every record has an outcome and every included
+    report is published in both stages."""
+    return (
+        f.undecided == 0
+        and f.in_scope > 0
+        and all(
+            stage.templates > 0 and stage.published >= f.in_scope
+            for stage in (f.extraction, f.quality)
+        )
+    )
 
 
 def choose_next_action(f: OverviewFacts) -> OverviewNextAction | None:
     """The one primary action for the caller, or ``None`` (a viewer, or nothing to do)."""
     if not (f.can_manage or f.can_review or f.can_arbitrate):
         return None
-    personal = _personal_work(f)
-    if personal is not None:
-        return personal
-    return _manager_step(f) if f.can_manage else None
+    action = _personal_work(f)
+    if action is None and f.can_manage:
+        action = _manager_step(f)
+    elif action is None and f.can_review:
+        action = _reviewer_step(f)
+    if action is None and _all_published(f):
+        return _action("open_reporting", f.in_scope)
+    return action

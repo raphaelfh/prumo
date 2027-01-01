@@ -18,7 +18,10 @@ describe('pdf filter param', () => {
     expect(params.toString()).toBe('tab=screening&scope=all');
   });
 
-  it('counts every row without a PDF', () => {
-    expect(missingPdfCount([{has_pdf: true}, {has_pdf: false}, {has_pdf: false}])).toBe(2);
+  it('counts the reports without a PDF that have no outcome yet', () => {
+    const report = (has_pdf: boolean, outcome: string | null = null) => ({has_pdf, outcome});
+    expect(
+      missingPdfCount([report(true), report(false), report(false), report(false, 'not_retrieved'), report(false, 'exclude')]),
+    ).toBe(2);
   });
 });

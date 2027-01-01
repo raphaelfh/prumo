@@ -1,7 +1,7 @@
 /** Why there is no offer to agree to, and the way on. */
-import {Link} from 'react-router';
 
 import {EngineWayOn} from '@/components/ai/EngineProblem';
+import {EligibilityLink} from '@/components/protocol/EligibilityLink';
 import {Button} from '@/components/ui/button';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {ApiError} from '@/integrations/api/client';
@@ -15,9 +15,9 @@ export const LINK = `relative inline-block text-foreground underline ${COARSE_HI
 /** To the protocol, where the criteria are. */
 export function CriteriaLink() {
   return (
-    <Link to={{search: '?tab=protocol&section=eligibility'}} className={LINK}>
+    <EligibilityLink className={LINK}>
       {t('screeningHome', 'criteriaLink')}
-    </Link>
+    </EligibilityLink>
   );
 }
 

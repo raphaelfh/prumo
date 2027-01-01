@@ -63,6 +63,7 @@ export function OverviewTab({projectId, projectName, onOpenImport, onOpenAddArti
       {data.references.total === 0 ? (
         <OverviewNewProject
           projectId={projectId}
+          protocol={data.protocol}
           canAct={!readOnly}
           onOpenImport={onOpenImport}
           onOpenAddArticle={onOpenAddArticle}

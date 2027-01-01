@@ -113,7 +113,7 @@ describe('creating a project', () => {
     expect(await create({how: 'records', name: '  My records  '})).toBe('created');
 
     expect(createProject).toHaveBeenCalledWith('My records');
-    expect(result.current.address).toBe('/projects/new-1');
+    expect(result.current.address).toBe('/projects/new-1?tab=articles');
     expect(startTextOf('new-1')).toBe(IDEA);
     expect(startTextOf(NEW_PROJECT)).toBe('');
     expect(takeArrival('new-1', 'draft')).toBe(false);

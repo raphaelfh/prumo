@@ -16,9 +16,14 @@ from app.core.error_handler import NotFoundError
 from app.main import app
 from app.models.article import ArticleFile
 from app.models.extraction import ExtractionRun, ExtractionRunStage
+from app.models.extraction_versioning import TemplateKind
 from app.models.screening import FULL_TEXT
+from app.repositories.extraction_reviewer_ready_repository import (
+    ExtractionReviewerReadyRepository,
+)
 from app.schemas.project_details import ProjectDetailsExpected, ProjectDetailsFields
 from app.schemas.project_overview import OverviewProtocol, ProjectOverviewRead
+from app.services.prisma_service import prisma_counts
 from app.services.project_details_service import update_details
 from app.services.project_overview_service import build_overview
 from app.services.protocol_version_service import (
@@ -26,7 +31,8 @@ from app.services.protocol_version_service import (
     latest_version_number,
     versioned_write,
 )
-from tests.integration.conftest import clone_charms
+from app.services.template_versioning import clone_template
+from tests.integration.conftest import CHARMS_GLOBAL_ID, clone_charms
 from tests.integration.fixtures.review_scope import (
     MANAGER,
     ReviewScope,
@@ -35,6 +41,7 @@ from tests.integration.fixtures.review_scope import (
 )
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.export_fixtures import make_run
+from tests.integration.helpers.qa_fixtures import GLOBAL_PROBAST_ID
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -70,7 +77,8 @@ async def test_cards_on_the_eight_report_project(db_session: AsyncSession) -> No
     scope = await build_review_scope(db_session)
     view = await _overview(db_session, scope.reviewer_1, scope.project_id)
 
-    assert (view.references.total, view.references.removed_duplicates) == (8, 1)
+    found = view.references
+    assert (found.total, found.identified, found.removed_duplicates, found.unique) == (8, 8, 1, 7)
     assert view.screening.configured is True
     ta = view.screening.title_abstract
     assert ta is not None
@@ -79,7 +87,7 @@ async def test_cards_on_the_eight_report_project(db_session: AsyncSession) -> No
     assert ft is not None
     assert (ft.team.enrolled, ft.team.decided) == (6, 4)
     assert view.full_text.enabled is True
-    assert view.full_text.missing_pdfs == 6
+    assert view.full_text.missing_pdfs == 2  # no report has a file; four have an outcome
     assert (view.extraction.in_scope, view.quality.in_scope) == (2, 2)
 
 
@@ -168,7 +176,9 @@ async def test_an_unconfigured_project(db_session: AsyncSession) -> None:
     view = await _overview(db_session, MANAGER, project_id)
 
     assert view.screening.configured is False
-    assert view.screening.title_abstract is None
+    # The first answer chooses who decides, so the record waits for whoever can review.
+    card = view.screening.title_abstract
+    assert card is not None and card.personal is not None and card.personal.to_screen == 1
     assert view.full_text.enabled is False
     assert view.full_text.progress is None and view.full_text.missing_pdfs is None
     assert view.extraction.in_scope == 0
@@ -188,28 +198,150 @@ async def test_full_text_off_leaves_title_abstract_includes_in_scope(
     assert view.extraction.in_scope == len(scope.title_abstract_includes)
 
 
-async def test_missing_pdfs_counts_only_reports_without_a_main_file(
+async def _adults_only(db: AsyncSession, project_id: UUID) -> None:
+    await db.execute(
+        text("UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"),
+        {"e": '{"inclusion": ["Adults"]}', "p": str(project_id)},
+    )
+
+
+async def _attach(db: AsyncSession, project_id: UUID, article_id: UUID, role: str) -> None:
+    db.add(
+        ArticleFile(
+            project_id=project_id,
+            article_id=article_id,
+            file_type="pdf",
+            storage_key=f"{project_id}/{article_id}.pdf",
+            file_role=role,
+        )
+    )
+    await db.flush()
+
+
+_DECIDED = {"included", "excluded", "maybe", "not_retrieved"}
+
+
+async def test_missing_pdfs_counts_only_undecided_reports_without_a_main_file(
     db_session: AsyncSession,
 ) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    me = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="one_person", full_text="one_person")
+    await _adults_only(db, project_id)
+    articles = [await make_screening_article(db, project_id, title=f"R{n}") for n in range(5)]
+    for assignment in await enroll_articles(db, project_id, articles, by=MANAGER):
+        await add_decision(db, assignment, me, "include")
+    reports = await enroll_articles(db, project_id, articles, by=MANAGER, phase=FULL_TEXT)
+    await add_decision(db, reports[0], me, "not_retrieved")
+    await add_decision(db, reports[1], me, "include")
+    await _attach(db, project_id, articles[2], "MAIN")
+    await _attach(db, project_id, articles[3], "SUPPLEMENT")
+
+    view = await _overview(db, me, project_id)
+
+    assert view.full_text.missing_pdfs == 2
+    # What can be read comes first.
+    assert view.next_action is not None
+    assert (view.next_action.label_key, view.next_action.count) == ("screen_full_text", 1)
+    # Parity with the records list the link opens.
+    rows = await _records(db, me, project_id, "full_text")
+    listed = [row for row in rows if not row["has_pdf"] and row["status"] not in _DECIDED]
+    assert view.full_text.missing_pdfs == len(listed)
+
+    await add_decision(db, reports[2], me, "exclude", reason="Not ML")
+    for user in (me, MANAGER):
+        action = (await _overview(db, user, project_id)).next_action
+        assert action is not None
+        assert (action.label_key, action.count) == ("attach_missing_pdfs", 2)
+
+    # Nobody can get them: the project goes on to what was included.
+    await add_decision(db, reports[3], me, "not_retrieved")
+    await add_decision(db, reports[4], me, "not_retrieved")
+    view = await _overview(db, MANAGER, project_id)
+    assert view.full_text.missing_pdfs == 0
+    assert view.next_action is not None
+    assert (view.next_action.label_key, view.next_action.count) == ("set_up_extraction", 1)
+
+
+async def test_before_anyone_chose_who_decides_a_reviewer_is_sent_to_their_records(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    me = await add_member(db, project_id, "reviewer")
+    viewer = await add_member(db, project_id, "viewer")
+    articles = [await make_screening_article(db, project_id, title=f"R{n}") for n in range(3)]
+
+    view = await _overview(db, me, project_id)
+    assert view.screening.configured is False
+    assert view.next_action is not None
+    assert (view.next_action.label_key, view.next_action.count) == ("screen_title_abstract", 3)
+    assert (await _overview(db, viewer, project_id)).screening.title_abstract is None
+
+    # Where somebody extracts already, a first answer is refused: a manager starts screening.
+    template = (await clone_charms(db, project_id, MANAGER)).project_template_id
+    await make_run(
+        db, project_id=project_id, article_id=articles[0], template_id=template, profile_id=MANAGER
+    )
+    view = await _overview(db, me, project_id)
+    assert view.screening.title_abstract is None
+    assert view.next_action is None
+
+
+async def test_my_answers_are_counted_and_tell_nothing_of_a_colleagues(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    me, colleague = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    await set_policy(db, project_id, title_abstract="two_people")
+    articles = [await make_screening_article(db, project_id, title=f"R{n}") for n in range(3)]
+    assignments = await enroll_articles(db, project_id, articles, by=MANAGER)
+    for assignment in assignments:
+        await add_decision(db, assignment, me, "include", created_at=func.clock_timestamp())
+
+    alone = await _overview(db, me, project_id)
+    card = alone.screening.title_abstract
+    assert card is not None and card.personal is not None
+    assert (card.personal.to_screen, card.personal.answered_by_you) == (0, 3)
+    assert (card.team.decided, card.team.enrolled) == (0, 3)
+    assert alone.next_action is None
+
+    # The colleague has just answered one otherwise: held, so nothing on my page moves.
+    await add_decision(db, assignments[0], colleague, "exclude", created_at=func.clock_timestamp())
+    assert (await _overview(db, me, project_id)).model_dump() == alone.model_dump()
+    theirs = (await _overview(db, colleague, project_id)).screening.title_abstract
+    assert theirs is not None and theirs.personal is not None
+    assert theirs.personal.answered_by_you == 1
+
+
+async def test_waiting_duplicates_are_a_managers_step_before_screening(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    reviewer = await add_member(db, project_id, "reviewer")
+    await _adults_only(db, project_id)
+    copies = await _articles(db, project_id, 2)
+    await _wait(db, project_id, (copies[1], copies[0]))
+
+    view = await _overview(db, MANAGER, project_id)
+    assert view.references.duplicate_groups == 1
+    assert view.next_action is not None
+    assert (view.next_action.label_key, view.next_action.count) == ("compare_duplicates", 1)
+    # Only a manager answers them.
+    assert (await _overview(db, reviewer, project_id)).references.duplicate_groups is None
+
+
+async def test_the_references_agree_with_prisma(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
-    for article_id, role in ((scope.inclusion_a, "MAIN"), (scope.inclusion_b, "SUPPLEMENT")):
-        db_session.add(
-            ArticleFile(
-                project_id=scope.project_id,
-                article_id=article_id,
-                file_type="pdf",
-                storage_key=f"{scope.project_id}/{article_id}.pdf",
-                file_role=role,
-            )
-        )
-    await db_session.flush()
+    found = (await _overview(db_session, MANAGER, scope.project_id)).references
+    prisma = await prisma_counts(db_session, scope.project_id)
 
-    view = await _overview(db_session, MANAGER, scope.project_id)
-
-    assert view.full_text.missing_pdfs == 5  # six live full-text reports, one with a MAIN file
-    # Parity with the records list the Missing PDFs shortcut counts over (has_pdf false).
-    rows = await _records(db_session, MANAGER, scope.project_id, "full_text")
-    assert view.full_text.missing_pdfs == sum(1 for row in rows if not row["has_pdf"])
+    assert found.identified == prisma.identified_total
+    assert found.removed_duplicates == prisma.duplicates_removed
+    assert found.unique == found.identified - found.removed_duplicates
 
 
 async def _run(
@@ -243,6 +375,73 @@ async def test_published_counts_included_reports_with_a_finalized_run(
         1,
     )  # the unanswered report is out of scope
     assert (view.quality.active_templates, view.quality.published) == (0, 0)
+
+
+async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    reviewer = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="one_person", full_text="none")
+    await _adults_only(db, project_id)
+    articles = [await make_screening_article(db, project_id, title=f"R{n}") for n in range(2)]
+    for assignment in await enroll_articles(db, project_id, articles, by=MANAGER):
+        await add_decision(db, assignment, reviewer, "include")
+
+    async def step(user: UUID) -> tuple[str, int | None] | None:
+        action = (await _overview(db, user, project_id)).next_action
+        return action and (action.label_key, action.count)
+
+    async def runs(global_template_id: UUID, kind: TemplateKind) -> list[ExtractionRun]:
+        """The project's template of this kind, and a run of each report on it."""
+        tool = await clone_template(
+            db,
+            project_id=project_id,
+            global_template_id=global_template_id,
+            user_id=MANAGER,
+            kind=kind,
+        )
+        made = [
+            await make_run(
+                db,
+                project_id=project_id,
+                article_id=article,
+                template_id=tool.project_template_id,
+                profile_id=MANAGER,
+                kind=kind,
+            )
+            for article in articles
+        ]
+        for run in made:
+            run.stage = ExtractionRunStage.EXTRACT.value
+        await db.flush()
+        return made
+
+    async def publish(made: list[ExtractionRun]) -> None:
+        for run in made:
+            run.stage = ExtractionRunStage.FINALIZED.value
+        await db.flush()
+
+    assert (await step(MANAGER), await step(reviewer)) == (("set_up_extraction", 2), None)
+
+    extraction = await runs(CHARMS_GLOBAL_ID, TemplateKind.EXTRACTION)
+    assert await step(MANAGER) == ("open_included_reports", 2)
+    assert await step(reviewer) == ("extract_reports", 2)
+    # A colleague's mark moves nothing of mine; my own does.
+    ready = ExtractionReviewerReadyRepository(db)
+    await ready.upsert(run_id=extraction[0].id, reviewer_id=MANAGER, is_ready=True)
+    assert await step(reviewer) == ("extract_reports", 2)
+    await ready.upsert(run_id=extraction[0].id, reviewer_id=reviewer, is_ready=True)
+    assert await step(reviewer) == ("extract_reports", 1)
+    await ready.upsert(run_id=extraction[1].id, reviewer_id=reviewer, is_ready=True)
+    assert await step(reviewer) is None
+
+    await publish(extraction)
+    assert (await step(MANAGER), await step(reviewer)) == (("choose_quality_tool", 2), None)
+    quality = await runs(GLOBAL_PROBAST_ID, TemplateKind.QUALITY_ASSESSMENT)
+    assert await step(MANAGER) == ("open_quality_reports", 2)
+    assert await step(reviewer) == ("assess_reports", 2)
+    await publish(quality)
+    assert await step(MANAGER) == await step(reviewer) == ("open_reporting", 2)
 
 
 async def test_protocol_counts(db_session: AsyncSession) -> None:
@@ -379,13 +578,13 @@ async def test_an_unknown_project_is_not_found(db_session: AsyncSession) -> None
         await _overview(db_session, MANAGER, uuid4())
 
 
-#: Statements one Overview read may issue. Measured at 60 on a project with TA + full-text screening
+#: Statements one Overview read may issue. Measured at 62 on a project with TA + full-text screening
 #: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is five
 #: reads at title/abstract and six at full text, never one per article, and the protocol numbers
 #: are three (latest version, history, project row). ``by_index`` adds two around each read that
 #: asks for removals, for the answers or for the rulings.
-# 61, not the measured 60: headroom for a read added later; ``large == small`` is the real guard.
-OVERVIEW_STATEMENT_BOUND = 61
+# 63, not the measured 62: headroom for a read added later; ``large == small`` is the real guard.
+OVERVIEW_STATEMENT_BOUND = 63
 
 
 async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:

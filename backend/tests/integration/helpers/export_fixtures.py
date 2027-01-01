@@ -18,7 +18,13 @@ from app.services.hitl_session_service import HITLSessionService
 
 
 async def make_run(
-    db: AsyncSession, *, project_id: UUID, article_id: UUID, template_id: UUID, profile_id: UUID
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    article_id: UUID,
+    template_id: UUID,
+    profile_id: UUID,
+    kind: TemplateKind = TemplateKind.EXTRACTION,
 ) -> ExtractionRun:
     """Create a fresh PROPOSAL run for the coord (clearing leaked runs
     first; the test's rolled-back session undoes both)."""
@@ -30,7 +36,7 @@ async def make_run(
         {"pid": str(project_id), "aid": str(article_id), "tid": str(template_id)},
     )
     session = await HITLSessionService(db).open_or_resume(
-        kind=TemplateKind.EXTRACTION,
+        kind=kind,
         project_id=project_id,
         article_id=article_id,
         user_id=profile_id,

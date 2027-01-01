@@ -231,7 +231,7 @@ const CREATE: Exit = {
     await userEvent.click(screen.getByRole('button', {name: newProject.create}));
   },
   asker: switcher, // the form that asked is gone: the project exists
-  lands: '/projects/new-1',
+  lands: '/projects/new-1?tab=articles',
 };
 
 const SHARED_MOVES: Exit[] = [
@@ -577,7 +577,7 @@ describe('leave guard: a new project from the sidebar', () => {
 
     await CREATE.go('overview');
 
-    await waitFor(() => expect(url()).toBe('/projects/new-1'));
+    await waitFor(() => expect(url()).toBe('/projects/new-1?tab=articles'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(switcher()).toHaveFocus());
   });

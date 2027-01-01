@@ -10884,7 +10884,7 @@ export interface components {
             enabled: boolean;
             /**
              * Missing Pdfs
-             * @description Full-text reports without a MAIN file; null when off.
+             * @description Full-text reports with no outcome yet and no MAIN file; null when off.
              */
             missing_pdfs: number | null;
             /** @description Null when full text is off. */
@@ -10892,6 +10892,11 @@ export interface components {
         };
         /** OverviewNextAction */
         OverviewNextAction: {
+            /**
+             * Count
+             * @description What the action is about, as a number; null when it has none.
+             */
+            count?: number | null;
             /**
              * Href
              * @description App-relative query string, e.g. ``?tab=articles``.
@@ -10902,10 +10907,15 @@ export interface components {
              * @description Copy key the client maps to a label.
              * @enum {string}
              */
-            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
+            label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "extract_reports" | "open_included_reports" | "choose_quality_tool" | "assess_reports" | "open_quality_reports" | "open_reporting";
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
+            /**
+             * Answered By You
+             * @description Records the caller answered: their own count, which says nothing of a colleague's answer.
+             */
+            answered_by_you?: number;
             /**
              * Conflicts For You
              * @description Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.
@@ -10953,19 +10963,37 @@ export interface components {
         };
         /** OverviewReferences */
         OverviewReferences: {
-            /** Removed Duplicates */
+            /**
+             * Duplicate Groups
+             * @description Groups of possible copies that wait for an answer; null for who may not answer them.
+             */
+            duplicate_groups?: number | null;
+            /**
+             * Identified
+             * @description What every search and import found: the PRISMA identification figure.
+             */
+            identified?: number;
+            /**
+             * Removed Duplicates
+             * @description Of `identified`, the copies: merged on import or removed later. The PRISMA figure.
+             */
             removed_duplicates: number;
             /**
              * Total
              * @description Every article of the project, removed duplicates included.
              */
             total: number;
+            /**
+             * Unique
+             * @description `identified` without the copies: the records to review.
+             */
+            unique?: number;
         };
         /** OverviewScreening */
         OverviewScreening: {
             /** Configured */
             configured: boolean;
-            /** @description Null while screening is not set up. */
+            /** @description Null while nobody chose who decides, but for a reviewer whose first answer may start it. */
             title_abstract: components["schemas"]["OverviewPhase"] | null;
         };
         /** OverviewStage */

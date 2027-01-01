@@ -8,11 +8,11 @@ const FAMILY = '👨‍👩‍👧';
 describe('projectNameOf', () => {
   it.each([
     ['a short line', 'Do statins help?', 'Do statins help?'],
-    ['a long line, cut at a word', HEART, 'In adults with heart failure, do machine-learning models predict 30-day'],
-    ['exactly 80', `${'a'.repeat(39)} ${'b'.repeat(40)}`, `${'a'.repeat(39)} ${'b'.repeat(40)}`],
-    ['a cut that falls right after a word', `${'a'.repeat(40)} ${'b'.repeat(39)} more`, `${'a'.repeat(40)} ${'b'.repeat(39)}`],
-    ['one long word', 'x'.repeat(200), 'x'.repeat(80)],
-    ['a tiny word before a long one', `A ${'x'.repeat(200)}`, `A ${'x'.repeat(78)}`],
+    ['a long line, cut at a word', HEART, 'In adults with heart failure, do machine-learning models predict 30-day readmission better than the…'],
+    ['exactly 100', `${'a'.repeat(39)} ${'b'.repeat(60)}`, `${'a'.repeat(39)} ${'b'.repeat(60)}`],
+    ['a cut that falls right after a word', `${'a'.repeat(40)} ${'b'.repeat(58)} more`, `${'a'.repeat(40)} ${'b'.repeat(58)}…`],
+    ['one long word', 'x'.repeat(200), `${'x'.repeat(99)}…`],
+    ['a tiny word before a long one', `A ${'x'.repeat(200)}`, `A ${'x'.repeat(97)}…`],
     ['several lines, blank ones first', '\r\n  \n Sepsis  in\tchildren \r\nBackground: …', 'Sepsis in children'],
     ['Unicode line separators', '\u2028Sepsis\u2029Background', 'Sepsis'],
     ['NUL and other control characters', 'Sep\u0000sis\u0007 care', 'Sep sis care'],
@@ -30,12 +30,12 @@ describe('projectNameOf', () => {
   });
 
   it('never cuts an emoji or an accent in two', () => {
-    expect(projectNameOf(`${'x'.repeat(75)}${FAMILY}${'y'.repeat(20)}`)).toBe('x'.repeat(75));
-    expect(projectNameOf(`${'x'.repeat(79)}e\u0301yyy`)).toBe('x'.repeat(79));
+    expect(projectNameOf(`${'x'.repeat(95)}${FAMILY}${'y'.repeat(20)}`)).toBe(`${'x'.repeat(95)}…`);
+    expect(projectNameOf(`${'x'.repeat(98)}e\u0301yyy`)).toBe(`${'x'.repeat(98)}…`);
   });
 
   it('is quick on a single line of 60,000 characters', () => {
-    expect(projectNameOf('word '.repeat(12_000)).length).toBeLessThanOrEqual(80);
+    expect(projectNameOf('word '.repeat(12_000)).length).toBeLessThanOrEqual(100);
   });
 });
 
