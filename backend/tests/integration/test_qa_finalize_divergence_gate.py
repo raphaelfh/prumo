@@ -189,7 +189,7 @@ async def test_diverged_judgment_without_rationale_blocks_finalize(
     # The refusal must name the coordinate and where to fix it, or a manager
     # at the last action of the workflow has nowhere to go.
     assert _LABEL in str(excinfo.value)
-    assert "Resolve divergence" in str(excinfo.value)
+    assert "Write a reason for each" in str(excinfo.value)
     # The 400 rests on this inheritance: the endpoint handler catches the base
     # class (proven at test_extraction_runs_endpoints.py), so reparenting this
     # subclass would silently turn the refusal into an unhandled 500.

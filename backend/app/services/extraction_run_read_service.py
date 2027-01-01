@@ -66,6 +66,7 @@ from app.services.derived_judgment_payload import (
     values_for_derivation,
 )
 from app.services.extraction_reviewer_ready_service import ExtractionReviewerReadyService
+from app.services.extraction_run_write import RUN_NOT_FOUND_MESSAGE
 from app.services.extraction_snapshot import (
     entity_types_for_version,
     general_instructions_for_version,
@@ -143,7 +144,7 @@ async def get_run_or_raise(db: AsyncSession, run_id: UUID) -> RunSummaryResponse
     """
     run = await db.get(ExtractionRun, run_id)
     if run is None:
-        raise RunNotFoundError(f"Run {run_id} not found")
+        raise RunNotFoundError(RUN_NOT_FOUND_MESSAGE)
     return RunSummaryResponse.model_validate(run)
 
 
@@ -182,7 +183,7 @@ async def get_run_with_workflow_history(
     """
     run = await db.get(ExtractionRun, run_id)
     if run is None:
-        raise RunNotFoundError(f"Run {run_id} not found")
+        raise RunNotFoundError(RUN_NOT_FOUND_MESSAGE)
 
     proposals = await ExtractionProposalRepository(db).list_by_run(run_id)
     decisions = await ExtractionReviewerDecisionRepository(db).list_by_run(run_id)

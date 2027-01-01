@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import AppError
 from app.models.extraction import (
     ExtractionRun,
     ExtractionRunStage,
@@ -26,11 +27,18 @@ from app.models.extraction_workflow import (
     ExtractionReviewerDecision,
     ExtractionReviewerState,
 )
+from app.repositories.project_repository import ProjectMemberRepository
 from app.services.article_read_service import ArticleNotFoundError, hold_for_extraction
 from app.services.extraction_consensus_service import ExtractionConsensusService
 from app.services.extraction_review_service import ExtractionReviewService
-from app.services.extraction_run_write import load_run_for_update
+from app.services.extraction_reviewer_ready_service import ExtractionReviewerReadyService
+from app.services.extraction_run_write import (
+    RUN_NOT_FOUND_MESSAGE,
+    load_run_for_update,
+    moved_on_message,
+)
 from app.services.hitl_config_service import HitlConfigService
+from app.services.published_dropped_gate import dropped_published_count
 from app.services.qa_divergence_gate import divergence_rationale_failure
 from app.services.value_semantics import is_value_filled, resolve_reviewer_value, strip_verification
 
@@ -39,8 +47,16 @@ from app.services.value_semantics import is_value_filled, resolve_reviewer_value
 APPROVE_ALL_RATIONALE: Final[str] = "Approved: reviewers agree (Phase 2 approve-all)."
 
 
-class InvalidStageTransitionError(Exception):
-    """Raised when a stage transition is not permitted from the current stage."""
+class InvalidStageTransitionError(AppError):
+    """A step of the run refused. A person reads ``message`` on the run screen, and the
+    screen acts on ``code`` where a refusal has a way on.
+    """
+
+    CODE = "STEP_REFUSED"
+    STATUS = 400
+
+    def __init__(self, message: str, *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(code=self.CODE, message=message, status_code=self.STATUS, details=details)
 
 
 class TemplateVersionNotFoundError(Exception):
@@ -51,7 +67,7 @@ class TemplateNotFoundError(Exception):
     """Raised when no ProjectExtractionTemplate exists for the supplied id."""
 
 
-class CannotReopenRunError(Exception):
+class CannotReopenRunError(InvalidStageTransitionError):
     """Raised when a Run cannot be reopened (e.g., not finalized)."""
 
 
@@ -86,6 +102,36 @@ class IncompleteFinalizeError(InvalidStageTransitionError):
 
 class DivergenceRationaleError(InvalidStageTransitionError):
     """A published judgment overrides its derived default with no rationale."""
+
+
+class AnswersDifferError(InvalidStageTransitionError):
+    """Reviewers gave different answers to a question and nobody settled it."""
+
+    CODE = "ANSWERS_DIFFER"
+
+
+class PublishedValuesDroppedError(InvalidStageTransitionError):
+    """The revision would leave published answers out, more than the person agreed to.
+
+    ``details.count`` is how many; saying it back as ``drop_published`` publishes without them.
+    """
+
+    CODE = "PUBLISHED_VALUES_DROPPED"
+    STATUS = 409
+
+    def __init__(self, count: int) -> None:
+        super().__init__(
+            f"Published answers that are not in this version: {count}. "
+            "Keep them, or confirm that they leave the article.",
+            details={"count": count},
+        )
+
+
+class NotAloneError(InvalidStageTransitionError):
+    """``finish_and_publish`` in a project where somebody else can answer too."""
+
+    CODE = "NOT_ALONE"
+    STATUS = 409
 
 
 # Allowed transitions: from -> set of valid target stages
@@ -183,7 +229,13 @@ class RunLifecycleService:
         run_id: UUID,
         target_stage: ExtractionRunStage | str,
         user_id: UUID,  # noqa: ARG002 — captured for audit later
+        drop_published: int = 0,
     ) -> ExtractionRun:
+        """Move the run one stage on, through the gates of that stage.
+
+        ``drop_published``: how many published answers of the reopened article the person
+        knows this version leaves out.
+        """
         target = (
             target_stage.value if isinstance(target_stage, ExtractionRunStage) else target_stage
         )
@@ -192,10 +244,10 @@ class RunLifecycleService:
         # overwrite each other's transition.
         run = await load_run_for_update(self.db, run_id)
         if run is None:
-            raise ValueError(f"Run {run_id} not found")
+            raise ValueError(RUN_NOT_FOUND_MESSAGE)
         allowed = _ALLOWED_TRANSITIONS.get(run.stage, set())
         if target not in allowed:
-            raise InvalidStageTransitionError(f"Cannot transition from {run.stage} to {target}")
+            raise InvalidStageTransitionError(moved_on_message(run.stage))
         if (
             target == ExtractionRunStage.CONSENSUS.value
             and run.kind == TemplateKind.QUALITY_ASSESSMENT.value
@@ -223,10 +275,7 @@ class RunLifecycleService:
                 )
             ).scalar_one()
             if consensus_count == 0:
-                raise EmptyFinalizeError(
-                    f"Cannot finalize run {run_id}: no consensus decisions recorded. "
-                    "Resolve at least one field before finalizing."
-                )
+                raise EmptyFinalizeError("Nobody has answered yet, so there is nothing to publish.")
             # Completeness gate (extraction only): every required field of
             # every existing instance must carry a resolved value before
             # publishing. Mirrors the frontend progress metric on the
@@ -237,13 +286,15 @@ class RunLifecycleService:
                 missing = await self._find_unfilled_required_coords(run)
                 if missing:
                     raise IncompleteFinalizeError(
-                        f"Cannot finalize run {run_id}: {len(missing)} required "
-                        "field(s) have no resolved value. Fill every required "
-                        "field before finalizing."
+                        f"Required questions with no answer: {len(missing)}. "
+                        "Answer them, then publish."
                     )
             # Kind-neutral by construction: a template with no derived spec exits first.
             if blocked := await divergence_rationale_failure(self.db, run):
                 raise DivergenceRationaleError(blocked)
+            dropped = await dropped_published_count(self.db, run)
+            if dropped > drop_published:
+                raise PublishedValuesDroppedError(dropped)
         run.stage = target
         if target == ExtractionRunStage.CANCELLED.value:
             run.status = ExtractionRunStatus.FAILED.value
@@ -253,8 +304,38 @@ class RunLifecycleService:
         await self.db.refresh(run)
         return run
 
+    async def finish_and_publish(
+        self, *, run_id: UUID, user_id: UUID, drop_published: int = 0
+    ) -> tuple[ExtractionRun, int]:
+        """Mark ready, consensus and publish in one step, for the only person who can answer.
+
+        The same three steps with the same gates: a refusal of any of them leaves the run as
+        it was. Refused while somebody else in the project can answer, whether or not they did:
+        their work is compared first.
+        """
+        run = await load_run_for_update(self.db, run_id)
+        if run is None:
+            raise ValueError(RUN_NOT_FOUND_MESSAGE)
+        if run.stage != ExtractionRunStage.EXTRACT.value:
+            raise InvalidStageTransitionError(moved_on_message(run.stage))
+        if await ProjectMemberRepository(self.db).count_reviewer_capable(run.project_id) != 1:
+            raise NotAloneError(
+                "Somebody else can answer in this project too. Finish your part, "
+                "and the answers are compared before they are published."
+            )
+        async with self.db.begin_nested():
+            await ExtractionReviewerReadyService(self.db).mark_ready(
+                run_id=run_id, reviewer_id=user_id, is_ready=True
+            )
+            await self.advance_stage(
+                run_id=run_id, target_stage=ExtractionRunStage.CONSENSUS, user_id=user_id
+            )
+            return await self.approve_and_finalize(
+                run_id=run_id, user_id=user_id, drop_published=drop_published
+            )
+
     async def approve_and_finalize(
-        self, *, run_id: UUID, user_id: UUID
+        self, *, run_id: UUID, user_id: UUID, drop_published: int = 0
     ) -> tuple[ExtractionRun, int]:
         """Atomically publish every agreed-but-unpublished coord, then finalize.
 
@@ -273,16 +354,14 @@ class RunLifecycleService:
         """
         run = await load_run_for_update(self.db, run_id)
         if run is None:
-            raise ValueError(f"Run {run_id} not found")
+            raise ValueError(RUN_NOT_FOUND_MESSAGE)
         if run.stage != ExtractionRunStage.CONSENSUS.value:
-            raise InvalidStageTransitionError(
-                f"approve_and_finalize requires stage 'consensus', got '{run.stage}'."
-            )
+            raise InvalidStageTransitionError(moved_on_message(run.stage))
         to_publish, unresolved = await self._agreed_unpublished_values(run)
         if unresolved:
-            raise InvalidStageTransitionError(
-                f"Cannot approve run {run_id}: {len(unresolved)} field(s) still diverge. "
-                "Resolve each diverging field before finalizing."
+            raise AnswersDifferError(
+                f"Questions with different answers: {len(unresolved)}. "
+                "Choose the final answer for each, then publish."
             )
         consensus = ExtractionConsensusService(self.db)
         for (instance_id, field_id), envelope in to_publish.items():
@@ -299,7 +378,10 @@ class RunLifecycleService:
                 enforce_contract=False,
             )
         finalized = await self.advance_stage(
-            run_id=run_id, target_stage=ExtractionRunStage.FINALIZED, user_id=user_id
+            run_id=run_id,
+            target_stage=ExtractionRunStage.FINALIZED,
+            user_id=user_id,
+            drop_published=drop_published,
         )
         return finalized, len(to_publish)
 
@@ -498,11 +580,9 @@ class RunLifecycleService:
         """
         run = await load_run_for_update(self.db, run_id)
         if run is None:
-            raise ValueError(f"Run {run_id} not found")
+            raise ValueError(RUN_NOT_FOUND_MESSAGE)
         if run.stage != ExtractionRunStage.CONSENSUS.value:
-            raise InvalidStageTransitionError(
-                f"reopen_to_extract requires stage 'consensus', got '{run.stage}'."
-            )
+            raise InvalidStageTransitionError(moved_on_message(run.stage))
         # ConsensusDecision first: its evidence cascades (FK ON DELETE CASCADE, 0044).
         # rowcount gives the discarded counts with no extra SELECT; the shared
         # FOR UPDATE lock makes them exact.
@@ -552,11 +632,9 @@ class RunLifecycleService:
         # create another child run.
         old_run = await load_run_for_update(self.db, run_id)
         if old_run is None:
-            raise ValueError(f"Run {run_id} not found")
+            raise ValueError(RUN_NOT_FOUND_MESSAGE)
         if old_run.stage != ExtractionRunStage.FINALIZED.value:
-            raise CannotReopenRunError(
-                f"Run {run_id} is in stage {old_run.stage}; only finalized runs can be reopened."
-            )
+            raise CannotReopenRunError(moved_on_message(old_run.stage))
 
         # Idempotency: if a live (non-cancelled, non-finalized) child already
         # exists for this parent, return it instead of forking a second

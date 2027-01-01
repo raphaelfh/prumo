@@ -85,6 +85,19 @@ class AdvanceStageRequest(BaseModel):
     )
 
 
+class PublishRequest(BaseModel):
+    """What the person knows when they publish a reopened article."""
+
+    drop_published: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "How many answers of the published version this one leaves out. Publishing refuses "
+            "with `PUBLISHED_VALUES_DROPPED` and the count in `details.count` when there are more."
+        ),
+    )
+
+
 class MarkReadyRequest(BaseModel):
     """Toggle the caller's per-reviewer "I'm done extracting" flag for a run."""
 
@@ -200,8 +213,8 @@ class RunSummaryResponse(BaseModel):
 
 
 class ApproveFinalizeResponse(BaseModel):
-    """Result of POST /runs/{id}/approve-finalize: the finalized run + how many
-    coords the approve-all step published."""
+    """Result of POST /runs/{id}/approve-finalize and /finish-and-publish: the finalized
+    run + how many coords the approve-all step published."""
 
     run: RunSummaryResponse
     published_count: int

@@ -363,7 +363,10 @@ async def test_advance_pending_to_consensus_returns_400(
     assert response.status_code == 400
     body = response.json()
     assert body["ok"] is False
-    assert "Cannot transition" in body["error"]["message"]
+    assert body["error"]["message"] == (
+        "This article has not been started yet, so nothing was changed. "
+        "Reload the page to see it as it is now."
+    )
 
 
 @pytest.mark.asyncio

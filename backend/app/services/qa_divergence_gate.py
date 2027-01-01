@@ -110,10 +110,9 @@ async def divergence_rationale_failure(db: AsyncSession, run: Any) -> str | None
     )
     if not blocked:
         return None
-    # Name the COORDINATES and the surface that fixes them: a refusal at the
-    # last action of a long assessment is a dead end if it only says "no".
+    # Name the judgments and what settles them: a refusal at the last action
+    # of a long assessment is a dead end if it only says "no".
     return (
-        f"Cannot finalize run {run.id}: {len(blocked)} judgment(s) differ from the "
-        f"derived default with no rationale recorded ({', '.join(blocked)}). "
-        "Record a rationale for each in Resolve divergence before finalizing."
+        "These judgments differ from the one prumo worked out, and have no reason yet: "
+        f"{', '.join(blocked)}. Write a reason for each, then publish."
     )

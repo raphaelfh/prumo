@@ -154,7 +154,7 @@ async def test_approve_finalize_endpoint_maps_errors(exc: Exception, expected_st
         patch(f"{_EP}.RunLifecycleService") as svc,
     ):
         svc.return_value.approve_and_finalize = AsyncMock(side_effect=exc)
-        with pytest.raises(HTTPException) as raised:
+        with pytest.raises((HTTPException, InvalidStageTransitionError)) as raised:
             await approve_and_finalize_run(
                 run_id=uuid4(), request=_request(), db=AsyncMock(), current_user_sub=uuid4()
             )
@@ -268,7 +268,7 @@ async def test_advance_to_finalized_requires_arbitrator() -> None:
         patch(f"{_EP}.RunLifecycleService") as svc,
     ):
         svc.return_value.advance_stage = AsyncMock(side_effect=InvalidStageTransitionError("stop"))
-        with pytest.raises(HTTPException) as raised:
+        with pytest.raises(InvalidStageTransitionError) as raised:
             await advance_run(
                 run_id=uuid4(),
                 body=AdvanceStageRequest(target_stage="finalized"),
@@ -292,7 +292,7 @@ async def test_advance_to_consensus_skips_arbitrator_gate() -> None:
         patch(f"{_EP}.RunLifecycleService") as svc,
     ):
         svc.return_value.advance_stage = AsyncMock(side_effect=InvalidStageTransitionError("stop"))
-        with pytest.raises(HTTPException):
+        with pytest.raises(InvalidStageTransitionError):
             await advance_run(
                 run_id=uuid4(),
                 body=AdvanceStageRequest(target_stage="consensus"),
@@ -372,7 +372,7 @@ async def test_approve_finalize_service_rejects_wrong_stage() -> None:
             "app.services.run_lifecycle_service.load_run_for_update",
             AsyncMock(return_value=qa_run),
         ),
-        pytest.raises(InvalidStageTransitionError, match="consensus"),
+        pytest.raises(InvalidStageTransitionError, match="still being answered"),
     ):
         await svc.approve_and_finalize(run_id=uuid4(), user_id=uuid4())
 

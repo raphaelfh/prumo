@@ -194,7 +194,7 @@ async def test_a_question_that_left_the_entry_refuses_the_request(
     )
     moved.entity_type_id = other
     await db_session.flush()
-    with pytest.raises(RunWriteError, match="Coordinate mismatch"):
+    with pytest.raises(RunWriteError, match="not on the article's form"):
         await _keep(db_session, run_id, coordinates)
 
 

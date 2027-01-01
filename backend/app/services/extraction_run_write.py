@@ -37,15 +37,18 @@ Lock contract (``SELECT … FOR UPDATE``):
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from typing import Literal
+from typing import Final, Literal
 from uuid import UUID
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
+from app.core.logging import get_logger
 from app.models.extraction import ExtractionRun, ExtractionRunStage, StageSet
 from app.repositories.extraction_repository import ExtractionInstanceRepository
+
+logger = get_logger(__name__)
 
 RunWriteRefusal = Literal["missing", "stage", "coordinate"]
 
@@ -175,22 +178,30 @@ async def open_run_for_write(
         raise TypeError("open_run_for_write: instance_id and field_id travel together")
     run = await load_run_for_update(db, run_id)
     if run is None:
-        raise RunWriteError(f"Run {run_id} not found", reason="missing", run_id=run_id)
+        raise RunWriteError(RUN_NOT_FOUND_MESSAGE, reason="missing", run_id=run_id)
     if run.stage not in expect:
         raise RunWriteError(
-            _stage_message(run, expect), reason="stage", run_id=run_id, stage=run.stage
+            moved_on_message(run.stage), reason="stage", run_id=run_id, stage=run.stage
         )
     if instance_id is not None and field_id is not None:
         await assert_on_coordinates(db, run_id=run_id, coordinates=[(instance_id, field_id)])
     return run
 
 
-def _stage_message(run: ExtractionRun, expect: StageSet) -> str:
-    expected = [stage.value for stage in ExtractionRunStage if stage.value in expect]
-    if len(expected) == 1:
-        return f"Run {run.id} stage is '{run.stage}', not '{expected[0]}'"
-    listed = ", ".join(f"'{stage}'" for stage in expected)
-    return f"Run {run.id} stage is '{run.stage}', not one of {listed}"
+RUN_NOT_FOUND_MESSAGE = "This article's form was not found. Reload the page."
+
+_STANDS: Final[dict[str, str]] = {
+    ExtractionRunStage.PENDING.value: "This article has not been started yet",
+    ExtractionRunStage.EXTRACT.value: "This article is still being answered",
+    ExtractionRunStage.CONSENSUS.value: "Consensus has already started for this article",
+    ExtractionRunStage.FINALIZED.value: "This article is already published",
+    ExtractionRunStage.CANCELLED.value: "The work on this article was cancelled",
+}
+
+
+def moved_on_message(stage: str) -> str:
+    """Why a step or an answer came too early or too late. A person reads it on the run screen."""
+    return f"{_STANDS[stage]}, so nothing was changed. Reload the page to see it as it is now."
 
 
 async def assert_on_coordinates(
@@ -233,8 +244,9 @@ async def assert_on_coordinates(
         ).all()
     }
     if missing := sorted(f"{instance}/{field}" for instance, field in wanted - found):
+        logger.warning("run_coordinate_mismatch", run_id=str(run_id), coordinates=missing)
         raise RunWriteError(
-            f"Coordinate mismatch: run={run_id} instance/field={', '.join(missing)}",
+            "This question is not on the article's form any more. Reload the page.",
             reason="coordinate",
             run_id=run_id,
         )

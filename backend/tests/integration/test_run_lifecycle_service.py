@@ -768,7 +768,7 @@ async def test_approve_and_finalize_rejects_unresolved_divergence(
     )
     await svc.advance_stage(run_id=run.id, target_stage="consensus", user_id=profile_id)
 
-    with pytest.raises(InvalidStageTransitionError, match="diverge"):
+    with pytest.raises(InvalidStageTransitionError, match="different answers"):
         await svc.approve_and_finalize(run_id=run.id, user_id=profile_id)
     await db_session.rollback()
 
@@ -988,7 +988,7 @@ async def test_approve_and_finalize_treats_unit_difference_as_divergence(
     )
     await svc.advance_stage(run_id=run.id, target_stage="consensus", user_id=profile_id)
 
-    with pytest.raises(InvalidStageTransitionError, match="diverge"):
+    with pytest.raises(InvalidStageTransitionError, match="different answers"):
         await svc.approve_and_finalize(run_id=run.id, user_id=profile_id)
 
     # Nothing was auto-published — the conflict must be resolved by the manager.
@@ -1125,7 +1125,7 @@ async def test_approve_and_finalize_real_form_double_wrapped_unit_diverges(
     )
     await svc.advance_stage(run_id=run.id, target_stage="consensus", user_id=profile_id)
 
-    with pytest.raises(InvalidStageTransitionError, match="diverge"):
+    with pytest.raises(InvalidStageTransitionError, match="different answers"):
         await svc.approve_and_finalize(run_id=run.id, user_id=profile_id)
 
     published = (

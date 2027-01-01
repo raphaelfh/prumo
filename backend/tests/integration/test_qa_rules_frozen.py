@@ -226,7 +226,7 @@ async def test_finalize_gate_uses_pinned_rules(db_session: AsyncSession) -> None
     failure = await divergence_rationale_failure(db_session, run)
 
     assert failure is not None
-    assert "Resolve divergence" in failure
+    assert "have no reason yet" in failure
 
 
 async def test_llm_field_filter_uses_pinned_rules(db_session: AsyncSession) -> None:
@@ -468,7 +468,7 @@ async def test_reimport_publishes_new_rules_and_old_run_keeps_old_rules(
         pinned.rules_old
     )
     failure = await divergence_rationale_failure(db_session, old_run)
-    assert failure is not None and "Resolve divergence" in failure
+    assert failure is not None and "have no reason yet" in failure
     _assert_scoped_by_old_rules(
         await _export(db_session, pinned.template_id, [SEED.primary_article]),
         SEED.primary_article,
