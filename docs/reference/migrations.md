@@ -1,10 +1,8 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
-
-> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
 
 # Database migration strategy
 
@@ -20,9 +18,9 @@ owner: '@raphaelfh'
   docstring carries *why*; the SQL carries *what*. Both matter for AI
   agents reading future regressions.
 - **One logical change per migration.** Coupled changes get split.
-- **Squash on stable releases**, not before. The 18-migration trail from
-  the 2026-04 HITL refactor stays as-is until v1.0 ships; the next major
-  cycle gets a fresh baseline.
+- **Squash on stable releases**, not before. The last squash is
+  `0001_baseline_v1` (2026-04-28); the older files are in
+  `backend/alembic/versions/archive/`.
 - **Tests use real Postgres + real `alembic upgrade head`**. No
   in-memory shortcuts — schema bugs need to surface in CI.
 
@@ -206,8 +204,9 @@ Coverage tiers we care about:
   presence). Examples: `tests/integration/test_evidence_evolution.py`,
   `tests/integration/test_kind_discriminator.py`.
 - **Lifecycle tests** that exercise the migration's *intent*. E.g.
-  `test_run_lifecycle_lazy_creates_v1_for_template_without_version`
-  validates the lazy-create path the migration relied on.
+  `test_create_run_never_publishes_a_pending_draft`
+  (`tests/integration/test_template_versions_lifecycle.py`) validates what
+  migration 0004 relies on.
 
 When you add a migration that introduces a non-trivial invariant, add a
 test for the invariant. It makes both production safer and future AI

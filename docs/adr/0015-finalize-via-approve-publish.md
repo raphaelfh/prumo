@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-06-22
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 adr_number: '0015'
 ---
@@ -29,7 +29,7 @@ see peers to adjudicate on entering consensus (I3), and there was no per-reviewe
 "I'm done" signal to tell the manager when to open consensus.
 
 This decision is Phase 2 of the HITL lifecycle alignment (design spec
-`docs/superpowers/specs/2026-06-21-hitl-lifecycle-alignment-design.md`); Phase 1
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-lifecycle-alignment-design.md`); Phase 1
 (ADR-0014) collapsed `proposal`+`review` into `extract`.
 
 ## Decision
@@ -136,12 +136,12 @@ whole-branch review missed — `approve-finalize` was gated, but the older
 
 ## More Information
 
-- Design spec: `docs/superpowers/specs/2026-06-21-hitl-lifecycle-alignment-design.md`
-- Implementation plan: `docs/superpowers/plans/2026-06-21-hitl-phase2-consensus-finalize.md`
+- Design spec: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-lifecycle-alignment-design.md`
+- Implementation plan: `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-phase2-consensus-finalize.md`
 - Supersedes the dead-end of [ADR-0009](0009-extraction-finalize-completeness-gate.md);
   builds on [ADR-0014](0014-collapse-extract-stage.md) and
   [ADR-0012](0012-manager-blind-review-and-reveal.md).
 - [Extraction + HITL architecture](../reference/extraction-hitl-architecture.md)
 - Header labels renamed 2026-07-02 — "Finish extraction" (was Mark ready) /
   "Start consensus" (was Open consensus); presentation only, semantics
-  unchanged. See `docs/superpowers/specs/2026-07-02-run-header-declutter-design.md`.
+  unchanged. See `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-02-run-header-declutter-design.md`.

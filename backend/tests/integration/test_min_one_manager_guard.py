@@ -4,7 +4,7 @@ These tests run against the real local Supabase Postgres: the guard is a
 ``BEFORE UPDATE OF role, project_id OR DELETE`` row trigger on
 ``project_members`` backed by a ``SECURITY DEFINER`` function, entirely
 invisible to mocks. See
-``docs/superpowers/specs/2026-07-05-min-one-manager-guard-design.md``.
+``docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-05-min-one-manager-guard-design.md``.
 
 Fixture choice: ``db_session_real`` throughout. The guard aborts the
 offending statement (not the whole session), but several tests need

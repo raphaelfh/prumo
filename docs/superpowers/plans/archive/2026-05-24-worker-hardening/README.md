@@ -24,7 +24,7 @@ Three follow-ups were required during execution because the original spec under-
 
 **The plan stopped one layer too high.** PR 1 dropped `@lru_cache` from `get_supabase_client`, which fixed the Supabase httpx leg of the bug. But the SQLAlchemy `async_engine` in `app/core/deps.py` is **also** a module-level global, and asyncpg's connection pool binds its `Future` waiters to the loop active on first checkout. A task that did a single DB query succeeded (template lookup → NotFound) because the pool never had to wait, but any task with two queries hit `RuntimeError: <Future ...> attached to a different loop` on the second.
 
-Resolved by adding [`backend/app/worker/_session.py`](../../../../backend/app/worker/_session.py) — an async context manager `worker_session()` that builds a fresh engine with `NullPool` per task and disposes it on exit. Cost: one extra TCP connection per task, irrelevant at the worker's rates.
+Resolved by adding [`backend/app/worker/_session.py`](../../../../../backend/app/worker/_session.py) — an async context manager `worker_session()` that builds a fresh engine with `NullPool` per task and disposes it on exit. Cost: one extra TCP connection per task, irrelevant at the worker's rates.
 
 ### 2.2 `task_unknown` signal handler — `403b8d6`
 
@@ -49,15 +49,15 @@ A lot of legacy Portuguese docstrings/comments in `app/worker/` were touched dur
 
 | Concern | Path |
 |---|---|
-| Per-task async runner | [`backend/app/worker/_runner.py`](../../../../backend/app/worker/_runner.py) |
-| Per-task SQLAlchemy session | [`backend/app/worker/_session.py`](../../../../backend/app/worker/_session.py) |
-| Celery app + signal handlers | [`backend/app/worker/celery_app.py`](../../../../backend/app/worker/celery_app.py) |
-| Runner regression tests | [`backend/tests/unit/test_worker_runner.py`](../../../../backend/tests/unit/test_worker_runner.py) |
-| Eager-mode kwargs/contract tests | [`backend/tests/integration/test_worker_eager_mode.py`](../../../../backend/tests/integration/test_worker_eager_mode.py) |
-| Route/queue drift guard | [`backend/tests/unit/test_celery_routes_drift.py`](../../../../backend/tests/unit/test_celery_routes_drift.py) |
-| CI smoke (real worker + Redis) | [`.github/workflows/worker-smoke.yml`](../../../../.github/workflows/worker-smoke.yml) |
-| Runbook | [`docs/reference/deployment.md`](../../../../docs/reference/deployment.md) §§ "Worker — task runner", "Observability — task-registry alerts" |
-| AI-assistant guidance | [`.claude/skills/backend-development/SKILL.md`](../../../../.claude/skills/backend-development/SKILL.md) (line 208 + 233 reference the new runner) |
+| Per-task async runner | [`backend/app/worker/_runner.py`](../../../../../backend/app/worker/_runner.py) |
+| Per-task SQLAlchemy session | [`backend/app/worker/_session.py`](../../../../../backend/app/worker/_session.py) |
+| Celery app + signal handlers | [`backend/app/worker/celery_app.py`](../../../../../backend/app/worker/celery_app.py) |
+| Runner regression tests | [`backend/tests/unit/test_worker_runner.py`](../../../../../backend/tests/unit/test_worker_runner.py) |
+| Eager-mode kwargs/contract tests | [`backend/tests/integration/test_worker_eager_mode.py`](../../../../../backend/tests/integration/test_worker_eager_mode.py) |
+| Route/queue drift guard | [`backend/tests/unit/test_celery_routes_drift.py`](../../../../../backend/tests/unit/test_celery_routes_drift.py) |
+| CI smoke (real worker + Redis) | [`.github/workflows/worker-smoke.yml`](../../../../../.github/workflows/worker-smoke.yml) |
+| Runbook | [`docs/reference/deployment.md`](../../../../reference/deployment.md) §§ "Worker — task runner", "Observability — task-registry alerts" |
+| AI-assistant guidance | [`.claude/skills/backend-development/SKILL.md`](../../../../../.agents/skills/backend-development/SKILL.md) (line 208 + 233 reference the new runner) |
 
 ## 6. Not done — explicitly out of scope
 

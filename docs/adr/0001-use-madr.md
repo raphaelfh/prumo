@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-05-24
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 adr_number: '0001'
 ---
@@ -36,6 +36,5 @@ Adopt **MADR 4.0** (<https://adr.github.io/madr/>) as the canonical format.
 
 ## Validation
 
-By 2026-Q3, every architectural decision discussed in `CLAUDE.md` "Recent
-Changes" must have a corresponding ADR. The frontmatter check enforces
+`AGENTS.md` carries no history: decisions live here and changes in `git log`. The frontmatter check enforces
 ADRs carry the required keys.

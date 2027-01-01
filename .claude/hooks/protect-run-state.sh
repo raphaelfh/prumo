@@ -10,7 +10,7 @@
 # The gate log and the SDD ledger stay writable; only `state` is machine-owned.
 # Silent on every other path, so ordinary edits cost nothing.
 #
-# Design: docs/superpowers/specs/2026-09-08-ship-spec-v3-evidence-design.md §4
+# Design: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-08-ship-spec-v3-evidence-design.md §4
 # Tests:  .claude/hooks/tests/test-protect-run-state.sh
 set -eu
 

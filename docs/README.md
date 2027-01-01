@@ -1,12 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
 # Documentation Index
-
-> **Status:** Stable · Last reviewed: 2026-12-28 · Owner: @raphaelfh
 
 This tree follows the [Diátaxis](https://diataxis.fr) framework. Pick the
 quadrant that matches what you need.
@@ -44,8 +42,7 @@ tutorial lives here.*
 | [MCP chat eval](./reference/mcp-chat-eval.md) | Chat eval suite for the MCP server: tasks, thresholds, baseline |
 | [Comparison of the match rules](./reference/screening-match-comparison.md) | How the AI match did on published reviews before its release, and its limits |
 | [Extraction observability](./reference/observability-extraction.md) | Metrics + structured events; debugging extraction latency/errors (browser → API → DB) |
-| [CHARMS template (v1.1)](./reference/templates/charms-v1.1-complete.md) | Field-by-field spec of the global CHARMS template |
-| [CHARMS visual hierarchy](./reference/templates/charms-v1.1-hierarchy.md) | Tree view of CHARMS entities |
+| [CHARMS template (v1.1)](./reference/templates/charms-v1.1-complete.md) | Sections and fields of the global CHARMS template |
 | [PROBAST+AI instrument mapping](./reference/templates/probast-ai-instrument.md) | Official Moons 2025 tool → v2 template map: steps, items, judgment flow, who fills what |
 | [Puraite competitive benchmark](./reference/puraite-benchmark.md) | Feature, UX, and positioning benchmark of Puraite (Sep 2026 demo + Dec 2026 site) vs. prumo |
 | [Puraite UX review](./reference/puraite-ux-review.md) | Adversarial review of workflow ideas and a proposed first implementation package |
@@ -56,15 +53,15 @@ tutorial lives here.*
 | --- | --- |
 | [ADR index](./adr/) | Architecture decisions (MADR 4.0) |
 | [Extraction + HITL design rationale](./explanation/extraction-hitl-design-rationale.md) | Why the extraction stack absorbed HITL + QA (the `kind` discriminator) |
-| [Roadmap pointer](./ROADMAP.md) | Active milestones and link to GitHub Projects |
+| [Roadmap](./ROADMAP.md) | What is open, what was left out on purpose, and the link to GitHub Projects |
 
 ## Internal tooling
 
 | Path | Purpose |
 | --- | --- |
-| [`docs/superpowers/specs/`](./superpowers/specs/) | Design specs (lifecycle in each file's frontmatter; shipped → `specs/archive/`) |
-| [`docs/superpowers/plans/`](./superpowers/plans/) | Implementation plans (lifecycle in each file's frontmatter; shipped → `plans/archive/`) |
-| [`docs/superpowers/quality-runs/`](./superpowers/quality-runs/) | Outputs of the architectural quality autoloop |
+| [`docs/superpowers/specs/`](./superpowers/specs/) | Design specs of work that is not delivered, or still the design in force |
+| [`docs/superpowers/plans/`](./superpowers/plans/) | Implementation plans of work that is not delivered |
+| [`docs/superpowers/quality-runs/`](./superpowers/quality-runs/) | Parser bake-offs cited by ADRs, and open runs of the quality autoloop |
 | [`docs/superpowers/design-system/`](./superpowers/design-system/) | Component design briefs |
 | [`docs/design-references/`](./design-references/) | Visual references (Linear UX) |
 
@@ -84,6 +81,6 @@ tutorial lives here.*
 - Status values are scoped by layer (enforced by `scripts/docs/check-frontmatter.sh`):
   - **Reference / how-to** (`docs/reference`, `docs/how-to`, `docs/README.md`, `docs/ROADMAP.md`, root `AGENTS.md`): `stable` · `draft` · `deprecated`.
   - **ADRs** (`docs/adr`, MADR lifecycle — see [ADR-0001](./adr/0001-use-madr.md)): `proposed` · `accepted` · `rejected` · `deprecated` · `superseded` · `template`.
-  - **Specs / plans** (`docs/superpowers/{specs,plans}`): `draft` · `approved` · `in_progress` · `shipped` · `superseded` · `frozen`. Shipped work is archived under `*/archive/**` (exempt from the gate).
+  - **Specs / plans** (`docs/superpowers/{specs,plans}`): `draft` · `approved` · `in_progress` · `shipped` · `superseded` · `frozen`. The live folders hold only work that is not delivered, or a design still in force. The PR that delivers a spec or plan sets it to `shipped` and `git mv`s it to `*/archive/` (exempt from the gate), with the links to it; a partly delivered one stays, with one line that says what is open.
 - CI (`.github/workflows/docs-ci.yml`) runs markdownlint, cspell and a link check on every PR that touches `**/*.md`; the required `Architectural Fitness` job checks the frontmatter.
 - Docs older than 180 days trigger a `staleness` warning (set `STALENESS_FAIL=1` in CI to harden later).

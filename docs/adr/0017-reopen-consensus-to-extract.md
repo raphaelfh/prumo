@@ -121,8 +121,8 @@ run** like the finalized reopen (revision-lineage noise for what is an *undo*).
 
 ## More Information
 
-- Design spec: `docs/superpowers/specs/2026-07-08-manager-reopen-consensus-to-extract-design.md`
-- Implementation plan: `docs/superpowers/plans/2026-07-08-manager-reopen-consensus-to-extract.md`
+- Design spec: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-08-manager-reopen-consensus-to-extract-design.md`
+- Implementation plan: `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-07-08-manager-reopen-consensus-to-extract.md`
 - Builds on [ADR-0015](0015-finalize-via-approve-publish.md) (consensus stage,
   arbitrator gates, auto-reveal) and [ADR-0016](0016-typed-absent-reason-marker.md).
 - [Extraction + HITL architecture](../reference/extraction-hitl-architecture.md)

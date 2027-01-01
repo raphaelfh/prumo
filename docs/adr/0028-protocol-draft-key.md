@@ -50,7 +50,7 @@ Chosen option: **D**. With C the limit would bound the drafts, not the key: extr
 
 ## Amendment 2026-12-24: the question before a draft
 
-A draft of a short idea, over an empty protocol, may first ask the AI whether the idea is already an answerable question. When it is not, the draft ends with two or three questions to choose from and fills nothing ([design](../superpowers/specs/2026-12-24-protocol-ideation-design.md) §4.2). This is a second call on the same key.
+A draft of a short idea, over an empty protocol, may first ask the AI whether the idea is already an answerable question. When it is not, the draft ends with two or three questions to choose from and fills nothing ([design](../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-12-24-protocol-ideation-design.md) §4.2). This is a second call on the same key.
 
 - **The call.** It runs in the draft's job, on the draft's engine and key, with `PROTOCOL_DRAFT_EFFORT`: at most 30 seconds (part of the job's 300), two requests, 6,000 output tokens and 30,000 tokens in all.
 - **Its own limit.** 20 questions per person in any 24 hours on the drafts' key, apart from the 10 drafts. It is a constant in the code (`protocol_draft_uses.QUESTION_DAILY_LIMIT`), not a setting. When it is used up, the draft goes on from the person's words without asking. A question on a person's or a project's own key is not counted. `PROTOCOL_DRAFT_DAILY_LIMIT=0` turns the key off, questions included.
@@ -60,7 +60,7 @@ A draft of a short idea, over an empty protocol, may first ask the AI whether th
 
 ## Amendment 2026-12-26: another question
 
-The author of the last idea draft may ask for other questions and have the protocol drawn again from one ([design](../superpowers/specs/2026-12-24-protocol-ideation-design.md) §4.2). Both steps run on the limits above, on the same key rule.
+The author of the last idea draft may ask for other questions and have the protocol drawn again from one ([design](../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-12-24-protocol-ideation-design.md) §4.2). Both steps run on the limits above, on the same key rule.
 
 - **A suggestion** is a question call: the call, the limit of 20 and the table of the amendment above. It takes no draft use. On the drafts' key, its start is refused when no question use is left (`PROTOCOL_QUESTION_LIMIT`); the run takes the use just before the call, and a failed suggestion keeps it.
 - **A redraw**, from a chosen question or from the person's own words, is a draft: one draft use and no question use. One that is no longer offered just before its call gives the use back; one refused at the write keeps it, since the call was made.

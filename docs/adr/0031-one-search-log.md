@@ -65,4 +65,4 @@ The roadmap once listed direct database search as a non-goal. That is reversed: 
 
 ## More Information
 
-- Related: [Search log](../reference/search-log.md), [search module design](../superpowers/specs/2026-12-24-search-module-design.md), [report plan](../superpowers/plans/2026-12-28-search-report.md), [ADR 0029](./0029-duplicates-removed-by-rule.md).
+- Related: [Search log](../reference/search-log.md), [search module design](../superpowers/specs/2026-12-24-search-module-design.md), [report plan](../superpowers/plans/archive/2027-01-01-shipped-sweep/2026-12-28-search-report.md), [ADR 0029](./0029-duplicates-removed-by-rule.md).
