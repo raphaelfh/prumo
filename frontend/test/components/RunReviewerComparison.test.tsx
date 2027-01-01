@@ -5,6 +5,8 @@ import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { RunReviewerComparison } from '@/components/runs/RunReviewerComparison';
 import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
 
+import { ComparisonWithDrafts } from '../helpers/comparisonWithDrafts';
+
 const entityTypes = [
   { id: 'e1', label: 'Source of Data', fields: [{ id: 'f1', label: 'Source' }] },
 ];
@@ -164,7 +166,7 @@ describe('RunReviewerComparison', () => {
 
   it('reads each "Use this answer" aloud with its own value and reviewer', () => {
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={new Map([['i1_f1', [
           decision({ id: 'a', reviewer_id: 'rA', value: { value: 'coh' } }),
           decision({ id: 'b', reviewer_id: 'rB', value: { value: 'rct' } }),
@@ -179,10 +181,9 @@ describe('RunReviewerComparison', () => {
         resolution={{
           view: deriveConsensusResolution({
             consensusDecisions: [],
-            publishedCoords: new Set(),
+            published: new Map(),
             divergentCoords: new Set(['i1_f1']),
             decisionCountByCoord: new Map([['i1_f1', 2]]),
-            participantCount: 2,
             requiredCoords: [],
           }),
           disabled: false,

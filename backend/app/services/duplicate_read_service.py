@@ -12,13 +12,16 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import ValidationError
 from app.repositories.duplicate_repository import (
     CandidateSource,
     DuplicateRepository,
     LatestVerdict,
 )
 from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.common import ApiErrorCode
 from app.schemas.duplicates import (
+    CHOSEN_MIN,
     DuplicateCopyRead,
     DuplicateGroupRead,
     DuplicateGroupsRead,
@@ -27,13 +30,22 @@ from app.schemas.duplicates import (
     DuplicateRemovedRead,
     DuplicateStatusRead,
 )
+from app.services.article_read_service import owned_articles
 from app.services.duplicate_check_service import (
     CLOSING,
     DuplicateCheckService,
     stored_moved_pairs,
 )
-from app.services.duplicate_groups import Group, group_count, groups, held_for, stored_finding
+from app.services.duplicate_groups import (
+    Group,
+    group_count,
+    group_of,
+    groups,
+    held_for,
+    stored_finding,
+)
 from app.services.duplicate_rules import (
+    Finding,
     FoundPair,
     WaitingPair,
     live_record,
@@ -41,6 +53,7 @@ from app.services.duplicate_rules import (
     waiting_pairs,
 )
 from app.services.profile_names import profile_names
+from app.services.screening_errors import ScreeningStateError
 
 # What one group sends, and what one page does; the first group is always sent.
 _GROUP_COPIES = 20
@@ -50,6 +63,34 @@ _PAGE_COPIES = 60
 async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
     """The groups that wait for a person now, in the order they are asked. The one reader."""
     return groups(*await _waiting(db, project_id))
+
+
+async def chosen_group(db: AsyncSession, project_id: UUID, article_ids: Sequence[UUID]) -> Group:
+    """The records a person chose to compare, whether or not a check paired them.
+
+    Nothing of the choice is stored, so the records wait for nobody and none is held: only the
+    answer writes. Raises when one is not in the project, or is removed as a duplicate already.
+    """
+    chosen = await owned_articles(db, project_id=project_id, article_ids=article_ids)
+    if len(chosen) < CHOSEN_MIN:
+        raise ValidationError("Choose different articles to compare")
+    if await ScreeningRepository(db).removed_among(project_id=project_id, article_ids=chosen):
+        raise ScreeningStateError(
+            ApiErrorCode.ARTICLE_REMOVED_DUPLICATE,
+            "One of these articles was already removed as a duplicate.",
+        )
+    repo = DuplicateRepository(db)
+    return group_of(
+        await repo.article_sources(project_id=project_id, article_ids=chosen),
+        await stored_findings(db, project_id),
+        await repo.latest_verdicts(project_id=project_id),
+    )
+
+
+async def stored_findings(db: AsyncSession, project_id: UUID) -> dict[frozenset[UUID], Finding]:
+    """What the last check found between two records, of each pair it stored."""
+    stored = await DuplicateRepository(db).stored_pairs(project_id=project_id)
+    return {frozenset({p.article_id, p.kept_article_id}): stored_finding(p) for p in stored}
 
 
 async def waiting_group_count(db: AsyncSession, project_id: UUID) -> int:
@@ -161,6 +202,13 @@ class DuplicateReadService:
             total=len(waiting),
             offset=offset,
             groups=await self._group_reads(project_id, waiting[offset : offset + limit]),
+        )
+
+    async def chosen(self, project_id: UUID, article_ids: Sequence[UUID]) -> DuplicateGroupsRead:
+        """:func:`chosen_group`, as a page of one."""
+        group = await chosen_group(self.db, project_id, article_ids)
+        return DuplicateGroupsRead(
+            total=1, offset=0, groups=await self._group_reads(project_id, [group])
         )
 
     async def groups_among(

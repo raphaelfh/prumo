@@ -25,6 +25,7 @@ import type {
   ComparisonInstance,
   ConsensusTraceContext,
 } from '@/components/runs/RunReviewerComparison';
+import { UnsavedConsensusAnswers } from '@/components/runs/UnsavedConsensusAnswers';
 import { RunSplitShell } from '@/components/runs/RunSplitShell';
 import { RunHeader } from '@/components/runs/header';
 // Imported directly (not via the RunHeader compound): Utility pulls in the
@@ -40,14 +41,15 @@ import type { RunValues } from '@/hooks/runs/useRunValues';
 import type { RunViewResponse } from '@/hooks/runs/types';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
 import { t } from '@/lib/copy';
+import { currentValuesToValuesMap } from '@/lib/extraction/publishedValues';
+import { coordKey } from '@/lib/runs/coord';
 import { answersWithheld, mayAnswer } from '@/lib/runs/editability';
+import { sameAnswer } from '@/lib/runs/valueEquality';
 import { runScreenSpec } from '@/lib/runs/runScreenKind';
 
 interface RunScreenConsensus {
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
-  /** Form values keyed by `coordKey`. */
-  formValues: Record<string, unknown>;
   /** The screen's AI trace; peer-identity gating is the shell's. */
   aiTrace: Omit<ConsensusTraceContext, 'showPeerIdentity' | 'currentUserId'>;
 }
@@ -264,16 +266,29 @@ export function RunScreenShell(props: RunScreenShellProps) {
   );
 
   // The consensus stage has one surface: the resolve table (D6).
-  const consensusInputs = props.consensus;
+  const consensusInputs = lifecycle.inConsensusStage && runDetail ? props.consensus : null;
+  // The locked table shows what is stored. An answer the server refused stands beside it, as not saved.
+  const stored = currentValuesToValuesMap(consensusInputs ? runDetail?.current_values ?? [] : []);
+  const refused = Object.fromEntries(
+    Object.entries(consensusInputs ? values.values : {}).filter(([key, value]) => !sameAnswer(stored[key], value)),
+  );
+  const placed = new Set(
+    permissions.canResolveConflicts
+      ? consensusInputs?.instances.flatMap((entry) =>
+          (consensusInputs.entityTypes.find((section) => section.id === entry.entity_type_id)?.fields ?? [])
+            .map((field) => coordKey(entry.id, field.id)))
+      : [],
+  );
   const formPanel = withheld ? <NoFormNote reason="not-published" />
-    : lifecycle.inConsensusStage && runDetail && consensusInputs ? (
+    : runDetail && consensusInputs ? (
       <div className="h-full min-h-0 overflow-y-auto" data-testid={`${kind}-consensus-area`}>
         <ConsensusResolutionPanel
-          resolution={consensus.resolution}
           summary={lifecycle.reviewers.summary}
           entityTypes={consensusInputs.entityTypes}
           instances={consensusInputs.instances}
-          formValues={consensusInputs.formValues}
+          formValues={stored}
+          refused={refused}
+          consensus={consensus}
           peersRevealed={!!runDetail.peers_revealed}
           reviewerLabelById={lifecycle.reviewers.profiles.labelById}
           reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
@@ -286,10 +301,6 @@ export function RunScreenShell(props: RunScreenShellProps) {
             showPeerIdentity: lifecycle.showPeerIdentity,
             currentUserId: props.currentUserId || null,
           }}
-          onSelectExisting={consensus.onSelectExisting}
-          onManualOverride={consensus.onManualOverride}
-          dropped={consensus.dropped}
-          isResolving={consensus.resolving}
         />
       </div>
     ) : (
@@ -313,6 +324,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
       header={header}
       subHeader={
         // Published/revision banner between header and panels (spec 2026-07-02 D4).
+        <>
+        <UnsavedConsensusAnswers drafts={consensus.drafts} placed={placed} />
         <HITLPublishedBanner
           kind={kind}
           finalized={reopen.published}
@@ -324,6 +337,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           removed={runDetail?.removed_duplicate}
           onGoToArticle={worklist.goToArticle}
         />
+        </>
       }
       formPanel={formPanel}
       pdfPanel={

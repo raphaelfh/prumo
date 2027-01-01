@@ -45,7 +45,7 @@ function renderList(articles: Article[]) {
   };
   const view = render(
     <MemoryRouter initialEntries={['/projects/p1?tab=articles']}>
-      <ArticlesList articles={articles} projectId="p1" {...handlers}/>
+      <ArticlesList removedDuplicateIds={[]} articles={articles} projectId="p1" {...handlers}/>
       <Where/>
     </MemoryRouter>,
     {wrapper: createQueryWrapper().wrapper},

@@ -201,7 +201,7 @@ describe('HITLArticleTable rows', () => {
     ['somebody who works on it alone', 'none', 'Next: you publish it'],
     ['somebody alone where a person who left had worked', 'left', 'Next: you start consensus'],
     ['a manager on a team', 'team', 'Next: you start consensus'],
-    ['a reviewer, who is told of nobody', null, 'Next: a manager compares'],
+    ['a reviewer, who is told of nobody', null, 'Next: a manager or a consensus member compares'],
   ])('tells %s what comes after their part, under finished articles only', async (_who, others, line) => {
     facts.current = [
       ['a-wip', own('extract', { values: [{}], others })],

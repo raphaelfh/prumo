@@ -11,12 +11,10 @@ vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key,
   tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
 }));
 
-import {
-  RunReviewerComparison,
-  type ComparisonResolution,
-  type ConsensusTraceContext,
-} from '@/components/runs/RunReviewerComparison';
+import type { ConsensusTraceContext } from '@/components/runs/RunReviewerComparison';
 import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
+
+import { ComparisonWithDrafts, type Resolution } from './helpers/comparisonWithDrafts';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 
 const dec = (over: Partial<ReviewerDecisionResponse>): ReviewerDecisionResponse => ({
@@ -40,6 +38,7 @@ const entityTypes = [
   },
 ];
 const instances = [{ id: 'inst-1', entity_type_id: 'et1' }];
+const COORD = { instanceId: 'inst-1', fieldId: 'field-1' };
 
 // A conflict on inst-1_field-1 (two distinct reviewer values).
 const conflictDecisions = [
@@ -53,18 +52,18 @@ const reviewerLabelById = { 'user-a': 'Alice', 'user-b': 'Bob' };
 const reviewerAvatarById = { 'user-a': null, 'user-b': null };
 
 function buildResolution(
-  over: Partial<ComparisonResolution> & {
+  over: Partial<Resolution> & {
     consensusDecisions?: Parameters<typeof deriveConsensusResolution>[0]['consensusDecisions'];
     divergentCoords?: ReadonlySet<string>;
     decisionCount?: number;
+    publishedValue?: unknown;
   } = {},
-): ComparisonResolution {
+): Resolution {
   const view = deriveConsensusResolution({
     consensusDecisions: over.consensusDecisions ?? [],
-    publishedCoords: new Set(),
+    published: new Map([['inst-1_field-1', over.publishedValue]]),
     divergentCoords: over.divergentCoords ?? new Set(['inst-1_field-1']),
     decisionCountByCoord: new Map([['inst-1_field-1', over.decisionCount ?? 2]]),
-    participantCount: 2,
     requiredCoords: [],
   });
   return {
@@ -76,9 +75,9 @@ function buildResolution(
   };
 }
 
-const renderResolve = (resolution: ComparisonResolution, aiTrace?: ConsensusTraceContext) =>
+const renderResolve = (resolution: Resolution, aiTrace?: ConsensusTraceContext) =>
   render(
-    <RunReviewerComparison
+    <ComparisonWithDrafts
       decisionsByCoord={decisionsByCoord}
       entityTypes={entityTypes}
       instances={instances}
@@ -95,7 +94,7 @@ const renderResolve = (resolution: ComparisonResolution, aiTrace?: ConsensusTrac
 describe('RunReviewerComparison — read-only mode (regression)', () => {
   it('renders the You column and no filter chips', () => {
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
@@ -114,7 +113,7 @@ describe('RunReviewerComparison — read-only mode (regression)', () => {
 describe('RunReviewerComparison — the caller in read-only mode', () => {
   it('is the You column only, never one more reviewer', () => {
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
@@ -159,7 +158,7 @@ describe('RunReviewerComparison — resolve mode', () => {
 
   it('never shows an id where a name is not known yet', () => {
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
@@ -179,11 +178,7 @@ describe('RunReviewerComparison — resolve mode', () => {
     const onSelectExisting = vi.fn();
     renderResolve(buildResolution({ onSelectExisting }));
     fireEvent.click(screen.getByTestId('consensus-accept-dec-a'));
-    expect(onSelectExisting).toHaveBeenCalledWith({
-      instanceId: 'inst-1',
-      fieldId: 'field-1',
-      decisionId: 'dec-a',
-    });
+    expect(onSelectExisting).toHaveBeenCalledWith(COORD, null, 'dec-a');
   });
 
   it('override expands the typed editor and publishes value + rationale', () => {
@@ -197,42 +192,74 @@ describe('RunReviewerComparison — resolve mode', () => {
     fireEvent.change(textboxes[0], { target: { value: 'Maybe' } });
     fireEvent.change(textboxes[1], { target: { value: 'tie-break' } });
     fireEvent.click(screen.getByTestId('consensus-override-submit-inst-1_field-1'));
-    expect(onManualOverride).toHaveBeenCalledWith({
-      instanceId: 'inst-1',
-      fieldId: 'field-1',
-      value: 'Maybe',
-      rationale: 'tie-break',
-    });
+    expect(onManualOverride).toHaveBeenCalledWith(COORD, null, { value: 'Maybe', rationale: 'tie-break' }, expect.any(Function));
   });
 
-  it('a refused override keeps the editor open with no unhandled rejection', async () => {
-    const unhandled: unknown[] = [];
-    const record = (reason: unknown) => unhandled.push(reason);
-    process.on('unhandledRejection', record);
-    const onManualOverride = vi.fn().mockRejectedValue(new Error('Refused by contract'));
+  it('the editor and its text stay until the answer is stored', () => {
+    const onManualOverride = vi.fn();
     renderResolve(buildResolution({ onManualOverride }));
     fireEvent.click(screen.getByTestId('consensus-override-toggle-inst-1_field-1'));
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Maybe' } });
     fireEvent.click(screen.getByTestId('consensus-override-submit-inst-1_field-1'));
-    await act(async () => {await new Promise((resolve) => setTimeout(resolve, 0));});
-    process.off('unhandledRejection', record);
-    expect(onManualOverride).toHaveBeenCalledOnce();
-    expect(screen.getByTestId('consensus-override-submit-inst-1_field-1')).toBeInTheDocument();
-    expect(unhandled).toEqual([]);
+    expect(screen.getAllByRole('textbox')[0]).toHaveValue('Maybe');
+    act(() => onManualOverride.mock.calls[0][3]());
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('a row somebody writes in stays on screen under every tab', () => {
+    renderResolve(buildResolution());
+    fireEvent.click(screen.getByTestId('consensus-override-toggle-inst-1_field-1'));
+    fireEvent.click(screen.getByTestId('consensus-filter-resolved'));
+    expect(screen.queryByTestId('consensus-coord-inst-1_field-1')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('consensus-filter-attention'));
+    fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: 'Reads table 2' } });
+    fireEvent.click(screen.getByTestId('consensus-filter-resolved'));
+    expect(screen.getAllByRole('textbox')[1]).toHaveValue('Reads table 2');
+  });
+
+  const settledBy = (id: string, over: { mode?: string; rationale?: string } = {}) => [{
+    id, instance_id: 'inst-1', field_id: 'field-1', created_at: '2026-04-28T11:00:00Z',
+    mode: 'select_existing', selected_decision_id: 'dec-a', rationale: null, ...over,
+  }];
+
+  it('changing a settled question sends the decision the table shows, and ends when another one takes its place', () => {
+    const onSelectExisting = vi.fn();
+    const at = (id: string) => (
+      <ComparisonWithDrafts
+        decisionsByCoord={decisionsByCoord} entityTypes={entityTypes} instances={instances} formValues={{}}
+        finalized={false} currentUserId="me" reviewerLabelById={reviewerLabelById} reviewerAvatarById={reviewerAvatarById}
+        resolution={buildResolution({ onSelectExisting, consensusDecisions: settledBy(id), publishedValue: { value: 'Yes' } })}
+      />
+    );
+    const { rerender } = render(at('cons-1'));
+    fireEvent.click(screen.getByTestId('consensus-filter-resolved'));
+    fireEvent.click(screen.getByTestId('consensus-change-inst-1_field-1'));
+    fireEvent.click(screen.getByTestId('consensus-accept-dec-b'));
+    expect(onSelectExisting).toHaveBeenCalledWith(COORD, 'cons-1', 'dec-b');
+    rerender(at('cons-2'));
+    expect(screen.queryByTestId('consensus-accept-dec-b')).not.toBeInTheDocument();
+    expect(screen.getByTestId('consensus-resolved-inst-1_field-1')).toBeInTheDocument();
+  });
+
+  it('the rationale of a settled question is read without a pointer', () => {
+    renderResolve(buildResolution({ consensusDecisions: settledBy('cons-1', { mode: 'manual_override', rationale: 'Reads table 2' }) }));
+    fireEvent.click(screen.getByTestId('consensus-filter-resolved'));
+    expect(screen.getByTestId('consensus-resolved-inst-1_field-1')).toHaveTextContent('resolvedRationale');
   });
 
   it('a resolved row shows the published value + reviewer provenance when peersRevealed', () => {
     renderResolve(
       buildResolution({
         peersRevealed: true,
+        publishedValue: { value: 'Yes' },
         consensusDecisions: [
           {
+            id: 'cons-1',
             instance_id: 'inst-1',
             field_id: 'field-1',
             created_at: '2026-04-28T11:00:00Z',
             mode: 'select_existing',
             selected_decision_id: 'dec-a',
-            value: { value: 'Yes' },
             rationale: null,
           },
         ],
@@ -249,14 +276,15 @@ describe('RunReviewerComparison — resolve mode', () => {
     renderResolve(
       buildResolution({
         peersRevealed: false,
+        publishedValue: { value: 'Yes' },
         consensusDecisions: [
           {
+            id: 'cons-1',
             instance_id: 'inst-1',
             field_id: 'field-1',
             created_at: '2026-04-28T11:00:00Z',
             mode: 'select_existing',
             selected_decision_id: 'dec-a',
-            value: { value: 'Yes' },
             rationale: null,
           },
         ],
@@ -271,13 +299,14 @@ describe('RunReviewerComparison — resolve mode', () => {
   it('filter chips switch the row set; empty attention shows nothingToReconcile', () => {
     renderResolve(
       buildResolution({
+        publishedValue: { value: 'Yes' },
         consensusDecisions: [
           {
+            id: 'cons-1',
             instance_id: 'inst-1',
             field_id: 'field-1',
             created_at: '2026-04-28T11:00:00Z',
             mode: 'manual_override',
-            value: { value: 'Yes' },
             rationale: null,
           },
         ],
@@ -291,7 +320,7 @@ describe('RunReviewerComparison — resolve mode', () => {
 
   it('changing a resolved number starts from its own unit, not the default one', () => {
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={decisionsByCoord}
         entityTypes={[{ id: 'et1', label: 'Section', fields: [
           { id: 'field-1', label: 'Outcome', field_type: 'number', allowed_units: ['people', 'thousands'] },
@@ -303,9 +332,10 @@ describe('RunReviewerComparison — resolve mode', () => {
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         resolution={buildResolution({
+          publishedValue: { value: 15.48, unit: 'thousands' },
           consensusDecisions: [{
-            instance_id: 'inst-1', field_id: 'field-1', created_at: '2026-04-28T11:00:00Z',
-            mode: 'manual_override', value: { value: 15.48, unit: 'thousands' }, rationale: null,
+            id: 'cons-1', instance_id: 'inst-1', field_id: 'field-1', created_at: '2026-04-28T11:00:00Z',
+            mode: 'manual_override', rationale: null,
           }],
         })}
       />,
@@ -321,7 +351,7 @@ describe('RunReviewerComparison — resolve mode', () => {
     // finalize" sends the arbitrator into a dead click. Resolve mode is
     // arbitrator-only, and every arbitrator has a Reopen action in More.
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={new Map()}
         entityTypes={entityTypes}
         instances={instances}
@@ -351,7 +381,7 @@ describe('RunReviewerComparison — resolve mode', () => {
       },
     ];
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypesTwoFields}
         instances={instances}
@@ -386,8 +416,8 @@ describe('RunReviewerComparison — published before, not in this version', () =
   const dropped = (shown: number, coords = [{ instanceId: 'inst-1', fieldId: 'field-1' }]) =>
     ({ before: { 'inst-1_field-1': 'Old answer' }, coords, leftEmptyBy: new Map([['inst-1_field-1', ['user-a']]]), shown });
   const nothingAnswered = { divergentCoords: new Set<string>(), decisionCount: 0 };
-  const table = (resolution: ComparisonResolution) => (
-    <RunReviewerComparison
+  const table = (resolution: Resolution) => (
+    <ComparisonWithDrafts
       decisionsByCoord={new Map()}
       entityTypes={entityTypes}
       instances={instances}
@@ -428,9 +458,7 @@ describe('RunReviewerComparison — published before, not in this version', () =
     const { rerender } = render(table(resolution));
     fireEvent.click(screen.getByTestId('consensus-filter-dropped'));
     fireEvent.click(screen.getByRole('button', { name: 'putBackAria' }));
-    expect(onManualOverride).toHaveBeenCalledExactlyOnceWith({
-      instanceId: 'inst-1', fieldId: 'field-1', value: 'Old answer', rationale: 'putBackRationale',
-    });
+    expect(onManualOverride).toHaveBeenCalledExactlyOnceWith(COORD, null, { value: 'Old answer', rationale: 'putBackRationale' });
     rerender(table({ ...resolution, dropped: dropped(0, []) }));
     expect(screen.queryByTestId('consensus-filter-dropped')).not.toBeInTheDocument();
     expect(screen.getByTestId('consensus-filter-attention')).toHaveAttribute('aria-pressed', 'true');
@@ -455,11 +483,11 @@ describe('RunReviewerComparison — per-cell AI trace (D1/D4)', () => {
 
   const renderWith = (
     decisions: ReviewerDecisionResponse[],
-    resolution: ComparisonResolution,
+    resolution: Resolution,
     aiTrace?: ConsensusTraceContext,
   ) =>
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={new Map([['inst-1_field-1', decisions]])}
         entityTypes={entityTypes}
         instances={instances}
@@ -523,13 +551,14 @@ describe('RunReviewerComparison — per-cell AI trace (D1/D4)', () => {
         dec({ id: 'dec-b', reviewer_id: 'user-b', proposal_record_id: 'p2', value: { value: 'No' } }),
       ],
       buildResolution({
+        publishedValue: { value: 'Arbitrated' },
         consensusDecisions: [
           {
+            id: 'cons-1',
             instance_id: 'inst-1',
             field_id: 'field-1',
             created_at: '2026-07-04T00:00:00Z',
             mode: 'manual_override',
-            value: { value: 'Arbitrated' },
           },
         ],
       }),
@@ -570,7 +599,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
     // No `resolution` ⇒ read-only branch. aiTrace present ⇒ the field-label row
     // still shows the AI trace — the feature's core justification.
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
@@ -587,7 +616,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
 
   it('scope boundary: NO per-field icon when no aiTrace, but the field label still renders', () => {
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
@@ -606,7 +635,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
     // Empty decisionsByCoord ⇒ zero peer columns; the read-only branch must NOT
     // early-return the "no peers" empty state when aiTrace is present.
     render(
-      <RunReviewerComparison
+      <ComparisonWithDrafts
         decisionsByCoord={new Map()}
         entityTypes={entityTypes}
         instances={instances}

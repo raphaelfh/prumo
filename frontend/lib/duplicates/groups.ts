@@ -57,16 +57,20 @@ export function answerFor(group: DuplicateGroupRead, ticks: Ticks, answer: 'same
 }
 
 /** The words of the `S` button, whole: how many records go, and how many are asked next. */
-export function sameLabel(group: DuplicateGroupRead, ticks: Ticks): string {
-  const {label, more} = sameParts(group, ticks);
+export function sameLabel(group: DuplicateGroupRead, ticks: Ticks, isChosen = false): string {
+  const {label, more} = sameParts(group, ticks, isChosen);
   return more ? `${label}. ${more}` : label;
 }
 
-/** The same words in two parts, for a button too narrow for both. */
-export function sameParts(group: DuplicateGroupRead, ticks: Ticks): {label: string; more: string | null} {
+/**
+ * The same words in two parts, for a button too narrow for both. `isChosen`: a person selected these articles, so
+ * none of them is asked about next.
+ */
+export function sameParts(group: DuplicateGroupRead, ticks: Ticks, isChosen = false): {label: string; more: string | null} {
   const {same, different} = answerFor(group, ticks, 'same');
   if (isPair(group) || same.length === 0) return {label: t('duplicates', 'sameRecord'), more: null};
   const label = t('duplicates', 'sameRecordRemove').replace('{{n}}', String(same.length));
+  if (isChosen) return {label, more: null};
   const sent = new Set([...same, ...different]);
   // The kept one and a copy told apart from it are not asked again once the copy that joined them goes.
   const asked = group.copies

@@ -8,7 +8,7 @@ import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import {limitLines} from '@/lib/search/reviewText';
-import {notRead, notReturned} from '@/lib/search/rowStatus';
+import {notRead, notReturned, repeatedNotes} from '@/lib/search/rowStatus';
 import {isRegister, keyOf} from '@/lib/search/sourceGroups';
 import {namesHeldIn, sourceOfName} from '@/lib/search/sourceNames';
 import {searchSourceLabel} from '@/lib/search/sources';
@@ -102,10 +102,11 @@ function limitsLines({limits_state: state, limits, limits_note: note}: Run): str
   return [t('searchReport', LIMITS_COPY[state])];
 }
 
-/** What did not come in, each only when there is some. */
+/** What was not counted or did not come in, each only when there is some. */
 function missedLines(run: Run): string[] {
   const source = searchSourceLabel(run.source, run.source_label);
   return [
+    ...repeatedNotes(run),
     ...(run.refused > 0 ? [counted(run.refused, t('search', 'statusRefusedOne'), t('search', 'statusRefused'))] : []),
     ...(run.not_found > 0 ? [notReturned(source, run.not_found)] : []),
     ...(run.unreadable > 0 ? [notRead(source, run.unreadable)] : []),

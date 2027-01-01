@@ -79,6 +79,14 @@ class CreateConsensusRequest(BaseModel):
     selected_decision_id: UUID | None = None
     value: dict[str, Any] | None = None
     rationale: str | None = None
+    seen_consensus_id: UUID | None = Field(
+        None,
+        description=(
+            "The consensus decision the client showed for this question, null when it showed "
+            "none. Another one made since is not overridden: 409 (CONSENSUS_SETTLED_MEANWHILE). "
+            "Left out, nothing is checked."
+        ),
+    )
 
     @field_validator("value")
     @classmethod

@@ -9737,6 +9737,19 @@
             ],
             "title": "Rationale"
           },
+          "seen_consensus_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The consensus decision the client showed for this question, null when it showed none. Another one made since is not overridden: 409 (CONSENSUS_SETTLED_MEANWHILE). Left out, nothing is checked.",
+            "title": "Seen Consensus Id"
+          },
           "selected_decision_id": {
             "anyOf": [
               {
@@ -10157,6 +10170,17 @@
         "additionalProperties": false,
         "description": "What a person says of the copies of a group; one in neither list is asked again.",
         "properties": {
+          "chosen": {
+            "default": [],
+            "description": "All the records of the group when a person chose them, as they were read; empty for a group that the check found.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Chosen",
+            "type": "array"
+          },
           "confirmed": {
             "default": [],
             "description": "Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.",
@@ -10213,7 +10237,8 @@
           "code": {
             "enum": [
               "DUPLICATE_GROUP_CHANGED",
-              "DUPLICATE_CONFIRM_NEEDED"
+              "DUPLICATE_CONFIRM_NEEDED",
+              "ARTICLE_REMOVED_DUPLICATE"
             ],
             "title": "Code",
             "type": "string"
@@ -10454,7 +10479,7 @@
             "type": "array"
           },
           "direct": {
-            "description": "It matches the kept copy itself; true of the kept one.",
+            "description": "It matches the kept copy itself, or a person chose to compare the two; true of the kept one.",
             "title": "Direct",
             "type": "boolean"
           },
@@ -10520,7 +10545,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of a direct copy: the MatchLabel of its pair with the kept one. A page must take one it does not know.",
+            "description": "Of a direct copy: the MatchLabel of its pair with the kept one, none when only a person paired them. A page must take one it does not know.",
             "title": "Match Label"
           },
           "pmid": {
@@ -16022,6 +16047,11 @@
             "description": "Included reports and those selected outside prumo; every record while screening is not set up.",
             "title": "In Review",
             "type": "integer"
+          },
+          "selected_outside": {
+            "description": "Of `in_review`, those selected outside prumo that screening did not include.",
+            "title": "Selected Outside",
+            "type": "integer"
           }
         },
         "required": [
@@ -16064,7 +16094,7 @@
             "type": "integer"
           },
           "settled_by_pair": {
-            "description": "Records with differing answers, settled by one of the people who gave them.",
+            "description": "Records with differing answers, settled by one of the people who gave them, alone.",
             "title": "Settled By Pair",
             "type": "integer"
           },
@@ -17123,6 +17153,16 @@
         "properties": {
           "active_templates": {
             "title": "Active Templates",
+            "type": "integer"
+          },
+          "external_in_scope": {
+            "description": "Reports selected outside prumo that screening did not include: counted here, never in `in_scope`.",
+            "title": "External In Scope",
+            "type": "integer"
+          },
+          "external_published": {
+            "description": "Of `external_in_scope`, those published.",
+            "title": "External Published",
             "type": "integer"
           },
           "in_scope": {
@@ -27899,6 +27939,12 @@
             ],
             "title": "First Author"
           },
+          "form_answers": {
+            "default": false,
+            "description": "The article is included, and data extraction or quality assessment holds answers of it. That they exist, never whose or what.",
+            "title": "Form Answers",
+            "type": "boolean"
+          },
           "has_pdf": {
             "title": "Has Pdf",
             "type": "boolean"
@@ -28654,6 +28700,11 @@
           "refused": {
             "title": "Refused",
             "type": "integer"
+          },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
           }
         },
         "required": [
@@ -29174,6 +29225,11 @@
             ],
             "description": "Only for a search run on ClinicalTrials.gov."
           },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
+          },
           "searched_on": {
             "format": "date",
             "title": "Searched On",
@@ -29459,6 +29515,11 @@
               }
             ],
             "description": "Only for a search run on ClinicalTrials.gov."
+          },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
           },
           "reported_count": {
             "anyOf": [
@@ -37237,7 +37298,7 @@
                 }
               }
             },
-            "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data"
+            "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data. ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already"
           },
           "422": {
             "content": {
@@ -37419,6 +37480,30 @@
               "description": "Start at the group that holds this record, or at the first one.",
               "title": "Article"
             }
+          },
+          {
+            "description": "Records to compare as one group instead, whether or not a check paired them.",
+            "in": "query",
+            "name": "chosen",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Records to compare as one group instead, whether or not a check paired them.",
+              "title": "Chosen"
+            }
           }
         ],
         "responses": {
@@ -37434,6 +37519,12 @@
           },
           "403": {
             "description": "Only project managers review duplicates"
+          },
+          "404": {
+            "description": "A record of `chosen` is not in this project"
+          },
+          "409": {
+            "description": "ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already"
           },
           "422": {
             "content": {

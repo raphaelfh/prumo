@@ -7596,6 +7596,11 @@ export interface components {
             mode: string;
             /** Rationale */
             rationale?: string | null;
+            /**
+             * Seen Consensus Id
+             * @description The consensus decision the client showed for this question, null when it showed none. Another one made since is not overridden: 409 (CONSENSUS_SETTLED_MEANWHILE). Left out, nothing is checked.
+             */
+            seen_consensus_id?: string | null;
             /** Selected Decision Id */
             selected_decision_id?: string | null;
             /** Value */
@@ -7799,6 +7804,12 @@ export interface components {
          */
         DuplicateAnswerCreate: {
             /**
+             * Chosen
+             * @description All the records of the group when a person chose them, as they were read; empty for a group that the check found.
+             * @default []
+             */
+            chosen: string[];
+            /**
              * Confirmed
              * @description Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.
              * @default []
@@ -7831,7 +7842,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED";
+            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED" | "ARTICLE_REMOVED_DUPLICATE";
             /** @description Of `DUPLICATE_CONFIRM_NEEDED` only. */
             details?: components["schemas"]["DuplicateConfirmNeeded"] | null;
             /** Message */
@@ -7940,7 +7951,7 @@ export interface components {
             authors: string[];
             /**
              * Direct
-             * @description It matches the kept copy itself; true of the kept one.
+             * @description It matches the kept copy itself, or a person chose to compare the two; true of the kept one.
              */
             direct: boolean;
             /** Doi */
@@ -7960,7 +7971,7 @@ export interface components {
             journal_title: string | null;
             /**
              * Match Label
-             * @description Of a direct copy: the MatchLabel of its pair with the kept one. A page must take one it does not know.
+             * @description Of a direct copy: the MatchLabel of its pair with the kept one, none when only a person paired them. A page must take one it does not know.
              */
             match_label: string | null;
             /** Pmid */
@@ -10509,6 +10520,11 @@ export interface components {
              * @description Included reports and those selected outside prumo; every record while screening is not set up.
              */
             in_review: number;
+            /**
+             * Selected Outside
+             * @description Of `in_review`, those selected outside prumo that screening did not include.
+             */
+            selected_outside?: number;
         };
         /**
          * MethodsPhaseFacts
@@ -10542,7 +10558,7 @@ export interface components {
             settled_by_other: number;
             /**
              * Settled By Pair
-             * @description Records with differing answers, settled by one of the people who gave them.
+             * @description Records with differing answers, settled by one of the people who gave them, alone.
              */
             settled_by_pair: number;
             /**
@@ -11092,6 +11108,16 @@ export interface components {
         OverviewStage: {
             /** Active Templates */
             active_templates: number;
+            /**
+             * External In Scope
+             * @description Reports selected outside prumo that screening did not include: counted here, never in `in_scope`.
+             */
+            external_in_scope?: number;
+            /**
+             * External Published
+             * @description Of `external_in_scope`, those published.
+             */
+            external_published?: number;
             /**
              * In Scope
              * @description Included reports (the Included reports scope).
@@ -16013,6 +16039,12 @@ export interface components {
             doi: string | null;
             /** First Author */
             first_author: string | null;
+            /**
+             * Form Answers
+             * @description The article is included, and data extraction or quality assessment holds answers of it. That they exist, never whose or what.
+             * @default false
+             */
+            form_answers: boolean;
             /** Has Pdf */
             has_pdf: boolean;
             /**
@@ -16273,6 +16305,11 @@ export interface components {
             last_import: string;
             /** Refused */
             refused: number;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
         };
         /**
          * SearchImportRead
@@ -16508,6 +16545,11 @@ export interface components {
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
             /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
+            /**
              * Searched On
              * Format: date
              */
@@ -16619,6 +16661,11 @@ export interface components {
             refused: number;
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
             /** Reported Count */
             reported_count: number | null;
             /**
@@ -20731,7 +20778,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data */
+            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data. ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20834,6 +20881,8 @@ export interface operations {
                 limit?: number;
                 /** @description Start at the group that holds this record, or at the first one. */
                 article?: string | null;
+                /** @description Records to compare as one group instead, whether or not a check paired them. */
+                chosen?: string[] | null;
             };
             header?: never;
             path: {
@@ -20854,6 +20903,20 @@ export interface operations {
             };
             /** @description Only project managers review duplicates */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A record of `chosen` is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

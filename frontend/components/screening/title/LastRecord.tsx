@@ -73,7 +73,7 @@ export function LastRecord({record, answer, settled = false, reason, onLookAgain
     return (
       <div className="flex w-full min-w-0 items-center gap-x-3 text-[13px]">
         <div className="flex min-h-10 min-w-0 flex-1 flex-col leading-5 @[50rem]/answerbar:items-end">
-          <NameAndAnswer record={record} answer={answer} />
+          <NameAndAnswer record={record} answer={answer} settled={settled} />
           {beside}
         </div>
         <Buttons onLookAgain={onLookAgain} onUndo={onUndo} />
@@ -84,7 +84,7 @@ export function LastRecord({record, answer, settled = false, reason, onLookAgain
     return (
       <div className="flex w-full min-w-0 items-center gap-x-3 text-[13px]">
         <p className="flex min-h-10 min-w-0 flex-1 flex-col leading-5 @[50rem]/answerbar:items-end">
-          <NameAndAnswer record={record} answer={answer} />
+          <NameAndAnswer record={record} answer={answer} settled={settled} />
           {ai.match !== null && (
             <>
               {' '}
@@ -135,11 +135,11 @@ export function LastRecord({record, answer, settled = false, reason, onLookAgain
 }
 
 /** The first of two lines. */
-function NameAndAnswer({record, answer}: Pick<LastRecordProps, 'record' | 'answer'>) {
+function NameAndAnswer({record, answer, settled}: Pick<LastRecordProps, 'record' | 'answer' | 'settled'>) {
   return (
     <span className="flex max-w-full min-w-0 items-center gap-1">
       <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
-      <span className="truncate">{record}.</span> <Said words={t('screeningRead', 'lastAnswer')} answer={answer} />
+      <span className="truncate">{record}.</span> <Said words={t('screeningRead', settled ? 'lastSettled' : 'lastAnswer')} answer={answer} />
     </span>
   );
 }

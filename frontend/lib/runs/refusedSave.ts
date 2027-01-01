@@ -20,6 +20,13 @@ export const isFinalRefusal = (error: unknown): boolean =>
 /** What `ensure_project_reviewer` answers a member who may only read. The refusal has no code of its own. */
 const VIEWER_REFUSAL = 'Reviewer role required';
 
+/** Why a step was refused, for a page that reads the article again: the role the person has now (403), or the
+ * server's own reason. */
+export const refusedStepText = (error: unknown, fallback: string): string =>
+  error instanceof ApiError && error.status === 403
+    ? t('runs', 'stepRoleChanged')
+    : (error instanceof Error && error.message) || fallback;
+
 /** Says what is known: the article or the role, or, for any other refusal, each thing it can be. */
 export const finalSaveText = (error: unknown): string =>
   isArticleRemoved(error) ? t('extraction', 'errors_articleRemoved') : t('extraction', error instanceof ApiError && error.status === 403 && error.message === VIEWER_REFUSAL

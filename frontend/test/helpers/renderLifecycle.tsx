@@ -10,7 +10,7 @@ import { vi } from "vitest";
 
 import { apiClient } from "@/integrations/api";
 import { useRunLifecycleScreen, type UseRunLifecycleScreenArgs } from "@/hooks/runs/useRunLifecycleScreen";
-import type { RunViewResponse } from "@/hooks/runs/types";
+import { runsKeys, type RunViewResponse } from "@/hooks/runs/types";
 import type { RunScreenKind } from "@/lib/runs/runScreenKind";
 
 import { BLIND_PERMISSIONS, makeRunView } from "./runScreenFixtures";
@@ -56,7 +56,7 @@ export const makeMoves = (next: string | null | undefined) => ({
 
 export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: 60_000 }, mutations: { retry: false } },
   });
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const spies = {
@@ -75,6 +75,8 @@ export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
     ),
   };
   const view = "view" in opts ? opts.view : makeRunView();
+  // The page holds the run, and a read of a moment ago counts as fresh there.
+  if (view) queryClient.setQueryData(runsKeys.detail(view.run.id), view);
   const kindTerms =
     kind === "extraction"
       ? { kind, ownLeft: opts.ownLeft ?? 0 }

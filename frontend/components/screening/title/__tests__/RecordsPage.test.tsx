@@ -161,12 +161,12 @@ describe('RecordsPage', () => {
     expect(screen.queryByText('1 selected')).toBeNull();
   });
 
-  it('Answered says which answers wait for a second person, and what became of the others', async () => {
+  it('Answered says where a second answer is pending, and what became of the others', async () => {
     serve([answered(1, {status: 'waiting', outcome: null}), answered(2, {outcome: 'exclude', status: 'excluded'})]);
     renderPage({at: '&show=answered'});
     const line = async (name: string) =>
       (await screen.findByRole('button', {name})).closest<HTMLElement>('[data-record-row]')!;
-    expect(await line('Record 1')).toHaveTextContent('IncludeWaiting for a second person');
+    expect(await line('Record 1')).toHaveTextContent('IncludeSecond answer pending');
     expect(await line('Record 2')).toHaveTextContent('IncludeOutcome: Exclude');
   });
 
@@ -386,12 +386,12 @@ describe('RecordsPage', () => {
     ];
     const member = (user_id: string, role: string, name: string) => ({user_id, role, user_full_name: name});
 
-    it('names the colleague with exactly two who can screen', async () => {
+    it('names the colleague with exactly two who can screen, and never says what they have left', async () => {
       members.data = [member('u1', 'manager', 'Me'), member('u2', 'reviewer', 'Ana'), member('u3', 'viewer', 'Vi')];
       serve(waitingRows(), config({reviewer_count: 2}));
       renderPage();
       expect(await heading('You are done')).toBeInTheDocument();
-      expect(await screen.findByText('Ana has 2 left.')).toBeInTheDocument();
+      expect(await screen.findByText(/^2 wait until the answers of Ana count\. A new answer can take 5 minutes to count\.$/)).toBeInTheDocument();
     });
 
     it.each([
@@ -410,7 +410,7 @@ describe('RecordsPage', () => {
         }),
       );
       renderPage();
-      expect(await screen.findByText('1 waits for a second person.')).toBeInTheDocument();
+      expect(await screen.findByText(/^1 waits until the answer of a second person counts\./)).toBeInTheDocument();
       expect(screen.getByRole('heading', {level: 2, name: 'None left'})).toBeInTheDocument();
       expect(screen.queryByText(/done/i)).toBeNull();
     });
@@ -440,14 +440,14 @@ describe('RecordsPage', () => {
       members.data = [member('u1', 'manager', 'Me'), member('u2', 'reviewer', 'Ana'), member('u3', 'consensus', 'Bo')];
       serve(waitingRows(), config({reviewer_count: 2}));
       renderPage();
-      expect(await screen.findByText('2 wait for a second person.')).toBeInTheDocument();
+      expect(await screen.findByText(/^2 wait until the answers of a second person count\./)).toBeInTheDocument();
     });
 
     it('reads again every minute while waiting, until there is something to resolve', async () => {
       vi.useFakeTimers({shouldAdvanceTime: true});
       serve([row({status: 'waiting', my_decision: 'include'})], config({reviewer_count: 2}));
       renderPage();
-      expect(await screen.findByText('1 waits for a second person.')).toBeInTheDocument();
+      expect(await screen.findByText(/^1 waits until the answer of a second person counts\./)).toBeInTheDocument();
       held.title = read([row({status: 'conflict', my_decision: 'include'})]);
       await act(() => vi.advanceTimersByTimeAsync(61_000));
       expect(await screen.findByRole('button', {name: 'Resolve 1 article'})).toBeInTheDocument();

@@ -587,6 +587,20 @@ class DuplicateRepository:
         async with by_index(self.db):
             return set((await self.db.execute(stmt)).scalars().all())
 
+    async def with_extraction_work(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> set[UUID]:
+        """The given project articles that have :func:`extraction_work`."""
+        if not article_ids:
+            return set()
+        stmt = select(Article.id).where(
+            Article.project_id == project_id,
+            any_of(Article.id, article_ids),
+            extraction_work(Article),
+        )
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars().all())
+
     async def removal_of(self, *, project_id: UUID, article_id: UUID) -> Removal | None:
         """Where a removed project article goes on, and whether :func:`extraction_work` stands
         on it; None for an article that is not removed."""

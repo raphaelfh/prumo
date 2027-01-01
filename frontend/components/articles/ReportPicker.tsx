@@ -12,6 +12,11 @@ import {useLibraryArticlesQuery} from '@/hooks/shared/useLibraryArticlesQuery';
 import {t} from '@/lib/copy';
 import {MAX_SEARCH_RESULTS, searchReports} from '@/lib/studies';
 import type {LibraryArticle} from '@/lib/libraryArticle';
+import {recordName} from '@/lib/screening/recordMeta';
+
+/** "Barros 2018": what tells two reports with the same title apart. */
+const byWhom = ({authors, publication_year: year}: LibraryArticle) =>
+  recordName(authors?.[0] ?? null, year, year === null ? '' : String(year));
 
 interface ReportPickerProps {
   projectId: string;
@@ -79,7 +84,7 @@ export function ReportPicker({
       {!typed && <p className="text-[13px] text-muted-foreground">{t('studies', 'searchHint')}</p>}
       {typed && matches.length === 0 && <p className="text-[13px] text-muted-foreground">{t('studies', 'noMatch')}</p>}
       {matches.length > 0 && (
-        <ul aria-label={t('studies', 'matchesLabel')} className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+        <ul aria-label={t('studies', 'matchesLabel')} className="-m-1 flex max-h-48 flex-col gap-1 overflow-y-auto p-1">
           {matches.map((article) => {
             const studyLabel = linkedLabels.get(article.id);
             return (
@@ -94,7 +99,8 @@ export function ReportPicker({
                   title={article.title}
                   onClick={() => onSelect(article)}
                 >
-                  <span className="truncate">{article.title || t('studies', 'untitled')}</span>
+                  <span className="min-w-0 truncate">{article.title || t('studies', 'untitled')}</span>{' '}
+                  <span className="ml-auto max-w-2/5 shrink-0 truncate pl-2 font-normal text-muted-foreground">{byWhom(article)}</span>
                 </Button>
                 {studyLabel !== undefined && (
                   <span id={`report-reason-${article.id}`} className="px-3 pb-1 text-xs text-muted-foreground">

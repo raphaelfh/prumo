@@ -143,8 +143,9 @@ describe('one search', () => {
   });
 
   it('what did not come in, each only when there is some', () => {
-    const items = sources({searches: [pubmedRun({refused: 2, not_found: 1, unfinished: true})]})[0].items;
+    const items = sources({searches: [pubmedRun({repeated: 1, refused: 2, not_found: 1, unfinished: true})]})[0].items;
     const all = lines(items);
+    expect(all).toContain('1 of them is a further copy in the same file. Reporting counts the record once.');
     expect(all).toContain('2 records were refused');
     expect(all).toContain('PubMed did not return 1 record');
     expect(all.join()).not.toContain('could not be read');

@@ -110,7 +110,8 @@ async def test_reason_no_decisions_from_reviewer_in_single_user_mode(
     await _run(db_session, scope, tpl, scope.inclusion_a, ExtractionRunStage.FINALIZED.value)
     body = _body(tpl, mode="single_user", reviewer_id=str(MANAGER))
     data = _data(await _preview(db_session, MANAGER, scope.project_id, body))
-    assert "no_decisions_from_reviewer" in {o["reason"] for o in data["omitted"]}
+    # An article nobody opened holds no answers of this person either.
+    assert {o["reason"] for o in data["omitted"]} == {"no_decisions_from_reviewer"}
 
 
 async def test_preview_and_workbook_layout_agree_on_who_is_omitted(

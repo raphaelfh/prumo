@@ -152,11 +152,10 @@ describe("QualityAssessmentFullScreen — finalized (published, read-only)", () 
     // Per-domain AI-extract hidden by the provider:
     await screen.findByTestId("qa-domain-participants");
     expect(screen.queryByTestId("section-ai-extract-et-1")).not.toBeInTheDocument();
-    // The select trigger is disabled (FieldInput consumes the provider):
+    // The answer is text, with nothing to open (FieldInput consumes the provider):
     const domain = screen.getByTestId("qa-domain-participants");
     await waitFor(() => expect(within(domain).getByText("Yes")).toBeInTheDocument());
-    const trigger = within(domain).getByText("Yes").closest("button");
-    expect(trigger).toBeDisabled();
+    expect(within(domain).queryByRole("combobox")).not.toBeInTheDocument();
   });
 });
 describe("QualityAssessmentFullScreen — accepting an AI suggestion", () => {

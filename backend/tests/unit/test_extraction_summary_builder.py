@@ -195,6 +195,30 @@ def test_an_entry_row_counts_only_its_own_subtree():
     ]
 
 
+def test_completeness_is_over_the_questions_of_the_articles_own_version():
+    """A question added later is not asked of it, and one taken out since still was."""
+    kept, added, removed = _field(), _field(), _field()
+    now = replace(_study_section_two_fields(), fields=(kept, added))
+    then = replace(now, fields=(kept, removed))
+    v1, v2, instance, run = uuid4(), uuid4(), uuid4(), uuid4()
+    article = ArticleDescriptor(
+        article_id=uuid4(),
+        article_label="A",
+        run_id=run,
+        version_id=v1,
+        entries={(now.entity_type_id, None): (instance,)},
+    )
+    value_map = {
+        value_key(run, instance, f.field_id): to_export_value({"value": "x"}, f, {})
+        for f in (kept, removed)
+    }
+    layout = replace(
+        _layout((now,), (article,), value_map), sections_by_version={v1: (then,), v2: (now,)}
+    )
+    spec = build_summary(layout, allocate_titles(layout, ExportShape.COMPLETE, include_matrix=True))
+    assert [c.value for c in spec.rows[1]] == ["A", "", 2, 2, "100%"]
+
+
 def test_summary_lists_each_omitted_article():
     omitted = (
         OmittedArticle(uuid4(), "Smith 2020b", "no_run"),
@@ -204,7 +228,7 @@ def test_summary_lists_each_omitted_article():
     spec = build_summary(layout, allocate_titles(layout, ExportShape.COMPLETE, include_matrix=True))
     rows = [tuple(c.value for c in r) for r in spec.rows]
     start = rows.index(("Articles left out of this file", "Why")) + 1
-    assert rows[start:] == [("Smith 2020b", "Not started"), ("Jones 2019", "Not finished yet")]
+    assert rows[start:] == [("Smith 2020b", "Not finished yet"), ("Jones 2019", "Not finished yet")]
 
 
 def test_every_reason_to_leave_a_report_out_has_words() -> None:

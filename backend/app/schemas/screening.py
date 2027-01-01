@@ -232,6 +232,11 @@ class ScreeningRecordRow(BaseModel):
     ai_decision: ScreeningAiDecisionRead | None = Field(
         default=None, description="Set exactly while ``outcome_kind`` is ``ai``."
     )
+    form_answers: bool = Field(
+        default=False,
+        description="The article is included, and data extraction or quality assessment holds "
+        "answers of it. That they exist, never whose or what.",
+    )
 
 
 class ScreeningRecordsRead(BaseModel):

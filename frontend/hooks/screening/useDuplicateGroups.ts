@@ -4,6 +4,8 @@
  * The group on screen is held by its kept record's id, never by its place, because a
  * refetch reorders: when it leaves the page it is looked up by that id. An answer, Undo
  * and Restore refetch the screening family.
+ *
+ * Articles a person selected are a group too (`useChosenGroup`): one, which waits for nobody.
  */
 import {useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData} from '@tanstack/react-query';
 import {useState} from 'react';
@@ -213,6 +215,50 @@ export function useDuplicateGroups(projectId: string, enabled: boolean, article:
     hasPrevious: place !== null && place > 0,
     next,
     previous,
+    answer,
+    undo,
+  };
+}
+
+/** What the Duplicates screen shows and does with its group, whether it waits or a person chose it. */
+export type GroupOnScreen = Omit<ReturnType<typeof useDuplicateGroups>, 'total'> & {total?: number};
+
+const stay = () => undefined;
+
+/** The articles `chosen` as one group. Once answered it is gone, until Undo brings it back. */
+export function useChosenGroup(projectId: string, chosen: readonly string[]): GroupOnScreen {
+  const queryClient = useQueryClient();
+  const [isAnswered, setAnswered] = useState(false);
+  const request = {chosen};
+  const query = useQuery({
+    queryKey: screeningKeys.duplicateGroups(projectId, request),
+    queryFn: () => unwrap(fetchDuplicateGroups(projectId, request)),
+    enabled: Boolean(projectId) && !isAnswered,
+    staleTime: 0,
+  });
+  const answer = useMutation<DuplicateAnswerResult & {next: undefined}, ApiError, DuplicateAnswerCreate>({
+    mutationFn: async (body) => ({
+      ...(await unwrap(postDuplicateAnswer(projectId, {...body, chosen: [...chosen]}))),
+      next: undefined,
+    }),
+    onSuccess: () => setAnswered(true),
+    onSettled: () => void invalidateScreening(queryClient, projectId),
+  });
+  const undo = useDuplicateUndo(projectId, () => setAnswered(false));
+
+  return {
+    // A read that failed says that one of them cannot be compared any more.
+    group: isAnswered || query.isError ? undefined : query.data?.groups[0],
+    index: null,
+    total: isAnswered ? 0 : undefined,
+    isPending: !isAnswered && query.isPending,
+    isError: !isAnswered && query.isError,
+    error: query.error,
+    refetch: query.refetch,
+    hasNext: false,
+    hasPrevious: false,
+    next: stay,
+    previous: stay,
     answer,
     undo,
   };

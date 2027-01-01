@@ -21,6 +21,8 @@ export interface RunQuestion {
   /** One short paragraph each. */
   lines: (string | NamedLine)[];
   confirmLabel: string;
+  /** The way out, where "Cancel" would not say what then stands. */
+  cancelLabel?: string;
   /** Going on deletes something. */
   destructive?: boolean;
   onConfirm: () => void | Promise<void>;
@@ -129,8 +131,11 @@ export function finalizeQuestion(p: {
   unanswered: number;
   /** Published before the reopen, and with no answer now. */
   dropped: number;
+  /** Answers this person is writing for a question and has not used yet. */
+  unused: number;
 }): QuestionText | null {
   const lines: string[] = [];
+  if (p.unused > 0) lines.push(counted(p.unused, t('runs', 'finalizeUnusedOne'), t('runs', 'finalizeUnused')));
   if (p.dropped > 0) lines.push(counted(p.dropped, t('runs', 'finalizeDroppedOne'), t('runs', 'finalizeDropped')));
   if (p.unanswered > 0) lines.push(t('runs', 'finalizeUnanswered').replace('{{count}}', String(p.unanswered)));
   if (p.participants < p.expected) {
@@ -143,6 +148,27 @@ export function finalizeQuestion(p: {
     title: t('runs', 'finalizeTitle'),
     lines,
     confirmLabel: p.dropped > 0 ? t('runs', 'publishWithout') : t('extraction', 'configPublishButton'),
+  };
+}
+
+/** Somebody settled the question after this person's page read it. Null stands for no answer. */
+export function settledMeanwhileQuestion(p: {
+  question: string;
+  theirs: string | null;
+  theirReason: string | null;
+  mine: string | null;
+}): QuestionText {
+  const none = t('shared', 'compareNoValue');
+  return {
+    title: t('runs', 'settledMeanwhileTitle'),
+    lines: [
+      p.question,
+      t('runs', 'settledMeanwhileNow').replace('{{value}}', p.theirs ?? none),
+      ...(p.theirReason ? [t('runs', 'settledMeanwhileReason').replace('{{reason}}', p.theirReason)] : []),
+      t('runs', 'settledMeanwhileYours').replace('{{value}}', p.mine ?? none),
+    ],
+    confirmLabel: t('runs', 'settledMeanwhileUseMine'),
+    cancelLabel: t('runs', 'settledMeanwhileKeep'),
   };
 }
 

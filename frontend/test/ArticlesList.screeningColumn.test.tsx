@@ -85,7 +85,7 @@ function serveRecords(rows: ReturnType<typeof row>[], removed: string[] = []) {
 function renderList() {
   render(
     <MemoryRouter>
-      <ArticlesList
+      <ArticlesList removedDuplicateIds={[]}
         articles={ARTICLES}
         projectId="p1"
         onOpenImport={vi.fn()}
