@@ -42,6 +42,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { ApiError } from '@/integrations/api/client';
 import type { WriteProposalParams } from '@/services/extractionRunService';
 import { t } from '@/lib/copy';
 import { extractValueForSave } from '@/lib/validations/selectOther';
@@ -146,7 +147,13 @@ interface SaveStatus {
   error: string | null;
   /** Failures in a row since the last save that worked. */
   failures: number;
+  /** The last failure cannot be mended by trying again (``isFinal``). */
+  final?: boolean;
 }
+
+/** The person left the project (403) or what they write to is gone (404): no later try can work. */
+const isFinal = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 403 || error.status === 404);
 
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
@@ -363,7 +370,8 @@ export function useAutoSaveProposals(
         );
         if (failures.length > 0) {
           const reasons = failures.map((f): unknown => f.reason);
-          const first = reasons.find((reason) => reason instanceof SaveRefused) ?? reasons[0];
+          const first =
+            reasons.find(isFinal) ?? reasons.find((reason) => reason instanceof SaveRefused) ?? reasons[0];
           throw first instanceof Error ? first : new Error(String(first ?? 'unknown'));
         }
 
@@ -379,11 +387,15 @@ export function useAutoSaveProposals(
           const message = err instanceof Error ? err.message : String(err);
           console.error('Auto-save error:', err);
           if (isCurrent()) {
-            const told = err instanceof SaveRefused ? message : t('extraction', 'errors_autoSaveFailed');
+            const final = isFinal(err);
+            const told =
+              err instanceof SaveRefused
+                ? message
+                : t('extraction', final ? 'errors_saveNoLongerPossible' : 'errors_autoSaveFailed');
             if (asked || failuresRef.current === 0 || told !== toldRef.current) toast.error(told);
             toldRef.current = told;
             failuresRef.current += 1;
-            patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current });
+            patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current, final });
           } else {
             // The flush of an article already left: nothing on screen shows it.
             toast.error(t('runs', 'saveFailedElsewhere'));
@@ -489,7 +501,7 @@ export function useAutoSaveProposals(
 
   // (2b) A failed save is tried again without the person: when the browser is
   // back online, and after a delay that doubles up to a minute.
-  const failed = retryFailed && isWritableStage(stage) && status.state === 'error';
+  const failed = retryFailed && isWritableStage(stage) && status.state === 'error' && !status.final;
   useEffect(() => {
     if (!failed) return undefined;
     const retry = () => void performSave();

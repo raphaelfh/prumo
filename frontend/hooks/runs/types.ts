@@ -107,7 +107,6 @@ export interface RunSummaryResponse {
   parameters: Record<string, unknown>;
   results: Record<string, unknown>;
   created_at: string;
-  created_by: string;
 }
 
 export interface ApproveFinalizeResponse {
@@ -198,10 +197,9 @@ export interface RunViewResponse extends RunDetailResponse {
   entity_types: RunViewEntityType[];
   current_values: RunViewCurrentValue[];
   instances: RunViewInstanceResponse[];
-  /** "N/M reviewers ready" hint (advisory; readiness gates nothing). Optional in
-   * the type only so fixtures need not construct it; backend always sends it.
-   * reviewers_ready is blind-gated (ADR-0012): a blind caller gets only their
-   * own entry, never peer ids. */
+  /** Whom the run waits for (`reviewer_count`) and who of them finished, as the
+   * caller may know it (ADR-0012; advisory). Optional in the type only so
+   * fixtures need not construct it; the backend always sends it. */
   ready_count?: number;
   reviewer_count?: number;
   reviewers_ready?: string[];

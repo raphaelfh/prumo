@@ -9,19 +9,13 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const expected = vi.hoisted(() => ({ count: 1, members: [] as unknown[] | undefined }));
+const team = vi.hoisted(() => ({ members: [] as unknown[] }));
 
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/lib/copy", () => ({ t: (_n: string, k: string) => k }));
 vi.mock("@/services/hitlConfigService", () => ({ setManagerReviewVisibility: vi.fn() }));
-// The role-derived denominator reaches the supabase client (project members).
-vi.mock("@/hooks/runs/useExpectedReviewerCount", () => ({
-  useExpectedReviewerCount: () => expected.count,
-}));
-vi.mock("@/hooks/hitl/useProjectMembers", () => ({
-  useProjectMembers: () => ({ data: expected.members }),
-}));
+vi.mock("@/hooks/hitl/useProjectMembers", () => ({ useProjectMembers: () => ({ data: team.members }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
 import { toast } from "sonner";
@@ -134,8 +128,7 @@ const posted = (action: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   order.length = 0;
-  expected.count = 1;
-  expected.members = [];
+  team.members = [];
   routeApi();
 });
 
@@ -236,10 +229,9 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
     const answered = { "i1_f1": { value: "Yes" } };
 
     it("asks when someone has not finished, with the count only, and sends nothing until the answer", async () => {
-      expected.count = 2;
       const { result } = renderLifecycle(kind, {
         permissions: ARBITRATOR,
-        view: makeRunView({ ready_count: 1, reviewers_ready: ["reviewer-1"] }),
+        view: makeRunView({ ready_count: 1, reviewer_count: 2, reviewers_ready: ["reviewer-1"] }),
         values: answered,
       });
       await act(() => result.current.transition!.onAdvance());
@@ -372,8 +364,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
     });
 
     it("asks before publishing when a reviewer is missing, and a no sends nothing", async () => {
-      expected.count = 3;
-      const { result } = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
+      const { result } = renderLifecycle(kind, { view: { ...consensusView(), reviewer_count: 3 }, permissions: ARBITRATOR });
       await act(() => result.current.transition!.onAdvance());
       expect(result.current.question?.title).toBe("finalizeTitle");
       act(() => result.current.dismissQuestion());
@@ -552,13 +543,12 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
     expect(result.current.transition?.gate.ok).toBe(true);
   });
 
-  it("extraction alone opens compare on the run-scoped auto-reveal", () => {
+  it.each(["extraction", "qa"] as const)("%s offers compare once the article reveals its reviewers", (kind) => {
     const view = makeRunView({
       decisions: [makeDecision({ id: "dec-a", reviewer_id: "peer-a" })],
       peers_revealed: true,
     });
-    expect(renderLifecycle("extraction", { view }).result.current.compare.available).toBe(true);
-    expect(renderLifecycle("qa", { view }).result.current.compare.available).toBe(false);
+    expect(renderLifecycle(kind, { view }).result.current.compare.available).toBe(true);
   });
 
   it.each(["extraction", "qa"] as const)("%s shows the N/M ready hint during extract", (kind) => {
@@ -566,18 +556,11 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
     expect(renderLifecycle(kind, { view }).result.current.reviewers.header).toMatchObject({ ready: 1, readyTotal: 1 });
   });
 
-  it("shows no ready count until the project's members are read", () => {
-    expected.members = undefined;
-    const { header } = renderLifecycle("extraction", { view: makeRunView({ ready_count: 1 }) }).result.current.reviewers;
-    expect(header).not.toHaveProperty("ready");
-    expect(header).not.toHaveProperty("readyTotal");
-  });
-
-  it("never reports more reviewers ready than expected", () => {
-    const view = makeRunView({ ready_count: 2 });
+  it("waits only for whom the server names, and never counts fewer than took part", () => {
+    const answered = ["peer-a", "peer-b"].map((id) => makeDecision({ id: `dec-${id}`, reviewer_id: id }));
+    const view = makeRunView({ ready_count: 1, reviewer_count: 1, decisions: answered });
     expect(renderLifecycle("extraction", { view }).result.current.reviewers.header).toMatchObject({
-      ready: 2,
-      readyTotal: 2,
+      count: 2, required: 2, ready: 1, readyTotal: 1,
     });
   });
 
@@ -695,7 +678,7 @@ describe.each(["extraction", "qa"] as const)("publishing a revision (%s)", (kind
 
 describe.each(["extraction", "qa"] as const)("a person who works alone (%s)", (kind) => {
   const alone = (options: Options = {}) => {
-    expected.members = [member("reviewer-1", "manager"), member("looks-only", "viewer")];
+    team.members = [member("reviewer-1", "manager"), member("looks-only", "viewer")];
     return renderLifecycle(kind, { permissions: ARBITRATOR, values: { i1_f1: "x" }, ...options });
   };
 
@@ -735,9 +718,9 @@ describe.each(["extraction", "qa"] as const)("a person who works alone (%s)", (k
   });
 
   it("nothing changes once somebody else can answer, or for a person who may not publish", () => {
-    expected.members = [member("reviewer-1", "manager"), member("peer", "reviewer")];
+    team.members = [member("reviewer-1", "manager"), member("peer", "reviewer")];
     expect(renderLifecycle(kind, { permissions: ARBITRATOR }).result.current.alone).toBe(false);
-    expected.members = [member("reviewer-1", "reviewer")];
+    team.members = [member("reviewer-1", "reviewer")];
     expect(renderLifecycle(kind).result.current.alone).toBe(false);
   });
 });
@@ -746,7 +729,7 @@ describe("what comes after Finish", () => {
   it.each([["reviewer", "afterFinishManager nextArticle"], ["consensus", "afterFinishYou nextArticle"]])(
     "a %s on a team reads who does the next step",
     async (role, description) => {
-      expected.members = [member("reviewer-1", role), member("peer", "reviewer")];
+      team.members = [member("reviewer-1", role), member("peer", "reviewer")];
       const { result } = renderLifecycle("extraction", { permissions: role === "reviewer" ? BLIND_PERMISSIONS : ARBITRATOR });
       await act(() => result.current.transition!.onAdvance());
       expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description });

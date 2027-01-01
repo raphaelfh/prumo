@@ -1,5 +1,7 @@
 """Integration tests for the per-reviewer ready flag (HITL Phase 2, Task 1)."""
 
+from uuid import UUID
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,17 +70,20 @@ async def test_ready_upsert_is_idempotent_and_toggles(db_session: AsyncSession) 
     )
     repo = ExtractionReviewerReadyRepository(db_session)
 
+    async def ready() -> set[UUID]:
+        return {m.user_id for m in await repo.members_on_run(run.id) if m.ready}
+
     row = await repo.upsert(run_id=run.id, reviewer_id=profile_id, is_ready=True)
     assert row.is_ready is True
     assert row.marked_ready_at is not None
     # Idempotent re-mark.
     await repo.upsert(run_id=run.id, reviewer_id=profile_id, is_ready=True)
-    assert await repo.ready_reviewer_ids(run.id) == [profile_id]
+    assert await ready() == {profile_id}
 
     # Un-mark clears the flag and the set.
     cleared = await repo.upsert(run_id=run.id, reviewer_id=profile_id, is_ready=False)
     assert cleared.is_ready is False
     assert cleared.marked_ready_at is None
-    assert await repo.ready_reviewer_ids(run.id) == []
+    assert await ready() == set()
 
     await db_session.rollback()

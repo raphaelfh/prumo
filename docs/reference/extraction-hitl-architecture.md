@@ -949,11 +949,18 @@ publish, AI), keep it in the page-specific component.
 - **ReviewerReady** — advisory per-`(run, reviewer)` "I'm done extracting" flag
   (`extraction_reviewer_ready`, ADR-0015). Toggled via `POST /runs/{id}/ready`
   (membership + reviewer-role gated); does **not** gate any transition. The run
-  view exposes an `N/M reviewers ready` hint (`M = max(reviewer_count, N)`).
+  view exposes an `N/M reviewers ready` hint. M is whom the run waits for
+  (`extraction_reviewer_ready_service.expected_on_run`): the members whose role
+  is to review, and a manager or consensus member once they answered or finished
+  in the run; with no reviewer in the project, the managers. N is how many of
+  them finished. That a manager did is told only to them and to an unblinded
+  caller. `articles_ready_to_compare` applies the same rule to a worklist, for
+  whoever may start consensus.
   WHO marked ready is peer-attributable participation metadata (ADR-0012): the
   API scrubs `reviewers_ready` to the caller's own entry unless the caller is
-  unblinded (`peers_revealed`); the counts stay aggregate. Single home of the
-  scrub: `ExtractionReviewerReadyService.ready_summary_from`. The RLS SELECT
+  unblinded (`peers_revealed`). Single home of the scrub:
+  `ExtractionReviewerReadyService.ready_summary`. `GET /runs/{id}/reviewers`
+  names only the caller until the run reveals peers to them. The RLS SELECT
   (`0041`, superseding 0029's member-wide read) self-scopes with the 0025
   carve-outs (own row OR arbitrator OR finalized), so both read paths encode
   the reviewer↔reviewer boundary in lockstep.

@@ -24,6 +24,7 @@ from app.api.v1.endpoints.extraction_runs import (
     create_consensus,
     get_run,
     get_run_view,
+    list_run_reviewers,
     mark_run_ready,
 )
 from app.models.extraction_workflow import ExtractionReviewerReady
@@ -31,6 +32,7 @@ from app.schemas.extraction_run import (
     AdvanceStageRequest,
     CreateConsensusRequest,
     MarkReadyRequest,
+    RunReadyStateResponse,
 )
 from app.services.extraction_consensus_service import (
     InvalidConsensusError,
@@ -87,7 +89,7 @@ def _fake_run(*, kind: str = "extraction", stage: str = "finalized") -> SimpleNa
 
 @pytest.mark.asyncio
 async def test_mark_ready_endpoint_returns_hint() -> None:
-    summary = {"ready_count": 2, "reviewer_count": 3, "reviewers_ready": [uuid4()]}
+    summary = RunReadyStateResponse(ready_count=2, reviewer_count=3, reviewers_ready=[uuid4()])
     db = AsyncMock()
     with (
         patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=_run_summary())),
@@ -95,7 +97,7 @@ async def test_mark_ready_endpoint_returns_hint() -> None:
         patch(f"{_EP}.ExtractionReviewerReadyService") as svc,
     ):
         svc.return_value.mark_ready = AsyncMock()
-        svc.return_value.ready_summary_from = AsyncMock(return_value=summary)
+        svc.return_value.ready_summary = AsyncMock(return_value=summary)
         resp = await mark_run_ready(
             run_id=uuid4(),
             body=MarkReadyRequest(ready=True),
@@ -109,6 +111,21 @@ async def test_mark_ready_endpoint_returns_hint() -> None:
     gate.assert_awaited_once()
     svc.return_value.mark_ready.assert_awaited_once()
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_list_run_reviewers_asks_for_what_the_caller_may_see() -> None:
+    run, caller = _run_summary(), uuid4()
+    with (
+        patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=run)),
+        patch(f"{_EP}.list_run_participants", AsyncMock(return_value=[])) as participants,
+    ):
+        db = AsyncMock()
+        resp = await list_run_reviewers(
+            run_id=uuid4(), request=_request(), db=db, current_user_sub=caller
+        )
+    assert resp.data.reviewers == []
+    participants.assert_awaited_once_with(db, run, caller_id=caller)
 
 
 # --------------------------------------------------------------------------

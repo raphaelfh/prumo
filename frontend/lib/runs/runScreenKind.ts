@@ -29,8 +29,6 @@ export interface RunScreenSpec {
   paletteCompare: string;
   /** Whether ⌘K also offers the kebab's reopen items. */
   paletteOffersReopen: boolean;
-  /** Whether the run-scoped auto-reveal (peers_revealed) opens the compare view. */
-  compareHonoursRunReveal: boolean;
 }
 
 export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
@@ -50,7 +48,6 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
       },
       paletteCompare: t('extraction', 'runHeaderCompareToggle'),
       paletteOffersReopen: true,
-      compareHonoursRunReveal: true,
     };
   }
   return {
@@ -68,6 +65,5 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
     },
     paletteCompare: t('runs', 'compareToggleLabel'),
     paletteOffersReopen: false,
-    compareHonoursRunReveal: false,
   };
 }

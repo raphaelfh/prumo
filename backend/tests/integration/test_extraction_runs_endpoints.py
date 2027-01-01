@@ -141,7 +141,7 @@ async def _advance(client: AsyncClient, run_id: UUID, target_stage: str) -> None
 async def test_create_run_returns_201_and_summary(
     db_client: AsyncClient,
     db_session: AsyncSession,
-    auth_as_profile: UUID,
+    auth_as_profile: UUID,  # noqa: ARG001
 ) -> None:
     fx = await _resolve_fixtures(db_session)
     if fx is None:
@@ -167,7 +167,7 @@ async def test_create_run_returns_201_and_summary(
     assert data["template_id"] == str(template_id)
     assert data["project_id"] == str(project_id)
     assert data["article_id"] == str(article_id)
-    assert data["created_by"] == str(auth_as_profile)
+    assert "created_by" not in data, "the reply told who opened the article first"
     assert "hitl_config_snapshot" in data
 
 
@@ -1086,7 +1086,7 @@ async def test_decision_on_finalized_run_returns_400(
         },
     )
     assert resp.status_code == 400, resp.text
-    assert "stage" in resp.json()["error"]["message"].lower()
+    assert "already published" in resp.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -1121,7 +1121,7 @@ async def test_consensus_on_finalized_run_returns_400(
         },
     )
     assert resp.status_code == 400, resp.text
-    assert "not 'consensus'" in resp.json()["error"]["message"].lower()
+    assert "already published" in resp.json()["error"]["message"]
 
 
 # =================== POST /runs/{id}/reopen-extraction ===================
@@ -1180,7 +1180,7 @@ async def test_reopen_extraction_wrong_stage_returns_400(
     run_id, *_ = await _setup_review_run(db_client, db_session)  # pre-consensus
     resp = await db_client.post(f"{API_PREFIX}/{run_id}/reopen-extraction")
     assert resp.status_code == 400, resp.text
-    assert "consensus" in resp.json()["error"]["message"].lower()
+    assert "still being answered" in resp.json()["error"]["message"]
 
 
 @pytest.mark.asyncio

@@ -17,7 +17,7 @@ import {useRecordWindow, type RecordWindow} from '@/hooks/useRecordWindow';
 import type {ReviewKind} from '@/lib/comparison/permissions';
 import {t} from '@/lib/copy';
 import type {ArticleStatus} from '@/lib/hitl/articleStatus';
-import type {NextStep} from '@/lib/runs/reviewerExpectation';
+import type {NextStep} from '@/lib/runs/nextStep';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import type {ArticleListItem} from '@/services/articlesService';
 import {ArticleStatusMark} from './ArticleStatusMark';
