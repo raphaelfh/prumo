@@ -17,7 +17,7 @@
 | 1D, 1E, 2 | pending |
 
 ## Spec reference
-`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` §7 (endpoints), §8 (frontend shell).
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` §7 (endpoints), §8 (frontend shell).
 
 ---
 

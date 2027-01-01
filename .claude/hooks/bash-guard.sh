@@ -4,7 +4,7 @@
 # .githooks/pre-push, and GitHub branch protection). Catches destructive
 # operations with incident history, including when wrapped in `bash -c` / `sh -c`,
 # enforces the /ship-spec autonomy ceiling deterministically — the command's
-# prose cannot (design: docs/superpowers/specs/2026-09-05-ship-spec-v2-orchestrator-design.md).
+# prose cannot (design: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-05-ship-spec-v2-orchestrator-design.md).
 #
 # Matching model: the command is normalized (wrappers unwrapped, prose-flag
 # values dropped, quotes removed) and split into simple commands on ; & | ( ),

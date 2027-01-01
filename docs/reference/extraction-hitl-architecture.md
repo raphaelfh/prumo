@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
@@ -61,12 +61,11 @@ When a Run is created it captures two immutable snapshots: `version_id`
 (an `ExtractionTemplateVersion` row freezing the entity_types + fields
 tree) and `hitl_config_snapshot` (a JSONB copy of the resolved
 `reviewer_count` / `consensus_rule` / `arbitrator_id`). Version rows are
-immutable, but the *pin* is stage-aware: template configuration edits
-republish the live structure as a new active version
-(`TemplateVersionService.republish`, called by the config UI after every
-section/field mutation via
-`POST /projects/{id}/templates/{tid}/republish-version`), and the
-republish re-pins runs still in an **editable** stage
+immutable, but the *pin* is stage-aware. Template configuration edits open
+a draft; when a manager clicks **Publish**
+(`POST /projects/{id}/templates/{tid}/republish-version` →
+`TemplateVersionService.republish`), the live structure becomes a new active
+version, and the publish re-pins runs still in an **editable** stage
 (`pending`/`extract`) to the new version so open extraction/QA forms
 render the edit. Runs in `consensus`/`finalized` keep the version they
 were assessed under — editing the template never affects them.
@@ -109,15 +108,15 @@ are the **internal lifecycle**, NOT the model end users see. The UI presents
 
 `extract` is the single editable stage (ADR-0014 collapsed the former
 `proposal` + `review` into it). The AI writes `ai` proposals and humans write
-their values **directly as per-user `ReviewerDecision`s** there (a `/proposals`
-human write on an extraction run is rejected — blind-review write defense); there
+their values **directly as per-user `ReviewerDecision`s** there, for both kinds
+(no endpoint writes a human proposal — blind-review write defense); there
 is no `proposal → review` auto-advance and no boundary materialization. The
 shared RunHeader maps `extract` to a single node labelled **Extraction**
 (extraction runs) or **Assessment** (QA runs), presented as one current-stage
 chip (`RunHeader.RunStatus`) whose popover holds the 3-node timeline —
 Extraction/Assessment → Consensus → Finalized — plus reviewer/divergence/role
 status (design:
-`docs/superpowers/specs/2026-07-02-run-header-declutter-design.md`).
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-02-run-header-declutter-design.md`).
 The primary action is one role/phase-aware control (ADR-0015; labels renamed
 2026-07-02, semantics unchanged):
 **"Finish extraction"** for a reviewer in Extract (sets the advisory
@@ -131,14 +130,15 @@ enabled only when complete and every divergence is resolved). The legacy header
 `instance.status` finalize path is gone — its `extraction_instances.status` column
 and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 `0030_drop_instance_status`); the run lifecycle lives solely on `extraction_runs`. Design:
-`docs/superpowers/specs/2026-06-21-hitl-lifecycle-alignment-design.md`.
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-lifecycle-alignment-design.md`.
 
 ## 3. Database — final schema
 
-All tables live in the `public` schema with RLS enabled. Migration head:
-`0104_article_write_reviewer_rls` (post-squash numbering; run
-`ls backend/alembic/versions/` for the current head — and bump this line
-in any PR that adds an `extraction_*` migration).
+All tables live in the `public` schema with RLS enabled. Last
+migration that touched `extraction_*`: `0104_article_write_reviewer_rls`
+(post-squash numbering; the head of the whole schema is the last file of
+`backend/alembic/versions/`). Update this line in any PR that adds an
+`extraction_*` migration.
 
 Entry identity is enforced by the database: the partial unique index
 `uq_extraction_instances_entity_key` holds one `metadata->>'entity_key'` per
@@ -246,7 +246,7 @@ the `no_information` marker when allowed, else a bare null; `found` /
 
 Migration `0075_extraction_attempts` (down revision `0074_ollama_provider`)
 adds one table and two nullable proposal columns. Design:
-`docs/superpowers/specs/2026-09-14-extraction-review-table-workspace-design.md`
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-14-extraction-review-table-workspace-design.md`
 §12.
 
 **`extraction_attempts`** (`ExtractionAttempt`,
@@ -456,7 +456,7 @@ runner for the whole run.
 ### AI batch runs (0076, 0093)
 
 Migration `0076_extraction_batches` (down revision `0075_extraction_attempts`).
-Design: `docs/superpowers/specs/2026-09-15-ai-batch-runs-design.md`.
+Design: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-15-ai-batch-runs-design.md`.
 
 - **`extraction_batches`** (`ExtractionBatch`) — a reviewer's AI batch over
   articles of one project tool: `owner_id`, `project_id`, `template_id` (all
@@ -711,7 +711,7 @@ CASCADE FK to the template). `GET …/templates/{id}/export` serializes the
 template_portable.py`: nested, UUID-free, `role` derived from nesting + a
 `group` flag); `POST …/templates/import` creates a **new** active template
 from one and publishes v1 through `republish`. Design:
-`docs/superpowers/specs/2026-08-23-template-portable-import-export-design.md`.
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-23-template-portable-import-export-design.md`.
 
 **Create from scratch (2026-08-23).** `POST …/templates` (manager-gated,
 `template_create_service.create_blank_template`) is the third creation path
@@ -761,8 +761,8 @@ Both flows open a session through the unified
 - `kind=extraction` with `project_template_id` → no clone, just opens
   or resumes a Run on the existing project template.
 
-Every field change becomes a `human` ProposalRecord (QA keeps the shared
-proposal track). As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage
+Every field change becomes a per-user `edit` `ReviewerDecision`, as in
+extraction. As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage
 flow instead of a one-shot publish: reviewers signal readiness ("Finish
 assessment"), an **arbitrator** opens consensus (`extract → consensus`, which
 materializes reviewer decisions), resolves any divergence in the consensus
@@ -831,7 +831,7 @@ Both flows share the **field-level primitives** but diverge above that:
 | `useProjectQATemplate` / `useHITLProjectTemplates` | ❌ Distinct | QA needs `kind='quality_assessment'` filter; extraction operates on project clones. |
 | Form panel structure | ❌ Distinct | Extraction supports multi-instance (`cardinality='many'`) + AI suggestions panel; QA is 1:1 per domain. Both now carry a per-kind assess/extract↔compare view-mode toggle that swaps in the shared `RunReviewerComparison`. Trying to unify the rest creates over-engineering. |
 | `HITLExportDialog` (.xlsx export: mode, output shape, template picker) | ✅ Yes | `frontend/components/hitl/HITLExportDialog.tsx`, mounted by `ExtractionInterface` and `QualityAssessmentInterface` through each table's `toolbarActions` slot. One template = no picker, so the extraction surface is unchanged; QA passes every enabled tool, active one first. Single-user mode is single-tool — reviewer eligibility is per template. |
-| Header actions | ❌ Distinct | Extraction has AI extraction triggers, full export menu; QA has Publish + finalized badge. Both expose the compare view-mode toggle (shown only when the caller may see peers). |
+| Header actions | ❌ Distinct | Each kind passes its own actions to the shared `RunHeader`. Both expose the compare view-mode toggle (shown only when the caller may see peers). |
 
 **Rule of thumb:** if you're adding behaviour that touches a *single field*
 (rendering, validation, evidence), put it in the shared primitive
@@ -947,7 +947,7 @@ publish, AI), keep it in the page-specific component.
   accept/reject. Replaced by `ProposalRecord` (source=ai). Removed in
   archived pre-squash migration `20260428_0019`.
 - **ExtractedValue** — Old per-user value store. Replaced by
-  `ReviewerDecision` (per-user, with run-stage REVIEW required) for
+  `ReviewerDecision` (per-user, with run stage `extract` required) for
   in-flight values, and `PublishedState` for canonical post-consensus
   values. Removed in migration `0002_drop_extracted_values`.
 
@@ -959,9 +959,8 @@ publish, AI), keep it in the page-specific component.
   **Stage advance (extraction).** For `kind=extraction`, `EXTRACT` is the single
   editable stage (ADR-0014): `HITLSessionService.open_or_resume` parks the run
   there, the AI writes its `ai` proposals, and humans write their values
-  **directly as per-user `ReviewerDecision`s** via `/decisions` (a human
-  `/proposals` write on an extraction run is rejected — blind-review write
-  defense). The collaborative surface — per-reviewer decisions, the "X/N
+  **directly as per-user `ReviewerDecision`s** via `/decisions` (no endpoint
+  writes a human proposal — blind-review write defense). The collaborative surface — per-reviewer decisions, the "X/N
   reviewers" counter, the "0% until you accept" progress — therefore exists live
   in `EXTRACT`; there is **no** `proposal → review` auto-advance and **no**
   boundary materialization (both removed in ADR-0014, which superseded ADR-0010).
@@ -984,7 +983,7 @@ publish, AI), keep it in the page-specific component.
   (PROBAST+AI — own modules, see §5)
 - **Reusable services:**
   - `app/services/run_lifecycle_service.py` — Run create + advance_stage
-    with precondition matrix; lazy v=1 TemplateVersion creation.
+    with precondition matrix; pins the template's active version.
   - `app/services/ai_extraction/` — AI extraction: `AiExtraction.run_from_request`
     in, every candidate landed through `ProposalLanding` (one lock, stage gate
     and coordinate bind; append-only rows with the ADR-0019 source refusal).
@@ -1025,10 +1024,10 @@ publish, AI), keep it in the page-specific component.
     or resumes a Run + advances to EXTRACT. Surface for
     `POST /api/v1/hitl/sessions`.
 - **Frontend services:**
-  - `frontend/services/extractionValueService.ts` — single entry point
-    for run resolution + per-user value reads/writes.
+  - `frontend/services/extractionValueService.ts` — finds the latest
+    finalized run, for reopen detection only.
   - `frontend/services/aiSuggestionService.ts` — AI proposals shaped
-    as the legacy `AISuggestion` view; accept/reject route through
-    extractionValueService.
+    as the `AISuggestion` view, read-only. Accepting, rejecting and typing are
+    decisions written by `frontend/hooks/runs/useRunValues.ts`.
 - **Frontend hooks:** `frontend/hooks/runs/` (run-scoped TanStack Query
   hooks), `frontend/hooks/qa/` (QA-specific orchestration).

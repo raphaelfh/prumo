@@ -7,7 +7,7 @@ shipped_on: '2026-04-27'
 
 > **Status:** Frozen — do not edit. Shipped 2026-04-27.
 > For the current state of the extraction + HITL stack, see
-> [`docs/reference/extraction-hitl-architecture.md`](../../reference/extraction-hitl-architecture.md).
+> [`docs/reference/extraction-hitl-architecture.md`](../../../../reference/extraction-hitl-architecture.md).
 
 # Design: Extraction-Centric HITL Unification + Quality Assessment
 

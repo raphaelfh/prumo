@@ -6,6 +6,9 @@ owner: '@raphaelfh'
 
 # Competitive Benchmark: Puraite vs. prumo
 
+> A dated comparison (December 18, 2026), not the state of prumo. What is open is in
+> the [roadmap](../ROADMAP.md).
+
 The [adversarial UX review](./puraite-ux-review.md) records the verified Protocol routing regression and proposes the first UX package around existing project tasks. The backlog below tracks competitive breadth.
 
 > **Sources analyzed:**

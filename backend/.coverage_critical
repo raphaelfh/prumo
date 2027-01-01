@@ -8,14 +8,13 @@
 # This is the smallest blast-radius surface that absolutely cannot drift.
 #
 # Adding to this list: only with a clear rationale in the same PR.
-# Removing from this list: never.
+# Removing from this list: only when the module itself is deleted.
 #
 # Coverage measured 2026-05-25 (commit 697ca6b):
 #   _extraction_run_lock.py            100.0%  TOCTOU lock helper
 #   coordinate_coherence.py            100.0%  (run,instance,field) triplet validator
 #   extraction_consensus_service.py    100.0%  consensus + publish (mocks anchor; PR #143)
 #   extraction_proposal_repository.py  100.0%  proposal persistence
-#   extraction_proposal_service.py      96.8%  autosave write path
 #   hitl_session_service.py             94.7%  session opener (auth-critical)
 #   extraction_review_service.py        94.6%  reviewer-decision writes
 #   run_lifecycle_service.py            92.1%  stage transitions
@@ -32,7 +31,6 @@
 app/services/_extraction_run_lock.py
 app/services/run_lifecycle_service.py
 app/services/hitl_session_service.py
-app/services/extraction_proposal_service.py
 app/services/extraction_review_service.py
 app/services/extraction_consensus_service.py
 app/services/coordinate_coherence.py

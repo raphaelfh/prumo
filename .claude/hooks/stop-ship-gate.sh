@@ -16,7 +16,7 @@
 #    Claude Code caps consecutive blocks at 8, so this is self-bounding.
 #    `phase=halted` lifts it (how a HALT report ends the turn); a state
 #    untouched for 24h is a crashed run and is ignored.
-#    Design: docs/superpowers/specs/2026-09-08-ship-spec-v3-evidence-design.md
+#    Design: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-08-ship-spec-v3-evidence-design.md
 
 set -u
 

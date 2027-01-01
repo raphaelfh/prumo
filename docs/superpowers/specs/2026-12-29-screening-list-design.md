@@ -1,10 +1,12 @@
 ---
-status: approved
+status: shipped
 last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
 # Screening: the list is the page
+
+> **Delivery, 2027-01-01:** Shipped in #1227. It stays here because it is the design in force for the screens: it amends the rethink, whose `ai_fulltext` slice is open.
 
 **Status:** approved by the owner on 2026-12-29, from a sketch. It replaces the home and the views of
 §3.1 of [Screening, rethought](2026-12-24-screening-rethink-design.md) and ships after AI first and before

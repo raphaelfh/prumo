@@ -7,7 +7,7 @@ concerns the fake cannot reach — PG enum validity, FKs, and the deferred
 ``python -m app.seed`` run against a fresh database.
 
 Design reference:
-``docs/superpowers/specs/2026-07-25-charms-multimodal-template-design.md``
+``docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-25-charms-multimodal-template-design.md``
 """
 
 from __future__ import annotations

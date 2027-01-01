@@ -5,7 +5,7 @@
 **Goal:** Ship the user-visible UX changes (PDF starts collapsed) plus the shared frontend foundation (`AssessmentShell`, `usePdfPanel`, HITL data hooks) needed for Plan 2 (QA page). Test extensively with vitest + RTL + playwright.
 
 ## Spec
-`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` §8 (frontend).
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` §8 (frontend).
 
 ---
 
