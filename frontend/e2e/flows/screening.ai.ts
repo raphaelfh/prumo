@@ -180,7 +180,7 @@ export function aiTests() {
 
       await page.goto(methods);
       await expect(
-        page.getByText(/The AI found nothing against 1 article that had been excluded: 1 stayed excluded when checked again\./),
+        page.getByText(/The AI found nothing against 1 record that had been excluded: 1 stayed excluded when checked again\./),
       ).toBeVisible({ timeout: 30_000 });
     });
 
