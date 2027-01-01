@@ -96,6 +96,7 @@ export const extraction = {
     sectionExtractionErrorNoEntryKey: 'Entry key missing',
     sectionExtractionErrorRunBusy: 'AI extraction is paused during consensus',
     sectionExtractionErrorRunFinalized: 'The answers of this article are already published',
+    sectionExtractionErrorRemovedDuplicate: 'Removed as a duplicate',
     sectionExtractionErrorEndpointUnavailable: 'The AI connection for this engine is unavailable',
     fullAICompleteSummary: 'Suggestions: {{n}}. Sections read: {{ok}} of {{total}}.',
     // Field/template management toasts

@@ -446,6 +446,9 @@ class ExtractionErrorCode(str, Enum):
       waits until it is reopened (``RunWriteError.run_finalized``;
       enqueue-time refusal is a 409 ``RunFinalizedError``), e.g. the run was
       finalized while the job was queued.
+    - ``ARTICLE_REMOVED_DUPLICATE`` — the article was removed as a duplicate
+      while the job was queued or running (``ArticleRemovedDuplicateError``);
+      the AI stops before its next call.
     - ``EXTRACTION_FAILED``— generic catch-all for everything else.
     """
 
@@ -460,6 +463,7 @@ class ExtractionErrorCode(str, Enum):
     RUN_NOT_STARTED = "RUN_NOT_STARTED"
     RUN_BUSY = "RUN_BUSY"
     RUN_FINALIZED = "RUN_FINALIZED"
+    ARTICLE_REMOVED_DUPLICATE = "ARTICLE_REMOVED_DUPLICATE"
     EXTRACTION_FAILED = "EXTRACTION_FAILED"
 
 

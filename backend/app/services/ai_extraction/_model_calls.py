@@ -128,12 +128,12 @@ async def extract_fields(
         )
         return FieldCall()
 
-    await p.before_external_work()
     model = p.wire_model()
     extracted: dict[str, Any] = {}
     usage = LlmUsage()
     stats = GroundingStats()
     for output_model in output_models:
+        await p.before_external_work()
         output, call_usage = await p.llm(
             output_model=output_model,
             system_prompt=prompt.system_prompt,
@@ -247,8 +247,9 @@ async def _verify(
     a value — inapplicable to evaluative PROBAST-style judgments — and the
     skip records ``("fast", 1)`` under its own log. Verified runs one pass
     over the FOUND fields (a no-info proposal has no value to check); an
-    all-no-info section short-circuits as ``("verified", 1)``. Any failure
-    degrades to ``(None, zero usage, "fast", 1)`` and never aborts the run.
+    all-no-info section short-circuits as ``("verified", 1)``. Any failure of
+    the pass degrades to ``(None, zero usage, "fast", 1)`` and never aborts the
+    run; an article removed as a duplicate does, before the pass is paid for.
     """
     engine = p.engine
     if engine.mode_requested != "verified":
@@ -281,6 +282,7 @@ async def _verify(
     except Exception as exc:
         p.logger.warning("verify_pass_failed", error=str(exc), **log_context)
         return None, LlmUsage(), "fast", 1
+    await p.before_external_work()
     outcome = await run_verify_pass(
         pdf_text=pdf_text,
         entity_type_label=inputs.section_label,

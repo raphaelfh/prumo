@@ -227,6 +227,27 @@ describe('BatchDetailsSheet', () => {
     expect(screen.getByText('Not run — the agent run was stopped')).toBeInTheDocument();
   });
 
+  it('says that an article was removed as a duplicate while the AI worked on it', () => {
+    useBatchDetailMock.mockReturnValue({
+      data: detail({
+        items: [
+          {
+            article_id: 'a-removed',
+            title: 'Second copy',
+            outcome: 'needs_attention',
+            reason_code: 'ARTICLE_REMOVED_DUPLICATE',
+            message: 'This article was removed as a duplicate. A manager can undo that in Duplicates.',
+            failed_sections: null,
+            total_sections: null,
+          },
+        ],
+      }),
+    });
+    render(<MemoryRouter><BatchDetailsSheet batchId="b1" onOpenChange={vi.fn()} /></MemoryRouter>);
+
+    expect(screen.getByText('Removed as a duplicate')).toBeInTheDocument();
+  });
+
   it('never shows an unknown reason code', () => {
     useBatchDetailMock.mockReturnValue({
       data: detail({

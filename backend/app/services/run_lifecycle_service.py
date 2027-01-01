@@ -574,7 +574,7 @@ class RunLifecycleService:
 
         Sets ``stage`` directly (NOT via ``advance_stage``, and ``consensus -> extract``
         is deliberately absent from ``_ALLOWED_TRANSITIONS``) so the forward-only
-        transition map and the reviewer-gated ``/advance`` endpoint cannot reach the
+        transition map and the ``/advance`` endpoint cannot reach the
         backward move. Kind-neutral: quality-assessment runs park in consensus exactly
         like extraction since ADR-0018, and without this exit a QA run that entered
         consensus with nothing decided could neither finalize nor go back. ``user_id``

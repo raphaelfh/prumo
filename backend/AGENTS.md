@@ -155,7 +155,8 @@ guard that drifted or was never made.
   a value, or one was published. A form only opened, or an entry without an answer, is none; never
   ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,
   and whatever writes the first answer, proposal or final answer through `hold_run_for_work`, before
-  any other lock (ADR 0029).
+  any other lock (ADR 0029). The AI asks the same before it reads the PDF and before each paid
+  step (`Pipeline.before_external_work`): a removed duplicate ends the attempt, never one section.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,
