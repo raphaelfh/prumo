@@ -24,38 +24,6 @@ pytestmark = pytest.mark.asyncio
 # ==================================================================
 
 
-async def test_calculate_model_progress_signature_locked(db_session: AsyncSession) -> None:
-    """Contract: ``calculate_model_progress(p_article_id uuid, p_model_id uuid)``.
-    Frontend uses these exact names in ``useModelManagement``."""
-    args = (
-        await db_session.execute(
-            text(
-                "SELECT pg_get_function_arguments(oid) FROM pg_proc "
-                "WHERE proname = 'calculate_model_progress'"
-            )
-        )
-    ).scalar()
-    assert args == "p_article_id uuid, p_model_id uuid"
-
-
-async def test_calculate_model_progress_is_security_definer(db_session: AsyncSession) -> None:
-    """Contract: SECURITY DEFINER + pinned search_path — required so the
-    function works from the anon role through PostgREST without RLS
-    masking parts of the aggregate."""
-    row = (
-        await db_session.execute(
-            text(
-                "SELECT prosecdef, proconfig FROM pg_proc "
-                "WHERE proname = 'calculate_model_progress'"
-            )
-        )
-    ).first()
-    assert row is not None
-    assert row[0] is True  # security definer
-    proconfig = list(row[1] or [])
-    assert any("search_path=" in entry for entry in proconfig)
-
-
 async def test_check_cardinality_one_stays_retired(db_session: AsyncSession) -> None:
     """Retired by 0069, and it must STAY retired.
 

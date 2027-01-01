@@ -22,7 +22,7 @@ _EMPTY = {"anon": [], "authenticated": [], "public": []}
 
 
 def _snapshot(**kinds: dict[str, dict[str, list[str]]]) -> Snapshot:
-    return {"tables": {}, "sequences": {}, "functions": {}, **kinds}
+    return {"tables": {}, "sequences": {}, "functions": {}, "columns": {}, **kinds}
 
 
 def _grants(**held: list[str]) -> dict[str, list[str]]:
@@ -84,6 +84,57 @@ def test_public_is_a_keyword_not_a_quoted_role() -> None:
     assert str(Change("REVOKE", "tables", "t", "public", ("SELECT",))) == (
         "REVOKE SELECT ON table t FROM PUBLIC"
     )
+
+
+def test_column_statements_name_the_column_per_privilege() -> None:
+    assert (
+        Change("GRANT", "columns", "profiles.full_name", "authenticated", ("UPDATE",)).sql()
+        == 'GRANT UPDATE ("full_name") ON TABLE public."profiles" TO "authenticated"'
+    )
+    assert (
+        Change("REVOKE", "columns", "articles.title", "anon", ("INSERT", "UPDATE")).sql()
+        == 'REVOKE INSERT ("title"), UPDATE ("title") ON TABLE public."articles" FROM "anon"'
+    )
+    assert (
+        str(Change("GRANT", "columns", "profiles.full_name", "authenticated", ("UPDATE",)))
+        == "GRANT UPDATE ON column profiles.full_name TO authenticated"
+    )
+
+
+def test_plan_revokes_an_undeclared_column_and_grants_a_declared_one() -> None:
+    manifest = _snapshot(
+        tables={"t": _grants()}, columns={"t.open": _grants(authenticated=["UPDATE"])}
+    )
+    live = _snapshot(
+        tables={"t": _grants()}, columns={"t.closed": _grants(authenticated=["UPDATE"])}
+    )
+    result = plan(manifest, Live(live, {}, []))
+    assert [(c.action, c.kind, c.identity) for c in result.changes] == [
+        ("REVOKE", "columns", "t.closed"),
+        ("GRANT", "columns", "t.open"),
+    ]
+    assert result.blockers == []
+
+
+def test_a_table_revoke_also_takes_its_column_grants_so_they_are_granted_again() -> None:
+    columns = {"t.open": _grants(authenticated=["UPDATE"])}
+    manifest = _snapshot(tables={"t": _grants(authenticated=["SELECT"])}, columns=columns)
+    live = _snapshot(tables={"t": _grants(authenticated=["SELECT", "UPDATE"])}, columns=columns)
+    result = plan(manifest, Live(live, {}, []))
+    assert [(c.action, c.kind, c.privileges) for c in result.changes] == [
+        ("REVOKE", "tables", ("UPDATE",)),
+        ("GRANT", "columns", ("UPDATE",)),
+    ]
+
+
+def test_a_column_of_a_table_with_a_foreign_owner_blocks() -> None:
+    manifest = _snapshot(tables={"t": _grants()})
+    live = _snapshot(tables={"t": _grants()}, columns={"t.c": _grants(anon=["SELECT"])})
+    result = plan(manifest, Live(live, {("tables", "t"): "supabase_admin"}, []))
+    assert result.blockers == [
+        "column t.c is owned by supabase_admin, a role this connection is not a member of: "
+        "run as the owner"
+    ]
 
 
 def test_plan_is_empty_when_live_equals_the_manifest() -> None:
