@@ -46,6 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import AppError
 from app.models.extraction import ExtractionRun, ExtractionRunStage, StageSet
 from app.repositories.extraction_repository import ExtractionInstanceRepository
+from app.services.advisory_locks import take_advisory_xact_lock
 
 RunWriteRefusal = Literal["missing", "stage", "coordinate"]
 
@@ -142,9 +143,13 @@ async def lock_runs_at(
 
     For a write on the entries themselves, which belong to the coordinate and not to one
     run: adding an entry and removing the one above it wait for each other, and for every
-    answer. Call it after ``hold_for_extraction`` where that applies. Ordered, so two
-    callers cannot deadlock.
+    answer. Call it after ``hold_for_extraction`` where that applies.
+
+    The coordinate's advisory lock comes first, as where a session opens and a template is
+    published: a publish locks the template and then its runs, and an entry needs the template
+    (its foreign key) after the runs. Without it the two deadlock.
     """
+    await take_advisory_xact_lock(db, article_id, template_id)
     stmt = (
         select(ExtractionRun.stage)
         .where(
