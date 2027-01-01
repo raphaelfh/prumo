@@ -33,6 +33,7 @@ from app.services.entity_key import (
     rekey_instance,
 )
 from app.services.entry_hierarchy_service import EntryKeyDuplicateError
+from app.services.extraction_run_write import hold_open_for_entries
 
 
 class InstanceNotFoundError(Exception):
@@ -54,8 +55,13 @@ async def update_instance_identity(
 
     A blank label is rejected here as well as at the schema (defence in
     depth: the column is NOT NULL and the form renders it). A key equal to
-    the current one is a no-op that leaves no history row.
+    the current one is a no-op that leaves no history row. An article that takes
+    no answers now is refused (``EntriesClosedError``).
     """
+    # Before the entry is read: publishing, and removing it, hold the same lock.
+    await hold_open_for_entries(
+        db, project_id=project_id, article_id=article_id, template_id=template_id
+    )
     instance = await ExtractionInstanceRepository(db).get_in_coordinate(
         instance_id, project_id=project_id, article_id=article_id, template_id=template_id
     )

@@ -19,9 +19,9 @@ from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.services.article_delete_service import delete_project_articles
 from app.services.duplicate_read_service import waiting_group_count, waiting_groups
-from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
-from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
+from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.form_answers import extract_article
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -259,10 +259,7 @@ async def test_work_selection_and_study_are_told_and_order_the_kept_copy(
     (second,) = await enroll_articles(db, project_id, [read], by=BOSS, phase="full_text")
     for assignment in (first, second):
         await add_decision(db, assignment, reviewer, "include")
-    template_id = await TemplateFactory(db, project_id, BOSS).create()
-    await run_in_extract_at(
-        db, project_id=project_id, article_id=extracted, template_id=template_id
-    )
+    await extract_article(db, project_id, extracted)
     study = Study(project_id=project_id, label="Study", created_by=BOSS)
     db.add(study)
     await db.flush()

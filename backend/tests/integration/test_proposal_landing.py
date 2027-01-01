@@ -345,7 +345,7 @@ async def test_an_instance_of_another_article_is_off_coordinate(db_session: Asyn
         template_id=template,
         entity_type_id=await first_entity_type_id(db_session, template),
     )
-    with pytest.raises(RunWriteError, match="not on the article's form"):
+    with pytest.raises(RunWriteError, match="no longer in the article"):
         await _landing(db_session).land(
             run,
             await _section(db_session),
@@ -519,7 +519,9 @@ async def test_a_section_lands_with_one_read_of_its_prior_rows(
         )
     assert written == 3
     reads = [s for s in sent if s.lstrip().startswith("SELECT")]
-    assert len([s for s in reads if "FROM public.extraction_proposal_records" in s]) == 1
+    # The hold of the article asks whether it has work; it is not a read of prior rows.
+    prior = [s for s in reads if "EXISTS" not in s]
+    assert len([s for s in prior if "FROM public.extraction_proposal_records" in s]) == 1
     assert len([s for s in reads if "extraction_fields.allowed_values" in s]) == 1
     # One transaction: rows tie on created_at, so compare as a multiset.
     rows = sorted(

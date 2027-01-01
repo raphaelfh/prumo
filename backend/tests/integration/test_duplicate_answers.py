@@ -14,11 +14,11 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import Response
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
-from app.models.article import Article, ArticleFile
+from app.models.article import ArticleFile
 from app.models.article_duplicate import (
     ArticleDuplicateCheck,
     ArticleDuplicatePair,
@@ -34,15 +34,16 @@ from app.services import duplicate_answer_service, duplicate_check_service, dupl
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import RULE_VERSION, Finding
 from app.worker.tasks import duplicate_tasks
-from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
-from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
+from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.form_answers import extract_article
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
     add_ruling,
     enroll_articles,
     make_screening_article,
+    move_article,
     set_policy,
     withdraw_decision,
 )
@@ -159,26 +160,8 @@ async def _verdicts(db: AsyncSession, project_id: UUID) -> list[tuple[UUID, UUID
 
 
 async def _give_work(db: AsyncSession, project_id: UUID, article_id: UUID, work: str) -> None:
-    if work in ("run", "instance"):
-        templates = TemplateFactory(db, project_id, BOSS)
-        template_id = await templates.create()
-        section = await templates.add_study_section(template_id, name="study")
-        if work == "run":
-            await run_in_extract_at(
-                db, project_id=project_id, article_id=article_id, template_id=template_id
-            )
-        else:
-            db.add(
-                ExtractionInstance(
-                    project_id=project_id,
-                    article_id=article_id,
-                    template_id=template_id,
-                    entity_type_id=section,
-                    label="Study",
-                    created_by=BOSS,
-                )
-            )
-        await db.flush()
+    if work == "extraction":
+        await extract_article(db, project_id, article_id)
         return
     phase = "title_abstract" if work.startswith("title_abstract") else "full_text"
     (assignment,) = await enroll_articles(db, project_id, [article_id], by=BOSS, phase=phase)
@@ -563,8 +546,7 @@ def _asked(response: Response) -> tuple[list[UUID], bool]:
 @pytest.mark.parametrize(
     ("work", "told"),
     [
-        ("run", "extraction"),
-        ("instance", "extraction"),
+        ("extraction", "extraction"),
         ("full_text", "full_text"),
         ("full_text_ruling", "full_text"),
     ],
@@ -614,8 +596,8 @@ async def test_different_and_a_title_abstract_answer_need_no_yes(db_session: Asy
     project_id = await make_project(db)
     a, b, c = await _articles(db, project_id, 3)
     await _wait(db, project_id, (b, a), (c, a))
-    await _give_work(db, project_id, a, "run")
-    await _give_work(db, project_id, b, "run")
+    await _give_work(db, project_id, a, "extraction")
+    await _give_work(db, project_id, b, "extraction")
     await _give_work(db, project_id, c, "title_abstract")
 
     result = await _answer(db, project_id, same=[c], different=[b])
@@ -636,14 +618,14 @@ async def test_the_yes_is_for_the_exact_records(db_session: AsyncSession) -> Non
     project_id = await make_project(db)
     a, b, c = await _articles(db, project_id, 3)
     await _wait(db, project_id, (b, a), (c, a))
-    await _give_work(db, project_id, a, "run")
-    await _give_work(db, project_id, b, "run")
+    await _give_work(db, project_id, a, "extraction")
+    await _give_work(db, project_id, b, "extraction")
     group = await _group(db, project_id)
     yes_to_b = _body(group, same=[b, c], confirmed=[b])
 
     async with db.begin_nested() as gained:
         # Meanwhile c gained data: the yes to b does not cover it.
-        await _give_work(db, project_id, c, "run")
+        await _give_work(db, project_id, c, "extraction")
         assert _asked(await _post(db, project_id, "answers", yes_to_b)) == ([b, c], False)
         await gained.rollback()
 
@@ -672,7 +654,7 @@ async def test_a_kept_record_that_may_leave_the_included_ones_needs_a_yes(
     await add_decision(db, older_queue if merged_earlier else copy_queue, reviewer, answer)
     if merged_earlier:
         await _rule(db, project_id, older, copy, "duplicate", by=BOSS)
-    await _give_work(db, project_id, kept, "run")
+    await _give_work(db, project_id, kept, "extraction")
     group = await _group(db, project_id)
 
     response = await _post(db, project_id, "answers", _body(group, same=[copy]))
@@ -706,7 +688,7 @@ async def test_a_kept_record_that_cannot_leave_needs_no_yes(
     if missing == "answer":
         await withdraw_decision(db, copy_queue, BOSS, gone)
     if missing != "extraction":
-        await _give_work(db, project_id, kept, "run")
+        await _give_work(db, project_id, kept, "extraction")
 
     assert (await _answer(db, project_id, same=[copy]))["removed"] == 1
 
@@ -1290,8 +1272,7 @@ GAINED = [
     "title_abstract",
     "title_abstract_ruling",
     "full_text",
-    "run",
-    "instance",
+    "extraction",
     "selected",
     "in_study",
 ]
@@ -1312,8 +1293,7 @@ async def test_undo_of_a_restore_is_refused_once_the_records_moved_on(
         await _wait(db, project_id, (copy, other))
         await _answer(db, project_id, same=[copy])
     elif gained == "kept_moved":
-        away = update(Article).where(Article.id == kept).values(project_id=await make_project(db))
-        await db.execute(away)
+        await move_article(db, kept, await make_project(db))
     elif gained in ("selected", "in_study"):
         await {"selected": _select, "in_study": _link}[gained](db, project_id, copy)
     elif gained.startswith("title_abstract"):

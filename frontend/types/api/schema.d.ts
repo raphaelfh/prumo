@@ -394,7 +394,7 @@ export interface paths {
         put?: never;
         /**
          * Create one entry of a repeating section
-         * @description Creates the entry and its singleton children in one transaction. A nested group requires parentInstanceId; a root group refuses one. A duplicate entry key answers a typed 409 ENTRY_KEY_DUPLICATE.
+         * @description Creates the entry and its singleton children in one transaction. A nested group requires parentInstanceId; a root group refuses one. A duplicate entry key answers a typed 409 ENTRY_KEY_DUPLICATE; an article that takes no answers now, a 409 ENTRIES_CLOSED.
          */
         post: operations["create_entry_api_v1_extraction_instances_post"];
         /**
@@ -422,7 +422,7 @@ export interface paths {
         head?: never;
         /**
          * Rename or re-key one extraction instance
-         * @description Rewrites the entry's label and/or its identity key; a re-key appends {who, when, from, to} to the instance's entity_key_history. A re-key onto an identity a sibling already holds answers a typed 409 ENTRY_KEY_DUPLICATE and changes nothing.
+         * @description Rewrites the entry's label and/or its identity key; a re-key appends {who, when, from, to} to the instance's entity_key_history. A re-key onto an identity a sibling already holds answers a typed 409 ENTRY_KEY_DUPLICATE and changes nothing; so does an article that takes no answers now, with ENTRIES_CLOSED.
          */
         patch: operations["update_instance_api_v1_extraction_instances__instance_id__patch"];
         trace?: never;
@@ -520,6 +520,9 @@ export interface paths {
          *     Re-calling reuses the existing in-flight Run instead of forking a new
          *     one. A finalized Run is returned read-only — the client should call the
          *     reopen endpoint to start a revision.
+         *
+         *     A member who can only read gets what is there and creates nothing: 200 with
+         *     the run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.
          */
         post: operations["open_hitl_session_api_v1_hitl_sessions_post"];
         delete?: never;
@@ -8693,6 +8696,14 @@ export interface components {
          *       coordinate already holds (``EntryKeyDuplicateError``), refused as a 409
          *       rather than silently renaming the entry the way the retired model path
          *       did ("Cox Model (2)").
+         *     - ``ENTRIES_CLOSED``   — an entry was to be added or renamed while the
+         *       article takes no answers: published, being compared or cancelled
+         *       (``EntriesClosedError``, 409). Reopen the article first.
+         *     - ``ENTRY_REMOVED``    — an answer was sent for an entry that is no longer
+         *       in the article (``EntryRemovedError``, 409). It was not saved, and
+         *       sending it again cannot save it.
+         *     - ``RUN_NOT_STARTED``  — somebody who can only read opened an article that
+         *       has no run yet (``RunNotStartedError``, 404). Nothing was created.
          *     - ``RUN_BUSY``         — the coordinate's live run is in consensus, which
          *       accepts no new AI proposals (``RunWriteError.run_busy``; enqueue-time
          *       refusal is a 409 ``RunBusyError``), e.g. the run reached consensus
@@ -8704,7 +8715,7 @@ export interface components {
          *     - ``EXTRACTION_FAILED``— generic catch-all for everything else.
          * @enum {string}
          */
-        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
+        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "ENTRY_REMOVED" | "RUN_NOT_STARTED" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
         /**
          * ExtractionExportCancelResponse
          * @description Cancel endpoint payload.
@@ -19183,7 +19194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_RunViewInstance_"];
                 };
             };
-            /** @description ENTRY_KEY_DUPLICATE: a sibling entry already holds the requested key. */
+            /** @description ENTRY_KEY_DUPLICATE: a sibling entry already holds the requested key. ENTRIES_CLOSED: the article is published, being compared or cancelled. */
             409: {
                 headers: {
                     [name: string]: unknown;

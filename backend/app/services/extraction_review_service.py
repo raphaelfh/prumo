@@ -25,6 +25,7 @@ from app.repositories.extraction_reviewer_state_repository import (
     ExtractionReviewerStateRepository,
 )
 from app.schemas.extraction_run import RunViewField
+from app.services.article_read_service import hold_run_for_work
 from app.services.extraction_run_write import assert_on_coordinates, open_run_for_write
 from app.services.extraction_snapshot import entity_types_for_version, pinned_field
 from app.services.value_contract import canonicalize_value
@@ -98,6 +99,9 @@ class ExtractionReviewService:
         ALREADY-STORED value turns it off, so a template that changed after
         the fact cannot strand its own history.
         """
+        if enforce_contract:
+            # A carry-over copies a stored value, so the article has work already.
+            await hold_run_for_work(self.db, run_id)
         run = await open_run_for_write(
             self.db,
             run_id,
@@ -122,8 +126,7 @@ class ExtractionReviewService:
                 or proposal.field_id != field_id
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} does not belong to "
-                    f"(run={run_id}, instance={instance_id}, field={field_id})"
+                    "This suggestion does not belong to this question. Reload the page."
                 )
         elif proposal_record_id is not None:
             # D0 (consensus AI trace): any other decision kind may carry the AI
@@ -141,8 +144,7 @@ class ExtractionReviewService:
                 or proposal.source == "human"
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} must reference an "
-                    f"AI proposal on (instance={instance_id}, field={field_id})"
+                    "This AI suggestion does not belong to this question. Reload the page."
                 )
         if decision_value == "edit" and value is None:
             raise InvalidDecisionError("decision='edit' requires value")

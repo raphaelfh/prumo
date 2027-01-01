@@ -6,9 +6,11 @@ same questions, in this order, under one row lock:
 
 1. Does the run exist?                         -> ``RunWriteError(reason="missing")``
 2. Is it in a stage this write may land in?    -> ``RunWriteError(reason="stage")``
-3. Do the client-supplied ids sit on its coordinate (instance in the run's
-   article and template, field in the instance's entity type)?
-                                               -> ``RunWriteError(reason="coordinate")``
+3. Do the client-supplied ids sit on its coordinate?
+   - the entry, in the run's article and template -> ``RunWriteError(reason="entry")``
+   - the field, in the entry's section            -> ``RunWriteError(reason="coordinate")``
+
+A refusal's text reaches a person, so it names no id; the ids go to the log.
 
 :func:`open_run_for_write` answers them; the stage sets it takes are the
 classmethods on :class:`ExtractionRunStage`. :func:`load_run_for_update` is
@@ -47,19 +49,20 @@ from app.core.error_handler import AppError
 from app.core.logging import get_logger
 from app.models.extraction import ExtractionRun, ExtractionRunStage, StageSet
 from app.repositories.extraction_repository import ExtractionInstanceRepository
+from app.schemas.extraction import ExtractionErrorCode
 from app.services.advisory_locks import take_advisory_xact_lock
 
 logger = get_logger(__name__)
 
-RunWriteRefusal = Literal["missing", "stage", "coordinate"]
+RunWriteRefusal = Literal["missing", "stage", "entry", "coordinate"]
 
 
 class RunWriteError(Exception):
     """The run refused a write; ``reason`` says why. HTTP translation in the router.
 
-    One type for every refusal so each caller translates one error. A
-    ``coordinate`` refusal is one message for "missing" and "belongs to
-    someone else" alike, so a caller probing ids cannot tell them apart.
+    One type for every refusal so each caller translates one error. ``entry``
+    is the same for an entry that is gone and for one of another article, so
+    the answer never tells whether an id exists elsewhere.
     """
 
     def __init__(
@@ -128,6 +131,37 @@ class RunFinalizedError(AppError):
         )
 
 
+class EntryRemovedError(AppError):
+    """An answer was sent for an entry that is no longer in the article.
+
+    Typed 409 (``error.code = "ENTRY_REMOVED"``). It names nobody.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            code=ExtractionErrorCode.ENTRY_REMOVED.value,
+            message=(
+                "This entry was removed by someone in your team. Your answer in it was not saved."
+            ),
+            status_code=409,
+        )
+
+
+class EntriesClosedError(AppError):
+    """An entry was to be added or renamed in an article that takes no answers now.
+
+    Typed 409 (``error.code = "ENTRIES_CLOSED"``), for everybody: comparing answers adds no
+    entry, so whoever settles differences has no door here either.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            code=ExtractionErrorCode.ENTRIES_CLOSED.value,
+            message="This article is closed for answers. Reopen it to change its entries.",
+            status_code=409,
+        )
+
+
 async def load_run_for_update(db: AsyncSession, run_id: UUID) -> ExtractionRun | None:
     """Lock the run row and refresh it from the locked read."""
     stmt = (
@@ -164,6 +198,23 @@ async def lock_runs_at(
         .with_for_update()
     )
     return (await db.execute(stmt)).scalars().all()
+
+
+async def hold_open_for_entries(
+    db: AsyncSession, *, project_id: UUID, article_id: UUID, template_id: UUID
+) -> None:
+    """:func:`lock_runs_at`, refusing unless the article takes answers now.
+
+    An article nobody started has no run and is open. A reopened one keeps its published run
+    beside the new one, so one run that takes answers is enough.
+    """
+    stages = set(
+        await lock_runs_at(
+            db, project_id=project_id, article_id=article_id, template_id=template_id
+        )
+    )
+    if stages and not stages & {ExtractionRunStage.PENDING, ExtractionRunStage.EXTRACT}:
+        raise EntriesClosedError
 
 
 async def open_run_for_write(
@@ -248,13 +299,45 @@ async def assert_on_coordinates(
             )
         ).all()
     }
-    if missing := sorted(f"{instance}/{field}" for instance, field in wanted - found):
-        logger.warning("run_coordinate_mismatch", run_id=str(run_id), coordinates=missing)
+    missing = wanted - found
+    if not missing:
+        return
+    entries = {instance_id for instance_id, _ in wanted}
+    there = set(
+        (
+            await db.scalars(
+                text(
+                    """
+                    SELECT i.id FROM public.extraction_instances i
+                    JOIN public.extraction_runs r
+                      ON r.id = :run_id
+                     AND i.template_id = r.template_id
+                     AND i.article_id = r.article_id
+                    WHERE i.id = ANY(:instance_ids)
+                    """
+                ),
+                {"run_id": run_id, "instance_ids": list(entries)},
+            )
+        ).all()
+    )
+    gone = entries - there
+    logger.warning(
+        "run_write_off_coordinate",
+        run_id=str(run_id),
+        coordinates=sorted(f"{instance}/{field}" for instance, field in missing),
+        entry_found=not gone,
+    )
+    if gone:
         raise RunWriteError(
-            "This question is not on the article's form any more. Reload the page.",
-            reason="coordinate",
+            "This entry is no longer in the article. Reload the page.",
+            reason="entry",
             run_id=run_id,
         )
+    raise RunWriteError(
+        "This question is not on the article's form any more. Reload the page.",
+        reason="coordinate",
+        run_id=run_id,
+    )
 
 
 async def assert_instance_in_coordinate(
@@ -279,4 +362,8 @@ async def assert_instance_in_coordinate(
         template_id=template_id,
     )
     if found is None:
-        raise RunWriteError(f"Instance {instance_id} not found", reason="coordinate", run_id=None)
+        raise RunWriteError(
+            "This entry is no longer in the article. Reload the page.",
+            reason="entry",
+            run_id=None,
+        )

@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0126_browser_rights"
+    expected_head = "0127_two_rules"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -5571,3 +5571,48 @@ async def test_0126_narrows_the_rights_of_the_browser_and_gives_them_back(
     assert await rights() == before
     _run_alembic("upgrade", "0126_browser_rights", database_url=migration_db_url)
     assert await rights() == after
+
+
+# --- 0127: an article stays in its project; the role helpers answer for oneself --------------
+
+_R127_RULES = text(
+    """
+    SELECT p.proname, md5(regexp_replace(p.prosrc, '\\s+', '', 'g')), p.proacl::text
+    FROM pg_proc p
+    WHERE p.pronamespace = 'public'::regnamespace
+      AND (p.proname ~ '^is_project_' OR p.proname = 'refuse_article_project_change')
+    UNION ALL
+    SELECT tgname, 'trigger', NULL FROM pg_trigger
+    WHERE NOT tgisinternal AND tgrelid = 'public.articles'::regclass
+    """
+)
+
+
+@pytest.mark.asyncio
+async def test_0127_adds_two_rules_and_takes_them_back(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    async def rules() -> dict[str, set[tuple[str, str | None]]]:
+        found: dict[str, set[tuple[str, str | None]]] = {}
+        for name, body, grants in await migration_session.execute(_R127_RULES):
+            found.setdefault(name, set()).add((body, grants))
+        await migration_session.rollback()
+        return found
+
+    helpers = {f"is_project_{who}" for who in ("member", "manager", "reviewer", "arbitrator")}
+
+    def grants(found: dict[str, set[tuple[str, str | None]]]) -> dict[str, set[str | None]]:
+        return {name: {acl for _, acl in found[name]} for name in helpers}
+
+    _run_alembic("downgrade", "0126_browser_rights", database_url=migration_db_url)
+    before = await rules()
+    _run_alembic("upgrade", "0127_two_rules", database_url=migration_db_url)
+    after = await rules()
+    assert set(after) - set(before) == {"refuse_article_project_change"}
+    assert all(before[name] != after[name] for name in helpers)
+    assert grants(before) == grants(after)
+    _run_alembic("downgrade", "0126_browser_rights", database_url=migration_db_url)
+    assert set(await rules()) == set(before)
+    assert grants(await rules()) == grants(before)
+    _run_alembic("upgrade", "0127_two_rules", database_url=migration_db_url)
+    assert await rules() == after
