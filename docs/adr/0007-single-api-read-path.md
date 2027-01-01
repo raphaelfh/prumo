@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-06-10
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 adr_number: '0007'
 ---

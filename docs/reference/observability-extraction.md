@@ -1,17 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-21 · Owner: @raphaelfh
-
 # Extraction Observability
 
-> Structured events and timings for the extraction stack. The pre-rename
-> `evaluation_*` metric and event names (`evaluation_duration_metric`,
-> `evaluation_publish_conflict`, queue-backlog alerts) have no emitter in
-> `backend/app` any more and were removed from this page. Glossary:
+> Structured events and timings for the extraction stack. Glossary:
 > [extraction-hitl-architecture.md](./extraction-hitl-architecture.md).
 
 ## Article-text assembly events
@@ -32,9 +27,7 @@ stored `content_markdown` is never sent as the prompt. Suggested query: filter
 `event_name=extraction.assembly`, group by `truncated` to track how often the
 budget drops sections.
 
-## Extraction E2E and database observability
-
-## Goal
+## End-to-end and database timings
 
 Measure extraction behavior end to end (browser -> API -> service -> database), capturing:
 
@@ -77,29 +70,14 @@ Optional database validation through Supabase REST:
 - `frontend/integrations/api/client.ts` sends `X-Trace-Id`.
 - extraction endpoints reuse `request.state.trace_id`.
 
-### Endpoint timings
-
-- `backend/app/api/v1/endpoints/section_extraction.py`
-
-Captured:
-
-- endpoint total duration
-- commit latency
-- rollback latency when errors happen
-
 ### Service phase timings
 
 - `backend/app/services/ai_extraction/service.py`
 - `backend/app/services/ai_extraction/_batch.py`
 
-Captured phases include:
-
-- PDF download
-- PDF text extraction
-- template/entity loading
-- LLM call
-- suggestion/model persistence
-- run completion update
+Captured in `phase_durations_ms`: `assemble_prompt`, `fetch_entity_type`
+(`fetch_child_entity_types` in a batch), `extract_and_record` (the model call and
+its writes) and `complete_run`.
 
 ### Database operation timings
 
@@ -119,42 +97,10 @@ Captured:
 2. Collect `trace_id` from test annotations/log output.
 3. Filter backend logs by `trace_id`.
 4. Confirm `extraction_runs.results.phase_durations_ms`.
-5. Compare:
-   - `endpoint_duration_ms` vs sum of service phases
-   - `db_duration_ms` hotspots across repositories
-
-## Latest baseline snapshot (remote Supabase)
-
-- test command: `npm run test:e2e:baseline`
-- browser login: success
-- extraction API status:
-  - models endpoint: `200`
-  - sections endpoint: `200`
-- measured API latency (wall time from Playwright):
-  - model extraction request: `~4675ms`
-  - section extraction request: `~6054ms`
-- correlated trace example emitted by test:
-  - `trace_id=e2e-1777177797717-e5e7f3ec`
-
-Operational note:
-
-- when backend process is running with stale environment/runtime state, extraction can fail with storage errors; restarting backend restored consistent storage behavior in this environment.
-- startup hardening added: backend now validates storage bucket `articles` reachability during startup and exposes readiness in `/health.checks`.
-
-Latest post-hardening run:
-
-- `trace_id=e2e-1777177996727-b12b5eed`
-- `model_status=200`, `model_api_ms=9219`
-- `section_status=200`, `section_api_ms=8154`
+5. Look for `db_duration_ms` hotspots across repositories.
 
 ## Known trade-offs
 
 - Service-level DB timing is based on application-side wall time, not database execution plan.
 - Remote Supabase baseline can vary by network and platform load.
 - More logging increases payload volume; keep ingestion and retention configured accordingly.
-
-## Next optimization steps
-
-1. Add SQL-level `statement_timeout` and lock timeout configuration.
-2. Export structured logs to centralized observability (OTel/APM).
-3. Build percentile dashboards (`p50/p95/p99`) per extraction phase and DB operation.

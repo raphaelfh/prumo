@@ -6,6 +6,9 @@ owner: '@raphaelfh'
 
 # Puraite UX review and implementation proposal
 
+> A dated proposal, not the state of prumo: most of the first package and several
+> follow-on slices have shipped since. What is open is in the [roadmap](../ROADMAP.md).
+
 **Reviewed December 18, 2026.** This proposal prioritizes time to the next useful action in prumo. The [competitive benchmark](./puraite-benchmark.md) covers broader product parity. Evidence here comes from saved frames and the transcript of the [September 23 demo](https://www.youtube.com/watch?v=z2iyeEX4k3w), the public website, and the prumo working tree. The authenticated Puraite app was unavailable for hands-on verification. The demo establishes what the presenter showed. Adoption, matching accuracy, and current availability by account remain open.
 
 ## End-to-end review of the seven supplied screenshots

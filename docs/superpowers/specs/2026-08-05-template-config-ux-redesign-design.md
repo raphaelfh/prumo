@@ -8,7 +8,7 @@ owner: '@raphaelfh'
 
 > **Delivery, 2027-01-01:** Shipped but for §5.1 (reviewer surfaces and engine choice at trigger time) and §7 (probe with another model).
 >
-> **Status:** Draft · Date: 2026-08-05 · Deciders: @raphaelfh
+> **Status:** In progress · Date: 2026-08-05 · Deciders: @raphaelfh
 > **Scope:** replace the dialog-per-edit template configuration screen with a
 > draft/publish grid editor; introduce a template-level general AI
 > instruction, a project-level extraction engine (model/mode/alternates,

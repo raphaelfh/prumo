@@ -1,12 +1,12 @@
 ---
 status: draft
-last_reviewed: 2026-05-24
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
 # Phase 3 kickoff — parallelism + per-worker DB + factory expansion
 
-> **Delivery, 2027-01-01:** Not started: the backend suite is serial and runs on the shared local database.
+> **Delivery, 2027-01-01:** Not started: locally the backend suite is serial and runs on the shared database (CI splits it over four jobs).
 
 **Date:** 2026-05-24
 **Status:** Kickoff brief (not yet a full spec)

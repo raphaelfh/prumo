@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 last_reviewed: 2026-10-18
 owner: '@raphaelfh'
 adr_number: '0011'
@@ -7,7 +7,7 @@ adr_number: '0011'
 
 # Structured PDF parsing at ingest with grounded extraction evidence
 
-> **Status:** Proposed · Date: 2026-06-18 · Deciders: @raphaelfh
+> **Status:** Accepted · Date: 2026-06-18 · Deciders: @raphaelfh
 > **Supersedes:** N/A · **Superseded by:** N/A
 
 ## Context and Problem Statement
