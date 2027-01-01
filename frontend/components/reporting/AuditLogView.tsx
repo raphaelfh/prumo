@@ -14,9 +14,11 @@ import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useAuditExport, useAuditPage} from '@/hooks/reporting/useAuditPage';
 import {ApiError} from '@/integrations/api/client';
+import {useProject} from '@/contexts/ProjectContext';
 import {t} from '@/lib/copy';
 import {triggerDownload} from '@/lib/download';
 import {formatTimestamp} from '@/lib/format-date';
+import {projectFileName} from '@/lib/projectSlug';
 import type {AuditEntryRead, AuditExportFormat} from '@/services/reportingService';
 
 function who(entry: AuditEntryRead): string {
@@ -41,6 +43,7 @@ export function AuditLogView({projectId}: {projectId: string}) {
   const query = useAuditPage(projectId, page);
   const exporter = useAuditExport(projectId);
   const headingId = useId();
+  const {project} = useProject();
 
   if (query.isPending) {
     return (
@@ -57,7 +60,7 @@ export function AuditLogView({projectId}: {projectId: string}) {
   const {items, total, limit, offset} = query.data;
   const startExport = (format: AuditExportFormat) =>
     exporter.mutate(format, {
-      onSuccess: ({blob, filename}) => triggerDownload(blob, filename),
+      onSuccess: ({blob, filename}) => triggerDownload(blob, projectFileName(project?.name, filename)),
       onError: (error) =>
         toast.error(
           error instanceof ApiError && error.code === 'AUDIT_EXPORT_TOO_LARGE'
@@ -83,11 +86,9 @@ export function AuditLogView({projectId}: {projectId: string}) {
           </Button>
         </div>
       </div>
+      <p className="text-[13px] text-muted-foreground">{t('reporting', 'auditScope')}</p>
       {items.length === 0 ? (
-        <div className="flex flex-col items-center gap-1 px-4 py-12 text-center">
-          <p className="text-sm font-medium text-foreground">{t('reporting', 'auditEmpty')}</p>
-          <p className="text-[13px] text-muted-foreground">{t('reporting', 'auditEmptyHint')}</p>
-        </div>
+        <p className="px-4 py-12 text-center text-sm font-medium text-foreground">{t('reporting', 'auditEmpty')}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[13px]">
