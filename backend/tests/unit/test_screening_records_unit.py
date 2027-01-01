@@ -60,6 +60,7 @@ _WIRE_FIELDS = {
     "my_answered_at",
     "second_look",
     "ai_decision",
+    "form_answers",
 }
 
 

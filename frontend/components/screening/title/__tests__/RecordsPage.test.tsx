@@ -249,7 +249,7 @@ describe('RecordsPage', () => {
 
   it('shows Look again and Undo after a reload, also with nothing left', async () => {
     const last = answered(1);
-    serve([last], config(), {undoable: {assignment_id: last.assignment_id, decision_id: 'd1'}});
+    serve([last], config(), {undoable: {assignment_id: last.assignment_id, decision_id: 'd1', leaves_included: false}});
     renderPage();
     await heading('You are done');
     expect(screen.getByText('Barros 2022.')).toBeInTheDocument();
@@ -260,7 +260,7 @@ describe('RecordsPage', () => {
 
   it('opens the queue on the record Undo took back', async () => {
     const last = answered(1);
-    serve([last, row()], config(), {undoable: {assignment_id: last.assignment_id, decision_id: 'd1'}});
+    serve([last, row()], config(), {undoable: {assignment_id: last.assignment_id, decision_id: 'd1', leaves_included: false}});
     server.use(
       http.post(UNDO_URL, () =>
         ok({

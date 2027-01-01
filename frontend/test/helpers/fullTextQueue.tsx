@@ -92,7 +92,7 @@ export function backend(size = NAMES.length) {
   };
   const undoable = () => {
     const id = state.order.at(-1);
-    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id};
+    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id, leaves_included: false};
   };
   const LISTED = {include: 'included', exclude: 'excluded', maybe: 'maybe', not_retrieved: 'not_retrieved'} as const;
   const shown = (one: ScreeningRecordRow) => {

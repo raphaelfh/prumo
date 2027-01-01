@@ -244,10 +244,13 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
     retry = () => go(phase, place);
   } else if (!failed && waited) retry = () => send(waited.decision, waited.exclusionReason, waited);
 
-  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded();
+  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded(state);
+  /** Undo takes back my answer to this very record, also once the line names another one that I settled since. */
+  const canUndoThis =
+    id !== null && (state.given ? state.given.record.id === id : state.undoable?.assignment_id === id);
   const undo = () =>
     void askToLeave(
-      records.data?.rows.find((one) => one.article_id === lastShown?.articleId),
+      canUndoThis ? row : records.data?.rows.find((one) => one.article_id === lastShown?.articleId),
       'undo',
       () =>
         void queue.undo().then((undone) => {
@@ -264,9 +267,8 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
   if (mode?.is === 'read_only') offered = unsaved ? [unsaved] : [];
   else offered = mode?.offered;
 
-  const canUndoThis = lastShown?.undo === true && lastShown.articleId === articleId;
   // `U` only where the line names the answer it takes back: here that may be one on another record.
-  let undoes = lastShown?.undo === true && !tried;
+  let undoes = (canUndoThis || lastShown?.undo === true) && !tried;
   if (mode?.is === 'settle') undoes = false;
   else if (mode?.is === 'read_only' || (isFullText && mode?.is === 'change')) undoes = undoes && canUndoThis;
 
@@ -340,7 +342,7 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
   if (settles) line = settles;
   // The next one loads: the list does not name the ruling just given, and an older answer would mislead.
   else if (inSecondLook && !read) line = null;
-  else if (isFullText && mode?.is === 'change') {
+  else if (mode?.is === 'change' && (isFullText || (canUndoThis && !lastShown?.undo))) {
     line = (
       <div className="flex min-w-0 items-center gap-2">
         <YourAnswer answer={mode.keep} reason={keepReason} />
@@ -383,13 +385,22 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
     );
   }
 
-  // The last record has it in its own line, with Undo.
+  // The last record has it in its own line, with Undo; one that I answered before I settled another has not.
   const why = ai.why ?? (difference ? unfitText({kind: 'nothing_against', criteria: difference.unclear}) : null);
-  if (why && read && keepIsStored && stands?.keep && (settles || !canUndoThis)) {
+  if (why && read && keepIsStored && stands?.keep && (settles || !(canUndoThis && lastShown?.undo))) {
     line = (
       <div className="flex min-w-0 flex-col text-[13px] leading-5 @[50rem]/answerbar:items-end">
         {/* The bar has two lines: the answers stay in To resolve and in the notes. */}
-        {settles && ruled ? <SettledAs outcome={ruled} /> : (settles ?? <YourAnswer answer={stands.keep} />)}
+        {settles && ruled ? (
+          <SettledAs outcome={ruled} />
+        ) : (
+          (settles ?? (
+            <div className="flex min-w-0 items-center gap-2">
+              <YourAnswer answer={stands.keep} />
+              {undoThis}
+            </div>
+          ))
+        )}
         <p className="max-w-full truncate text-muted-foreground">{why}</p>
       </div>
     );

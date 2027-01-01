@@ -108,7 +108,7 @@ function backend(size = NAMES.length) {
   };
   const undoable = () => {
     const id = state.order.at(-1);
-    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id};
+    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id, leaves_included: false};
   };
   server.use(
     http.get('*/api/v1/projects/:projectId/screening/config', () => ok(config({reviewer_count: 1}))),

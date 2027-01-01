@@ -160,9 +160,10 @@ guard that drifted or was never made.
   assignment to the article's current project.
 - **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
   a value, or one was published. A form only opened, or an entry without an answer, is none; never
-  ask whether a run exists. `DuplicateRepository.with_extraction_work` asks it of many articles:
-  `form_answers` of an included record, told to everybody, says that there is some, never whose or
-  what. Opening a form goes through `article_read_service.hold_for_extraction`,
+  ask whether a run exists. `DuplicateRepository.with_form_answers` is the same rule without what only
+  the AI proposed: `form_answers` of an included record, served only to who may end its outcome now
+  (`screening_assignment_states.may_end_outcome`), because it tells that somebody began the form;
+  never whose or what. Opening a form goes through `article_read_service.hold_for_extraction`,
   and whatever writes the first answer, proposal or final answer, or finishes, through
   `hold_run_for_work`, before any other lock (ADR 0029). The AI asks the same before it reads the
   PDF and before each paid step (`Pipeline.before_external_work`): a removed duplicate ends the

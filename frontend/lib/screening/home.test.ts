@@ -85,7 +85,7 @@ describe('my last answer', () => {
   it('takes the record Undo would take back as the last one', () => {
     const older = row({my_decision: 'exclude', my_answered_at: at(1)});
     const newer = row({my_decision: 'include', my_answered_at: at(2)});
-    expect(lastRecord([older, newer], {assignment_id: older.assignment_id, decision_id: 'd'})).toEqual({
+    expect(lastRecord([older, newer], {assignment_id: older.assignment_id, decision_id: 'd', leaves_included: false})).toEqual({
       row: older,
       undo: true,
     });

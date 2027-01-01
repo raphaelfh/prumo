@@ -27968,7 +27968,7 @@
           },
           "form_answers": {
             "default": false,
-            "description": "The article is included, and data extraction or quality assessment holds answers of it. That they exist, never whose or what.",
+            "description": "The caller can take this included article out now, and data extraction or quality assessment holds answers of it: that they exist, never whose or what. Always false to anybody else. A value that only the AI proposed is no answer.",
             "title": "Form Answers",
             "type": "boolean"
           },
@@ -28464,11 +28464,17 @@
             "format": "uuid",
             "title": "Decision Id",
             "type": "string"
+          },
+          "leaves_included": {
+            "description": "The article is included now, and no longer once this answer is taken back.",
+            "title": "Leaves Included",
+            "type": "boolean"
           }
         },
         "required": [
           "decision_id",
-          "assignment_id"
+          "assignment_id",
+          "leaves_included"
         ],
         "title": "ScreeningUndoable",
         "type": "object"

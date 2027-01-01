@@ -1,13 +1,15 @@
 /**
  * Asks once before an included article that has answers in data extraction or quality assessment stops being included:
- * by Undo, or by another answer. Those answers stay, but nothing counts them any more. Without such answers, and for
- * an answer that keeps it included, `ask` does what was asked at once and is true.
+ * by Undo, or by another answer. Those answers stay, but nothing counts them any more. Without such answers, and where
+ * the article stays included, `ask` does what was asked at once and is true. Only the server knows the answer that an
+ * Undo brings back: nothing is asked of one that was given since the list was read, as the one before it stands again.
  */
 import {useState, type ReactNode} from 'react';
 
 import {ConfirmAction} from '@/components/patterns/ConfirmAction';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import type {AnswerQueueState} from '@/lib/screening/answerQueueTypes';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 
@@ -20,7 +22,7 @@ interface Asked {
   run: () => void;
 }
 
-export function useLeavesIncluded(): {
+export function useLeavesIncluded({given, undoable}: Pick<AnswerQueueState, 'given' | 'undoable'>): {
   ask: (row: ScreeningRecordRow | undefined, by: Answer | 'undo', run: () => void) => boolean;
   question: ReactNode;
 } {
@@ -28,7 +30,8 @@ export function useLeavesIncluded(): {
   const [isOpen, setOpen] = useState(false);
   return {
     ask: (row, by, run) => {
-      if (!row?.form_answers || by === 'include') {
+      const leaves = by === 'undo' ? given === null && undoable?.leaves_included === true : by !== 'include';
+      if (!row?.form_answers || !leaves) {
         run();
         return true;
       }

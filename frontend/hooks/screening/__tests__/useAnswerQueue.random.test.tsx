@@ -143,7 +143,7 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
   };
   const undoable = () => {
     const id = order.at(-1);
-    return id === undefined || differ.has(id) ? null : {assignment_id: id, decision_id: mine.get(id)!.id};
+    return id === undefined || differ.has(id) ? null : {assignment_id: id, decision_id: mine.get(id)!.id, leaves_included: false};
   };
   const STATUS = {include: 'included', exclude: 'excluded', maybe: 'maybe', not_retrieved: 'not_retrieved'} as const;
   const list = (): ScreeningRecordsRead => ({

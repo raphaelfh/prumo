@@ -41,6 +41,7 @@ import {
   address,
   answers,
   backend,
+  bar,
   button,
   client,
   key,
@@ -111,7 +112,6 @@ const QUESTION = {name: 'Which criterion rules it out?'};
 const question = () => screen.getByRole('group', QUESTION);
 const noQuestion = () => expect(screen.queryByRole('group', QUESTION)).toBeNull();
 const listed = () => within(question()).getAllByRole('button').map((one) => one.textContent!.replace(/\s+/g, ' ').trim());
-const bar = () => screen.getByRole('group', {name: 'Your answer'}).closest<HTMLElement>('div.border-t')!;
 const openDetails = () => userEvent.click(button('Abstract and details'));
 /** The question is open and its own quiet has passed. */
 const asked = async () => {
@@ -376,7 +376,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
 
   it('my last answer can be taken back, and opens in the full-text queue', async () => {
     const {state} = backend({}, {texts: {1: changeable('exclude', 'Wrong dose')}});
-    state.undoable = {assignment_id: 'f1', decision_id: 'd1'};
+    state.undoable = {assignment_id: 'f1', decision_id: 'd1', leaves_included: false};
     mount(ONE, 'full_text&article=art1');
     await reading('Barros');
     await userEvent.click(await screen.findByRole('button', {name: 'Undo'}));
@@ -393,7 +393,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
         2: {...changeable('include'), my_decision: {...mine('d2', 'include'), created_at: '2026-01-02T00:00:00Z'}},
       },
     });
-    state.undoable = {assignment_id: 'f2', decision_id: 'd2'};
+    state.undoable = {assignment_id: 'f2', decision_id: 'd2', leaves_included: false};
     mount(ONE, 'full_text&article=art1');
     await reading('Barros');
     expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
@@ -469,7 +469,7 @@ describe('Full text: a record that takes no answer', () => {
 
   it('two people, waiting: no Change reason, and Undo of my last answer', async () => {
     const {state} = backend({}, {texts: {1: {status: 'awaiting_others', my_decision: mine('d1', 'exclude', null, 'Wrong dose')}}});
-    state.undoable = {assignment_id: 'f1', decision_id: 'd1'};
+    state.undoable = {assignment_id: 'f1', decision_id: 'd1', leaves_included: false};
     mount(TWO, 'full_text&article=art1');
     await reading('Barros');
     expect(screen.getByText('Two people decide, so only your last answer can be taken back.')).toBeInTheDocument();

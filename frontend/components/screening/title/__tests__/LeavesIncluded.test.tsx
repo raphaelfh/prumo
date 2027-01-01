@@ -2,7 +2,7 @@
  * An included article with answers in data extraction or quality assessment: Undo, or an answer that takes it out of
  * the included articles, asks once and says that those answers are kept. Real screens, queue and copy.
  */
-import {cleanup, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -17,7 +17,7 @@ vi.mock('@/services/articleScopeService', async () =>
 
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {stopAnswerClock} from '@/test/helpers/answerClock';
-import {DIFFER, ONE, TWO, address, backend, button, key, mine, mount, outcome, reading} from '@/test/helpers/openedRecord';
+import {DIFFER, ONE, TWO, address, backend, button, key, mine, mount, noteField, outcome, reading} from '@/test/helpers/openedRecord';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 
 settleRequestsBetweenTests();
@@ -42,7 +42,7 @@ const OPENED = 'title_abstract&show=all&article=art1';
 function included({hasAnswers = true} = {}) {
   const {state} = backend({1: INCLUDED, 2: {}});
   if (hasAnswers) state.inForms.add('art1');
-  state.undoable = {assignment_id: 'a1', decision_id: 'd1'};
+  state.undoable = {assignment_id: 'a1', decision_id: 'd1', leaves_included: true};
   return state;
 }
 const question = () => screen.findByRole('alertdialog', {name: QUESTION});
@@ -107,6 +107,31 @@ describe('nothing is asked', () => {
     await reading('Barros');
     key('e');
     await waitFor(() => expect(state.decisions).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('by Undo of an Include that only changed the note: the Include before it comes back', async () => {
+    const state = included();
+    mount(ONE, OPENED);
+    await reading('Barros');
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'Adults only');
+    act(() => noteField().blur());
+    key('i');
+    await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
+    expect(state.decisions).toMatchObject([{decision: 'include', rationale: 'Adults only'}]);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Undo'}));
+    await waitFor(() => expect(state.undone).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('by Undo where the server says that it stays included', async () => {
+    const state = included();
+    state.undoable!.leaves_included = false;
+    mount(ONE, 'title_abstract&show=all');
+    await userEvent.click(await screen.findByRole('button', {name: 'Undo'}));
+    await waitFor(() => expect(state.undone).toHaveLength(1));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 

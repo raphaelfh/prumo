@@ -85,7 +85,7 @@ function QueueRecord(props: RecordScreenProps) {
   let refusal = notice?.kind === 'refused' || notice?.kind === 'gone' ? noticeText(notice) : null;
   if (gone && notice === arrived.notice && turn === arrived.turn) refusal = goneText(gone);
 
-  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded();
+  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded(state);
   const undo = () =>
     void askToLeave(
       records.data?.rows.find((row) => row.article_id === lastShown?.articleId),

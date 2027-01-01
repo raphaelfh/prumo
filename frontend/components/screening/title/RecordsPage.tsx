@@ -327,7 +327,7 @@ function Page({
     if (row) open(row);
     else go(phase, {article: articleId});
   };
-  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded();
+  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded(state);
   const undo = () =>
     void askToLeave(rows.find((row) => row.article_id === last?.articleId), 'undo', () => {
       void queue.undo().then((undone) => {

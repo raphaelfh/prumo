@@ -269,7 +269,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (undoable?.assignment_id === record.id) undoes = null;
     } else if (read.my_decision) {
       write.decisionId = read.my_decision.id;
-      undoes = {assignment_id: record.id, decision_id: read.my_decision.id};
+      // Of an answer stored just now, the list says what its Undo would do once it is read again.
+      undoes = {assignment_id: record.id, decision_id: read.my_decision.id, leaves_included: false};
     }
     if (undoes !== undefined) undoable = undoes;
     listed.set(record, false);
