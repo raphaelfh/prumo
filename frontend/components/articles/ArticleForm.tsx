@@ -58,6 +58,7 @@ import {
     type ArticleFormData,
 } from '@/lib/articleColumns';
 import {failureText, isNoConnection} from '@/lib/error-utils';
+import {ErrorState} from '@/components/patterns/ErrorState';
 import {focusStaleFields, StaleFieldsBanner} from '@/components/patterns/StaleFieldsBanner';
 import {
     ITEM_TYPE_CUSTOM_SELECT_VALUE,
@@ -150,7 +151,8 @@ export function ArticleForm({
     const belowDesktop = useIsBelowDesktop();
 
     const [activeSection, setActiveSection] = useState<FormStep>('basic');
-  const [loading, setLoading] = useState(false);
+  /** Why the article could not be read. Without what is stored there is nothing to edit, or to save over. */
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   /** The columns as this form last read or wrote them: what a save compares with. */
   const [stored, setStored] = useState<ArticleColumns | null>(null);
@@ -165,8 +167,8 @@ export function ArticleForm({
   // from it — `mode` is a prop owned by the URL, and rewriting the URL would
   // remount this tree and destroy the staged `File` objects.
   const [createdArticleId, setCreatedArticleId] = useState<string | null>(null);
-  /** What the first try to add this article sent, when no answer came: it may be stored already. */
-  const [unanswered, setUnanswered] = useState<ArticleColumns | null>(null);
+  /** What each try to add this article sent, when no answer came: one of them may be stored already. */
+  const [unanswered, setUnanswered] = useState<ArticleColumns[]>([]);
   const [fileToDelete, setFileToDelete] = useState<ArticleFile | null>(null);
   const [deletingFile, setDeletingFile] = useState(false);
 
@@ -192,9 +194,10 @@ export function ArticleForm({
    * host panel's guard fire on every row click.
    */
   const fingerprint = fingerprintOf(formData, authorRows);
+  const ready = mode === 'add' || stored !== null;
   const {setTyping, settle} = useFormDirty(
     fingerprint,
-    mode === 'add' || stored !== null,
+    ready,
     // A file that did not land is still unsaved.
     stagedFiles.length > 0,
     onDirtyChange,
@@ -205,12 +208,10 @@ export function ArticleForm({
   const loadArticle = async () => {
     if (!articleId) return;
 
-    setLoading(true);
+    setLoadError(null);
     const result = await fetchArticle(articleId);
-    setLoading(false);
-
     if (!result.ok) {
-      toast.error(t('articles', 'errorLoadArticle'));
+      setLoadError(result.error);
       return;
     }
 
@@ -233,14 +234,16 @@ export function ArticleForm({
     await loadFilesFor(effectiveArticleId);
   };
 
+  const load = () => {
+    void loadArticle();
+    void loadFiles();
+  };
+
     // Load article data (edit mode)
   useEffect(() => {
     if (mode === 'edit' && articleId) {
       // Microtask so the loaders' setState calls run in async callbacks.
-      queueMicrotask(() => {
-        void loadArticle();
-        void loadFiles();
-      });
+      queueMicrotask(load);
     }
   }, [mode, articleId]);
 
@@ -252,7 +255,7 @@ export function ArticleForm({
     };
 
     useEffect(() => {
-        if (loading) return;
+        if (!ready) return;
         const root = scrollRef.current;
         if (!root) return;
         const els = STEPS.map((s) => document.getElementById(`article-section-${s.id}`)).filter(
@@ -284,7 +287,7 @@ export function ArticleForm({
             io.disconnect();
             root.removeEventListener('scroll', applyActiveStep);
         };
-    }, [loading, mode, articleId]);
+    }, [ready, mode, articleId]);
 
     // Date field validation
   const validateDateField = (field: DateField, value: string): string | undefined => {
@@ -370,20 +373,24 @@ export function ArticleForm({
 
     let savedArticleId = articleId ?? createdArticleId;
     let seen = seenNow;
-    if (savedArticleId === null || seen === null) {
+    if (savedArticleId === null) {
       const created = await insertArticle(projectId, sent, unanswered);
       if (!created.ok) {
         setSaving(false);
-        if (isNoConnection(created.error)) setUnanswered(unanswered ?? sent);
+        if (isNoConnection(created.error)) setUnanswered([...unanswered, sent]);
         toast.error(failureText(t('articles', 'errorCreateArticle'), created.error));
         return 'failed'; // staged files are untouched, so the user can fix and retry
       }
       savedArticleId = created.data.id;
       seen = created.data.stored;
-      setUnanswered(null);
+      setUnanswered([]);
       setStored(seen);
       setCreatedArticleId(savedArticleId);
       onArticleCreated?.(savedArticleId);
+    } else if (seen === null) {
+      // Not read yet: there is no form then, and nothing to save.
+      setSaving(false);
+      return 'failed';
     }
     const changes = changesOf(sent, seen);
     if (Object.keys(changes).length > 0) {
@@ -523,7 +530,10 @@ export function ArticleForm({
         setFormData((prev) => ({...prev, article_type: value}));
     };
 
-    if (loading) {
+    if (loadError) {
+        return <ErrorState message={isNoConnection(loadError) ? loadError.message : t('articles', 'errorLoadArticle')} onRetry={load}/>;
+    }
+    if (!ready) {
         return <ArticleFormLoadingState/>;
     }
 

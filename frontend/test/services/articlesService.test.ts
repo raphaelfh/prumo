@@ -221,7 +221,7 @@ describe('articlesService.insertArticle', () => {
 
   it('returns the id of the article that was added, and says where it came from', async () => {
     const asked = answerWith({data: {id: 'new-1'}});
-    expect(await insertArticle('proj-1', COLUMNS, null)).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
+    expect(await insertArticle('proj-1', COLUMNS, [])).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
     expect(asked[0].insert[0][0]).toEqual([
       {...COLUMNS, project_id: 'proj-1', ingestion_source: 'MANUAL', source_lineage: 'manual', sync_state: 'active'},
     ]);
@@ -232,26 +232,28 @@ describe('articlesService.insertArticle', () => {
     ['no row', {data: null}],
   ])('fails on %s, and looks for nothing', async (_name, answer) => {
     const asked = answerWith(answer);
-    expect((await insertArticle('proj-1', COLUMNS, null)).ok).toBe(false);
+    expect((await insertArticle('proj-1', COLUMNS, [])).ok).toBe(false);
     expect(asked).toHaveLength(1);
   });
 
   it('without an answer, finds the article that was added all the same', async () => {
     answerWith({data: null, error: LOST}, {data: [{id: 'other', ...COLUMNS, pmid: '1'}, {id: 'new-1', ...COLUMNS}]});
-    expect(await insertArticle('proj-1', COLUMNS, null)).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
+    expect(await insertArticle('proj-1', COLUMNS, [])).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
   });
 
   it('without an answer and with no such article, says that prumo could not be reached', async () => {
     answerWith({data: null, error: LOST}, {data: [{id: 'other', ...COLUMNS, pmid: '1'}]});
-    const result = await insertArticle('proj-1', COLUMNS, null);
+    const result = await insertArticle('proj-1', COLUMNS, []);
     expect(!result.ok && isNoConnection(result.error) && result.error.message).toContain('could not be reached');
   });
 
-  it('a new try looks for the article of the first one before it adds any', async () => {
-    const asked = answerWith({data: [{id: 'new-1', ...COLUMNS}]});
-    const sent = {...COLUMNS, title: 'T, more'};
-    expect(await insertArticle('proj-1', sent, COLUMNS)).toEqual({ok: true, data: {id: 'new-1', stored: COLUMNS}});
-    expect(asked[0].insert).toBeUndefined();
+  it('a new try looks for the article of each one before it, and adds none when it is there', async () => {
+    const second = {...COLUMNS, title: 'T, more'};
+    const asked = answerWith({data: []}, {data: [{id: 'new-1', ...second}]});
+    const sent = {...COLUMNS, title: 'T, more still'};
+    expect(await insertArticle('proj-1', sent, [COLUMNS, second])).toEqual({ok: true, data: {id: 'new-1', stored: second}});
+    expect(asked).toHaveLength(2);
+    expect(asked.every((calls) => calls.insert === undefined)).toBe(true);
   });
 });
 

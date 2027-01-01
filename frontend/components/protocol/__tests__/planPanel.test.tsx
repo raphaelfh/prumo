@@ -379,6 +379,18 @@ describe('the fields of the protocol', () => {
     scrolled.mockRestore();
   });
 
+  it('a text typed in More is an edit of the page: closing asks nothing, and the document has it', async () => {
+    open();
+    const dialog = await openPanel();
+    await userEvent.click(dialog.getByRole('button', {name: 'More'}));
+    await userEvent.type(dialog.getByLabelText('Unpublished studies'), 'We write to authors');
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    await press('Document view');
+    for (const more of await screen.findAllByRole('button', {name: /^More details/})) await userEvent.click(more);
+    expect(screen.getByLabelText('Unpublished studies')).toHaveValue('We write to authors');
+  });
+
   it('no id is twice in the page', async () => {
     open();
     const dialog = await openPanel();
