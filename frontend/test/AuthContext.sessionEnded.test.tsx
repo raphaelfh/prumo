@@ -11,7 +11,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 type Listener = (event: string, session: unknown) => void;
 const SESSION = {user: {id: 'u1', email: 'ann@example.com'}};
-const auth = vi.hoisted(() => ({tell: null as null | ((event: string, session: unknown) => void), stored: null as unknown}));
+const auth = vi.hoisted(() => ({tell: null as null | ((event: string, session: unknown) => void), stored: null as unknown, onTheWay: async (): Promise<void> => undefined}));
 
 vi.mock('@/config/supabase-env', async (original) => ({...(await original<object>()), SUPABASE_STORAGE_KEY: 'sb-test'}));
 vi.mock('@/integrations/supabase/client', () => ({
@@ -24,6 +24,7 @@ vi.mock('@/integrations/supabase/client', () => ({
       getSession: async () => ({data: {session: auth.stored}, error: null}),
       // auth-js tells its listeners before it answers.
       signOut: async () => {
+        await auth.onTheWay();
         auth.stored = null;
         auth.tell?.('SIGNED_OUT', null);
         return {error: null};
@@ -39,6 +40,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {SignInAgain} from '@/components/auth/SignInAgain';
+import {Dialog, DialogContent, DialogDescription, DialogTitle} from '@/components/ui/dialog';
 import {ProtectedRoute} from '@/components/ProtectedRoute';
 import {AuthProvider, useAuth} from '@/contexts/AuthContext';
 import {t} from '@/lib/copy';
@@ -53,6 +55,7 @@ function Page() {
   const {signOut} = useAuth();
   const {pathname, search} = useLocation();
   const [typed, setTyped] = useState('');
+  const [adding, setAdding] = useState(false);
   useLeaveGuard(typed !== '', () => false);
   return (
     <>
@@ -62,6 +65,16 @@ function Page() {
       <button type="button" onClick={() => void signOut()}>
         leave
       </button>
+      <button type="button" onClick={() => setAdding(true)}>
+        open dialog
+      </button>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent>
+          <DialogTitle>New section</DialogTitle>
+          <DialogDescription>D</DialogDescription>
+          <input aria-label="section" />
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -91,6 +104,7 @@ beforeEach(() => {
   localStorage.clear();
   useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
   auth.stored = SESSION;
+  auth.onTheWay = async () => undefined;
 });
 
 describe('at sign-in', () => {
@@ -117,7 +131,7 @@ describe('at sign-in', () => {
   it('says nothing after a sign-out the person asked for', async () => {
     const user = await open();
     await user.click(screen.getByRole('button', {name: 'leave'}));
-    expect(signInForm()).toBeInTheDocument();
+    await waitFor(signInForm);
     expect(screen.queryByText(ENDED)).not.toBeInTheDocument();
   });
 
@@ -170,6 +184,37 @@ describe('a session that ends while something is not saved', () => {
     expect(note()).toHaveValue('half a sentence');
   });
 
+  it('a new password asked for in another tab gives the page back, and takes nobody away from it', async () => {
+    await openAndType();
+    const before = note();
+    await end();
+    await end('PASSWORD_RECOVERY', SESSION);
+    expect(dialog()).toBeNull();
+    expect(note()).toBe(before);
+    expect(note()).toHaveValue('half a sentence');
+    expect(screen.getByText(PLACE)).toBeInTheDocument();
+  });
+
+  it('keeps what is typed in a dialog too, though no page holds it', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', {name: 'open dialog'}));
+    const name = screen.getByLabelText('section');
+    await user.type(name, 'Outcomes');
+    await end();
+    expect(dialog()).toBeInTheDocument();
+    await end('SIGNED_IN', SESSION);
+    expect(screen.getByLabelText('section')).toBe(name);
+    expect(name).toHaveValue('Outcomes');
+  });
+
+  it('a dialog with nothing typed in it holds nothing', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', {name: 'open dialog'}));
+    await end();
+    expect(dialog()).toBeNull();
+    expect(signInForm()).toBeInTheDocument();
+  });
+
   it('stores nothing that was typed', async () => {
     await openAndType();
     await end();
@@ -203,6 +248,11 @@ describe('a session that ends while something is not saved', () => {
       await end();
       await chooseInAnotherTab();
     }],
+    ['before, and the session told again in between', async () => {
+      await chooseInAnotherTab();
+      await end('TOKEN_REFRESHED', SESSION);
+      await end();
+    }],
   ])('a sign-out chosen in another tab clears the page and says what was lost (heard %s the end)', async (_when, signOut) => {
     await openAndType();
     await signOut();
@@ -217,11 +267,16 @@ describe('a session that ends while something is not saved', () => {
     expect(screen.getByRole('status')).toHaveTextContent(ENDED);
   });
 
-  it('a sign-out chosen here locks nothing', async () => {
+  it.each([
+    ['', async () => undefined],
+    [', also when the session is told again on the way', async () => auth.tell?.('TOKEN_REFRESHED', SESSION)],
+  ])('a sign-out chosen here locks nothing%s', async (_what, onTheWay) => {
+    auth.onTheWay = onTheWay;
     const user = await openAndType();
     await user.click(screen.getByRole('button', {name: 'leave'}));
+    await waitFor(signInForm);
     expect(dialog()).toBeNull();
-    expect(signInForm()).toBeInTheDocument();
+    expect(note()).toBeNull();
   });
 });
 

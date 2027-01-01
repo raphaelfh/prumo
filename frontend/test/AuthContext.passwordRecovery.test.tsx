@@ -16,9 +16,11 @@ import {MemoryRouter, useLocation} from 'react-router';
  * signed in on the dashboard and never asked for a new password.
  */
 
-const hoisted = vi.hoisted(() => ({
-  authCallback: null as null | ((event: string, session: unknown) => void),
-}));
+const hoisted = vi.hoisted(() => {
+  // The address the link opened this tab with, which is read as the app starts.
+  window.history.replaceState(null, '', '/?code=from-the-email');
+  return {authCallback: null as null | ((event: string, session: unknown) => void)};
+});
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
@@ -71,8 +73,8 @@ describe('AuthProvider — password recovery', () => {
     hoisted.authCallback = null;
   });
 
-  it('routes to the reset form when recovery fires on the dashboard', async () => {
-    renderAt('/');
+  it('routes to the reset form when recovery fires on the dashboard, once: a later link is another tab\'s', async () => {
+    const {unmount} = renderAt('/');
     expect(screen.getByTestId('path').textContent).toBe('/');
 
     await emit('PASSWORD_RECOVERY');
@@ -80,6 +82,10 @@ describe('AuthProvider — password recovery', () => {
     await waitFor(() =>
       expect(screen.getByTestId('path').textContent).toBe('/auth/reset-password'),
     );
+    unmount();
+    renderAt('/');
+    await emit('PASSWORD_RECOVERY');
+    expect(screen.getByTestId('path').textContent).toBe('/');
   });
 
   it('stays put when recovery fires on the reset form itself', async () => {

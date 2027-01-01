@@ -60,6 +60,9 @@ const validateSessionForEnv = (session: Session | null): EnvCheckResult => {
   }
 };
 
+/** This tab was opened by a link from an email, and auth-js has yet to say what for. */
+let openedByLink = new URLSearchParams(window.location.search).has("code");
+
 const hasStoredSession = () =>
   Boolean(SUPABASE_STORAGE_KEY) && localStorage.getItem(SUPABASE_STORAGE_KEY) !== null;
 
@@ -150,15 +153,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const adoptIdentity = (userId: string | null) => {
       const previous = cachedIdentity.current;
       cachedIdentity.current = userId;
-      if (userId) {
+      if (userId === null) {
+        if (canEnd.current) {
+          canEnd.current = false;
+          setSessionEnded(true);
+          setWorkLost(previous !== null && isSignOutChosen() && holdsUnsavedWork());
+        }
+      } else if (previous !== userId) {
+        // Somebody signed in. The same person told again says nothing of a sign-out that is on its way.
         canEnd.current = true;
         forgetSignOut();
         setSessionEnded(false);
         setWorkLost(false);
-      } else if (canEnd.current) {
-        canEnd.current = false;
-        setSessionEnded(true);
-        setWorkLost(previous !== null && isSignOutChosen() && holdsUnsavedWork());
       }
       if (previous !== userId) {
         // First, so that no store failing to write its own record can leave the data behind.
@@ -241,10 +247,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Site URL otherwise, but the PKCE exchange still succeeds: auth-js
         // reads the recovery type from the verifier it stored locally, not
         // from the URL. Without this the user is signed in on whatever page
-        // they landed on and never asked for a new password.
-        if (event === "PASSWORD_RECOVERY") {
+        // they landed on and never asked for a new password. Every other tab
+        // hears the same event, and stays where its person is working.
+        if (event === "PASSWORD_RECOVERY" && openedByLink) {
           navigate(RESET_PASSWORD_PATH, {replace: true});
         }
+        if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") openedByLink = false;
       }
     );
 
