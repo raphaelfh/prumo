@@ -63,7 +63,7 @@ const baseProps = {
   summary,
   entityTypes,
   instances,
-  ownValues: {},
+  formValues: {},
   reviewerLabelById: { 'user-a': 'Alice', 'user-b': 'Bob' },
   reviewerAvatarById: { 'user-a': null, 'user-b': null },
   isResolving: false,

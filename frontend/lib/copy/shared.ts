@@ -21,6 +21,7 @@ export const shared = {
     fieldLabel: 'Field',
     youLabel: 'You',
     // RunReviewerComparison (shared extraction + QA side-by-side compare)
+    comparePublished: 'Published',
     compareNoPeers: 'No other reviewers to compare yet.',
     compareNoPeersDesc:
         'Other reviewers’ values appear here once they record decisions (and, for managers, once reviewer visibility is on).',

@@ -11,6 +11,7 @@ import {
   type ComparisonEntityType,
   type ComparisonInstance,
   type ConsensusTraceContext,
+  type DroppedPublished,
 } from '@/components/runs/RunReviewerComparison';
 import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
 
@@ -21,11 +22,12 @@ export interface ConsensusResolutionPanelProps {
   summary: ReviewerSummary;
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
-  /** Form values keyed by `coordKey` — the read-only fallback's "You" column. */
-  ownValues: Record<string, unknown>;
+  /** The caller's form, by `coordKey`: the read-only fallback's "You" column. */
+  formValues: Record<string, unknown>;
   reviewerLabelById: Record<string, string>;
   reviewerAvatarById: Record<string, string | null | undefined>;
   isResolving: boolean;
+  dropped?: DroppedPublished;
   peersRevealed: boolean;
   /** Whether this caller may resolve (arbitrator for extraction; reviewer for QA). */
   canResolve: boolean;
@@ -51,10 +53,11 @@ export function ConsensusResolutionPanel({
   summary,
   entityTypes,
   instances,
-  ownValues,
+  formValues,
   reviewerLabelById,
   reviewerAvatarById,
   isResolving,
+  dropped,
   peersRevealed,
   canResolve,
   aiTrace,
@@ -67,7 +70,8 @@ export function ConsensusResolutionPanel({
         decisionsByCoord={summary.decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={ownValues}
+        formValues={formValues}
+        finalized={false}
         currentUserId={aiTrace?.currentUserId ?? null}
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -76,6 +80,7 @@ export function ConsensusResolutionPanel({
           canResolve
             ? {
                 view: resolution,
+                dropped,
                 disabled: isResolving,
                 peersRevealed,
                 onSelectExisting,
