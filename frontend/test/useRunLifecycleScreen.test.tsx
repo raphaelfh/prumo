@@ -108,8 +108,13 @@ function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  const { result } = renderHook(() => useRunLifecycleScreen(args), { wrapper });
-  return { result, invalidate, ...spies };
+  const { result, rerender, unmount } = renderHook((props: UseRunLifecycleScreenArgs) => useRunLifecycleScreen(props), {
+    wrapper,
+    initialProps: args,
+  });
+  const change = (patch: Partial<UseRunLifecycleScreenArgs>) =>
+    rerender({ ...args, ...patch } as UseRunLifecycleScreenArgs);
+  return { result, invalidate, change, unmount, ...spies };
 }
 
 const posted = (action: string) =>
@@ -158,6 +163,37 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1") });
       expect(goToNextArticle).toHaveBeenCalledOnce();
       expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description: "nextArticle" });
+    });
+
+    describe("while the run is read again", () => {
+      /** Finishes with the re-read held, lets `meanwhile` happen, then ends it. */
+      const finishDuring = async (meanwhile: (screen: ReturnType<typeof renderLifecycle>) => void) => {
+        const screen = renderLifecycle(kind);
+        let end!: () => void;
+        screen.refreshReaders.mockReturnValue(new Promise((resolve) => { end = () => resolve(undefined); }));
+        let finishing: unknown;
+        act(() => { finishing = screen.result.current.transition!.onAdvance(); });
+        await waitFor(() => expect(screen.refreshReaders).toHaveBeenCalled());
+        act(() => meanwhile(screen));
+        await act(async () => { end(); await finishing; });
+        return screen;
+      };
+
+      it("opens the next article of the list as it is now", async () => {
+        const now = vi.fn(() => ({ title: "Article 3" }));
+        const { goToNextArticle } = await finishDuring((screen) => screen.change({ goToNextArticle: now }));
+        expect(goToNextArticle).not.toHaveBeenCalled();
+        expect(now).toHaveBeenCalledOnce();
+      });
+
+      it.each([
+        ["another article", (screen: ReturnType<typeof renderLifecycle>) => screen.change({ runId: "run-of-another" })],
+        ["another page", (screen: ReturnType<typeof renderLifecycle>) => screen.unmount()],
+      ])("a person who went to %s stays there, and is told it is done", async (_where, go) => {
+        const { goToNextArticle } = await finishDuring(go);
+        expect(goToNextArticle).not.toHaveBeenCalled();
+        expect(toast.success).toHaveBeenCalledWith("markReadySuccess");
+      });
     });
 
     it("after the last article, says the person is back at the list", async () => {

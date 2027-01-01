@@ -14,7 +14,7 @@
  * `runScreenSpec` and `buildTransition`; a screen never restates them.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
@@ -183,6 +183,23 @@ export type UseRunLifecycleScreenArgs = KindTerms & {
 
 const SUBMITTING_OPS: ReadonlySet<LifecycleOp> = new Set(['ready', 'advance', 'approve-finalize']);
 
+interface OpenScreen {
+  runId: string | null;
+  goToNextArticle: UseRunLifecycleScreenArgs['goToNextArticle'];
+}
+
+/** The screen as it is when asked, null once it is closed: a command outlives the render it began in. */
+function useCurrentScreen({ runId, goToNextArticle }: OpenScreen): () => OpenScreen | null {
+  const ref = useRef<OpenScreen | null>(null);
+  useEffect(() => {
+    ref.current = { runId, goToNextArticle };
+    return () => {
+      ref.current = null;
+    };
+  }, [runId, goToNextArticle]);
+  return () => ref.current;
+}
+
 const errorMessage = (err: unknown, fallback: string) =>
   (err instanceof Error && err.message) || fallback;
 
@@ -191,6 +208,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const { saveNow, goToNextArticle, requiredCoords, refetchSession, refreshReaders } = args;
   const spec = runScreenSpec(kind);
   const queryClient = useQueryClient();
+  const currentScreen = useCurrentScreen({ runId, goToNextArticle });
 
   const stage = (runDetail?.run.stage ?? null) as ExtractionRunStage | null;
   const finalized = stage === 'finalized';
@@ -274,9 +292,15 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     return undefined;
   };
 
-  // The article is settled for this person: open the next one, and say so.
+  // The article is settled for this person: open the next one, and say so. A
+  // person who went elsewhere meanwhile stays there.
   const moveOn = (done: string) => {
-    const next = goToNextArticle();
+    const now = currentScreen();
+    if (now?.runId !== runId) {
+      toast.success(done);
+      return;
+    }
+    const next = now.goToNextArticle();
     toast.success(done, {
       description: next
         ? t('runs', 'nextArticle').replace('{{title}}', next.title ?? t('runs', 'untitledArticle'))

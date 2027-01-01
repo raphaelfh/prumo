@@ -373,7 +373,7 @@ Every candidate then lands through ONE seam, `ProposalLanding.land(run,
 section, instance, candidates, generation)`: one `open_run_for_write` (lock +
 stage gate), the post-model recheck of project membership (attempts) and
 template exclusions, the singleton's instance, one
-`assert_on_coordinate(run, instance, field_ids)` for every candidate field,
+`assert_on_coordinates(run, [(instance, field), …])` for every candidate field,
 then N rows + evidence and the section's provenance merge. A repeating group's
 entry instance is written through the same gate (`ProposalLanding.open_entry`)
 before its field call. Independent section attempts therefore interleave. The transition writers in `run_lifecycle_service` lock with the
