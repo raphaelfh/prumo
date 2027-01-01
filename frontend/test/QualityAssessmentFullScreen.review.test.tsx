@@ -69,6 +69,7 @@ vi.mock("@/integrations/api", async () => {
 
 import { useComparisonPermissions } from "@/hooks/shared/useComparisonPermissions";
 import { apiClient } from "@/integrations/api";
+import { ApiError } from "@/integrations/api/client";
 
 import {
   BLIND_PERMISSIONS,
@@ -157,6 +158,17 @@ describe("QualityAssessmentFullScreen", () => {
       ).toBeInTheDocument(),
     );
     expect(screen.getByText(/Domain judgment/i)).toBeInTheDocument();
+  });
+
+  it("says that nobody has started yet to somebody who can only read, and not as an error", async () => {
+    vi.mocked(apiClient).mockImplementation(async (url: string) => {
+      if (url === "/api/v1/hitl/sessions") throw new ApiError("RUN_NOT_STARTED", "Nobody has started.", 404);
+      return answerByDefault(url);
+    });
+    renderQaPage();
+    expect(await screen.findByTestId("not-started")).toHaveTextContent("Nobody has started this article yet");
+    expect(screen.queryByTestId("qa-error")).not.toBeInTheDocument();
+    vi.mocked(apiClient).mockImplementation(answerByDefault as typeof apiClient);
   });
 
   it("renders form-panel container", async () => {

@@ -77,6 +77,7 @@ export default function QualityAssessmentFullScreen() {
     session,
     loading: sessionLoading,
     error: sessionError,
+    notStarted,
     refetch: refetchSession,
   } = useQAAssessmentSession({
     projectId,
@@ -318,7 +319,12 @@ export default function QualityAssessmentFullScreen() {
 
   const formPanel = (
     <div className="space-y-3 p-4" data-testid="qa-form-panel">
-      {error ? (
+      {notStarted ? (
+        <div className="space-y-1 py-8 text-center text-sm" data-testid="not-started">
+          <p className="font-medium">{t('extraction', 'notStartedTitle')}</p>
+          <p className="text-muted-foreground">{t('extraction', 'notStartedDesc')}</p>
+        </div>
+      ) : error ? (
         <div
           className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
           data-testid="qa-error"

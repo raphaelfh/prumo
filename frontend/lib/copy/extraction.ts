@@ -116,6 +116,8 @@ export const extraction = {
     fullAIErrorPrefix: 'Error in full AI extraction',
     noModelsFoundTitle: 'No models found',
     errors_loadExtractionData: 'Error loading data',
+    notStartedTitle: 'Nobody has started this article yet',
+    notStartedDesc: 'The answers appear here once someone on the team begins.',
     labelUpdatedSuccess: 'Label updated successfully',
     instanceRemoveAction: 'Remove "{{label}}"',
     instanceRenameAction: 'Rename "{{label}}"',

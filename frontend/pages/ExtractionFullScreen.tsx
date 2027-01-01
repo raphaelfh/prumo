@@ -329,6 +329,7 @@ export default function ExtractionFullScreen() {
     hasArticleAndTemplate: !!article && !!template,
     runDetailLoaded: !!runDetail,
     sessionError: sessionResult.error,
+    notStarted: sessionResult.notStarted,
     runError: runIsError,
     runErrorMessage: runErrorObj instanceof Error ? runErrorObj.message : null,
     questionsCount: entityTypes.reduce((sum, section) => sum + section.fields.length, 0),
@@ -344,6 +345,20 @@ export default function ExtractionFullScreen() {
         <div className="text-center space-y-4">
           <p className="text-destructive">{t('pages', 'extractionScreenErrorLoad')}</p>
           <Button onClick={worklist.exit}>{t('common', 'back')}</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (viewState.kind === 'not-started') {
+    return (
+      <div className="h-full flex items-center justify-center p-4" data-testid="not-started">
+        <div className="text-center space-y-4 max-w-md">
+          <div className="space-y-2">
+            <h3 className="text-lg font-semibold">{t('extraction', 'notStartedTitle')}</h3>
+            <p className="text-muted-foreground">{t('extraction', 'notStartedDesc')}</p>
+          </div>
+          <Button variant="outline" onClick={worklist.exit}>{t('common', 'back')}</Button>
         </div>
       </div>
     );
