@@ -55,7 +55,7 @@ from app.services.duplicate_rules import (
     waiting_pairs,
 )
 from app.services.profile_names import profile_names
-from app.services.screening_assignment_states import assignment_states
+from app.services.screening_assignment_states import load_assignments
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_outcome import by_people
 from app.services.screening_policy import load_policy
@@ -222,25 +222,36 @@ class DuplicateReadService:
         group = await chosen_group(self.db, project_id, article_ids)
         reads = await self._group_reads(project_id, [group])
         # Asked always: one more query would tell, by its time, that there is an answer to hide.
-        known = await self._answers_known(project_id, user_id, {c.article_id for c in group.copies})
+        known = await self._answers_known(project_id, user_id, [c.article_id for c in group.copies])
         for copy in (c for read in reads for c in read.copies if c.work in _SCREENED):
             copy.work = known.get(copy.article_id)
         return DuplicateGroupsRead(total=1, offset=0, groups=reads)
 
     async def _answers_known(
-        self, project_id: UUID, user_id: UUID, article_ids: set[UUID]
+        self, project_id: UUID, user_id: UUID, article_ids: Sequence[UUID]
     ) -> dict[UUID, ScreeningPhase]:
-        """The last phase of each article where people reached an outcome or ``user_id`` answered."""
+        """The last phase of each article where people reached an outcome or ``user_id`` answered.
+
+        The same statements run whatever stands on the articles: that one is in full text already
+        tells that somebody kept it.
+        """
         policy = await load_policy(self.db, project_id)
         known: dict[UUID, ScreeningPhase] = {}
         for phase in (TITLE_ABSTRACT, FULL_TEXT):
-            states = await assignment_states(
-                self.db, project_id=project_id, phase=phase, policy=policy
+            ids = await self.screening.live_assignment_ids_by_article(
+                project_id=project_id, phase=phase, article_ids=article_ids
+            )
+            loaded = await load_assignments(
+                self.db,
+                project_id=project_id,
+                phase=phase,
+                assignment_ids=list(ids.values()),
+                every_phase=True,
             )
             known |= {
                 snap.article_id: phase
-                for snap in states.values()
-                if snap.article_id in article_ids and (by_people(snap.state) or snap.seats(user_id))
+                for snap in loaded.states(phase, policy).values()
+                if by_people(snap.state) or snap.seats(user_id)
             }
         return known
 

@@ -391,12 +391,15 @@ export function ArticlesList({
 
     const canExport = filteredArticles.length > 0 || selectedListedIds.length > 0;
 
+  // Of the rows shown only: what was selected under another filter stays selected, and is counted.
+  const areAllShownSelected = filteredArticles.length > 0 && filteredArticles.every(a => selectedArticles.has(a.id));
   const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedArticles(new Set(filteredArticles.map(a => a.id)));
-    } else {
-      setSelectedArticles(new Set());
+    const next = new Set(selectedArticles);
+    for (const {id} of filteredArticles) {
+      if (checked) next.add(id);
+      else next.delete(id);
     }
+    setSelectedArticles(next);
   };
 
     const hasActiveListFilters = activeFiltersList.length > 0 || !!searchTerm.trim();
@@ -407,8 +410,8 @@ export function ArticlesList({
         deselectAll: () => setSelectedArticles(new Set()),
         selectedCount: selectedListedIds.length,
         hasActiveFilters: hasActiveListFilters,
-        selectAll: () => setSelectedArticles(new Set(filteredArticles.map(a => a.id))),
-        selectFiltered: () => setSelectedArticles(new Set(filteredArticles.map(a => a.id))),
+        selectAll: () => handleSelectAll(true),
+        selectFiltered: () => handleSelectAll(true),
     });
 
     const showEmpty = filteredArticles.length === 0 && articles.length === 0;
@@ -449,7 +452,7 @@ export function ArticlesList({
                           <TableRow aria-rowindex={1} className="hover:bg-transparent border-b border-border/40 h-8">
                               <TableHead className="w-[40px] min-w-[40px] px-2 py-1.5 text-left align-middle">
                                   <Checkbox
-                                      checked={selectedListedIds.length === filteredArticles.length && filteredArticles.length > 0}
+                                      checked={areAllShownSelected}
                                       onCheckedChange={handleSelectAll}
                                       aria-label={t('articles', 'listSelectAll')}
                                   />

@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import Response
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
@@ -847,6 +847,38 @@ async def test_of_chosen_records_only_work_the_caller_may_know_of_is_told(
         decided: phase,
         worked: "extraction",
     }
+
+
+async def test_chosen_records_are_read_alike_whether_or_not_a_colleague_answered(
+    db_session: AsyncSession,
+) -> None:
+    """The time of the read tells no more than what it says."""
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    colleague = await add_member(db, project_id, "reviewer")
+    chosen = await _unlike(db, project_id, 2)
+
+    async def statements() -> list[str]:
+        sent: list[str] = []
+
+        def record(_c: Any, _cur: Any, statement: str, *_: Any) -> None:
+            sent.append(statement)
+
+        connection = (await db.connection()).sync_connection
+        event.listen(connection, "before_cursor_execute", record)
+        try:
+            group = await _chosen(db, project_id, *chosen)
+        finally:
+            event.remove(connection, "before_cursor_execute", record)
+        assert [copy["work"] for copy in group["copies"]] == [None, None]
+        return sent
+
+    unanswered = await statements()
+    for assignment in await enroll_articles(db, project_id, chosen, by=BOSS):
+        await add_decision(db, assignment, colleague, "include")
+
+    assert await statements() == unanswered
 
 
 async def test_chosen_records_of_a_found_group_leave_the_rest_of_it(

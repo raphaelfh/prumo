@@ -1,8 +1,9 @@
 /**
  * Asks once before an included article that has answers in data extraction or quality assessment stops being included:
  * by Undo, or by another answer. Those answers stay, but nothing counts them any more. Without such answers, and where
- * the article stays included, `ask` does what was asked at once and is true. Only the server knows the answer that an
- * Undo brings back: nothing is asked of one that was given since the list was read, as the one before it stands again.
+ * the article stays included, `ask` does what was asked at once and is true. Of Undo the server says both in
+ * `leaves_included`, not in the row: only it knows the answer that comes back. Nothing is asked of an answer that was
+ * given since the list was read, as the one before it stands again.
  */
 import {useState, type ReactNode} from 'react';
 
@@ -30,8 +31,9 @@ export function useLeavesIncluded({given, undoable}: Pick<AnswerQueueState, 'giv
   const [isOpen, setOpen] = useState(false);
   return {
     ask: (row, by, run) => {
-      const leaves = by === 'undo' ? given === null && undoable?.leaves_included === true : by !== 'include';
-      if (!row?.form_answers || !leaves) {
+      const leaves =
+        by === 'undo' ? given === null && undoable?.leaves_included === true : by !== 'include' && row?.form_answers === true;
+      if (!row || !leaves) {
         run();
         return true;
       }

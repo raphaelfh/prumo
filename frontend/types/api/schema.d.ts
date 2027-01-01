@@ -16097,7 +16097,7 @@ export interface components {
             first_author: string | null;
             /**
              * Form Answers
-             * @description The caller can take this included article out now, and data extraction or quality assessment holds answers of it: that they exist, never whose or what. Always false to anybody else. A value that only the AI proposed is no answer.
+             * @description The caller can take this included article out by an answer or a ruling now, and data extraction or quality assessment holds answers of it: that they exist, never whose or what. Always false to anybody else. A value that only the AI proposed is no answer.
              * @default false
              */
             form_answers: boolean;
@@ -16257,7 +16257,7 @@ export interface components {
             decision_id: string;
             /**
              * Leaves Included
-             * @description The article is included now, and no longer once this answer is taken back.
+             * @description Taking this answer back takes the article out of the included ones, and data extraction or quality assessment holds answers of it, which are kept.
              */
             leaves_included: boolean;
         };

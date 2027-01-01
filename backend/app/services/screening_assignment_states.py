@@ -122,17 +122,6 @@ def may_undo(snapshot: AssignmentSnapshot) -> bool:
     )
 
 
-def may_end_outcome(
-    snapshot: AssignmentSnapshot, phase: ScreeningPhase, reviewer_id: UUID, *, is_arbitrator: bool
-) -> bool:
-    """Somebody who reviews may end the outcome the record has now: by taking back or replacing
-    their answer (``may_redecide`` is part of ``may_undo``), or by a ruling."""
-    seated = snapshot.seats(reviewer_id)
-    return (seated and may_undo(snapshot)) or may_rule(
-        snapshot, phase, seated=seated, is_arbitrator=is_arbitrator
-    )
-
-
 def _current_decision(row: ScreeningDecision, settled: bool) -> CurrentDecision:
     return CurrentDecision(
         id=row.id,
