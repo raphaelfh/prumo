@@ -26,6 +26,7 @@ from app.services.project_template_active_service import ProjectTemplateNotFound
 from app.services.template_versioning import (
     PendingConfigDraftError,
     PublishBlockedByMultiEntryError,
+    PublishChoiceWithoutOptionsError,
     PublishDiffDriftedError,
     PublishMissingAcknowledgementError,
     TemplateNotFoundError,
@@ -229,6 +230,10 @@ async def test_republish_endpoint_forwards_the_whole_contract(monkeypatch) -> No
         (
             PublishMissingAcknowledgementError("unticked", details={"row_ids": ["r1"]}),
             TemplatePublishRefusalCode.PUBLISH_MISSING_ACKNOWLEDGEMENT,
+        ),
+        (
+            PublishChoiceWithoutOptionsError(["Type of trial"]),
+            TemplatePublishRefusalCode.PUBLISH_CHOICE_WITHOUT_OPTIONS,
         ),
     ],
 )

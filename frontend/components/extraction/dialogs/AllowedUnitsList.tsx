@@ -2,18 +2,17 @@
  * Component to manage list of alternative units
  *
  * Features:
- * - Add unit via input + button
+ * - Add unit via input + button, or by leaving the input with text in it
  * - Common unit suggestions (integrated with UnitEditor)
  * - Remove unit from list
  * - Reorder units (first is default)
  * - Real-time duplicate validation
- * - Visual list preview
  * - Visual indicator for default unit (first in list)
  *
  * @component
  */
 
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {Input} from '@/components/ui/input';
 import {Button} from '@/components/ui/button';
 import {IconButton} from '@/components/patterns/IconButton';
@@ -66,6 +65,7 @@ export function AllowedUnitsList({
   onChange,
   disabled = false,
 }: AllowedUnitsListProps) {
+  const listRef = useRef<HTMLDivElement>(null);
   const [inputValue, setInputValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -127,7 +127,7 @@ export function AllowedUnitsList({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" ref={listRef}>
       {/* Input to add */}
       <div className="flex gap-2">
         <div className="flex-1">
@@ -138,6 +138,12 @@ export function AllowedUnitsList({
               setError(null);
             }}
             onKeyDown={handleKeyDown}
+            // Typed and left: it was meant. The buttons beside it act themselves.
+            onBlur={(e) => {
+              if (inputValue.trim() && !listRef.current?.contains(e.relatedTarget)) handleAdd();
+            }}
+            maxLength={50}
+            aria-label={t('extraction', 'unitAdd')}
             placeholder={t('extraction', 'placeholderUnits')}
             disabled={disabled}
             className={cn(error && 'border-destructive', 'font-mono')}
@@ -206,11 +212,11 @@ export function AllowedUnitsList({
         <div className="rounded-lg border bg-muted/30 p-3">
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-medium text-muted-foreground">
-                Available units ({values.length})
+                {t('templateConfig', 'unitsCount').replace('{{n}}', String(values.length))}
             </p>
             <p className="text-xs text-muted-foreground">
               <Star className="h-3 w-3 inline mr-1" />
-                First is default
+                {t('templateConfig', 'unitsFirstIsDefault')}
             </p>
           </div>
           
@@ -219,7 +225,7 @@ export function AllowedUnitsList({
               <div
                 key={`${unit}-${index}`}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-2 group transition-colors border",
+                  "flex items-center gap-2 rounded-md px-3 py-2 transition-colors border",
                   index === 0 
                     ? "bg-primary/5 border-primary/20" 
                     : "bg-background hover:bg-accent"
@@ -240,12 +246,12 @@ export function AllowedUnitsList({
                 
                 {index === 0 && (
                   <Badge variant="default" className="text-xs">
-                      Default
+                      {t('templateConfig', 'unitDefaultBadge')}
                   </Badge>
                 )}
 
                   {/* Reorder buttons */}
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-0.5">
                   <IconButton
                     size="icon-xs"
                     onClick={() => handleMoveUp(index)}
@@ -272,31 +278,9 @@ export function AllowedUnitsList({
               </div>
             ))}
           </div>
-
-            {/* Preview of how it will appear */}
-          <div className="mt-3 pt-3 border-t">
-            <p className="text-xs font-medium text-muted-foreground mb-2">
-                Preview in extraction:
-            </p>
-            <div className="flex items-center gap-2 text-xs bg-background rounded-md border px-2 py-1.5">
-              <span className="text-muted-foreground">Valor:</span>
-              <input 
-                type="text" 
-                className="w-20 px-2 py-1 border rounded text-xs" 
-                placeholder="123"
-                disabled
-              />
-              <select className="px-2 py-1 border rounded text-xs font-mono" disabled>
-                {values.map((unit, idx) => (
-                  <option key={idx}>{unit}</option>
-                ))}
-              </select>
-            </div>
-          </div>
         </div>
       )}
 
-      {/* Mensagem se vazio */}
       {values.length === 0 && (
         <div className="rounded-lg border border-dashed p-4 text-center">
           <p className="text-sm text-muted-foreground">

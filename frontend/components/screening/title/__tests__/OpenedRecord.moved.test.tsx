@@ -76,13 +76,13 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
     expect(live()).toHaveTextContent(SAID);
     expect(state.rulings).toEqual([]);
     expect(address()).toBe('second_look&article=art1');
-    expect(answers()).toEqual(['Keep Exclude', 'Maybe', 'Include']);
-    expect(button('Include')).toHaveAccessibleDescription('Not saved.');
+    expect(answers()).toEqual(['Keep Exclude', 'Change to Maybe', 'Change to Include']);
+    expect(button('Change to Include')).toHaveAccessibleDescription('Not saved.');
     expect(noteField()).toHaveValue('We talked');
     expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
 
     // Decided again with theirs in view.
-    await userEvent.click(button('Include'));
+    await userEvent.click(button('Change to Include'));
     await waitFor(() =>
       expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked', seen_ruling_id: 'r9'}]),
     );

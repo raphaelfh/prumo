@@ -6,6 +6,8 @@ owner: '@raphaelfh'
 
 # Parse provenance and a memory guard for opt-in Docling — design
 
+> **Delivery, 2027-01-01:** Approved, not built.
+>
 > The parser choice is settled. The PyMuPDF-vs-Docling bake-off
 > (`docs/superpowers/quality-runs/2026-10-18-2106-pymupdf-vs-docling/`, #1036)
 > and the ADR-0011 amendment of 2026-10-19 keep the status quo: `auto` →

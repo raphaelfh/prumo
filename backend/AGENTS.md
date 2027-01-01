@@ -303,6 +303,9 @@ guard that drifted or was never made.
   look and the agreement are null for everybody while a title/abstract record waits, or while one
   that the AI read has no outcome (selected elsewhere): their change after one answer would tell
   what the AI found there.
+- **What Methods says of extraction and quality** → `reporting_forms_methods.forms_facts`: reports whose
+  current run is finalized only, chosen by the export's `eligible_consensus`. No figure, null or gap there
+  may move with the work on a report that is not published (`test_reporting_forms_methods.py`).
 - **"May THIS person see a colleague's key term"** → `screening_term_service.visible_terms`,
   the only reader of `screening_terms` for a page. It asks `assignment_states`' loader and
   `reveals_peers` for the records the rows name, and runs the same queries whether or not a

@@ -11,7 +11,7 @@
  *      uses the existing `E2E_*` env vars.
  *
  *   2. **UI flow** — drives the actual dialog on the Data Extraction
- *      page in three modes (Consensus / Single user / All users) plus
+ *      page in three modes (published answers / one person / every person) plus
  *      the optional AI detail. Skips automatically if the
  *      required seeded resource ids are missing.
  *
@@ -384,12 +384,12 @@ test.describe("Extraction export — UI flow", () => {
 
     // Dialog opens.
     await expect(page.getByText(/Export to Excel/i)).toBeVisible();
-    // Defaults: Consensus + the review workbook; AI off; anonymize shown
+    // Defaults: the published answers + the review workbook; AI off; anonymize shown
     // in every mode, off.
-    await expect(page.getByLabel("Consensus")).toBeChecked();
+    await expect(page.getByLabel("Published answers")).toBeChecked();
     await expect(page.getByLabel(/Review workbook/i)).toBeChecked();
-    await expect(page.getByLabel(/Include AI detail/i)).not.toBeChecked();
-    const anonymize = page.getByLabel(/Anonymize reviewer names/i);
+    await expect(page.getByLabel(/Add what the AI suggested/i)).not.toBeChecked();
+    const anonymize = page.getByLabel(/Hide the names of reviewers/i);
     await expect(anonymize).toBeVisible();
     await expect(anonymize).not.toBeChecked();
     // Live preview line is visible whenever the article count > 0.
@@ -402,7 +402,7 @@ test.describe("Extraction export — UI flow", () => {
     const env = loadE2EEnv();
     const exportBtn = await openExportTab(page, env);
     await exportBtn.click();
-    await page.getByLabel(/Single user/i).check();
+    await page.getByLabel(/one person/i).check();
 
     // Single-user mode resolves to exactly one of three mutually exclusive
     // states: a manager's reviewer picker, a reviewer's locked-to-self label,
@@ -422,10 +422,10 @@ test.describe("Extraction export — UI flow", () => {
     const env = loadE2EEnv();
     const exportBtn = await openExportTab(page, env);
     await exportBtn.click();
-    const anonymize = page.getByLabel(/Anonymize reviewer names/i);
-    await expect(page.getByLabel("Consensus")).toBeChecked();
+    const anonymize = page.getByLabel(/Hide the names of reviewers/i);
+    await expect(page.getByLabel("Published answers")).toBeChecked();
     await expect(anonymize).toBeVisible();
-    await page.getByLabel(/Single user/i).check();
+    await page.getByLabel(/one person/i).check();
     await expect(anonymize).toBeVisible();
   });
 
@@ -446,7 +446,7 @@ test.describe("Extraction export — UI flow", () => {
     await expect(page.getByTestId("export-template-picker")).toHaveCount(0);
   });
 
-  test("the Analysis view shows the not-mapped state and links to Configuration", async ({ page }) => {
+  test("the Analysis view without numbers links to the form", async ({ page }) => {
     const env = loadE2EEnv();
     await loginViaUi(page);
     // `scope=all` makes the view independent of how the seeded project screens its reports.
@@ -454,10 +454,10 @@ test.describe("Extraction export — UI flow", () => {
       `${env.frontendUrl}/projects/${env.projectId}?tab=extraction&extractionTab=analysis&scope=all`,
     );
     await expect(
-      page.getByRole("heading", { name: "No fields are mapped yet", exact: true }),
+      page.getByRole("heading", { name: "No numbers are in the analysis yet", exact: true }),
     ).toBeVisible({ timeout: 20000 });
     await expect(
-      page.getByRole("link", { name: "Open Configuration", exact: true }),
+      page.getByRole("link", { name: "Choose the numbers", exact: true }),
     ).toHaveAttribute(
       "href",
       `/projects/${env.projectId}?tab=extraction&extractionTab=configuration`,

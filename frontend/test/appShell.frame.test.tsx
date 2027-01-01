@@ -86,6 +86,26 @@ describe('AppShell frame', () => {
         expect(sidebar.parentElement).toBe(shell);
     });
 
+    it('goes past the sidebar and the header with the first Tab stop', async () => {
+        const user = userEvent.setup();
+        await renderProjectPage();
+        const address = window.location.href;
+
+        await user.tab();
+        expect(screen.getByRole('link', {name: 'Skip to content'})).toHaveFocus();
+        await user.keyboard('{Enter}');
+
+        expect(screen.getByRole('main')).toHaveFocus();
+        expect(window.location.href).toBe(address);
+        await user.tab();
+        expect(screen.getByLabelText('Page input')).toHaveFocus();
+    });
+
+    it('names the handle that resizes the sidebar', async () => {
+        await renderProjectPage();
+        expect(screen.getByRole('separator', {name: 'Resize sidebar'})).toBeInTheDocument();
+    });
+
     // jsdom has no layout: `100vh` on a tablet counts the browser bar, which made the page scroll.
     it('is as tall as the window that shows, not the one behind the browser bar', async () => {
         const shell = await renderProjectPage();
@@ -144,8 +164,9 @@ describe('AppShell frame', () => {
         expect(toggle.closest('aside')).toBeNull();
         const pin = screen.getByTestId('pinned-toggle-left');
         expect(pin).toContainElement(toggle);
-        // First in the root, so Tab goes toggle, sidebar, header, page.
-        expect(shell.firstElementChild).toBe(pin);
+        // Before all but the skip link, so Tab goes toggle, sidebar, header, page.
+        expect(shell.firstElementChild).toBe(screen.getByRole('link', {name: 'Skip to content'}));
+        expect(shell.children[1]).toBe(pin);
 
         await user.click(toggle);
         expect(shown(shell)).toBe(false);

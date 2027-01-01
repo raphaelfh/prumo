@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-06-10
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 adr_number: '0007'
 ---
@@ -62,4 +62,4 @@ outside the integration layer, wired into the CI fitness job.
   ("extraction data-path consolidation").
 - Blind-leak DB fix: `backend/alembic/versions/0025_reviewer_scoped_select_rls.py`.
 - Server-side collapse: PR #228 (`/api/v1/runs/{id}/view`).
-- Execution plans: `docs/superpowers/plans/2026-06-08-runopen-slowload-phase*.md`.
+- Execution plans: `docs/superpowers/plans/archive/2026-06-20-governance-sweep/2026-06-08-runopen-slowload-phase*.md`.

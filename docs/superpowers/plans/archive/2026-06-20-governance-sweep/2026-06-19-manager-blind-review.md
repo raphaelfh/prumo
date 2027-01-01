@@ -12,7 +12,7 @@ owner: '@raphaelfh'
 
 **Architecture:** Server is the source of truth: the read service blinds a manager's `proposals[]`/`decisions[]` unless the live per-kind project setting `managers_see_reviewers[run.kind]` is true (consensus always sees; reviewers always blind; finalized opens to all). The setting is written via a new typed `PUT /api/v1/projects/{id}/manager-review-visibility`. The frontend gate mirrors the rule and both screens render the same `RunReviewerComparison` derived from the already-server-blinded `runDetail`. RLS `0025` is unchanged (reviewer↔reviewer boundary); the manager-blind split is API/app-layer only.
 
-**Tech Stack:** FastAPI + SQLAlchemy 2.0 async (backend), pytest integration against local Supabase; React 19 + TanStack Query + Zustand + shadcn (frontend), vitest + Playwright. Spec: `docs/superpowers/specs/2026-06-18-manager-blind-review-design.md`.
+**Tech Stack:** FastAPI + SQLAlchemy 2.0 async (backend), pytest integration against local Supabase; React 19 + TanStack Query + Zustand + shadcn (frontend), vitest + Playwright. Spec: `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-06-18-manager-blind-review-design.md`.
 
 ## Global Constraints
 
@@ -784,7 +784,7 @@ git commit -am "feat(blind-review): QA compare view + per-kind manager-visibilit
 
 - [ ] **Step 1:** Update the architecture doc: managers blind by default (per-kind `managers_see_reviewers`), live not snapshotted; the **deliberate API-stricter-than-RLS split** for the manager case (RLS 0025 unchanged, reviewer↔reviewer lockstep intact); the compare view is now one shared `RunReviewerComparison` for both kinds.
 - [ ] **Step 2:** Write ADR 0012 (decision, drivers, the per-kind + RLS-unchanged choice, consequences, validation), mirroring `0010`'s structure.
-- [ ] **Step 3:** Add `docs/superpowers/plans/2026-06-19-manager-blind-review.md` to `.markdownlintignore`. Run `npx -y markdownlint-cli@0.45.0 --config .github/markdownlint.json --ignore-path .markdownlintignore docs/adr/0012-*.md docs/reference/extraction-hitl-architecture.md` + `npx -y cspell@8.17.5 --config .github/cspell.json docs/adr/0012-*.md docs/reference/extraction-hitl-architecture.md` + `bash scripts/docs/check-frontmatter.sh`. Expected: clean.
+- [ ] **Step 3:** Add `docs/superpowers/plans/archive/2026-06-20-governance-sweep/2026-06-19-manager-blind-review.md` to `.markdownlintignore`. Run `npx -y markdownlint-cli@0.45.0 --config .github/markdownlint.json --ignore-path .markdownlintignore docs/adr/0012-*.md docs/reference/extraction-hitl-architecture.md` + `npx -y cspell@8.17.5 --config .github/cspell.json docs/adr/0012-*.md docs/reference/extraction-hitl-architecture.md` + `bash scripts/docs/check-frontmatter.sh`. Expected: clean.
 - [ ] **Step 4: Commit**
 
 ```bash

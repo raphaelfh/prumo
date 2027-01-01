@@ -5638,7 +5638,7 @@ Relevant absolute paths touched: `backend/app/services/extraction_export_service
 
 **Files:**
 - Read: `backend/app/services/extraction_export_service.py` (`_resolve_articles_for_consensus` @477, `ArticleDescriptor` @99, `_load_ai_proposal_rows` @1140)
-- Read: `docs/superpowers/specs/2026-06-14-publication-ready-xlsx-export-design.md` (§4 #2, §5.2, §5.3)
+- Read: `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-06-14-publication-ready-xlsx-export-design.md` (§4 #2, §5.2, §5.3)
 - Decision: no file output — record decisions inline in the next tasks' code.
 
 - [ ] **Step 1: Confirm the cardinality fan-out key and record grain.** Per §5.2 the fan-out key is `SectionDescriptor.cardinality == ExtractionCardinality.MANY` for **any** role, never a `role==MODEL_SECTION` allow-list. Confirm with `grep -n "cardinality" backend/app/services/extraction_export_service.py` that `SectionDescriptor` now carries `cardinality` (added by the descriptors slice). Decision A: `build_tidy_tables` emits **one row per article** for a `cardinality==ONE` section and **one row per (article × instance)** for a `cardinality==MANY` section, reading instances from `ArticleDescriptor.section_instances[section.entity_type_id]` (the ordered tuple that replaced the `study_instances` dict collapse).

@@ -3446,54 +3446,6 @@
         "title": "ApiResponse[ManagerReviewVisibilityRead]",
         "type": "object"
       },
-      "ApiResponse_MatchFilesResult_": {
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MatchFilesResult"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Response data"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorDetail"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Error details"
-          },
-          "ok": {
-            "description": "Whether the operation succeeded",
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "trace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Trace identifier",
-            "title": "Trace Id"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ApiResponse[MatchFilesResult]",
-        "type": "object"
-      },
       "ApiResponse_MemberRemovedRead_": {
         "properties": {
           "data": {
@@ -8810,12 +8762,35 @@
             "title": "Article Id",
             "type": "string"
           },
+          "finished_by_caller": {
+            "description": "The caller marked their own work on the current run as finished. Nothing here tells what another person did.",
+            "title": "Finished By Caller",
+            "type": "boolean"
+          },
           "instances": {
             "items": {
               "$ref": "#/components/schemas/ArticleProgressInstanceRead"
             },
             "title": "Instances",
             "type": "array"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "extract",
+                  "consensus",
+                  "finalized"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stage of the article's current run on this template; null when it has none.",
+            "title": "Stage"
           },
           "values": {
             "items": {
@@ -8827,6 +8802,8 @@
         },
         "required": [
           "article_id",
+          "stage",
+          "finished_by_caller",
           "instances",
           "values"
         ],
@@ -9792,7 +9769,7 @@
       },
       "CreateProjectTemplateRequest": {
         "additionalProperties": false,
-        "description": "Name a template that starts with no sections; the tree is built after.\n\n``extra=\"forbid\"``: ``is_active``, ``project_id`` and ``created_by`` are\nthe server's to set \u2014 the invariants in ``template_create_service`` are\nexactly what a client-supplied field set would break.",
+        "description": "Name a template that starts with one section; its questions come after.\n\n``extra=\"forbid\"``: ``is_active``, ``project_id`` and ``created_by`` are\nthe server's to set \u2014 the invariants in ``template_create_service`` are\nexactly what a client-supplied field set would break.",
         "properties": {
           "description": {
             "anyOf": [
@@ -9805,16 +9782,6 @@
               }
             ],
             "title": "Description"
-          },
-          "framework": {
-            "default": "CUSTOM",
-            "enum": [
-              "CHARMS",
-              "PICOS",
-              "CUSTOM"
-            ],
-            "title": "Framework",
-            "type": "string"
           },
           "name": {
             "maxLength": 100,
@@ -12764,112 +12731,6 @@
         "title": "FetchItemsResponse",
         "type": "object"
       },
-      "FileMatchCandidate": {
-        "description": "A full-text report a file may belong to. Nothing about its screening state.",
-        "properties": {
-          "article_id": {
-            "format": "uuid",
-            "title": "Article Id",
-            "type": "string"
-          },
-          "has_main": {
-            "description": "The report already has a MAIN file.",
-            "title": "Has Main",
-            "type": "boolean"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "article_id",
-          "title",
-          "has_main"
-        ],
-        "title": "FileMatchCandidate",
-        "type": "object"
-      },
-      "FileMatchItem": {
-        "additionalProperties": false,
-        "description": "One picked file: its name (echoed back) and the identifiers read from its metadata.",
-        "properties": {
-          "doi": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Doi"
-          },
-          "filename": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Filename",
-            "type": "string"
-          },
-          "pmid": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pmid"
-          }
-        },
-        "required": [
-          "filename"
-        ],
-        "title": "FileMatchItem",
-        "type": "object"
-      },
-      "FileMatchResult": {
-        "description": "``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.",
-        "properties": {
-          "candidates": {
-            "items": {
-              "$ref": "#/components/schemas/FileMatchCandidate"
-            },
-            "title": "Candidates",
-            "type": "array"
-          },
-          "filename": {
-            "title": "Filename",
-            "type": "string"
-          },
-          "index": {
-            "description": "Zero-based position of the file in the request.",
-            "minimum": 0.0,
-            "title": "Index",
-            "type": "integer"
-          },
-          "status": {
-            "enum": [
-              "matched",
-              "ambiguous",
-              "unmatched"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "index",
-          "filename",
-          "status",
-          "candidates"
-        ],
-        "title": "FileMatchResult",
-        "type": "object"
-      },
       "FormRunsRequest": {
         "description": "Request body for POST /api/v1/articles/form-runs.\n\nResolves the latest relevant run for each article_id in the batch.\n``project_id`` is used for BOLA enforcement.",
         "properties": {
@@ -14759,42 +14620,6 @@
         "title": "MarkReadyRequest",
         "type": "object"
       },
-      "MatchFilesRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/FileMatchItem"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Files",
-            "type": "array"
-          }
-        },
-        "required": [
-          "files"
-        ],
-        "title": "MatchFilesRequest",
-        "type": "object"
-      },
-      "MatchFilesResult": {
-        "properties": {
-          "results": {
-            "description": "One entry per requested file, in request order.",
-            "items": {
-              "$ref": "#/components/schemas/FileMatchResult"
-            },
-            "title": "Results",
-            "type": "array"
-          }
-        },
-        "required": [
-          "results"
-        ],
-        "title": "MatchFilesResult",
-        "type": "object"
-      },
       "MemberRemovedRead": {
         "description": "The membership that ended.",
         "properties": {
@@ -15801,6 +15626,17 @@
             "title": "External Groups",
             "type": "array"
           },
+          "forms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsForms"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Always sent; null only from an older API."
+          },
           "full_text": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
           },
@@ -15913,6 +15749,118 @@
           "searches_without_records"
         ],
         "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsForm": {
+        "description": "One active form, over the reports of the review whose answers are published.",
+        "properties": {
+          "ai_models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Models",
+            "type": "array"
+          },
+          "ai_reports": {
+            "description": "Of `published`, those in which an AI suggested answers.",
+            "title": "Ai Reports",
+            "type": "integer"
+          },
+          "by_one": {
+            "description": "Of them, those in which one person gave answers.",
+            "title": "By One",
+            "type": "integer"
+          },
+          "by_two": {
+            "description": "Those in which two or more people did. In neither figure when nobody's own answer is stored.",
+            "title": "By Two",
+            "type": "integer"
+          },
+          "differed": {
+            "description": "Of them, those with differing answers.",
+            "title": "Differed",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "extraction",
+              "quality_assessment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "published": {
+            "description": "Reports with published answers, as an export counts them.",
+            "title": "Published",
+            "type": "integer"
+          },
+          "questions_by_two": {
+            "description": "Questions that two or more people answered in the same report.",
+            "title": "Questions By Two",
+            "type": "integer"
+          },
+          "settled_by_answerer": {
+            "description": "Of `differed`, those settled by one of the people who answered.",
+            "title": "Settled By Answerer",
+            "type": "integer"
+          },
+          "settled_by_other": {
+            "description": "Those settled by somebody who had not answered.",
+            "title": "Settled By Other",
+            "type": "integer"
+          },
+          "versions": {
+            "description": "The form's versions behind the answers, ascending.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "versions",
+          "published",
+          "by_one",
+          "by_two",
+          "questions_by_two",
+          "differed",
+          "settled_by_answerer",
+          "settled_by_other",
+          "ai_reports",
+          "ai_models"
+        ],
+        "title": "MethodsForm",
+        "type": "object"
+      },
+      "MethodsForms": {
+        "description": "Data extraction and quality assessment. Nothing in it is about a report whose answers are\nnot published, beyond how many reports the review has.",
+        "properties": {
+          "forms": {
+            "description": "Active forms with a published report, extraction first.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsForm"
+            },
+            "title": "Forms",
+            "type": "array"
+          },
+          "in_review": {
+            "description": "Included reports and those selected outside prumo; every record while screening is not set up.",
+            "title": "In Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "in_review",
+          "forms"
+        ],
+        "title": "MethodsForms",
         "type": "object"
       },
       "MethodsPhaseFacts": {
@@ -22067,6 +22015,12 @@
             "title": "Id",
             "type": "string"
           },
+          "is_default": {
+            "default": false,
+            "description": "A project runs on this provider until somebody chooses another engine.",
+            "title": "Is Default",
+            "type": "boolean"
+          },
           "key_optional": {
             "title": "Key Optional",
             "type": "boolean"
@@ -22561,7 +22515,7 @@
             "title": "Instrument"
           },
           "overall_labels": {
-            "description": "Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.",
+            "description": "Column names of the overall judgments: the template's derived overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`.",
             "items": {
               "type": "string"
             },
@@ -27246,6 +27200,18 @@
             "description": "The caller recorded what was agreed; false when somebody else did, or nobody.",
             "title": "Settled By Me",
             "type": "boolean"
+          },
+          "settled_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who recorded what was agreed, for a caller who sees the answers of the record. Null when nobody did, or their profile has no name.",
+            "title": "Settled By Name"
           }
         },
         "required": [
@@ -32714,17 +32680,18 @@
         "type": "object"
       },
       "TemplatePublishRefusalCode": {
-        "description": "Why ``POST .../republish-version`` returned 409 (B-9b0 D1).\n\nDeliberately NOT part of :class:`app.schemas.common.ApiErrorCode`, for\nthe same reason as :class:`TemplateDiscardRefusalCode`: that enum is the\ncross-cutting vocabulary every client branches on, and this is one\nendpoint's private outcome. Slice-local codes stay slice-local so the\nglobal contract does not grow a member per feature.\n\nOne member today, and an enum rather than a bare literal so the\ngenerated client already branches on a closed set \u2014 Publish has exactly\none refusal that can reach it (``PendingConfigDraftError`` fires only\nunder ``fail_if_pending_draft``, which only the clone service passes).",
+        "description": "Why ``POST .../republish-version`` returned 409 (B-9b0 D1).\n\nDeliberately NOT part of :class:`app.schemas.common.ApiErrorCode`, for\nthe same reason as :class:`TemplateDiscardRefusalCode`: that enum is the\ncross-cutting vocabulary every client branches on, and this is one\nendpoint's private outcome. Slice-local codes stay slice-local so the\nglobal contract does not grow a member per feature.\n\n``PendingConfigDraftError`` has no member: it fires only under\n``fail_if_pending_draft``, which only the clone service passes.",
         "enum": [
           "PUBLISH_BLOCKED_BY_MULTI_ENTRY",
           "PUBLISH_DIFF_DRIFTED",
-          "PUBLISH_MISSING_ACKNOWLEDGEMENT"
+          "PUBLISH_MISSING_ACKNOWLEDGEMENT",
+          "PUBLISH_CHOICE_WITHOUT_OPTIONS"
         ],
         "title": "TemplatePublishRefusalCode",
         "type": "string"
       },
       "TemplatePublishRefusalDetails": {
-        "description": "The ``error.details`` payload of a publish refusal (B-9b0 D2).\n\nEVERY offending section, ordered by ``sort_order`` \u2014 never a single\n``section_label``: the un-ordered select behind it raised on the first\nheap row, so one name out of several was reported at random and the\nmanager had to publish-read-fix-publish to find the rest.\n\nOne model across all three codes rather than a discriminated union: the\ngenerated client already branches on ``code``, and three near-empty\npayload models would buy nothing but three more names.",
+        "description": "The ``error.details`` payload of a publish refusal (B-9b0 D2).\n\nEVERY offending section, ordered by ``sort_order`` \u2014 never a single\n``section_label``: the un-ordered select behind it raised on the first\nheap row, so one name out of several was reported at random and the\nmanager had to publish-read-fix-publish to find the rest.\n\nOne model across all the codes rather than a discriminated union: the\ngenerated client already branches on ``code``, and three near-empty\npayload models would buy nothing but three more names.",
         "properties": {
           "fingerprint": {
             "anyOf": [
@@ -32736,6 +32703,13 @@
               }
             ],
             "title": "Fingerprint"
+          },
+          "question_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Question Labels",
+            "type": "array"
           },
           "row_ids": {
             "items": {
@@ -33199,39 +33173,29 @@
         "type": "object"
       },
       "TestConnectionResponse": {
-        "description": "Connection test response.",
+        "description": "Whether the saved credentials can read the saved library, and if not, why.",
         "properties": {
-          "access": {
-            "additionalProperties": true,
-            "default": {},
-            "title": "Access",
-            "type": "object"
-          },
-          "error": {
+          "problem": {
             "anyOf": [
               {
+                "enum": [
+                  "not_configured",
+                  "key_refused",
+                  "other_user",
+                  "no_library_access",
+                  "no_answer"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Error"
+            "title": "Problem"
           },
           "success": {
             "title": "Success",
             "type": "boolean"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id"
           },
           "user_name": {
             "anyOf": [
@@ -36184,64 +36148,6 @@
           }
         ],
         "summary": "Ris File Seen",
-        "tags": [
-          "articles"
-        ]
-      }
-    },
-    "/api/v1/projects/{project_id}/articles/match-files": {
-      "post": {
-        "description": "One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.",
-        "operationId": "match_article_files_api_v1_projects__project_id__articles_match_files_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MatchFilesRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_MatchFilesResult_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "A member without a reviewer-capable role (a viewer)"
-          },
-          "404": {
-            "description": "Not a member of the project, or no such project"
-          },
-          "422": {
-            "description": "No files, more than 200, a blank file name, or an unknown or oversized field"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Match Article Files",
         "tags": [
           "articles"
         ]
@@ -43682,7 +43588,7 @@
         ]
       },
       "post": {
-        "description": "Create a project template that starts with no sections.\n\nManager-gated like clone and import below: it deactivates the project's\ncurrent extraction template, which is project-wide configuration. Same\nresponse shape as those two \u2014 the manager lands in the configuration\neditor on a published, empty v1.",
+        "description": "Create a project template that starts with one section and no question.\n\nManager-gated like clone and import below: it deactivates the project's\ncurrent extraction template, which is project-wide configuration. Same\nresponse shape as those two \u2014 the manager lands in the configuration\neditor, ready to write the first question.",
         "operationId": "create_project_template_api_v1_projects__project_id__templates_post",
         "parameters": [
           {
@@ -45132,7 +45038,7 @@
     },
     "/api/v1/projects/{project_id}/templates/{template_id}/republish-version": {
       "post": {
-        "description": "Publish the live template structure as a new active version.\n\nIdempotent when nothing changed (returns the current active version\nwithout spawning rows). Runs still in an editable stage\n(``pending``/``extract``) are re-pinned to the new version so open\narticle forms render the edit; runs from ``consensus`` on keep the\nversion they were assessed under. Manager-gated like the sibling\nendpoints \u2014 section/field editing is project-wide configuration.\n\nThe single 409 (B-9b0 D1) is the publish-time re-check of the many->one\ncardinality rule: ``error.code`` is a ``TemplatePublishRefusalCode`` and\n``error.details.section_labels`` names EVERY offending section, ordered\nby ``sort_order``, so the Publish button composes its own sentence\ninstead of echoing English prose \u2014 and the manager fixes all of them in\none pass rather than rediscovering the next on each retry.",
+        "description": "Publish the live template structure as a new active version.\n\nIdempotent when nothing changed (returns the current active version\nwithout spawning rows). Runs still in an editable stage\n(``pending``/``extract``) are re-pinned to the new version so open\narticle forms render the edit; runs from ``consensus`` on keep the\nversion they were assessed under. Manager-gated like the sibling\nendpoints \u2014 section/field editing is project-wide configuration.\n\nA refusal is a 409 whose ``error.code`` is a ``TemplatePublishRefusalCode``.\n``error.details`` names EVERY offending section (``section_labels``) or\nquestion (``question_labels``), in form order, so the client composes its own\nsentence and the manager fixes all of them in one pass.",
         "operationId": "republish_template_version_api_v1_projects__project_id__templates__template_id__republish_version_post",
         "parameters": [
           {

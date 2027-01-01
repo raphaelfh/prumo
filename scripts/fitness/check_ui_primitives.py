@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """check_ui_primitives.py — prumo fitness function (ratchet).
 
-Interaction-primitive rules (docs/superpowers/specs/
-2026-09-12-interaction-primitives-design.md § 4.7):
+Interaction-primitive rules (§ 4.7 of docs/superpowers/specs/archive/
+2027-01-01-shipped-sweep/2026-09-12-interaction-primitives-design.md):
 
 * ``icon-button`` — ``<Button size="icon"|"icon-xs">`` outside
   ``components/patterns/IconButton.tsx``. An icon-only control must name
@@ -21,8 +21,8 @@ Interaction-primitive rules (docs/superpowers/specs/
   import of ``ui/card`` or ``ui/alert`` (alias or relative, either quote), or
   one string literal holding an all-sides ``border``/``border-dashed`` token
   together with a ``rounded*`` token: the raw framed box. Settings are flat
-  groups and rows (docs/superpowers/specs/2026-09-13-borderless-density-pass-
-  design.md § 6). ``READING_PAGES`` are exempt from the box check only.
+  groups and rows (§ 6 of docs/superpowers/specs/archive/
+  2027-01-01-shipped-sweep/2026-09-13-borderless-density-pass-design.md). ``READING_PAGES`` are exempt from the box check only.
 * ``field-affordance`` — a field must be visible at rest and keep its focus
   ring (frontend-ux § Forms and fields). Flags, on ``<Input>``, ``<Textarea>``,
   ``<SelectTrigger>`` and ``<CommandInput>``: ``variant="quiet"`` (retired),
@@ -230,7 +230,7 @@ def read_baseline(path: Path) -> dict[tuple[str, str], int]:
 def write_baseline(path: Path, found: dict[tuple[str, str], int]) -> None:
     lines = [
         "# ui-primitives ratchet baseline — may shrink (--update-baseline), never grow.",
-        "# Spec: docs/superpowers/specs/2026-09-12-interaction-primitives-design.md",
+        "# Spec: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-12-interaction-primitives-design.md",
     ]
     lines += [f"{rel}:{rule}:{n}" for (rel, rule), n in sorted(found.items())]
     path.write_text("\n".join(lines) + "\n")

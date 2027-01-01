@@ -9,6 +9,9 @@ export const meKeys = {
   invitations: () => [...meKeys.all, 'invitations'] as const,
   tokens: () => [...meKeys.all, 'tokens'] as const,
   providers: () => [...meKeys.all, 'providers'] as const,
+  /** The saved Zotero credentials, and Zotero's answer about them. */
+  zotero: () => [...meKeys.all, 'zotero'] as const,
+  zoteroConnection: () => [...meKeys.zotero(), 'connection'] as const,
   oauthRequest: (id: string) => [...meKeys.all, 'oauth-request', id] as const,
   oauthConnections: () => [...meKeys.all, 'oauth-connections'] as const,
 } as const;

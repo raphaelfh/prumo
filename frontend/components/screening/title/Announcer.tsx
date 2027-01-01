@@ -11,7 +11,7 @@ import {createPortal} from 'react-dom';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {t} from '@/lib/copy';
 import {onAnnounced} from '@/lib/screening/announce';
-import type {AnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueue} from '@/lib/screening/answerQueueTypes';
 import {noticeText} from '@/lib/screening/notices';
 
 import {goneText, useRecordGone} from './RecordGone';

@@ -35,7 +35,7 @@ import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import type {AnswerNotice, AnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerNotice, AnswerQueue} from '@/lib/screening/answerQueueTypes';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningPhase, ScreeningRecordsRead} from '@/services/screeningService';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';

@@ -20,8 +20,9 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -37,7 +38,7 @@ import {
   useInsertTemplateField,
   type UseInsertTemplateFieldArgs,
 } from '@/hooks/extraction/useInsertTemplateField';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {useContainerNarrow} from '@/hooks/shared/useContainerNarrow';
 import {toast} from 'sonner';
 import type {ExtractionField} from '@/types/extraction';
@@ -49,6 +50,7 @@ import {
 import type {TemplateSectionActions} from './TemplateGrid';
 import {buildTemplateTree, filterTemplateTree} from './templateTree';
 import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
+import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 const field = (
   id: string,
@@ -148,10 +150,17 @@ const panel = () => (
       onDeleteField={vi.fn()}
       history={stubStructuralHistory()}
       sectionActions={sectionActions}
-      onAddSection={vi.fn()} onAddGroup={vi.fn()} instruction={{draft: null, onDraftChange: vi.fn()}} templateFocusSeq={0}
+      onAddSection={vi.fn()} onAddGroup={vi.fn()} instruction={{draft: null, onDraftChange: vi.fn()}} focusRequest={NO_FOCUS_REQUEST}
     />
   </TooltipProvider>
 );
+
+/** Every edit of a saved question goes through `save`. */
+const mockSave = () => {
+  const save = vi.fn(async () => true);
+  vi.mocked(useFieldSaves).mockReturnValue({saves: [], save, retry: vi.fn(), undo: vi.fn()});
+  return save;
+};
 
 /** Default queue stub: enqueueInsert echoes a deterministic client key. */
 function stubInsertQueue() {
@@ -196,11 +205,7 @@ describe('TemplateConfigGridPanel — retention wiring', () => {
   };
 
   it('keeps an edited-away row visible until the query changes', async () => {
-    const mutate = vi.fn();
-    vi.mocked(useUpdateTemplateField).mockReturnValue({
-      mutate,
-      isPending: false,
-    } as unknown as ReturnType<typeof useUpdateTemplateField>);
+    const save = mockSave();
     mockEntityTypes('Study design');
 
     const {rerender} = render(panel());
@@ -217,10 +222,10 @@ describe('TemplateConfigGridPanel — retention wiring', () => {
     await userEvent.click(label);
     await userEvent.click(label);
     await userEvent.keyboard('Cohort type{Enter}');
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenCalledWith(
-      {fieldId: 'f1', updates: {label: 'Cohort type'}},
-      undefined,
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(
+      {fieldId: 'f1', label: 'Study design'},
+      {label: 'Cohort type'},
     );
 
     // The refetch lands the new label — the row must NOT vanish.
@@ -266,15 +271,6 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     });
   };
 
-  const mockMutation = () => {
-    const mutate = vi.fn();
-    vi.mocked(useUpdateTemplateField).mockReturnValue({
-      mutate,
-      isPending: false,
-    } as unknown as ReturnType<typeof useUpdateTemplateField>);
-    return mutate;
-  };
-
   /** Insert 'Peso' through the ghost editor of section 'sec'. */
   async function insertPeso() {
     await userEvent.click(screen.getByTestId('template-grid-add-field-sec'));
@@ -284,7 +280,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
 
   it('renders the optimistic pending row immediately, enqueued with committed names + base sort', async () => {
     const {enqueueInsert} = stubInsertQueue();
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -303,7 +299,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
 
   it('routes label edits on a still-pending row through the queue, not the mutation (rule 5)', async () => {
     const {enqueueUpdate} = stubInsertQueue();
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     render(panel());
     await insertPeso();
@@ -314,14 +310,14 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     await userEvent.keyboard('Peso corporal{Enter}');
 
     expect(enqueueUpdate).toHaveBeenCalledWith('pending-1', {label: 'Peso corporal'});
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     // The optimistic row reflects the queued edit.
     expect(screen.getByRole('button', {name: 'Peso corporal'})).toBeInTheDocument();
   });
 
   it('disables the row-menu Delete on a PENDING row (Task 7: the queued insert cannot be cancelled)', async () => {
     stubInsertQueue();
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
     await insertPeso();
@@ -348,7 +344,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
       hookArgs.onDrained = args.onDrained;
       return {enqueueInsert, enqueueUpdate: vi.fn()};
     });
-    mockMutation();
+    mockSave();
     mockEntityTypes();
 
     const {rerender} = render(panel());
@@ -374,7 +370,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     expect(screen.getAllByRole('button', {name: 'Peso'})).toHaveLength(1);
   });
 
-  it('remaps the selection + inspector across the drain — a Save targets the SERVER id', async () => {
+  it('remaps the selection + inspector across the drain — an edit targets the SERVER id', async () => {
     const hookArgs: Partial<UseInsertTemplateFieldArgs> = {};
     const enqueueInsert = vi.fn(() => ({clientKey: 'pending-1', name: 'peso'}));
     vi.mocked(useInsertTemplateField).mockImplementation((args) => {
@@ -382,7 +378,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
       hookArgs.onDrained = args.onDrained;
       return {enqueueInsert, enqueueUpdate: vi.fn()};
     });
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
 
     const {rerender} = render(panel());
@@ -412,11 +408,11 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
       'true',
     );
 
-    // And a Save now targets the server row, not the pruned client key.
+    // And an edit now targets the server row, not the pruned client key.
     await userEvent.type(screen.getByLabelText('inspectorLabelLabel'), ' 2');
-    await userEvent.click(screen.getByRole('button', {name: 'inspectorSave'}));
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0][0]).toMatchObject({fieldId: 'srv-9'});
+    await userEvent.tab();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({fieldId: 'srv-9', label: 'Peso'}, {label: 'Peso 2'});
   });
 });
 
@@ -448,15 +444,6 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
     });
   };
 
-  const mockMutation = () => {
-    const mutate = vi.fn();
-    vi.mocked(useUpdateTemplateField).mockReturnValue({
-      mutate,
-      isPending: false,
-    } as unknown as ReturnType<typeof useUpdateTemplateField>);
-    return mutate;
-  };
-
   async function insertPeso() {
     await userEvent.click(screen.getByTestId('template-grid-add-field-sec'));
     await userEvent.keyboard('Peso');
@@ -464,23 +451,23 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
   }
 
   it('routes a Required toggle on a REAL row through the update mutation — one write', async () => {
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     render(panel());
 
     await userEvent.click(
       screen.getAllByRole('checkbox', {name: /gridRequiredToggleAria/})[0],
     );
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenCalledWith(
-      {fieldId: 'f1', updates: {is_required: true}},
-      undefined,
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(
+      {fieldId: 'f1', label: 'Study design'},
+      {is_required: true},
     );
   });
 
   it('routes a Required toggle on a PENDING row through the insert queue', async () => {
     const {enqueueUpdate} = stubInsertQueue();
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     render(panel());
     await insertPeso();
@@ -491,11 +478,11 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
     });
     await userEvent.click(checkboxes[checkboxes.length - 1]);
     expect(enqueueUpdate).toHaveBeenCalledWith('pending-1', {is_required: true});
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('writes a grid type change straight to the update, with type-dependent clears — no refusal for recorded data (the Publish ack gates it)', async () => {
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -506,26 +493,23 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
       await screen.findByRole('menuitemradio', {name: 'fieldTypeNumber'}),
     );
 
-    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-    expect(mutate).toHaveBeenCalledWith(
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith(
+      {fieldId: 'f1', label: 'Study design'},
       {
-        fieldId: 'f1',
-        updates: {
-          field_type: 'number',
-          allowed_values: null,
-          allow_other: false,
-          other_label: null,
-          other_placeholder: null,
-        },
+        field_type: 'number',
+        allowed_values: null,
+        allow_other: false,
+        other_label: null,
+        other_placeholder: null,
       },
-      undefined,
     );
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('routes type changes on PENDING rows through the insert queue', async () => {
     const {enqueueUpdate} = stubInsertQueue();
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     render(panel());
     await insertPeso();
@@ -540,12 +524,12 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
       'pending-1',
       expect.objectContaining({field_type: 'number'}),
     );
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 
-  it('routes an inspector Save on a PENDING row through the insert queue', async () => {
+  it('routes an edit in the details of a PENDING row through the insert queue', async () => {
     const {enqueueUpdate} = stubInsertQueue();
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     render(panel());
     await insertPeso();
@@ -555,13 +539,13 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
     const label = screen.getByLabelText('inspectorLabelLabel');
     expect(label).toHaveValue('Peso');
     await userEvent.type(label, ' corporal');
-    await userEvent.click(screen.getByRole('button', {name: 'inspectorSave'}));
+    await userEvent.tab();
 
     expect(enqueueUpdate).toHaveBeenCalledWith(
       'pending-1',
       expect.objectContaining({label: 'Peso corporal'}),
     );
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 });
 
@@ -593,15 +577,6 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
     });
   };
 
-  const mockMutation = () => {
-    const mutate = vi.fn();
-    vi.mocked(useUpdateTemplateField).mockReturnValue({
-      mutate,
-      isPending: false,
-    } as unknown as ReturnType<typeof useUpdateTemplateField>);
-    return mutate;
-  };
-
   /** Show the key column and open f1's key editor from the keyboard. */
   async function openKeyEditor(container: HTMLElement) {
     await userEvent.click(screen.getByRole('button', {name: 'gridDisplayMenu'}));
@@ -616,7 +591,7 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
   }
 
   it('refuses a key that breaks the schema name rules — toast, no write, editor stays open', async () => {
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     const {container} = render(panel());
 
@@ -625,7 +600,7 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
     await userEvent.keyboard('{Enter}');
 
     expect(toast.error).toHaveBeenCalledWith('errors_validationPrefix');
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     // The editor keeps the draft so the user can fix it in place.
     const editor = screen.getByRole('textbox', {name: 'gridEditKeyAria'});
     expect(editor).toHaveValue('1abc');
@@ -633,7 +608,7 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
   });
 
   it('refuses a key already used by a COMMITTED sibling in the section', async () => {
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     const {container} = render(panel());
 
@@ -642,13 +617,13 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
     await userEvent.keyboard('{Enter}');
 
     expect(toast.error).toHaveBeenCalledWith('errors_validationPrefix');
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox', {name: 'gridEditKeyAria'})).toBeInTheDocument();
   });
 
   it('refuses a key already claimed by a PENDING ghost insert in the section', async () => {
     stubInsertQueue(); // enqueueInsert echoes name 'peso'
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     const {container} = render(panel());
 
@@ -662,11 +637,11 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
     await userEvent.keyboard('{Enter}');
 
     expect(toast.error).toHaveBeenCalledWith('errors_validationPrefix');
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('writes a VALID, unique key through the mutation', async () => {
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     const {container} = render(panel());
 
@@ -674,10 +649,10 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
     await userEvent.keyboard('new_key');
     await userEvent.keyboard('{Enter}');
 
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenCalledWith(
-      {fieldId: 'f1', updates: {name: 'new_key'}},
-      undefined,
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(
+      {fieldId: 'f1', label: 'Study design'},
+      {name: 'new_key'},
     );
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox', {name: 'gridEditKeyAria'})).toBeNull();
@@ -707,15 +682,8 @@ describe('TemplateConfigGridPanel — inspector visibility (B-5 Task 5)', () => 
     });
   };
 
-  const mockMutation = () => {
-    vi.mocked(useUpdateTemplateField).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-    } as unknown as ReturnType<typeof useUpdateTemplateField>);
-  };
-
   it('⌘. toggles the docked inspector', async () => {
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
     expect(screen.getByText('instructionTitle')).toBeInTheDocument();
@@ -732,7 +700,7 @@ describe('TemplateConfigGridPanel — inspector visibility (B-5 Task 5)', () => 
   });
 
   it('offers a pointer affordance for the same toggle', async () => {
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
     const toggle = screen.getByRole('button', {name: 'inspectorToggle'});
@@ -743,7 +711,7 @@ describe('TemplateConfigGridPanel — inspector visibility (B-5 Task 5)', () => 
   });
 
   it('deep-linking from the ✨ cell selects the field and opens its inspector group', async () => {
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -760,7 +728,7 @@ describe('TemplateConfigGridPanel — inspector visibility (B-5 Task 5)', () => 
 
   it('below the container breakpoint the inspector is a Sheet, opened by deep-link', async () => {
     vi.mocked(useContainerNarrow).mockReturnValue(true);
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -780,7 +748,7 @@ describe('TemplateConfigGridPanel — inspector visibility (B-5 Task 5)', () => 
 
   it('⌘. opens and closes the Sheet in narrow mode', async () => {
     vi.mocked(useContainerNarrow).mockReturnValue(true);
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -818,17 +786,8 @@ describe('TemplateConfigGridPanel — 3-rung Esc ladder (B-5 Task 6)', () => {
     });
   };
 
-  const mockMutation = () => {
-    const mutate = vi.fn();
-    vi.mocked(useUpdateTemplateField).mockReturnValue({
-      mutate,
-      isPending: false,
-    } as unknown as ReturnType<typeof useUpdateTemplateField>);
-    return mutate;
-  };
-
   it('rung 1: a cell-edit Esc cancels only the edit — the inspector stays open', async () => {
-    const mutate = mockMutation();
+    const save = mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -839,14 +798,14 @@ describe('TemplateConfigGridPanel — 3-rung Esc ladder (B-5 Task 6)', () => {
     await userEvent.keyboard('{Escape}');
 
     // The edit reverted without a write…
-    expect(mutate).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox', {name: 'gridEditLabelAria'})).toBeNull();
     // …and the ladder did NOT advance: the inspector form is still open.
     expect(screen.getByLabelText('inspectorLabelLabel')).toBeInTheDocument();
   });
 
   it('rung 2: Esc closes the open inspector and returns focus to the focused cell', async () => {
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -867,7 +826,7 @@ describe('TemplateConfigGridPanel — 3-rung Esc ladder (B-5 Task 6)', () => {
   });
 
   it('rung 2 before rung 3: the open inspector absorbs Esc BEFORE the query clears', async () => {
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -886,7 +845,7 @@ describe('TemplateConfigGridPanel — 3-rung Esc ladder (B-5 Task 6)', () => {
   });
 
   it('Esc typed in the SEARCH INPUT clears the query — never closes the inspector or steals focus', async () => {
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 
@@ -902,7 +861,7 @@ describe('TemplateConfigGridPanel — 3-rung Esc ladder (B-5 Task 6)', () => {
   });
 
   it('rung 3: with the inspector closed and no query, Esc clears the selection', async () => {
-    mockMutation();
+    mockSave();
     mockEntityTypes();
     render(panel());
 

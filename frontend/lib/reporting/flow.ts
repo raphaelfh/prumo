@@ -93,6 +93,16 @@ export function excludedBy({excluded, excluded_by_automation: ai = 0}: PrismaCou
   ].filter(({count}) => count > 0);
 }
 
+/** Why people excluded at title/abstract. Nothing when nobody gave a reason: PRISMA asks none there, and "No reason given" alone reads as a fault. */
+export function exclusionReasons(c: PrismaCountsRead): {id: string; reason: string; count: number}[] {
+  if (c.excluded_by_reason.length === 0 && c.excluded_reasons_differ === 0) return [];
+  return [
+    ...c.excluded_by_reason.map(({reason, count}) => ({id: `reason:${reason}`, reason, count})),
+    {id: 'reasons-differ', reason: t('screening', 'prismaReasonsDiffer'), count: c.excluded_reasons_differ},
+    {id: 'no-reason', reason: t('screening', 'prismaNoReason'), count: c.excluded_without_reason},
+  ].filter(({count}) => count > 0);
+}
+
 /** A named count that is never a reason: it is drawn whole. */
 const namedLine = (key: 'byPerson' | 'byAutomation' | 'keptByAutomation', n: number): Line =>
   fill(t('reporting', 'lineReasonCount'), {reason: t('reporting', key), n});
@@ -136,11 +146,6 @@ function specs(c: PrismaCountsRead): Spec[] {
   const inProgress = c.full_text_in_progress === true;
   // While full text runs the Counts view prints "In progress", never a partial figure.
   const ftNum = (n: number | null): number | string => (inProgress ? t('screening', 'prismaInProgress') : (n ?? 0));
-  const reasonBreakdown: {reason: string; count: number}[] = [
-    ...c.excluded_by_reason,
-    {reason: t('screening', 'prismaReasonsDiffer'), count: c.excluded_reasons_differ},
-    {reason: t('screening', 'prismaNoReason'), count: c.excluded_without_reason},
-  ];
   const reportReasons = c.reports_excluded_by_reason ?? [];
   const reportsExcludedTotal = reportReasons.reduce((sum, r) => sum + r.count, 0);
 
@@ -165,7 +170,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       id: 'screened', title: t('reporting', 'boxScreened'), col: 'left', row: 1,
       lines: [
         fill(t('reporting', 'lineScreened'), {n: c.screened}),
-        fill(t('reporting', 'lineDecided'), {n: c.screened_decided}),
+        ...(c.screened_decided === c.screened ? [] : [fill(t('reporting', 'lineDecided'), {n: c.screened_decided})]),
         ...(c.not_yet_screened > 0 ? [fill(t('reporting', 'lineNotYetScreened'), {n: c.not_yet_screened})] : []),
       ],
     },
@@ -174,7 +179,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       lines: [
         fill(t('reporting', 'lineRecords'), {n: c.excluded}),
         ...excludedBy(c).map(({key, count}) => namedLine(key, count)),
-        ...reasonLines(reasonBreakdown.filter((r) => r.count > 0), Boolean(c.excluded_by_automation)),
+        ...reasonLines(exclusionReasons(c), Boolean(c.excluded_by_automation)),
       ],
     },
   ];
@@ -204,11 +209,11 @@ function specs(c: PrismaCountsRead): Spec[] {
   }
 
   out.push({
-    id: 'included', title: t('reporting', 'boxIncluded'), col: 'left', row: includedRow,
+    // Until a manager answers whether two reports are one study, a figure of studies would be a guess.
+    id: 'included', title: t('reporting', c.studies_included === null ? 'boxReportsIncluded' : 'boxIncluded'),
+    col: 'left', row: includedRow,
     lines: [
-      c.studies_included === null
-        ? t('reporting', 'lineStudiesUnverified')
-        : fill(t('reporting', 'lineStudies'), {n: c.studies_included}),
+      ...(c.studies_included === null ? [] : [fill(t('reporting', 'lineStudies'), {n: c.studies_included})]),
       fill(t('reporting', 'lineReports'), {n: ftOn ? ftNum(c.reports_included) : c.ta_included}),
     ],
   });

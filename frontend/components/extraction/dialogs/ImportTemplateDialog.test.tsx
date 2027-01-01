@@ -112,7 +112,7 @@ describe('ImportTemplateDialog (add a template)', () => {
         onActiveTemplateChanged={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('import-template-dialog')).toHaveTextContent('Add a template');
+    expect(screen.getByTestId('import-template-dialog')).toHaveTextContent('Choose a form');
 
     // Catalogue is the default pane; the other two are not merely hidden,
     // Radix drops them from the DOM.

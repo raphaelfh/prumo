@@ -1,11 +1,13 @@
 ---
-status: approved
+status: in_progress
 last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
 # Layout standard: one frame, one header, one right panel — design
 
+> **Delivery, 2027-01-01:** PRs 1 to 4 shipped with screening. PRs 5 to 8 are open.
+>
 > **Status:** Asked for by the owner on 2026-12-24 as the condition for the screening redesign
 > (`2026-12-24-screening-rethink-design.md`): use the whole screen and standardise the header and
 > the side openings, as Claude does. PRs 1 to 4 ship with screening; 5 to 8 follow in a run of

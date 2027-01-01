@@ -28,7 +28,7 @@
  * the id IS the single-slot mechanism (same-id push replaces a live toast
  * in Sonner 2.x), so a fourth structural edit shipping without it would
  * silently stack a second undo. A Redo raises nothing: only a fresh edit
- * announces itself.
+ * announces itself, and a change of a question's details stays quiet.
  */
 import {useCallback, useRef, useState} from 'react';
 import {toast} from 'sonner';
@@ -59,8 +59,10 @@ export interface StructuralHistory {
   redoStep: StructuralStep | null;
   /** A dispatch is in flight; both buttons disable until it lands. */
   busy: boolean;
-  /** Register the step that undoes a just-completed edit, and announce it. */
-  push: (step: StructuralStep) => void;
+  /** Register the step that undoes a just-completed edit. It is announced,
+   * unless `quiet`: an edit the person watched happen needs no message over
+   * the pane they are working in, and the toolbar's Undo is there. */
+  push: (step: StructuralStep, options?: {quiet: boolean}) => void;
   undo: () => void;
   redo: () => void;
 }
@@ -114,8 +116,13 @@ export function useStructuralHistory(): StructuralHistory {
   const redo = useCallback(() => dispatch('redo'), [dispatch]);
 
   const push = useCallback(
-    (step: StructuralStep) => {
+    (step: StructuralStep, {quiet} = {quiet: false}) => {
       commit({...ref.current, undo: step, redo: null});
+      if (quiet) {
+        // An older message's Undo would now act on this step.
+        toast.dismiss(STRUCTURAL_UNDO_TOAST_ID);
+        return;
+      }
       toast(step.label, {
         id: STRUCTURAL_UNDO_TOAST_ID,
         duration: 6000,

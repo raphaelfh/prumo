@@ -17,7 +17,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({role: 'manager', isManager: true, loading: false}),
 }));
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: true})}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({data: {id: 'z1'}})}));
 
 import {OverviewTab} from '@/components/overview/OverviewTab';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
@@ -261,7 +261,7 @@ describe('OverviewTab new project', () => {
     const {onOpenImport} = renderTab();
 
     await userEvent.click(await screen.findByRole('button', {name: 'Import references'}));
-    await userEvent.click(await screen.findByRole('menuitem', {name: 'RIS file'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
 
     expect(onOpenImport).toHaveBeenCalledWith('ris');
   });

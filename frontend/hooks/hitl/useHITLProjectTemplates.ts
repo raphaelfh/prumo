@@ -1,7 +1,7 @@
 /**
- * The project's templates AND the catalogue to import from, in one shape,
- * for the two screens that render both: the extraction Configuration panel
- * and the QA Configuration tab.
+ * The project's templates, active or not, AND the catalogue to choose from, in
+ * one shape, for the two screens that render both: Quality's Configuration tab
+ * and its "choose a tool" state.
  *
  * A screen that only lists the project's own templates should take
  * `useProjectTemplates` directly and skip the catalogue fetch entirely —
@@ -24,20 +24,24 @@ import {
   type ProjectTemplate,
 } from './useProjectTemplates';
 
-export type {GlobalTemplate, HITLKind, ProjectTemplate};
+export type {ProjectTemplate};
 
 interface UseHITLProjectTemplatesProps {
   projectId: string;
   kind: HITLKind;
-  includeInactive?: boolean;
 }
 
 interface UseHITLProjectTemplatesResult {
   templates: ProjectTemplate[];
   globalTemplates: GlobalTemplate[];
+  /** Not read yet. With an `error`, neither list may be shown as empty. */
   loading: boolean;
-  error: string | null;
-  cloneTemplate: (globalTemplateId: string) => Promise<ProjectTemplate | null>;
+  /** A read failed with nothing to show; a failed re-read keeps the last lists. */
+  error: boolean;
+  /** Reads again only what failed. */
+  retry: () => void;
+  /** Brings a switched-off copy back, or copies the catalogue tool into the project. */
+  enableTemplate: (globalTemplateId: string) => Promise<boolean>;
   setTemplateActive: (templateId: string, isActive: boolean) => Promise<boolean>;
   isTemplateImported: (globalTemplateId: string) => boolean;
 }
@@ -45,10 +49,9 @@ interface UseHITLProjectTemplatesResult {
 export function useHITLProjectTemplates({
   projectId,
   kind,
-  includeInactive = false,
 }: UseHITLProjectTemplatesProps): UseHITLProjectTemplatesResult {
   const queryClient = useQueryClient();
-  const projectQuery = useProjectTemplates({projectId, kind, includeInactive});
+  const projectQuery = useProjectTemplates({projectId, kind, includeInactive: true});
   const catalogueQuery = useGlobalTemplateCatalogue(kind, {enabled: Boolean(projectId)});
   const activeMutation = useSetProjectTemplateActive(projectId);
   const cloneMutation = useCloneGlobalTemplate(projectId, kind);
@@ -83,17 +86,25 @@ export function useHITLProjectTemplates({
   const setTemplateActive = (templateId: string, isActive: boolean): Promise<boolean> =>
     activeMutation.mutateAsync({templateId, isActive}).then(() => true, () => false);
 
+  const enableTemplate = async (globalTemplateId: string): Promise<boolean> => {
+    const own = templates.find((tpl) => tpl.global_template_id === globalTemplateId && !tpl.is_active);
+    return own ? setTemplateActive(own.id, true) : (await cloneTemplate(globalTemplateId)) !== null;
+  };
+
   const isTemplateImported = (globalTemplateId: string): boolean =>
     templates.some(
       (tpl) => tpl.global_template_id === globalTemplateId && tpl.is_active,
     );
 
+  const failed = [projectQuery, catalogueQuery].filter((query) => query.isError && query.data === undefined);
+
   return {
     templates,
     globalTemplates: catalogueQuery.data ?? [],
-    loading: projectQuery.isLoading || catalogueQuery.isLoading,
-    error: projectQuery.error?.message ?? catalogueQuery.error?.message ?? null,
-    cloneTemplate,
+    loading: failed.length === 0 && (projectQuery.data === undefined || catalogueQuery.data === undefined),
+    error: failed.length > 0,
+    retry: () => failed.forEach((query) => void query.refetch()),
+    enableTemplate,
     setTemplateActive,
     isTemplateImported,
   };

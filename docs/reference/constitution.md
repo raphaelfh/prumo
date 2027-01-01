@@ -9,7 +9,7 @@ owner: '@raphaelfh'
   spec-kit scaffolding was retired (the project consolidated on the
   superpowers planning format on 2026-05-24). Content unchanged; a
   re-ratification pass to align quality-gate claims with the actual CI
-  gates is planned (see docs/superpowers/plans/2026-06-10-dev-workflow-sota.md).
+  gates is planned (see docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-10-dev-workflow-sota.md).
 -->
 
 # Prumo Constitution

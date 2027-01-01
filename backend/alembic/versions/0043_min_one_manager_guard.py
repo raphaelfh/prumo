@@ -7,7 +7,7 @@ Create Date: 2026-07-05
 Enforces the invariant "every project retains at least one manager" in the
 database — the only layer all writers pass through (membership mutations go
 directly to PostgREST under RLS, not through FastAPI). See
-docs/superpowers/specs/2026-07-05-min-one-manager-guard-design.md.
+docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-05-min-one-manager-guard-design.md.
 
 Three parts, in order:
   1. Heal: promote each zero-manager project's creator to manager so the

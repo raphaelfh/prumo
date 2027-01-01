@@ -17,6 +17,7 @@ import {serveDraft} from '@/test/helpers/protocolDraft';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import type {ProtocolDraftState} from '@/services/protocolDraftService';
+import {queryDefaultOptions} from '@/lib/query-client';
 
 function Body({initial}: {initial: ProtocolRead}) {
   const doc = useProtocolDocument('p1', initial);
@@ -83,7 +84,7 @@ export function mountDraft({
   const fake = serveDraft(state);
   prepare?.(fake);
   const initial: ProtocolRead = empty ? {...page.read(), is_empty: true, version: null} : page.read();
-  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const queryClient = new QueryClient({defaultOptions: {...queryDefaultOptions, queries: {networkMode: 'always', retry: false}}});
   queryClient.setQueryData(protocolKeys.document('p1'), initial);
   if (cachedState) queryClient.setQueryData(protocolKeys.draft('p1'), fake.state);
   const tree = (

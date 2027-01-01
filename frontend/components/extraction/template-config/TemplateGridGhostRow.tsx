@@ -90,7 +90,7 @@ export function GhostRow({
   focus: CellFocus;
   onClick: () => void;
   /** Inline-editing support (field ghosts only). Dialog-opening ghosts —
-   * the per-group "New per-model section" row — omit it and keep their
+   * the per-group "New section for each model" row — omit it and keep their
    * button: AddSectionDialog is the PERMANENT create surface for
    * sections (inline section creation was dropped in the B-8 plan). */
   editor?: {

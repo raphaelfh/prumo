@@ -20,6 +20,7 @@ import {
   type RisEncoding,
 } from '@/lib/risParser';
 import {planRisBatches} from '@/lib/risBatches';
+import {fileFormat, MAX_REFERENCE_FILE_BYTES, type FileFormat} from '@/lib/search/referenceFile';
 import type {ImportSearch} from '@/lib/search/sources';
 
 type RisImportResult = components['schemas']['RisImportResult'];
@@ -31,7 +32,6 @@ type RisImportRequest = components['schemas']['RisImportRequest'];
 const BATCH_TIMEOUT_MS = 120_000;
 const MAX_FILE_NAME_LENGTH = 255;
 const MAX_TITLE_LENGTH = 200;
-const MAX_RIS_FILE_BYTES = 150_000_000;
 const MAX_RIS_FILE_RECORDS = 25_000;
 
 export interface RisFile extends ParsedRisFile {
@@ -39,6 +39,8 @@ export interface RisFile extends ParsedRisFile {
   /** Hex SHA-256 of the file's bytes. */
   sha256: string;
   encoding: RisEncoding;
+  /** Of a file that is no RIS file nothing was read but this. */
+  format: FileFormat;
 }
 
 /** A record that was not imported, by the file line where it starts. */
@@ -78,14 +80,17 @@ export interface RisImportOutcome {
 
 export function readRisFile(file: File): Promise<ErrorResult<RisFile>> {
   return toResult(async () => {
-    if (file.size > MAX_RIS_FILE_BYTES) throw new Error(t('articles', 'risTooLarge'));
+    if (file.size > MAX_REFERENCE_FILE_BYTES) throw new Error(t('articles', 'risTooLarge'));
     const bytes = await file.arrayBuffer().catch(() => {
       throw new Error(t('articles', 'risFileReadFailed'));
     });
     const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
     const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
     const {text, encoding} = decodeRisFile(bytes);
-    const parsed = parseRisFile(text);
+    const format = fileFormat(file.name, text);
+    // What nobody can name may be a damaged RIS file: its lines are listed.
+    const isRis = format === 'ris' || format === 'unknown';
+    const parsed = isRis ? parseRisFile(text) : {records: [], unreadLines: []};
     if (parsed.records.length > MAX_RIS_FILE_RECORDS) {
       throw new Error(
         t('articles', 'risTooMany')
@@ -93,7 +98,7 @@ export function readRisFile(file: File): Promise<ErrorResult<RisFile>> {
           .replace('{{max}}', MAX_RIS_FILE_RECORDS.toLocaleString('en-US')),
       );
     }
-    return {name: file.name, sha256, encoding, ...parsed};
+    return {name: file.name, sha256, encoding, format, ...parsed};
   }, 'articleImportService.readRisFile');
 }
 

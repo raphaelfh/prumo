@@ -6,6 +6,8 @@ owner: '@raphaelfh'
 
 # Projects hub and the unified app shell — design
 
+> **Delivery, 2027-01-01:** Shipped in #852 but for the pin slice (§7: `pinned_at`, `last_opened_at`).
+>
 > The entry route `/` renders a different chrome from the rest of the app: no
 > sidebar, no account menu, no theme toggle, no way to reach `/settings`. This
 > design gives every authenticated route one shell, and turns `/` into the

@@ -27,7 +27,7 @@ function base(overrides: Partial<Input> = {}): Input {
     sessionError: null,
     runError: false,
     runErrorMessage: null,
-    entityTypesCount: 14,
+    questionsCount: 14,
     ...overrides,
   };
 }
@@ -52,7 +52,7 @@ describe('resolveExtractionViewState', () => {
     // This is the #324 masking bug: previously rendered "No fields for extraction".
     expect(
       resolveExtractionViewState(
-        base({runDetailLoaded: false, sessionError: 'Connection error.', entityTypesCount: 0}),
+        base({runDetailLoaded: false, sessionError: 'Connection error.', questionsCount: 0}),
       ),
     ).toEqual({kind: 'run-error', message: 'Connection error.'});
   });
@@ -64,7 +64,7 @@ describe('resolveExtractionViewState', () => {
           runDetailLoaded: false,
           runError: true,
           runErrorMessage: 'HTTP 500',
-          entityTypesCount: 0,
+          questionsCount: 0,
         }),
       ),
     ).toEqual({kind: 'run-error', message: 'HTTP 500'});
@@ -79,12 +79,12 @@ describe('resolveExtractionViewState', () => {
   it('shows the loader while the session/run is still resolving (no runDetail, no error)', () => {
     // Previously this rendered a "No fields" flash before the run opened.
     expect(
-      resolveExtractionViewState(base({runDetailLoaded: false, entityTypesCount: 0})),
+      resolveExtractionViewState(base({runDetailLoaded: false, questionsCount: 0})),
     ).toEqual({kind: 'loading'});
   });
 
   it('shows no-fields only when the run IS loaded and entity_types is genuinely empty', () => {
-    expect(resolveExtractionViewState(base({entityTypesCount: 0}))).toEqual({kind: 'no-fields'});
+    expect(resolveExtractionViewState(base({questionsCount: 0}))).toEqual({kind: 'no-fields'});
   });
 
   it('shows ready on the happy path (run loaded, has entity types)', () => {

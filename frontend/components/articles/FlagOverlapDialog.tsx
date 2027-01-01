@@ -12,7 +12,7 @@ import {Textarea} from '@/components/ui/textarea';
 import {useCreateFlag} from '@/hooks/screening/useStudies';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import type {Article} from '@/types/article';
+import type {LibraryArticle} from '@/lib/libraryArticle';
 
 const NO_STUDY_LABELS: ReadonlyMap<string, string> = new Map();
 
@@ -27,7 +27,7 @@ interface Props {
 export function FlagOverlapDialog({projectId, articleId, flaggedIds, onOpenChange}: Props) {
   const create = useCreateFlag(projectId);
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<Article | null>(null);
+  const [selected, setSelected] = useState<LibraryArticle | null>(null);
   const [reason, setReason] = useState('');
   const pending = create.isPending;
   const ready = selected !== null && reason.trim() !== '' && !pending;

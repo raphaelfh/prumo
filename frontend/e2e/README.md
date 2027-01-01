@@ -51,12 +51,12 @@ Dataset identifiers:
 - `E2E_SCHEMA_ID` or `E2E_SCHEMA_VERSION_ID`
 - `E2E_TARGET_ID`
 - `E2E_ITEM_ID`
-- `E2E_TEMPLATE_ID`, `E2E_ENTITY_TYPE_ID` — **legacy**, read only by
-  `extraction-observability.e2e.ts` (which matches no Playwright project,
-  so it runs only via `test:e2e:baseline`). Local flows under `flows/` auto-resolve the
-  active extraction template + a childless root section at test runtime
-  (see `supabase-admin.ts#resolveActiveExtractionTemplateId`) so the
-  suite survives backend pytest's reseed of CHARMS / PROBAST.
+- `E2E_TEMPLATE_ID` (read by `extraction-export.e2e.ts` only; its tests skip without it)
+
+Local flows under `flows/` resolve the active extraction template and a
+childless root section at test runtime (see
+`supabase-admin.ts#resolveActiveExtractionTemplateId`), so the suite survives
+backend pytest's reseed of CHARMS / PROBAST.
 
 Service-role utilities:
 

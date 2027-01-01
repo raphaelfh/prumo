@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
+import {engineProblemSentence} from '@/lib/ai/engineProblem';
 import {
   answerErrorMessage,
   answerFailure,
@@ -39,9 +40,6 @@ const CODES: Record<string, AnswerFailure> = {
   SCREENING_AI_CHECK_CHANGED: 'stay',
   SCREENING_AI_OFFER_CHANGED: 'stay',
   SCREENING_AI_NOTHING_TO_RUN: 'stay',
-  MISSING_API_KEY: 'stay',
-  LLM_ENGINE_RETIRED: 'stay',
-  LLM_ENDPOINT_UNAVAILABLE: 'stay',
 };
 const MAPPED_CODES = Object.keys(CODES);
 
@@ -115,6 +113,16 @@ describe('screeningErrorMessage', () => {
     expect(screeningErrorMessage(new ApiError('SCREENING_DECISION_FINAL', 'x', 409))).toBe(
       'You already decided on this record. Decisions are final.',
     );
+  });
+
+  it.each([
+    ['MISSING_API_KEY', 'MISSING_API_KEY'],
+    ['LLM_ENGINE_RETIRED', 'ENGINE_RETIRED'],
+    ['LLM_ENDPOINT_UNAVAILABLE', 'LLM_ENDPOINT_UNAVAILABLE'],
+  ] as const)('%s is said as everywhere the AI is used', (code, problem) => {
+    const error = new ApiError(code, 'x', 409);
+    expect(screeningErrorMessage(error)).toBe(engineProblemSentence(problem));
+    expect(answerFailure(error)).toBe('stay');
   });
 
   it('falls back by status', () => {

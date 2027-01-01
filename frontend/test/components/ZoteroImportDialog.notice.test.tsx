@@ -6,6 +6,7 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {render, screen} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import {MemoryRouter} from "react-router";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import type {ImportProgress, ImportResult, ZoteroCollection} from "@/types/zotero";
 
@@ -18,7 +19,7 @@ const collections = [
 // Stable references: the dialog lists collections in an effect keyed on them.
 const hookValue = {
     collections,
-    loadingCollections: false,
+    collectionsRead: "done",
     importing: false,
     progress: null as ImportProgress | null,
     currentJobId: null,
@@ -44,6 +45,7 @@ async function startImport(onImportComplete = vi.fn()) {
     const user = userEvent.setup();
     render(
         <ZoteroImportDialog open onOpenChange={vi.fn()} projectId="p1" onImportComplete={onImportComplete}/>,
+        {wrapper: MemoryRouter},
     );
     await user.click(screen.getByText("Trials"));
     await user.click(screen.getByRole("button", {name: /next/i}));

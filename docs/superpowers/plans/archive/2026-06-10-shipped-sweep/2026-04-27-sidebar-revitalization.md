@@ -16,8 +16,8 @@ owner: '@raphaelfh'
 
 **Tech Stack:** React 18 + TypeScript strict, Vite, TanStack Query, Zustand-style React Context, shadcn/Radix, Tailwind, `next-themes` (already a dep), `vitest` + jsdom, `lucide-react`.
 
-**Spec:** [`docs/superpowers/specs/2026-04-27-sidebar-revitalization-design.md`](../specs/2026-04-27-sidebar-revitalization-design.md)
-**Design system:** [`docs/superpowers/design-system/sidebar-and-panels.md`](../design-system/sidebar-and-panels.md)
+**Spec:** [`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-sidebar-revitalization-design.md`](../../../specs/archive/2026-06-20-governance-sweep/2026-04-27-sidebar-revitalization-design.md)
+**Design system:** [`docs/superpowers/design-system/sidebar-and-panels.md`](../../../design-system/sidebar-and-panels.md)
 
 ---
 
@@ -2468,7 +2468,7 @@ git commit -m "refactor(topbar): align sidebar toggle aria-label with new binary
 Open `CLAUDE.md`. Under `## Recent Changes`, prepend:
 
 ```text
-- 2026-04-27: Sidebar revitalization — show/hide-binary sidebar with drag resize, G-prefixed nav shortcuts, theme toggle, restructured user menu, mobile parity. See docs/superpowers/specs/2026-04-27-sidebar-revitalization-design.md and docs/superpowers/design-system/sidebar-and-panels.md.
+- 2026-04-27: Sidebar revitalization — show/hide-binary sidebar with drag resize, G-prefixed nav shortcuts, theme toggle, restructured user menu, mobile parity. See docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-sidebar-revitalization-design.md and docs/superpowers/design-system/sidebar-and-panels.md.
 ```
 
 - [ ] **Step 2: Commit**

@@ -30,8 +30,9 @@ vi.mock('@/components/extraction/TemplateInstructionPane', () => ({TemplateInstr
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -61,13 +62,14 @@ import {useMoveTemplateField} from '@/hooks/extraction/useMoveTemplateField';
 import {useReorderTemplateFields} from '@/hooks/extraction/useReorderTemplateFields';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 
 import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
 import {TemplateGrid, type TemplateSectionActions} from './TemplateGrid';
 import {useGridDrag, type GridDragArgs} from './gridDrag';
 import {buildTemplateTree} from './templateTree';
 import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
+import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 const field = (
   id: string,
@@ -412,10 +414,12 @@ beforeEach(() => {
     isError: false,
     error: null,
   } as unknown as ReturnType<typeof useTemplateEntityTypes>);
-  vi.mocked(useUpdateTemplateField).mockReturnValue({
-    mutate: vi.fn(),
-    isPending: false,
-  } as unknown as ReturnType<typeof useUpdateTemplateField>);
+  vi.mocked(useFieldSaves).mockReturnValue({
+    saves: [],
+    save: vi.fn(async () => true),
+    retry: vi.fn(),
+    undo: vi.fn(),
+  });
   vi.mocked(useInsertTemplateField).mockReturnValue({
     enqueueInsert: vi.fn(() => ({clientKey: 'pending-1', name: 'x'})),
     enqueueUpdate: vi.fn(),
@@ -437,7 +441,7 @@ function renderPanel() {
         onAddSection={vi.fn()}
         onAddGroup={vi.fn()}
         instruction={{draft: null, onDraftChange: vi.fn()}}
-        templateFocusSeq={0}
+        focusRequest={NO_FOCUS_REQUEST}
       />
     </TooltipProvider>,
   );

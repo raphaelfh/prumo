@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import type {FileMatchResult} from '@/services/articleFileMatchService';
+import {row} from '@/components/screening/__tests__/screening.fixtures';
 
 import {
   applyMatches,
@@ -12,6 +12,7 @@ import {
   type AttachTarget,
   type BatchEntry,
 } from './batchAttach';
+import type {ReportMatch} from './reportMatch';
 
 const target = (id: string, hasMain = false): AttachTarget => ({articleId: id, title: `Report ${id}`, hasMain});
 const entry = (id: string, picked: AttachTarget | null = null): BatchEntry => ({
@@ -66,53 +67,27 @@ describe('runPool', () => {
 });
 
 describe('applyMatches', () => {
-  const entries = [entry('a'), entry('b'), entry('c'), entry('d')];
-  const results: FileMatchResult[] = [
-    {index: 0, filename: 'a.pdf', status: 'matched', candidates: [{article_id: 'A', title: 'Report A', has_main: false}]},
-    {index: 1, filename: 'b.pdf', status: 'matched', candidates: [{article_id: 'A', title: 'Report A', has_main: false}]},
-    {
-      index: 2,
-      filename: 'c.pdf',
-      status: 'ambiguous',
-      candidates: [
-        {article_id: 'E', title: 'Report E', has_main: false},
-        {article_id: 'F', title: 'Report F', has_main: true},
-      ],
-    },
-    {index: 3, filename: 'd.pdf', status: 'unmatched', candidates: []},
-  ];
+  const rows = [row({article_id: 'A', has_pdf: false}), row({article_id: 'B', has_pdf: true})];
+  const found = (matches: Record<string, ReportMatch>) => new Map(Object.entries(matches));
+  const isA: ReportMatch = {kind: 'matched', articleId: 'A', why: 'doiName'};
 
-  it('proposes matched reports, leaves ties and misses for the user, and flags a shared target', () => {
-    const next = applyMatches(entries, results);
-    expect(next.map((e) => e.target?.articleId ?? null)).toEqual(['A', 'A', null, null]);
-    expect(next.map((e) => e.selected)).toEqual([true, false, false, false]); // second file for A starts unselected
-    expect(next[2].match).toMatchObject({kind: 'ambiguous'});
-    expect(next[2].match).toEqual({
-      kind: 'ambiguous',
-      candidates: [
-        {articleId: 'E', title: 'Report E', hasMain: false},
-        {articleId: 'F', title: 'Report F', hasMain: true},
-      ],
-    });
-    expect(next[3].match).toEqual({kind: 'unmatched'});
-    expect(planBatch(next)[1].flags).toContain('shared-target');
+  it('a match takes its report, a second file for it starts unselected, and what waits for a choice comes first', () => {
+    const tie: ReportMatch = {kind: 'ambiguous', articleIds: ['A', 'B']};
+    const entries = [entry('a'), entry('b'), entry('c'), entry('d')];
+    const next = applyMatches(entries, found({a: isA, b: isA, c: tie, d: {kind: 'unmatched'}}), rows);
+    expect(next.map((e) => [e.id, e.target?.articleId ?? null, e.selected])).toEqual([
+      ['c', null, false],
+      ['d', null, false],
+      ['a', 'A', true],
+      ['b', 'A', false],
+    ]);
+    expect(next[0].match).toEqual(tie);
+    expect(planBatch(next)[3].flags).toContain('shared-target');
   });
 
-  it('starts a matched report that already has a MAIN unselected', () => {
-    const [only] = applyMatches(
-      [entry('a')],
-      [{index: 0, filename: 'a.pdf', status: 'matched', candidates: [{article_id: 'A', title: 'T', has_main: true}]}],
-    );
+  it('a matched report that already has a MAIN starts unselected', () => {
+    const [only] = applyMatches([entry('a')], found({a: {kind: 'matched', articleId: 'B', why: 'doiStored'}}), rows);
     expect(only.selected).toBe(false);
     expect(planBatch([only])[0].flags).toContain('existing-main');
-  });
-
-  it('ignores a result whose index is out of range and leaves entries without a result untouched', () => {
-    const next = applyMatches([entry('a'), entry('b')], [
-      {index: 7, filename: 'x.pdf', status: 'unmatched', candidates: []},
-      {index: 1, filename: 'b.pdf', status: 'unmatched', candidates: []},
-    ]);
-    expect(next[0].match).toBeUndefined();
-    expect(next[1].match).toEqual({kind: 'unmatched'});
   });
 });

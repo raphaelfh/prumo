@@ -1,11 +1,13 @@
 ---
-status: approved
+status: in_progress
 last_reviewed: 2026-10-25
 owner: '@raphaelfh'
 ---
 
 # Server-driven project article list — design
 
+> **Delivery, 2027-01-01:** Delete safety (#1062) and the server-side RIS import (#1108, #1154) shipped. Open: the paged list read, the slim full-list consumers, and the article create, update and detail endpoints.
+>
 > Issue #1054: a project with more than 1,000 articles shows only the newest
 > 1,000 in the Articles tab, and the counter reads "1000 of 1000". The cause is
 > one unpaged PostgREST read, but the bug is a class, not a line: the browser

@@ -16,9 +16,9 @@ owner: '@raphaelfh'
 
 ## Why it's pending
 
-The endpoint [`GET /api/v1/articles/{article_id}/citations`](../../../backend/app/api/v1/endpoints/citations.py)
+The endpoint `GET /api/v1/articles/{article_id}/citations`
 ships rows in v1 wire format aligned with
-[`frontend/pdf-viewer/core/citation.ts:Citation`](../../../frontend/pdf-viewer/core/citation.ts).
+`frontend/pdf-viewer/core/citation.ts:Citation`.
 The viewer already exposes `viewer.actions.addCitation()` /
 `removeCitation()` per [`core/state.ts`]. What's missing is a hook that
 fetches and pipes them into a viewer instance, and a few design choices
@@ -30,7 +30,7 @@ that the implementer needs from the product side.
 |---|---|---|
 | 1 | Render citations on the **extraction** page, the **QA** page, or both? | Both — same component (`useArticleCitations`) mounted in `ExtractionPDFPanel` and the QA full-screen page. |
 | 2 | Show all citations at once, or filter to the field/instance currently in focus? | Both modes; default to "active field only" to avoid visual noise. Toggle via a viewer toolbar action. |
-| 3 | Click on a citation in the form panel — should it scroll the viewer to the page + flash the highlight? | Yes; reuse the `style.ephemeral = true` flash already supported by [`core/citation.ts:65`](../../../frontend/pdf-viewer/core/citation.ts:65). |
+| 3 | Click on a citation in the form panel — should it scroll the viewer to the page + flash the highlight? | Yes; reuse the `style.ephemeral = true` flash already supported by `core/citation.ts:65`. |
 | 4 | Should highlighted text be selectable? | Yes — TextLayer overlays already are; citation overlay should be `pointer-events: none` over text for selection to work. |
 | 5 | Stale data — refetch on `extractionRunId` change, on focus, or never? | Refetch on `extractionRunId` change + 30s stale time via TanStack Query. |
 

@@ -1,6 +1,6 @@
 ---
 status: superseded
-last_reviewed: 2026-06-21
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 superseded_by: '0014'
 ---

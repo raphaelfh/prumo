@@ -2,6 +2,7 @@
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -46,7 +47,7 @@ function renderDialog(onImportComplete = vi.fn()) {
   const dialog = (open: boolean) => (
     <ZoteroImportDialog open={open} onOpenChange={vi.fn()} projectId="p1" onImportComplete={onImportComplete}/>
   );
-  const view = render(dialog(true));
+  const view = render(dialog(true), {wrapper: MemoryRouter});
   return {setOpen: (open: boolean) => view.rerender(dialog(open)), onImportComplete};
 }
 

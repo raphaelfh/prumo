@@ -5,7 +5,7 @@
 **Goal:** Migrate legacy `extracted_values` data into the new HITL stack as `extraction_published_states` rows under synthetic finalized Runs, then drop the 008 evaluation_* tables and enums.
 
 ## Spec
-`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` §5 step 6 (synthetic Runs) + step 7 (drop 008 tables) + `docs/unified-evaluation-clean-slate.md` for the exact 008 drop list.
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` §5 step 6 (synthetic Runs) + step 7 (drop 008 tables) + `docs/unified-evaluation-clean-slate.md` for the exact 008 drop list.
 
 ---
 

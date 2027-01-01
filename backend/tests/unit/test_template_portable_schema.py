@@ -103,6 +103,13 @@ def test_field_options_duplicate_after_canonicalization_rejected() -> None:
         PortableField(name="fld", label="F", type="select", allowed_values=["a", "a"])
 
 
+@pytest.mark.parametrize("kind", ["select", "multiselect"])
+def test_a_choice_question_without_options_is_refused(kind: str) -> None:
+    """Publish refuses such a question, so a file cannot bring one in published."""
+    with pytest.raises(ValidationError, match="a choice question needs at least one option"):
+        PortableField(name="fld", label="F", type=kind)
+
+
 def test_field_options_none_stays_none() -> None:
     assert (
         PortableField(name="fld", label="F", type="text", allowed_values=None).allowed_values

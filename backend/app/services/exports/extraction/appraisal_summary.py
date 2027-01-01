@@ -1,7 +1,8 @@
 """Appraisal-summary sub-builder (§7).
 
-Pure, no-IO. Computes a per-domain-verdict + worst-case Overall sheet for
-quality-assessment templates. Verdicts arrive as ``ExportValue`` and render
+Pure, no-IO. Builds the sheet of domain verdicts and the one overall judgment of
+quality-assessment templates: the recorded one when the tool asks for it, else the
+worst case. Verdicts arrive as ``ExportValue`` and render
 through ``display_value``; ``_appraisal_overall`` ranks the rendered labels.
 """
 
@@ -12,11 +13,12 @@ from typing import TYPE_CHECKING, Any
 from app.services.exports.extraction.sheet_spec import Cell, CellStyle, SheetSpec
 from app.services.exports.values import (
     DisplayTarget,
+    ExportValue,
     display_value,
     footnote_key,
     publication_footnotes,
 )
-from app.services.extraction_export_service import ExportLayout, ExportMode
+from app.services.extraction_export_service import ExportLayout, ExportMode, FieldDescriptor
 from app.services.value_semantics import ABSENT_REASON_LABELS
 
 if TYPE_CHECKING:
@@ -132,14 +134,14 @@ def build_appraisal_summary(
     sheet #k+1 and any risk-of-bias section still renders on its level sheet.
 
     Mode-aware Overall columns (§7):
-      * consensus / single_user -> a single ``Overall`` column (the record's
-        worst-case rollup, already computed on ``AppraisalRow.overall``).
-      * all_users -> consensus ``Overall`` + one ``Overall`` column per
-        reviewer, in ``layout.reviewers`` order (mirrors the matrix
-        reviewer-axis fan-out), keyed by ``AppraisalRow.per_reviewer_overall``.
+      * consensus / single_user -> a single column (``AppraisalRow.overall``),
+        named by the tool's own question when it has one, else ``Overall``.
+      * all_users -> that + one overall column per reviewer, in
+        ``layout.reviewers`` order (mirrors the matrix reviewer-axis fan-out),
+        keyed by ``AppraisalRow.per_reviewer_overall``.
 
-    Publication (§5 rule 8, §12.3) drops both worst-domain Overall kinds, keeps
-    the template's ``derived_labels`` overalls in full text (D7), renders the
+    Publication (§5 rule 8, §12.3) drops the worst-domain Overall, keeps a
+    recorded one and the template's ``derived_labels`` overalls in full text (D7), renders the
     verdicts as Publication cells and closes with the footnote block.
     """
     title = titles.fixed.get("appraisal_summary")
@@ -158,10 +160,12 @@ def build_appraisal_summary(
     derived_labels = appraisal.derived_labels
     publication = shape == "publication"
     target: DisplayTarget = "publication" if publication else "matrix"
-    legacy_overall = not derived_labels and not publication
+    overall_field = appraisal.overall_field
+    overall_label = _OVERALL_COL if overall_field is None else overall_field.label
+    single_overall = not derived_labels and (overall_field is not None or not publication)
     header_cells.extend(Cell(label, _HEADER_STYLE) for label in derived_labels)
-    if legacy_overall:
-        header_cells.append(Cell(_OVERALL_COL, _HEADER_STYLE))
+    if single_overall:
+        header_cells.append(Cell(overall_label, _HEADER_STYLE))
 
     reviewer_overall_cols: tuple[Any, ...] = ()
     # Only for templates WITHOUT a spec. The per-reviewer column is the legacy
@@ -170,32 +174,39 @@ def build_appraisal_summary(
     # development *Quality* together with evaluation *Risk of Bias* into one
     # meaningless number. A template that declares its own overalls has exactly
     # those overalls; a second, laxer answer next to them is worse than none.
-    if layout.mode is ExportMode.ALL_USERS and legacy_overall:
+    if layout.mode is ExportMode.ALL_USERS and single_overall:
         reviewer_overall_cols = tuple(layout.reviewers)
         for reviewer in reviewer_overall_cols:
-            header_cells.append(Cell(f"{_OVERALL_COL} — {reviewer.display_label}", _HEADER_STYLE))
+            header_cells.append(Cell(f"{overall_label} — {reviewer.display_label}", _HEADER_STYLE))
 
     rows: list[tuple[Cell, ...]] = [tuple(header_cells)]
     used: set[str] = set()
+
+    def value_cell(v: ExportValue | None, field: FieldDescriptor) -> Cell:
+        if publication and v is not None and (key := footnote_key(v)) is not None:
+            used.add(key)
+        return Cell(None if v is None else display_value(v, field, target=target))
+
+    def overall_cell(overall: Any) -> Cell:
+        return Cell(overall) if overall_field is None else value_cell(overall, overall_field)
+
     for row in appraisal.rows:
         cells = [Cell(row.record_label)]
         for v, f in zip(row.domain_verdicts, appraisal.domain_fields, strict=True):
-            if publication and v is not None and (key := footnote_key(v)) is not None:
-                used.add(key)
-            cells.append(Cell(None if v is None else display_value(v, f, target=target)))
+            cells.append(value_cell(v, f))
         cells.extend(Cell(v) for v in row.derived_values)
-        if legacy_overall:
-            cells.append(Cell(row.overall))
+        if single_overall:
+            cells.append(overall_cell(row.overall))
         for reviewer in reviewer_overall_cols:
-            cells.append(Cell(row.per_reviewer_overall.get(reviewer.reviewer_id)))
+            cells.append(overall_cell(row.per_reviewer_overall.get(reviewer.reviewer_id)))
         rows.append(tuple(cells))
     notes = publication_footnotes(used)
     if notes:
         rows.extend(((Cell(None),), *((Cell(n),) for n in notes)))
 
-    # Record column + the overall column(s) — one legacy, or one per declared
+    # Record column + the overall column(s) — a single one, or one per declared
     # derived judgment — plus one width per domain and per per-reviewer Overall.
-    overall_cols = len(derived_labels) + (1 if legacy_overall else 0)
+    overall_cols = len(derived_labels) + (1 if single_overall else 0)
     domain_and_overall = len(domain_labels) + overall_cols + len(reviewer_overall_cols)
     return SheetSpec(
         title=title,

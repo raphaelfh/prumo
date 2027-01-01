@@ -353,7 +353,7 @@ describe('RecordsPage', () => {
       serve([answered(1), answered(2)]);
       renderPage();
       expect(await heading('You are done')).toBeInTheDocument();
-      expect(await screen.findByRole('link', {name: 'Open included reports'})).toBeInTheDocument();
+      expect(await screen.findByRole('link', {name: 'Open included articles'})).toBeInTheDocument();
       expect(screen.queryByText(/possible duplicate|second person/)).toBeNull();
       expect(screen.queryByRole('button', {name: /^(Start|Continue|Resolve|Go to|Compare)/})).toBeNull();
       expect(titles()).toHaveLength(2);

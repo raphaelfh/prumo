@@ -26,7 +26,7 @@
 
 ## Spec reference
 
-`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` §6 (Backend services) and §13 (Risks). Forward-looking notes carried over from Plan 1B's final review:
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` §6 (Backend services) and §13 (Risks). Forward-looking notes carried over from Plan 1B's final review:
 
 - **Coordinate coherence**: services must validate that `instance_id` belongs to `run_id`'s template-version and `field_id` belongs to `instance_id`'s entity_type.
 - **Reviewer-state coherence**: `current_decision_id` must reference a decision matching the same `(run_id, reviewer_id, instance_id, field_id)`.

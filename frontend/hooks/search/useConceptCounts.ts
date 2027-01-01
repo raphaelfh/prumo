@@ -116,8 +116,6 @@ export function useConceptCounts(projectId: string, asked: Asked): ConceptFigure
             },
             staleTime: Infinity,
             retry: false,
-            // Offline too it is tried, and ends as not counted instead of counting without end.
-            networkMode: 'always',
           })
           .then(
             (counts) => ({ok: true as const, counts}),

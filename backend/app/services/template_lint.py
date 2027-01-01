@@ -13,11 +13,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 
+from app.llm.claim_value import choice_without_options
 from app.schemas.extraction_run import RunViewEntityType, RunViewField
 from app.schemas.template_lint import LintCode, LintFinding, LintStatus
 
 CUSTOMIZE_SLOT = re.compile(r"\[customize:[^\]]*\]")
-_SELECT_TYPES = frozenset({"select", "multiselect"})
 _LABEL_LIMIT = 5
 
 
@@ -91,7 +91,7 @@ def _question_rule(
 
 
 def _select_without_options(field: RunViewField) -> bool:
-    return field.field_type in _SELECT_TYPES and not field.allowed_values
+    return choice_without_options(field.field_type, field.allowed_values)
 
 
 def _blank(value: str | None) -> bool:

@@ -5,7 +5,7 @@ owner: '@raphaelfh'
 ---
 
 > **SUPERSEDED** by the 2026-07-03 compare-table spec
-> (`docs/superpowers/specs/2026-07-03-consensus-compare-view-design.md`): the
+> (`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-03-consensus-compare-view-design.md`): the
 > consensus surface is the resolve-mode compare table; `ConsensusPanel` was
 > deleted in #483.
 
@@ -19,7 +19,7 @@ owner: '@raphaelfh'
 
 **Tech Stack:** React 19 + TS strict, Vite, TanStack Query, Vitest + Testing Library, in-house i18n (`frontend/lib/copy`), shadcn/Radix.
 
-**Spec:** `docs/superpowers/specs/2026-06-23-consensus-view-fixes-design.md` (Phase A = decisions D1′, D2′, D3′, D4, D5a). Phase B (F optional-rationale migration, G full-envelope compare) is a separate plan.
+**Spec:** `docs/superpowers/specs/archive/2026-06-23-consensus-view-fixes-design.md` (Phase A = decisions D1′, D2′, D3′, D4, D5a). Phase B (F optional-rationale migration, G full-envelope compare) is a separate plan.
 
 ## Global Constraints
 
@@ -1091,10 +1091,10 @@ With the test account, open a 2-reviewer run with a planted conflict, a single-f
 
 - [ ] **Step 5: Update the spec status**
 
-Mark Phase A done in `docs/superpowers/specs/2026-06-23-consensus-view-fixes-design.md` (a one-line note under Phasing). Commit.
+Mark Phase A done in `docs/superpowers/specs/archive/2026-06-23-consensus-view-fixes-design.md` (a one-line note under Phasing). Commit.
 
 ```bash
-git add docs/superpowers/specs/2026-06-23-consensus-view-fixes-design.md
+git add docs/superpowers/specs/archive/2026-06-23-consensus-view-fixes-design.md
 git commit -m "docs(consensus): mark Phase A implemented"
 ```
 

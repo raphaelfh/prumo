@@ -1,14 +1,11 @@
 /**
- * The read-only "unpublished changes" sheet (slice B-9b2a, D7/D8).
+ * The review before publishing (slice B-9b2a, D7/D8): what would go live, what
+ * has to be settled first, the confirmations, the note and the Publish button.
  *
  * Hosted in a `Sheet` rather than an `AlertDialog`: `AlertDialogContent`
  * has no scroll container, and its rows would land inside the dialog's
  * accessible description, which `aria-describedby` flattens into one
  * unreadable string.
- *
- * Read-only by design — no acknowledgements, no note, no Publish. The
- * slice exists to ratify the wire model on screen while it is still cheap
- * to change.
  *
  * @component
  */
@@ -45,6 +42,10 @@ import type {
   TemplateChangeRow,
   TemplateConfigDiff,
 } from '@/services/templateService';
+import {useTemplateSaving} from '@/stores/templateSaves';
+
+import type {PublishBlocker} from './publishBlockers';
+import type {TemplateFocusTarget} from './useTemplateFocus';
 
 type CopyKey = keyof typeof templateConfig;
 
@@ -149,6 +150,9 @@ interface TemplateConfigDiffSheetProps {
   projectId: string;
   templateId: string;
   onClose: () => void;
+  blockers: readonly PublishBlocker[];
+  /** Shows a blocker's question, once the sheet is out of the way. */
+  onShowInGrid: (target: TemplateFocusTarget) => void;
 }
 
 function rowsOf(diff: TemplateConfigDiff, tier: ChangeTier): TemplateChangeRow[] {
@@ -368,19 +372,59 @@ function DiffBody({
   );
 }
 
+/** What has to be settled first, each with the way to it. */
+function PublishBlockers({
+  blockers,
+  onShow,
+}: {
+  blockers: readonly PublishBlocker[];
+  onShow: (target: TemplateFocusTarget) => void;
+}) {
+  if (blockers.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      data-testid="publish-blockers"
+      className="max-h-56 shrink-0 overflow-y-auto border-b border-warning/50 bg-warning/10 px-5 py-3 text-[13px]"
+    >
+      <p className="font-medium">{t('templateConfig', 'blockersTitle')}</p>
+      <ul className="mt-1.5 space-y-1.5">
+        {blockers.map((blocker) => (
+          <li key={blocker.key} className="flex items-start justify-between gap-3">
+            <span className="min-w-0 wrap-break-word">{blocker.text}</span>
+            <Button
+              variant="outline"
+              size="xs"
+              className="shrink-0"
+              aria-label={`${t('templateConfig', 'blockerOpen')}: ${blocker.text}`}
+              onClick={() => onShow(blocker.target)}
+            >
+              {t('templateConfig', 'blockerOpen')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const NO_ACKS: ReadonlySet<string> = new Set();
 
 export function TemplateConfigDiffSheet({
   projectId,
   templateId,
+  blockers,
+  onShowInGrid,
   onClose,
 }: TemplateConfigDiffSheetProps) {
+  // The list is read once everything typed has landed, so it names all of it.
+  const saving = useTemplateSaving(templateId);
   const {
     data: diff,
     isPending,
     isError,
     refetch,
-  } = useTemplateConfigDiff(projectId, templateId);
+  } = useTemplateConfigDiff(projectId, templateId, !saving);
   const {republish} = useTemplateRepublish(projectId, templateId);
   const [publishing, setPublishing] = useState(false);
   const [note, setNote] = useState('');
@@ -411,6 +455,8 @@ export function TemplateConfigDiffSheet({
   const unacknowledged = destructive.filter((row) => !acked.has(row.id)).length;
   const canPublish =
     !publishing &&
+    !saving &&
+    blockers.length === 0 &&
     !isPending &&
     !isError &&
     diff != null &&
@@ -473,14 +519,25 @@ export function TemplateConfigDiffSheet({
             {t('templateConfig', 'diffSheetDescription')}
           </SheetDescription>
         </SheetHeader>
+        <PublishBlockers
+          blockers={blockers}
+          onShow={(target) => {
+            onClose();
+            onShowInGrid(target);
+          }}
+        />
         <ScrollArea className="min-h-0 flex-1">
-          <DiffBody
-            diff={diff}
-            isPending={isPending}
-            isError={isError}
-            acked={acked}
-            onToggleAck={toggleAck}
-          />
+          {saving ? (
+            <DiffNotice copyKey="diffSaving" />
+          ) : (
+            <DiffBody
+              diff={diff}
+              isPending={isPending}
+              isError={isError}
+              acked={acked}
+              onToggleAck={toggleAck}
+            />
+          )}
         </ScrollArea>
         <div className="space-y-3 border-t px-5 py-4">
           <div className="space-y-1.5">

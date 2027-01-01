@@ -5,6 +5,8 @@
  * record is the server's rule: a row is here when the caller reads it as `conflict`, or when the server says
  * that the AI found nothing against a record they excluded. The records of the AI never hold up the others.
  */
+import type {ReactNode} from 'react';
+
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {useAiDifferences} from '@/hooks/screening/useScreeningAi';
@@ -13,15 +15,18 @@ import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {count, unfitText} from '@/lib/screening/aiView';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {hasFullTextStep, isAiMatchOn, whoDecides} from '@/lib/screening/home';
+import {hasFullTextStep, homeCounts, isAiMatchOn, nextStep, whoDecides} from '@/lib/screening/home';
 import {isReadOnly, secondLookRows} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 import {LoadingState, Notice} from '../ScreeningParts';
+import {OpenIncludedReportsLink} from '../ScreeningToolbarActions';
 import {EnterButton} from './EnterButton';
+import {LastSettled} from './LastSettled';
 import {ListFrame} from './ListFrame';
 import {listKey} from './listMemory';
+import {NextStep} from './NextStep';
 import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
 import {AnswersListed, whyDiffer} from './SettleAnswers';
 
@@ -107,6 +112,15 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
 
   const isLoading = reads.some((read) => read.isPending) || (rows.length === 0 && differences.isLoading);
   const isEmpty = !viewer && !failed && !isLoading && rows.length === 0 && !differences.isError;
+  const titles = homeCounts(titleAbstract.data?.rows ?? []);
+  const step = isEmpty
+    ? nextStep('second_look', {
+        second_look: 0,
+        title_abstract: titles.left,
+        full_text: homeCounts(hasFullText ? (fullText.data?.rows ?? []) : []).left,
+        duplicates: config.can_manage ? titles.held.length : 0,
+      })
+    : null;
 
   const body = () => {
     if (viewer) return <Notice title={t('screeningLists', 'secondLookViewer')} />;
@@ -147,16 +161,21 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   let title = t('screeningLists', 'secondLookTitle');
   if (rows.length > 0) title = fill(t('screeningLists', 'secondLookMany'), {n: count(rows.length)});
   else if (isEmpty) title = t('screeningLists', 'secondLookEmpty');
+  let main: ReactNode = null;
+  if (rows.length > 0) main = <EnterButton label={t('screeningHome', 'start')} onPress={() => open(rows[0])} />;
+  else if (step) main = <NextStep view={step} toResolve={0} />;
   return (
     <ListFrame
       projectId={projectId}
       title={title}
-      beside={rows.length > 0 && <EnterButton label={t('screeningHome', 'start')} onPress={() => open(rows[0])} />}
+      beside={main}
       lines={
         !viewer && (
           <>
+            <LastSettled projectId={projectId} config={config} />
             <p>{holds(config)}</p>
             {rows.length > 0 && differences.isError && <NotLoaded onRetry={() => void differences.refetch()} />}
+            {isEmpty && step === null && <OpenIncludedReportsLink projectId={projectId} />}
           </>
         )
       }

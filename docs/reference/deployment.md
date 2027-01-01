@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
@@ -188,7 +188,7 @@ during the cutover.
 | `PROTOCOL_DRAFT_MODEL` | Optional. The Claude model of drafts by people with no key for their own engine. Default `claude-sonnet-5-6`; it must be in [`anthropic.yaml`](../../backend/app/llm/models/anthropic.yaml), or web and worker refuse to boot. The pasted protocol text goes to Anthropic. The default model does not require 30-day data retention; some others do. What Anthropic keeps is on [its retention page](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) |
 | `PROTOCOL_DRAFT_EFFORT` | Optional. How hard Claude works on a draft: `low`, `medium`, `high`, `xhigh` or `max`. Default `low`; any other value stops web and worker from booting. It holds for every draft on a Claude model that takes an effort, and for the question a draft may ask first, also on a person's own key, and for nothing else: extraction stays at `medium`, and the AI match in screening is always asked at `low`. A higher one spends more tokens and may not finish in the 240 seconds and 20,000 tokens a draft has. Set the same value on web and worker |
 | `PROTOCOL_DRAFT_DAILY_LIMIT` | Optional. How many drafts on `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` one person may start in any 24 hours, over all their projects. Default `10`; `0` never uses that key for drafts. It counts drafts: one that ends in questions to choose from gives its use back. It does not count suggestions ("Try another question"): each takes one of the question uses below; a redraw is a draft. The question asked before a draft has a fixed limit of its own, 20 in any 24 hours, which is not a setting; `0` here stops those questions, suggestions included, on that key (ADR 0028). Set the same value on web and worker. **For the four `PROTOCOL_DRAFT_*` settings**: an empty value means unset, so the default (no key, for the key), and spaces around a value do not count. A wrong value stops the boot of web and worker, a shared-variable reference that Coolify did not resolve (`{{environment.X}}`) included; the log names the setting and never its value |
-| `LLM_DEFAULT_MODEL` | `gpt-4o-mini` — set with `LLM_PROVIDER`; since C1b this pair is the FALLBACK for projects with no stored `llm_engine` setting (the ⚙ popover writes `projects.settings.llm_engine`, which wins). MUST still be the same value across web + worker: unset projects resolve it independently in each service (`/api/v1/extraction/models` in **web**, `/api/v1/extraction/sections` in the **worker**) — a per-service mismatch silently runs two different engines for those projects. The former `OPENAI_DEFAULT_MODEL` was defined but never read at runtime |
+| `LLM_DEFAULT_MODEL` | Leave unset in production: the code default (`gpt-5.6-luna`, with `LLM_PROVIDER=openai`, in `app/core/config.py`) then ships with the deploy. The pair is the FALLBACK for projects with no stored `llm_engine` setting (the ⚙ popover writes `projects.settings.llm_engine`, which wins). If you do set it, set the same value on web and worker: web checks the engine before it queues work and the worker runs it |
 | `DEBUG` | `false` |
 | `RATE_LIMIT_PER_MINUTE` | `60` |
 | `PROJECT_NAME` | `Prumo API` |
@@ -568,22 +568,21 @@ any other branch.
 ### What CI gates the deploy on
 
 The required checks on the `dev → main` promotion PR are the only gate:
-Coolify deploys whatever lands on `main`. As of 2026-05-24 the relevant ones
-for backend code:
+Coolify deploys whatever lands on `main`. They are defined in
+[`ci.yml`](../../.github/workflows/ci.yml):
 
-1. **`backend-lint`** — ruff lint + ruff format (mypy advisory).
+1. **`backend-lint`** — ruff lint and format, the mypy ratchet (an error whose
+   file and code are not in `backend/.mypy_baseline` fails) and the vulture
+   dead-code ratchet (`backend/.vulture_baseline`).
 2. **`fitness`** — every fitness function in `scripts/fitness/`
-   (migration boundaries, layered architecture, ApiResponse envelope,
-   TanStack query keys, glossary sync, RLS coverage, legacy concept
-   blacklist). Baselines are empty as of 2026-05-20; any new violation
-   blocks merge with no grandfathering.
+   (what each one checks: [`scripts/fitness/README.md`](../../scripts/fitness/README.md)).
+   The `.baseline` files hold the accepted old violations and only shrink; a
+   new violation blocks the merge.
 3. **`backend-test`** — joins the four `backend-test-part` jobs, which run the
    suite at the same time (`scripts/ci/backend_test_part.py` deals out the
    files), and fails if one did. Three coverage gates over the joined result:
    - **Global ratchet** (`--fail-under=62`): floor that only ever
-     goes up. Current `main` coverage is **71%**. Bumped from 60→62
-     on 2026-05-24 after F1/F2; next target 70% after F4 lands.
-     **Never lower this once raised** — if a PR drops coverage, the
+     goes up. **Never lower this once raised** — if a PR drops coverage, the
      PR adds tests, not a relaxed gate.
    - **Diff coverage** (`PRUMO_DIFF_COVERAGE_MIN`, default 80%, PR-only):
      the lines a PR introduces must be ≥80% covered. Catches "new code
@@ -593,11 +592,13 @@ for backend code:
      (autosave write path, run lifecycle, HITL session opener, auth
      deps, coord coherence, run lock, review service, proposal repo)
      aggregate to ≥85%. Bug there = data loss / BOLA / HITL state
-     corruption. Snapshot today is 89%.
+     corruption.
 4. **`backend-e2e`** — `pytest -m e2e`.
 5. **`backend-build`** — Docker image build.
-6. **`frontend-lint`** + **`frontend-build`** + the ephemeral-stack
-   frontend E2E (self-provisioned, no secrets needed).
+6. **`frontend-lint`**, **`frontend-test`**, **`frontend-build`**,
+   **`api-contract`** (generated types match the backend) and
+   **`frontend-e2e-ephemeral`** (joins the `frontend-e2e-part` jobs;
+   self-provisioned stack, no secrets needed).
 7. **`docs-ci`** — path-filtered; it gates the PR when docs change.
 
 After a deploy, the `post-deploy-smoke` workflow (push-triggered +
