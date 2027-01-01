@@ -13,7 +13,7 @@ import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useCheckPubmedQuery, type useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import {isAnswerLost, runErrorMessage, RunNotSent, searchErrorMessage, tooLargeMessage} from '@/lib/search/searchErrors';
+import {checkFailureMessage, runErrorMessage, RunNotSent, tooLargeMessage} from '@/lib/search/searchErrors';
 import {MAX_QUERY_LENGTH, runLabel} from '@/lib/search/sources';
 
 /** Why the unedited query of *Update search* cannot run now. */
@@ -64,10 +64,7 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
     run.error instanceof RunNotSent &&
     (hold === 'unread' || run.error.unread !== null || (hold === 'stale' && run.error.reason === 'query'));
   const runError = heldSays ? null : run.error;
-  // A check saves nothing, so a lost answer to it has nothing to look for in the list.
-  const error = runError
-    ? runErrorMessage(runError)
-    : check.error && (isAnswerLost(check.error) ? t('search', 'errGeneric') : searchErrorMessage(check.error));
+  const error = runError ? runErrorMessage(runError) : check.error && checkFailureMessage(check.error);
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-3 border-b border-border/40 pb-3">
