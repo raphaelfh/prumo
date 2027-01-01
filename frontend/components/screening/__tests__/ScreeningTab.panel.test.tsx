@@ -5,6 +5,7 @@
 import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -353,5 +354,35 @@ describe('ScreeningTab: a choice in Setup that is not saved', () => {
     act(() => leave('/projects/p1?tab=articles'));
     expect(await question()).toBeInTheDocument();
     expect(address()).toContain('duplicates');
+  });
+
+  it.each([
+    ['stored', true],
+    ['refused', false],
+  ] as const)('a save that is %s after the view changed is told, and a stored one leaves nothing to ask', async (_name, isStored) => {
+    let answer = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    server.use(
+      http.put(POLICY_URL, async () => {
+        await held;
+        return isStored
+          ? ok({title_abstract: null, full_text: null, reviewer_capable: 2, can_remove_full_text: true})
+          : HttpResponse.json({ok: false, error: {code: 'FAILED', message: 'x'}}, {status: 500});
+      }),
+    );
+    open('screeningTab=title_abstract');
+    await choose();
+    const save = within(await setupPanel()).getByRole('button', {name: 'Save'});
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    act(() => leave('/projects/p1?tab=screening&screeningTab=duplicates'));
+    await waitFor(() => expect(address()).toContain('duplicates'));
+    await waitFor(() => expect(useLeaveGuardStore.getState().pages).toHaveLength(1));
+    answer();
+    await waitFor(() => expect(isStored ? toast.success : toast.error).toHaveBeenCalledOnce());
+    await waitFor(() => expect(useLeaveGuardStore.getState().pages).toHaveLength(isStored ? 0 : 1));
   });
 });

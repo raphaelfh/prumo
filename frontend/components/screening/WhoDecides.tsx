@@ -417,8 +417,8 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
 
   const send = (confirmedAffected: number | null): Promise<SaveOutcome> => {
     setConfirming(false);
-    return save.mutateAsync(
-      {
+    return save
+      .mutateAsync({
         ...change,
         expected_title_abstract_id: read.title_abstract?.id ?? null,
         expected_full_text_id: read.full_text?.id ?? null,
@@ -433,17 +433,19 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
                 ...(consent && {consent}),
               },
             }),
-      },
-      {
-        onSuccess: () => {
+      })
+      .then(
+        // Not the mutation's own callbacks: they are skipped once the person went to a view without this form.
+        () => {
           toast.success(t('screening', 'configSavedToast'));
-          setChoice(NO_CHOICE);
+          setChoice((now) => (now === choice ? NO_CHOICE : now));
+          return 'saved';
         },
-        onError: (error) => {
+        (error) => {
           if (!isForbidden(error)) toast.error(screeningErrorMessage(error));
+          return 'failed';
         },
-      },
-    ).then(() => 'saved', () => 'failed');
+      );
   };
   // Only what the person chose: before the first choice the form proposes one, which is nothing to lose.
   const hasChosen = choice !== NO_CHOICE && (changed || aiChange !== null || showsChange);
