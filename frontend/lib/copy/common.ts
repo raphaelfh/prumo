@@ -28,6 +28,8 @@ export const common = {
     errors_tooManyRequests: 'Too many requests. Wait a minute and try again.',
     errors_invalidField: 'Check “{{field}}”. {{reason}}',
     errors_invalidRequest: 'prumo could not read what was sent. Reload the page and try again.',
+    errors_uploadNotAllowed: 'You cannot add files here. Ask a project manager to add it, or to change your role.',
+    errors_uploadFailed: 'The file could not be uploaded. Check your connection and try again.',
     errors_unknownError: 'Something went wrong. Try again in a moment.',
     timeJustNow: 'just now',
     timeAgoMin: '{{n}} min ago',

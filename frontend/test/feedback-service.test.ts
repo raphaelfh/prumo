@@ -71,6 +71,6 @@ describe('FeedbackService.uploadAttachment', () => {
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('expected failure');
-    expect(result.error.message).toBe('mime type not allowed');
+    expect(result.error.message).toBe('The file could not be uploaded. Check your connection and try again.');
   });
 });
