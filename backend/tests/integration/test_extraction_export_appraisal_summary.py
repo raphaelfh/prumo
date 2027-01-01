@@ -233,9 +233,9 @@ async def test_qa_appraisal_marker_verdict_excluded_from_overall(
     rows = list(sheet.iter_rows(values_only=True))
     assert rows[0] == ("Record", fx.domain1_label, fx.domain2_label, "Overall")
     # domain1 cell renders the resolved disposition LABEL — not a dict, not blank.
-    assert rows[1][1] == "No information"
+    assert rows[1][1] == "Not reported"
     assert rows[1][2] == "High"
-    # Overall excludes the marker → the real "High" wins (NOT "No information").
+    # Overall excludes the marker → the real "High" wins (NOT "Not reported").
     assert rows[1][-1] == "High"
 
     await db_session.rollback()

@@ -6,11 +6,14 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+import pytest
+
 from app.models.extraction import ExtractionFieldType
 from app.services.exports.ai_proposal_projection import EngineFacts
 from app.services.exports.extraction.ai_proposals import build_ai_proposals
 from app.services.exports.extraction.sheet_spec import SheetSpec
 from app.services.exports.extraction.workbook import ExportShape, allocate_titles
+from app.services.exports.values import ExportValue
 from app.services.extraction_export_service import (
     AIProposalRow,
     ArticleDescriptor,
@@ -29,6 +32,7 @@ _HEADERS = [
     "provider",
     "model",
     "prompt_version",
+    "ai_result",
     "value",
     "unit",
     "confidence",
@@ -108,6 +112,7 @@ def test_row_carries_keys_and_generation_facts() -> None:
         "provider": "openai",
         "model": "gpt-4o",
         "prompt_version": "v2",
+        "ai_result": "Answered",
         "value": 5,
         "unit": None,
         "confidence": 0.93,
@@ -125,6 +130,20 @@ def test_value_is_the_machine_scalar_with_its_unit() -> None:  # D6
 def test_value_of_an_absent_proposal_is_its_code() -> None:
     absent = export_value("absent", absent_code="not_reported")
     assert _cells(_spec(_layout(_ai_row(value=absent))))["value"] == "not_reported"
+
+
+@pytest.mark.parametrize(
+    ("value", "result"),
+    [
+        (export_value("absent", absent_code="no_information"), "Looked and found nothing"),
+        (export_value("blank"), "Looked and found nothing"),
+        (export_value("absent", absent_code="not_applicable"), "Answered"),
+        (export_value(value_text="NI", value_label="No information"), "Answered"),
+        (export_value(value_num=0), "Answered"),
+    ],
+)
+def test_finding_nothing_is_told_apart_from_an_answer(value: ExportValue, result: str) -> None:
+    assert _cells(_spec(_layout(_ai_row(value=value))))["ai_result"] == result
 
 
 def test_value_of_a_select_is_its_code_not_its_label() -> None:

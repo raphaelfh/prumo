@@ -253,7 +253,7 @@ def test_legend_carries_three_disposition_rows_matching_display_value():
     from app.services.value_semantics import AbsentReason
 
     legend = dict(_LEGEND)
-    assert legend["No information"] == "The source does not state this item."
+    assert legend["Not reported"] == "The source does not state this item."
     assert legend["Not applicable"] == "The item does not apply to this study."
     assert legend["Not evaluated"] == "The item was not assessed."
     assert "(blank)" in legend

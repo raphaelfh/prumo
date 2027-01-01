@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Final
 
 from app.services.exports.extraction.sheet_spec import Cell, CellStyle, CellValue, SheetSpec
 from app.services.exports.values import machine_value
+from app.services.value_semantics import AbsentReason
 
 if TYPE_CHECKING:
     from app.services.exports.extraction.workbook import SheetTitles
@@ -29,6 +30,7 @@ AI_PROPOSAL_COLUMNS: Final[tuple[str, ...]] = (
     "provider",
     "model",
     "prompt_version",
+    "ai_result",
     "value",
     "unit",
     "confidence",
@@ -36,12 +38,17 @@ AI_PROPOSAL_COLUMNS: Final[tuple[str, ...]] = (
     "evidence_quote",
     "page",
 )
+#: What the AI did, in words. A question the AI was not run on has no row.
+_ANSWERED: Final[str] = "Answered"
+_FOUND_NOTHING: Final[str] = "Looked and found nothing"
 _HEADER = CellStyle(bold=True, fill="EEEEEE")
 
 
 def _row(row: AIProposalRow, codes: dict[object, str]) -> tuple[CellValue, ...]:
     # D6: the machine scalar Data joins on, falling back to an absent marker's code.
     value = machine_value(row.value)
+    answer = row.value.absent_code if value is None else value
+    found_nothing = answer in (None, AbsentReason.NO_INFORMATION.value)
     return (
         str(row.article_id),
         str(row.instance_id),
@@ -51,7 +58,8 @@ def _row(row: AIProposalRow, codes: dict[object, str]) -> tuple[CellValue, ...]:
         row.engine.provider,
         row.engine.model,
         row.engine.prompt_version,
-        row.value.absent_code if value is None else value,
+        _FOUND_NOTHING if found_nothing else _ANSWERED,
+        answer,
         row.value.unit,
         row.confidence,
         row.rationale,

@@ -53,15 +53,17 @@ _RISK_LABELS: frozenset[str] = frozenset(_SEVERITY_RANK)
 # stable label. Such a verdict is EXCLUDED from the worst-case rank — a "the source is
 # silent" answer must never silently force a Critical Overall. Derived from the
 # single ABSENT_REASON_LABELS source so the exclusion can't drift from the cell.
+# "No information" is the instrument's own wording of the same answer, which a
+# domain scale may carry as an option.
 _DISPOSITION_LABELS_CF: frozenset[str] = frozenset(
-    label.casefold() for label in ABSENT_REASON_LABELS.values()
+    label.casefold() for label in (*ABSENT_REASON_LABELS.values(), "No information")
 )
 
 
 def judgment_tone(label: str | None) -> str:
     """Traffic-light tone of a rendered judgment label: ``high|unclear|low|none``.
 
-    Blank and coded dispositions ("No information", "Not applicable", "Not
+    Blank and coded dispositions ("Not reported", "Not applicable", "Not
     evaluated") are ``none``, as in the worst-case rollup; ``low`` is the only
     green; every other label that is not clearly high (including a novel one)
     reads ``unclear``, so an unknown vocabulary never shows as a green light.
@@ -85,7 +87,7 @@ def _verdict_rank(verdict: Any) -> int:
     (rank == len(table)) so a novel risk label never silently downgrades the
     Overall — the rollup fails toward caution, not toward a green light.
 
-    A resolved coded-disposition verdict ("No information" / "Not applicable" /
+    A resolved coded-disposition verdict ("Not reported" / "Not applicable" /
     "Not evaluated") is also -1 (excluded, ADR-0016 Phase 4): it is not a risk
     judgement, so it neither downgrades nor inflates the worst-case Overall.
     """
@@ -165,7 +167,7 @@ def build_appraisal_summary(
 
     reviewer_overall_cols: tuple[Any, ...] = ()
     # Only for templates WITHOUT a spec. The per-reviewer column is the legacy
-    # lenient rollup, which drops "No information" and blanks — so beside the
+    # lenient rollup, which drops "Not reported" and blanks — so beside the
     # derived columns it prints Low on the very row they call Unclear, and rolls
     # development *Quality* together with evaluation *Risk of Bias* into one
     # meaningless number. A template that declares its own overalls has exactly
