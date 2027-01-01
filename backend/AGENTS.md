@@ -69,6 +69,8 @@ guard that drifted or was never made.
   those helpers are what the RLS policies call, so a copy lets the API
   and the database disagree. Services cannot import `api.deps`, so a
   service calls the DB function directly (`SELECT public.is_project_member(...)`).
+  They answer a signed-in person (`auth.uid()`) about themselves only (0127); the API has none
+  at the database and asks about anybody.
   A dependency that reads a PATH parameter delegates to the imperative
   helper; the CI gate exempts no module, `security.py` included.
 - **The team** is written only by `project_member_service` (role, removal, leaving; a manager
@@ -146,6 +148,9 @@ guard that drifted or was never made.
   `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
   one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
+- **An article stays in its project**: the database refuses a changed `articles.project_id` for
+  every role (0127). Rows from before it may still have moved, so a read keeps binding an
+  assignment to the article's current project.
 - **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
   a value, or one was published. A form only opened, or an entry without an answer, is none; never
   ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,

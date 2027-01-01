@@ -26,6 +26,7 @@ from app.services.template_versioning import TemplateVersionService
 from app.worker import queue_health
 from tests.integration.conftest import SEED
 from tests.integration.helpers.batch_fixtures import make_article, make_batch
+from tests.integration.helpers.screening_fixtures import move_article
 from tests.integration.mcp.ai_run_helpers import (
     ready_article,
     ready_env,
@@ -525,10 +526,7 @@ async def test_a_foreign_article_in_the_plan_is_not_found(
 ) -> None:
     first, second = await _two_articles(db_session)
     plan = await ready_plan(mcp_client, pat_primary_rw_ai_run, first, second)
-    await db_session.execute(
-        text("UPDATE public.articles SET project_id = :p WHERE id = :a"),
-        {"p": str(SEED.secondary_project), "a": str(first)},
-    )
+    await move_article(db_session, first, SEED.secondary_project)
 
     err = error_payload(await _start(mcp_client, pat_primary_rw_ai_run, plan))
 

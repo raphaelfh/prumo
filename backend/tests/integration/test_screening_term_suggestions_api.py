@@ -40,6 +40,7 @@ from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import Factory
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
+    move_article,
     set_policy,
     withdraw_decision,
 )
@@ -376,14 +377,15 @@ async def test_beside_an_unanswered_record_only_answer_first_is_told(api: _Api) 
 
 
 async def test_a_record_that_is_not_live_is_404(api: _Api) -> None:
+    async def move(to_project: UUID) -> None:
+        async with api.scene.factory() as db:
+            await move_article(db, api.scene.articles[0], to_project)
+            await db.commit()
+
     run_id = await api.done()
     record = api.scene.records[0]
     await api.answer(api.scene.ana, record)
-    await api.scene.sql(
-        "UPDATE public.articles SET project_id = :other WHERE id = :aid",
-        other=str(SEED.primary_project),
-        aid=str(api.scene.articles[0]),
-    )
+    await move(SEED.primary_project)
     try:
         responses = [
             await api.read(record=record),
@@ -391,10 +393,7 @@ async def test_a_record_that_is_not_live_is_404(api: _Api) -> None:
             await api.choose(run_id, "used", record=record),
         ]
     finally:
-        await api.scene.sql(
-            "UPDATE public.articles SET project_id = :pid WHERE id = :aid",
-            aid=str(api.scene.articles[0]),
-        )
+        await move(api.scene.project_id)
 
     assert [response.status_code for response in responses] == [404] * 3
 

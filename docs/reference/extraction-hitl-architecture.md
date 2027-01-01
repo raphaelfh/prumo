@@ -142,7 +142,7 @@ and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 ## 3. Database — final schema
 
 All tables live in the `public` schema with RLS enabled. Last
-migration that touched `extraction_*`: `0126_browser_rights`
+migration that touched `extraction_*`, or the role helpers its policies ask: `0127_two_rules`
 (post-squash numbering; the head of the whole schema is the last file of
 `backend/alembic/versions/`). Update this line in any PR that adds an
 `extraction_*` migration.
@@ -582,7 +582,8 @@ broad `is_project_member` SELECT.
 
 Since `0126_browser_rights` the API is the only door: `authenticated` holds
 no right at all on the workflow tables and on `extraction_runs`, and these
-policies are the floor under any future grant.
+policies are the floor under any future grant. Since `0127_two_rules` the role
+helpers answer a signed-in person about themselves only.
 
 The policy and the service-layer filter in `extraction_run_read_service`
 (the API connects as the owner, which bypasses RLS) MUST still encode the
