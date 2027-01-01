@@ -11,6 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 import {isOutdated, useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import {checkRead, refusal, servePubmed} from '@/test/helpers/searchHarness';
+import {queryDefaultOptions} from '@/lib/query-client';
 
 afterEach(() => onlineManager.setOnline(true));
 
@@ -18,7 +19,7 @@ afterEach(() => onlineManager.setOnline(true));
 async function answered() {
   const pubmed = servePubmed();
   pubmed.answer = () => checkRead({count: 812});
-  const client = new QueryClient();
+  const client = new QueryClient({defaultOptions: queryDefaultOptions});
   const wrapper = ({children}: {children: ReactNode}) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );

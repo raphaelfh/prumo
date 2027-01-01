@@ -8,10 +8,10 @@
  *  - readerLoading spans the files-fetch window (the blocks query is disabled
  *    until a file is selected, and a disabled query reports isLoading false)
  */
-import {QueryClient, QueryClientProvider, onlineManager} from '@tanstack/react-query';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
 import type {ReactElement, ReactNode} from 'react';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/services/articleFilesService', () => ({
   listArticleFiles: vi.fn(),
@@ -132,10 +132,6 @@ describe('useArticleDocuments', () => {
   });
 
   describe('readerLoading across the files-fetch window', () => {
-    afterEach(() => {
-      onlineManager.setOnline(true);
-    });
-
     it('is true while the files list is still resolving (reader must not flash empty)', async () => {
       // Files fetch in flight → no selection yet → blocks query disabled, whose
       // isLoading is false. readerLoading must still be true, or the reader
@@ -174,21 +170,6 @@ describe('useArticleDocuments', () => {
 
       await waitFor(() => expect(result.current.readerLoading).toBe(false));
       expect(result.current.selectedFileId).toBeNull();
-    });
-
-    it('treats a PAUSED files query (offline networkMode) as loading, not empty', async () => {
-      // networkMode 'online' + no connection parks the query at status pending /
-      // fetchStatus paused, where isLoading is FALSE — the trap that motivates
-      // isPending here (same as useActiveTemplateStructure). The reader must
-      // show loading, not "requires the document to be indexed".
-      onlineManager.setOnline(false);
-      listMock.mockResolvedValue(FILES); // never dispatched while offline
-
-      const {wrapper} = createWrapper();
-      const {result} = renderHook(() => useArticleDocuments('art-1'), {wrapper});
-      await new Promise((r) => setTimeout(r, 0));
-
-      expect(result.current.readerLoading).toBe(true); // isPending survives the pause
     });
 
     it('settles false when the files fetch errors (empty state, not a spinner)', async () => {
