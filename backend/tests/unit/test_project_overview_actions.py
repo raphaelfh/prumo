@@ -99,7 +99,7 @@ MANAGER_STEPS: list[tuple[dict[str, Any], tuple[str, str, int | None]]] = [
     ({"extraction": stage(published=2, to_publish=3)}, ("publish_extraction", _EXTRACTION, 3)),
     (
         {"quality": stage(templates=0)},
-        ("choose_quality_tool", "?tab=quality&qaTab=configuration", 5),
+        ("choose_quality_tool", "?tab=quality", 5),
     ),
     ({"quality": stage(published=2, yours=3)}, ("assess_reports", _QUALITY, 3)),
     ({"quality": stage(published=4, to_publish=1)}, ("publish_quality", _QUALITY, 1)),

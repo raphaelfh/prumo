@@ -129,7 +129,7 @@ describe('OverviewTab next action', () => {
     resolve_conflicts: 'Resolve records',
     attach_missing_pdfs: 'Attach missing PDFs',
     set_up_extraction: 'Set up data extraction',
-    publish_form: 'Open the form',
+    publish_form: 'Publish the form',
     extract_reports: 'Open data extraction',
     publish_extraction: 'Open data extraction',
     choose_quality_tool: 'Choose a quality tool',

@@ -36,7 +36,7 @@ HREFS: dict[OverviewActionKey, str] = {
     "publish_form": "?tab=extraction&extractionTab=configuration",
     "extract_reports": _EXTRACTION,
     "publish_extraction": _EXTRACTION,
-    "choose_quality_tool": "?tab=quality&qaTab=configuration",
+    "choose_quality_tool": "?tab=quality",
     "assess_reports": _QUALITY,
     "publish_quality": _QUALITY,
     "open_reporting": "?tab=prisma",

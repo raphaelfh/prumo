@@ -23,7 +23,7 @@ export const overview = {
   actionResolveConflicts: 'Resolve records',
   actionAttachMissingPdfs: 'Attach missing PDFs',
   actionSetUpExtraction: 'Set up data extraction',
-  actionPublishForm: 'Open the form',
+  actionPublishForm: 'Publish the form',
   actionOpenExtraction: 'Open data extraction',
   actionChooseQualityTool: 'Choose a quality tool',
   actionOpenQuality: 'Open quality assessment',
