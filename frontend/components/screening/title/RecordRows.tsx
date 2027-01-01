@@ -111,6 +111,7 @@ export interface Checks {
   /** Article ids. */
   ids: ReadonlySet<string>;
   onChange: (ids: ReadonlySet<string>) => void;
+  canCompare: boolean;
 }
 
 interface RecordRowsProps {
@@ -400,7 +401,7 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                   <>
                     {' '}
                     <span className="flex items-center gap-2 normal-case tracking-normal">
-                      <RecordBulkBar rows={rows} checkedIds={checks.ids} />
+                      <RecordBulkBar rows={rows} checkedIds={checks.ids} canCompare={checks.canCompare} />
                     </span>
                   </>
                 )}

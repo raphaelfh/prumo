@@ -58,6 +58,14 @@ export const duplicates = {
   whyTranslatedTitle: 'The translated title is the same',
   whyMayBeCopy: 'This may be a copy of the kept one',
 
+  // Articles a person selected
+  sameArticleSelected: 'These are the same article',
+  selectTwoToFive: 'Select two to five articles',
+  chosenHeading: 'Articles you selected',
+  chosenCannotCompare: 'These articles cannot be compared',
+  chosenSaved: 'Your answer is saved.',
+  chosenBack: 'Back to the list',
+
   // Its fields
   fieldTitle: 'Title',
   fieldAuthors: 'Authors',
@@ -108,6 +116,8 @@ export const duplicates = {
   errConfirmNeeded: 'Confirm what this removes, then answer again.',
   errUndoClosed: 'This can no longer be undone: something changed since.',
   errNotRemoved: 'This article is not removed anymore.',
+  errAlreadyRemoved: 'One of these articles was already removed as a duplicate.',
+  errArticleGone: 'One of these articles is no longer in the project.',
   errForbidden: 'Only project managers can do this',
   errGeneric: 'Something went wrong. Try again.',
 } as const;

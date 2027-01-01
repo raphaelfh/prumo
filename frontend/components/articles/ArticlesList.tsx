@@ -571,7 +571,7 @@ export function ArticlesList({
                             className="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
                         />
                         <ExternalSelectionEntry projectId={projectId} isManager={isManager}/>
-                        <div className="flex items-center gap-2 shrink-0 ml-auto">
+                        <div className="flex items-center gap-2 ml-auto max-w-full shrink-0">
                             {selectedArticles.size === 0 ? (
                                 <ListCount
                                     visible={filteredArticles.length}

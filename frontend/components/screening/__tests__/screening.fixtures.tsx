@@ -26,6 +26,7 @@ export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecor
     first_author: 'Smith J',
     has_pdf: false,
     held_as_duplicate: false,
+    form_answers: false,
     selected_elsewhere: false,
     ingestion_source: 'pubmed',
     journal_title: 'Lancet',

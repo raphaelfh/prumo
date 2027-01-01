@@ -71,10 +71,13 @@ class DuplicateCopyRead(BaseModel):
     work: Work | None = Field(description="The most advanced work on the record.")
     selected: bool = Field(description="Selected outside this review.")
     in_study: bool = Field(description="Linked to a study.")
-    direct: bool = Field(description="It matches the kept copy itself; true of the kept one.")
+    direct: bool = Field(
+        description="It matches the kept copy itself, or a person chose to compare the two; true "
+        "of the kept one."
+    )
     match_label: str | None = Field(
-        description="Of a direct copy: the MatchLabel of its pair with the kept one. A page must "
-        "take one it does not know."
+        description="Of a direct copy: the MatchLabel of its pair with the kept one, none when "
+        "only a person paired them. A page must take one it does not know."
     )
     joined_through: DuplicateNeighbourRead | None = Field(
         description="Of a copy that is not direct: the record it matches."
@@ -126,6 +129,8 @@ class DuplicateRemovedIdsRead(BaseModel):
 
 # The copies of a group sent besides the kept one, so what one answer can rule on.
 _ANSWERED = 19
+# How many records a person may choose to compare at once.
+CHOSEN_MIN, CHOSEN_MAX = 2, 5
 
 
 class DuplicateAnswerCreate(BaseModel):
@@ -134,6 +139,12 @@ class DuplicateAnswerCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: str = Field(description="Of the group that was shown.")
+    chosen: list[UUID] = Field(
+        default=[],
+        max_length=CHOSEN_MAX,
+        description="All the records of the group when a person chose them, as they were read; "
+        "empty for a group that the check found.",
+    )
     kept_article_id: UUID
     same: list[UUID] = Field(
         max_length=_ANSWERED, description="Copies of the kept record: they are removed."
@@ -184,7 +195,9 @@ class DuplicateConfirmNeeded(BaseModel):
 
 
 class DuplicateAnswerRefusalError(BaseModel):
-    code: Literal["DUPLICATE_GROUP_CHANGED", "DUPLICATE_CONFIRM_NEEDED"]
+    code: Literal[
+        "DUPLICATE_GROUP_CHANGED", "DUPLICATE_CONFIRM_NEEDED", "ARTICLE_REMOVED_DUPLICATE"
+    ]
     message: str
     details: DuplicateConfirmNeeded | None = Field(
         default=None, description="Of `DUPLICATE_CONFIRM_NEEDED` only."

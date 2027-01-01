@@ -85,7 +85,7 @@ export const overview = {
   toScreen: '{{n}} to screen',
   nothingToScreen: 'Nothing to screen',
   youAnswered: 'You answered {{n}}',
-  waitingForSecond: 'Waiting for a second person',
+  waitingForSecond: 'Second answers pending',
   forSecondLook: '{{n}} to resolve',
   teamDecided: '{{decided}} of {{enrolled}} decided',
   teamDecidedAi: '{{decided}} of {{enrolled}} decided, {{ai}} by the AI',

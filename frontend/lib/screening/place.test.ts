@@ -93,7 +93,7 @@ const FOR_ALL: [string, Omit<ScreeningPlace, 'replaceWith'>, string | null][] = 
 ];
 
 it('names every parameter that says where in a view', () => {
-  expect(PLACE_PARAMS).toEqual(['article', 'phase', 'read', 'show', 'pdf', 'list', 'status']);
+  expect(PLACE_PARAMS).toEqual(['article', 'phase', 'read', 'show', 'pdf', 'list', 'status', 'compare']);
 });
 
 describe.each(CALLERS)('screeningPlace: $who', ({canManage}) => {

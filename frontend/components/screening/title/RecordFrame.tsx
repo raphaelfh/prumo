@@ -29,7 +29,7 @@ import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
-import type {AnswerQueueState} from '@/lib/screening/answerQueueTypes';
+import type {AnswerQueueState, GivenSettlement} from '@/lib/screening/answerQueueTypes';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {isAiFirst, isAiMatchOn, isCheckOpen, lastRecord, whoDecides} from '@/lib/screening/home';
 import type {GivenReason} from '@/lib/screening/reasons';
@@ -80,17 +80,38 @@ export interface RecordScreenProps {
   views: SidePanelView[];
 }
 
+/** What this person settled is said only while it stands: a colleague may have settled the record again. */
+export function settlementStands(settled: GivenSettlement, rows: readonly ScreeningRecordRow[] | undefined): boolean {
+  const row = rows?.find((one) => one.assignment_id === settled.record.id);
+  return (
+    row?.outcome_kind === 'arbitrated' &&
+    row.outcome === settled.decision &&
+    row.outcome_exclusion_reason === settled.exclusionReason
+  );
+}
+
 /**
  * The last record as `LastRecord` names it. The answer on its way is the last one, before the list knows it.
+ * What was settled after the last answer comes before that one, and has no Undo: a new ruling corrects it.
  * `stored`: where its answer stands, for the AI match; null while that is not stored, or a colleague's is waited for.
  */
 export function lastAnswered(
   data: Pick<ScreeningRecordsRead, 'rows' | 'undoable'> | undefined,
-  given: AnswerQueueState['given'],
+  {given, settled}: Pick<AnswerQueueState, 'given' | 'settled'>,
 ) {
-  if (given) {
-    const {record, decision, exclusionReason: reason} = given;
-    return {name: record.name, articleId: record.articleId, answer: decision as Answer, reason, undo: true, stored: null};
+  const ruled = settled?.isNewest && settlementStands(settled, data?.rows) ? settled : null;
+  const newest = given ?? ruled;
+  if (newest) {
+    const {record, decision, exclusionReason: reason} = newest;
+    return {
+      name: record.name,
+      articleId: record.articleId,
+      answer: decision as Answer,
+      reason,
+      settled: !given,
+      undo: given !== null,
+      stored: null,
+    };
   }
   const last = data ? lastRecord(data.rows, data.undoable) : null;
   return (
@@ -99,6 +120,7 @@ export function lastAnswered(
       articleId: last.row.article_id,
       answer: last.row.my_decision as Answer,
       reason: last.row.my_exclusion_reason,
+      settled: false,
       undo: last.undo,
       stored: last.row.status === 'waiting' ? null : answeredRow(last.row),
     }
@@ -191,7 +213,7 @@ export function useRecordScreen(
 
   const go = useScreeningGo();
 
-  const lastShown = lastAnswered(records.data, state.given);
+  const lastShown = lastAnswered(records.data, state);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -670,7 +692,7 @@ function CriteriaSheet({ref, question, onClose, children}: CriteriaSheetProps) {
           </>
         )}
       </div>
-      <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-2">{children}</div>
+      <div className="scroll-shadow min-h-0 overflow-y-auto px-4 pb-4 pt-2">{children}</div>
     </section>
   );
 }

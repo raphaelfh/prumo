@@ -131,7 +131,7 @@ describe('RecordsPage at full text', () => {
       cfg: config({...FULL, full_text_reviewer_count: 2}),
     });
     expect(await heading('You are done')).toBeInTheDocument();
-    expect(await screen.findByText('Ana has 2 left.')).toBeInTheDocument();
+    expect(await screen.findByText(/^2 wait until the answers of Ana count\./)).toBeInTheDocument();
   });
 
   it('nothing left here, but at title and abstract: it leads there', async () => {

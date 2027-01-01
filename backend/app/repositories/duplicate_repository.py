@@ -573,6 +573,20 @@ class DuplicateRepository:
         async with by_index(self.db):
             return set((await self.db.execute(stmt)).scalars().all())
 
+    async def with_extraction_work(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> set[UUID]:
+        """The given project articles that have :func:`extraction_work`."""
+        if not article_ids:
+            return set()
+        stmt = select(Article.id).where(
+            Article.project_id == project_id,
+            any_of(Article.id, article_ids),
+            extraction_work(Article),
+        )
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars().all())
+
     async def add_verdict(
         self,
         *,
