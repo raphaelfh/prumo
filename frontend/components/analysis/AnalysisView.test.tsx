@@ -151,11 +151,11 @@ describe('AnalysisView states', () => {
     expect(screen.queryByText('You do not have access to this project.')).not.toBeInTheDocument();
   });
 
-  it('shows the setup state with a full link to Configuration for a manager', async () => {
+  it('shows the setup state with the way to the form for a manager', async () => {
     serve(preview({mapped: false, rows: [], omitted: [], roles_present: []}));
     view(true);
-    expect(await screen.findByRole('heading', {name: 'No fields are mapped yet'})).toBeInTheDocument();
-    const link = screen.getByRole('link', {name: 'Open Configuration'});
+    expect(await screen.findByRole('heading', {name: 'No numbers are in the analysis yet'})).toBeInTheDocument();
+    const link = screen.getByRole('link', {name: 'Choose the numbers'});
     expect(link).toHaveAttribute('href', '/projects/p1?tab=extraction&extractionTab=configuration');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
@@ -163,8 +163,8 @@ describe('AnalysisView states', () => {
   it('tells a member to ask a manager and offers no link', async () => {
     serve(preview({mapped: false, rows: [], omitted: [], roles_present: []}));
     view(false);
-    expect(await screen.findByText('Ask a project manager to map fields to analysis roles.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: 'Open Configuration'})).not.toBeInTheDocument();
+    expect(await screen.findByText('Ask a project manager to choose the numbers for the analysis.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Choose the numbers'})).not.toBeInTheDocument();
   });
 
   it('shows the empty state when nothing is finalized and nothing is omitted', async () => {

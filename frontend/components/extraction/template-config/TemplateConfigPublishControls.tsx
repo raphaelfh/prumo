@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { RotateCcw, UploadCloud } from "lucide-react";
+import { toast } from "sonner";
 
 import { TemplateConfigDiffSheet } from "@/components/extraction/template-config/TemplateConfigDiffSheet";
 import { TemplateDiscardDialog } from "@/components/extraction/template-config/TemplateDiscardDialog";
@@ -115,7 +116,12 @@ export function TemplateConfigPublishControls({
   // acknowledgements and the note. Publishing straight from the command
   // bar meant the primary product path never fetched a diff at all, so
   // destructive changes shipped with nothing confirmed.
-  const handlePublish = () => onDiffSheetOpenChange(true);
+  const handlePublish = () => {
+    // Messages sit where the sheet has its Publish button, and the sheet
+    // itself lists what is not saved.
+    toast.dismiss();
+    onDiffSheetOpenChange(true);
+  };
 
   // B-9f: someone ELSE holds the advisory lock. Rendered only when the
   // server says so — `is_draft_holder` is derived server-side, so the chip
@@ -169,7 +175,7 @@ export function TemplateConfigPublishControls({
             variant="ghost"
             size="xs"
             className="border border-warning/50 font-semibold text-warning hover:text-warning"
-            onClick={() => onDiffSheetOpenChange(true)}
+            onClick={handlePublish}
           >
             {draftChangeCount == null
               ? t("extraction", "configUnpublishedChanges")
@@ -276,16 +282,15 @@ export function TemplateConfigPublishControls({
       <Tooltip>
         <TooltipTrigger asChild>
           {/* span keeps the tooltip alive while the button is disabled */}
-          <span className="inline-flex">
+          <span className="inline-flex max-sm:sticky max-sm:right-0 max-sm:bg-card max-sm:pl-1">
             <Button
               size="sm"
-              onClick={() => void handlePublish()}
+              onClick={handlePublish}
               disabled={!hasPendingChanges && !saving}
               aria-label={t("extraction", "configPublishTooltip")}
             >
-              {/* The LAST rung, below Discard's: on a phone the labelled
-                  bar overflows by ~42px. Only the word folds — the control,
-                  its primary fill and its accessible name all stay. */}
+              {/* The LAST rung, below Discard's. On a phone the bar scrolls
+                  and Publish stays at its right edge, always whole. */}
               <UploadCloud
                 className="h-4 w-4 @[28rem]/configbar:mr-2"
                 aria-hidden

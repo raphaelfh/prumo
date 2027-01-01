@@ -98,8 +98,8 @@ export const extraction = {
     configUnpublishedChanges: 'Unpublished changes',
     configPublishedVersion: 'Published · v{{n}}',
     configPublishSuccess: 'Published v{{n}}',
-    configSectionsCountOne: '{{n}} section · {{main}} main',
-    configSectionsCountOther: '{{n}} sections · {{main}} main',
+    configSectionsCountOne: '{{n}} section',
+    configSectionsCountOther: '{{n}} sections',
     // ExtractionInterface loading & error
     loadingTemplates: 'Loading templates',
     errorLoadTemplates: 'Error loading templates',
@@ -389,8 +389,7 @@ export const extraction = {
     addSection: 'Add section',
     addNewSection: 'Add new section',
     createSection: 'Create section',
-    typeAbovePressEnter: 'Type above and press Enter or click',
-    dragToReorder: 'Drag to reorder',
+    typeAbovePressEnter: 'Write an option above, then press Enter.',
     noOptionsAddedYet: 'No options added yet',
     complete: 'complete',
     // ExtractionExportDialog (009-extraction-excel-export)
@@ -559,7 +558,7 @@ export const extraction = {
     enterUnit: 'Enter a unit',
     unitAlreadyAdded: 'Unit already added',
     max20Units: 'At most 20 units',
-    placeholderUnits: 'Enter units',
+    placeholderUnits: 'Write a unit',
     suggestionsButton: 'Suggestions',
     searchUnit: 'Search unit',
     noUnitFound: 'No unit found',
@@ -568,7 +567,7 @@ export const extraction = {
     enterValue: 'Enter a value',
     valueAlreadyAdded: 'Value already added',
     max100Values: 'At most 100 values',
-    placeholderOptions: 'Enter options',
+    placeholderOptions: 'Write an option',
     // SectionAccordion – AI extraction buttons
     extractSectionWithAI: 'Extract {{label}} with AI',
     extractAllSectionsWithAI: 'Extract all sections with AI',

@@ -257,7 +257,6 @@ export function TemplateConfigEditor({
   };
 
   // Only the header count reads this now — the grid owns the hierarchy.
-  const rootEntityTypes = entityTypes.filter((et) => !et.parent_entity_type_id);
 
   // isPending, NOT isFetching: only the first load may blank the screen. A
   // later refresh (a rename, a section add, a Discard) must keep the grid
@@ -320,12 +319,11 @@ export function TemplateConfigEditor({
         className={cn(
           "@container/configbar flex shrink-0 items-center gap-2 rounded-md border border-border/40 bg-card px-3",
           // Fixed 48px chrome at every width a manager configures a template
-          // at. With every label folded the draft cluster fits a 390px
-          // phone; only the rare lock-takeover state (holder name + Take
-          // over) still outgrows it. Wrapping was tried and read worse (the
-          // elastic identity track claims a whole first line), so that
-          // state scrolls inside its own bar — every control stays
-          // reachable and the chrome stays 48px. Viewport, not container:
+          // at. With every label folded, a phone's larger touch controls
+          // still outgrow 390px. Wrapping was tried and read worse (the
+          // elastic identity track claims a whole first line), so the bar
+          // scrolls inside itself with Publish held at its right edge, and
+          // the chrome stays 48px. Viewport, not container:
           // an element cannot query the container IT declares, so
           // `@max-*/configbar` here never matches.
           "h-12 max-sm:overflow-x-auto",
@@ -339,8 +337,7 @@ export function TemplateConfigEditor({
               ? t("extraction", "configSectionsCountOne")
               : t("extraction", "configSectionsCountOther")
             )
-              .replace("{{n}}", String(entityTypes.length))
-              .replace("{{main}}", String(rootEntityTypes.length))}
+              .replace("{{n}}", String(entityTypes.length))}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">

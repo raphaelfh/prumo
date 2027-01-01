@@ -302,6 +302,8 @@ export const templateConfig = {
   newPerGroupSection: 'New section for each {{noun}}',
   noSectionsBody: 'Add a section for your first questions, or start from a ready-made form.',
   onlyNumbersChip: 'Number questions only',
+  onlyNumbersNone: 'This form has no number questions. Change the type of answer of a question to “Number”, or add one.',
+  onlyNumbersShowAll: 'Show all questions',
   optionsCount: 'Options ({{n}})',
   optionsNeeded: 'Add the options reviewers can choose from.',
   optionLabelEdit: 'Edit option label',

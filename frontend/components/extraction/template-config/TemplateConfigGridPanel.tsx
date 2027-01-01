@@ -8,6 +8,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
@@ -599,7 +600,14 @@ export function TemplateConfigGridPanel({
         )}
 
         <div ref={scrollerRef} className="min-w-0 flex-1 overflow-auto">
-          {visibleSections.length === 0 ? (
+          {visibleSections.length === 0 && onlyNumbers && !query.trim() ? (
+            <div className="space-y-3 p-6 text-center text-[13px] text-muted-foreground">
+              <p>{t('templateConfig', 'onlyNumbersNone')}</p>
+              <Button variant="outline" size="sm" onClick={() => setOnlyNumbers(false)}>
+                {t('templateConfig', 'onlyNumbersShowAll')}
+              </Button>
+            </div>
+          ) : visibleSections.length === 0 ? (
             <p className="p-6 text-center text-[13px] text-muted-foreground">
               {t(
                 'extraction',

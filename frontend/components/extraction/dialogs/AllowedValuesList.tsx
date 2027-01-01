@@ -16,7 +16,6 @@ import {useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, ty
 import {Input} from '@/components/ui/input';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
-import {KbdBadge} from '@/components/ui/kbd-badge';
 import {GripVertical, Plus, X} from 'lucide-react';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
@@ -105,7 +104,7 @@ function OptionRow({
       ref={sortable?.setNodeRef}
       style={sortable?.style}
       className={cn(
-        'flex items-center gap-2 bg-background rounded-md px-3 py-2 group hover:bg-accent transition-colors border',
+        'flex items-center gap-2 bg-background rounded-md px-3 py-2 hover:bg-accent transition-colors border',
         sortable?.isDragging && 'z-50 shadow-lg',
       )}
     >
@@ -159,7 +158,6 @@ function OptionRow({
       </Badge>
       <IconButton
         size="icon-xs"
-        className="opacity-0 group-hover:opacity-100 transition-opacity"
         onClick={onRemove}
         disabled={disabled}
         label={t('extraction', 'optionRemove')}
@@ -369,9 +367,7 @@ export function AllowedValuesList({
               {t('extraction', 'noOptionsAddedYet')}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-              {t('extraction', 'typeAbovePressEnter')} <KbdBadge keys={['Enter']} /> <Plus
-              className="h-3 w-3 inline"/>
-              {showReorder && ` • ${t('extraction', 'dragToReorder')}`}
+              {t('extraction', 'typeAbovePressEnter')}
           </p>
         </div>
       )}

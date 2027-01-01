@@ -147,4 +147,17 @@ describe('TemplateConfigGridPanel — template focus', () => {
     await userEvent.click(screen.getByRole('button', {name: 'onlyNumbersChip'}));
     expect(screen.getByRole('button', {name: 'Study design'})).toBeInTheDocument();
   });
+
+  it('a form without number questions says so and gives the whole form back', async () => {
+    vi.mocked(useTemplateEntityTypes).mockReturnValue({
+      entityTypes: [{...entityTypes[0], fields: [entityTypes[0].fields[0]]}] as never,
+      isLoading: false, isPending: false, isError: false, error: null,
+    });
+    render(panel(1, {kind: 'numbers'}));
+    expect(screen.getByText('onlyNumbersNone')).toBeInTheDocument();
+    expect(screen.queryByText('gridNoMatches')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', {name: 'onlyNumbersShowAll'}));
+    expect(screen.getByRole('button', {name: 'Study design'})).toBeInTheDocument();
+  });
 });

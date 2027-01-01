@@ -86,18 +86,21 @@ function RefusedSave({
   return (
     <div
       role="alert"
-      className="mt-2 space-y-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[12px]"
+      // Stays in sight while the pane scrolls: an opaque base under the tint.
+      className="sticky top-0 z-10 mt-2 rounded-md bg-card text-[12px]"
     >
-      <p>
-        {t('templateConfig', 'changeNotSavedBody').replace('{{reason}}', save.reason ?? '')}
-      </p>
-      <div className="flex gap-1.5">
-        <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-          {t('templateConfig', 'changeTryAgain')}
-        </Button>
-        <Button type="button" variant="ghost" size="xs" onClick={onUndo}>
-          {t('templateConfig', 'changeUndo')}
-        </Button>
+      <div className="space-y-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5">
+        <p>
+          {t('templateConfig', 'changeNotSavedBody').replace('{{reason}}', save.reason ?? '')}
+        </p>
+        <div className="flex gap-1.5">
+          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+            {t('templateConfig', 'changeTryAgain')}
+          </Button>
+          <Button type="button" variant="ghost" size="xs" onClick={onUndo}>
+            {t('templateConfig', 'changeUndo')}
+          </Button>
+        </div>
       </div>
     </div>
   );

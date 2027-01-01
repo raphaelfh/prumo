@@ -149,7 +149,9 @@ export function useStructuralUndo(args: {
     label: string,
   ): Promise<void> => {
     const undoStep = await editStep(latest, edits, label).apply();
-    if (undoStep) history.push(undoStep);
+    // A new type also takes the options or units away: that is said.
+    const quiet = !edits.some(({updates}) => 'field_type' in updates);
+    if (undoStep) history.push(undoStep, {quiet});
   };
 
   return {moveFieldWithUndo, deleteFieldWithUndo, editFieldsWithUndo};

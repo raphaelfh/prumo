@@ -446,7 +446,7 @@ test.describe("Extraction export — UI flow", () => {
     await expect(page.getByTestId("export-template-picker")).toHaveCount(0);
   });
 
-  test("the Analysis view shows the not-mapped state and links to Configuration", async ({ page }) => {
+  test("the Analysis view without numbers links to the form", async ({ page }) => {
     const env = loadE2EEnv();
     await loginViaUi(page);
     // `scope=all` makes the view independent of how the seeded project screens its reports.
@@ -454,10 +454,10 @@ test.describe("Extraction export — UI flow", () => {
       `${env.frontendUrl}/projects/${env.projectId}?tab=extraction&extractionTab=analysis&scope=all`,
     );
     await expect(
-      page.getByRole("heading", { name: "No fields are mapped yet", exact: true }),
+      page.getByRole("heading", { name: "No numbers are in the analysis yet", exact: true }),
     ).toBeVisible({ timeout: 20000 });
     await expect(
-      page.getByRole("link", { name: "Open Configuration", exact: true }),
+      page.getByRole("link", { name: "Choose the numbers", exact: true }),
     ).toHaveAttribute(
       "href",
       `/projects/${env.projectId}?tab=extraction&extractionTab=configuration`,

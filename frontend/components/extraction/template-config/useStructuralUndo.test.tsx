@@ -469,9 +469,11 @@ describe('useStructuralUndo — details', () => {
     const {result} = renderUndo(dispatcher);
     void result.current.editFieldsWithUndo([{fieldId: 'f2', updates: {label: 'Beta 2'}}], 'Beta');
     await flush();
-    expect(toastCall().message).toBe('Changed Beta');
+    // Said by the toolbar's Undo, not by a message over the pane.
+    expect(toast).not.toHaveBeenCalled();
+    expect(result.current.history.undoStep?.label).toBe('Changed Beta');
 
-    clickUndo();
+    act(() => result.current.history.undo());
     await flush();
     expect(saveField.mock.calls.map(([, updates]) => updates)).toEqual([
       {label: 'Beta 2'},
@@ -479,12 +481,22 @@ describe('useStructuralUndo — details', () => {
     ]);
   });
 
+  it('a change of type says so: it takes the options away', async () => {
+    const {result} = renderUndo(dispatcher);
+    void result.current.editFieldsWithUndo(
+      [{fieldId: 'f2', updates: {field_type: 'number', allowed_values: null}}],
+      'Beta',
+    );
+    await flush();
+    expect(toastCall().message).toBe('Changed Beta');
+  });
+
   it('a refused change offers no Undo', async () => {
     saveField.mockResolvedValueOnce(false);
     const {result} = renderUndo(dispatcher);
     void result.current.editFieldsWithUndo([{fieldId: 'f2', updates: {label: 'X'}}], 'Beta');
     await flush();
-    expect(toast).not.toHaveBeenCalled();
+    expect(result.current.history.undoStep).toBeNull();
   });
 
   it('two writes of one choice go back together, in the opposite order', async () => {
@@ -497,9 +509,8 @@ describe('useStructuralUndo — details', () => {
       'Basics',
     );
     await flush();
-    expect(toast).toHaveBeenCalledTimes(1);
 
-    clickUndo();
+    act(() => result.current.history.undo());
     await flush();
     expect(saveField.mock.calls.slice(2).map(([field, updates]) => [field.id, updates])).toEqual([
       ['f2', {is_entity_key: false}],

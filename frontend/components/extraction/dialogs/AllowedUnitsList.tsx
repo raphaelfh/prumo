@@ -225,7 +225,7 @@ export function AllowedUnitsList({
               <div
                 key={`${unit}-${index}`}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-2 group transition-colors border",
+                  "flex items-center gap-2 rounded-md px-3 py-2 transition-colors border",
                   index === 0 
                     ? "bg-primary/5 border-primary/20" 
                     : "bg-background hover:bg-accent"
@@ -251,7 +251,7 @@ export function AllowedUnitsList({
                 )}
 
                   {/* Reorder buttons */}
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-0.5">
                   <IconButton
                     size="icon-xs"
                     onClick={() => handleMoveUp(index)}
