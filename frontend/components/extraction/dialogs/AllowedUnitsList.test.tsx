@@ -50,3 +50,12 @@ describe('AllowedUnitsList suggestions popover', () => {
     expect(await screen.findByText('unitAdded')).toBeInTheDocument();
   });
 });
+
+describe('AllowedUnitsList row', () => {
+  it('gives the Suggestions button the width of its words', () => {
+    render(<AllowedUnitsList values={[]} onChange={vi.fn()} />);
+    const button = screen.getByRole('button', {name: /suggestionsButton/});
+    expect(button.className).not.toMatch(/(^|\s)w-\[/);
+    expect(button).toHaveClass('shrink-0');
+  });
+});

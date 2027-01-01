@@ -164,7 +164,7 @@ function renderEditor() {
     ...render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <TemplateConfigEditor projectId="p1" templateId="t1" />
+          <TemplateConfigEditor projectId="p1" templateId="t1" templateName="Dose form" />
         </TooltipProvider>
       </QueryClientProvider>,
     ),
@@ -211,6 +211,15 @@ async function openRowMenuDelete() {
   );
   await userEvent.click(await screen.findByRole('menuitem', {name: /deleteField/}));
 }
+
+describe('TemplateConfigEditor — which form this is', () => {
+  it('names the form on its bar', () => {
+    renderEditor();
+    const name = screen.getByRole('heading', {name: 'Dose form'});
+    // Cut when long, so the whole of it is in the title.
+    expect(name).toHaveAttribute('title', 'Dose form');
+  });
+});
 
 describe('TemplateConfigEditor — delete-field hosting (B-9d)', () => {
   it('deletes straight from the row menu — no confirmation dialog at all', async () => {

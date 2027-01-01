@@ -61,6 +61,7 @@ import {
 interface TemplateConfigEditorProps {
   projectId: string;
   templateId: string;
+  templateName: string;
   /** The dialog inside this editor can switch/import the ACTIVE template;
    * the host owns that state (this editor is keyed by it), so it must be
    * told which id is active now. */
@@ -78,6 +79,7 @@ function BarDivider() {
 export function TemplateConfigEditor({
   projectId,
   templateId,
+  templateName,
   onActiveTemplateChanged,
   showNumbers = false,
 }: TemplateConfigEditorProps) {
@@ -337,7 +339,10 @@ export function TemplateConfigEditor({
           "h-12 max-sm:overflow-x-auto",
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:hidden">
+        <div className="flex min-w-24 flex-1 items-center gap-2">
+          <h2 className="truncate text-[13px] font-medium text-foreground" title={templateName}>
+            {templateName}
+          </h2>
           {/* A count is a statistic, not a command: muted text, not a
               bordered Badge, and the first thing to fold when space runs out. */}
           <span className="hidden whitespace-nowrap text-[13px] text-muted-foreground @[52rem]/configbar:inline">
