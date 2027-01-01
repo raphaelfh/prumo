@@ -2,7 +2,7 @@
  * Log a search made elsewhere: what was searched, what came of it, and the guide
  * to bring its files. A search with files is made by the first file's import.
  */
-import {useEffect, useId} from 'react';
+import {useEffect, useId, useRef} from 'react';
 import {useFormState, useWatch, type UseFormReturn} from 'react-hook-form';
 
 import {SourceGuide} from '@/components/search/SourceGuide';
@@ -137,6 +137,14 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
   const lostText = lost && t('search', lost === 'read' ? 'errLostCheck' : 'errLost');
   const error = save.error ? searchErrorMessage(save.error) : lostText;
 
+  // The browser takes the focus from what is off while the save runs.
+  const sentFrom = useRef<Element | null>(null);
+  useEffect(() => {
+    if (save.isError && document.activeElement === document.body && sentFrom.current instanceof HTMLElement) {
+      sentFrom.current.focus();
+    }
+  }, [save.isError]);
+
   const chooseSource = (next: LogSearchForm['source']) => {
     // ICTRP's export is one prumo does not read, so it starts there; leaving it takes that back.
     const current = form.getValues('outcome');
@@ -146,7 +154,10 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
 
   return (
     <Form {...form}>
-      <form noValidate className="max-w-[36em] space-y-3" onSubmit={(event) => void submit(event)}>
+      <form noValidate className="max-w-[36em] space-y-3" onSubmit={(event) => {
+        sentFrom.current = document.activeElement;
+        void submit(event);
+      }}>
         {/* The panel closes with the answer: what would be typed meanwhile would be lost. */}
         <fieldset disabled={save.isPending} className="min-w-0 space-y-3">
           <FormField
