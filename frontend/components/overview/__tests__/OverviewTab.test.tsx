@@ -164,6 +164,60 @@ describe('OverviewTab next action', () => {
     expect(screen.getByRole('region', {name: 'Protocol'})).toBeInTheDocument();
   });
 
+  const DONE_QUALITY = {active_templates: 1, in_scope: 12, published: 12, incomplete: 2};
+  const REPORTING = {label_key: 'open_reporting', href: '?tab=prisma', count: 12} as const;
+
+  it('says how many published assessments lack an answer before it opens Reporting', async () => {
+    serve({quality: DONE_QUALITY, next_action: REPORTING});
+    renderTab();
+
+    expect(
+      await screen.findByText('2 published assessments have required questions without an answer'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('The answers of every included article are published')).toBeNull();
+    expect(within(nextStep()).getByRole('link', {name: 'Open Reporting'})).toBeInTheDocument();
+    expect(within(nextStep()).getByRole('link', {name: 'Open quality assessment'})).toHaveAttribute(
+      'href',
+      expect.stringContaining('tab=quality'),
+    );
+  });
+
+  it('goes on to Reporting, and still shows the tools, where no tool fits the type of review', async () => {
+    serve({quality_tool_fits: false, next_action: REPORTING});
+    renderTab();
+
+    expect(await screen.findByText('The data of every included article are published')).toBeInTheDocument();
+    expect(within(nextStep()).getByText(/^prumo has no quality tool for your type of review/)).toBeInTheDocument();
+    expect(within(nextStep()).getByRole('link', {name: 'Open Reporting'})).toBeInTheDocument();
+    expect(within(nextStep()).getByRole('link', {name: 'See the quality tools'})).toBeInTheDocument();
+  });
+
+  it('says that duplicates are looked for, and shows the next step by itself when that ends', async () => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    let checking = true;
+    const references = {total: 44, identified: 44, removed_duplicates: 4, unique: 40, duplicate_groups: 0};
+    server.use(
+      http.get(ENDPOINT, () =>
+        ok(
+          overviewFixture(
+            checking ? {references: {...references, checking_duplicates: true}, next_action: null} : {references},
+          ),
+        ),
+      ),
+    );
+    renderTab();
+
+    const said = await screen.findByText('This page updates by itself. The next step is shown when the check ends.');
+    expect(said.closest('[role=status]')).toHaveTextContent('Looking for duplicates among your articles');
+    // Nobody is sent to screening from a card either.
+    expect(within(screen.getByRole('region', {name: 'Screening'})).queryByText('Waiting on you')).toBeNull();
+    checking = false;
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(await screen.findByRole('link', {name: 'Screen titles and abstracts'})).toBeInTheDocument();
+    expect(screen.queryByText('Looking for duplicates among your articles')).toBeNull();
+    vi.useRealTimers();
+  });
+
   it('says that records wait for other people when the reviewer has no action and some are undecided', async () => {
     serve({can_manage: false, can_arbitrate: false, next_action: null});
     renderTab();

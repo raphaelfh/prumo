@@ -9110,6 +9110,11 @@ export interface components {
              * @enum {string}
              */
             kind: "extraction" | "quality_assessment";
+            /**
+             * Made For
+             * @description The types of review a quality tool is made for; empty for a form. Another type may use it too.
+             */
+            made_for?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping")[];
             /** Name */
             name: string;
             /** Version */
@@ -10464,6 +10469,11 @@ export interface components {
              */
             differed: number;
             /**
+             * Incomplete
+             * @description Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
+             */
+            incomplete?: number;
+            /**
              * Kind
              * @enum {string}
              */
@@ -11051,6 +11061,11 @@ export interface components {
              */
             question_written?: boolean;
             /**
+             * Review Type
+             * @description Null until somebody chose one.
+             */
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
+            /**
              * To Register
              * @description Fields needed only to register the review and still short.
              */
@@ -11058,6 +11073,11 @@ export interface components {
         };
         /** OverviewReferences */
         OverviewReferences: {
+            /**
+             * Checking Duplicates
+             * @description A duplicate check is on its way, so the figures may still change and nobody is sent to screening yet.
+             */
+            checking_duplicates?: boolean;
             /**
              * Duplicate Groups
              * @description Groups of possible copies that wait for an answer; null for who may not answer them.
@@ -11100,6 +11120,11 @@ export interface components {
              * @description Included reports (the Included reports scope).
              */
             in_scope: number;
+            /**
+             * Incomplete
+             * @description Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
+             */
+            incomplete?: number;
             /**
              * Published
              * @description Included reports with a finalized run on an active template.
@@ -11914,6 +11939,11 @@ export interface components {
             next_action: components["schemas"]["OverviewNextAction"] | null;
             protocol: components["schemas"]["OverviewProtocol"];
             quality: components["schemas"]["OverviewStage"];
+            /**
+             * Quality Tool Fits
+             * @description Whether prumo offers a quality tool made for the type of review; null until somebody chose a type. Without one, no quality tool is asked for.
+             */
+            quality_tool_fits?: boolean | null;
             references: components["schemas"]["OverviewReferences"];
             screening: components["schemas"]["OverviewScreening"];
         };

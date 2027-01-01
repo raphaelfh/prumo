@@ -1,7 +1,6 @@
 """Run lifecycle service: create + advance stage with precondition checks."""
 
 import json
-from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -17,7 +16,6 @@ from app.models.extraction import (
     ProjectExtractionTemplate,
     TemplateKind,
 )
-from app.models.extraction_instance import ExtractionInstance
 from app.models.extraction_versioning import ExtractionTemplateVersion
 from app.models.extraction_workflow import (
     ExtractionConsensusDecision,
@@ -44,6 +42,7 @@ from app.services.extraction_run_write import (
 from app.services.hitl_config_service import HitlConfigService
 from app.services.published_dropped_gate import dropped_published_count
 from app.services.qa_divergence_gate import divergence_rationale_failure
+from app.services.required_answers import Question, unanswered_required
 from app.services.value_semantics import is_value_filled, resolve_reviewer_value, strip_verification
 
 # Frozen: the export classifies `no_conflict` consensus rows by equality with this
@@ -285,7 +284,7 @@ class RunLifecycleService:
             # scope for this decision. See ADR 0009.
             answered = await self._filled_coords(run.id)
             if run.kind == TemplateKind.EXTRACTION.value:
-                missing = await self._find_unfilled_required_coords(run, answered)
+                missing = (await unanswered_required(self.db, [run], {run.id: answered}))[run.id]
                 if missing:
                     raise IncompleteFinalizeError(
                         "Not published. Required questions without a final answer: "
@@ -437,59 +436,18 @@ class RunLifecycleService:
                 unresolved.add(coord)
         return to_publish, list(unresolved)
 
-    async def _find_unfilled_required_coords(
-        self, run: ExtractionRun, filled: Collection[tuple[UUID, UUID]]
-    ) -> list[tuple[UUID, UUID]]:
-        """Return ``(instance_id, field_id)`` for every required field that
-        lacks a resolved value on this run.
-
-        Required-field metadata is read from the run's frozen template
-        version snapshot (so a mid-run template edit cannot change the gate),
-        and measured per EXISTING instance — entity types with no instances
-        contribute nothing, which is how an optional many-cardinality entity
-        type (e.g. CHARMS ``prediction_models`` with zero models) stays
-        finalizable. An empty list means "complete".
-        """
-        version = await self.db.get(ExtractionTemplateVersion, run.version_id)
-        schema = (version.schema_ if version is not None else None) or {}
-        required_by_entity: dict[UUID, set[UUID]] = {}
-        for et in schema.get("entity_types", []):
-            req = {UUID(str(f["id"])) for f in et.get("fields", []) if f.get("is_required")}
-            if req:
-                required_by_entity[UUID(str(et["id"]))] = req
-        if not required_by_entity:
-            return []
-
-        instance_rows = (
-            await self.db.execute(
-                select(
-                    ExtractionInstance.id,
-                    ExtractionInstance.entity_type_id,
-                ).where(
-                    ExtractionInstance.article_id == run.article_id,
-                    ExtractionInstance.template_id == run.template_id,
-                )
-            )
-        ).all()
-
-        missing: list[tuple[UUID, UUID]] = []
-        for instance_id, entity_type_id in instance_rows:
-            for field_id in required_by_entity.get(entity_type_id, set()):
-                if (instance_id, field_id) not in filled:
-                    missing.append((instance_id, field_id))
-        return missing
-
-    async def _filled_coords(self, run_id: UUID) -> set[tuple[UUID, UUID]]:
-        """The set of ``(instance_id, field_id)`` coords on a run that hold a
-        resolved, non-empty value — the union of published (consensus)
-        values and each reviewer's current decision.
+    async def _filled_coords(self, run_id: UUID) -> dict[Question, Any]:
+        """The resolved, non-empty value of every ``(instance_id, field_id)`` coord of a run that
+        holds one: the published (consensus) value, else a reviewer's current decision.
 
         ``accept_proposal`` decisions may carry their value on the referenced
         proposal rather than the decision row, so those resolve through a
         proposal-value map. ``reject`` decisions never count as filled.
         """
-        filled: set[tuple[UUID, UUID]] = set()
-
+        filled: dict[Question, Any] = {
+            (instance_id, field_id): resolved
+            for instance_id, field_id, resolved in await self._resolved_reviewer_values(run_id)
+        }
         published_rows = (
             await self.db.execute(
                 select(
@@ -501,11 +459,7 @@ class RunLifecycleService:
         ).all()
         for instance_id, field_id, value in published_rows:
             if is_value_filled(value):
-                filled.add((instance_id, field_id))
-
-        for instance_id, field_id, _resolved in await self._resolved_reviewer_values(run_id):
-            filled.add((instance_id, field_id))
-
+                filled[(instance_id, field_id)] = value
         return filled
 
     async def _resolved_reviewer_values(self, run_id: UUID) -> list[tuple[UUID, UUID, Any]]:

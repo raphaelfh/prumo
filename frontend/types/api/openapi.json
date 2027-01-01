@@ -12958,6 +12958,23 @@
             "title": "Kind",
             "type": "string"
           },
+          "made_for": {
+            "description": "The types of review a quality tool is made for; empty for a form. Another type may use it too.",
+            "items": {
+              "enum": [
+                "interventional",
+                "predictive_model",
+                "diagnostic",
+                "prognostic",
+                "qualitative",
+                "other",
+                "scoping"
+              ],
+              "type": "string"
+            },
+            "title": "Made For",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -15962,6 +15979,11 @@
             "title": "Differed",
             "type": "integer"
           },
+          "incomplete": {
+            "description": "Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.",
+            "title": "Incomplete",
+            "type": "integer"
+          },
           "kind": {
             "enum": [
               "extraction",
@@ -17049,6 +17071,27 @@
             "title": "Question Written",
             "type": "boolean"
           },
+          "review_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "interventional",
+                  "predictive_model",
+                  "diagnostic",
+                  "prognostic",
+                  "qualitative",
+                  "other",
+                  "scoping"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until somebody chose one.",
+            "title": "Review Type"
+          },
           "to_register": {
             "description": "Fields needed only to register the review and still short.",
             "title": "To Register",
@@ -17067,6 +17110,11 @@
       },
       "OverviewReferences": {
         "properties": {
+          "checking_duplicates": {
+            "description": "A duplicate check is on its way, so the figures may still change and nobody is sent to screening yet.",
+            "title": "Checking Duplicates",
+            "type": "boolean"
+          },
           "duplicate_groups": {
             "anyOf": [
               {
@@ -17141,6 +17189,11 @@
           "in_scope": {
             "description": "Included reports (the Included reports scope).",
             "title": "In Scope",
+            "type": "integer"
+          },
+          "incomplete": {
+            "description": "Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.",
+            "title": "Incomplete",
             "type": "integer"
           },
           "published": {
@@ -19161,6 +19214,18 @@
           },
           "quality": {
             "$ref": "#/components/schemas/OverviewStage"
+          },
+          "quality_tool_fits": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether prumo offers a quality tool made for the type of review; null until somebody chose a type. Without one, no quality tool is asked for.",
+            "title": "Quality Tool Fits"
           },
           "references": {
             "$ref": "#/components/schemas/OverviewReferences"

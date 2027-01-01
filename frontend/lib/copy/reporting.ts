@@ -182,6 +182,8 @@ export const reporting = {
     'Data extraction: {{n}} of {{total}} have published answers, with the form "{{form}}" ({{versions}}).',
   mFormQuality:
     'Quality assessment: {{n}} of {{total}} have published answers, with the tool "{{form}}" ({{versions}}).',
+  mFormIncomplete: 'In {{n}} of them, required questions have no answer.',
+  mFormIncompleteOne: 'In 1 of them, required questions have no answer.',
   mFormExtractionGap: '[To complete: how data were extracted. No report has published answers in prumo yet.]',
   mFormQualityGap:
     '[To complete: how the quality of the reports was assessed. No report has published answers in prumo yet.]',

@@ -13,9 +13,22 @@ import {Bar, count, Lead, Muted, OverviewPhaseGroups, State, YourWork} from './O
 type Phase = ProjectOverviewRead['screening']['title_abstract'];
 
 /** `phase` is the screening phase the card shows: it says whether the caller has work there. */
-function Card({title, search, phase, children}: {title: string; search: string; phase?: Phase; children: ReactNode}) {
+function Card({
+  title,
+  search,
+  phase,
+  isChecking,
+  children,
+}: {
+  title: string;
+  search: string;
+  phase?: Phase;
+  /** Duplicates are looked for: nobody is asked to screen yet. */
+  isChecking?: boolean;
+  children: ReactNode;
+}) {
   const personal = phase?.personal;
-  const waiting = personal != null && (personal.to_screen > 0 || personal.conflicts_for_you > 0);
+  const waiting = personal != null && ((personal.to_screen > 0 && !isChecking) || personal.conflicts_for_you > 0);
   return (
     <section aria-label={title} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-4">
       <div className="flex items-center justify-between gap-2">
@@ -74,9 +87,10 @@ function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) 
   );
 }
 
-/** `none` says that the stage has nothing set up: no form, no tool. */
-function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; none: 'noForm' | 'noTool'}) {
-  const {in_scope: included, published} = stage;
+/** `none` says that the stage has nothing set up: no form, no tool, or no tool that fits. */
+function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; none: 'noForm' | 'noTool' | 'noToolFits'}) {
+  // The previous API sends no count of those that lack an answer.
+  const {in_scope: included, published, incomplete = 0} = stage;
   const articles =
     included === 0 ? t('overview', 'noIncludedReports') : count('includedReports', included, 'includedReportsOne');
   if (stage.active_templates === 0) {
@@ -96,6 +110,7 @@ function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; no
           .replace('{{included}}', String(included))}
       </Lead>
       <Bar part={published} whole={included}/>
+      {incomplete > 0 && <Muted>{count('incomplete', incomplete, 'incompleteOne')}</Muted>}
     </>
   );
 }
@@ -112,7 +127,11 @@ function ReferencesLines({references}: {references: ProjectOverviewRead['referen
           {count('referencesFound', removed, 'referencesFoundOne').replace('{{found}}', String(identified))}
         </Muted>
       )}
-      {groups ? <Muted>{count('reasonDuplicates', groups, 'reasonDuplicatesOne')}</Muted> : null}
+      {references.checking_duplicates ? (
+        <Muted>{t('overview', 'checkingDuplicates')}</Muted>
+      ) : groups ? (
+        <Muted>{count('reasonDuplicates', groups, 'reasonDuplicatesOne')}</Muted>
+      ) : null}
     </>
   );
 }
@@ -146,6 +165,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         title={t('overview', 'cardScreening')}
         search="?tab=screening&screeningTab=title_abstract"
         phase={screening.title_abstract}
+        isChecking={references.checking_duplicates}
       >
         <ScreeningLines screening={screening}/>
       </Card>
@@ -153,6 +173,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         title={t('overview', 'cardFullText')}
         search="?tab=screening&screeningTab=full_text"
         phase={screening.configured ? fullText.progress : null}
+        isChecking={references.checking_duplicates}
       >
         {/* Before a choice the server sends the default, which has a full-text step: nobody has turned it on or off. */}
         {!screening.configured ? (
@@ -177,7 +198,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         <StageLines none="noForm" stage={data.extraction}/>
       </Card>
       <Card title={t('overview', 'cardQuality')} search="?tab=quality">
-        <StageLines none="noTool" stage={data.quality}/>
+        <StageLines none={data.quality_tool_fits === false ? 'noToolFits' : 'noTool'} stage={data.quality}/>
       </Card>
     </div>
   );

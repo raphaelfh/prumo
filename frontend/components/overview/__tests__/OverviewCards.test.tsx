@@ -192,6 +192,18 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(within(card('Quality assessment')).getByText('12 included articles')).toBeInTheDocument();
   });
 
+  it('says how many published assessments lack an answer, and when no tool fits', () => {
+    const {unmount} = renderCards({quality: {active_templates: 1, in_scope: 12, published: 3, incomplete: 1}});
+    expect(within(card('Quality assessment')).getByText('3 of 12 published')).toBeInTheDocument();
+    expect(within(card('Quality assessment')).getByText('1 has required questions without an answer')).toBeInTheDocument();
+    unmount();
+
+    renderCards({quality_tool_fits: false});
+    expect(
+      within(card('Quality assessment')).getByText('prumo has no tool for your type of review. This step is optional.'),
+    ).toBeInTheDocument();
+  });
+
   it('says when there is no extraction form', () => {
     renderCards({extraction: {active_templates: 0, in_scope: 3, published: 0}});
 

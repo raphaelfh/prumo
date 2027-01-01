@@ -242,6 +242,7 @@ def counts_of(
         needed_missing=sum(need.missing for need in in_protocol),
         needed_total=len(in_protocol),
         to_register=sum(need.missing for need in needs if need.section == "registration"),
+        review_type=facts.review_type,
     )
 
 

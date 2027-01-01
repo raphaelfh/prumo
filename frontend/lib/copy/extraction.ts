@@ -109,7 +109,6 @@ export const extraction = {
     errors_cloneTemplate: 'This was not added to the project',
     errors_republishTemplate: 'The form was not published. Your changes are kept. Try Publish again.',
     errors_updateTemplateStatus: 'This was not changed',
-    templateClonedSuccess: '“{{name}}” is ready. Next, open the Worklist and choose an article to assess.',
     templateActivatedSuccess: 'The project uses it now',
     templateDeactivatedSuccess: 'The project does not use it any more',
     errors_loadSuggestions: 'Error loading suggestions',

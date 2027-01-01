@@ -54,7 +54,7 @@ function ToolChoice({projectId}: {projectId: string}) {
   if (loading || reviewType === undefined) return <ListSkeleton />;
 
   const tools = toolsByFit(globalTemplates, reviewType);
-  const someFit = tools.some((tool) => fitsReviewType(tool.instrument, reviewType));
+  const someFit = tools.some((tool) => fitsReviewType(tool, reviewType));
   const choose = (toolId: string) => {
     setChoosing(toolId);
     void enableTemplate(toolId).finally(() => setChoosing(null));
@@ -77,7 +77,7 @@ function ToolChoice({projectId}: {projectId: string}) {
       ) : (
         <ul className="divide-y divide-border/40 rounded-md border border-border/40">
           {tools.map((tool) => {
-            const fits = fitsReviewType(tool.instrument, reviewType);
+            const fits = fitsReviewType(tool, reviewType);
             const purpose = purposeOf(tool);
             return (
               <li key={tool.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">

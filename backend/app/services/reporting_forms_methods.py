@@ -34,10 +34,8 @@ from app.models.extraction_workflow import (
 from app.schemas.reporting_methods import MethodsForm, MethodsForms
 from app.services.article_scope_service import resolve_scope
 from app.services.exports.extraction.eligibility import eligible_consensus
+from app.services.required_answers import Question, incomplete_assessments
 from app.services.value_semantics import resolve_reviewer_value
-
-#: A question of a report: the entry it stands in, and the field.
-Question = tuple[UUID, UUID]
 
 
 @dataclass
@@ -179,6 +177,7 @@ async def _form(
         name=template.name,
         versions=list(versions),
         published=len(reports),
+        incomplete=len(await incomplete_assessments(db, current)),
         by_one=sum(len(report.people) == 1 for report in reports),
         by_two=sum(len(report.people) > 1 for report in reports),
         questions_by_two=sum(len(report.by_two) for report in reports),
