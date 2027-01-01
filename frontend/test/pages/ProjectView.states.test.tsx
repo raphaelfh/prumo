@@ -6,7 +6,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {MemoryRouter, Route, Routes} from 'react-router';
+import {Link, MemoryRouter, Route, Routes} from 'react-router';
 import type {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -24,6 +24,15 @@ vi.mock('@/components/articles/ArticlesSplitShell', () => ({
 vi.mock('@/components/articles/ArticlesList', () => ({
   ArticlesList: ({articles}: {articles: unknown[]}) => <div data-testid="articles-list">{articles.length} rows</div>,
 }));
+vi.mock('@/components/project/ProjectSettings', async () => {
+  const {useState} = await import('react');
+  return {
+    ProjectSettings: ({projectId}: {projectId: string}) => {
+      const [openedFor] = useState(projectId);
+      return <p>settings of {openedFor}</p>;
+    },
+  };
+});
 vi.mock('@/components/articles/ZoteroImportDialog', () => ({ZoteroImportDialog: () => null}));
 vi.mock('@/components/articles/RISImportDialog', () => ({RISImportDialog: () => null}));
 
@@ -38,12 +47,13 @@ vi.mock('@/services/articleScopeService', async () => (await import('@/test/help
 
 const PROJECT = {id: 'p1', name: 'Project', description: null, review_title: null, condition_studied: null};
 
-function renderView() {
+function renderView(path = '/projects/p1?tab=articles') {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/projects/p1?tab=articles']}>
+      <MemoryRouter initialEntries={[path]}>
         <ProjectProvider>
+          <Link to="/projects/p2?tab=settings">other project</Link>
           <Routes>
             <Route path="/projects/:projectId" element={<ProjectView/>}/>
           </Routes>
@@ -93,6 +103,13 @@ describe('Articles read states', () => {
 describe('Project read states', () => {
   beforeEach(() => {
     vi.mocked(loadProjectArticles).mockResolvedValue({ok: true, data: []} as never);
+  });
+
+  it('another project opens its own Configuration, with nothing of the one before', async () => {
+    renderView('/projects/p1?tab=settings');
+    expect(await screen.findByText('settings of p1')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', {name: 'other project'}));
+    expect(await screen.findByText('settings of p2')).toBeInTheDocument();
   });
 
   it('not found', async () => {

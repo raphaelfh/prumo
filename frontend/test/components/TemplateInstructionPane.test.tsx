@@ -74,6 +74,71 @@ describe('TemplateInstructionPane', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Old text');
   });
 
+  /** A save that is held until `end`, over a server that keeps what it takes. */
+  function heldSave(answer: () => Promise<unknown> = async () => ({})) {
+    let stored = 'Old';
+    let end = () => undefined as void;
+    getTemplateInstruction.mockImplementation(async () => ({project_template_id: 't1', llm_template_instruction: stored, default_instruction: null}));
+    updateTemplateInstruction.mockImplementationOnce(async (_p: string, _t: string, text: string) => {
+      await new Promise<void>((resolve) => {
+        end = resolve;
+      });
+      const answered = await answer();
+      stored = text;
+      return answered;
+    });
+    return () => end();
+  }
+  const saveButton = () => screen.getByRole('button', {name: 'instructionSave'});
+
+  it('what is typed while a save is under way stays, and can be saved', async () => {
+    const end = heldSave();
+    renderPane();
+    const textarea = await screen.findByRole('textbox');
+    await userEvent.type(textarea, ' one');
+    await userEvent.click(saveButton());
+    await userEvent.type(textarea, ' two');
+    end();
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(screen.getByRole('textbox')).toHaveValue('Old one two');
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it('a text taken back while its save is under way is a draft over what was saved', async () => {
+    const end = heldSave();
+    renderPane();
+    const textarea = await screen.findByRole('textbox');
+    await userEvent.type(textarea, '!');
+    await userEvent.click(saveButton());
+    await userEvent.type(textarea, '{Backspace}');
+    end();
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(screen.getByRole('textbox')).toHaveValue('Old');
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it('a text taken back while a save is refused leaves no draft', async () => {
+    const end = heldSave(() => Promise.reject(new Error('no')));
+    const seen: (string | null)[] = [];
+    function Seen() {
+      const [draft, setDraft] = useState<string | null>(null);
+      seen.push(draft);
+      return <TemplateInstructionPane projectId="p1" templateId="t1" draft={draft} onDraftChange={setDraft} />;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Seen />
+      </QueryClientProvider>,
+    );
+    const textarea = await screen.findByRole('textbox');
+    await userEvent.type(textarea, '!');
+    await userEvent.click(saveButton());
+    await userEvent.type(textarea, '{Backspace}');
+    end();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(seen.at(-1)).toBeNull());
+  });
+
   it('a refused save toasts the server message, keeps the draft and refreshes the config status', async () => {
     getTemplateInstruction.mockResolvedValue({project_template_id: 't1', llm_template_instruction: 'Old text', default_instruction: null});
     updateTemplateInstruction.mockRejectedValueOnce(new ApiError('DRAFT_LOCK_HELD', 'Being edited by Ana', 409));

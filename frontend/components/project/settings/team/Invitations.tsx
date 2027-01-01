@@ -21,7 +21,7 @@ import {formatLocalDate} from '@/lib/format-date';
 import {invitationErrorMessage, invitationText} from '@/lib/project/team';
 import {fill} from '@/lib/reporting/fill';
 import type {Invitation, InvitationDraft} from '@/services/projectTeamService';
-import {MEMBER_ROLES, type MemberRole} from '@/types/project';
+import {MEMBER_ROLES} from '@/types/project';
 
 import {RoleSelect} from './RoleSelect';
 
@@ -107,11 +107,13 @@ function InvitationRow({invitation, text, isBusy, onRenew, onRemove}: Invitation
   );
 }
 
+const NOBODY: InvitationDraft = {email: '', role: 'reviewer'};
+
 /** For managers only. */
 export function Invitations({projectId}: {projectId: string}) {
   const emailId = useId();
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<MemberRole>('reviewer');
+  const [typed, setTyped] = useState(NOBODY);
+  const {email, role} = typed;
   const [readyId, setReadyId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const {data: projects} = useProjectsQuery();
@@ -135,10 +137,8 @@ export function Invitations({projectId}: {projectId: string}) {
     event.preventDefault();
     if (send.isPending || !email.trim()) return;
     setReadyId(null);
-    make({email: email.trim(), role}, () => {
-      setEmail('');
-      setRole('reviewer');
-    });
+    // The form stays open meanwhile: the next person, typed already, is not wiped.
+    make({email: email.trim(), role}, () => setTyped((now) => (now === typed ? NOBODY : now)));
   };
 
   const remove = ({id, email: address}: Invitation) =>
@@ -168,10 +168,10 @@ export function Invitations({projectId}: {projectId: string}) {
               aria-describedby={`${emailId}-about`}
               placeholder={t('invitations', 'emailPlaceholder')}
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => setTyped({email: event.target.value, role})}
               className="min-w-[200px] flex-1"
             />
-            <RoleSelect value={role} label={t('invitations', 'role')} onChange={setRole} />
+            <RoleSelect value={role} label={t('invitations', 'role')} onChange={(next) => setTyped({email, role: next})} />
             <Button type="submit" size="sm" variant={ready ? 'outline' : 'default'} disabled={send.isPending}>
               {t('invitations', 'create')}
             </Button>

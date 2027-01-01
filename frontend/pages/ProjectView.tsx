@@ -360,7 +360,7 @@ export default function ProjectView() {
         return <ProtocolPage key={projectId} projectId={projectId || ''} projectName={project.name} />;
 
       case 'settings':
-        return <ProjectSettings projectId={projectId || ''} />;
+        return <ProjectSettings key={projectId} projectId={projectId || ''} />;
 
       case 'overview':
         return (

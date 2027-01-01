@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   useSaveInstructionDraft,
   useTemplateInstruction,
+  type SetInstructionDraft,
 } from "@/hooks/extraction/useTemplateInstruction";
 import { t } from "@/lib/copy";
 
@@ -21,7 +22,7 @@ interface TemplateInstructionPaneProps {
    * decides when to discard it.
    */
   draft: string | null;
-  onDraftChange: (draft: string | null) => void;
+  onDraftChange: SetInstructionDraft;
 }
 
 /** The template-level general AI instruction editor. Hosted inline by the
@@ -53,8 +54,12 @@ export function TemplateInstructionPane({
   const hasOrigin = data.default_instruction != null;
   const shown = draft ?? value;
   const unsaved = draft !== null && draft !== value;
-  /** The one way text gets in, typed or by a button: what is saved already is no draft. */
-  const write = (text: string) => onDraftChange(text === value ? null : text);
+  /**
+   * The one way text gets in, typed or by a button: what is saved already is no draft. While a save
+   * is under way it is one, over the text that is about to be the saved one.
+   */
+  const write = (text: string) =>
+    onDraftChange(text === value && !saving ? null : text);
   // Counted on what is ON SCREEN, not on the saved value: the warning has to
   // clear as the manager fills the slots, not on the next reload.
   const slotCount = (shown.match(CUSTOMIZE_SLOT) ?? []).length;

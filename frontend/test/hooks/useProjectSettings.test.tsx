@@ -185,6 +185,54 @@ describe('useProjectSettings save', () => {
     expect(requests).toEqual([]);
   });
 
+  /** Starts `run` with its request held, types meanwhile, then lets it end. */
+  async function typedDuring(
+    result: {current: ReturnType<typeof useProjectSettings>},
+    run: () => Promise<unknown>,
+    edit: Partial<typeof BASE_ROW>,
+  ) {
+    let ended: Promise<unknown> = Promise.resolve();
+    act(() => {
+      ended = run();
+    });
+    act(() => result.current.updateProject(edit as never));
+    await act(() => ended);
+  }
+
+  it('what is typed while a save is under way stays, unsaved, over what was saved', async () => {
+    const {result} = await harness();
+    act(() => result.current.updateProject({name: 'New'}));
+    h.serverRow.name = 'New';
+    await typedDuring(result, () => result.current.saveProject(), {name: 'New one', description: 'Mine'});
+
+    expect(result.current.project).toMatchObject({name: 'New one', description: 'Mine'});
+    expect(result.current.hasUnsavedChanges).toBe(true);
+    await act(() => result.current.saveProject());
+    expect(requests[1]).toEqual({fields: {name: 'New one', description: 'Mine'}, expected: {name: 'New', description: 'D'}});
+  });
+
+  it('a field taken back while its save is under way is an edit over what was saved', async () => {
+    const {result} = await harness();
+    act(() => result.current.updateProject({name: 'New'}));
+    h.serverRow.name = 'New';
+    await typedDuring(result, () => result.current.saveProject(), {name: 'Old'});
+
+    expect(result.current.project?.name).toBe('Old');
+    expect(result.current.hasUnsavedChanges).toBe(true);
+  });
+
+  it('what is typed while the latest values are read stays, in the contested field too', async () => {
+    const {result} = await harness();
+    replies.push(STALE_NAME);
+    act(() => result.current.updateProject({name: 'New'}));
+    await act(() => result.current.saveProject());
+    h.serverRow.name = 'Agent';
+    await typedDuring(result, () => result.current.loadLatest(), {name: 'Newer', description: 'Mine'});
+
+    expect(result.current.project).toMatchObject({name: 'Newer', description: 'Mine'});
+    expect(result.current.staleFields).toEqual([]);
+  });
+
   it('an edit back to the loaded value sends nothing', async () => {
     const {result} = await harness();
 

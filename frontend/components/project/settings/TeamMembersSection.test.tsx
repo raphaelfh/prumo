@@ -132,6 +132,29 @@ describe('a manager invites', () => {
     expect(await emailField()).toHaveValue('');
   });
 
+  it('the next address, typed while an invitation is made, stays', async () => {
+    let end = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    server.use(
+      http.post(INVITATIONS, async () => {
+        await held;
+        list = [waiting];
+        return ok(waiting);
+      }),
+    );
+    const user = renderTeam();
+    const field = await emailField();
+    await user.type(field, 'cleo@example.com');
+    await user.click(create());
+    await user.clear(field);
+    await user.type(field, 'dora@example.com');
+    end();
+    expect(await screen.findByRole('button', {name: 'Copy invitation'})).toBeInTheDocument();
+    expect(field).toHaveValue('dora@example.com');
+  });
+
   it('says that somebody is in the project already, and keeps what was typed', async () => {
     server.use(http.post(INVITATIONS, () => refuse(409, 'ALREADY_MEMBER')));
     const user = renderTeam();
