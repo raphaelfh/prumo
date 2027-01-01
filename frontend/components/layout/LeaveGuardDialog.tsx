@@ -16,7 +16,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {confirmLeave, forgetExit, noteRefusal} from '@/hooks/useLeaveGuard';
+import {Button} from '@/components/ui/button';
+import {confirmLeave, forgetExit, noteRefusal, saveAndLeave} from '@/hooks/useLeaveGuard';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {anyUnsavedAnswer, watchRefusals, watchUnsavedAnswers} from '@/lib/screening/answerQueues';
 import {noticeText} from '@/lib/screening/notices';
@@ -40,7 +41,7 @@ export const LeaveGuardDialog: React.FC = () => {
   const location = useLocation();
   const {pathname} = location;
   const {projectId, activeSection} = useShellLocation();
-  const holdsEdits = useLeaveGuardStore((state) => state.page !== null);
+  const holdsEdits = useLeaveGuardStore((state) => state.pages.length > 0);
   const holdsText = useAnyStartText();
   const holdsAnswers = useSyncExternalStore(watchUnsavedAnswers, anyUnsavedAnswer);
   const holdsStrategy = useAnyUnsavedStrategy();
@@ -49,7 +50,7 @@ export const LeaveGuardDialog: React.FC = () => {
   const loss =
     waiting &&
     lossText(
-      waiting.page !== null,
+      waiting.pages.length > 0,
       waiting.endsSession && holdsText,
       waiting.endsSession && holdsAnswers,
       waiting.endsSession && holdsStrategy,
@@ -58,6 +59,11 @@ export const LeaveGuardDialog: React.FC = () => {
   // The last words stay while the dialog closes.
   const [words, setWords] = useState(loss);
   if (loss !== null && loss !== words) setWords(loss);
+  // What only the session holds has nothing to save here. The buttons stay while the dialog closes too.
+  const [saves, setSaves] = useState(false);
+  const canSave = waiting ? waiting.canSave && waiting.pages.length > 0 : saves;
+  if (canSave !== saves) setSaves(canSave);
+  const saving = waiting?.saving ?? false;
 
   // The page the question was asked on is gone (start-box text, screening answers and strategies left unsaved have no page of their own to say so).
   useEffect(() => forgetExit, [pathname, activeSection]);
@@ -101,14 +107,18 @@ export const LeaveGuardDialog: React.FC = () => {
     <AlertDialog open={loss !== null} onOpenChange={(next) => !next && forgetExit()}>
       <AlertDialogContent
         onCloseAutoFocus={(event) => {
-          // No trigger owns this dialog: give focus back to whoever asked.
-          const {asker} = useLeaveGuardStore.getState();
-          if (asker?.isConnected) {
+          // No trigger owns this dialog: a save that was refused takes the person to the reason,
+          // and any other end gives focus back to whoever asked.
+          const {asker, goTo} = useLeaveGuardStore.getState();
+          if (goTo) {
+            event.preventDefault();
+            goTo();
+          } else if (asker?.isConnected) {
             event.preventDefault();
             asker.focus();
           }
           // Not kept: the store must not hold a page element once focus is back.
-          useLeaveGuardStore.setState({asker: null});
+          useLeaveGuardStore.setState({asker: null, goTo: null});
         }}
       >
         <AlertDialogHeader>
@@ -118,10 +128,30 @@ export const LeaveGuardDialog: React.FC = () => {
           <AlertDialogDescription>{words}</AlertDialogDescription>
         </AlertDialogBody>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t('layout', 'leaveStay')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={confirmLeave}>
-            {t('layout', 'leaveConfirm')}
-          </AlertDialogAction>
+          {canSave ? (
+            <>
+              <Button
+                variant="ghost"
+                className="text-muted-foreground hover:text-destructive sm:mr-auto"
+                disabled={saving}
+                onClick={confirmLeave}
+              >
+                {t('layout', 'leaveConfirm')}
+              </Button>
+              <AlertDialogCancel>{t('layout', 'leaveStay')}</AlertDialogCancel>
+              {/* Not an AlertDialogAction: the question stays until the save has its answer. */}
+              <Button disabled={saving} onClick={() => void saveAndLeave()}>
+                {saving ? t('layout', 'leaveSaving') : t('layout', 'leaveSave')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <AlertDialogCancel>{t('layout', 'leaveStay')}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={confirmLeave}>
+                {t('layout', 'leaveConfirm')}
+              </AlertDialogAction>
+            </>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -20,3 +20,9 @@ export function resolveProjectSection(searchParams: URLSearchParams): SidebarTab
   const tab = searchParams.get('tab');
   return tab !== null && SECTION_IDS.has(tab) ? (tab as SidebarTabId) : DEFAULT_SECTION;
 }
+
+/** Whether going to `to` from `pathname` keeps the person in this section of this project. */
+export function staysInSection(to: string, pathname: string, section: SidebarTabId): boolean {
+  const target = new URL(to, window.location.origin);
+  return target.pathname === pathname && resolveProjectSection(target.searchParams) === section;
+}

@@ -20,7 +20,14 @@ const auth = vi.hoisted(() => ({
   emit: (_event: string, _session: unknown): void => undefined,
 }));
 /** The stand-in Protocol page: `edit(true)` holds unsaved edits, `edit(false)` is a finished save. */
-const page = vi.hoisted(() => ({edit: (_dirty: boolean): void => undefined, rewrite: (): void => undefined}));
+const page = vi.hoisted(() => ({
+  edit: (_dirty: boolean): void => undefined,
+  /** Edits in a second part of the page, with a guard of its own. */
+  editAside: (_dirty: boolean): void => undefined,
+  rewrite: (): void => undefined,
+  /** While set, the page can save: the test answers for the server. */
+  save: null as null | (() => Promise<'saved' | {goTo: () => void}>),
+}));
 /** While set, the settings page's code is still on its way. */
 const settingsCode = vi.hoisted(() => ({loading: null as null | Promise<void>}));
 
@@ -51,8 +58,19 @@ vi.mock('@/pages/ProjectView', async () => {
     'use no memo'; // hands its setter to the test
     const [dirty, setDirty] = useState(false);
     page.edit = setDirty;
-    useLeaveGuard(dirty, (to) => to.startsWith('/projects/p1?tab=protocol'));
-    return <button type="button">on protocol</button>;
+    const [dirtyAside, setDirtyAside] = useState(false);
+    page.editAside = setDirtyAside;
+    const stays = (to: string) => to.startsWith('/projects/p1?tab=protocol');
+    const move = useLeaveGuard(dirty, stays, {save: page.save ?? undefined});
+    useLeaveGuard(dirtyAside, stays, {save: page.save ?? undefined});
+    const [row, setRow] = useState(1);
+    return (
+      <>
+        <button type="button">on protocol</button>
+        <button type="button">the reason</button>
+        <button type="button" onClick={() => move(() => setRow(row + 1))}>{`row ${row}`}</button>
+      </>
+    );
   }
   function ProjectView() {
     'use no memo'; // hands its rewrite to the test
@@ -286,6 +304,7 @@ beforeEach(() => {
   auth.error = null;
   auth.signOuts = 0;
   settingsCode.loading = null;
+  page.save = null;
 });
 
 describe('leave guard: exits by what would be lost', () => {
@@ -533,6 +552,129 @@ describe('leave guard: while the question is open', () => {
     await answer(layout.leaveStay);
     await waitFor(() => expect(questions()).toHaveLength(0));
     expect(await ask(move, place)).toHaveTextContent(WORDING.edits);
+  });
+});
+
+describe('leave guard: a page that can save', () => {
+  const [, signOut] = SIGN_OUTS;
+  const move = SHARED_MOVES[0];
+  /** The answers of the server to one save each, given by the test. */
+  const server = {saves: 0, answer: (_outcome: 'saved' | {goTo: () => void}): void => undefined};
+  const button = (name: string) => within(screen.getByRole('alertdialog')).getByRole('button', {name});
+  const reason = () => screen.getByRole('button', {name: 'the reason', hidden: true});
+  const goTo = () => reason().focus();
+
+  beforeEach(() => {
+    server.saves = 0;
+    page.save = () => {
+      server.saves += 1;
+      return new Promise((resolve) => {
+        server.answer = resolve;
+      });
+    };
+  });
+
+  it.each([move, signOut])('$name: Save and leave saves first, and leaves once it is saved', async (exit) => {
+    await mount('protocol', 'edits');
+    const start = url();
+    await exit.go('protocol');
+    await answer(layout.leaveSave);
+
+    // On its way: the question stands, one save was sent, and a second press sends no other.
+    expect(button(layout.leaveSaving)).toBeDisabled();
+    expect(button(layout.leaveConfirm)).toBeDisabled();
+    expect([server.saves, url(), auth.signOuts]).toEqual([1, start, 0]);
+
+    await act(async () => {
+      page.edit(false);
+      server.answer('saved');
+    });
+    await waitFor(() => expect(url()).toBe(exit.lands));
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(auth.signOuts).toBe(exit === signOut ? 1 : 0);
+  });
+
+  it('a save that does not go through keeps the person here, at the reason, with the edits still guarded', async () => {
+    await mount('protocol', 'edits');
+    const start = url();
+    await move.go('protocol');
+    await answer(layout.leaveSave);
+    await act(async () => server.answer({goTo}));
+
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    await waitFor(() => expect(reason()).toHaveFocus());
+    expect(url()).toBe(start);
+    expect(closingAsks()).toBe(true);
+
+    // It is asked anew, and may leave without saving then.
+    await move.go('protocol');
+    await answer(layout.leaveConfirm);
+    await waitFor(() => expect(url()).toBe(move.lands));
+  });
+
+  it('Keep editing while it saves: the save lands, and nobody is moved', async () => {
+    await mount('protocol', 'edits');
+    const start = url();
+    await move.go('protocol');
+    await answer(layout.leaveSave);
+    await answer(layout.leaveStay);
+    await act(async () => {
+      page.edit(false);
+      server.answer('saved');
+    });
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(url()).toBe(start);
+  });
+
+  it('start text that signing out would lose too is asked about after the save', async () => {
+    await mount('protocol', 'edits and text');
+    await signOut.go('protocol');
+    await answer(layout.leaveSave);
+    await act(async () => {
+      page.edit(false);
+      server.answer('saved');
+    });
+
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toHaveTextContent(WORDING.text));
+    expect(within(screen.getByRole('alertdialog')).queryByRole('button', {name: layout.leaveSave})).toBeNull();
+    expect(button(layout.leaveConfirm)).toBeEnabled();
+    expect(auth.signOuts).toBe(0);
+  });
+
+  it('two parts of a page hold edits: both are saved before it leaves', async () => {
+    await mount('protocol', 'edits');
+    act(() => page.editAside(true));
+    const start = url();
+    await move.go('protocol');
+    await answer(layout.leaveSave);
+    await act(async () => {
+      page.edit(false);
+      server.answer('saved');
+    });
+    expect([server.saves, url()]).toEqual([2, start]);
+    await act(async () => {
+      page.editAside(false);
+      server.answer('saved');
+    });
+    await waitFor(() => expect(url()).toBe(move.lands));
+  });
+
+  it('a move inside the page asks about its own edits, and runs at once without any', async () => {
+    await mount('protocol', 'nothing');
+    await userEvent.click(screen.getByRole('button', {name: 'row 1'}));
+    act(() => page.edit(true));
+
+    await userEvent.click(screen.getByRole('button', {name: 'row 2'}));
+    await answer(layout.leaveStay);
+    await waitFor(() => expect(screen.getByRole('button', {name: 'row 2'})).toHaveFocus());
+
+    await userEvent.click(screen.getByRole('button', {name: 'row 2'}));
+    await answer(layout.leaveSave);
+    await act(async () => {
+      page.edit(false);
+      server.answer('saved');
+    });
+    expect(await screen.findByRole('button', {name: 'row 3'})).toBeInTheDocument();
   });
 });
 

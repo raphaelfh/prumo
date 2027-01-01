@@ -2,8 +2,8 @@
  * Articles tab: the table on the left, the article panel on the right.
  *
  * The layout, the panel toggle and its shortcuts live in
- * `ListDetailSplitShell`; this file owns the article panel, its dirty-discard
- * guard and the selection edge.
+ * `ListDetailSplitShell`; this file owns the article panel, what leaving its
+ * unsaved edits asks (`useLeaveGuard`) and the selection edge.
  *
  * State split: the URL ASKS for an article and a view (the props below); the
  * shell HOLDS the ones it draws, and whether the panel is expanded. While its
@@ -21,17 +21,9 @@
  * NOT get undone by an unrelated re-render.
  */
 import {type ReactNode, useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useLocation} from 'react-router';
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import type {ArticleFormHandle} from '@/components/articles/ArticleForm';
 import {
   ArticleSidePanel,
   type ArticleSidePanelView,
@@ -39,7 +31,12 @@ import {
 import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import {useIsPhone} from '@/hooks/use-mobile';
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
+import {staysInSection} from '@/lib/projectSection';
+import type {SaveOutcome} from '@/stores/leaveGuard';
+import {canEditArticles} from '@/types/project';
 
 interface ArticlesSplitShellListApi {
   /** Row click: opens the panel on that article. */
@@ -92,15 +89,23 @@ export function ArticlesSplitShell({
   const [panelOpen, setPanelOpen] = useState(hasSelection);
   const phone = useIsPhone();
   const [dirty, setDirty] = useState(false);
-  // Collapsing (the panel toggle or its shortcut) and swapping the article
-  // both wait on the same discard dialog, as does another article (or none)
-  // that the URL asked for: one pending action models the three.
-  const [pendingAction, setPendingAction] = useState<
-    {type: 'select'; id: string} | {type: 'collapse'} | {type: 'follow'; to: ArticleSelection | null} | null
-  >(null);
+  const formRef = useRef<ArticleFormHandle>(null);
+  const {pathname} = useLocation();
+  const {role} = useProjectMemberRole(projectId);
+
+  const save = async (): Promise<SaveOutcome> => {
+    const outcome = (await formRef.current?.save()) ?? 'saved';
+    // What stands in the way is in the form: bring it back from under Sources or another side of the article.
+    if (outcome !== 'saved' && held && (!active || held.view !== 'details')) onRestore({...held, view: 'details'});
+    return outcome;
+  };
+  // Both views of the Articles page keep the form, whatever article the address names: the shell asks about that itself.
+  const ask = useLeaveGuard(dirty, (to) => staysInSection(to, pathname, 'articles'), {
+    save: canEditArticles(role) ? save : undefined,
+  });
 
   // The request that was refused, until the held article is back in the URL: asked about once.
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{key: string; to: ArticleSelection | null; asks: boolean} | null>(null);
   const [wasActive, setWasActive] = useState(active);
   if (wasActive !== active) setWasActive(active);
   // Adjusted during render, so no frame shows the new selection with the old panel.
@@ -109,13 +114,12 @@ export function ArticlesSplitShell({
     if (request === keyOf(held)) {
       if (refused !== null) setRefused(null);
       if (asked && asked.view !== held?.view) setHeld(asked);
-    } else if (request !== refused) {
+    } else if (request !== refused?.key) {
       if (!wasActive && asked === null) {
         // Back from Sources by an address that names no article: nobody closed this one.
-        setRefused(request);
+        setRefused({key: request, to: null, asks: false});
       } else if (dirty) {
-        setRefused(request);
-        setPendingAction({type: 'follow', to: asked});
+        setRefused({key: request, to: asked, asks: true});
       } else {
         // Without edits there is nothing to ask. "Add article" routes straight to mode=add. A panel
         // the user collapsed stays collapsed while the selection does not change.
@@ -127,6 +131,13 @@ export function ArticlesSplitShell({
   }
   const putBack = useEffectEvent(() => {
     if (held) onRestore(held);
+    if (!refused?.asks) return;
+    const {to} = refused;
+    ask(() => {
+      setDirty(false);
+      if (to) onRestore(to);
+      else onDismiss();
+    });
   });
   useEffect(() => {
     if (refused !== null) putBack();
@@ -164,11 +175,8 @@ export function ArticlesSplitShell({
   const handleArticleClick = (id: string) => {
     // Only a genuine swap is guarded: re-clicking the open article is a no-op,
     // and nagging there would make the guard feel broken.
-    if (dirty && id !== held?.articleId) {
-      setPendingAction({type: 'select', id});
-      return;
-    }
-    selectArticle(id);
+    if (id === held?.articleId) selectArticle(id);
+    else ask(() => selectArticle(id));
   };
 
   const collapsePanel = () => {
@@ -179,14 +187,6 @@ export function ArticlesSplitShell({
     // On a phone this is "Back to list": the selection goes too, or "Add article"
     // would route to the one already there and open nothing.
     if (phone && hasSelection) onDismiss();
-  };
-
-  const requestCollapse = () => {
-    if (dirty) {
-      setPendingAction({type: 'collapse'});
-      return;
-    }
-    collapsePanel();
   };
 
   const listApi: ArticlesSplitShellListApi = {
@@ -202,7 +202,9 @@ export function ArticlesSplitShell({
       onViewChange={onViewChange}
       onDismiss={() => latestCloseForm.current('dismiss')}
       onComplete={() => latestCloseForm.current('complete')}
+      dirty={dirty}
       onDirtyChange={setDirty}
+      formRef={formRef}
     />
   ) : (
     <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
@@ -213,53 +215,15 @@ export function ArticlesSplitShell({
     </div>
   );
 
-  const discardDialog = (
-    <AlertDialog
-      open={pendingAction !== null}
-      onOpenChange={(open) => !open && setPendingAction(null)}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('articles', 'panelDiscardTitle')}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t('articles', 'panelDiscardBody')}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('articles', 'panelDiscardCancel')}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              const action = pendingAction;
-              setPendingAction(null);
-              if (action?.type === 'select') selectArticle(action.id);
-              else if (action?.type === 'collapse') collapsePanel();
-              else if (action?.type === 'follow') {
-                setDirty(false);
-                if (action.to) onRestore(action.to);
-                else onDismiss();
-              }
-            }}
-          >
-            {t('articles', 'panelDiscardConfirm')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-
   return (
-    <>
-      <ListDetailSplitShell
-        list={list(listApi)}
-        panel={panelBody}
-        panelOpen={panelOpen}
-        // Opening is never guarded (nothing to lose); closing goes through the
-        // discard confirm.
-        onPanelOpenChange={(open) => (open ? setPanelOpen(true) : requestCollapse())}
-        idPrefix="articles-shell"
-        toggleLabel={t('articles', 'panelToggle')}
-      />
-      {discardDialog}
-    </>
+    <ListDetailSplitShell
+      list={list(listApi)}
+      panel={panelBody}
+      panelOpen={panelOpen}
+      // Opening is never guarded: nothing to lose.
+      onPanelOpenChange={(open) => (open ? setPanelOpen(true) : ask(collapsePanel))}
+      idPrefix="articles-shell"
+      toggleLabel={t('articles', 'panelToggle')}
+    />
   );
 }

@@ -11,7 +11,7 @@ import {useLocation, useNavigate, useNavigationType, useSearchParams} from 'reac
 
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import {useGuardedNavigate, useLeaveGuard} from '@/hooks/useLeaveGuard';
-import {resolveProjectSection} from '@/lib/projectSection';
+import {staysInSection} from '@/lib/projectSection';
 import {ARTICLES_VIEW_PARAM, articlesViewOf} from '@/lib/protocol/view';
 
 const PARAM = 'searchPanel';
@@ -70,12 +70,13 @@ export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackF
     return `${location.pathname}?${params.toString()}`;
   };
 
-  // One guard for the page: a second `useLeaveGuard` would overwrite it.
   useLeaveGuard(unsaved, (to) => {
-    const target = new URL(to, window.location.origin);
-    const inPage = target.pathname === location.pathname && resolveProjectSection(target.searchParams) === 'articles';
-    // From Articles any address of Sources finds the panel again.
-    return inPage && (!active || articlesViewOf(target.searchParams) === 'articles' || target.searchParams.get(PARAM) === held);
+    const target = new URL(to, window.location.origin).searchParams;
+    return (
+      staysInSection(to, location.pathname, 'articles') &&
+      // From Articles any address of Sources finds the panel again.
+      (!active || articlesViewOf(target) === 'articles' || target.get(PARAM) === held)
+    );
   });
 
   // Opened by its URL: put the list under the panel, so Back lands in the section.

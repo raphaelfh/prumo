@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Input} from '@/components/ui/input';
 import {cn} from '@/lib/utils';
@@ -8,6 +8,8 @@ import {MinusCircle, Plus, Tag} from 'lucide-react';
 interface ArticleKeywordsFieldProps {
     value: string[];
     onChange: (keywords: string[]) => void;
+    /** Told while the box holds a keyword that is not in the list yet. */
+    onTyping: (typing: boolean) => void;
     disabled?: boolean;
     /** id of the new-keyword input (accessibility with SettingsField) */
     draftInputId?: string;
@@ -22,12 +24,20 @@ function headerLabel(count: number): string {
 export function ArticleKeywordsField({
                                          value,
                                          onChange,
+                                         onTyping,
                                          disabled,
                                          draftInputId = 'article_keywords_draft',
                                          className,
                                      }: ArticleKeywordsFieldProps) {
     const [draft, setDraft] = useState('');
     const inputRef = useRef<HTMLInputElement>(null);
+
+    const typing = draft.trim() !== '';
+    useEffect(() => {
+        if (!typing) return undefined;
+        onTyping(true);
+        return () => onTyping(false);
+    }, [typing, onTyping]);
 
     const commitDraft = () => {
         const trimmed = draft.trim();

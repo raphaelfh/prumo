@@ -64,7 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(createProject).mockResolvedValue(CREATED);
   clearAllStartText();
-  useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
 });
 
 describe('creating a project', () => {
@@ -199,7 +199,9 @@ describe('creating a project', () => {
 
   it('unsaved edits: nothing is noted until the person leaves', async () => {
     keepStartText(NEW_PROJECT, IDEA);
-    useLeaveGuardStore.setState({page: {stays: () => false}});
+    useLeaveGuardStore.setState({
+      pages: [{stays: () => false, confirmed: () => {}, canSave: () => false, save: async () => 'saved'}],
+    });
     const {result, create} = mount();
 
     expect(await create({how: 'draft'})).toBe('created');
