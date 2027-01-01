@@ -221,8 +221,9 @@ export function HITLExportDialog({
         const selectedIsEligible =
             reviewerId !== null && reviewers.some((r) => r.id === reviewerId);
         if (!selectedIsEligible) {
-            const self = reviewers.find((r) => r.id === userId);
-            setReviewerId(self ? self.id : null);
+            const next = reviewers.find((r) => r.id === userId)?.id ?? null;
+            // Setting state during render always renders again, even to the same value.
+            if (next !== reviewerId) setReviewerId(next);
         }
     }
 

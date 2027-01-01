@@ -323,6 +323,18 @@ describe("HITLExportDialog", () => {
         expect(screen.getByTestId("extraction-export-submit")).toBeDisabled();
     });
 
+    it("opens Single-user for a manager who reviewed nothing, with no reviewer picked", async () => {
+        useEligibleReviewersMock.mockReturnValue({
+            data: [{id: "someone-else", name: "Someone Else"}],
+            isLoading: false,
+        });
+        const user = userEvent.setup();
+        renderDialog();
+        await user.click(screen.getByLabelText(/Single user/i));
+        expect(screen.getByLabelText(/Single user/i)).toBeChecked();
+        expect(screen.getByRole("button", {name: /^Export$/})).toBeDisabled();
+    });
+
     it("labels the shapes for their readers (§3)", () => {
         renderDialog();
         expect(screen.getByLabelText(/Review workbook/i)).toBeChecked();
