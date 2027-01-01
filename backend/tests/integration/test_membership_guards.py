@@ -415,6 +415,21 @@ async def test_create_decision_403_for_non_member(
 
 
 @pytest.mark.asyncio
+async def test_keep_published_403_for_non_member(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    outsider_user: UUID,
+) -> None:
+    run_id, _, instance_id, field_id = await _provision_run_for_outsider(db_session, outsider_user)
+
+    res = await db_client.post(
+        f"/api/v1/runs/{run_id}/decisions/keep-published",
+        json={"coordinates": [{"instance_id": str(instance_id), "field_id": str(field_id)}]},
+    )
+    assert res.status_code == 403, res.text
+
+
+@pytest.mark.asyncio
 async def test_create_consensus_403_for_non_member(
     db_client: AsyncClient,
     db_session: AsyncSession,

@@ -44,6 +44,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ i1_f1: 'Retrospective cohort' }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
       />,
@@ -72,6 +73,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ i1_f1: { value: 'Retrospective cohort' } }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
       />,
@@ -92,6 +94,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
       />,
@@ -106,6 +109,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
       />,

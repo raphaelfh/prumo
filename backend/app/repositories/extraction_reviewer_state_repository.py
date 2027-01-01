@@ -2,11 +2,11 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.extraction_workflow import ExtractionReviewerState
+from app.models.extraction_workflow import ExtractionReviewerDecision, ExtractionReviewerState
 
 
 class ExtractionReviewerStateRepository:
@@ -68,3 +68,23 @@ class ExtractionReviewerStateRepository:
             ExtractionReviewerState.field_id == field_id,
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def current_decisions(
+        self, run_id: UUID, reviewer_id: UUID
+    ) -> list[ExtractionReviewerDecision]:
+        """One reviewer's current decision per coordinate they decided on the run."""
+        stmt = (
+            select(ExtractionReviewerDecision)
+            .join(
+                ExtractionReviewerState,
+                and_(
+                    ExtractionReviewerState.run_id == ExtractionReviewerDecision.run_id,
+                    ExtractionReviewerState.current_decision_id == ExtractionReviewerDecision.id,
+                ),
+            )
+            .where(
+                ExtractionReviewerState.run_id == run_id,
+                ExtractionReviewerState.reviewer_id == reviewer_id,
+            )
+        )
+        return list((await self.db.scalars(stmt)).all())

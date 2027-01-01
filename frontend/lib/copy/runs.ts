@@ -37,8 +37,33 @@ export const runs = {
   statusViewDivergence: 'View',
   statusYouReviewAs: 'You review as {{role}}',
   statusRevisionNote: 'This run is a revision of a published version.',
-  // PrimaryAction
-  requiredOfTotal: '{{done}} of {{total}} required',
+  // PrimaryAction: what the button does, or why it waits
+  finishTooltip: 'Tell the team you are done with this article, and open the next one.',
+  finishedTooltip: 'You finished this article. You can still change your answers. Click to open the next article.',
+  finishBlocked: 'Required fields still empty: {{count}}.',
+  nextGap: 'Next: {{field}}, in {{place}}',
+  approveNothingRecorded: 'Nobody has answered yet, so there is nothing to publish. Use More options to reopen the form.',
+  approveConflicts: 'Questions with different answers still to settle: {{count}}.',
+  nextArticle: 'Next: {{title}}',
+  untitledArticle: 'Untitled article',
+  backToList: 'You are back at the list of articles.',
+  // Questions before a step other people feel (lib/runs/runQuestions)
+  reopenRevisionTitle: 'Reopen this article?',
+  reopenRevisionEffect: 'The article leaves the export until it is published again.',
+  reopenRevisionKeep: 'The published values stay in the form, and you can keep them with one click.',
+  reopenRevisionConfirm: 'Reopen',
+  finishTitle: 'Finish with questions left?',
+  finishLeft: 'Required questions you have not answered: {{count}}.',
+  finishEffect: 'You can still come back and answer them until consensus starts.',
+  finishConfirm: 'Finish',
+  startConsensusTitle: 'Start consensus now?',
+  startConsensusReady: 'Finished: {{ready}} of {{total}} reviewers.',
+  startConsensusEffect: 'Nobody can change their answers after this, unless you reopen the form.',
+  finalizeTitle: 'Publish anyway?',
+  finalizeConfirm: 'Publish',
+  finalizeUnanswered: 'Required questions with no answer: {{count}}.',
+  finalizeMissingReviewers: 'Reviewers who answered: {{count}} of {{total}}.',
+  finalizeSingleFiller: 'Questions answered by only one person: {{count}}.',
   // Transition label
   finalize: 'Finalize',
   // Reviewers
@@ -55,7 +80,9 @@ export const runs = {
   // SaveSlot
   saved: 'Saved',
   saving: 'Saving…',
-  saveFailed: 'Save failed',
+  saveFailed: 'Not saved',
+  saveRetry: 'Try again',
+  saveFailedElsewhere: 'Your last change on the article you left was not saved.',
   // Menu
   more: 'More options',
   // AIActions (single menu button)
@@ -115,5 +142,17 @@ export const runs = {
   reopenForRevision: 'Reopen for revision',
   reopening: 'Reopening…',
   revisionDerivedFrom: 'Derived from a previous version',
+  // Reopened article: what was published, beside each question
+  publishedBefore: 'Published before: {{value}}',
+  publishedKeep: 'Keep',
+  publishedKeepLabel: 'Keep the published answer: {{question}}',
+  publishedKeepAll: 'Keep all published values ({{count}})',
+  // Consensus started: why a reviewer's form is locked
+  lockedByConsensusExtraction:
+    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the extraction.',
+  lockedByConsensusAssessment:
+    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the assessment.',
+  // A reviewer whose name is not known (yet)
+  reviewerUnnamed: 'Reviewer',
 } as const;
 

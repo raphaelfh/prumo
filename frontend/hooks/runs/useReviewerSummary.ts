@@ -19,6 +19,7 @@
  */
 
 
+import { isValueEmpty } from "@/lib/extraction/valueSemantics";
 import { coordKey } from "@/lib/runs/coord";
 import { stableStringify } from "@/lib/runs/valueEquality";
 
@@ -38,7 +39,7 @@ export interface ReviewerSummary {
   divergentCoords: Set<string>;
   /** Coords with at least one non-reject decision — useful for "filled" stats. */
   filledCoords: Set<string>;
-  /** All distinct (instance, field) coords any reviewer has touched. */
+  /** All distinct (instance, field) coords any reviewer has answered. */
   touchedCoords: Set<string>;
 }
 
@@ -101,6 +102,9 @@ export function useReviewerSummary(
 
     for (const d of latestByReviewerCoord.values()) {
       reviewers.add(d.reviewer_id);
+      // A cleared answer is no answer: the server publishes without it, so it
+      // neither disagrees with a peer's nor fills a required question.
+      if (d.decision === "edit" && isValueEmpty(d.value)) continue;
       const ck = coordKey(d.instance_id, d.field_id);
       touchedCoords.add(ck);
       if (d.decision !== "reject") filledCoords.add(ck);

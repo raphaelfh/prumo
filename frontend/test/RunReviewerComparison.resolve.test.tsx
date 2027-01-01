@@ -54,21 +54,19 @@ function buildResolution(
   over: Partial<ComparisonResolution> & {
     consensusDecisions?: Parameters<typeof deriveConsensusResolution>[0]['consensusDecisions'];
     divergentCoords?: ReadonlySet<string>;
+    decisionCount?: number;
   } = {},
 ): ComparisonResolution {
   const view = deriveConsensusResolution({
     consensusDecisions: over.consensusDecisions ?? [],
     publishedCoords: new Set(),
     divergentCoords: over.divergentCoords ?? new Set(['inst-1_field-1']),
-    decisionCountByCoord: new Map([['inst-1_field-1', 2]]),
+    decisionCountByCoord: new Map([['inst-1_field-1', over.decisionCount ?? 2]]),
     participantCount: 2,
     requiredCoords: [],
   });
   return {
-    statusByCoord: view.statusByCoord,
-    resolvedByCoord: view.resolvedByCoord,
-    needsAttentionCount: view.needsAttentionCount,
-    resolvedCount: view.resolvedCount,
+    view,
     disabled: over.disabled ?? false,
     peersRevealed: over.peersRevealed ?? true,
     onSelectExisting: over.onSelectExisting ?? vi.fn(),
@@ -83,6 +81,7 @@ const renderResolve = (resolution: ComparisonResolution, aiTrace?: ConsensusTrac
       entityTypes={entityTypes}
       instances={instances}
       ownValues={{}}
+      currentUserId="me"
       reviewerLabelById={reviewerLabelById}
       reviewerAvatarById={reviewerAvatarById}
       resolution={resolution}
@@ -98,12 +97,30 @@ describe('RunReviewerComparison — read-only mode (regression)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ 'inst-1_field-1': { value: 'Maybe' } }}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
       />,
     );
     expect(screen.getByText('youLabel')).toBeInTheDocument();
     expect(screen.queryByTestId('consensus-filters')).not.toBeInTheDocument();
+  });
+});
+
+describe('RunReviewerComparison — the caller in read-only mode', () => {
+  it('is the You column only, never one more reviewer', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={decisionsByCoord}
+        entityTypes={entityTypes}
+        instances={instances}
+        ownValues={{}}
+        currentUserId="user-a"
+        reviewerLabelById={reviewerLabelById}
+        reviewerAvatarById={reviewerAvatarById}
+      />,
+    );
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['fieldLabel', 'youLabel', reviewerLabelById['user-b']]);
   });
 });
 
@@ -118,6 +135,33 @@ describe('RunReviewerComparison — resolve mode', () => {
     );
     // The conflict row is visible under the default attention filter.
     expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toBeInTheDocument();
+  });
+
+  it('an answer by one person is not something to settle: it has its own filter', () => {
+    renderResolve(buildResolution({ divergentCoords: new Set(), decisionCount: 1 }));
+    expect(screen.getByTestId('consensus-filter-attention')).toHaveTextContent('0');
+    expect(screen.queryByTestId('consensus-coord-inst-1_field-1')).not.toBeInTheDocument();
+    const single = screen.getByTestId('consensus-filter-single');
+    expect(single).toHaveTextContent('1');
+    fireEvent.click(single);
+    expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toBeInTheDocument();
+  });
+
+  it('never shows an id where a name is not known yet', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={decisionsByCoord}
+        entityTypes={entityTypes}
+        instances={instances}
+        ownValues={{}}
+        currentUserId="me"
+        reviewerLabelById={{}}
+        reviewerAvatarById={{}}
+        resolution={buildResolution()}
+      />,
+    );
+    expect(screen.getAllByText('reviewerUnnamed')).toHaveLength(2);
+    expect(screen.queryByText(/user-a/)).not.toBeInTheDocument();
   });
 
   it('adopt calls onSelectExisting with the chosen decision id', () => {
@@ -244,6 +288,7 @@ describe('RunReviewerComparison — resolve mode', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
         resolution={buildResolution({ divergentCoords: new Set() })}
@@ -272,6 +317,7 @@ describe('RunReviewerComparison — resolve mode', () => {
         entityTypes={entityTypesTwoFields}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         resolution={buildResolution()}
@@ -323,6 +369,7 @@ describe('RunReviewerComparison — per-cell AI trace (D1/D4)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         resolution={resolution}
@@ -432,6 +479,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         aiTrace={aiTrace}
@@ -447,6 +495,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
       />,
@@ -464,6 +513,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
         aiTrace={aiTrace}

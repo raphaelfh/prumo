@@ -53,6 +53,7 @@ import { rationaleGapCoords } from "@/lib/qa/rationaleGaps";
 import { outOfScopeSectionsOnForm } from "@/lib/qa/studyTypeScope";
 import { coordKey } from "@/lib/runs/coord";
 import { isRunEditable } from "@/lib/runs/editability";
+import { runAnswers } from "@/lib/runs/requiredCoords";
 import { firstPendingInstanceId } from "@/lib/runs/suggestionLocate";
 
 export default function QualityAssessmentFullScreen() {
@@ -125,7 +126,7 @@ export default function QualityAssessmentFullScreen() {
     currentUserId: userId,
     enabled: permissions.userRole !== "viewer",
   });
-  const { values, updateValue, saveState, lastSavedAt, saveNow } = runValues;
+  const { values, updateValue, lastSavedAt, saveNow } = runValues;
 
   // AI suggestions over the session's instances. ``runId`` scopes the
   // suggestion query so a parallel extraction run on the same article doesn't
@@ -192,21 +193,6 @@ export default function QualityAssessmentFullScreen() {
   // The form's section layout: the header's suggestion locate opens a section through it.
   const sectionNavRef = useRef<SectionNavHandle>(null);
 
-  const lifecycle = useRunLifecycleScreen({
-    kind: "qa",
-    projectId,
-    runId: session?.runId ?? null,
-    runDetail,
-    permissions,
-    currentUserId: userId ?? "",
-    saveNow,
-    goToNextArticle: worklist.goToNextArticle,
-    // Owed override rationales, and what strands the run without them: see
-    // lib/qa/rationaleGaps.
-    requiredCoords: rationaleGapCoords(runDetail?.derived_judgments, session?.instancesByEntityType),
-    refetchSession,
-  });
-
   // Step-2 scope (PROBAST+AI v2): the `scope_rules` frozen in the run's
   // pinned template version name the sections the classified study type takes
   // out of play — the rules the finalize gate and the derivation read, so
@@ -222,6 +208,41 @@ export default function QualityAssessmentFullScreen() {
 
   // The rendered domains and the section rail over them, shared with extraction.
   const sectionNav = useQASectionNav(domains, session?.instancesByEntityType, values, outOfScope);
+
+  // What nobody answered, for the question before publishing: the run's answers,
+  // not the caller's, decide both the scope and what is missing.
+  const answers = runAnswers(runDetail);
+  const runScope = outOfScopeSectionsOnForm(
+    runDetail ? { scope_rules: runDetail.scope_rules ?? null } : null,
+    domains,
+    session?.instancesByEntityType,
+    answers,
+  );
+  const unansweredRequired = domains
+    .filter((domain) => !runScope.has(domain.entityType.name))
+    .flatMap((domain) => {
+      const instanceId = session?.instancesByEntityType[domain.entityType.id];
+      return instanceId ? domain.fields.filter((f) => f.is_required).map((f) => coordKey(instanceId, f.id)) : [];
+    })
+    .filter((key) => !(key in answers)).length;
+
+  const lifecycle = useRunLifecycleScreen({
+    kind: "qa",
+    ownLeft: sectionNav.questions.filter((question) => question.pending).length,
+    unanswered: unansweredRequired,
+    projectId,
+    runId: session?.runId ?? null,
+    runDetail,
+    permissions,
+    currentUserId: userId ?? "",
+    values,
+    saveNow,
+    goToNextArticle: worklist.goToNextArticle,
+    // Owed override rationales, and what strands the run without them: see
+    // lib/qa/rationaleGaps.
+    requiredCoords: rationaleGapCoords(runDetail?.derived_judgments, session?.instancesByEntityType),
+    refetchSession,
+  });
 
   // Compare/consensus inputs derived from the QA template tree: one instance
   // per domain (session.instancesByEntityType), shaped for the shared
@@ -288,7 +309,6 @@ export default function QualityAssessmentFullScreen() {
     await refreshAISuggestions();
   };
 
-  const versionLabel = template ? `v${template.version}` : "";
   const ready = !loading && !error && !!template && !!session;
   const showForm = ready && !lifecycle.inConsensusStage;
 
@@ -314,6 +334,7 @@ export default function QualityAssessmentFullScreen() {
             entityTypes={compareEntityTypes}
             instances={compareInstances}
             ownValues={values}
+            currentUserId={userId ?? null}
             reviewerLabelById={lifecycle.reviewers.profiles.labelById}
             reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
           />
@@ -321,7 +342,7 @@ export default function QualityAssessmentFullScreen() {
       ) : null}
 
       {showForm && template && session && !lifecycle.compare.active ? (
-        <SectionNavLayout ref={sectionNavRef} items={sectionNav.items} activeId={sectionNav.activeId} onSelect={sectionNav.scrollToSection} onActivate={sectionNav.activateSection}>
+        <SectionNavLayout ref={sectionNavRef} items={sectionNav.items} activeId={sectionNav.activeId} questions={sectionNav.questions} onSelect={sectionNav.scrollToSection} onActivate={sectionNav.activateSection}>
           <div className="space-y-3">
             {template.description ? (
               <p className="text-sm text-muted-foreground">
@@ -400,30 +421,23 @@ export default function QualityAssessmentFullScreen() {
       reader={reader}
       projectId={projectId}
       articleId={articleId}
-      title={template?.name ?? ""}
+      title={worklist.currentArticle?.title ?? ""}
       titleAdornment={
-        <>
-          {/* QA kind badge — compact identifier next to breadcrumb */}
-          <Badge
-            variant="outline"
-            className="border-warning/30 bg-warning/10 text-warning shrink-0"
-            data-testid="qa-kind-badge"
-          >
-            {t("qa", "badge")}
-          </Badge>
-          {versionLabel ? (
-            <span
-              className="text-xs text-muted-foreground shrink-0"
-              data-testid="qa-template-name"
-            >
-              {versionLabel}
-            </span>
-          ) : null}
-        </>
+        // Which tool this is: the title is the article's, as on the extraction screen.
+        <Badge
+          variant="outline"
+          className="max-w-24 shrink-0 gap-1 border-warning/30 bg-warning/10 text-warning @[64rem]/headerbar:max-w-64"
+          data-testid="qa-kind-badge"
+          title={template ? `${t("qa", "badge")} · ${template.name} v${template.version}` : t("qa", "badge")}
+        >
+          <span className="sr-only">{t("qa", "badge")} </span>
+          <span className="truncate">{template?.name || t("qa", "badge")}</span>
+          {template && <span className="sr-only @[64rem]/headerbar:not-sr-only"> v{template.version}</span>}
+        </Badge>
       }
       // Signaling questions are optional: no completeness metric.
       progress={{ completed: 0, total: 0, pct: 0 }}
-      save={{ state: saveState, lastSavedAt }}
+      values={runValues}
       ai={{
         pendingCount: lifecycle.finalized ? 0 : countActionableSuggestions(aiSuggestions),
         canExtract: canRunAI && !!(session && runDetail && isRunEditable(runDetail.run.stage)),

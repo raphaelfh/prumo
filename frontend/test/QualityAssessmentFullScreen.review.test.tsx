@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // declare the full set itself. Only the factory BODIES are shared — pulled in
 // with `await import`, the one form that is safe against that hoisting.
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   Toaster: () => null,
 }));
 
@@ -107,18 +107,14 @@ describe("QualityAssessmentFullScreen", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders header with QA badge + template name + version", async () => {
+  it("names the article in the title, and the tool with its version in the badge", async () => {
     renderQaPage();
-    // Kind badge shows the full 'Quality Assessment' label (reverted from short 'QA').
-    expect(screen.getByTestId("qa-kind-badge")).toHaveTextContent("Quality Assessment");
-    // Template name is now in the Breadcrumb crumb; version is in qa-template-name.
     await waitFor(() =>
-      expect(screen.getByTestId("qa-template-name")).toHaveTextContent(
-        /v1\.0\.0/,
-      ),
+      expect(screen.getByTestId("qa-kind-badge")).toHaveTextContent("Quality Assessment PROBAST v1.0.0"),
     );
-    // Template name appears in the breadcrumb.
-    expect(screen.getByText("PROBAST")).toBeInTheDocument();
+    expect(
+      await within(screen.getByRole("navigation", { name: "breadcrumb" })).findByText("First article"),
+    ).toBeInTheDocument();
   });
 
   it("AssessmentShell shows PDF panel toggle only in header (no in-shell toggle when pdfState provided)", async () => {
@@ -260,7 +256,7 @@ describe("QualityAssessmentFullScreen", () => {
     expect(sideEffects).toHaveLength(0);
   });
 
-  it("extract: manager primary action is Start consensus — advances to consensus ONLY, never finalizes", async () => {
+  it("extract: a manager starts consensus from the menu — advances to consensus ONLY, never finalizes", async () => {
     mockedPermissions.mockReturnValue({
       ...BLIND_PERMISSIONS,
       userRole: "manager" as const,
@@ -271,9 +267,12 @@ describe("QualityAssessmentFullScreen", () => {
     vi.mocked(apiClient).mockClear();
 
     renderQaPage();
-    const button = await screen.findByRole("button", { name: /start consensus/i });
-    await waitFor(() => expect(button).not.toHaveAttribute("disabled"));
-    await userEvent.click(button);
+    // Nobody finished: it waits in the menu, and asks first.
+    await userEvent.click(await screen.findByRole("button", { name: /more options/i }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /start consensus/i }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: /start consensus/i }),
+    );
 
     await waitFor(() => {
       const advances = vi.mocked(apiClient).mock.calls.filter(([url]) =>
@@ -606,8 +605,8 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     await userEvent.click(screen.getByRole("button", { name: /approve & finalize/i }));
-    expect(toast.error).toHaveBeenCalledWith(
-      expect.stringMatching(/nothing recorded to publish/i),
+    expect(toast.info).toHaveBeenCalledWith(
+      expect.stringMatching(/there is nothing to publish/i),
     );
     expect(
       vi.mocked(apiClient).mock.calls.some(([url]) => String(url).includes("approve-finalize")),
@@ -641,9 +640,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     const button = await screen.findByRole("button", { name: /approve & finalize/i });
     await userEvent.click(button);
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        expect.stringMatching(/resolve every diverging question/i),
-      );
+      expect(toast.info).toHaveBeenCalledWith("Questions with different answers still to settle: 1.");
     });
     const finalizePosts = vi.mocked(apiClient).mock.calls.filter(([url]) =>
       typeof url === "string" && url.includes("/approve-finalize"),

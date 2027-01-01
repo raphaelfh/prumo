@@ -1,8 +1,7 @@
 /**
  * ConsensusResolutionPanel — the thin container that wires the run aggregate
- * into the resolve-mode compare table + the optional finalize bar. The row-level
- * interactions live in RunReviewerComparison.resolve.test; here we cover the
- * container's own logic: the finalize gate and the canResolve fallback.
+ * into the resolve-mode compare table. The row-level interactions live in
+ * RunReviewerComparison.resolve.test; here we cover the canResolve fallback.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,10 +9,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
-import type {
-  ReviewerDecisionResponse,
-  RunDetailResponse,
-} from '@/hooks/runs/types';
+import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
+import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
 import type { ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
 
 const dec = (over: Partial<ReviewerDecisionResponse>): ReviewerDecisionResponse => ({
@@ -52,96 +49,36 @@ const entityTypes = [
 ];
 const instances = [{ id: 'inst-1', entity_type_id: 'et1' }];
 
-const makeRunDetail = (
-  consensus_decisions: RunDetailResponse['consensus_decisions'] = [],
-): RunDetailResponse => ({
-  run: {
-    id: 'run-1',
-    project_id: 'p1',
-    article_id: 'a1',
-    template_id: 't1',
-    kind: 'extraction',
-    version_id: 'v1',
-    stage: 'consensus',
-    status: 'running',
-    hitl_config_snapshot: { reviewer_count: 2 },
-    parameters: {},
-    results: {},
-    created_at: '2026-04-28T09:00:00Z',
-    created_by: 'user-a',
-  },
-  proposals: [],
-  decisions: conflict,
-  consensus_decisions,
-  published_states: [],
+const resolution = deriveConsensusResolution({
+  consensusDecisions: [],
+  publishedCoords: new Set(),
+  divergentCoords: summary.divergentCoords,
+  decisionCountByCoord: new Map([['inst-1_field-1', 2]]),
+  participantCount: 2,
+  requiredCoords: [],
 });
 
 const baseProps = {
+  resolution,
   summary,
   entityTypes,
   instances,
   ownValues: {},
   reviewerLabelById: { 'user-a': 'Alice', 'user-b': 'Bob' },
   reviewerAvatarById: { 'user-a': null, 'user-b': null },
-  requiredCoords: [] as string[],
   isResolving: false,
-  isFinalizing: false,
   peersRevealed: true,
   onSelectExisting: vi.fn(),
   onManualOverride: vi.fn(),
-  onFinalize: vi.fn(),
 };
 
 describe('ConsensusResolutionPanel', () => {
-  it('finalize bar is disabled while a conflict is unresolved (showFinalize)', () => {
-    render(
-      <ConsensusResolutionPanel
-        {...baseProps}
-        runDetail={makeRunDetail([])}
-        canResolve
-        showFinalize
-      />,
-    );
-    expect(screen.getByTestId('consensus-finalize-button')).toBeDisabled();
-  });
-
-  it('finalize enables once the conflict is resolved and fires onFinalize', () => {
-    const onFinalize = vi.fn();
-    render(
-      <ConsensusResolutionPanel
-        {...baseProps}
-        onFinalize={onFinalize}
-        runDetail={makeRunDetail([
-          {
-            id: 'cons-1',
-            run_id: 'run-1',
-            instance_id: 'inst-1',
-            field_id: 'field-1',
-            consensus_user_id: 'arb-1',
-            mode: 'select_existing',
-            selected_decision_id: 'dec-a',
-            value: { value: 'Yes' },
-            rationale: null,
-            created_at: '2026-04-28T11:00:00Z',
-          },
-        ])}
-        canResolve
-        showFinalize
-      />,
-    );
-    const btn = screen.getByTestId('consensus-finalize-button');
-    expect(btn).toBeEnabled();
-    fireEvent.click(btn);
-    expect(onFinalize).toHaveBeenCalled();
-  });
-
   it('canResolve=true renders the resolve filters and an adopt affordance', () => {
     const onSelectExisting = vi.fn();
     render(
       <ConsensusResolutionPanel
         {...baseProps}
         onSelectExisting={onSelectExisting}
-        runDetail={makeRunDetail([])}
         canResolve
       />,
     );
@@ -154,16 +91,14 @@ describe('ConsensusResolutionPanel', () => {
     });
   });
 
-  it('canResolve=false falls back to the read-only compare (no filters, no finalize bar)', () => {
+  it('canResolve=false falls back to the read-only compare (no filters)', () => {
     render(
       <ConsensusResolutionPanel
         {...baseProps}
-        runDetail={makeRunDetail([])}
         canResolve={false}
       />,
     );
     expect(screen.queryByTestId('consensus-filters')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('consensus-finalize-button')).not.toBeInTheDocument();
     // Read-only compare surface is present.
     expect(screen.getByText('youLabel')).toBeInTheDocument();
   });
@@ -177,7 +112,6 @@ describe('ConsensusResolutionPanel', () => {
       <ConsensusResolutionPanel
         {...baseProps}
         summary={{ ...summary, decisionsByCoord: new Map([['inst-1_field-1', linked]]) }}
-        runDetail={makeRunDetail([])}
         canResolve
         aiTrace={{
           articleId: 'a1',
@@ -198,7 +132,6 @@ describe('ConsensusResolutionPanel', () => {
     render(
       <ConsensusResolutionPanel
         {...baseProps}
-        runDetail={makeRunDetail([])}
         canResolve={false}
         aiTrace={{
           articleId: 'a1',

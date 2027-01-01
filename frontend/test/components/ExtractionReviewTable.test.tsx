@@ -26,7 +26,7 @@ const resume = vi.fn(async () => true);
 function Harness({saving = false, pendingDecision = null, conflicted = false, error = null, canUndo = false, externalDecisions, externalValues, latest = newer}: {saving?: boolean; pendingDecision?: ReviewWorkspace['decisions']['pendingDecision']; conflicted?: boolean; error?: string | null; canUndo?: boolean; externalDecisions?: ReviewWorkspace['decisions']; externalValues?: Record<string, unknown>; latest?: AISuggestion}) {
   const [values, setValues] = useState<Record<string, unknown>>({});
   const displayedValues = externalValues ?? values;
-  const rows = fields.map(field => ({instanceId: 'i', fieldId: field.id, label: field.label, sectionId: 's', pending: !displayedValues[`i_${field.id}`]}));
+  const rows = fields.map(field => ({instanceId: 'i', fieldId: field.id, label: field.label, sectionId: 's', place: 'Study', shown: true, pending: !displayedValues[`i_${field.id}`]}));
   const navigation = useReviewNavigation({rows, scope: 'run'});
   const [widths, setWidths] = useState<Record<string, number>>({question: 270, value: 315});
   const columns = useResizableTableColumns({columnWidths: widths, setColumnWidths: setWidths, defaultColumnWidths: {question: 270, value: 315}, storageKey: 'test-columns', bounds: {question: {min: 160, max: 1600}, value: {min: 200, max: 1600}}});
@@ -37,7 +37,7 @@ function Harness({saving = false, pendingDecision = null, conflicted = false, er
     decisions: externalDecisions ?? {saving, pendingDecision, conflicted, error, canUndo, undoTarget: canUndo ? {instanceId: 'i', fieldId: 'a', id: 'd', expectedId: 'd', predecessorId: null, predecessor: {value: null}, predecessorLink: null, value: {value: 'x'}, proposalRecordId: null} : null, canRedo: false, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, resumeDraftAfterConflict: resume, acceptedProposalIdFor: () => 'old', isAccepted: p => p.id === 'old' && p.value === older.value},
   };
   const suggestions = {i_a: latest, i_b: {...newer, id: 'b-new', value: 'B proposal'}};
-  return <SectionNavLayout items={[{id: 's', label: 'Study', requiredFilled: 1, requiredTotal: 2, state: 'in_progress', level: 0}]} activeId="s" onSelect={() => {}} guideOpen={guideOpen} onGuideOpenChange={setGuideOpen} toolbar={<ReviewQuickActions review={review} rows={rows} suggestions={suggestions} guideOpen={guideOpen} onToggleGuide={() => setGuideOpen(!guideOpen)}/>}>
+  return <SectionNavLayout items={[{id: 's', label: 'Study', requiredFilled: 1, requiredTotal: 2, state: 'in_progress', level: 0}]} activeId="s" onSelect={() => {}} questions={rows} guideOpen={guideOpen} onGuideOpenChange={setGuideOpen} toolbar={<ReviewQuickActions review={review} rows={rows} suggestions={suggestions} guideOpen={guideOpen} onToggleGuide={() => setGuideOpen(!guideOpen)}/>}>
     <ExtractionReviewTable instanceId="i" fields={fields} values={displayedValues} onValueChange={(id, value) => {const key = `i_${id}`; setValues(previous => ({...previous, [key]: value}));}} aiSuggestions={suggestions} getSuggestionsHistory={getHistory} review={review}/>
   </SectionNavLayout>;
 }
@@ -203,7 +203,7 @@ import type {ExtractionEntityTypeWithFields, ExtractionInstance} from '@/types/e
 vi.mock('@/components/extraction/ai/shared/SectionAIExtractButton', () => ({SectionAIExtractButton: ({entityTypeId}: {entityTypeId: string}) => <button aria-label={`Extract section ${entityTypeId}`}/> }));
 vi.mock('@/hooks/extraction/useExtractionFormAIActions', () => ({useExtractionFormAIActions: () => ({})}));
 const inertDecisions: ReviewWorkspace['decisions'] = {saving: false, pendingDecision: null, conflicted: false, error: null, canUndo: false, undoTarget: null, canRedo: false, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, resumeDraftAfterConflict: resume, acceptedProposalIdFor: () => null, isAccepted: () => false};
-function FormHarness({nested = false, sorted = false, twoSections = false}: {nested?: boolean; sorted?: boolean; twoSections?: boolean}) {
+function FormHarness({nested = false, sorted = false, twoSections = false, answered = {}}: {answered?: Record<string, unknown>; nested?: boolean; sorted?: boolean; twoSections?: boolean}) {
   const [activeEntries, setActiveEntries] = useState<Record<string, string>>({});
   const study = {id: 's', name: 'study', label: 'Study section', description: 'Section description', cardinality: 'one', parent_entity_type_id: null};
   const entityTypes = nested ? [
@@ -219,7 +219,7 @@ function FormHarness({nested = false, sorted = false, twoSections = false}: {nes
     {id: 'p1', label: 'Predictor one', entity_type_id: 'predictors', parent_instance_id: 'm1'},
     {id: 'p2', label: 'Predictor two', entity_type_id: 'predictors', parent_instance_id: 'm2'},
   ] : [{id: 'i', entity_type_id: 's', parent_instance_id: null}, ...(twoSections ? [{id: 'j', entity_type_id: 't', parent_instance_id: null}] : [])];
-  return <ExtractionFormView presentation="review-table" reviewDecisions={inertDecisions} reviewerId="me" entityTypes={entityTypes as ExtractionEntityTypeWithFields[]} instances={instances as ExtractionInstance[]} activeEntries={activeEntries} setActiveEntry={(slot, id) => setActiveEntries(previous => ({...previous, [slot]: id}))} handleOpenRenameDialog={() => {}} values={{}} updateValue={() => {}} aiSuggestions={{i_a: newer, p1_nested: newer, p2_nested: newer}} acceptSuggestion={async () => {}} selectSuggestion={async () => {}} rejectSuggestion={async () => {}} getSuggestionsHistory={getHistory} onRefreshInstances={async () => {}} handleAddInstance={() => {}} projectId="p" articleId="article" templateId="template" runId="run" canRunAI/>;
+  return <ExtractionFormView presentation="review-table" reviewDecisions={inertDecisions} reviewerId="me" entityTypes={entityTypes as ExtractionEntityTypeWithFields[]} instances={instances as ExtractionInstance[]} activeEntries={activeEntries} setActiveEntry={(slot, id) => setActiveEntries(previous => ({...previous, [slot]: id}))} handleOpenRenameDialog={() => {}} values={answered} updateValue={() => {}} aiSuggestions={{i_a: newer, p1_nested: newer, p2_nested: newer}} acceptSuggestion={async () => {}} selectSuggestion={async () => {}} rejectSuggestion={async () => {}} getSuggestionsHistory={getHistory} onRefreshInstances={async () => {}} handleAddInstance={() => {}} projectId="p" articleId="article" templateId="template" runId="run" canRunAI/>;
 }
 describe('production form presentation integration', () => {
   it('does not prefetch histories for the table and keeps section extraction available collapsed', async () => {
@@ -242,8 +242,18 @@ describe('production form presentation integration', () => {
     await user.click(screen.getByRole('button', {name: 'Focus question'}));
     expect(within(screen.getByRole('navigation')).getByRole('button', {current: true})).toHaveTextContent('Outcome section');
   });
+  it('goes to a gap under another entry: its tab opens and its row takes the focus', async () => {
+    const user = userEvent.setup(); render(<FormHarness nested answered={{p1_nested: 'Done'}}/>);
+    expect(document.getElementById('review-question-p2_nested')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+    expect(document.getElementById('review-question-p2_nested')).toHaveFocus();
+    expect(screen.getByRole('tab', {name: /Model two/})).toHaveAttribute('aria-selected', 'true');
+  });
   it('question navigation in the same section keeps the destination instead of reselecting its first field', async () => {
     const user = userEvent.setup(); render(<FormHarness/>);
+    // The first click lands on the first empty question, the second goes on.
+    await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('id', 'review-question-i_a'));
     await user.click(screen.getByRole('button', {name: 'Next pending question'}));
     expect(within(screen.getByRole('toolbar')).getByText('Question B')).toBeVisible();
     await waitFor(() => expect(document.activeElement).toHaveAttribute('id', 'review-question-i_b'));
