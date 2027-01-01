@@ -270,7 +270,9 @@ function ResolveRow({
   // The answer being changed: another one in its place ends that.
   const [changing, setChanging] = useState<string | null>(null);
   const editing = !!resolved && changing === resolved.id;
-  const draft = drafts.open[row.coordKey];
+  // An editor ends the same way, unless it holds text of the person.
+  const opened = drafts.open[row.coordKey];
+  const draft = opened?.from.seen === seen || drafts.typed.includes(row.coordKey) ? opened : undefined;
   // Agreed rows (and untouched optional coords) are non-actionable — arbitrator
   // override on agreed rows is out of scope; every other state can be
   // adopted / overridden.
@@ -298,6 +300,7 @@ function ResolveRow({
     drafts.start(row.coordKey, row.fieldLabel, row.field, {
       value: (own && absentReasonLabel(own.value) === null ? toFormValue(own.value) : null) ?? '',
       rationale: own?.rationale ?? '',
+      seen,
     });
   };
 

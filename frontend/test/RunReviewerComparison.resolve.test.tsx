@@ -241,6 +241,31 @@ describe('RunReviewerComparison — resolve mode', () => {
     expect(screen.getByTestId('consensus-resolved-inst-1_field-1')).toBeInTheDocument();
   });
 
+  it.each([
+    ['its old answer, to be changed', 'cons-1', 'consensus-change-inst-1_field-1'],
+    ['an empty one', null, 'consensus-override-toggle-inst-1_field-1'],
+  ])('an editor holding %s closes once another answer settles the question; the text of the person stays', (_what, before, opener) => {
+    const at = (decisions: ReturnType<typeof settledBy>) => (
+      <ComparisonWithDrafts
+        decisionsByCoord={decisionsByCoord} entityTypes={entityTypes} instances={instances} formValues={{}}
+        finalized={false} currentUserId="me" reviewerLabelById={reviewerLabelById} reviewerAvatarById={reviewerAvatarById}
+        resolution={buildResolution({ consensusDecisions: decisions, publishedValue: decisions.length ? { value: 'Yes' } : undefined })}
+      />
+    );
+    const first = at(before ? settledBy(before, { mode: 'manual_override' }) : []);
+    const { rerender } = render(first);
+    fireEvent.click(screen.getByTestId('consensus-filter-all'));
+    fireEvent.click(screen.getByTestId(opener));
+    expect(screen.getAllByRole('textbox')).toHaveLength(2);
+    rerender(at(settledBy('cons-2')));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    rerender(first);
+    fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: 'Reads table 2' } });
+    rerender(at(settledBy('cons-2')));
+    expect(screen.getAllByRole('textbox')[1]).toHaveValue('Reads table 2');
+  });
+
   it('the rationale of a settled question is read without a pointer', () => {
     renderResolve(buildResolution({ consensusDecisions: settledBy('cons-1', { mode: 'manual_override', rationale: 'Reads table 2' }) }));
     fireEvent.click(screen.getByTestId('consensus-filter-resolved'));

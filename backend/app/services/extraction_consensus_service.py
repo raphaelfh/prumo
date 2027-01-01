@@ -38,12 +38,12 @@ class InvalidConsensusError(Exception):
 
 
 class SettledMeanwhileError(AppError):
-    """The question was settled since this person read it: their choice replaces nothing unseen."""
+    """The question stands otherwise than this person read it: their choice replaces nothing unseen."""
 
-    def __init__(self) -> None:
+    def __init__(self, what: str = "Somebody settled this question meanwhile.") -> None:
         super().__init__(
             code=ApiErrorCode.CONSENSUS_SETTLED_MEANWHILE.value,
-            message="Somebody settled this question meanwhile. Your answer was not saved.",
+            message=f"{what} Your answer was not saved.",
             status_code=409,
         )
 
@@ -159,21 +159,18 @@ class ExtractionConsensusService:
                 run_id=run_id, instance_id=instance_id, field_id=field_id
             )
             if (stands and stands.id) != seen_consensus_id:
+                if stands is None:
+                    raise SettledMeanwhileError("This question was opened again meanwhile.")
                 published = await self._published.get(
                     run_id=run_id, instance_id=instance_id, field_id=field_id
                 )
-                if (
-                    stands is None
-                    or published is None
-                    or (
-                        stands.consensus_user_id,
-                        stands.mode,
-                        stands.selected_decision_id,
-                        stands.value,
-                        stands.rationale,
-                    )
-                    != (consensus_user_id, mode_value, selected_decision_id, value, rationale)
-                ):
+                if published is None or (
+                    stands.consensus_user_id,
+                    stands.mode,
+                    stands.selected_decision_id,
+                    stands.value,
+                    stands.rationale,
+                ) != (consensus_user_id, mode_value, selected_decision_id, value, rationale):
                     raise SettledMeanwhileError
                 return stands, published
 
