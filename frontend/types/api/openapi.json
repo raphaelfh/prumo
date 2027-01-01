@@ -21431,6 +21431,12 @@
             "title": "Id",
             "type": "string"
           },
+          "is_default": {
+            "default": false,
+            "description": "A project runs on this provider until somebody chooses another engine.",
+            "title": "Is Default",
+            "type": "boolean"
+          },
           "key_optional": {
             "title": "Key Optional",
             "type": "boolean"
