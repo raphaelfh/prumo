@@ -230,7 +230,7 @@ const CREATE: Exit = {
     await userEvent.click(screen.getByRole('button', {name: newProject.create}));
   },
   asker: switcher, // the form that asked is gone: the project exists
-  lands: '/projects/new-1',
+  lands: '/projects/new-1?tab=articles',
 };
 
 const SHARED_MOVES: Exit[] = [

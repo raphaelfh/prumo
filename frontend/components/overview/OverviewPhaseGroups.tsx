@@ -8,7 +8,7 @@ import {Progress} from '@/components/ui/progress';
 import {t} from '@/lib/copy';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 
-type OverviewKey = Parameters<typeof t<'overview'>>[1];
+export type OverviewKey = Parameters<typeof t<'overview'>>[1];
 
 /** A counted line; `one` is the singular copy key, read when n is exactly 1. */
 export function count(key: OverviewKey, n: number, one?: OverviewKey) {
@@ -40,6 +40,35 @@ export function Bar({part, whole}: {part: number; whole: number}) {
 
 type Phase = NonNullable<ProjectOverviewRead['screening']['title_abstract']>;
 
+/**
+ * What waits for the caller, and what they answered: with nothing decided yet their answers would look
+ * lost. They wait for a second person when fewer records are decided, or theirs to settle, than they
+ * answered. Their own count: it is the same whether or not a colleague answered.
+ */
+export function YourWork({phaseLabel, personal, team}: {phaseLabel: string} & Pick<Phase, 'team'> & {personal: NonNullable<Phase['personal']>}) {
+  const {to_screen: left, conflicts_for_you: conflicts} = personal;
+  // An older server sends no such count.
+  const answered = personal.answered_by_you ?? 0;
+  const said = count('youAnswered', answered);
+  const isWaiting = team.decided + conflicts < answered;
+  let lead = <State>{t('overview', 'nothingToScreen')}</State>;
+  if (left > 0) lead = <Lead>{count('toScreen', left)}</Lead>;
+  else if (conflicts > 0) lead = <Lead>{count('forSecondLook', conflicts)}</Lead>;
+  else if (answered > 0) lead = <Lead>{said}</Lead>;
+  return (
+    <div
+      role="group"
+      aria-label={t('overview', 'groupYourWork').replace('{{phase}}', phaseLabel)}
+      className="flex flex-col gap-1"
+    >
+      {lead}
+      {left > 0 && conflicts > 0 && <Muted>{count('forSecondLook', conflicts)}</Muted>}
+      {answered > 0 && (left > 0 || conflicts > 0) && <Muted>{said}</Muted>}
+      {isWaiting && <Muted>{t('overview', 'waitingForSecond')}</Muted>}
+    </div>
+  );
+}
+
 /** `note` is one more muted fact about the phase, printed under the team's progress. */
 export function OverviewPhaseGroups({phaseLabel, phase, note}: {phaseLabel: string; phase: Phase; note?: string}) {
   const {team, personal} = phase;
@@ -52,24 +81,7 @@ export function OverviewPhaseGroups({phaseLabel, phase, note}: {phaseLabel: stri
   const bar = <Bar part={team.decided} whole={team.enrolled}/>;
   return (
     <>
-      {personal !== null && (
-        <div
-          role="group"
-          aria-label={t('overview', 'groupYourWork').replace('{{phase}}', phaseLabel)}
-          className="flex flex-col gap-1"
-        >
-          {personal.to_screen > 0 ? (
-            <>
-              <Lead>{count('toScreen', personal.to_screen)}</Lead>
-              {personal.conflicts_for_you > 0 && <Muted>{count('forSecondLook', personal.conflicts_for_you)}</Muted>}
-            </>
-          ) : personal.conflicts_for_you > 0 ? (
-            <Lead>{count('forSecondLook', personal.conflicts_for_you)}</Lead>
-          ) : (
-            <State>{t('overview', 'nothingToScreen')}</State>
-          )}
-        </div>
-      )}
+      {personal !== null && <YourWork phaseLabel={phaseLabel} personal={personal} team={team}/>}
       {/* The bar measures the team. Without personal work its words are the lead, above it. */}
       <div
         role="group"

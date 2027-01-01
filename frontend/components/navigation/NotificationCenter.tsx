@@ -187,7 +187,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
                       label: t('navigation', 'viewProject'),
                       onClick: () => {
                           const zoteroJob = job as ZoteroImportJob;
-                          navigate(`/projects/${zoteroJob.metadata.projectId}`);
+                          navigate(`/projects/${zoteroJob.metadata.projectId}?tab=articles`);
                       },
                   }
                   : job.type === 'articles-export' || job.type === 'extraction-export'
@@ -265,7 +265,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
     }
     if (job.type === 'zotero-import' && job.status === 'completed') {
       const zoteroJob = job as ZoteroImportJob;
-      navigate(`/projects/${zoteroJob.metadata.projectId}`);
+      navigate(`/projects/${zoteroJob.metadata.projectId}?tab=articles`);
       setOpen(false);
         return;
     }

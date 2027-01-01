@@ -8,7 +8,7 @@ import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 
-import {Bar, count, Lead, Muted, OverviewPhaseGroups, State} from './OverviewPhaseGroups';
+import {Bar, count, Lead, Muted, OverviewPhaseGroups, State, YourWork} from './OverviewPhaseGroups';
 
 type Phase = ProjectOverviewRead['screening']['title_abstract'];
 
@@ -99,6 +99,37 @@ function StageLines({stage}: {stage: ProjectOverviewRead['extraction']}) {
   );
 }
 
+/** The records to review, and the two figures of Reporting they come from. */
+function ReferencesLines({references}: {references: ProjectOverviewRead['references']}) {
+  const {identified, unique, removed_duplicates: removed, duplicate_groups: groups} = references;
+  return (
+    <>
+      {/* The previous API sends only how many articles there are. */}
+      <Lead>{count('referencesTotal', unique ?? references.total, 'referencesTotalOne')}</Lead>
+      {identified !== undefined && removed > 0 && (
+        <Muted>
+          {count('referencesFound', removed, 'referencesFoundOne').replace('{{found}}', String(identified))}
+        </Muted>
+      )}
+      {groups ? <Muted>{count('reasonDuplicates', groups, 'reasonDuplicatesOne')}</Muted> : null}
+    </>
+  );
+}
+
+/** Title and abstract. Before anyone chose who decides, a reviewer's records wait for them already. */
+function ScreeningLines({screening}: {screening: ProjectOverviewRead['screening']}) {
+  const {configured, title_abstract: phase} = screening;
+  const phaseLabel = t('overview', 'phaseTitleAbstract');
+  if (configured && phase) return <OverviewPhaseGroups phaseLabel={phaseLabel} phase={phase}/>;
+  if (!phase?.personal) return <State>{t('overview', 'screeningOff')}</State>;
+  return (
+    <>
+      <YourWork phaseLabel={phaseLabel} personal={phase.personal} team={phase.team}/>
+      <Muted>{t('overview', 'screeningOff')}</Muted>
+    </>
+  );
+}
+
 export function OverviewCards({data}: {data: ProjectOverviewRead}) {
   const {protocol, references, screening, full_text: fullText} = data;
   const missingPdfs = fullText.missing_pdfs;
@@ -108,19 +139,14 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         <ProtocolLines protocol={protocol}/>
       </Card>
       <Card title={t('overview', 'cardReferences')} search="?tab=articles">
-        <Lead>{count('referencesTotal', references.total, 'referencesTotalOne')}</Lead>
-        <Muted>{count('referencesRemoved', references.removed_duplicates)}</Muted>
+        <ReferencesLines references={references}/>
       </Card>
       <Card
         title={t('overview', 'cardScreening')}
         search="?tab=screening&screeningTab=title_abstract"
-        phase={screening.configured ? screening.title_abstract : null}
+        phase={screening.title_abstract}
       >
-        {!screening.configured || screening.title_abstract === null ? (
-          <State>{t('overview', 'screeningOff')}</State>
-        ) : (
-          <OverviewPhaseGroups phaseLabel={t('overview', 'phaseTitleAbstract')} phase={screening.title_abstract}/>
-        )}
+        <ScreeningLines screening={screening}/>
       </Card>
       <Card
         title={t('overview', 'cardFullText')}

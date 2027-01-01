@@ -89,7 +89,7 @@ describe('RecordsPage at full text', () => {
   it('says how many are left and how many have no PDF, and Start becomes Continue', async () => {
     const first = openFull([...many(46), ...many(12, {has_pdf: false})]);
     expect(await heading('58 left')).toBeInTheDocument();
-    expect(screen.getByText('12 have no PDF.')).toBeInTheDocument();
+    expect(screen.getByText('12 of these still need a PDF.')).toBeInTheDocument();
     await first.user.click(screen.getByRole('button', {name: 'Start'}));
     expect(address()).toBe('?tab=screening&screeningTab=full_text&read=1');
     first.unmount();
@@ -98,7 +98,7 @@ describe('RecordsPage at full text', () => {
     openFull([excluded(1), report()]);
     expect(await heading('1 left')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
-    expect(screen.queryByText(/no PDF/)).toBeNull();
+    expect(screen.queryByText(/needs? a PDF/)).toBeNull();
   });
 
   it('counts the held copies apart, not in what is left', async () => {
@@ -205,7 +205,7 @@ describe('RecordsPage at full text', () => {
     openFull([report({has_pdf: false}), excluded(1, {my_decision: null})], {cfg: config({...VIEWER, ...FULL})});
     expect(await heading('2 records. 1 decided.')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Add PDF|Start|Continue|Undo/})).toBeNull();
-    expect(screen.getByText('1 has no PDF.')).toBeInTheDocument();
+    expect(screen.getByText('1 of these still needs a PDF.')).toBeInTheDocument();
   });
 
   it('Add PDFs has the focus again when its dialog closes', async () => {
@@ -220,7 +220,7 @@ describe('RecordsPage at full text', () => {
   it('the ones without a PDF are counted and shown among those of the filter; with none there is no line', async () => {
     const first = openFull([...many(2, {has_pdf: false}), excluded(1, {has_pdf: false}), report()]);
     const inTable = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
-    expect(await screen.findByText('2 have no PDF.')).toBeInTheDocument();
+    expect(await screen.findByText('2 of these still need a PDF.')).toBeInTheDocument();
     await first.user.click(screen.getByRole('button', {name: 'Show them'}));
     expect(address()).toBe('?tab=screening&screeningTab=full_text&show=to_screen&pdf=missing');
     expect(inTable()).toBe(2);
@@ -228,23 +228,25 @@ describe('RecordsPage at full text', () => {
     expect(inTable()).toBe(3);
 
     await first.user.click(screen.getByRole('button', {name: /^All/}));
-    expect(screen.getByText('3 have no PDF.')).toBeInTheDocument();
+    // The excluded one has no PDF either, and waits for none.
+    expect(inTable()).toBe(4);
+    expect(screen.getByText('2 of these still need a PDF.')).toBeInTheDocument();
     await first.user.click(screen.getByRole('button', {name: 'Show them'}));
     expect(address()).toBe('?tab=screening&screeningTab=full_text&show=all&pdf=missing');
-    expect(inTable()).toBe(3);
+    expect(inTable()).toBe(2);
     first.unmount();
     clearAnswerQueues();
 
     openFull([report()]);
     await screen.findByRole('table');
-    expect(screen.queryByText(/no PDF/)).toBeNull();
+    expect(screen.queryByText(/needs? a PDF/)).toBeNull();
   });
 
   it('once each one left has its PDF, all that is left shows', async () => {
     openFull([report(), report(), excluded(1, {has_pdf: false})], {at: '&show=to_screen&pdf=missing'});
     await screen.findByRole('table');
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
-    expect(screen.queryByText(/no PDF|every full text/i)).toBeNull();
+    expect(screen.queryByText(/needs? a PDF/i)).toBeNull();
   });
 
   it('the duplicate check has no line here: it is about Title & abstract', async () => {

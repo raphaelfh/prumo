@@ -85,7 +85,7 @@ dashboard and from the sidebar.
   review question, as an unsaved edit, as that button does today.
 - **I already have records**: asks only for a name and lands on Articles.
 
-The name is the first line of the text, cut at a word to at most 80 characters;
+The name is the first line of the text, cut at a word to at most 100 characters, with "…" where it was cut;
 shorter than three characters, it is "Untitled review". It can be changed in
 Configuration, as today. The description leaves the dialog and stays in
 Configuration. The start box stays for a project whose protocol is empty.

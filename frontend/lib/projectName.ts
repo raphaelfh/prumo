@@ -1,8 +1,10 @@
 /** A new project's name and initial. Counted in visible characters: the text is free, and may hold emoji. */
 import {t} from '@/lib/copy';
 
-/** In UTF-16 units. */
-const NAME_LIMIT = 80;
+/** In UTF-16 units: the longest name the create dialog takes. */
+const NAME_LIMIT = 100;
+/** Ends a name that was cut, so that it does not read as the whole question. */
+const CUT = '…';
 const SHORTEST_NAME = 3;
 
 /** Format characters that paint nothing. The joiners (U+200C, U+200D) stay: emoji and some scripts need them. */
@@ -33,20 +35,20 @@ function firstLine(text: string): string {
   return '';
 }
 
-/** The whole line, or its whole characters within the limit, ending between words where that leaves a name. */
+/** The whole line, or its whole characters within the limit and the mark of a cut, ending between words where that leaves a name. */
 function shortened(line: string): string {
   if (line.length <= NAME_LIMIT) return line;
   let end = 0;
   for (const {index, segment} of characters.segment(line)) {
-    if (index + segment.length > NAME_LIMIT) break;
+    if (index + segment.length + CUT.length > NAME_LIMIT) break;
     end = index + segment.length;
   }
   const piece = line.slice(0, end);
   if (line[end] !== ' ') {
     const words = piece.slice(0, Math.max(piece.lastIndexOf(' '), 0)).trim();
-    if (isLongEnough(words)) return words;
+    if (isLongEnough(words)) return words + CUT;
   }
-  return piece.trim();
+  return piece.trim() + CUT;
 }
 
 /** Stops counting as soon as it knows: the text can be very long. */

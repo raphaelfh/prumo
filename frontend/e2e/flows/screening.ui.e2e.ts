@@ -226,7 +226,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   await owner.getByRole("tab", { name: "Full text 2", exact: true }).click();
   await expect(owner).toHaveURL(/[?&]screeningTab=full_text\b/);
   await expect(headline(owner)).toHaveText("2 left");
-  await expect(owner.getByText("1 has no PDF.")).toBeVisible();
+  await expect(owner.getByText("1 of these still needs a PDF.")).toBeVisible();
 
   // 6. Reviewer B at full text: Start opens the first report. The one with a PDF shows it and is
   //    excluded with a criterion by key; the one without says so and is answered Not retrieved.
@@ -257,7 +257,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
       expect((await saved).status()).toBe(200);
     }
   }
-  await expect(ftReviewer.getByText("1 has no PDF.")).toBeVisible();
+  await expect(ftReviewer.getByText("1 of these still needs a PDF.")).toBeVisible();
 
   // 6b. The old Missing PDFs address lists Gamma alone, though it is answered; a PDF added from
   //     its page leaves the outcome alone. Nothing is asserted on the page while the upload

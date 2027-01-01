@@ -168,8 +168,8 @@ applies to; a plan task names the test):**
   and `changeTab` have no callers and are both deleted; navigation stays a
   URL write by the sidebar and shortcuts.
 - `AppShell` still never imports `ProjectContext`.
-- States: unknown `?tab=` → Articles; bare `/projects/:id` → Articles with no
-  URL rewrite; a bad `:projectId` keeps the existing not-found view.
+- States: unknown `?tab=` and bare `/projects/:id` → Overview (Articles until
+  2027-01-01) with no URL rewrite; a bad `:projectId` keeps the existing not-found view.
 - Also in this slice (docs only): add this roadmap and the §2 non-goals
   missing from `docs/ROADMAP.md`.
 - Acceptance (`frontend/test/projectSectionNav.test.tsx`, extended): sidebar
