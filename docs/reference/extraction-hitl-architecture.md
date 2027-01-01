@@ -44,7 +44,7 @@ consensus-stage run (either kind) back to `extract` **in place** (same run), har
 deleting that run's `ExtractionConsensusDecision` + `ExtractionPublishedState`
 rows (consensus-attached evidence cascades) while preserving reviewer
 decisions/states/proposals and `reviewers_ready`. It sets `stage` directly and is
-**deliberately absent from `_ALLOWED_TRANSITIONS`** so the reviewer-gated
+**deliberately absent from `_ALLOWED_TRANSITIONS`** so
 `/advance` cannot reach it and `advance_stage` stays forward-only. Both kinds:
 QA parks in `consensus` too since ADR-0018 (amended into ADR-0017 on 2026-09-10).
 The discard is deliberate (constitution §IX reconciliation) and confirmed in
@@ -129,7 +129,8 @@ The primary action is one role/phase-aware control (ADR-0015; labels renamed
 per-reviewer ready flag via `POST /runs/{id}/ready` — it does **not**
 advance the run),
 **"Start consensus"** for a manager/consensus in Extract (advances
-`extract → consensus`), and **"Publish"** for a
+`extract → consensus`; `/advance` refuses everybody else for any step but
+opening the form for answers), and **"Publish"** for a
 manager/consensus in Consensus
 (`POST /runs/{id}/approve-finalize` — publishes every agreed coord then advances,
 enabled only when complete and every divergence is resolved). The legacy header

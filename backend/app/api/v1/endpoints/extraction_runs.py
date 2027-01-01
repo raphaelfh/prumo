@@ -430,18 +430,15 @@ async def advance_run(
     current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[RunSummaryResponse]:
     member_run = await load_run_for_member(db, run_id, current_user_sub)
-    # Reviewer-role gate (mirrors the write endpoints): a stage transition is
-    # a write — and since D8-c a QA extract->consensus advance also
-    # materializes reviewer decision rows. Viewers 403; manager/reviewer/
-    # consensus roles all pass.
-    await ensure_project_reviewer(db, member_run.project_id, current_user_sub)
-    # Finalizing publishes canonical state — an adjudicator action for both
-    # kinds (mirrors /consensus + /approve-finalize). Reviewers drive the
-    # earlier transitions but must not flip a run to FINALIZED, so the direct
-    # /advance route cannot bypass the arbitrator-only finalize authority.
-    # Literal "finalized" (not the model enum) keeps the api→models layering —
+    # Opening the form for answers is anybody's who can review. Every later step
+    # ends the answering for everybody — comparing, publishing, cancelling — so it
+    # belongs to whoever may settle differences, for both kinds, like /consensus,
+    # /approve-finalize and "ready to compare".
+    # Literal "extract" (not the model enum) keeps the api→models layering —
     # the request schema already validates target_stage against the stage set.
-    if body.target_stage == "finalized":
+    if body.target_stage == "extract":
+        await ensure_project_reviewer(db, member_run.project_id, current_user_sub)
+    else:
         await ensure_project_arbitrator(db, member_run.project_id, current_user_sub)
     service = RunLifecycleService(db)
     trace_id = _trace(request)

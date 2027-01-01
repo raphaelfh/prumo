@@ -339,9 +339,7 @@ async def test_viewer_cannot_advance_run(
     db_session: AsyncSession,
     auth_as_manager: UUID,  # noqa: ARG001
 ) -> None:
-    """/advance is reviewer-role-gated (D8-c: advancing a QA run now WRITES
-    decision rows via materialization — a read-only viewer must not trigger
-    that, or any stage transition)."""
+    """A viewer moves no run: /advance writes, and materializes decision rows."""
     if not await _seeded(db_session):
         pytest.skip("Missing fixtures.")
     run_id = await _create_run_in_extract(db_client)

@@ -272,12 +272,13 @@ async def test_consensus_endpoint_enforces_the_value_contract() -> None:
 # --------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("target", "settles"),
+    [("extract", False), ("consensus", True), ("finalized", True), ("cancelled", True)],
+)
 @pytest.mark.asyncio
-async def test_advance_to_finalized_requires_arbitrator() -> None:
-    """Flipping a run to FINALIZED via /advance demands the arbitrator role on
-    top of the reviewer gate, closing the reviewer-level bypass around
-    /approve-finalize. Direct-coroutine test (the ASGI transport hides these
-    handler lines from diff-cover)."""
+async def test_advance_asks_for_the_role_of_its_target(target: str, settles: bool) -> None:
+    """Opening the form is a reviewer's; every later step is whoever settles differences."""
     with (
         patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=_run_summary())),
         patch(f"{_EP}.ensure_project_reviewer", AsyncMock()) as rev,
@@ -288,37 +289,13 @@ async def test_advance_to_finalized_requires_arbitrator() -> None:
         with pytest.raises(HTTPException) as raised:
             await advance_run(
                 run_id=uuid4(),
-                body=AdvanceStageRequest(target_stage="finalized"),
+                body=AdvanceStageRequest(target_stage=target),
                 request=_request(),
                 db=AsyncMock(),
                 current_user_sub=uuid4(),
             )
     assert raised.value.status_code == 400
-    rev.assert_awaited_once()
-    arb.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_advance_to_consensus_skips_arbitrator_gate() -> None:
-    """Non-finalize transitions (e.g. extract→consensus) stay reviewer-level —
-    the arbitrator gate is NOT invoked, matching extraction."""
-    with (
-        patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=_run_summary())),
-        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()) as rev,
-        patch(f"{_EP}.ensure_project_arbitrator", AsyncMock()) as arb,
-        patch(f"{_EP}.RunLifecycleService") as svc,
-    ):
-        svc.return_value.advance_stage = AsyncMock(side_effect=InvalidStageTransitionError("stop"))
-        with pytest.raises(HTTPException):
-            await advance_run(
-                run_id=uuid4(),
-                body=AdvanceStageRequest(target_stage="consensus"),
-                request=_request(),
-                db=AsyncMock(),
-                current_user_sub=uuid4(),
-            )
-    rev.assert_awaited_once()
-    arb.assert_not_called()
+    assert (arb.await_count, rev.await_count) == ((1, 0) if settles else (0, 1))
 
 
 # --------------------------------------------------------------------------
