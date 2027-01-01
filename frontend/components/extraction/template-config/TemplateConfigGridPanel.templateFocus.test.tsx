@@ -1,9 +1,8 @@
 /**
  * TemplateConfigGridPanel — template focus (spec 2026-09-13 §4.3).
  *
- * The config bar's AI instruction trigger bumps `templateFocusSeq`; a NEW
- * sequence clears the selection and opens the active inspector host, which
- * with nothing selected is the template pane.
+ * A link elsewhere on the page asks the panel to open something: the form's own
+ * pane, one question, or the number questions alone. A NEW sequence asks again.
  */
 import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,8 +13,9 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -30,12 +30,13 @@ vi.mock('@/components/extraction/TemplateInstructionPane', () => ({
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
 import {useInsertTemplateField} from '@/hooks/extraction/useInsertTemplateField';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {useContainerNarrow} from '@/hooks/shared/useContainerNarrow';
 import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
 
 import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
 import type {TemplateSectionActions} from './TemplateGrid';
+import type {TemplateFocusTarget} from './useTemplateFocus';
 
 const field = (id: string, entityTypeId: string, name: string, label: string, sortOrder: number) => ({
   id,
@@ -69,10 +70,10 @@ beforeEach(() => {
 });
 
 const entityTypes = [
-  {id: 'sec', name: 'sec_a', label: 'Section A', description: null, cardinality: 'one', parent_entity_type_id: null, sort_order: 1, fields: [field('f1', 'sec', 'q1', 'Study design', 1)]},
+  {id: 'sec', name: 'sec_a', label: 'Section A', description: null, cardinality: 'one', parent_entity_type_id: null, sort_order: 1, fields: [field('f1', 'sec', 'q1', 'Study design', 1), {...field('f2', 'sec', 'q2', 'Events', 2), field_type: 'number'}]},
 ];
 
-const panel = (seq: number) => (
+const panel = (seq: number, target: TemplateFocusTarget = {kind: 'template'}) => (
   <TooltipProvider>
     <TemplateConfigGridPanel
       projectId="p1"
@@ -83,7 +84,7 @@ const panel = (seq: number) => (
       onAddSection={vi.fn()}
       onAddGroup={vi.fn()}
       instruction={{draft: null, onDraftChange: vi.fn()}}
-      templateFocusSeq={seq}
+      focusRequest={{seq, target}}
     />
   </TooltipProvider>
 );
@@ -91,7 +92,12 @@ const panel = (seq: number) => (
 describe('TemplateConfigGridPanel — template focus', () => {
   beforeEach(() => {
     vi.mocked(useTemplateEntityTypes).mockReturnValue({entityTypes: entityTypes as never, isLoading: false, isPending: false, isError: false, error: null});
-    vi.mocked(useUpdateTemplateField).mockReturnValue({mutate: vi.fn(), isPending: false} as unknown as ReturnType<typeof useUpdateTemplateField>);
+    vi.mocked(useFieldSaves).mockReturnValue({
+      saves: [],
+      save: vi.fn(async () => true),
+      retry: vi.fn(),
+      undo: vi.fn(),
+    });
   });
 
   it('a new sequence clears the selection and shows the template pane', async () => {
@@ -123,5 +129,22 @@ describe('TemplateConfigGridPanel — template focus', () => {
 
     rerender(panel(1));
     expect(screen.queryByTestId('instruction-pane-t1')).toBeNull();
+  });
+
+  it('a link to one question opens its details with the cursor in place', () => {
+    const {rerender} = render(panel(0));
+    rerender(panel(1, {kind: 'field', fieldId: 'f1', group: 'ai'}));
+    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue('Study design');
+    expect(screen.getByLabelText(/inspectorAiLabel/)).toHaveFocus();
+  });
+
+  it('arriving from Analysis shows the number questions, the first one open', async () => {
+    render(panel(1, {kind: 'numbers'}));
+    expect(screen.queryByRole('button', {name: 'Study design'})).toBeNull();
+    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue('Events');
+    expect(screen.getByLabelText('analysisRoleLabel')).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', {name: 'onlyNumbersChip'}));
+    expect(screen.getByRole('button', {name: 'Study design'})).toBeInTheDocument();
   });
 });

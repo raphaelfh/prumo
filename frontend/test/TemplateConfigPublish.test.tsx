@@ -66,6 +66,8 @@ function renderControls() {
       templateId="t1"
       diffSheetOpen={false}
       onDiffSheetOpenChange={onDiffSheetOpenChange}
+      blockers={[]}
+      onShowInGrid={vi.fn()}
     />,
     {wrapper},
   );

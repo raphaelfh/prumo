@@ -31,7 +31,6 @@ describe('ConfigureTemplateCards', () => {
     // pick an arbitrary template first. The catalogue now lives solely in
     // the dialog; a per-template entry point must not come back.
     expect(screen.getByTestId('extraction-open-import')).toBeInTheDocument();
-    expect(document.querySelector('table')).toBeNull();
-    expect(screen.queryByText(/CHARMS/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 });

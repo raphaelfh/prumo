@@ -37,8 +37,8 @@ export interface ExtractionViewStateInput {
   runError: boolean;
   /** Optional RunView error message for display. */
   runErrorMessage?: string | null;
-  /** Number of entity types derived from the loaded RunView. */
-  entityTypesCount: number;
+  /** Number of questions in the loaded RunView: a form may hold an empty section. */
+  questionsCount: number;
 }
 
 export function resolveExtractionViewState(
@@ -62,7 +62,7 @@ export function resolveExtractionViewState(
   }
 
   // RunView is loaded from here on; the form hydrates from it in the same render.
-  if (input.entityTypesCount === 0) {
+  if (input.questionsCount === 0) {
     return {kind: 'no-fields'};
   }
   return {kind: 'ready'};

@@ -1,7 +1,8 @@
 /**
  * Editor for a select field's options (`{value, label}`).
  *
- * - Add: the trimmed input becomes both the label and the stored value.
+ * - Add: the trimmed input becomes both the label and the stored value, on
+ *   Enter, on the + button, or when the input is left with text in it.
  * - Rename: click a label to edit it inline; Enter or blur commits, Escape
  *   cancels, and Enter or Escape hands focus back to the label. Only the label
  *   changes, so recorded answers (which store the value) stay attached.
@@ -136,6 +137,7 @@ function OptionRow({
             }}
             onBlur={onCommitEdit}
             disabled={disabled}
+            maxLength={100}
             className={cn('h-7', edit.error && 'border-destructive')}
           />
           {edit.error && <p className="text-xs text-destructive mt-1">{edit.error}</p>}
@@ -202,6 +204,7 @@ export function AllowedValuesList({
   showReorder = false,
   autoFocusInput = false,
 }: AllowedValuesListProps) {
+  const listRef = useRef<HTMLDivElement>(null);
   const [inputValue, setInputValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [edit, setEditState] = useState<LabelEdit | null>(null);
@@ -292,7 +295,7 @@ export function AllowedValuesList({
   });
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" ref={listRef}>
         {/* Input to add */}
       <div className="flex gap-2">
         <div className="flex-1">
@@ -304,6 +307,12 @@ export function AllowedValuesList({
               setError(null);
             }}
             onKeyDown={handleKeyDown}
+            // Typed and left: it was meant. The + button adds it itself.
+            onBlur={(e) => {
+              if (inputValue.trim() && !listRef.current?.contains(e.relatedTarget)) handleAdd();
+            }}
+            maxLength={100}
+            aria-label={t('extraction', 'optionAdd')}
             placeholder={t('extraction', 'placeholderOptions')}
             disabled={disabled}
             className={cn(error && 'border-destructive')}
@@ -325,7 +334,7 @@ export function AllowedValuesList({
         <div className="rounded-lg border bg-muted/30 p-3">
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-medium text-muted-foreground">
-                Options added ({options.length})
+                {t('templateConfig', 'optionsCount').replace('{{n}}', String(options.length))}
             </p>
           </div>
 

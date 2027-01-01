@@ -119,19 +119,18 @@ async def create_project_template(
     db: DbSession,
     current_user_sub: UUID = Depends(require_project_manager),
 ) -> ApiResponse[CloneTemplateResponse]:
-    """Create a project template that starts with no sections.
+    """Create a project template that starts with one section and no question.
 
     Manager-gated like clone and import below: it deactivates the project's
     current extraction template, which is project-wide configuration. Same
     response shape as those two — the manager lands in the configuration
-    editor on a published, empty v1.
+    editor, ready to write the first question.
     """
     result = await create_blank_template(
         db,
         project_id=project_id,
         name=body.name,
         description=body.description,
-        framework=body.framework,
         user_id=current_user_sub,
     )
     await db.commit()

@@ -7,18 +7,22 @@
  * ceiling and must not grow.
  */
 export const templateConfig = {
-  addGroupDialogDesc:
-    'A repeating group collects the entries reviewers add in the run view; the sections inside it repeat once per entry.',
+  // --- Settled before publishing, and details that save as they are typed ---
+  blockerInstruction: 'The general AI instruction has changes you did not save. Save or cancel them.',
+  blockerNoOptions: '“{{field}}” is a choice question without options. Add its options, or change its type.',
+  blockerNotSaved: 'Your last change to “{{field}}” is not saved. Try again or undo it.',
+  blockerOpen: 'Show',
+  blockersTitle: 'Before you publish',
+  addGroupDialogDesc: 'Use it for things an article has several of, such as models or arms. Reviewers add one entry for each, and answer the questions inside it again each time.',
   addGroupDialogTitle: 'Add repeating group',
   addRepeatingGroup: 'Add repeating group…',
-  addSectionDialogDesc: 'Create a custom section to extract project-specific data.',
+  addSectionDialogDesc: 'A section keeps related questions together.',
   addSectionMenu: 'Add section',
   cardinalityOncePerEntry: 'Once per {{noun}}',
   cardinalityRepeatsPerEntry: 'Repeats per {{noun}}',
-  cardinalityRootInfo:
-    'Single for data that appears once per article; multiple allows several instances (e.g. a list or table).',
-  cardinalityRootMultipleHint: 'Multiple occurrences per article (e.g. Authors, Groups)',
-  cardinalityRootSingleHint: 'One occurrence per article (e.g. Summary, Conclusion)',
+  cardinalityRootInfo: 'Choose several times for something an article has more than one of, such as authors or groups.',
+  cardinalityRootMultipleHint: 'Reviewers add one entry for each, for example each group',
+  cardinalityRootSingleHint: 'For example country, or study design',
   // --- B-9b2a: the read-only "unpublished changes" sheet (D7/D8) ---
   //
   // One sentence per generated ChangeVariant. The map in
@@ -35,12 +39,12 @@ export const templateConfig = {
   // `changeFieldOptionsReordered` cannot be one shared string (this one
   // excludes just-added fields; the options one includes just-added
   // options).
-  changeEntityTypeFieldsReordered: 'Order changed among {{n}} fields in this section',
+  changeEntityTypeFieldsReordered: 'Order changed among {{n}} questions in this section',
   changeEntityTypeModified: 'Section changed',
   changeEntityTypeRemoved: 'Section removed',
-  changeFieldAdded: 'Field added',
-  changeFieldModified: 'Field changed',
-  changeFieldMoved: 'Field moved to another section',
+  changeFieldAdded: 'Question added',
+  changeFieldModified: 'Question changed',
+  changeFieldMoved: 'Question moved to another section',
   changeFieldOptionAdded: 'Option added',
   changeFieldOptionRemoved: 'Option removed',
   changeFieldOptionRenamed: 'Option renamed',
@@ -49,7 +53,7 @@ export const templateConfig = {
   // so "N options reordered" would claim N moves that did not happen. The
   // honest phrasing names the population, not the moves.
   changeFieldOptionsReordered: 'Order changed among {{n}} options',
-  changeFieldRemoved: 'Field removed',
+  changeFieldRemoved: 'Question removed',
   // Degenerate reorder row (no count on the wire): says the direction of
   // the change without inventing arithmetic for either population.
   changeReorderPlain: 'Order changed',
@@ -59,6 +63,12 @@ export const templateConfig = {
   // Runtime `??` fallback for a server ahead of this bundle — t() answers
   // an unknown key with '', which would render a row with no sentence.
   changeUnknown: 'Changed',
+  // A detail that could not be saved: kept on screen until it is sent again or given up.
+  changeNotSaved: 'Your change to “{{field}}” was not saved. {{reason}}',
+  changeNotSavedBody: 'Your last change to this question is not saved. {{reason}}',
+  changeNotSavedMark: 'Not saved',
+  changeTryAgain: 'Try again',
+  changeUndo: 'Undo change',
   deleteRepeatingGroup: 'Delete repeating group…',
   // Badge on a diff row whose change alters the AI prompt or output schema.
   diffAffectsAiBadge: 'AI input',
@@ -72,20 +82,20 @@ export const templateConfig = {
   diffAttrAllowsNoInformation: '“No information” option',
   diffAttrAllowsNotApplicable: '“Not applicable” option',
   diffAttrAllowsNotEvaluated: '“Not evaluated” option',
-  diffAttrAnalysisRole: 'Analysis role',
+  diffAttrAnalysisRole: 'Use in the analysis',
   diffAttrCardinality: 'Repeats',
-  diffAttrDescription: 'Description',
-  diffAttrEntryLabel: 'Entry label',
-  diffAttrFieldType: 'Field type',
-  diffAttrIsEntityKey: 'Entry key',
+  diffAttrDescription: 'Help text',
+  diffAttrEntryLabel: 'Name of one entry',
+  diffAttrFieldType: 'Type of answer',
+  diffAttrIsEntityKey: 'Tells entries apart',
   diffAttrIsRequired: 'Required',
-  diffAttrLabel: 'Label',
-  diffAttrLlmDescription: 'AI instruction',
+  diffAttrLabel: 'Name',
+  diffAttrLlmDescription: 'Instruction for the AI',
   diffAttrLlmTemplateInstruction: 'AI instruction',
   diffAttrMeasure: 'Measure',
-  diffAttrName: 'Key',
-  diffAttrOtherLabel: '“Other” label',
-  diffAttrOtherPlaceholder: '“Other” placeholder',
+  diffAttrName: 'Technical name',
+  diffAttrOtherLabel: 'Name of the “Other” option',
+  diffAttrOtherPlaceholder: 'Hint of the “Other” text box',
   diffAttrParentEntityTypeId: 'Parent section',
   diffAttrRole: 'Role',
   diffAttrUnit: 'Unit',
@@ -100,17 +110,16 @@ export const templateConfig = {
     'This draft matches the published version — there is nothing different to list.',
   // D8: defensive only (migration 0004 plus template_clone_service publish
   // v1 in the same transaction), and still never "no changes".
-  diffInitialVersion:
-    'Nothing has been published yet, so there is no version to compare against. Everything in this template is new.',
+  diffInitialVersion: 'Nothing is published yet, so there is no version to compare with. Everything in this form is new.',
   diffLoadFailed:
     'The changes could not be read. Check your connection and try again.',
   diffLoading: 'Reading the changes…',
   // D6: destructive rows only. The set behind it unions AI and system
   // proposals with human ones, so it can never say "answers".
-  diffRecordedWork: 'Affects recorded extraction work',
-  diffSheetDescription:
-    'What this draft would publish. Read-only — nothing here changes the template.',
-  diffSheetTitle: 'Unpublished changes',
+  diffRecordedWork: 'Affects work already recorded',
+  diffSaving: 'Saving your last change…',
+  diffSheetDescription: 'Check what changes for reviewers, then publish.',
+  diffSheetTitle: 'Changes to publish',
   diffTierAdditive: 'New items',
   // Both reorder variants land in this tier (template_diff.py:601,:649), and
   // reordering is not wording — so this cannot say "Wording only" without
@@ -118,7 +127,7 @@ export const templateConfig = {
   diffTierCosmetic: 'Wording and order',
   diffTierDestructive: 'Removes or replaces',
   diffTierSemantic: 'Changes meaning',
-  diffTriggerTooltip: 'See what this draft would publish',
+  diffTriggerTooltip: 'See what you changed since the last version',
   // D3: an opaque value (a blob or an id) has nothing listable to print, so
   // the wire ships a STATE and the word is chosen here — the server no
   // longer sends English. `empty` is a present-but-empty container; an
@@ -127,8 +136,7 @@ export const templateConfig = {
   diffValueSet: 'set',
   // --- B-9c2: Discard the unpublished draft (button + four-phase dialog) ---
   discardAckAction: 'Discard anyway',
-  discardAckBody:
-    'Reviewers already recorded answers for these fields. Discarding removes the options — or changes the type — those answers were recorded under, so they will no longer match the template:',
+  discardAckBody: 'Reviewers already answered these questions. If you discard, the options or the type they used go away, and their answers no longer fit the form:',
   discardAckTitle: 'Some recorded answers will be left behind',
   discardButton: 'Discard',
   // Constant accessible name (the tooltip carries the state). Deliberately
@@ -142,8 +150,7 @@ export const templateConfig = {
   // or a status without a version): true without inventing a number.
   discardConfirmBodyPlain:
     'Undo the unpublished changes and go back to the published version.',
-  discardConfirmInstruction:
-    'The template’s general AI instruction goes back to its published text too.',
+  discardConfirmInstruction: 'The general AI instruction goes back to its published text too.',
   // D11: a wide-but-older baseline can rewrite columns the diff does not
   // count, so the pane states the SCOPE and never promises an inventory.
   discardConfirmScope:
@@ -153,7 +160,7 @@ export const templateConfig = {
   // a policy refusal, so it must not read like one.
   discardFailedGeneric:
     'The changes could not be discarded. Check your connection and try again.',
-  discardKeptKindField: 'Field',
+  discardKeptKindField: 'Question',
   discardKeptKindSection: 'Section',
   discardKeptReasonHasRecordedData: 'reviewers already recorded answers for it',
   discardKeptReasonNameTakenByKeptNode:
@@ -162,15 +169,11 @@ export const templateConfig = {
   // render a labelled row with no explanation at all.
   discardKeptReasonOther: 'this item could not be restored',
   discardKeptReasonRelatedToKeptNode: 'it belongs to an item that had to stay',
-  discardRefusedCardinality:
-    'The published version expects one entry for a section that now holds several in at least one run. Restoring it would leave those runs impossible to complete.',
-  discardRefusedNarrowBaseline:
-    'The published version was saved in an older format, so restoring it would erase AI instructions and option settings across the template.',
-  discardRefusedRaced:
-    'Someone recorded work on this template while the discard was running. Nothing was changed — try again.',
+  discardRefusedCardinality: 'The published version allows one entry in a section that now has several in at least one article. Going back would leave those articles impossible to complete.',
+  discardRefusedNarrowBaseline: 'The published version was saved in an older format. Going back would delete AI instructions and option settings of the form.',
+  discardRefusedRaced: 'Someone worked on an article while you were discarding. Nothing was changed. Try again.',
   discardRefusedTitle: 'These changes cannot be discarded',
-  discardResultStillDraft:
-    'Everything else went back to the published version, but these items had to stay — so the template is still a draft. Publish when you are ready.',
+  discardResultStillDraft: 'Everything else went back to the published version, but these items had to stay, so the form still has unpublished changes. Publish when you are ready.',
   discardResultTitle: 'Some items could not be undone',
   discardSuccessToast: 'Unpublished changes discarded',
   discardTooltipAction:
@@ -186,20 +189,17 @@ export const templateConfig = {
   dragCancelled: 'Move cancelled — {{field}} stays where it was',
   dragHandleHint: 'Drag to reorder',
   dragLockedFiltering: 'Clear search to reorder',
-  dragLockedPending: 'Wait for the new field to finish saving',
+  dragLockedPending: 'Wait until the new question is saved',
   dragPickedUp: 'Picked up {{field}}',
-  entryLabelHint: 'What reviewers call one entry of this section (e.g. model, arm, validation).',
-  entryLabelLabel: 'Entry label',
-  entryLabelMax50: 'Entry label must have at most 50 characters',
-  entryLabelRequired: 'Entry label is required for a repeating section',
-  errors_cardinalityInUse:
-    'This section cannot be set to repeat once: it already has multiple entries under at least one group entry. Remove the extra entries first.',
-  errors_deleteSectionInUse:
-    'This section cannot be deleted: extraction work (proposals, decisions, or published values) already references its fields.',
-  errors_duplicateFieldName:
-    'A field with this name already exists in this section.',
-  errors_moveField: 'Error moving field',
-  errors_restoreField: 'Could not restore the field',
+  entryLabelHint: 'What you call one entry, for example model, arm or validation.',
+  entryLabelLabel: 'Name of one entry',
+  entryLabelMax50: 'Use 50 characters or fewer',
+  entryLabelRequired: 'Write what one entry is called, for example model',
+  errors_cardinalityInUse: 'This section already has several entries in at least one article. Remove the extra entries first.',
+  errors_deleteSectionInUse: 'This section cannot be deleted: answers or AI suggestions for its questions are already recorded.',
+  errors_duplicateFieldName: 'Another question of this section has this technical name.',
+  errors_moveField: 'The question was not moved',
+  errors_restoreField: 'The question could not be brought back',
   errors_restoreSection: 'Could not restore the section — some of it may be missing',
   // B-9b0 D4: the publish refusal, composed here from the server's CODE and
   // its section labels — never its prose. The nameless variant is the
@@ -229,15 +229,15 @@ export const templateConfig = {
     'Nothing had changed, so no new version was created and your note was not saved.',
   errors_publishDrifted:
     'These changes moved while you were reviewing them. The list has been reloaded — check it and confirm again.',
-  errors_publishMissingAck:
-    'Cannot publish: every change that removes or rewrites recorded data has to be confirmed first.',
-  errors_reorderFields: 'Error reordering fields',
+  errors_publishMissingAck: 'Not published: first confirm every change that affects work already recorded.',
+  errors_publishNoOptions:
+    'Not published: these choice questions have no options: {{fields}}. Add their options, or change their type.',
+  errors_reorderFields: 'The order was not saved',
   errors_updateSection: 'Error updating section',
   // B-9e History. The timeline shows absolute timestamps on purpose:
   // versions are read against each other, so "3 days ago" is useless.
   historySheetTitle: 'Version history',
-  historySheetDescription:
-    'Every published version of this template, newest first.',
+  historySheetDescription: 'Every published version of this form, newest first.',
   historyVersionLabel: 'Version {{n}}',
   historyActiveBadge: 'Current',
   historyPublishedBy: 'Published by {{who}} on {{when}}',
@@ -245,9 +245,8 @@ export const templateConfig = {
   historyPinnedRunsOne: '{{n}} extraction still uses this version',
   historyPinnedRunsOther: '{{n}} extractions still use this version',
   historyLoading: 'Reading the history…',
-  historyLoadFailed:
-    'The version history could not be loaded. This does not mean the template has none — try again.',
-  historyEmpty: 'This template has not been published yet.',
+  historyLoadFailed: 'The version history could not be loaded. Try again.',
+  historyEmpty: 'This form is not published yet.',
   // B-9f — the advisory editor lock. "held by" never names a raw id: an
   // unattributed draft (pre-0053, or a raw PostgREST write) reads as a
   // plain draft with no owner and offers no takeover, because there is
@@ -274,21 +273,24 @@ export const templateConfig = {
   historyRestoreKept:
     '{{n}} item(s) could not be brought back because they hold recorded answers.',
   errors_restoreVersion: 'Could not restore that version',
-  inspectorGroupKindLine: 'Repeating group — reviewers add one entry per {{noun}}',
+  inspectorSavesAsYouGo: 'Changes save as you go. Reviewers see them after you publish.',
+  inspectorTechnicalName: 'Technical name',
+  inspectorTechnicalNameHint:
+    'Used in exported files. prumo makes it from the question; change it only if your analysis needs another one.',
+  inspectorGroupKindLine: 'Repeats: reviewers add one entry per {{noun}}',
   inspectorInsideGroup: 'Inside {{group}}',
-  inspectorPlacementLabel: 'Placement',
+  inspectorPlacementLabel: 'Where it is',
   inspectorRepeatsLabel: 'Repeats',
   // 0059: which field identifies one entry of a repeating section, so an
   // AI re-run recognizes an entry it already extracted instead of adding
   // a second one for the same thing.
-  inspectorEntryKeyLabel: 'Entry key',
-  inspectorEntryKeyNone: 'Not set — AI re-runs are blocked',
-  inspectorEntryKeyHint:
-    'The field whose value tells one entry apart from another. Without it, running AI extraction again would add a duplicate entry instead of updating this one.',
+  inspectorEntryKeyLabel: 'Question that tells entries apart',
+  inspectorEntryKeyNone: 'Not chosen: the AI cannot read this section twice',
+  inspectorEntryKeyHint: 'Each entry has its own answer to this question, for example the name of the model. With it, a second AI reading updates the entries and does not add them again.',
   // The section description is the section's AI instruction (the field
   // pane's "for reviewers / never sent to the AI" split does not apply:
   // the run form never renders a section description).
-  inspectorSectionDescriptionLabel: 'Description — given to the AI',
+  inspectorSectionDescriptionLabel: 'Instruction for the AI',
   menuMoveDown: 'Move down',
   menuMoveToSection: 'Move to section…',
   menuMoveUp: 'Move up',
@@ -296,24 +298,26 @@ export const templateConfig = {
   moveDialogEmpty: 'No section matches',
   moveDialogHeading: 'Sections',
   moveDialogPlaceholder: 'Move {{field}} to…',
-  moveDialogTitle: 'Move field to a section',
-  newPerGroupSection: 'New per-{{noun}} section',
+  moveDialogTitle: 'Move the question to a section',
+  newPerGroupSection: 'New section for each {{noun}}',
+  noSectionsBody: 'Add a section for your first questions, or start from a ready-made form.',
+  onlyNumbersChip: 'Number questions only',
+  optionsCount: 'Options ({{n}})',
+  optionsNeeded: 'Add the options reviewers can choose from.',
   optionLabelEdit: 'Edit option label',
   optionLabelEditNamed: 'Edit option label: {{label}}',
-  perGroupDialogDesc:
-    'Lives inside {{group}} — reviewers fill it once for each {{noun}}.',
+  perGroupDialogDesc: 'Reviewers fill it in once for each {{noun}}. It is inside {{group}}.',
   // Capitalized inspector variants — the extraction-namespace meta keys
   // ('repeats per article') are lowercase inline-meta styling.
+  questionNotAdded: '“{{field}}” was not added. {{reason}}',
   repeatsOncePerArticle: 'One per article',
   repeatsPerArticle: 'Repeats per article',
   // B-9c2 T3 (D8): the editor's THIRD render branch. A failed structure
   // read must never be dressed up as "this template has no sections".
   // Reserved for a read that returned NOTHING — with rows cached the copy
   // below is the honest one (the sections ARE shown, just not refreshed).
-  sectionDescriptionHint:
-    'Sent to the AI with every extraction of this section. When the section repeats, it also tells the AI how to identify its entries. Reviewers do not see it on the run form.',
-  sectionsLoadFailedBody:
-    'The template structure could not be read, so the sections are not shown. Check your connection and try again.',
+  sectionDescriptionHint: 'The AI gets it each time it reads for this section. If the section repeats, say here how to recognize one entry. Reviewers do not see it.',
+  sectionsLoadFailedBody: 'The form could not be loaded, so its sections are not shown. Check your connection and try again.',
   sectionsLoadFailedTitle: 'Couldn’t load the sections',
   // The non-blocking counterpart: the refresh failed but the structure is
   // still cached, so the tab keeps working and only says it may be behind.
@@ -331,36 +335,41 @@ export const templateConfig = {
   historyRedoEmpty: 'Nothing to redo',
   undoDeleteSectionToast: 'Deleted {{section}}',
   undoDeleteToast: 'Deleted {{field}}',
-  undoFieldMissing: 'This field no longer exists — nothing to undo',
+  undoEditToast: 'Changed {{field}}',
+  undoFieldMissing: 'This question is no longer in the form, so there is nothing to undo',
+  typePillNoOptions: 'No options',
   undoMoveToast: 'Moved {{field}}',
+  unitDefaultBadge: 'Filled in',
+  unitsCount: 'Units ({{n}})',
+  unitsFirstIsDefault: 'The first is filled in',
 
   // Switch-template dialog (moved from extraction.ts, which sits at its
   // file-size ratchet ceiling; the dialog now reads ONE namespace).
-  importTitle: 'Add a template',
-  importDesc: 'Start from the catalogue, import a JSON file, or switch to a template this project already has.',
-  importLoadingTemplates: 'Loading templates…',
-  importNoTemplates: 'No global templates available at the moment.',
+  importTitle: 'Choose a form',
+  importDesc: 'Start from a ready-made form, use a file, or go back to a form this project already has.',
+  importLoadingTemplates: 'Loading forms…',
+  importNoTemplates: 'There are no ready-made forms at the moment.',
   importSections: 'sections',
-  importTemplateSelected: 'Selected template:',
-  importTemplateSelectedDetail: 'with pre-configured sections. All sections and fields will be imported to your project.',
+  importTemplateSelected: 'You chose:',
+  importTemplateSelectedDetail: 'Its sections and questions are copied to your project. You can change them.',
   importImporting: 'Importing…',
-  importImportButton: 'Import selected template',
-  importErrorSelect: 'Select a template to import',
-  importErrorImport: 'Error importing template',
-  importSuccess: 'Template imported successfully',
+  importImportButton: 'Use this form',
+  importErrorSelect: 'Choose a form first',
+  importErrorImport: 'The form was not added',
+  importSuccess: 'The form is added',
   // Portable import/export (spec 2026-08-23).
-  projectTemplatesHeading: "This project's templates",
-  projectTemplatesEmpty: 'No templates yet.',
+  projectTemplatesHeading: "This project's forms",
+  projectTemplatesEmpty: 'No forms yet.',
   projectTemplateActive: 'Active',
   projectTemplateCreated: 'Added {{date}}',
   projectTemplateSwitch: 'Switch to',
-  projectTemplateSwitchTooltip: 'Make this the active template',
-  projectTemplateDelete: 'Delete template',
+  projectTemplateSwitchTooltip: 'Use this form in the project',
+  projectTemplateDelete: 'Delete form',
   projectTemplateDeleteTitle: 'Delete "{{name}}"?',
-  projectTemplateDeleteBody: 'Its sections and fields are removed. This cannot be undone.',
-  projectTemplateDeleted: 'Template deleted',
-  importTabCatalogue: 'Catalogue',
-  importTabFile: 'Import',
+  projectTemplateDeleteBody: 'Its sections and questions are deleted. This cannot be undone.',
+  projectTemplateDeleted: 'Form deleted',
+  importTabCatalogue: 'Ready-made forms',
+  importTabFile: 'File',
   importTabProject: 'This project',
   importFromFileHeading: 'Add from a file',
   importFromFileHint: 'A .prumo-template.json file exported from prumo, or one you wrote with an AI assistant.',
@@ -387,7 +396,7 @@ export const templateConfig = {
   importCopyPromptDone: 'Prompt copied. Paste it into your AI assistant.',
   importDownloadExample: 'Download example',
   importExampleFilename: 'example.prumo-template.json',
-  importFromFileTrust: 'Only import templates you trust — a file can carry AI instructions.',
+  importFromFileTrust: 'Only use files you trust: a file can carry instructions for the AI.',
   importFileChoose: 'Choose file',
   importFileNone: 'No file selected',
   importFileSubmit: 'Import file',
@@ -396,10 +405,10 @@ export const templateConfig = {
   importFileMoreIssues: '+{{n}} more',
   importFileTooLarge: 'This file is larger than 2 MB.',
   projectTemplatesRefreshFailed: 'Could not refresh the list',
-  importFields: 'fields',
-  exportTemplateTooltip: 'Download this template as a JSON file',
+  importFields: 'questions',
+  exportTemplateTooltip: 'Download this form as a file',
   exportDraftTitle: 'Export unpublished changes?',
   exportDraftBody: 'This file includes unpublished changes.',
   exportDraftConfirm: 'Export anyway',
-  exportError: 'Could not export the template',
+  exportError: 'The form could not be downloaded',
 } as const;

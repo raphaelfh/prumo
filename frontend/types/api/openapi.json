@@ -9400,7 +9400,7 @@
       },
       "CreateProjectTemplateRequest": {
         "additionalProperties": false,
-        "description": "Name a template that starts with no sections; the tree is built after.\n\n``extra=\"forbid\"``: ``is_active``, ``project_id`` and ``created_by`` are\nthe server's to set \u2014 the invariants in ``template_create_service`` are\nexactly what a client-supplied field set would break.",
+        "description": "Name a template that starts with one section; its questions come after.\n\n``extra=\"forbid\"``: ``is_active``, ``project_id`` and ``created_by`` are\nthe server's to set \u2014 the invariants in ``template_create_service`` are\nexactly what a client-supplied field set would break.",
         "properties": {
           "description": {
             "anyOf": [
@@ -9413,16 +9413,6 @@
               }
             ],
             "title": "Description"
-          },
-          "framework": {
-            "default": "CUSTOM",
-            "enum": [
-              "CHARMS",
-              "PICOS",
-              "CUSTOM"
-            ],
-            "title": "Framework",
-            "type": "string"
           },
           "name": {
             "maxLength": 100,
@@ -42589,7 +42579,7 @@
         ]
       },
       "post": {
-        "description": "Create a project template that starts with no sections.\n\nManager-gated like clone and import below: it deactivates the project's\ncurrent extraction template, which is project-wide configuration. Same\nresponse shape as those two \u2014 the manager lands in the configuration\neditor on a published, empty v1.",
+        "description": "Create a project template that starts with one section and no question.\n\nManager-gated like clone and import below: it deactivates the project's\ncurrent extraction template, which is project-wide configuration. Same\nresponse shape as those two \u2014 the manager lands in the configuration\neditor, ready to write the first question.",
         "operationId": "create_project_template_api_v1_projects__project_id__templates_post",
         "parameters": [
           {

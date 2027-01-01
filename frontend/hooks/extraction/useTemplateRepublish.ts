@@ -53,6 +53,12 @@ function publishFailureMessage(error: Error): string {
   if (error.code === 'PUBLISH_MISSING_ACKNOWLEDGEMENT') {
     return t('templateConfig', 'errors_publishMissingAck');
   }
+  if (error.code === 'PUBLISH_CHOICE_WITHOUT_OPTIONS') {
+    return t('templateConfig', 'errors_publishNoOptions').replace(
+      '{{fields}}',
+      error.questionLabels.map((label) => `“${label}”`).join(', '),
+    );
+  }
   const {sectionLabels} = error;
   if (sectionLabels.length === 0) {
     return t('templateConfig', 'errors_publishBlockedPlain');

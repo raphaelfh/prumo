@@ -715,9 +715,9 @@ from one and publishes v1 through `republish`. Design:
 
 **Create from scratch (2026-08-23).** `POST …/templates` (manager-gated,
 `template_create_service.create_blank_template`) is the third creation path
-and the one with no source: it inserts the row with **no sections** and
-publishes v1, so the manager lands in the configuration editor on a
-published — not permanently draft — template. It is the same tail as the
+and the one with no source: it inserts the row with **one section and no
+question** and publishes v1, so the manager lands in the configuration editor,
+on a published — not permanently draft — template, at its first question. It is the same tail as the
 file import (deactivate the extraction sibling via
 `deactivate_sibling_extraction_templates`, then `republish`), minus the
 document parse and tree build. This is the path that replaced a direct

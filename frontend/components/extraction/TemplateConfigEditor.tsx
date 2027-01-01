@@ -19,6 +19,12 @@ import { AlertTriangle, Import, Plus } from "lucide-react";
 import { PageSkeleton } from "@/components/layout/RouteSkeleton";
 import { TemplateConfigGridPanel } from "@/components/extraction/template-config/TemplateConfigGridPanel";
 import { TemplateConfigPublishControls } from "@/components/extraction/template-config/TemplateConfigPublishControls";
+import { publishBlockersOf } from "@/components/extraction/template-config/publishBlockers";
+import {
+  NO_FOCUS_REQUEST,
+  type TemplateFocusRequest,
+  type TemplateFocusTarget,
+} from "@/components/extraction/template-config/useTemplateFocus";
 import { TemplateExportButton } from "@/components/extraction/template-config/TemplateExportButton";
 import { TemplateInstructionControl } from "@/components/extraction/TemplateInstructionControl";
 import {
@@ -36,6 +42,7 @@ import type { AddSectionMode } from "./dialogs/AddSectionDialog";
 import { useDeleteTemplateField } from "@/hooks/extraction/useDeleteTemplateField";
 import { useTemplateEntityTypes } from "@/hooks/extraction/useTemplateEntityTypes";
 import { useTemplateConfigCaches } from "@/hooks/extraction/useTemplateRepublish";
+import { useFieldSaveList } from "@/stores/templateSaves";
 import { insertField } from "@/services/extractionFieldService";
 import {
   captureSection,
@@ -54,6 +61,8 @@ interface TemplateConfigEditorProps {
    * the host owns that state (this editor is keyed by it), so it must be
    * told which id is active now. */
   onActiveTemplateChanged?: (templateId: string) => void;
+  /** Opened to choose numbers for the Analysis view: the grid starts on them. */
+  showNumbers?: boolean;
 }
 
 /** Hairline between two regimes on the config bar — project-scoped
@@ -66,6 +75,7 @@ export function TemplateConfigEditor({
   projectId,
   templateId,
   onActiveTemplateChanged,
+  showNumbers = false,
 }: TemplateConfigEditorProps) {
   // ONE cached read of the template structure, shared with the grid panel
   // (same key, same query). Every config mutation on this screen already
@@ -99,7 +109,16 @@ export function TemplateConfigEditor({
   // The template instruction draft outlives inspector selection changes; the
   // editor is keyed by template id, so a template switch starts clean.
   const [instructionDraft, setInstructionDraft] = useState<string | null>(null);
-  const [templateFocusSeq, setTemplateFocusSeq] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<TemplateFocusRequest>(
+    showNumbers ? { seq: 1, target: { kind: "numbers" } } : NO_FOCUS_REQUEST,
+  );
+  const showInGrid = (target: TemplateFocusTarget) =>
+    setFocusRequest((prev) => ({ seq: prev.seq + 1, target }));
+  const publishBlockers = publishBlockersOf({
+    entityTypes,
+    saves: useFieldSaveList(templateId),
+    instructionUnsaved: instructionDraft !== null,
+  });
   // B-9d retired the delete-confirm dialog: the Publish ☑ ack gates what
   // reaches published data, and the grid arms a 6s Undo for the misclick.
   // The mutation stays here because the editor owns the cache refresh.
@@ -329,7 +348,7 @@ export function TemplateConfigEditor({
             projectId={projectId}
             templateId={templateId}
             draft={instructionDraft}
-            onActivate={() => setTemplateFocusSeq((n) => n + 1)}
+            onActivate={() => showInGrid({ kind: "template" })}
           />
           <BarDivider />
           <TemplateExportButton projectId={projectId} templateId={templateId} />
@@ -370,6 +389,8 @@ export function TemplateConfigEditor({
             templateId={templateId}
             diffSheetOpen={diffSheetOpen}
             onDiffSheetOpenChange={setDiffSheetOpen}
+            blockers={publishBlockers}
+            onShowInGrid={showInGrid}
           />
         </div>
       </div>
@@ -432,7 +453,7 @@ export function TemplateConfigEditor({
             onAddSection={() => setAddSectionMode({ kind: "root" })}
             onAddGroup={() => setAddSectionMode({ kind: "group" })}
             instruction={{ draft: instructionDraft, onDraftChange: setInstructionDraft }}
-            templateFocusSeq={templateFocusSeq}
+            focusRequest={focusRequest}
           />
         </div>
       )}
@@ -446,7 +467,7 @@ export function TemplateConfigEditor({
                 {t("extraction", "noSectionsConfigured")}
               </p>
               <p className="text-xs mb-4">
-                Import a global template or create custom sections
+                {t("templateConfig", "noSectionsBody")}
               </p>
               <div className="flex flex-wrap gap-2 justify-center">
                 <Button
@@ -488,6 +509,7 @@ export function TemplateConfigEditor({
         onOpenChange={(open) => {
           if (!open) setAddSectionMode(null);
         }}
+        takenNames={entityTypes.map((et) => et.name)}
         onSectionAdded={handleSectionAdded}
       />
 

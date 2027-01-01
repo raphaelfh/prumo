@@ -2,6 +2,7 @@ import {useRef} from 'react';
 import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -31,6 +32,7 @@ import {ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
 import {TextCellEditor} from './TemplateGridCellEditors';
 import {
   FIELD_TYPE_OPTIONS,
+  hasNoOptions,
   type GridField,
   type TemplateMatchHint,
 } from './templateTree';
@@ -79,11 +81,23 @@ export interface FieldRowMoveActions {
 }
 
 function TypePill({field}: {field: GridField}) {
-  const label =
-    field.optionCount > 0 ? `${field.fieldType} · ${field.optionCount}` : field.fieldType;
+  const copyKey = FIELD_TYPE_OPTIONS.find(({value}) => value === field.fieldType)?.copyKey;
+  const label = copyKey ? t('extraction', copyKey) : field.fieldType;
+  const missing = hasNoOptions(field);
   return (
-    <span className="inline-block h-6 max-w-full truncate rounded-full border bg-muted/50 px-[7px] text-[11px] capitalize leading-[22px] text-muted-foreground">
-      {label}
+    <span
+      className={cn(
+        'inline-block h-6 max-w-full truncate rounded-full border px-[7px] text-[11px] leading-[22px]',
+        missing
+          ? 'border-warning/50 bg-warning/10 text-warning'
+          : 'bg-muted/50 text-muted-foreground',
+      )}
+    >
+      {missing
+        ? t('templateConfig', 'typePillNoOptions')
+        : field.optionCount > 0
+          ? `${label} · ${field.optionCount}`
+          : label}
     </span>
   );
 }
@@ -120,6 +134,7 @@ export function FieldRow({
   onDeepLink,
   showKeyColumn,
   showOptionsColumn,
+  unsaved,
 }: {
   field: GridField;
   indent: string;
@@ -143,6 +158,8 @@ export function FieldRow({
   onDeepLink: (group: 'ai' | 'options') => void;
   showKeyColumn: boolean;
   showOptionsColumn: boolean;
+  /** An edit of this question was refused and waits in its details. */
+  unsaved: boolean;
 }) {
   const hintKey = field.matchHint ? MATCH_HINT_COPY[field.matchHint] : null;
   const rowId = field.id;
@@ -241,6 +258,12 @@ export function FieldRow({
             >
               {field.label}
             </span>
+            {unsaved && (
+              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-destructive">
+                <AlertTriangle className="size-3" aria-hidden />
+                {t('templateConfig', 'changeNotSavedMark')}
+              </span>
+            )}
             {hintKey && (
               <span className="shrink-0 text-[11px] text-muted-foreground">
                 · {t('extraction', hintKey)}

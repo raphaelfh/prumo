@@ -23,7 +23,6 @@ from app.domain.template_change import (
 # canonical enum value without importing directly from app.models.* —
 # enforced by scripts/fitness/check_layered_arch.py.
 from app.models.extraction_versioning import TemplateKind  # noqa: E402,F401
-from app.schemas.extraction import Framework
 from app.schemas.extraction_run import RunViewEntityType, RunViewResponse
 
 
@@ -60,7 +59,7 @@ class CloneTemplateRequest(BaseModel):
 
 
 class CreateProjectTemplateRequest(BaseModel):
-    """Name a template that starts with no sections; the tree is built after.
+    """Name a template that starts with one section; its questions come after.
 
     ``extra="forbid"``: ``is_active``, ``project_id`` and ``created_by`` are
     the server's to set — the invariants in ``template_create_service`` are
@@ -76,7 +75,6 @@ class CreateProjectTemplateRequest(BaseModel):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = (
         None
     )
-    framework: Framework = "CUSTOM"
 
 
 class CloneTemplateResponse(BaseModel):

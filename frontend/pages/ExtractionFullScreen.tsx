@@ -11,7 +11,7 @@
 
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
-import {useNavigate, useParams} from 'react-router';
+import {Link, useNavigate, useParams} from 'react-router';
 import {toast} from 'sonner';
 import {RunScreenSkeleton} from '@/components/runs/RunScreenSkeleton';
 
@@ -381,7 +381,7 @@ export default function ExtractionFullScreen() {
   );
 
   // Single render gate. ``no-fields`` only when the run is loaded and carries
-  // no entity types — a missing run is an error or a loader, never a false
+  // no question — a missing run is an error or a loader, never a false
   // "template has no fields" (the #324 masking regression).
   const viewState = resolveExtractionViewState({
     bootstrapLoading: loading,
@@ -390,7 +390,7 @@ export default function ExtractionFullScreen() {
     sessionError: sessionResult.error,
     runError: runIsError,
     runErrorMessage: runErrorObj instanceof Error ? runErrorObj.message : null,
-    entityTypesCount: entityTypes.length,
+    questionsCount: entityTypes.reduce((sum, section) => sum + section.fields.length, 0),
   });
 
   if (viewState.kind === 'loading') {
@@ -442,17 +442,20 @@ export default function ExtractionFullScreen() {
         <div className="text-center space-y-6 max-w-md">
           <div className="space-y-2">
             <h3 className="text-lg font-semibold">{t('pages', 'extractionScreenNoFieldsTitle')}</h3>
-            <p className="text-muted-foreground">{t('pages', 'extractionScreenNoFieldsDesc')}</p>
+            <p className="text-muted-foreground">
+              {t('pages', role === 'manager' ? 'extractionScreenNoFieldsManager' : 'extractionScreenNoFieldsMember')}
+            </p>
           </div>
-          <div className="bg-muted/50 p-4 rounded-lg space-y-2 text-sm">
-            <p className="font-medium">{t('pages', 'extractionScreenToResolve')}</p>
-            <ul className="text-left space-y-1 text-muted-foreground">
-              <li>• {t('pages', 'extractionScreenContactManager')}</li>
-              <li>• {t('pages', 'extractionScreenRequestConfig')}</li>
-              <li>• {t('pages', 'extractionScreenOrConfigureTemplate')}</li>
-            </ul>
+          <div className="flex items-center justify-center gap-2">
+            {role === 'manager' && (
+              <Button asChild>
+                <Link to={`/projects/${projectId}?tab=extraction&extractionTab=configuration`}>
+                  {t('extraction', 'configGoToConfig')}
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" onClick={worklist.exit}>{t('common', 'back')}</Button>
           </div>
-          <Button onClick={worklist.exit}>{t('common', 'back')}</Button>
         </div>
       </div>
     );

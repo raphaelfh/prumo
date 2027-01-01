@@ -2741,12 +2741,12 @@ export interface paths {
         put?: never;
         /**
          * Create Project Template
-         * @description Create a project template that starts with no sections.
+         * @description Create a project template that starts with one section and no question.
          *
          *     Manager-gated like clone and import below: it deactivates the project's
          *     current extraction template, which is project-wide configuration. Same
          *     response shape as those two — the manager lands in the configuration
-         *     editor on a published, empty v1.
+         *     editor, ready to write the first question.
          */
         post: operations["create_project_template_api_v1_projects__project_id__templates_post"];
         delete?: never;
@@ -7275,7 +7275,7 @@ export interface components {
         };
         /**
          * CreateProjectTemplateRequest
-         * @description Name a template that starts with no sections; the tree is built after.
+         * @description Name a template that starts with one section; its questions come after.
          *
          *     ``extra="forbid"``: ``is_active``, ``project_id`` and ``created_by`` are
          *     the server's to set — the invariants in ``template_create_service`` are
@@ -7284,12 +7284,6 @@ export interface components {
         CreateProjectTemplateRequest: {
             /** Description */
             description?: string | null;
-            /**
-             * Framework
-             * @default CUSTOM
-             * @enum {string}
-             */
-            framework: "CHARMS" | "PICOS" | "CUSTOM";
             /** Name */
             name: string;
         };

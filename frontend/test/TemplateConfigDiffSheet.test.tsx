@@ -33,8 +33,9 @@ vi.mock('@/services/templateInstructionService', () => ({
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -60,7 +61,7 @@ import {useInsertTemplateField} from '@/hooks/extraction/useInsertTemplateField'
 import {useMoveTemplateField} from '@/hooks/extraction/useMoveTemplateField';
 import {useReorderTemplateFields} from '@/hooks/extraction/useReorderTemplateFields';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {useContainerNarrow} from '@/hooks/shared/useContainerNarrow';
 import {extraction, templateConfig} from '@/lib/copy';
 
@@ -76,6 +77,7 @@ import {
   type RowSeed,
 } from '@/test/helpers/templateDiffSheet';
 import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
+import {NO_FOCUS_REQUEST} from '@/components/extraction/template-config/useTemplateFocus';
 
 
 beforeEach(() => {
@@ -197,10 +199,12 @@ function mockGridDeps() {
     isError: false,
     error: null,
   } as unknown as ReturnType<typeof useTemplateEntityTypes>);
-  vi.mocked(useUpdateTemplateField).mockReturnValue({
-    mutate: vi.fn(),
-    isPending: false,
-  } as unknown as ReturnType<typeof useUpdateTemplateField>);
+  vi.mocked(useFieldSaves).mockReturnValue({
+    saves: [],
+    save: vi.fn(async () => true),
+    retry: vi.fn(),
+    undo: vi.fn(),
+  });
   vi.mocked(useInsertTemplateField).mockReturnValue({
     enqueueInsert: vi.fn(),
     enqueueUpdate: vi.fn(),
@@ -229,6 +233,8 @@ function ConfigSurface({forceDiffOpen = false}: {forceDiffOpen?: boolean}) {
         templateId="t1"
         diffSheetOpen={diffOpen}
         onDiffSheetOpenChange={setDiffSheetOpen}
+        blockers={[]}
+        onShowInGrid={vi.fn()}
       />
       <TemplateConfigGridPanel
         projectId="p1"
@@ -244,7 +250,7 @@ function ConfigSurface({forceDiffOpen = false}: {forceDiffOpen?: boolean}) {
         onAddSection={vi.fn()}
         onAddGroup={vi.fn()}
         instruction={{draft: null, onDraftChange: vi.fn()}}
-        templateFocusSeq={0}
+        focusRequest={NO_FOCUS_REQUEST}
       />
     </TooltipProvider>
   );
@@ -508,6 +514,8 @@ describe('TemplateConfigDiffSheet — every open reads fresh', () => {
         projectId="p1"
         templateId="t1"
         onClose={vi.fn()}
+        blockers={[]}
+        onShowInGrid={vi.fn()}
       />
     ) : null;
   }

@@ -6,7 +6,7 @@
  */
 
 import {useState} from 'react';
-import {useSearchParams} from 'react-router';
+import {useLocation, useSearchParams} from 'react-router';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
 import {IconButton} from '@/components/patterns/IconButton';
@@ -17,6 +17,7 @@ import {useInvalidateProjectTemplates, useProjectTemplates} from '@/hooks/hitl/u
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {resolveProgressGate, useCallerArticleProgress} from '@/hooks/extraction/useCallerArticleProgress';
 import {useActiveTemplateStructure} from '@/hooks/extraction/useActiveTemplateStructure';
+import {asksForNumbers} from '@/lib/analysis/showNumbers';
 import {computeRowProgress} from '@/lib/extraction/progress';
 import {ArticleExtractionTable} from './ArticleExtractionTable';
 import {EngineGear} from './EngineGear';
@@ -47,6 +48,7 @@ interface ExtractionInterfaceProps {
 export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   const {invalidateAfterImport} = useTemplateConfigCaches(projectId, undefined);
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
 
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
@@ -396,6 +398,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
             projectId={projectId}
             templateId={activeTemplate.id}
             onActiveTemplateChanged={handleActiveTemplateChanged}
+            showNumbers={asksForNumbers(location.state)}
           />
         ) : (
             <ConfigureTemplateCards

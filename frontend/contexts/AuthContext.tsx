@@ -11,6 +11,7 @@ import {clearAnswerQueues} from "@/lib/screening/answerQueues";
 import {usePubmedImportRuns} from "@/stores/pubmedImportRuns";
 import {useSectionExtractionJobs} from "@/stores/sectionExtractionJobs";
 import {clearAllStrategyDrafts} from "@/stores/strategyDrafts";
+import {clearAllTemplateSaves} from "@/stores/templateSaves";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 
 const ALLOWED_ALGS = IS_LOCAL_SUPABASE
@@ -136,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Typed and never sent: the next person at this browser must not find it.
         clearAllStartText();
         clearAllStrategyDrafts();
+        clearAllTemplateSaves();
       }
       // Each compares against its own persisted record; see above.
       useBackgroundJobs.getState().adoptOwner(userId);

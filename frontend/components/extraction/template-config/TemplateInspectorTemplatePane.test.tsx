@@ -3,7 +3,6 @@ import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 vi.mock('@/services/templateService', () => ({updateSection: vi.fn()}));
-vi.mock('@/services/extractionFieldService', () => ({updateField: vi.fn()}));
 vi.mock('@/components/extraction/TemplateInstructionPane', () => ({
   TemplateInstructionPane: ({templateId, draft}: {templateId: string; draft: string | null}) => (
     <textarea data-testid={`instruction-pane-${templateId}`} defaultValue={draft ?? ''} />
@@ -17,10 +16,17 @@ const base = {
   templateId: 't1',
   owningSection: null,
   parentGroupLabel: null,
-  onSaveField: vi.fn(),
-  saving: false,
+  formKey: '',
+  saves: [],
+  actions: {
+    onSaveField: vi.fn(),
+    onRenameKey: vi.fn(),
+    onMoveField: vi.fn(),
+    onRetrySave: vi.fn(),
+    onUndoSave: vi.fn(),
+  },
+  onChangeEntryKey: vi.fn(),
   sections: [],
-  onMoveField: vi.fn(),
   moveDisabled: false,
   instruction: {draft: 'typed', onDraftChange: vi.fn()},
 };
