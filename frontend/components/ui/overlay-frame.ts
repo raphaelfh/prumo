@@ -33,7 +33,8 @@ export const dialogFrame = cva(
   [
     surface,
     motion,
-    'fixed inset-x-0 bottom-0 max-h-[92dvh] w-full rounded-t-xl',
+    // `bottom-sheet`: index.css moves the messages off it on a phone.
+    'bottom-sheet fixed inset-x-0 bottom-0 max-h-[92dvh] w-full rounded-t-xl',
     'sm:inset-0 sm:m-auto sm:w-[calc(100vw-2rem)] sm:rounded-lg',
     'data-[state=open]:duration-150 data-[state=closed]:duration-100 data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0',
     'max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=closed]:slide-out-to-bottom',

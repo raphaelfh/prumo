@@ -170,7 +170,7 @@ describe('ArticleFileUploadDialogNew and a file that is no PDF', () => {
 });
 
 describe('ArticleFileUploadDialogNew opened again', () => {
-    /** Closes it as soon as a file is stored, as the screening screens do. */
+    const refresh = vi.fn();
     function Host() {
         const [open, setOpen] = useState(true);
         return (
@@ -181,7 +181,7 @@ describe('ArticleFileUploadDialogNew opened again', () => {
                     onOpenChange={setOpen}
                     articleId="art-1"
                     projectId="proj-1"
-                    onFileUploaded={() => setOpen(false)}
+                    onFileUploaded={refresh}
                 />
             </>
         );
@@ -221,19 +221,53 @@ describe('ArticleFileUploadDialogNew opened again', () => {
         await act(async () => end());
     });
 
-    it('starts empty, and the end of the upload before does not close it', async () => {
+    it('an upload left running ends on its own: the next opening keeps its files and its own upload', async () => {
+        const ends: Array<() => void> = [];
+        vi.mocked(uploadArticleFile).mockImplementation(
+            () => new Promise((resolve) => ends.push(() => resolve({ok: true, data: {parseQueued: true}} as never))),
+        );
+        const user = userEvent.setup();
+        render(<Host />, {wrapper: createQueryWrapper().wrapper});
+        const choose = async (name: string) => user.upload(await screen.findByLabelText(/uploadSelectFiles/), [PDF(name)]);
+        const send = () => user.click(screen.getByRole('button', {name: /uploadSendCount/}));
+        const leaveRunning = async () => {
+            await user.keyboard('{Escape}');
+            await user.click(await screen.findByRole('button', {name: 'close'}));
+            expect(screen.queryByRole('dialog')).toBeNull();
+            await user.click(screen.getByRole('button', {name: 'Open again'}));
+        };
+        await choose('a.pdf');
+        await send();
+        await waitFor(() => expect(ends).toHaveLength(1));
+        await leaveRunning();
+
+        expect(await screen.findByRole('dialog')).not.toHaveTextContent('a.pdf');
+        await choose('b.pdf');
+        await send();
+        await waitFor(() => expect(ends).toHaveLength(2));
+        await act(async () => ends[0]());
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('dialog')).toHaveTextContent('b.pdf');
+        // Its own upload still runs, so closing still asks.
+        await leaveRunning();
+
+        await choose('c.pdf');
+        await act(async () => ends[1]());
+        expect(refresh).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('dialog')).toHaveTextContent('c.pdf');
+        expect(screen.getByRole('button', {name: /uploadSendCount/})).toBeEnabled();
+    });
+
+    it('closes once its files are stored, and starts empty', async () => {
         vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}} as never);
         const user = userEvent.setup();
         render(<Host />, {wrapper: createQueryWrapper().wrapper});
         await user.upload(await screen.findByLabelText(/uploadSelectFiles/), [PDF('a.pdf')]);
         await user.click(screen.getByRole('button', {name: /uploadSendCount/}));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
         await user.click(screen.getByRole('button', {name: 'Open again'}));
         expect(await screen.findByRole('dialog')).not.toHaveTextContent('a.pdf');
-        // The dialog of a stored file closes itself after 2 s.
-        await act(() => new Promise((resolve) => setTimeout(resolve, 2_200)));
-        expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 });
 

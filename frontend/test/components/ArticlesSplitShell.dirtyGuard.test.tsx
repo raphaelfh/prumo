@@ -112,21 +112,13 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
         ),
         ...overrides,
     };
-    const {rerender} = render(
+    render(
         <MemoryRouter><HeaderActionsProvider>
             <ArticlesSplitShell {...props} />
             <PanelToggleOutlet />
         <LeaveGuardDialog /></HeaderActionsProvider></MemoryRouter>,
     );
-    const rerenderShell = (nextOverrides: Partial<Parameters<typeof ArticlesSplitShell>[0]> = {}) => {
-        rerender(
-            <MemoryRouter><HeaderActionsProvider>
-                <ArticlesSplitShell {...props} {...nextOverrides} />
-                <PanelToggleOutlet />
-            <LeaveGuardDialog /></HeaderActionsProvider></MemoryRouter>,
-        );
-    };
-    return {onSelectArticle, rerenderShell};
+    return {onSelectArticle};
 }
 
 beforeEach(() => {
@@ -274,41 +266,6 @@ describe('ArticlesSplitShell dirty guard', () => {
 
         expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
-    });
-
-    it('the URL letting go of a dirty article puts it back and asks, once', async () => {
-        const onRestore = vi.fn();
-        const onDismiss = vi.fn();
-        const {rerenderShell} = renderShell({onRestore, onDismiss});
-        await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
-
-        rerenderShell({mode: null, articleId: null});
-        expect(await screen.findByText('leaveTitle')).toBeInTheDocument();
-        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
-        expect(onRestore).toHaveBeenCalledExactlyOnceWith({mode: 'edit', articleId: 'a1', view: 'details'});
-
-        // Back in the URL. Leaving then goes where the person asked, without another question.
-        rerenderShell({});
-        await userEvent.click(screen.getByRole('button', {name: 'leaveConfirm'}));
-        expect(onDismiss).toHaveBeenCalledOnce();
-        rerenderShell({mode: null, articleId: null});
-        expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
-        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
-        await userEvent.click(getToggle());
-        expect(screen.queryByText('leaveTitle')).not.toBeInTheDocument();
-    });
-
-    it('another dirty article asked for by the URL: leaving opens that one', async () => {
-        const onRestore = vi.fn();
-        const {rerenderShell} = renderShell({onRestore});
-        await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
-        rerenderShell({mode: 'add', articleId: null});
-        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
-        rerenderShell({});
-        await userEvent.click(await screen.findByRole('button', {name: 'leaveConfirm'}));
-        expect(onRestore).toHaveBeenLastCalledWith({mode: 'add', articleId: null, view: 'details'});
-        rerenderShell({mode: 'add', articleId: null});
-        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('none');
     });
 
     it('on a phone Back to list asks before it drops the edits', async () => {

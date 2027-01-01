@@ -37,7 +37,8 @@ function useGuard(unsaved: boolean, save?: () => Promise<SaveOutcome>): void {
 export function useKeptChoice(): KeptChoice {
   const [choice, setChoice] = useState(NO_CHOICE);
   const [isLeftBehind, setLeftBehind] = useState(false);
-  useGuard(isLeftBehind);
+  // A save under way can still store it after the form went.
+  useGuard(isLeftBehind && choice !== NO_CHOICE);
   return {choice, setChoice, setLeftBehind};
 }
 

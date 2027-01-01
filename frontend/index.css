@@ -487,10 +487,11 @@
     }
 }
 
-/* A question on a phone stands at the bottom, where the messages do (`ui/sonner.tsx`): while it is open they
-   stand at the top, off its answers. Important, because `useMessagesAbove` writes the same name on the element. */
+/* On a phone a dialog stands at the bottom (`dialogFrame`), where the messages do (`ui/sonner.tsx`): while one is
+   open they stand at the top, off its buttons. Important, because `useMessagesAbove` writes the same name on the
+   element. */
 @media (width < 40rem) {
-    :root:has([role="alertdialog"][data-state="open"]) {
+    :root:has(.bottom-sheet[data-state="open"]) {
         --message-floor: calc(100dvh - 120px) !important;
     }
 }

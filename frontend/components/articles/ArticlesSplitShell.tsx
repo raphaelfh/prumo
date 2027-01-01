@@ -7,10 +7,10 @@
  *
  * State split: the URL ASKS for an article and a view (the props below); the
  * shell HOLDS the ones it draws, and whether the panel is expanded. While its
- * own page view is shown it follows the URL, unless that would drop typed edits:
- * then it puts the held article back (`onRestore`) and asks. While the page view
- * is hidden (Sources) it does not look at the URL, and on return to an address
- * that names no article it writes the held one back.
+ * own page view is shown it follows the URL: a move that would drop typed edits
+ * was asked about before it landed, by the leave guard. While the page view is
+ * hidden (Sources) it does not look at the URL, and on return to an address that
+ * names no article it writes the held one back (`onRestore`).
  *
  * `panelOpen` cannot be `useState(hasSelection)` (mount-only): "Add article"
  * reaches this shell via ProjectView -> URL mode=add, never through
@@ -33,8 +33,10 @@ import {useViewActive} from '@/contexts/ViewActiveContext';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
+import {articleSelectionOf, keyOf, type ArticleSelection} from '@/lib/articleSelection';
 import {t} from '@/lib/copy';
 import {staysInSection} from '@/lib/projectSection';
+import {articlesViewOf} from '@/lib/protocol/view';
 import type {SaveOutcome} from '@/stores/leaveGuard';
 import {canEditArticles} from '@/types/project';
 
@@ -42,17 +44,6 @@ interface ArticlesSplitShellListApi {
   /** Row click: opens the panel on that article. */
   onArticleClick: (id: string) => void;
 }
-
-/** One article form: which article, and which side of it. */
-export interface ArticleSelection {
-  mode: 'add' | 'edit';
-  articleId: string | null;
-  view: ArticleSidePanelView;
-}
-
-/** Another one means another mode or article; the view alone does not make it another. */
-const keyOf = (selection: ArticleSelection | null) =>
-  selection ? `${selection.mode}:${selection.articleId ?? ''}` : '';
 
 export interface ArticlesSplitShellProps {
   list: (api: ArticlesSplitShellListApi) => ReactNode;
@@ -99,49 +90,42 @@ export function ArticlesSplitShell({
     if (outcome !== 'saved' && held && (!active || held.view !== 'details')) onRestore({...held, view: 'details'});
     return outcome;
   };
-  // Both views of the Articles page keep the form, whatever article the address names: the shell asks about that itself.
-  const ask = useLeaveGuard(dirty, (to) => staysInSection(to, pathname, 'articles'), {
-    save: canEditArticles(role) ? save : undefined,
-  });
+  const staysOnForm = (to: string) => {
+    if (!staysInSection(to, pathname, 'articles')) return false;
+    const params = new URL(to, window.location.origin).searchParams;
+    if (articlesViewOf(params) === 'sources') return true;
+    const next = keyOf(articleSelectionOf(params));
+    // From Sources an address that names no article finds the form again.
+    return next === keyOf(held) || (!active && next === '');
+  };
+  const ask = useLeaveGuard(dirty, staysOnForm, {save: canEditArticles(role) ? save : undefined});
 
-  // The request that was refused, until the held article is back in the URL: asked about once.
-  const [refused, setRefused] = useState<{key: string; to: ArticleSelection | null; asks: boolean} | null>(null);
+  // Back from Sources by an address that names no article: nobody closed the held one, so it is written there.
+  const [returning, setReturning] = useState(false);
   const [wasActive, setWasActive] = useState(active);
   if (wasActive !== active) setWasActive(active);
   // Adjusted during render, so no frame shows the new selection with the old panel.
   if (active) {
-    const request = keyOf(asked);
-    if (request === keyOf(held)) {
-      if (refused !== null) setRefused(null);
+    if (keyOf(asked) === keyOf(held)) {
+      if (returning) setReturning(false);
       if (asked && asked.view !== held?.view) setHeld(asked);
-    } else if (request !== refused?.key) {
-      if (!wasActive && asked === null) {
-        // Back from Sources by an address that names no article: nobody closed this one.
-        setRefused({key: request, to: null, asks: false});
-      } else if (dirty) {
-        setRefused({key: request, to: asked, asks: true});
-      } else {
-        // Without edits there is nothing to ask. "Add article" routes straight to mode=add. A panel
-        // the user collapsed stays collapsed while the selection does not change.
-        setHeld(asked);
-        setRefused(null);
-        if (asked) setPanelOpen(true);
-      }
+    } else if (asked === null && (returning || !wasActive)) {
+      if (!returning) setReturning(true);
+    } else {
+      // What was typed is saved, or the person let it go. "Add article" routes straight to mode=add. A
+      // panel the user collapsed stays collapsed while the selection does not change.
+      setHeld(asked);
+      setDirty(false);
+      setReturning(false);
+      if (asked) setPanelOpen(true);
     }
   }
   const putBack = useEffectEvent(() => {
     if (held) onRestore(held);
-    if (!refused?.asks) return;
-    const {to} = refused;
-    ask(() => {
-      setDirty(false);
-      if (to) onRestore(to);
-      else onDismiss();
-    });
   });
   useEffect(() => {
-    if (refused !== null) putBack();
-  }, [refused]);
+    if (returning) putBack();
+  }, [returning]);
 
   // On a phone the panel covers the list, so it closes the moment it has nothing
   // to show; elsewhere an empty one stays open beside the list.

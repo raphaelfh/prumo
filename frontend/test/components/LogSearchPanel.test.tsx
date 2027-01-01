@@ -305,6 +305,30 @@ describe('the form', () => {
     await waitFor(() => expect(noPanel()).toBeNull());
   });
 
+  it('the field that had the focus has it again after a refused save', async () => {
+    await open();
+    await nothingFound();
+    let refuse = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    postLog(async () => {
+      await held;
+      return HttpResponse.json({ok: false, error: {code: 'FAILED', message: 'x'}}, {status: 500});
+    });
+    date().focus();
+    fireEvent.submit(date().closest('form')!);
+    await waitFor(() => expect(date()).toBeDisabled());
+    // A browser takes the focus from a field that is off. jsdom does not: it goes with an element that is removed.
+    const taker = document.body.appendChild(document.createElement('input'));
+    act(() => taker.focus());
+    taker.remove();
+    expect(document.body).toHaveFocus();
+    refuse();
+    expect(await inPanel().findByRole('alert')).toBeInTheDocument();
+    expect(date()).toHaveFocus();
+  });
+
   it('after a save goes to the new row', async () => {
     let rows: SearchRow[] = [];
     postLog(() => {
