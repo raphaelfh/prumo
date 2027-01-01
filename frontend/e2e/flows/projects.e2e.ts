@@ -79,7 +79,7 @@ test.describe("Projects navigation flows", () => {
     // page from the accessibility tree.
     await expect(page.getByRole("link", { name: "Plan eligibility first" })).toBeVisible();
     await page.getByRole("button", { name: "Import references" }).click();
-    for (const name of ["PubMed IDs", "RIS file", "Zotero"]) {
+    for (const name of ["PubMed file or IDs", "File from a reference manager", "Zotero library"]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible();
     }
   });
@@ -100,7 +100,7 @@ test.describe("Projects navigation flows", () => {
     await expect(page.getByRole("link", { name: "Plan eligibility first" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add manually" })).toBeVisible();
     await page.getByRole("button", { name: "Import references", exact: true }).click();
-    for (const name of ["PubMed IDs", "RIS file", "Zotero"]) {
+    for (const name of ["PubMed file or IDs", "File from a reference manager", "Zotero library"]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible();
     }
   });

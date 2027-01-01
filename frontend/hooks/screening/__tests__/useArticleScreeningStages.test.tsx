@@ -110,15 +110,12 @@ describe('useArticleScreeningStages', () => {
     await waitFor(() => expect(hook.result.current.stageOf('a1')?.prefix).toBe('tabTitleAbstract'));
   });
 
-  // Every article has an assignment from the start, so `enrolled` alone says nothing.
-  it('shows no chip in a project that does not screen', async () => {
-    const counts = serve({reviewer_count: null, enrolled: 2}, records([row('a1', 'to_screen')]));
+  // Duplicates are found and removed before anybody chooses who decides.
+  it('before screening is set up marks only the removed duplicates', async () => {
+    serve({reviewer_count: null, enrolled: 2}, records([row('a1', 'to_screen')], ['dup-1']));
     const hook = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
-    await waitFor(() => expect(counts.config).toBe(1));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(counts.records).toBe(0);
+    await waitFor(() => expect(hook.result.current.stageOf('dup-1')?.label).toBe('stageDuplicate'));
+    // Every article has an assignment from the start: without a choice it says nothing.
     expect(hook.result.current.stageOf('a1')).toBeNull();
   });
 
@@ -184,7 +181,7 @@ describe('useArticleScreeningStages', () => {
   });
 
   it('does not refetch a failed config read when more chips mount', async () => {
-    const counts = serve({}, records([row('a1', 'included')]));
+    const counts = serve({}, records([row('a1', 'included')], ['dup-1']));
     let configCalls = 0;
     server.use(
       http.get(CONFIG_URL, () => {
@@ -203,8 +200,11 @@ describe('useArticleScreeningStages', () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(configCalls).toBe(1);
-    expect(counts.records).toBe(0);
-    for (const hook of more) expect(hook.result.current.stageOf('a1')).toBeNull();
+    expect(counts.records).toBe(1);
+    for (const hook of more) {
+      expect(hook.result.current.stageOf('a1')).toBeNull();
+      expect(hook.result.current.stageOf('dup-1')?.label).toBe('stageDuplicate');
+    }
   });
 
   it('refetches after invalidateScreening', async () => {

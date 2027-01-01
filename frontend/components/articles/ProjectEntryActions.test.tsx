@@ -66,12 +66,9 @@ describe('ProjectEntryActions', () => {
     const {onSelectImport} = renderActions();
 
     await user.click(screen.getByRole('button', {name: 'Import references'}));
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-      'PubMed IDs',
-      'RIS file',
-      'Zotero',
-    ]);
-    await user.click(screen.getByRole('menuitem', {name: 'RIS file'}));
+    const names = ['PubMed file or IDs', 'File from a reference manager', 'Zotero library'];
+    (await screen.findAllByRole('menuitem')).forEach((item, i) => expect(item).toHaveAccessibleName(names[i]));
+    await user.click(screen.getByRole('menuitem', {name: 'File from a reference manager'}));
 
     expect(onSelectImport).toHaveBeenCalledWith('ris');
   });

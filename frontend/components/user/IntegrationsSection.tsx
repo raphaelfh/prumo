@@ -7,6 +7,8 @@
  * and draws one hairline between them — five groups now.
  */
 
+import {useLocation} from 'react-router';
+
 import {SettingsPage} from '@/components/settings';
 import {AiConnectionsSection} from '@/components/user/AiConnectionsSection';
 import {ZoteroIntegrationSection} from '@/components/project/settings/ZoteroIntegrationSection';
@@ -14,12 +16,16 @@ import {PersonalAccessTokensGroup} from '@/components/user/PersonalAccessTokensG
 import {ConnectedAppsGroup} from '@/components/user/ConnectedAppsGroup';
 import {McpClientConfigCard} from '@/components/user/McpClientConfigCard';
 import {t} from '@/lib/copy';
+import {zoteroImportOrigin} from '@/lib/zoteroLinks';
 
 export function IntegrationsSection() {
+  // Who came to connect Zotero finds it first, not below the other groups.
+  const importFrom = zoteroImportOrigin(useLocation().state);
   return (
     <SettingsPage intro={t('user', 'tabIntegrationsDesc')}>
+      {importFrom && <ZoteroIntegrationSection importFrom={importFrom}/>}
       <AiConnectionsSection/>
-      <ZoteroIntegrationSection/>
+      {!importFrom && <ZoteroIntegrationSection/>}
       <PersonalAccessTokensGroup/>
       <ConnectedAppsGroup/>
       <McpClientConfigCard/>

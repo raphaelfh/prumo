@@ -11,10 +11,10 @@ import type {
     ImportProgress,
     ImportResult,
     ZoteroCollection,
+    ZoteroConnection,
     ZoteroCredentialsInput,
     ZoteroIntegration,
     ZoteroSyncStatus,
-    ZoteroTestConnectionResult,
 } from '@/types/zotero';
 import type {components} from '@/types/api/schema';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
@@ -99,28 +99,10 @@ export class ZoteroImportService {
   }
 
   /**
-   * Tests connection to Zotero using stored credentials
+   * Asks Zotero whether the saved credentials can read the library
    */
-  async testConnection(): Promise<ZoteroTestConnectionResult> {
-    try {
-      const result = await this.callZoteroApi<{
-        success: boolean;
-        user_name?: string;
-        userName?: string;
-        error?: string;
-      }>('test-connection');
-      return {
-        success: result.success,
-        userName: result.user_name || result.userName,
-        error: result.error,
-      };
-    } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-      return {
-        success: false,
-        error: message,
-      };
-    }
+  async testConnection(): Promise<ZoteroConnection> {
+    return this.callZoteroApi<ZoteroConnection>('test-connection');
   }
 
   /**
@@ -279,14 +261,18 @@ export class ZoteroImportService {
         throw new Error('User not authenticated');
     }
 
-      // Deactivate integration
-    const { error } = await supabase
+      // Deactivate integration. RLS that hides the row answers no error, only no row.
+    const { data, error } = await supabase
       .from('zotero_integrations')
       .update({ is_active: false })
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .select('id');
 
     if (error) {
         throw new Error(`Failed to disconnect: ${error.message}`);
+    }
+    if (data.length === 0) {
+        throw new Error('Failed to disconnect: no integration was changed');
     }
   }
 }
@@ -299,41 +285,26 @@ export const zoteroService = new ZoteroImportService();
 // (zero-bailouts spec, 2026-06-12)
 // ---------------------------------------------------------------------------
 
-export interface LoadZoteroIntegrationResult {
-  integration: ZoteroIntegration | null;
-  isConfigured: boolean;
-}
-
-/**
- * Load the active Zotero integration for the current user.
- * Supabase read relocated verbatim from useZoteroIntegration.loadIntegration.
- */
-export function loadZoteroIntegration(): Promise<ErrorResult<LoadZoteroIntegrationResult>> {
+/** The active Zotero integration of the signed-in user, or null. A read that failed is an error, never null. */
+export function loadZoteroIntegration(): Promise<ErrorResult<ZoteroIntegration | null>> {
   return toResult(async () => {
     const {data: {user}} = await supabase.auth.getUser();
-
-    if (!user) {
-      return {integration: null, isConfigured: false};
-    }
+    if (!user) return null;
 
     const {data, error} = await supabase
       .from('zotero_integrations')
-      .select('*')
+      .select('id, zotero_user_id, library_type')
       .eq('user_id', user.id)
       .eq('is_active', true)
       .maybeSingle();
 
-    if (error) {
-      console.error('Error loading Zotero integration:', error);
-      return {integration: null, isConfigured: false};
-    }
-
-    return {integration: data as ZoteroIntegration | null, isConfigured: !!data};
+    if (error) throw new Error(`Failed to load the Zotero integration: ${error.message}`);
+    return data as ZoteroIntegration | null;
   }, 'zoteroImportService.loadZoteroIntegration');
 }
 
 /**
- * Save Zotero credentials via the API, then reload the integration.
+ * Save Zotero credentials via the API.
  * Returns ErrorResult so the caller has no try/catch.
  */
 export function saveZoteroCredentials(
@@ -344,16 +315,9 @@ export function saveZoteroCredentials(
   }, 'zoteroImportService.saveZoteroCredentials');
 }
 
-/**
- * Test the stored Zotero connection.
- * Returns ErrorResult wrapping ZoteroTestConnectionResult so the hook has no
- * try/catch. Connection-level failures (API returns success:false) are
- * surfaced in the result value, not as errors.
- */
-export function testZoteroConnection(): Promise<ErrorResult<ZoteroTestConnectionResult>> {
-  return toResult(async () => {
-    return zoteroService.testConnection();
-  }, 'zoteroImportService.testZoteroConnection');
+/** Zotero's answer about the saved credentials. A refused key is a value, not an error. */
+export function testZoteroConnection(): Promise<ErrorResult<ZoteroConnection>> {
+  return toResult(() => zoteroService.testConnection(), 'zoteroImportService.testZoteroConnection');
 }
 
 /**

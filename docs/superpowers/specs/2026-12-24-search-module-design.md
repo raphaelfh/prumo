@@ -42,8 +42,8 @@ Goals: three ways in (build, paste, log); no silent loss of a term or a record; 
 a search report that needs no retyping.
 
 Non-goals now: Europe PMC, OpenAlex and other aggregators; Ovid, CINAHL, PsycInfo and IEEE translations (they can be
-logged as "Other"); NBIB, BibTeX and EndNote XML; citation chasing; scheduled reruns; a PRESS workflow with a second
-reviewer; automatic split of a PubMed result above 9,999; any licensed API, stored database password or scraping.
+logged as "Other"); BibTeX and EndNote XML (of an NBIB file only the PMIDs are read); citation chasing; scheduled
+reruns; a PRESS workflow with a second reviewer; automatic split of a PubMed result above 9,999; any licensed API, stored database password or scraping.
 
 Anti-goals: the words "optimised", "validated" or "Cochrane compliant" in the UI; a translated heading shown as
 checked when prumo cannot check it; our draft printed as the query that was run; AI that writes the whole query.

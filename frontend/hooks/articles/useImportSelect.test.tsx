@@ -6,12 +6,16 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {useImportSelect} from '@/hooks/articles/useImportSelect';
 
-const zotero = vi.hoisted(() => ({isConfigured: true}));
+const zotero = vi.hoisted(() => ({data: {id: 'z1'} as {id: string} | null | undefined}));
 vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => zotero}));
 
 function Where() {
   const location = useLocation();
-  return <div data-testid="where">{location.pathname}{location.search}</div>;
+  return (
+    <div data-testid="where">
+      {location.pathname}{location.search} {JSON.stringify(location.state)}
+    </div>
+  );
 }
 
 function wrapper({children}: {children: ReactNode}) {
@@ -24,7 +28,7 @@ function wrapper({children}: {children: ReactNode}) {
 }
 
 beforeEach(() => {
-  zotero.isConfigured = true;
+  zotero.data = {id: 'z1'};
 });
 
 describe('useImportSelect', () => {
@@ -39,18 +43,30 @@ describe('useImportSelect', () => {
   });
 
   it('routes Zotero to the integrations settings when it is not configured', () => {
-    zotero.isConfigured = false;
+    zotero.data = null;
     const onOpenImport = vi.fn();
     const {result} = renderHook(() => useImportSelect(onOpenImport), {wrapper});
 
     act(() => result.current('zotero'));
 
     expect(onOpenImport).not.toHaveBeenCalled();
-    expect(screen.getByTestId('where')).toHaveTextContent('/settings?tab=integrations');
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/settings?tab=integrations {"zoteroImportFrom":"/projects/p1?tab=overview"}',
+    );
+  });
+
+  it('opens the dialog while the settings are not read, or could not be', () => {
+    zotero.data = undefined;
+    const onOpenImport = vi.fn();
+    const {result} = renderHook(() => useImportSelect(onOpenImport), {wrapper});
+
+    act(() => result.current('zotero'));
+
+    expect(onOpenImport).toHaveBeenCalledWith('zotero');
   });
 
   it('still opens PubMed and RIS when Zotero is not configured', () => {
-    zotero.isConfigured = false;
+    zotero.data = null;
     const onOpenImport = vi.fn();
     const {result} = renderHook(() => useImportSelect(onOpenImport), {wrapper});
 

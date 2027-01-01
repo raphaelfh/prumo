@@ -281,7 +281,7 @@ def sync_zotero_library_task(
                 if not connection_result.get("success"):
                     return {
                         "success": False,
-                        "error": connection_result.get("error"),
+                        "error": connection_result.get("problem"),
                     }
 
                 # List collections

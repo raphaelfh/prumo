@@ -19,7 +19,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 vi.mock('@/hooks/useProjectsQuery', () => ({
   useProjectsQuery: () => ({data: [{id: 'p1', name: 'P'}], isLoading: false, isError: false, refetch: vi.fn()}),
 }));
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: false})}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({data: null})}));
 vi.mock('@/components/layout/SidebarFooter', () => ({SidebarFooter: () => null}));
 vi.mock('@/components/navigation/NotificationCenter', () => ({NotificationCenter: () => null}));
 vi.mock('@/services/projectsService', async (importOriginal) => ({

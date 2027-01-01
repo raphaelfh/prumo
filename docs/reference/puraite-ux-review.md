@@ -22,7 +22,7 @@ Use one project type with optional starting actions in the empty state. Route by
 | User's starting point (screenshot 1) | First action | Follow-through |
 | --- | --- | --- |
 | I have a question | Define eligibility | Open Protocol with a prediction or diagnostic example. Preserve the question, show an editable criterion list, then offer search planning. |
-| I have search results | Import references | Select RIS, Zotero or PubMed IDs. Show the imported result and a manager link to check duplicates and set up screening. |
+| I have search results | Import references | Select a PubMed file or IDs, a RIS file or Zotero. prumo sends a file to the import that reads it. Show the imported result and a manager link to check duplicates and set up screening. |
 | I already selected papers | Import selected reports | Preview exactly which reports will enter extraction. For a first experiment, use a dedicated project with the existing manual extraction path. Formal support needs external-selection provenance and reporting rules below. |
 | I am returning | Resume the specific task | Respect explicit destinations. Surface a personal queue shortcut on Projects if the current route costs users repeated navigation. |
 
