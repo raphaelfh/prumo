@@ -34,6 +34,11 @@ export function invitationErrorMessage(error: Error): string {
   return t('invitations', 'errFailed');
 }
 
+/** The server did not rule on it: the same request can work now. */
+export function canTryAgain(error: Error): boolean {
+  return !(error instanceof ApiError) || error.status === 408 || error.status < 400 || error.status >= 500;
+}
+
 /** The text the manager sends. It holds no secret: only the named address can accept. */
 export function invitationText(invitation: Invitation, projectName: string): string {
   const {label, description} = MEMBER_ROLES[invitation.role];
