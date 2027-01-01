@@ -14789,7 +14789,7 @@ export interface components {
          * @description The article was removed as a duplicate: the review goes on in the article that stays.
          *
          *     `takes_answers` is false when nobody had worked on it: every write is then refused with 409
-         *     `ARTICLE_REMOVED_DUPLICATE`.
+         *     `ARTICLE_REMOVED_DUPLICATE`. Finishing, starting consensus and publishing always are.
          */
         RunViewRemovedDuplicate: {
             /**
@@ -14801,6 +14801,11 @@ export interface components {
             kept_title: string | null;
             /** Takes Answers */
             takes_answers: boolean;
+            /**
+             * Title
+             * @description The title of this article, which no list shows any more.
+             */
+            title: string | null;
         };
         /**
          * RunViewResponse

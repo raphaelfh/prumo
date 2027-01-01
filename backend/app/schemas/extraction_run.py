@@ -439,9 +439,12 @@ class RunViewRemovedDuplicate(BaseModel):
     """The article was removed as a duplicate: the review goes on in the article that stays.
 
     `takes_answers` is false when nobody had worked on it: every write is then refused with 409
-    `ARTICLE_REMOVED_DUPLICATE`.
+    `ARTICLE_REMOVED_DUPLICATE`. Finishing, starting consensus and publishing always are.
     """
 
+    title: str | None = Field(
+        description="The title of this article, which no list shows any more."
+    )
     kept_article_id: UUID
     kept_title: str | None
     takes_answers: bool

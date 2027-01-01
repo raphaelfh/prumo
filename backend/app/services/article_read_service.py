@@ -27,7 +27,7 @@ class ArticleNotFoundError(Exception):
 
 
 class ArticleRemovedDuplicateError(AppError):
-    """Extraction work was asked to start on a record removed as a duplicate (ADR 0029)."""
+    """Extraction work was asked to start, or to move on, on a record removed as a duplicate (ADR 0029)."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -103,12 +103,15 @@ async def hold_for_extraction(db: AsyncSession, *, project_id: UUID, article_id:
         raise ArticleRemovedDuplicateError()
 
 
-async def hold_run_for_work(db: AsyncSession, run_id: UUID) -> None:
+async def hold_run_for_work(
+    db: AsyncSession, run_id: UUID, *, ends_answering: bool = False
+) -> None:
     """:func:`hold_for_extraction` for the article of a run, before the run itself is locked.
 
-    Every writer of an answer, a proposal or a final answer calls it, and so does finishing: that is
-    when work starts.
-    A missing run is left to ``open_run_for_write``, which refuses it.
+    Every writer of an answer, a proposal or a final answer calls it: that is when work starts.
+    ``ends_answering``: finishing, starting consensus and publishing. The review does not use a
+    removed record, so none of them moves it on, whoever worked on it. The answers stay.
+    A missing run is left to its caller, which refuses it.
     """
     at = (
         await db.execute(
@@ -119,6 +122,10 @@ async def hold_run_for_work(db: AsyncSession, run_id: UUID) -> None:
     ).one_or_none()
     if at is not None:
         await hold_for_extraction(db, project_id=at.project_id, article_id=at.article_id)
+        if ends_answering and await DuplicateRepository(db).removed_into(
+            project_id=at.project_id, article_ids=[at.article_id]
+        ):
+            raise ArticleRemovedDuplicateError()
 
 
 async def owned_article_file(db: AsyncSession, *, article_id: UUID, file_id: UUID) -> ArticleFile:

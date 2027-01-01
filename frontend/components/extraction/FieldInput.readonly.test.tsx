@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
 
 import { FieldInput } from './FieldInput';
+import { RefusedAnswersProvider } from '@/components/runs/RefusedAnswer';
 import { RunEditabilityProvider } from '@/components/runs/RunEditabilityContext';
 import type { ExtractionField } from '@/types/extraction';
 import type { AISuggestion } from '@/types/ai-extraction';
@@ -55,6 +56,17 @@ describe('FieldInput under a read-only run', () => {
       <FieldInput field={makeField(over as Partial<ExtractionField>)} instanceId="i1" value={value} onChange={vi.fn()} projectId="p1" />,
     );
     expect(screen.getByRole('group', { name: 'X' })).toHaveTextContent(text);
+  });
+
+  it('beside the stored answer, a refused one reads as not saved', () => {
+    renderReadOnly(
+      <RefusedAnswersProvider value={{ i1_f1: 'typed' }}>
+        <FieldInput field={makeField({})} instanceId="i1" value="stored" onChange={vi.fn()} projectId="p1" />
+        <FieldInput field={makeField({ id: 'f2', label: 'Y' })} instanceId="i1" value="other" onChange={vi.fn()} projectId="p1" />
+      </RefusedAnswersProvider>,
+    );
+    expect(screen.getByRole('group', { name: 'X' })).toHaveTextContent('stored');
+    expect(screen.getAllByText('answerRefused')).toHaveLength(1);
   });
 
   it('offers no disposition to press', () => {

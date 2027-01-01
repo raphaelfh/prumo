@@ -454,6 +454,7 @@ async def build_run_view(
     )
     removed_duplicate = (
         RunViewRemovedDuplicate(
+            title=removal.title,
             kept_article_id=removal.kept_article_id,
             kept_title=removal.kept_title,
             takes_answers=removal.worked,

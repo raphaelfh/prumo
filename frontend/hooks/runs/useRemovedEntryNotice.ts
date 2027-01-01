@@ -1,7 +1,8 @@
 /**
  * Tells the person, once for an entry, that somebody removed it and that their
  * answers went with it. Two paths find that out, a refused write
- * (ENTRY_REMOVED) and a fresh read of the run, in either order. An entry the
+ * (ENTRY_REMOVED) and a fresh read of the run, in either order, also a read made
+ * on coming back from another article. An entry the
  * person removed themselves, or one without an answer of theirs, is never told.
  */
 import { useEffect, useRef } from 'react';
@@ -9,13 +10,17 @@ import { toast } from 'sonner';
 
 import type { RunViewResponse } from '@/hooks/runs/types';
 import { t } from '@/lib/copy';
+import { isValueFilled } from '@/lib/extraction/valueSemantics';
+import { parseCoordKey } from '@/lib/runs/coord';
 import type { RunForm } from '@/lib/runs/runForm';
 
 interface Part { parent: string | null; repeats: boolean; label: string | null }
 
-export function useRemovedEntryNotice(runDetail: RunViewResponse | undefined, {removed, lost}: Pick<RunForm, 'removed' | 'lost'>) {
+export function useRemovedEntryNotice(runDetail: RunViewResponse | undefined, {scope, read, values}: Pick<RunForm, 'scope' | 'read' | 'values'>) {
   // Kept after an entry leaves the run view: that is when its place is asked for.
   const partsRef = useRef(new Map<string, Part>());
+  /** By form scope: the listed instances that held an answer when the form was last shown. */
+  const answeredRef = useRef(new Map<string, ReadonlySet<string>>());
   /** Entries there is nothing (more) to say about: told, or removed by the person. */
   const quietRef = useRef(new Set<string>());
   useEffect(() => {
@@ -27,11 +32,19 @@ export function useRemovedEntryNotice(runDetail: RunViewResponse | undefined, {r
 
   // A fresh read took answers along: the entry is the outermost one removed.
   useEffect(() => {
-    for (const instanceId of lost) {
+    if (!read.edited) return;
+    const listed = new Set(read.entries);
+    for (const instanceId of answeredRef.current.get(scope) ?? []) {
+      if (listed.has(instanceId)) continue;
       const path = pathOf(partsRef.current, instanceId);
-      tell(partsRef.current, quietRef.current, path, path.filter(id => removed.has(id)).at(-1) ?? instanceId);
+      tell(partsRef.current, quietRef.current, path, path.filter(id => !listed.has(id)).at(-1) ?? instanceId);
     }
-  }, [lost, removed]);
+    // An entry just added is not listed yet: it is not one that went.
+    answeredRef.current.set(scope, new Set(Object.entries(values)
+      .filter(([, value]) => isValueFilled(value))
+      .map(([key]) => parseCoordKey(key).instanceId)
+      .filter(id => listed.has(id))));
+  }, [scope, read, values]);
 
   return {
     /** A write was refused: the entry is the nearest repeating one, since a section inside it goes with it. */

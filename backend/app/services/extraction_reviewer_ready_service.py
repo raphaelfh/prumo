@@ -55,8 +55,8 @@ class ExtractionReviewerReadyService:
         self._repo = ExtractionReviewerReadyRepository(db)
 
     async def mark_ready(self, *, run_id: UUID, reviewer_id: UUID, is_ready: bool) -> None:
-        """Raises ``ArticleRemovedDuplicateError`` when the article was removed before any work."""
-        await hold_run_for_work(self.db, run_id)
+        """Raises ``ArticleRemovedDuplicateError`` when the article was removed as a duplicate."""
+        await hold_run_for_work(self.db, run_id, ends_answering=is_ready)
         await self._repo.upsert(run_id=run_id, reviewer_id=reviewer_id, is_ready=is_ready)
 
     async def ready_summary(

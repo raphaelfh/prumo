@@ -473,7 +473,8 @@ runner for the whole run.
 - **Article removed as a duplicate** while its form is open, with no work stored: every write and
   Finish answer 409 `ARTICLE_REMOVED_DUPLICATE` (`hold_run_for_work`). The form turns read-only,
   autosave does not retry, and leaving asks nothing (`refusedSave.ts` and `mayAnswer` under
-  `lib/runs/`). With work stored it still takes answers (ADR 0029). Either way the run view says
+  `lib/runs/`), and shows what was typed as not saved. With work stored it still takes answers
+  (ADR 0029), and Finish, consensus and publish answer the same 409. Either way the run view says
   `removed_duplicate` (`DuplicateRepository.removal_of`): the page names the article that stays and
   offers no Finish, consensus, publish, reopen or AI.
 - **Focus mode** hides the other sections; the section rail follows the

@@ -25021,7 +25021,7 @@
         "type": "object"
       },
       "RunViewRemovedDuplicate": {
-        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`.",
+        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`. Finishing, starting consensus and publishing always are.",
         "properties": {
           "kept_article_id": {
             "format": "uuid",
@@ -25042,9 +25042,22 @@
           "takes_answers": {
             "title": "Takes Answers",
             "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The title of this article, which no list shows any more.",
+            "title": "Title"
           }
         },
         "required": [
+          "title",
           "kept_article_id",
           "kept_title",
           "takes_answers"

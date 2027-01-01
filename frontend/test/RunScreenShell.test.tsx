@@ -70,6 +70,7 @@ const ARTICLES = [
 
 const noValues: ComponentProps<typeof RunScreenShell>["values"] = {
   values: {},
+  refused: {},
   saving: false,
   conflicted: false,
   resumeDraftAfterConflict: vi.fn(async () => true),
@@ -122,7 +123,6 @@ function Harness({ kind, view, permissions, worklist, progress, values, consensu
       reader={reader}
       projectId="p1"
       articleId={worklist.currentId}
-      title="Article title"
       titleAdornment={<span data-testid="title-adornment" />}
       progress={progress}
       values={values}
@@ -190,6 +190,16 @@ afterEach(() => {
 });
 
 describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
+  it("is headed by the title of the open article, also when that is a removed copy the list leaves out", () => {
+    const { change } = renderShell(kind);
+    expect(screen.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent("Article 2");
+    change({
+      worklist: makeWorklist("gone"),
+      view: makeRunView({ removed_duplicate: { title: "The removed copy", kept_article_id: "art-3", kept_title: null, takes_answers: true } }),
+    });
+    expect(screen.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent("The removed copy");
+  });
+
   it("keeps help in the kebab and offers no feedback item", async () => {
     renderShell(kind);
     await userEvent.click(screen.getByRole("button", { name: /more/i }));
@@ -275,7 +285,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
 
     it("an article removed as a duplicate says why nothing can be typed, and offers no step", async () => {
       const { worklist } = renderShell(kind, { permissions: ARBITRATOR, values: { ...noValues, saveState: "error" as const },
-        view: makeRunView({ others: "team", removed_duplicate: { kept_article_id: "art-3", kept_title: "The one that stays", takes_answers: false } }) });
+        view: makeRunView({ others: "team", removed_duplicate: { title: "The removed copy", kept_article_id: "art-3", kept_title: "The one that stays", takes_answers: false } }) });
       expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/^This article was removed as a duplicate, so it takes no answers/);
       expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", "true");
       expect(screen.queryByRole("button", { name: /^(finish|start consensus|try again)/i })).toBeNull();
@@ -285,14 +295,14 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
 
     it.each(["extract", "consensus", "finalized"] as const)("a removed article with answers says in %s that the review does not use them, and offers no step", (stage) => {
       renderShell(kind, { permissions: ARBITRATOR,
-        view: makeRunView({ run: { stage }, others: "none", removed_duplicate: { kept_article_id: "art-3", kept_title: null, takes_answers: true } }) });
+        view: makeRunView({ run: { stage }, others: "none", removed_duplicate: { title: "The removed copy", kept_article_id: "art-3", kept_title: null, takes_answers: true } }) });
       expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/^This article was removed as a duplicate\. The answers here are kept, but the review does not use them\. Go on in Untitled article/);
       expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", String(stage !== "extract"));
       expect(screen.queryByRole("button", { name: /^(finish|start consensus|publish$|reopen)/i })).toBeNull();
     });
 
     it("a reviewer on a removed article in consensus is not sent to ask for a reopen nobody can do", () => {
-      renderShell(kind, { view: makeRunView({ run: { stage: "consensus" }, removed_duplicate: { kept_article_id: "art-3", kept_title: null, takes_answers: true } }) });
+      renderShell(kind, { view: makeRunView({ run: { stage: "consensus" }, removed_duplicate: { title: "The removed copy", kept_article_id: "art-3", kept_title: null, takes_answers: true } }) });
       expect(screen.getByTestId(`${kind}-removed-notice`)).toBeInTheDocument();
       expect(screen.queryByTestId(`${kind}-locked-notice`)).toBeNull();
     });
@@ -642,10 +652,6 @@ describe("RunScreenShell — the locked table of somebody who may not settle dif
     renderShell("extraction", {
       view: makeRunView({
         run: { stage: "consensus" },
-        current_values: [
-          { instance_id: "i1", field_id: "f1", value: { value: "0.71" }, decision: "edit" },
-          { instance_id: "i1", field_id: "f2", value: { value: 210 }, decision: "edit" },
-        ] as RunViewResponse["current_values"],
       }),
       consensus: {
         entityTypes: [{ id: "s1", label: "Outcome", fields: [
@@ -655,8 +661,7 @@ describe("RunScreenShell — the locked table of somebody who may not settle dif
         instances: [{ id: "i1", entity_type_id: "s1" }],
         aiTrace: { articleId: "art-2", getHistory: async () => [], aiSuggestions: {} },
       },
-      // A number is typed as text and stored as a number: that one is saved.
-      values: { ...noValues, values: { i1_f1: "0.82", i1_f2: "210" } },
+      values: { ...noValues, values: { i1_f1: "0.71", i1_f2: 210 }, refused: { i1_f1: "0.82" } },
     });
     expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["0.71Not saved: 0.82", "210"]);
   });

@@ -342,7 +342,9 @@ async def test_get_run_view_resolves_arbitrator_flag() -> None:
 
 @pytest.mark.asyncio
 async def test_approve_finalize_service_raises_when_run_missing() -> None:
-    svc = RunLifecycleService(AsyncMock())
+    db = AsyncMock()
+    db.execute.return_value = MagicMock(one_or_none=MagicMock(return_value=None))
+    svc = RunLifecycleService(db)
     with (
         patch(
             "app.services.run_lifecycle_service.load_run_for_update", AsyncMock(return_value=None)
@@ -357,7 +359,9 @@ async def test_approve_finalize_service_rejects_wrong_stage() -> None:
     """Both kinds qualify since the QA staged-flow parity; the remaining
     pre-flight guard is the stage check (QA integration coverage lives in
     test_run_lifecycle_service.test_approve_and_finalize_qa_*)."""
-    svc = RunLifecycleService(AsyncMock())
+    db = AsyncMock()
+    db.execute.return_value = MagicMock(one_or_none=MagicMock(return_value=None))
+    svc = RunLifecycleService(db)
     qa_run = MagicMock(kind="quality_assessment", stage="extract")
     with (
         patch(

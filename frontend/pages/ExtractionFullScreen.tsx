@@ -78,9 +78,6 @@ export default function ExtractionFullScreen() {
     articleId,
     articleRoute: (id) => `/projects/${projectId}/extraction/${id}`,
   });
-  // Null when the article is not in the project's list: removed as a duplicate,
-  // and then its run may still open, or not the caller's to see.
-  const article = worklist.currentArticle;
   const loading = templatesQuery.isLoading || worklist.isLoading;
   // A failed read, or a project with no active extraction template, surfaces
   // one toast and bounces to the project's extraction tab (effect below).
@@ -480,7 +477,6 @@ export default function ExtractionFullScreen() {
         reader={reader}
         projectId={projectId || ''}
         articleId={articleId || ''}
-        title={article?.title ?? ''}
         progress={{ completed: progress.requiredTotal - progress.requiredLeft, total: progress.requiredTotal }}
         values={runValues}
         ai={{

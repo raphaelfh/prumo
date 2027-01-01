@@ -169,7 +169,8 @@ guard that drifted or was never made.
   Opening a form goes through `article_read_service.hold_for_extraction`, and whatever writes the first answer, proposal or final answer, or finishes, through
   `hold_run_for_work`, before any other lock (ADR 0029). The AI asks the same before it reads the
   PDF and before each paid step (`Pipeline.before_external_work`): a removed duplicate ends the
-  attempt, never one section.
+  attempt, never one section. Finishing, starting consensus and publishing ask it with
+  `ends_answering`: refused on every removed record, also one that has work.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,
