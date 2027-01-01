@@ -298,6 +298,8 @@ export const articles = {
     runPlanned: 'Run planned searches',
     emptySearchPubmed: 'Search PubMed',
     emptyEligibility: 'See the eligibility criteria',
+    detailsError: 'This article could not be loaded. Check your connection and try again.',
+    detailsFilesError: 'The files of this article could not be loaded. Check your connection and try again.',
     viewerCannotAdd: 'A manager or a reviewer adds the articles. They will show here.',
     listImportArticles: 'Import',
     listExportArticles: 'Export',
