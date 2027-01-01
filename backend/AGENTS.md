@@ -436,7 +436,9 @@ guard that drifted or was never made.
   `duplicate_read_service.chosen_group`: stored nowhere before the answer, so nothing waits for it
   or is held, and answered by the same `answer` with its locks, confirmation and Undo. Any article can
   be asked about there, so `DuplicateReadService.chosen` tells of a screening answer only where the
-  record has an outcome in that step or the caller answered it (`_answers_known`).
+  record has an outcome in that step or the caller answered it
+  (`_answers_known`), by the same statements whatever stands on it: an assignment at full text already
+  tells that somebody kept the article.
 - **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
   (Undo; missing, foreign, another person's or itself an Undo: one 404).
 - **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with
