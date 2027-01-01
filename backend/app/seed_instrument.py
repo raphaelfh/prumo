@@ -75,17 +75,20 @@ async def converge_signaling_labels(session: AsyncSession) -> None:
     """
     for template_id, answers in _SIGNALING_ANSWERS.items():
         codes = [answer["value"] for answer in answers]
-        fields = await session.scalars(
-            select(ExtractionField)
+        questions = await session.execute(
+            select(ExtractionField.id, ExtractionField.allowed_values)
             .join(ExtractionEntityType, ExtractionEntityType.id == ExtractionField.entity_type_id)
             .where(ExtractionEntityType.template_id == template_id)
         )
-        for field in fields:
-            if field.allowed_values == answers:
+        for field_id, stored in questions.all():
+            options = normalize_options(stored)
+            if options == answers or [option["value"] for option in options] != codes:
                 continue
-            if [o["value"] for o in normalize_options(field.allowed_values)] == codes:
-                field.allowed_values = answers
-    await session.flush()
+            await session.execute(
+                update(ExtractionField)
+                .where(ExtractionField.id == field_id)
+                .values(allowed_values=answers)
+            )
 
 
 async def converge_seeded_globals(session: AsyncSession) -> None:
