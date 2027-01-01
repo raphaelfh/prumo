@@ -85,13 +85,13 @@ afterEach(() => {
 });
 
 describe('The records of a phase', () => {
-  it('lists record, year, source and my answer in queue order', async () => {
+  it('lists article, year, source and my answer in queue order', async () => {
     serveLists([BETA, ALPHA]);
     show();
     const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       '',
-      'Record',
+      'Article',
       'Year',
       'Source',
       'Your answer',
@@ -221,8 +221,8 @@ describe('The records of a phase', () => {
     expect(box).not.toBeChecked();
     expect(address().get('article')).toBeNull();
     // Other places keep their own Space.
-    await user.type(screen.getByPlaceholderText('Search records…'), 'a b');
-    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('a b');
+    await user.type(screen.getByPlaceholderText('Search articles…'), 'a b');
+    expect(screen.getByPlaceholderText('Search articles…')).toHaveValue('a b');
   });
 
   it('the search text is there again after a record was opened, and gone when the list is opened anew', async () => {
@@ -230,17 +230,17 @@ describe('The records of a phase', () => {
     serveLists([ALPHA, BETA]);
     const {unmount} = show();
     await screen.findByRole('table');
-    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    await user.type(screen.getByPlaceholderText('Search articles…'), 'beta');
     await user.click(opener('Beta cohort'));
     await user.click(screen.getByRole('button', {name: 'Back to the list'}));
-    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('beta');
+    expect(screen.getByPlaceholderText('Search articles…')).toHaveValue('beta');
     await waitFor(() => expect(opener('Beta cohort')).toHaveFocus());
     expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
     unmount();
 
     show();
     await screen.findByRole('table');
-    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Search articles…')).toHaveValue('');
   });
 
   it('a letter after G runs no list key', async () => {
@@ -284,11 +284,11 @@ describe('The records of a phase', () => {
     serveLists([ALPHA, BETA]);
     show();
     await screen.findByRole('table');
-    const field = screen.getByPlaceholderText('Search records…');
+    const field = screen.getByPlaceholderText('Search articles…');
     await user.type(field, 'beta');
     for (const next of [799, 390, 1280]) {
       act(() => width.set(next));
-      expect(screen.getByPlaceholderText('Search records…')).toBe(field);
+      expect(screen.getByPlaceholderText('Search articles…')).toBe(field);
       expect(document.activeElement).toBe(field);
       expect(field).toHaveValue('beta');
     }
@@ -300,7 +300,7 @@ describe('The records of a phase', () => {
     show();
     await screen.findByRole('table');
     fireEvent.keyDown(window, {key: 'f', metaKey: true});
-    expect(document.activeElement).toBe(screen.getByPlaceholderText('Search records…'));
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Search articles…'));
   });
 
   it('at 390 each record is a card: title, name and year, my answer', async () => {
@@ -349,7 +349,7 @@ describe('The records of a phase', () => {
     await user.click(screen.getByRole('checkbox', {name: 'Select Record 3'}));
     await user.keyboard('{/Shift}');
     expect(screen.getByText('3 selected')).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', {name: 'Select all records'}));
+    await user.click(screen.getByRole('checkbox', {name: 'Select all articles'}));
     expect(screen.getByText('5 selected')).toBeInTheDocument();
   });
 
@@ -362,7 +362,7 @@ describe('The records of a phase', () => {
     expect(screen.getByText('1 selected').closest('thead')).not.toBeNull();
     expect(button('Export selected').closest('thead')).not.toBeNull();
     // The column keeps its name.
-    expect(screen.getByRole('columnheader', {name: /^Record\b/})).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', {name: /^Article\b/})).toBeInTheDocument();
   });
 
   it('another search unchecks: nothing out of sight is exported', async () => {
@@ -371,9 +371,9 @@ describe('The records of a phase', () => {
     show();
     await screen.findByRole('table');
     await user.click(screen.getByRole('checkbox', {name: 'Select Alpha trial'}));
-    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    await user.type(screen.getByPlaceholderText('Search articles…'), 'beta');
     expect(screen.queryByText(/selected/)).toBeNull();
-    await user.clear(screen.getByPlaceholderText('Search records…'));
+    await user.clear(screen.getByPlaceholderText('Search articles…'));
     expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).not.toBeChecked();
   });
 
@@ -427,7 +427,7 @@ describe('The records of a phase', () => {
     serveLists([ALPHA, BETA, GAMMA]);
     show();
     await screen.findByRole('table');
-    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    await user.type(screen.getByPlaceholderText('Search articles…'), 'beta');
     await user.click(document.body);
     await user.keyboard('{Meta>}a{/Meta}');
     expect(screen.getByText('1 selected')).toBeInTheDocument();
@@ -473,8 +473,8 @@ describe('The records of a phase', () => {
     serveLists([ALPHA]);
     show();
     await screen.findByRole('table');
-    await user.type(screen.getByPlaceholderText('Search records…'), 'zzz');
-    expect(screen.getByText('No records match')).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('Search articles…'), 'zzz');
+    expect(screen.getByText('No articles match')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Clear search'}));
     expect(opener('Alpha trial')).toBeInTheDocument();
   });
@@ -482,7 +482,7 @@ describe('The records of a phase', () => {
   it('an empty project has one sentence and the way to Articles', async () => {
     serveLists([]);
     show();
-    expect(await screen.findByRole('link', {name: 'Import records'})).toBeInTheDocument();
+    expect(await screen.findByRole('link', {name: 'Import articles'})).toBeInTheDocument();
   });
 
   it('keeps the list, its search and its focus when a later read fails', async () => {
@@ -518,7 +518,7 @@ describe('The records of a phase', () => {
     await screen.findByRole('table');
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
-    const field = screen.getByPlaceholderText('Search records…');
+    const field = screen.getByPlaceholderText('Search articles…');
     await user.click(field);
     serveLists([ALPHA, BETA]);
     await act(() => client.refetchQueries());
@@ -564,7 +564,7 @@ describe('The records of a phase at full text', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       '',
-      'Record',
+      'Article',
       'Year',
       'Source',
       'PDF',
@@ -598,7 +598,7 @@ describe('The records of a phase at full text', () => {
     serveLists([], FULL_ROWS);
     showFull();
     await userEvent.click(await screen.findByRole('button', {name: 'Add PDFs'}));
-    await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
+    await screen.findByRole('dialog', {name: 'Add PDFs to full-text articles'});
     // The list behind it takes no key.
     fireEvent.keyDown(window, {key: 'x'});
     expect(screen.queryByText('1 selected')).toBeNull();
@@ -613,7 +613,7 @@ describe('The records of a phase at full text', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent(/Exclude.*Animal study/);
     expect(screen.queryByRole('button', {name: /Add PDF/})).toBeNull();
-    expect(screen.getByRole('button', {name: 'Export excluded reports'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Export excluded articles'})).toBeInTheDocument();
   });
 
   it('the PDF filter and the search work together, and Back keeps both', async () => {
@@ -624,14 +624,14 @@ describe('The records of a phase at full text', () => {
     await user.click(screen.getByRole('button', {name: 'Show them'}));
     expect(address().toString()).toBe('tab=screening&screeningTab=full_text&show=all&pdf=missing');
     expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
-    await user.type(screen.getByPlaceholderText('Search records…'), 'gamma');
+    await user.type(screen.getByPlaceholderText('Search articles…'), 'gamma');
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
 
     await user.click(opener('Gamma review'));
     expect(Object.fromEntries(address())).toMatchObject({show: 'all', pdf: 'missing', article: 'art3'});
     await user.click(screen.getByRole('button', {name: 'Back to the list'}));
     await waitFor(() => expect(opener('Gamma review')).toHaveFocus());
-    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('gamma');
+    expect(screen.getByPlaceholderText('Search articles…')).toHaveValue('gamma');
     expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
 
     await user.click(screen.getByRole('button', {name: 'Show all'}));
@@ -653,8 +653,8 @@ describe('The records of a phase at full text', () => {
     serveLists([], FULL_ROWS);
     showFull('&show=all&pdf=missing');
     await screen.findByRole('table');
-    await user.type(screen.getByPlaceholderText('Search records…'), 'alpha');
-    expect(screen.getByText('No records match')).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('Search articles…'), 'alpha');
+    expect(screen.getByText('No articles match')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Clear search'}));
     expect(opener('Beta cohort')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
@@ -695,14 +695,14 @@ describe('The records of a phase at full text', () => {
     expect(csv).toContain('Animal study');
   });
 
-  it('Export excluded reports holds all of them, whatever the filter', async () => {
+  it('Export excluded articles holds all of them, whatever the filter', async () => {
     const user = userEvent.setup();
     const blobs = downloads();
     serveLists([], FULL_ROWS);
     showFull('&show=all&pdf=missing');
     await screen.findByRole('table');
     expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
-    await user.click(screen.getByRole('button', {name: 'Export excluded reports'}));
+    await user.click(screen.getByRole('button', {name: 'Export excluded articles'}));
     const csv = await blobs[0].text();
     expect(csv.split('\r\n')).toHaveLength(2);
     expect(csv).toContain('Alpha trial');
@@ -721,7 +721,7 @@ describe('The records of a phase at full text', () => {
     const user = userEvent.setup();
     server.use(http.get(RECORDS_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'Broke'}}, {status: 400})));
     showFull();
-    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the articles')).toBeInTheDocument();
     serveLists([], FULL_ROWS);
     await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await screen.findByRole('table')).toBeInTheDocument();

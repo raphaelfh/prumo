@@ -203,7 +203,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   // 4. Reviewer B, one of the pair: the list sends them to To resolve, where both answers
   //    show; B settles the record with C's answer, and nothing is left there.
   await openTitleList(reviewer, SCREENING_PROJECT_ID);
-  await reviewer.getByRole("button", { name: /^Resolve 1 record/ }).click();
+  await reviewer.getByRole("button", { name: /^Resolve 1 article/ }).click();
   await expect(reviewer).toHaveURL(/[?&]screeningTab=second_look\b/);
   await expect(reviewer.getByRole("tab", { name: "To resolve 1", exact: true })).toBeVisible();
   await reviewer.getByRole("button", { name: BETA.title, exact: true }).click();
@@ -250,7 +250,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
       await ftReviewer.keyboard.press("3");
       expect((await saved).status()).toBe(200);
     } else {
-      await expect(ftReviewer.getByText("There is no PDF for this record yet.")).toBeVisible();
+      await expect(ftReviewer.getByText("There is no PDF for this article yet.")).toBeVisible();
       await pastKeyGuard(ftReviewer);
       const saved = answerSaved(ftReviewer);
       await answers(ftReviewer).getByRole("button", { name: "Not retrieved" }).click();
@@ -354,13 +354,13 @@ test("marks a report as selected outside prumo, shows it, and removes it", async
   await owner.getByRole("checkbox", { name: `Select ${BETA.title}`, exact: true }).check();
   await owner.getByRole("button", { name: "Mark as externally selected", exact: true }).click();
   const mark = owner.getByRole("dialog", { name: "Mark as externally selected", exact: true });
-  await expect(mark.getByText("1 report will be selected", { exact: true })).toBeVisible();
+  await expect(mark.getByText("1 article will be selected", { exact: true })).toBeVisible();
   await expect(
-    mark.getByRole("list", { name: "Reports that will enter the external scope" }).getByText(BETA.title, { exact: true }),
+    mark.getByRole("list", { name: "Articles that will enter the external scope" }).getByText(BETA.title, { exact: true }),
   ).toBeVisible();
   await mark.getByRole("textbox", { name: "Source", exact: true }).fill("Hand search");
   await mark.getByRole("textbox", { name: "Selection date", exact: true }).fill("2026-03-12");
-  await mark.getByRole("button", { name: "Select reports", exact: true }).click();
+  await mark.getByRole("button", { name: "Select articles", exact: true }).click();
   await expect(mark).toBeHidden();
   await expect(owner.getByRole("button", { name: entry(1), exact: true })).toBeVisible();
 
@@ -390,7 +390,7 @@ test("marks a report as selected outside prumo, shows it, and removes it", async
   const confirm = owner.getByRole("alertdialog");
   await confirm.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await expect(sheet.getByText("No reports are externally selected.", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("No articles are externally selected.", { exact: true })).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(owner.getByRole("button", { name: entry(0), exact: true })).toHaveCount(0);

@@ -75,7 +75,7 @@ def test_legacy_template_keeps_single_overall_column() -> None:
     layout = _Layout(model)
     sheet = build_appraisal_summary(layout, _TITLES, ExportShape.COMPLETE)
     assert sheet is not None
-    assert tuple(c.value for c in sheet.rows[0]) == ("Record", "D1", "D2", "Overall")
+    assert tuple(c.value for c in sheet.rows[0]) == ("Article", "D1", "D2", "Overall")
     assert tuple(c.value for c in sheet.rows[1]) == ("Art 1", "Low", "High", "High")
 
 
@@ -101,7 +101,7 @@ def test_spec_template_emits_named_overall_columns() -> None:
     assert sheet is not None
     header = tuple(c.value for c in sheet.rows[0])
     assert header == (
-        "Record",
+        "Article",
         "Dev D1",
         "Overall quality (development)",
         "Overall RoB (evaluation)",
@@ -136,7 +136,7 @@ def test_all_users_keeps_per_reviewer_overall_for_a_legacy_template() -> None:
     layout.reviewers = (reviewer,)
     sheet = build_appraisal_summary(layout, _TITLES, ExportShape.COMPLETE)
     assert sheet is not None
-    assert tuple(c.value for c in sheet.rows[0]) == ("Record", "D1", "Overall", "Overall — Ana")
+    assert tuple(c.value for c in sheet.rows[0]) == ("Article", "D1", "Overall", "Overall — Ana")
 
 
 def test_all_users_spec_template_does_not_emit_the_legacy_per_reviewer_overall() -> None:
@@ -168,7 +168,7 @@ def test_all_users_spec_template_does_not_emit_the_legacy_per_reviewer_overall()
     sheet = build_appraisal_summary(layout, _TITLES, ExportShape.COMPLETE)
     assert sheet is not None
     header = tuple(c.value for c in sheet.rows[0])
-    assert header == ("Record", "Dev D1", "Overall quality (development)")
+    assert header == ("Article", "Dev D1", "Overall quality (development)")
     assert not any(str(label).startswith("Overall — ") for label in header)
     # The row must not carry the contradicting "Low" anywhere.
     assert tuple(c.value for c in sheet.rows[1]) == ("Art 1", "Not reported", "Unclear")
@@ -301,7 +301,7 @@ def _sheet(model: AppraisalModel, shape: ExportShape, reviewers: tuple[Any, ...]
 
 def test_a_tool_with_its_own_overall_question_shows_only_the_recorded_answer() -> None:
     rows = _sheet(_model_with_recorded_overall("Low"), ExportShape.COMPLETE)
-    assert rows == [("Record", "Analysis", "Overall risk of bias"), ("Art 1", "High", "Low")]
+    assert rows == [("Article", "Analysis", "Overall risk of bias"), ("Art 1", "High", "Low")]
 
 
 def test_an_overall_nobody_recorded_stays_empty_and_is_never_worked_out() -> None:
@@ -311,7 +311,7 @@ def test_an_overall_nobody_recorded_stays_empty_and_is_never_worked_out() -> Non
 
 def test_the_publication_sheet_keeps_the_recorded_overall_with_its_footnote() -> None:
     rows = _sheet(_model_with_recorded_overall(_NI), ExportShape.PUBLICATION)
-    assert rows[0] == ("Record", "Analysis", "Overall risk of bias")
+    assert rows[0] == ("Article", "Analysis", "Overall risk of bias")
     assert rows[1][:2] == ("Art 1", "High")
     assert rows[1][2] and len(rows) > 2  # the abbreviation, and the note that spells it out
 
@@ -320,7 +320,7 @@ def test_all_users_has_each_reviewers_recorded_overall() -> None:
     reviewers = (_Reviewer("Ana"),)
     model = _model_with_recorded_overall("Low", mode=ExportMode.ALL_USERS, reviewers=reviewers)
     rows = _sheet(model, ExportShape.COMPLETE, reviewers)
-    assert rows[0] == ("Record", "Analysis", "Overall risk of bias", "Overall risk of bias — Ana")
+    assert rows[0] == ("Article", "Analysis", "Overall risk of bias", "Overall risk of bias — Ana")
     assert rows[1] == ("Art 1", "High", "Low", "Low")
 
 

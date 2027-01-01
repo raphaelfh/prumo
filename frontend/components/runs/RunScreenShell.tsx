@@ -112,7 +112,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
   // Each palette entry mirrors a control reachable in the current stage and role.
   const paletteActions: { id: string; label: string; run: () => void }[] = [];
   if (compare.available) {
-    paletteActions.push({ id: 'compare', label: spec.paletteCompare, run: compare.toggle });
+    paletteActions.push({ id: 'compare', label: t('runs', 'compareToggleLabel'), run: compare.toggle });
   }
   if (lifecycle.startConsensus) {
     paletteActions.push({
@@ -124,14 +124,14 @@ export function RunScreenShell(props: RunScreenShellProps) {
   if (spec.paletteOffersReopen && reopen.canReopen) {
     paletteActions.push({
       id: 'reopen',
-      label: spec.menu.reopenRevision,
+      label: t('runs', 'reopenForRevision'),
       run: reopen.reopenRevision,
     });
   }
   if (spec.paletteOffersReopen && reopen.canReopenToExtract) {
     paletteActions.push({
       id: 'reopen-extraction',
-      label: spec.menu.reopenToExtract,
+      label: spec.reopenToExtract,
       run: reopen.reopenToExtract,
     });
   }
@@ -229,12 +229,12 @@ export function RunScreenShell(props: RunScreenShellProps) {
             )}
             {reopen.canReopen && (
               <RunHeader.MenuItem onSelect={reopen.reopenRevision}>
-                {reopen.reopening ? spec.menu.reopening : spec.menu.reopenRevision}
+                {t('runs', reopen.reopening ? 'reopening' : 'reopenForRevision')}
               </RunHeader.MenuItem>
             )}
             {reopen.canReopenToExtract && (
               <RunHeader.MenuItem onSelect={reopen.reopenToExtract}>
-                {spec.menu.reopenToExtract}
+                {spec.reopenToExtract}
               </RunHeader.MenuItem>
             )}
           </Utility>

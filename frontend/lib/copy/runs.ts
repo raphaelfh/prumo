@@ -10,7 +10,7 @@ export const runs = {
   stageExtract: 'Extraction',
   stageAssessment: 'Assessment',
   stageConsensus: 'Consensus',
-  stageFinalized: 'Finalized',
+  stageFinalized: 'Published',
   stagePending: 'Pending',
   stageCancelled: 'Cancelled',
   // Timeline per-node STATE, appended to each node's accessible name so the
@@ -21,26 +21,26 @@ export const runs = {
   stageStateLocked: 'locked',
   stageStateCancelled: 'cancelled',
   // Status-popover timeline explainers — two voices (reviewer vs arbitrator).
-  stageExplainExtract: 'Fill in your answers independently; other reviewers stay hidden.',
-  stageExplainExtractArbiter: 'Reviewers work independently; start consensus when they are ready.',
-  stageExplainConsensus: 'The manager reconciles differences and approves.',
-  stageExplainConsensusArbiter: 'Resolve divergences, then approve and publish.',
-  stageExplainFinalized: 'Published values, read-only — reopen to edit.',
-  stageExplainFinalizedViewer: 'Published values, read-only.',
+  stageExplainExtract: 'Answer on your own. You do not see the other reviewers.',
+  stageExplainExtractArbiter: 'Reviewers answer on their own. Start consensus when they have finished.',
+  stageExplainConsensus: 'A manager settles the differences and publishes the answers.',
+  stageExplainConsensusArbiter: 'Settle the differences, then publish.',
+  stageExplainFinalized: 'Published answers, read-only. Reopen to change them.',
+  stageExplainFinalizedViewer: 'Published answers, read-only.',
   // RunStatus chip + popover chrome
-  runStatusLabel: 'Run status',
-  runStatusChipLabel: 'Run status: {{stage}}',
+  runStatusLabel: 'Status of this article',
+  runStatusChipLabel: 'Status: {{stage}}',
   chipRequired: '{{done}} of {{total}}',
-  chipReadyLabel: '{{done}} of {{total}} reviewers ready',
+  chipReadyLabel: '{{done}} of {{total}} reviewers finished',
   chipToResolve: '{{count}} to resolve',
-  statusRequiredFields: '{{done}} of {{total}} required fields',
+  statusRequiredFields: '{{done}} of {{total}} required questions',
   statusViewDivergence: 'View',
   statusYouReviewAs: 'You review as {{role}}',
-  statusRevisionNote: 'This run is a revision of a published version.',
+  statusRevisionNote: 'The answers of this article were published before, then reopened.',
   // PrimaryAction: what the button does, or why it waits
   finishTooltip: 'Tell the team you are done with this article, and open the next one.',
   finishedTooltip: 'You finished this article. You can still change your answers. Click to open the next article.',
-  finishBlocked: 'Required fields still empty: {{count}}.',
+  finishBlocked: 'Required questions still empty: {{count}}.',
   nextGap: 'Next: {{field}}, in {{place}}',
   approveNothingRecorded: 'Nobody has answered yet, so there is nothing to publish. Use More options to reopen the form.',
   approveConflicts: 'Questions with different answers still to settle: {{count}}.',
@@ -50,8 +50,7 @@ export const runs = {
   // Questions before a step other people feel (lib/runs/runQuestions)
   reopenRevisionTitle: 'Reopen this article?',
   reopenRevisionEffect: 'The article leaves the export until it is published again.',
-  reopenRevisionKeep: 'The published values stay in the form, and you can keep them with one click.',
-  reopenRevisionConfirm: 'Reopen',
+  reopenRevisionKeep: 'The published answers stay in the form, and you can keep them with one click.',
   finishTitle: 'Finish with questions left?',
   finishLeft: 'Required questions you have not answered: {{count}}.',
   finishEffect: 'You can still come back and answer them until consensus starts.',
@@ -60,21 +59,18 @@ export const runs = {
   startConsensusReady: 'Finished: {{ready}} of {{total}} reviewers.',
   startConsensusEffect: 'Nobody can change their answers after this, unless you reopen the form.',
   finalizeTitle: 'Publish anyway?',
-  finalizeConfirm: 'Publish',
   finalizeUnanswered: 'Required questions with no answer: {{count}}.',
   finalizeMissingReviewers: 'Reviewers who answered: {{count}} of {{total}}.',
   finalizeSingleFiller: 'Questions answered by only one person: {{count}}.',
-  // Transition label
-  finalize: 'Finalize',
   // Reviewers
   reviewersDiffer: '{{count}} differ',
-  reviewersReadyHint: '{{done}}/{{total}} ready',
+  reviewersReadyHint: '{{done}}/{{total}} finished',
   reviewersOfExpected: '{{count}} of {{required}} reviewers',
   // Status popover (role / blind reveal)
   blindSuffix: 'blind',
   revealedSuffix: 'revealed',
   reveal: 'Reveal reviewers',
-  blindExplainer: "You're blind to reviewers' values for this kind.",
+  blindExplainer: 'You do not see the answers of other reviewers.',
   // PanelToggle
   togglePanel: 'Toggle source panel',
   // On a phone, instead of the toggle
@@ -105,7 +101,7 @@ export const runs = {
   // Review question drift (header chip)
   reviewQuestionChanged: 'Review question changed',
   reviewQuestionChangedTooltip:
-    'This run keeps the review question from its first AI call (revision {{pinned}}). New runs use revision {{current}}.',
+    'This article keeps the review question of its first AI reading (version {{pinned}}). Articles started now use version {{current}}.',
   // CommandPalette
   commandTitle: 'Command palette',
   commandPlaceholder: 'Type a command or search…',
@@ -113,7 +109,7 @@ export const runs = {
   commandEmpty: 'No results',
   commandActions: 'Actions',
   commandGoToArticle: 'Go to article…',
-  viewRunStatus: 'View run status',
+  viewRunStatus: 'Show the status of this article',
   // SidebarToggle (left, mirrors PanelToggle)
   sidebarToggle: 'Toggle navigation',
   // Phone focus-mode hamburger — opens the project navigation drawer.
@@ -124,7 +120,7 @@ export const runs = {
   glossaryHeading: 'Workflow',
   shortcutPalette: 'Command palette',
   shortcutNextPrev: 'Previous / next article',
-  shortcutJumpNext: 'Next required field',
+  shortcutJumpNext: 'Next required question',
   shortcutAiFoundNothing: 'Next question the AI found nothing for',
   shortcutTogglePdf: 'Toggle source panel',
   shortcutSectionNav: 'Collapse / expand sections',
@@ -133,25 +129,21 @@ export const runs = {
   sectionNavShow: 'Expand sections',
   sectionNavHide: 'Collapse sections',
   shortcutEsc: 'Close dialogs',
-  glossaryExtract: 'Extraction — fill the form and review AI suggestions.',
-  glossaryAssessment: 'Assessment — answer the signaling questions and review AI suggestions.',
-  glossaryConsensus: 'Consensus — reconcile diverging reviewer values.',
-  glossaryFinalize: 'Finalize — lock and publish the agreed values.',
-  glossaryBlind: 'Blind — you cannot see other reviewers’ values.',
-  glossaryDiffer: '"N differ" — fields where reviewers disagree, still unresolved.',
+  glossaryExtract: 'Extraction: answer the questions of the form and check the AI suggestions.',
+  glossaryAssessment: 'Assessment: answer the signaling questions and check the AI suggestions.',
+  glossaryConsensus: 'Consensus: compare the answers of the reviewers and settle the differences.',
+  glossaryFinalize: 'Publish: the agreed answers become final and can be exported.',
+  glossaryBlind: 'Blind: you do not see the answers of other reviewers.',
+  glossaryDiffer: '"N differ": questions where reviewers disagree and nobody has settled it yet.',
 
   // Published / read-only state (shared HITLStatusBadges + sub-header banner)
-  published: 'Published',
-  publishedReadOnlyNotice: 'Published values — read-only. Reopen to edit.',
-  publishedReadOnlyNoticeViewer: 'Published values — read-only.',
-  reopenForRevision: 'Reopen for revision',
+  reopenForRevision: 'Reopen',
   reopening: 'Reopening…',
-  revisionDerivedFrom: 'Derived from a previous version',
   // Reopened article: what was published, beside each question
   publishedBefore: 'Published before: {{value}}',
   publishedKeep: 'Keep',
   publishedKeepLabel: 'Keep the published answer: {{question}}',
-  publishedKeepAll: 'Keep all published values ({{count}})',
+  publishedKeepAll: 'Keep all published answers ({{count}})',
   // Consensus started: why a reviewer's form is locked
   lockedByConsensusExtraction:
     'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the extraction.',

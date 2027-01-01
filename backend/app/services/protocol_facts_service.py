@@ -238,6 +238,7 @@ def counts_of(
     return OverviewProtocol(
         inclusion_criteria=len({c.text for group in groups for c in group.include}),
         exclusion_reasons=len({c.text for group in groups for c in group.exclude}),
+        question_written=any(element.description for element in facts.elements),
         needed_missing=sum(need.missing for need in in_protocol),
         needed_total=len(in_protocol),
         to_register=sum(need.missing for need in needs if need.section == "registration"),

@@ -22,7 +22,7 @@ export const aiBatch = {
   // Start errors (§10 F1/F3/F4)
   startQueueDownTitle: 'The AI queue is unavailable',
   startQueueDownDescription: 'Nothing was queued. Please try again.',
-  startAlreadyActiveTitle: 'An AI batch is already running for this tool',
+  startAlreadyActiveTitle: 'The AI is already running here',
   startFailedTitle: 'Could not start the AI batch',
 
   // Bell item
@@ -62,11 +62,11 @@ export const aiBatch = {
   sheetUntitled: 'Untitled article',
 
   // Per-article reasons (§10)
-  reasonRunFinalized: 'Finalized — reopen it to run AI',
+  reasonRunFinalized: 'Published: reopen it to run AI',
   reasonRunNotEditable: 'Not editable right now',
   reasonAlreadyHasAiSuggestions: 'Already has AI suggestions',
   reasonAiAlreadyRunning: 'AI is already running on it',
-  reasonNoLongerAvailable: 'The tool, article or run is no longer available',
+  reasonNoLongerAvailable: 'The article or its form is no longer available',
   reasonCancelled: 'Not run',
   reasonStoppedEngineError: 'Not run — the batch stopped',
   reasonStoppedAgentGuard: 'Not run — the agent run was stopped',

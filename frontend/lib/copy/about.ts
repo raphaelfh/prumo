@@ -22,7 +22,7 @@ export const about = {
     hereTitle: 'Here, without a GitHub account',
     reportLabel: 'Report a problem or idea',
     reportText: 'What went wrong, or what is missing.',
-    templateLabel: 'Suggest an extraction template',
+    templateLabel: 'Suggest an extraction form',
     templateText: 'The one your field uses.',
     openForm: 'Open form',
     githubTitle: 'On GitHub, with an account',

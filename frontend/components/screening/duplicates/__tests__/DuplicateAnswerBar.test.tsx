@@ -6,8 +6,8 @@ import {DuplicateAnswerBar} from '../DuplicateAnswerBar';
 
 const answers = {
   differentLabel: 'None is the same',
-  sameLabel: 'Same record: remove 1. 1 more to compare',
-  sameParts: {label: 'Same record: remove 1', more: '1 more to compare'},
+  sameLabel: 'Same article: remove 1. 1 more to compare',
+  sameParts: {label: 'Same article: remove 1', more: '1 more to compare'},
   canSame: true,
   onDifferent: vi.fn(),
   onSame: vi.fn(),

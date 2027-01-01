@@ -7,7 +7,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
+vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 
 import {
   RunReviewerComparison,
@@ -304,7 +306,7 @@ describe('RunReviewerComparison — resolve mode', () => {
     expect(screen.getByRole('combobox')).toHaveTextContent('thousands');
   });
 
-  it('with no reviewer value and nothing resolved, the empty state points at Reopen, not Approve & finalize', () => {
+  it('with no reviewer value and nothing resolved, the empty state points at Reopen, not Publish', () => {
     // Nothing to publish: approve-finalize would reject, so "use Approve &
     // finalize" sends the arbitrator into a dead click. Resolve mode is
     // arbitrator-only, and every arbitrator has a Reopen action in More.
@@ -321,7 +323,7 @@ describe('RunReviewerComparison — resolve mode', () => {
       />,
     );
     const empty = screen.getByTestId('consensus-nothing');
-    expect(empty).toHaveTextContent('nothingRecordedToReconcile');
+    expect(empty).toHaveTextContent('approveNothingRecorded');
     expect(empty).not.toHaveTextContent('nothingToReconcile');
   });
 

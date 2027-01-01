@@ -74,9 +74,9 @@ _WHY_NOT: dict[CheckWhyNot, str] = {
     "ai_off": "Turn on the AI match for title and abstract first.",
     "no_full_text": "The random check needs a full-text step.",
     "no_criteria": "Write at least one criterion that the AI may read first.",
-    "deciding": "The AI is still deciding the records of the last check.",
-    "not_read": "The AI has not read every record with today's criteria yet.",
-    "too_few": f"Fewer than {KEPT} records are left that a random check may draw.",
+    "deciding": "The AI is still deciding the articles of the last check.",
+    "not_read": "The AI has not read every article with today's criteria yet.",
+    "too_few": f"Fewer than {KEPT} articles are left that a random check may draw.",
 }
 
 _WHY_NOT_ACCEPT: dict[AcceptWhyNot, str] = {
@@ -85,7 +85,7 @@ _WHY_NOT_ACCEPT: dict[AcceptWhyNot, str] = {
     "no_full_text": "The AI decides alone only where people read what it kept at full text.",
     "criteria_changed": "The AI would be asked something else now than in this random check. Put "
     "the earlier criteria and model back, or do a new check.",
-    "few_left": f"Fewer than {LEFT} records of this check are left. People answer them.",
+    "few_left": f"Fewer than {LEFT} articles of this check are left. People answer them.",
 }
 
 Shuffle = Callable[[list[UUID]], None]
@@ -411,7 +411,7 @@ async def finish(db: AsyncSession, *, project_id: UUID, person_id: UUID, check_i
         )
     run = (await _draw(db, check)).run
     if run.gap is not None:
-        raise _not_ready("waiting", "Some drawn records still wait for an outcome.")
+        raise _not_ready("waiting", "Some drawn articles still wait for an outcome.")
     ids = [record.assignment_id for record, _ in run.counted]
     rows = await readings_of(db, project_id, TITLE_ABSTRACT, ids)
     dropped_by_ai = {

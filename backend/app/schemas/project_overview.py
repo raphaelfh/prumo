@@ -20,11 +20,12 @@ OverviewActionKey = Literal[
     "resolve_conflicts",
     "attach_missing_pdfs",
     "set_up_extraction",
+    "publish_form",
     "extract_reports",
-    "open_included_reports",
+    "publish_extraction",
     "choose_quality_tool",
     "assess_reports",
-    "open_quality_reports",
+    "publish_quality",
     "open_reporting",
 ]
 
@@ -40,6 +41,11 @@ class OverviewNextAction(BaseModel):
 class OverviewProtocol(BaseModel):
     inclusion_criteria: int = Field(description="Distinct inclusion criteria in the protocol.")
     exclusion_reasons: int = Field(description="Distinct exclusion reasons in the protocol.")
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    question_written: bool = Field(
+        default_factory=lambda: False,
+        description="Whether an element of the question has a text.",
+    )
     needed_missing: int = Field(
         description="Needed protocol fields still short, registration left out."
     )

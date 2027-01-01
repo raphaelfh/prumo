@@ -20,7 +20,7 @@ export const searchGuide = {
     wosPage: 'University College London library guide, Web of Science',
     centralCookies: 'Choose "Accept All" cookies when you open the Cochrane Library, or it exports nothing.',
     centralSelect: 'Under Trials, tick "Select all" above the results.',
-    centralExport: 'Choose "Export selected citation(s)".',
+    centralExport: 'Choose the export of the selected citations.',
     centralFormat: 'Choose RIS.',
     centralLimit: '20,000 records per search',
     centralPage: 'University College London library guide, Cochrane',

@@ -2,8 +2,8 @@
  * The run lifecycle both run screens share (extraction, quality assessment —
  * ADR-0018: QA mirrors extraction): the run view read, the worklist the
  * screen pages through, and every stage command behind the header —
- * Mark ready, Start consensus, consensus resolution, Approve & finalize
- * (ADR-0015), Reopen for revision and Reopen to extract (ADR-0017) — plus the
+ * Mark ready, Start consensus, consensus resolution, Publish
+ * (ADR-0015), Reopen and Reopen to extract (ADR-0017) — plus the
  * blind-review reveal (ADR-0012) and the compare view.
  *
  * Each command runs the same way, once: ask when other people feel it
@@ -312,7 +312,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       openConsensus,
     );
 
-  // "Approve & finalize" (arbitrator): publish every agreed value, then
+  // "Publish" (arbitrator): publish every agreed value, then
   // consensus → finalized, backend-atomic. Asks when something is missing that
   // the server lets through; a gate refusal toasts.
   const approveFinalize = async () => {
@@ -414,7 +414,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     await run('reopen-extraction', () => runLifecycleService.reopenExtraction(runId))
       .then(async () => {
         await reread();
-        toast.success(spec.reopenToExtractSuccess);
+        toast.success(spec.reopenSuccess);
       })
       .catch(toastFailure(spec.reopenError));
   };

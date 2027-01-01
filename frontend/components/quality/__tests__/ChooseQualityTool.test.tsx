@@ -60,10 +60,15 @@ describe('ChooseQualityTool', () => {
     expect(tools()).toEqual(order);
   });
 
-  it('says when no tool is made for the review type, and claims nothing without one', () => {
-    mocks.reviewType = 'interventional';
+  it.each([
+    ['interventional', / RoB 2 for randomised trials and ROBINS-I /],
+    ['prognostic', /The usual tool is QUIPS\./],
+    ['other', /outside prumo\.$/],
+  ])('says when no tool is made for the review type, and what is used in its place (%s)', (type, usual) => {
+    mocks.reviewType = type;
     view();
-    expect(screen.getByText(/None of these tools is made for your type of review/)).toBeInTheDocument();
+    const line = screen.getByText(/None of these tools is made for your type of review\. This step is optional/);
+    expect(line).toHaveTextContent(usual);
     expect(screen.queryByText('Fits your review type')).toBeNull();
   });
 

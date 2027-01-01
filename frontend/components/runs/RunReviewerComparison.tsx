@@ -488,7 +488,7 @@ function ResolveTable({
             {/* No reviewer recorded anything and nothing is resolved: approve-finalize has
                 nothing to publish, so name the arbitrator's real exit instead. */}
             {reviewerIds.length === 0 && view.resolvedCount === 0
-              ? t('consensus', 'nothingRecordedToReconcile')
+              ? t('runs', 'approveNothingRecorded')
               : t('consensus', 'nothingToReconcile')}
           </p>
         ) : (

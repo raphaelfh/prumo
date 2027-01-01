@@ -13,7 +13,7 @@ import {deleteArticles} from "@/services/articleListService";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 import {useProjectMemberRole} from "@/hooks/useProjectMemberRole";
 import {canEditArticles} from "@/types/project";
-import {t} from "@/lib/copy";
+import {t, tn} from "@/lib/copy";
 import {focusableUntilBlur} from "@/lib/dialogOpener";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
 import {useListKeyboardShortcuts} from "@/hooks/useListKeyboardShortcuts";
@@ -328,11 +328,11 @@ export function ArticlesList({
     setBulkDeleteDialogOpen(false);
 
     if (!result.ok) {
-      toast.error(t('articles', 'listErrorDeletingArticles'));
+      toast.error(t('articles', selectedListedIds.length === 1 ? 'listErrorDeletingArticle' : 'listErrorDeletingArticles'));
       return;
     }
 
-      toast.success(t('articles', 'listArticlesDeletedSuccess').replace('{{n}}', String(result.data.deleted)));
+      toast.success(tn('articles', result.data.deleted, 'listArticleDeletedSuccess', 'listArticlesDeletedSuccess'));
     setSelectedArticles(new Set());
     void invalidateScreening(queryClient, projectId);
     onArticlesChange();

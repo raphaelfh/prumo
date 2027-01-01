@@ -40,10 +40,10 @@ describe('user-facing copy does not leak the internal "Run" entity', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('phrases the QA finalize toast as "Assessment finalized.", never "Run finalized"', () => {
+  it('phrases the QA finalize toast as "Assessment published.", never "Run finalized"', () => {
     // The toast now reads from the copy layer (qa.finalizationSuccess) rather
     // than an inline literal in the page; assert the copy value directly.
-    expect(qa.finalizationSuccess).toBe('Assessment finalized.');
+    expect(qa.finalizationSuccess).toBe('Assessment published.');
     expect(qa.finalizationSuccess).not.toMatch(/\bRun\b/);
   });
 
@@ -53,7 +53,7 @@ describe('user-facing copy does not leak the internal "Run" entity', () => {
       'utf8',
     );
     // The panel is shared by extraction + QA, so the finalize affordance is
-    // phrased neutrally ("Finalize") rather than leaking the internal "run".
+    // phrased neutrally ("Publish") rather than leaking the internal "run".
     expect(src).not.toMatch(/Finalize run/);
     expect(src).not.toMatch(/finalize the run/);
   });

@@ -409,7 +409,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     await reading('Barros');
     expect(answers()).toEqual(['Keep Exclude', 'Not retrieved']);
     // Add PDF stands under the sentence, not in the bar.
-    const sentence = screen.getByText('There is no PDF for this record yet.');
+    const sentence = screen.getByText('There is no PDF for this article yet.');
     expect(sentence.parentElement).toContainElement(button('Add PDF'));
     key('i');
     key('e');
@@ -440,7 +440,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     expect(await screen.findByText('The PDF')).toBeInTheDocument();
     await waitFor(() => expect(heading).toHaveFocus());
     expect(answers()).toEqual(['Exclude', 'Keep Not retrieved', 'Include']);
-    expect(screen.getByText('This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.')).toBeInTheDocument();
+    expect(screen.getByText('This article has a PDF. The outcome stays Not retrieved until a reviewer changes it.')).toBeInTheDocument();
     expect(state.decisions).toEqual([]);
   });
 
@@ -493,7 +493,7 @@ describe('Full text: a record that takes no answer', () => {
     mount(TWO, 'full_text&article=art1');
     await reading('Barros');
     expect(screen.getByText('Excluded')).toBeInTheDocument();
-    expect(screen.getByText('Two people agreed, so this record is closed. Reason: Wrong dose')).toBeInTheDocument();
+    expect(screen.getByText('Two people agreed, so this article is closed. Reason: Wrong dose')).toBeInTheDocument();
     await nothingIsSent(state);
     await openDetails();
     expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('YouWrong doseAnaWrong dose');
@@ -632,7 +632,7 @@ describe('Full text: settling', () => {
     await asked();
     key('2');
     expect(
-      await screen.findByText('A colleague settled this record as Exclude, Wrong dose, meanwhile.'),
+      await screen.findByText('A colleague settled this article as Exclude, Wrong dose, meanwhile.'),
     ).toBeInTheDocument();
     await notSaved(() => heading);
     noQuestion();
@@ -669,7 +669,7 @@ describe('Full text: settling', () => {
     state.unreadable = 500;
     await waitFor(() => expect(address()).toBe('second_look&article=art2&phase=full_text'));
     expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
-    await screen.findByText('This record did not load.');
+    await screen.findByText('This article did not load.');
     expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
   });
 
@@ -679,7 +679,7 @@ describe('Full text: settling', () => {
     });
     mount(TWO, 'second_look&article=art1&phase=full_text');
     await reading('Barros');
-    expect(screen.getByText('A removed copy of this record was answered differently.')).toBeVisible();
+    expect(screen.getByText('A removed copy of this article was answered differently.')).toBeVisible();
     expect(bar()).toHaveTextContent('You: Include');
     expect(bar()).not.toHaveTextContent(/You: Exclude|another reviewer/);
   });

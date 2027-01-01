@@ -19,7 +19,7 @@ export const ExtractionValueService = {
   /**
    * Resolve the latest finalized run for (article × project_template).
    * Used purely for reopen detection on the extraction page — the
-   * "Reopen for revision" button only renders when this returns a row
+   * "Reopen" button only renders when this returns a row
    * and the HITL session exposes no active run. The returned id is then
    * the reopen target (useRunLifecycleScreen), which spawns a fresh extract-stage run that
    * seeds proposals from the published values. Filters by

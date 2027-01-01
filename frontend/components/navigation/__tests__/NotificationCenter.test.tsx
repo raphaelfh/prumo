@@ -326,7 +326,7 @@ describe("NotificationCenter", () => {
         expect(downloadFromUrl).not.toHaveBeenCalled();
     });
 
-    it("names a generic template noun when the job carries no template name", async () => {
+    it("names a generic noun when the job carries no form name", async () => {
         const user = userEvent.setup();
         // Hold the job in-flight: the trailing template slot is only rendered
         // while the export is still generating.
@@ -346,11 +346,11 @@ describe("NotificationCenter", () => {
 
         await user.click(screen.getByRole("button", {name: /notifications/i}));
 
-        // The trailing slot names the TEMPLATE being exported, so an absent name
+        // The trailing slot names the FORM being exported, so an absent name
         // must degrade to a generic noun — never to the export dialog's own
         // title, which reads as nonsense in this sentence.
         expect(
-            await screen.findByText("Preparing… (5 articles, Template)"),
+            await screen.findByText("Preparing… (5 articles, Form)"),
         ).toBeInTheDocument();
     });
 });

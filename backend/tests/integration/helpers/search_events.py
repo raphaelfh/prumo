@@ -69,16 +69,21 @@ async def withdraw_search(db: AsyncSession, search_id: UUID) -> None:
 
 
 async def add_run(
-    db: AsyncSession, project_id: UUID, channel: str, *, search: UUID | None = None
+    db: AsyncSession,
+    project_id: UUID,
+    channel: str,
+    *,
+    search: UUID | None = None,
+    sha: str | None = None,
 ) -> UUID:
-    """An import run on ``channel``, linked to ``search`` when given."""
+    """An import run on ``channel``, linked to ``search`` when given; ``sha`` names its file."""
     run_id = uuid4()
     await db.execute(
         text(
             "INSERT INTO public.article_sync_runs (id, project_id, requested_by_user_id,"
-            " started_at, status, source, search_run_id, total_received, persisted, updated,"
+            " started_at, status, source, search_run_id, file_sha256, total_received, persisted, updated,"
             " skipped, failed, removed_at_source, reactivated)"
-            " VALUES (:id, :pid, :uid, now(), 'completed', :channel, :search, 0, 0, 0, 0, 0, 0, 0)"
+            " VALUES (:id, :pid, :uid, now(), 'completed', :channel, :search, :sha, 0, 0, 0, 0, 0, 0, 0)"
         ),
         {
             "id": run_id,
@@ -86,6 +91,7 @@ async def add_run(
             "uid": SEED.primary_profile,
             "channel": channel,
             "search": search,
+            "sha": sha,
         },
     )
     return run_id

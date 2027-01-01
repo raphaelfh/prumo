@@ -985,7 +985,7 @@ async def test_narrow_baseline_is_refused(db_session: AsyncSession) -> None:
     section = await _entity_id(db_session, template_id, "participants")
     await force_narrow_baseline(db_session, template_id, section)
 
-    with pytest.raises(NarrowBaselineError, match="B-9x"):
+    with pytest.raises(NarrowBaselineError, match="too old to go back to"):
         await _discard(db_session, project_id=project_id, template_id=template_id)
 
 

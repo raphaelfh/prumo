@@ -292,7 +292,7 @@ test("the bar holds its controls at each width, with the views of Articles, Scre
   }
 });
 
-/** 1,976 records to screen and 1,976 to settle in each phase, and 1,976 groups of copies. */
+/** 1,976 articles to screen and 1,976 to settle in each phase, and 1,976 groups of copies. */
 async function manyWaiting(page: Page): Promise<void> {
   made.routed.add(page);
   await page.route(/\/screening\/records\?/, async (route) => {
@@ -353,9 +353,9 @@ test("the views start at one place, whatever the view, and come back to it when 
   for (const [size, window] of [["1440", page], ["820", tablet], ["390", phone]] as const) {
     await open(window, project(), "extraction");
     const start = await viewsStart(window);
-    for (const view of ["Dashboard", "Analysis", "Configuration"]) {
+    for (const [view, tab] of [["Dashboard", "dashboard"], ["Analysis", "analysis"], ["Form setup", "configuration"]] as const) {
       await chooseView(window, view);
-      await expect(window).toHaveURL(new RegExp(`extractionTab=${view.toLowerCase()}`));
+      await expect(window).toHaveURL(new RegExp(`extractionTab=${tab}`));
       expect(await viewsStart(window), `Data extraction at ${size}, ${view}`).toBe(start);
     }
 
@@ -444,7 +444,7 @@ test("the header folds at 800, 740 and 600, and its names stay", async ({ page }
   await open(page, project(), "extraction");
   const name = trail(page).getByText("E2E Test Project", { exact: true });
   const section = trail(page).getByText("Data extraction", { exact: true });
-  const info = trail(page).getByRole("button", { name: "Extract structured data using standard templates" });
+  const info = trail(page).getByRole("button", { name: "Extract data from every article with one form" });
   const tabs = header(page).getByRole("tablist", { name: "Extraction views" });
   const menu = header(page).getByRole("button", { name: "Worklist", exact: true });
   for (const width of [800, 799, 740, 739, 600, 599]) {

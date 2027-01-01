@@ -460,7 +460,7 @@ async def test_a_file_known_before_the_migration_is_still_announced(
         )
 
 
-async def test_logging_a_match_adds_one_record(session_factory: Factory) -> None:
+async def test_naming_the_source_of_a_match_moves_its_record(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
         async with session_factory() as session:
             created = await make_screening_article(
@@ -471,7 +471,7 @@ async def test_logging_a_match_adds_one_record(session_factory: Factory) -> None
             await session.commit()
         records = [ris_record("A trial", pmid="11")]
         await import_file(session_factory, pid, records)
-        assert await _counts(session_factory, pid) == {"pubmed": 1}
+        assert await _counts(session_factory, pid) == {"pubmed": 1, "ris": 1}
 
         await import_file(session_factory, pid, records, search=_search("central"))
 

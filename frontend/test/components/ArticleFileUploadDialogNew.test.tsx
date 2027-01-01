@@ -8,7 +8,10 @@ import {useState} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {toast} from 'sonner';
 
-vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
+vi.mock('@/lib/copy', () => ({
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), warning: vi.fn()}}));
 vi.mock('@/contexts/AuthContext', () => ({
     useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
@@ -104,7 +107,7 @@ describe('ArticleFileUploadDialogNew invalidation', () => {
         const {invalidate, onFileUploaded} = await pickAndSubmit([PDF('a.pdf')]);
 
         await waitFor(() => expect(onFileUploaded).toHaveBeenCalledTimes(1));
-        expect(toast.warning).toHaveBeenCalledWith('uploadSavedParseNotQueued');
+        expect(toast.warning).toHaveBeenCalledWith('uploadSavedParseNotQueuedOne');
         expect(toast.success).not.toHaveBeenCalled();
         expect(await screen.findByText('uploadParseNotQueuedNote')).toBeInTheDocument();
         expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.files('art-1')});

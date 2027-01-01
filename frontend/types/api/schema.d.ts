@@ -10908,7 +10908,7 @@ export interface components {
              * @description Copy key the client maps to a label.
              * @enum {string}
              */
-            label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "extract_reports" | "open_included_reports" | "choose_quality_tool" | "assess_reports" | "open_quality_reports" | "open_reporting";
+            label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "publish_form" | "extract_reports" | "publish_extraction" | "choose_quality_tool" | "assess_reports" | "publish_quality" | "open_reporting";
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
@@ -10956,6 +10956,11 @@ export interface components {
              * @description Protocol fields the project needs, registration left out.
              */
             needed_total: number;
+            /**
+             * Question Written
+             * @description Whether an element of the question has a text.
+             */
+            question_written?: boolean;
             /**
              * To Register
              * @description Fields needed only to register the review and still short.

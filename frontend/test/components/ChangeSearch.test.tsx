@@ -51,7 +51,7 @@ async function openCorrect(rows: () => SearchRow[] = () => [mine()]) {
 }
 
 async function pickSource(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, name: string) {
-  await user.click(within(dialog).getByRole('combobox', {name: 'Where the records came from'}));
+  await user.click(within(dialog).getByRole('combobox', {name: 'Where the references came from'}));
   await user.click(await screen.findByRole('option', {name}));
 }
 
@@ -174,7 +174,7 @@ describe('correct', () => {
     await pickSource(user, dialog, 'PubMed');
     await user.click(save());
 
-    const select = within(dialog).getByRole('combobox', {name: 'Where the records came from'});
+    const select = within(dialog).getByRole('combobox', {name: 'Where the references came from'});
     const message = await within(dialog).findByText(
       'This search already has records, and PubMed numbers them differently. Withdraw it and import the file again under the right source.',
     );

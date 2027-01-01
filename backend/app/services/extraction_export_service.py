@@ -913,14 +913,11 @@ class ExtractionExportService(LoggerMixin):
         try:
             template = await owned_template(self.db, project_id=project_id, template_id=template_id)
         except ProjectTemplateNotFoundError as exc:
-            raise NotFoundError("Project template") from exc
+            raise NotFoundError("Form") from exc
 
         version = await self._template_versions_repo().get_active(template_id)
         if version is None:
-            raise NotFoundError(
-                f"Project template {template_id} has no active version. "
-                "Configure the template before exporting."
-            )
+            raise NotFoundError("Published version of this form")
         return template, version
 
     async def _pinned_version_rows(

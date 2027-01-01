@@ -110,7 +110,7 @@ are the **internal lifecycle**, NOT the model end users see. The UI presents
 | --- | --- |
 | **Extract** | `pending`, `extract` |
 | **Consensus** | `consensus` |
-| **Finalized** | `finalized` |
+| **Published** | `finalized` |
 
 `extract` is the single editable stage (ADR-0014 collapsed the former
 `proposal` + `review` into it). The AI writes `ai` proposals and humans write
@@ -120,7 +120,7 @@ is no `proposal → review` auto-advance and no boundary materialization. The
 shared RunHeader maps `extract` to a single node labelled **Extraction**
 (extraction runs) or **Assessment** (QA runs), presented as one current-stage
 chip (`RunHeader.RunStatus`) whose popover holds the 3-node timeline —
-Extraction/Assessment → Consensus → Finalized — plus reviewer/divergence/role
+Extraction/Assessment → Consensus → Published — plus reviewer/divergence/role
 status (design:
 `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-02-run-header-declutter-design.md`).
 The primary action is one role/phase-aware control (ADR-0015; labels renamed
@@ -129,7 +129,7 @@ The primary action is one role/phase-aware control (ADR-0015; labels renamed
 per-reviewer ready flag via `POST /runs/{id}/ready` — it does **not**
 advance the run),
 **"Start consensus"** for a manager/consensus in Extract (advances
-`extract → consensus`), and **"Approve & finalize"** for a
+`extract → consensus`), and **"Publish"** for a
 manager/consensus in Consensus
 (`POST /runs/{id}/approve-finalize` — publishes every agreed coord then advances,
 enabled only when complete and every divergence is resolved). The legacy header
@@ -249,7 +249,7 @@ the `no_information` marker when allowed, else a bare null; `found` /
 | `extraction_reviewer_states` | Materialized | Current `decision_id` per `(run, reviewer, instance, field)`. Upserted alongside each decision so reads are O(1). Unique `(run_id, reviewer_id, instance_id, field_id)`. |
 | `extraction_consensus_decisions` | **Yes** | Conflict resolution: `select_existing` (arbitrator picks a reviewer decision) or `manual_override` (writes a value directly; rationale optional since `0032_optional_rationale`). CHECK `manual_override_complete` requires only `value` for an override. |
 | `extraction_published_states` | Mutable with version | Canonical value per `(run, instance, field)` with optimistic concurrency. Update uses `WHERE version = :expected` so 0 rows = 409 conflict. |
-| `extraction_reviewer_ready` | Upsert | Per-`(run, reviewer)` advisory "I'm done extracting" flag (`is_ready`, `marked_ready_at`). Unique `(run_id, reviewer_id)`. Does **not** gate any stage transition; surfaces the "N/M reviewers ready" hint. Added `0029` (HITL Phase 2). |
+| `extraction_reviewer_ready` | Upsert | Per-`(run, reviewer)` advisory "I'm done extracting" flag (`is_ready`, `marked_ready_at`). Unique `(run_id, reviewer_id)`. Does **not** gate any stage transition; surfaces the "N/M finished" hint. Added `0029` (HITL Phase 2). |
 
 ### Extraction attempts and per-call generation (0075)
 
@@ -781,7 +781,7 @@ extraction. As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage
 flow instead of a one-shot publish: reviewers signal readiness ("Finish
 assessment"), an **arbitrator** opens consensus (`extract → consensus`, which
 materializes reviewer decisions), resolves any divergence in the consensus
-panel, and **Approve & finalize** publishes every agreed value then advances to
+panel, and **Publish** publishes every agreed value then advances to
 `finalized`. Resolving/publishing consensus (`POST /runs/{id}/consensus`) and
 flipping a run to `finalized` (via `approve-finalize` or `advance`) are
 arbitrator-only for **both** kinds; the earlier reviewer-level, single-click QA
@@ -929,7 +929,7 @@ publish, AI), keep it in the page-specific component.
   advances in one transaction, so a complete run always satisfies them. (3) is
   not auto-satisfiable — it reads the run's PUBLISHED states against the
   template's `derived_judgments` spec and refuses a judgment that overrides its
-  derived default with an empty rationale, so "Approve & finalize" can still
+  derived default with an empty rationale, so "Publish" can still
   refuse an otherwise-complete run until a manager records the rationale in
   Resolve divergence. It is data-driven and kind-neutral: a template declaring
   no `derived_judgments` exits on the first lookup, so it is inert for
@@ -938,7 +938,7 @@ publish, AI), keep it in the page-specific component.
 - **ReviewerReady** — advisory per-`(run, reviewer)` "I'm done extracting" flag
   (`extraction_reviewer_ready`, ADR-0015). Toggled via `POST /runs/{id}/ready`
   (membership + reviewer-role gated); does **not** gate any transition. The run
-  view exposes an `N/M reviewers ready` hint. M is whom the run waits for
+  view exposes an `N/M finished` hint. M is whom the run waits for
   (`extraction_reviewer_ready_service.expected_on_run`): the members whose role
   is to review, and a manager or consensus member once they answered or finished
   in the run; with no reviewer in the project, the managers. N is how many of
@@ -990,7 +990,7 @@ publish, AI), keep it in the page-specific component.
   `EXTRACT → CONSENSUS` explicitly via **"Start consensus"** (ADR-0015; label
   renamed 2026-07-02); reviewers signal completion with the advisory
   **"Finish extraction"** flag (which does not advance).
-  `CONSENSUS → FINALIZED` is the one-action **"Approve & finalize"**
+  `CONSENSUS → FINALIZED` is the one-action **"Publish"**
   (`approve_and_finalize`: publish every agreed coord, then advance). "Run AI" is
   disabled once a run leaves `EXTRACT`.
 

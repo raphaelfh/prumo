@@ -45,8 +45,8 @@ export function sourceRowName(source: SearchSource, label?: string | null): stri
 export const MAX_QUERY_LENGTH = 50_000;
 
 export interface SearchDraft {
-  /** Null: several databases, or not recorded. */
-  source: SearchSource | null;
+  /** Null: several databases, or not recorded. Undefined: the person has not said yet. */
+  source: SearchSource | null | undefined;
   /** The name of the source and its kind: used only with `other`. */
   label: string;
   kind: 'database' | 'register';
@@ -62,13 +62,13 @@ export function localToday(): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-export function emptySearchDraft(source: SearchSource | null = null): SearchDraft {
+export function emptySearchDraft(source?: SearchSource | null): SearchDraft {
   return {source, label: '', kind: 'database', searchedOn: localToday(), query: ''};
 }
 
 /** What the import sends; null when no source is picked. */
 export function toImportSearch(draft: SearchDraft): ImportSearch | null {
-  if (draft.source === null) return null;
+  if (!draft.source) return null;
   return {
     source: draft.source,
     searched_on: draft.searchedOn,
@@ -79,6 +79,7 @@ export function toImportSearch(draft: SearchDraft): ImportSearch | null {
 
 /** What the draft still needs, said to the person; null when it can be sent. */
 export function searchDraftProblem(draft: SearchDraft): string | null {
+  if (draft.source === undefined) return t('search', 'needSource');
   if (draft.source === null) return null;
   if (draft.source === 'other' && !draft.label.trim()) return t('search', 'needName');
   if (!draft.searchedOn) return t('search', 'needDate');

@@ -140,8 +140,8 @@ describe('ScreeningTab: addresses', () => {
   it('nothing chosen and no records: the page says so, and sends nobody to Setup', async () => {
     Object.assign(backend(config({...MANAGER, ...NO_CHOICE, enrolled: 0})), {title: [], groups: []});
     open();
-    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Import records'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'No articles yet'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Import articles'})).toBeInTheDocument();
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(address()).toBe(`?tab=screening&${HOME}`);
   });
@@ -151,7 +151,7 @@ describe('ScreeningTab: addresses', () => {
     open('screeningTab=second_look&article=gone&status=all');
     expect(await SCREENS['to resolve']()).toBeInTheDocument();
     await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=second_look'));
-    const said = screen.getAllByText('That record is no longer here, or you may not open it.');
+    const said = screen.getAllByText('That article is no longer here, or you may not open it.');
     expect(said.filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
     expect(said).toHaveLength(2);
   });
@@ -358,7 +358,7 @@ describe('ScreeningTab: Enter after coming in by a click', () => {
 });
 
 describe('ScreeningTab: how a list was left', () => {
-  const field = () => screen.getByPlaceholderText('Search records…');
+  const field = () => screen.getByPlaceholderText('Search articles…');
   async function openFound() {
     backend(config({...MANAGER, ...FULL_TEXT}));
     open('screeningTab=title_abstract');
@@ -583,7 +583,7 @@ describe('ScreeningTab: on a response of the old API', () => {
       }),
     );
     open('screeningTab=title_abstract');
-    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the articles')).toBeInTheDocument();
     const before = reads;
     await userEvent.click(button('Try again'));
     await waitFor(() => expect(reads).toBeGreaterThan(before));

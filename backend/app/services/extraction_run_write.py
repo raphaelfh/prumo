@@ -104,7 +104,7 @@ class RunBusyError(AppError):
         )
 
 
-RUN_FINALIZED_MESSAGE = "This article is finalized. Reopen it to run AI again."
+RUN_FINALIZED_MESSAGE = "The answers of this article are published. Reopen it to run AI again."
 
 
 class RunFinalizedError(AppError):

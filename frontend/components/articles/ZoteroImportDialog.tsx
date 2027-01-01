@@ -46,7 +46,7 @@ import {emptySearchDraft, searchDraftProblem, toImportSearch} from '@/lib/search
 import {cn} from '@/lib/utils';
 import {INTEGRATIONS_HREF} from '@/lib/routes';
 import {toast} from 'sonner';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 
 interface ZoteroImportDialogProps {
   open: boolean;
@@ -91,7 +91,7 @@ export function ZoteroImportDialog({
     importTags: true,
     conflictResolution: 'update',
   });
-  const [draft, setDraft] = useState(() => emptySearchDraft());
+  const [draft, setDraft] = useState(() => emptySearchDraft(null));
   const searchProblem = searchDraftProblem(draft);
   // One sync per press of Start import: `importing` disables the button only from the next render.
   // Not held until the sync ends, which a minimised one would do to the next.
@@ -105,7 +105,7 @@ export function ZoteroImportDialog({
     if (open) {
       setCurrentStep('select-collection');
       setSelectedCollection(null);
-      setDraft(emptySearchDraft());
+      setDraft(emptySearchDraft(null));
     }
   }
 
@@ -331,8 +331,7 @@ export function ZoteroImportDialog({
                             </div>
                             {collection.meta?.numItems !== undefined && (
                               <p className="text-sm text-muted-foreground mt-1">
-                                {collection.meta.numItems}{' '}
-                                {collection.meta.numItems === 1 ? 'item' : 'items'}
+                                {tn('articles', collection.meta.numItems, 'zoteroItemsOne', 'zoteroItems')}
                               </p>
                             )}
                           </div>
@@ -502,7 +501,7 @@ export function ZoteroImportDialog({
                 <div className="px-3 py-2 rounded-lg bg-muted/30 border border-dashed">
                   <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                      Processing:
+                      {t('articles', 'zoteroReading')}
                   </p>
                   <p 
                     className="text-sm font-medium line-clamp-2 leading-tight" 
@@ -524,7 +523,7 @@ export function ZoteroImportDialog({
                 <Alert>
                   <CheckCircle2 className="h-4 w-4" />
                   <AlertDescription>
-                      Import completed successfully!
+                      {t('articles', 'zoteroDone')}
                   </AlertDescription>
                 </Alert>
               )}

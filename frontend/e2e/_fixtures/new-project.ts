@@ -35,11 +35,11 @@ async function landed(page: Page, address: RegExp): Promise<string> {
   return projectId;
 }
 
-/** New Project -> I already have records -> name -> Create project. Lands on Articles; returns the id. */
+/** New Project -> I already have references -> name -> Create project. Lands on Articles; returns the id. */
 export async function createProject(page: Page, name: string): Promise<string> {
   made.names.add(name);
   await page.getByRole("button", { name: "New Project" }).first().click();
-  await page.getByRole("button", { name: "I already have records" }).click();
+  await page.getByRole("button", { name: "I already have references" }).click();
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("button", { name: "Create project" }).click();
   return landed(page, /\/projects\/([0-9a-f-]{36})\?tab=articles$/);

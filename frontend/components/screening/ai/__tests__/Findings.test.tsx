@@ -88,7 +88,7 @@ describe('Findings', () => {
     render(<Findings found={FOUND} onQuote={vi.fn()} />);
     expect(screen.getByText('82')).toBeVisible();
     expect(screen.getByText('How well the text fits your criteria, 0 to 100. Not a probability.')).toBeVisible();
-    expect(screen.getByText('Higher than 88% of the 1,648 records read by the AI.')).toBeVisible();
+    expect(screen.getByText('Higher than 88% of the 1,648 articles read by the AI.')).toBeVisible();
     expect(screen.getByText('Claude Haiku 4.5, Dec 1, 2026')).toBeVisible();
   });
 
@@ -168,7 +168,7 @@ describe('LineControl', () => {
   it('says how many kept records are above it', () => {
     show({});
     expect(
-      screen.getByText('56 of the 58 records you kept so far are above this line. Records you have not read may differ.'),
+      screen.getByText('56 of the 58 articles you kept so far are above this line. Articles you have not read may differ.'),
     ).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -187,7 +187,7 @@ describe('LineControl', () => {
 
   it('without a line, says when it comes, and lets a manager set one', async () => {
     const {onSet} = show({value: null, suggested: null, kept_above: null});
-    expect(screen.getByText('No line yet. It appears after you keep 10 records.')).toBeVisible();
+    expect(screen.getByText('No line yet. It appears after you keep 10 articles.')).toBeVisible();
     expect(screen.queryByRole('slider')).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: 'Set one by hand'}));
     expect(screen.getByRole('slider')).toHaveFocus();

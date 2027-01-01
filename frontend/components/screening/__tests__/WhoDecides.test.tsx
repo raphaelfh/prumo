@@ -249,12 +249,12 @@ describe('WhoDecides', () => {
 
     expect(
       await screen.findByText(
-        'Title and abstract: 312 decided records stay. 45 no longer wait for a second person.',
+        'Title and abstract: 312 decided articles stay. 45 no longer wait for a second person.',
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Full text: 1 decided record stays. 1 no longer waits for a second person. 3 will wait under To resolve.',
+        'Full text: 1 decided article stays. 1 no longer waits for a second person. 3 will wait under To resolve.',
       ),
     ).toBeInTheDocument();
   });

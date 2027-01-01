@@ -69,7 +69,7 @@ test.describe("Projects navigation flows", () => {
     expect(page.url()).toContain("/projects/00000000-0000-0000-0000-000000000000");
   });
 
-  test("creating a project opens it on an empty Articles page with Import references", async ({ page }) => {
+  test("creating a project opens it on an empty Articles page with Import articles", async ({ page }) => {
     const required = missingEnvKeys(["E2E_USER_EMAIL", "E2E_USER_PASSWORD"]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
 
@@ -81,7 +81,7 @@ test.describe("Projects navigation flows", () => {
     // page from the accessibility tree.
     await expect(page.getByRole("link", { name: "Search PubMed" })).toBeVisible();
     await expect(page.getByRole("link", { name: "See the eligibility criteria" })).toBeVisible();
-    await page.getByRole("button", { name: "Import references" }).click();
+    await page.getByRole("button", { name: "Import articles" }).click();
     for (const name of ["PubMed file or IDs", "File from a reference manager", "Zotero library"]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible();
     }
@@ -97,13 +97,13 @@ test.describe("Projects navigation flows", () => {
     // `exact`: "Overview" is a substring of other labels; the rail item is a Button named by its label.
     await page.getByTestId("app-shell").getByRole("button", { name: "Overview", exact: true }).click();
     await expect(page).toHaveURL(/tab=overview/);
-    await expect(page.getByText("No references yet")).toBeVisible();
+    await expect(page.getByText("No articles yet")).toBeVisible();
     await expect(page.getByText("Coming soon")).toHaveCount(0);
     // Asserted before the menu opens: an open Radix menu hides the rest of the page.
     await expect(page.getByRole("link", { name: "Search PubMed" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open the protocol" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add manually" })).toBeVisible();
-    await page.getByRole("button", { name: "Import references", exact: true }).click();
+    await page.getByRole("button", { name: "Import articles", exact: true }).click();
     for (const name of ["PubMed file or IDs", "File from a reference manager", "Zotero library"]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible();
     }

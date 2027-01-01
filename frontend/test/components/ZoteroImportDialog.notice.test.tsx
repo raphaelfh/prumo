@@ -63,7 +63,7 @@ describe("ZoteroImportDialog cut notice", () => {
         hookValue.progress = progressAt("complete", 1000);
         await startImport();
 
-        expect(screen.getByText("Import completed successfully!")).toBeInTheDocument();
+        expect(screen.getByText("The import is complete.")).toBeInTheDocument();
         expect(screen.getByText(CUT, {exact: false})).toBeInTheDocument();
     });
 
@@ -71,7 +71,7 @@ describe("ZoteroImportDialog cut notice", () => {
         hookValue.progress = progressAt("complete");
         await startImport();
 
-        expect(screen.getByText("Import completed successfully!")).toBeInTheDocument();
+        expect(screen.getByText("The import is complete.")).toBeInTheDocument();
         expect(screen.queryByText(CUT, {exact: false})).not.toBeInTheDocument();
     });
 

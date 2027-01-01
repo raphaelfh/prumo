@@ -184,7 +184,7 @@ describe('AI first on the page', () => {
     ai.order = null;
     serve([row({assignment_id: 'x'}), row({assignment_id: 'y'})], config(FIRST));
     const {user} = renderPage();
-    const said = 'Could not load the order by AI match. Records come in the usual order.';
+    const said = 'Could not load the order by AI match. Articles come in the usual order.';
     expect(await screen.findByText(said, {}, {timeout: 4000})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Record 1'})).toBeInTheDocument();
     ai.order = {line: null, above: ['y', 'x'], below: [], not_scored: []};
@@ -206,7 +206,7 @@ describe('AI first on the page', () => {
     const ai = serveAi();
     serve([row()], config({...VIEWER, ...FIRST}));
     const {unmount} = renderPage();
-    await heading('1 record. 0 decided.');
+    await heading('1 article. 0 decided.');
     await pause(200);
     unmount();
     serve([answered(1)], config(FIRST));

@@ -102,7 +102,7 @@ export function TemplateOutlineRail({
 
   return (
     <nav
-      aria-label={t('extraction', 'configHeaderTitle')}
+      aria-label={t('extraction', 'tabConfiguration')}
       style={style}
       // No `border-r`: the PaneResizer beside it draws that hairline, and
       // two adjacent regions must never both draw the same separator.

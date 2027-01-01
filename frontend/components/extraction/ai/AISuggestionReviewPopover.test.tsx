@@ -14,6 +14,7 @@ vi.mock('@/lib/copy', () => ({
         reviewRunBy: 'Run by {{name}}',
       } as Record<string, string>
     )[key] ?? key),
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
 }));
 
 const locate = vi.hoisted(() => vi.fn());

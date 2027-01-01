@@ -8,7 +8,7 @@ describe('LastRecord', () => {
     const onLookAgain = vi.fn();
     const {container} = render(<LastRecord record="Barros 2022" answer="exclude" onLookAgain={onLookAgain} />);
 
-    expect(container).toHaveTextContent('Last record: Barros 2022. You: Exclude.');
+    expect(container).toHaveTextContent('Last article: Barros 2022. You: Exclude.');
     expect(container.querySelector('svg')).toHaveClass('text-answer-exclude');
     expect(screen.queryByRole('button', {name: 'Undo'})).not.toBeInTheDocument();
 
@@ -29,7 +29,7 @@ describe('LastRecord', () => {
     const reason = 'Follow-up shorter than twelve months. '.repeat(13).trim();
     const {container} = render(<LastRecord record="Barros 2022" answer="exclude" reason={reason} onUndo={() => {}} />);
 
-    expect(container).toHaveTextContent(`Last record: Barros 2022. You: Exclude, ${reason}.`);
+    expect(container).toHaveTextContent(`Last article: Barros 2022. You: Exclude, ${reason}.`);
     expect(screen.getByText(`${reason}.`)).toHaveClass('truncate');
     expect(screen.getByText('You: Exclude,')).toHaveClass('shrink-0');
     expect(screen.getByRole('button', {name: 'Undo'})).toHaveClass('shrink-0');

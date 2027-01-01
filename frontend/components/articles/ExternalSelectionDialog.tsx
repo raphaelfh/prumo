@@ -48,7 +48,7 @@ function TitleList({label, items}: {label: string; items: ExternalPreviewRead['i
     <ul aria-label={label} className="max-h-40 space-y-1 overflow-auto rounded-md border border-border/40 p-2 text-sm">
       {items.map((item) => (
         <li key={item.article_id} className="truncate">
-          {item.title ?? t('external', 'untitled')}
+          {item.title ?? t('runs', 'untitledArticle')}
         </li>
       ))}
     </ul>

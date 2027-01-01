@@ -31,7 +31,7 @@ import {
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {useRestoreTemplateVersion} from '@/hooks/extraction/useRestoreTemplateVersion';
 import {useTemplateVersionHistory} from '@/hooks/extraction/useTemplateVersionHistory';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import type {TemplateVersionHistoryEntry} from '@/services/templateService';
 
 interface TemplateVersionHistorySheetProps {
@@ -144,10 +144,7 @@ export function TemplateVersionHistorySheet({
       );
       if (result.kept_count > 0) {
         toast.info(
-          t('templateConfig', 'historyRestoreKept').replace(
-            '{{n}}',
-            String(result.kept_count),
-          ),
+          tn('templateConfig', result.kept_count, 'historyRestoreKeptOne', 'historyRestoreKept'),
         );
       }
       onClose();

@@ -152,7 +152,7 @@ class CurrentRunResolver:
         )
         if run is not None and run.stage == ExtractionRunStage.FINALIZED.value:
             raise RunWriteError(
-                f"Run {run.id} is finalized; reopen it before running AI extraction",
+                "The answers of this article are published. Reopen it to run AI again.",
                 reason="stage",
                 run_id=run.id,
                 stage=run.stage,

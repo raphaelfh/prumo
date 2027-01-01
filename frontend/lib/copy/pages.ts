@@ -11,7 +11,7 @@ export const pages = {
     dashboardProjectCreated: 'Project created successfully!',
     dashboardCouldNotLoadProjects: 'Could not load projects.',
     dashboardStartFirstProject: 'Start with your first project',
-    dashboardStartFirstProjectDesc: 'Create a project to import articles, extract data, and run systematic assessments.',
+    dashboardStartFirstProjectDesc: 'Create a project to import articles, extract data and assess quality.',
     dashboardCreateProject: 'Create Project',
     dashboardCreatedDate: 'Created',
     dashboardUpdatedPrefix: 'Updated',
@@ -42,21 +42,21 @@ export const pages = {
     dashboardViewArchived: 'View archived',
     // ProjectView
     // ExtractionFullScreen
-    extractionScreenLoading: 'Loading extraction interface...',
+    extractionScreenLoading: 'Loading the extraction…',
     extractionScreenErrorLoad: 'Error loading data',
     extractionScreenNoFieldsTitle: 'This form has no questions yet',
-    extractionScreenNoFieldsManager: 'Add questions in Configuration and publish them. Then open this article again.',
+    extractionScreenNoFieldsManager: 'Add questions in Form setup and publish them. Then open this article again.',
     extractionScreenNoFieldsMember: 'Ask a project manager to add questions to the extraction form.',
     extractionScreenRunErrorTitle: 'Could not open this extraction',
-    extractionScreenRunErrorDesc: 'The extraction session could not be loaded. This is usually temporary — please try again.',
+    extractionScreenRunErrorDesc: 'This is usually temporary. Try again in a moment.',
     extractionScreenRetry: 'Try again',
-    extractionScreenParentNotFound: 'Parent instance not found. Create the parent section first.',
+    extractionScreenParentNotFound: 'This belongs to an entry that is no longer here. Add that entry first.',
     extractionScreenInstanceAddedSuccess: 'added successfully',
     extractionScreenEntryKeyDuplicate: 'An entry with that key already exists here. Open it instead, or use a different key.',
   extractionScreenInstancePinned:
-    'This item carries published values from a previous revision and cannot be removed.',
-    extractionScreenFinalizeSuccess: 'Extraction completed successfully!',
-    extractionScreenReopenSuccess: 'Extraction reopened for revision.',
-    extractionScreenReopenError: 'Failed to reopen extraction',
+    'This entry has a published answer, so it cannot be removed.',
+    extractionScreenFinalizeSuccess: 'Extraction published.',
+    extractionScreenReopenSuccess: 'Extraction reopened.',
+    extractionScreenReopenError: 'Could not reopen the extraction. Try again.',
 } as const;
 
