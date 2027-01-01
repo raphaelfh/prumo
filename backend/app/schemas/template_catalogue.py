@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.extraction import Framework, InstrumentCode
+from app.schemas.project_details import ReviewTypeValue
 
 TemplateKindLiteral = Literal["extraction", "quality_assessment"]
 
@@ -25,6 +26,12 @@ class GlobalTemplateSummaryRead(BaseModel):
     version: str
     kind: TemplateKindLiteral
     entity_types_count: int
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    made_for: list[ReviewTypeValue] = Field(
+        default_factory=list,
+        description="The types of review a quality tool is made for; empty for a form. Another "
+        "type may use it too.",
+    )
 
 
 class ProjectTemplateRead(BaseModel):

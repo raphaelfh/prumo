@@ -23,7 +23,8 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
 }));
 
-const { facts, startBatch, useAuthMock, structure, values, structureRefetch, valuesRefetch, articleList, scopeIds } = vi.hoisted(() => ({
+const { facts, startBatch, useAuthMock, structure, values, structureRefetch, valuesRefetch, articleList, scopeIds, requiredLeft } = vi.hoisted(() => ({
+  requiredLeft: { current: 0 },
   facts: { current: [] as [string, unknown][] }, startBatch: vi.fn(), useAuthMock: vi.fn(), structureRefetch: vi.fn(), valuesRefetch: vi.fn(),
   structure: { isLoading: false, isError: false }, values: { isLoading: false, isError: false },
   articleList: { empty: false, fail: false, pending: false, many: 0, reads: 0 },
@@ -75,8 +76,8 @@ vi.mock('@/hooks/extraction/useArticleExtractionValues', () => ({
   }),
 }));
 
-// The share of an article in progress; its rule has its own tests.
-vi.mock('@/lib/qa/scopedProgress', () => ({ scopedRowProgress: () => 40 }));
+// The share of an article in progress and what is left of a finished one; their rules have their own tests.
+vi.mock('@/lib/qa/scopedProgress', () => ({ scopedRowProgress: () => 40, scopedRequiredLeft: () => requiredLeft.current }));
 
 const { activeBatches, batchDetail } = vi.hoisted(() => ({
   activeBatches: { data: undefined as unknown },
@@ -129,7 +130,7 @@ function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode, { k
 }
 
 const own = (stage: string | null, over: object = {}) =>
-  ({ stage, finished_by_caller: false, ready_to_compare: null, others: null, instances: [{ id: 'i' }], values: [], ...over });
+  ({ stage, finished_by_caller: false, ready_to_compare: null, others: null, published_unanswered: 0, instances: [{ id: 'i' }], values: [], ...over });
 
 const openControl = (title: string) =>
   screen.findByRole('button', { name: `Open assessment for ${title}` });
@@ -142,6 +143,7 @@ beforeEach(() => {
     ['a-done', own('extract', { values: [{}], finished_by_caller: true })],
   ];
   scopeIds.current = ['a-new', 'a-wip', 'a-done'];
+  requiredLeft.current = 0;
 });
 
 const ROW = 'hitl-quality_assessment-row-';
@@ -211,6 +213,48 @@ describe('HITLArticleTable rows', () => {
     await openControl('All done');
     expect(row('a-done')).toHaveTextContent(`You finished${line}`);
     expect(screen.getAllByText(/^Next: /)).toHaveLength(1);
+  });
+
+  it.each([[1, '1 required question without your answer'], [3, '3 required questions without your answer']])(
+    'says of a finished article that %i required questions have no answer of the person, before who acts next',
+    async (left, line) => {
+      requiredLeft.current = left;
+      renderTable();
+      await openControl('All done');
+      expect(row('a-done')).toHaveTextContent(`You finished${line}`);
+      expect(row('a-wip')).not.toHaveTextContent('without your answer');
+      expect(screen.queryByText(/^Next: /)).toBeNull();
+    });
+
+  it('says it of an article ready to compare too, to somebody who finished there', async () => {
+    requiredLeft.current = 1;
+    facts.current = [
+      ['a-wip', own('extract', { ready_to_compare: true })],
+      ['a-done', own('extract', { ready_to_compare: true, finished_by_caller: true })],
+    ];
+    renderTable();
+    await openControl('All done');
+    expect(row('a-done')).toHaveTextContent('Ready to compare1 required question without your answer');
+    expect(row('a-wip')).not.toHaveTextContent('without your answer');
+  });
+
+  it.each([[1, '1 required question without an answer'], [2, '2 required questions without an answer']])(
+    'says of a published assessment that it left %i', async (left, line) => {
+      facts.current = [['a-done', own('finalized', { published_unanswered: left })]];
+      renderTable();
+      await openControl('All done');
+      expect(row('a-done')).toHaveTextContent(`Published${line}`);
+    });
+
+  it('gives somebody who may only look nothing to do', async () => {
+    const user = userEvent.setup();
+    renderTable(undefined, undefined, { canAnswer: false });
+    await openControl('Fresh article');
+    for (const id of ['a-new', 'a-wip', 'a-done']) expect(row(id)).toHaveTextContent('Not finished yet');
+    await user.click(screen.getByRole('button', { name: /^filter/i }));
+    await user.click(await screen.findByRole('button', { name: 'Status' }));
+    await screen.findByRole('checkbox', { name: 'Not finished yet' });
+    expect(screen.queryByRole('checkbox', { name: 'To do' })).toBeNull();
   });
 
   it('offers only View to somebody who may not answer', async () => {
@@ -381,7 +425,7 @@ describe('HITLArticleTable progress states', () => {
 
 describe('HITLArticleTable leading toolbar slot', () => {
   const LEADING = <span data-testid="leading">tool</span>;
-  const SEARCH = t('extraction', 'tableSearchPlaceholderShortcut');
+  const SEARCH = t('extraction', 'tableSearchPlaceholder');
 
   it('renders the leading slot in the toolbar row, before search', async () => {
     renderTable(undefined, LEADING);

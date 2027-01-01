@@ -10,6 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.project_details import ReviewTypeValue
+
 OverviewActionKey = Literal[
     "import_references",
     "plan_eligibility",
@@ -55,6 +57,10 @@ class OverviewProtocol(BaseModel):
     to_register: int = Field(
         description="Fields needed only to register the review and still short."
     )
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    review_type: ReviewTypeValue | None = Field(
+        default_factory=lambda: None, description="Null until somebody chose one."
+    )
 
 
 class OverviewReferences(BaseModel):
@@ -76,6 +82,11 @@ class OverviewReferences(BaseModel):
         default=None,
         description="Groups of possible copies that wait for an answer; null for who may not "
         "answer them.",
+    )
+    checking_duplicates: bool = Field(
+        default_factory=lambda: False,
+        description="A duplicate check is on its way, so the figures may still change and nobody "
+        "is sent to screening yet.",
     )
 
 
@@ -146,6 +157,11 @@ class OverviewStage(BaseModel):
     external_published: int = Field(
         default_factory=lambda: 0, description="Of `external_in_scope`, those published."
     )
+    incomplete: int = Field(
+        default_factory=lambda: 0,
+        description="Of `published`, the quality assessments in which a required question has no "
+        "answer. Always 0 for extraction, which is not published with one.",
+    )
 
 
 class ProjectOverviewRead(BaseModel):
@@ -158,4 +174,10 @@ class ProjectOverviewRead(BaseModel):
     full_text: OverviewFullText
     extraction: OverviewStage
     quality: OverviewStage
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    quality_tool_fits: bool | None = Field(
+        default_factory=lambda: None,
+        description="Whether prumo offers a quality tool made for the type of review; null until "
+        "somebody chose a type. Without one, no quality tool is asked for.",
+    )
     next_action: OverviewNextAction | None

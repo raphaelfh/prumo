@@ -146,7 +146,7 @@ test("the article form and the list stay through Sources", async ({ page }) => {
   await page.goto(`/projects/${projectId}?tab=articles`);
   // The PDF read makes the rows taller when it ends.
   await expect(page.getByRole("row").getByText("Add PDF")).toHaveCount(40, { timeout: 30_000 });
-  const search = page.getByPlaceholder(/^Search… \(/);
+  const search = page.getByPlaceholder("Search…", { exact: true });
   await search.fill("Form");
   await page.getByRole("cell", { name: "Form record 05", exact: true }).click();
   const panel = page.getByTestId("article-side-panel");

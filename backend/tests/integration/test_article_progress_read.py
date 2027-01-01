@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
@@ -24,6 +25,7 @@ from app.main import app
 from app.models.extraction import ExtractionRun
 from app.models.extraction_workflow import (
     ExtractionProposalRecord,
+    ExtractionPublishedState,
     ExtractionReviewerDecision,
     ExtractionReviewerReady,
     ExtractionReviewerState,
@@ -552,6 +554,56 @@ async def test_a_run_without_an_instance_still_says_its_stage(db_session: AsyncS
     )
 
 
+async def test_a_published_assessment_says_how_many_required_questions_it_left(
+    db_session: AsyncSession,
+) -> None:
+    w = await _world(db_session, articles=3, per_article=2, kind="quality_assessment")
+    section = await db_session.scalar(
+        text("SELECT entity_type_id FROM public.extraction_fields WHERE id = :f"),
+        {"f": str(w.fid)},
+    )
+    required = {"id": str(w.fid), "name": "arm_name", "is_required": True}
+    await db_session.execute(
+        text(
+            "UPDATE public.extraction_template_versions SET schema = CAST(:s AS jsonb) "
+            "WHERE project_template_id = :t"
+        ),
+        {
+            "s": json.dumps(
+                {"entity_types": [{"id": str(section), "name": "arms", "fields": [required]}]}
+            ),
+            "t": str(w.tid),
+        },
+    )
+    published, complete, open_article = w.aids
+    runs = [
+        await _run(db_session, w, published, "finalized", 0),
+        await _run(db_session, w, complete, "finalized", 0),
+    ]
+    # What is open is its reader's own business: the list says how far they are.
+    await _run(db_session, w, open_article, "extract", 0)
+    for run, entry in ((runs[0], 0), (runs[1], 0), (runs[1], 1)):
+        article = w.aids[runs.index(run)]
+        db_session.add(
+            ExtractionPublishedState(
+                id=uuid4(),
+                run_id=run,
+                instance_id=w.inst[article][entry],
+                field_id=w.fid,
+                value={"value": "x"},
+                published_by=ME,
+            )
+        )
+    await db_session.flush()
+    for reader in (ME, OTHER):
+        items = (await _read(db_session, w, reader)).articles
+        assert {i.article_id: i.published_unanswered for i in items} == {
+            published: 1,
+            complete: 0,
+            open_article: 0,
+        }
+
+
 async def test_finished_is_the_callers_own_mark_on_the_resolved_run(
     db_session: AsyncSession,
 ) -> None:
@@ -681,6 +733,7 @@ async def test_member_reads_own_progress_per_article(db_session, progress_member
         "finished_by_caller",
         "ready_to_compare",
         "others",
+        "published_unanswered",
         "instances",
         "values",
     }

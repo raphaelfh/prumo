@@ -8,7 +8,7 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from hashlib import sha256
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 from uuid import UUID
 
 from fastapi import status
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import AppError, NotFoundError
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
 from app.schemas.common import ApiErrorCode
+from app.schemas.project_details import ReviewTypeValue
 from app.schemas.project_overview import OverviewProtocol
 from app.schemas.project_protocol import PicotsSlotKey
 from app.schemas.protocol_facts import (
@@ -242,6 +243,8 @@ def counts_of(
         needed_missing=sum(need.missing for need in in_protocol),
         needed_total=len(in_protocol),
         to_register=sum(need.missing for need in needs if need.section == "registration"),
+        # The text of the column, an enum of these values.
+        review_type=cast(ReviewTypeValue | None, facts.review_type),
     )
 
 

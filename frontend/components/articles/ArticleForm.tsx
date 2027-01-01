@@ -14,6 +14,7 @@ import {
   Upload
 } from "lucide-react";
 import {useFormDirty} from '@/hooks/articles/useFormDirty';
+import {useOpenArticleFile} from '@/hooks/articles/useOpenArticleFile';
 import {useIsBelowDesktop} from '@/hooks/use-mobile';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import type {SaveOutcome} from '@/stores/leaveGuard';
@@ -33,14 +34,12 @@ import {t, tn} from '@/lib/copy';
 import {articleKeys} from '@/lib/query-keys';
 import {invalidateProjectArticles} from '@/lib/query-keys/articles';
 import {invalidateScreening} from '@/lib/query-keys/screening';
-import {triggerDownload} from '@/lib/download';
 import {
     fetchArticle,
     fetchArticleFiles,
     insertArticle,
     updateArticle,
     uploadArticleFile,
-    downloadFileBlob,
     deleteArticleFile,
     type ArticleFileRecord,
 } from '@/services/articlesService';
@@ -62,7 +61,7 @@ import {focusStaleFields, StaleFieldsBanner} from '@/components/patterns/StaleFi
 import {
     ITEM_TYPE_CUSTOM_SELECT_VALUE,
     ITEM_TYPE_NONE_SELECT_VALUE,
-    isKnownZoteroItemType,
+    itemTypeOf,
 } from '@/lib/zoteroItemTypes';
 
 // Re-use the service type (same shape)
@@ -462,14 +461,8 @@ export function ArticleForm({
     setClash(null);
   };
 
-  const downloadFile = async (file: ArticleFile) => {
-    const result = await downloadFileBlob(file.storage_key);
-    if (!result.ok) {
-      toast.error(t('articles', 'errorDownloadFile'));
-      return;
-    }
-    triggerDownload(result.data, file.original_filename || "document.pdf");
-  };
+  const openFile = useOpenArticleFile();
+  const storedFile = (file: ArticleFile) => ({storageKey: file.storage_key, name: file.original_filename});
 
   const handleDeleteFile = async () => {
     if (!fileToDelete) return;
@@ -492,23 +485,10 @@ export function ArticleForm({
     setFileToDelete(file);
   };
 
-  const viewPDF = async (file: ArticleFile) => {
-    const result = await downloadFileBlob(file.storage_key);
-    if (!result.ok) {
-      toast.error(t('articles', 'errorViewPdf'));
-      return;
-    }
-    const blob = new Blob([result.data], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  };
-
     const itemTypeSelectValue = (() => {
         const v = formData.article_type.trim();
         if (!v) return ITEM_TYPE_NONE_SELECT_VALUE;
-        if (isKnownZoteroItemType(v)) return v;
-        return ITEM_TYPE_CUSTOM_SELECT_VALUE;
+        return itemTypeOf(v) ?? ITEM_TYPE_CUSTOM_SELECT_VALUE;
     })();
 
     const onItemTypeSelectChange = (value: string) => {
@@ -615,8 +595,8 @@ export function ArticleForm({
                             }
                             fileToDelete={fileToDelete}
                             deleting={deletingFile}
-                            onView={viewPDF}
-                            onDownload={downloadFile}
+                            onView={(file) => void openFile.view(storedFile(file))}
+                            onDownload={(file) => void openFile.download(storedFile(file))}
                             onRequestDelete={openDeleteDialog}
                             onCancelDelete={() => setFileToDelete(null)}
                             onConfirmDelete={handleDeleteFile}
