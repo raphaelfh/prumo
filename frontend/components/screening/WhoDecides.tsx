@@ -11,6 +11,7 @@
  * the policy endpoints are a manager's.
  */
 import {useId, useState, type FormEvent, type ReactNode} from 'react';
+import {Link} from 'react-router';
 import {toast} from 'sonner';
 
 import {AppDialog} from '@/components/patterns/AppDialog';
@@ -43,7 +44,7 @@ import type {
 } from '@/services/screeningService';
 
 import {ConsentOffer} from './ai/ConsentOffer';
-import {CriteriaLink, OfferProblem} from './ai/OfferProblem';
+import {CriteriaLink, LINK, OfferProblem} from './ai/OfferProblem';
 import {LoadingState} from './ScreeningParts';
 import {useSetupPlace} from './title/setupPlace';
 
@@ -156,6 +157,14 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout
                   <p id={`${itemId}-note`} className="text-xs text-muted-foreground">
                     {note}
                   </p>
+                )}
+                {option === 'two_people' && reason !== null && (
+                  <div className="text-[13px]">
+                    {/* This form is a manager's, and only managers invite. */}
+                    <Link to={{search: '?tab=settings&section=team'}} className={LINK}>
+                      {t('invitations', 'formTitle')}
+                    </Link>
+                  </div>
                 )}
                 {option === 'ai_first' && reason !== null && (
                   <div className="text-[13px]">

@@ -52,6 +52,19 @@ class CreateDecisionRequest(BaseModel):
         return _reject_client_verification("value", v)
 
 
+class RunCoordinate(BaseModel):
+    """One question of one entry on a run's form."""
+
+    instance_id: UUID
+    field_id: UUID
+
+
+class KeepPublishedRequest(BaseModel):
+    """The questions whose previously published value the caller keeps as their own answer."""
+
+    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=5000)
+
+
 class CreateConsensusRequest(BaseModel):
     instance_id: UUID
     field_id: UUID
@@ -113,6 +126,12 @@ class ReviewerDecisionResponse(BaseModel):
     value: dict[str, Any] | None
     rationale: str | None
     created_at: datetime
+
+
+class KeepPublishedResponse(BaseModel):
+    """The decisions recorded. A question the caller had answered meanwhile is not among them."""
+
+    decisions: list[ReviewerDecisionResponse]
 
 
 class ConsensusDecisionResponse(BaseModel):

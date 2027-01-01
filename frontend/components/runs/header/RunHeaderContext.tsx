@@ -9,8 +9,8 @@ export type StageTransition =
   | {
       to: string;
       label: string;
-      tooltip?: string;
-      gate: { ok: false; reason: string; remaining: number };
+      /** `reason` says what is missing and how much; it is the tooltip and the toast. */
+      gate: { ok: false; reason: string };
       onAdvance: () => void | Promise<void>;
     };
 
@@ -29,6 +29,8 @@ export interface RunHeaderValue {
     required: number;
     /** Diverging fields without a consensus decision. */
     unresolved: number;
+    /** What stands between the run and publishing: those, and required fields nobody answered. */
+    toResolve: number;
     /** "N/M reviewers ready" advisory count (extract stage). Omitted when N/A or not known yet. */
     ready?: number;
     readyTotal?: number;

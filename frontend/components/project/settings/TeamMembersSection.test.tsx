@@ -1,198 +1,323 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+/**
+ * The Team page: who sees which control, what an invitation says before and after it is made, and
+ * that a refused write is never told as done. Real English copy, the network through MSW.
+ */
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {MemoryRouter, Route, Routes} from 'react-router';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+const {rpc} = vi.hoisted(() => ({rpc: vi.fn()}));
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {rpc, auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1', email: 'ana@example.com'}})}));
+vi.mock('@/hooks/useProjectsQuery', () => ({
+  useProjectsQuery: () => ({data: [{id: 'p1', name: 'Statins in older adults'}]}),
+  projectsListKey: (userId: string) => ['projects', 'list', {userId}],
+}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+
+import {toast} from 'sonner';
+
 import {TooltipProvider} from '@/components/ui/tooltip';
-import {PgError} from '@/lib/error-utils';
-import {t} from '@/lib/copy';
-import type {ProjectMemberRow} from '@/services/projectSettingsService';
-import {MEMBER_ROLES} from '@/types/project';
-
-const {getMembersMock, removeMock, updateMock} = vi.hoisted(() => ({
-  getMembersMock: vi.fn(),
-  removeMock: vi.fn(),
-  updateMock: vi.fn(),
-}));
-
-vi.mock('@/services/projectSettingsService', () => ({
-  getProjectMembers: getMembersMock,
-  removeProjectMember: removeMock,
-  updateMemberRole: updateMock,
-  findUserIdByEmail: vi.fn(),
-  insertProjectMember: vi.fn(),
-}));
-
-const {toastErrorMock, toastSuccessMock} = vi.hoisted(() => ({
-  toastErrorMock: vi.fn(),
-  toastSuccessMock: vi.fn(),
-}));
-vi.mock('sonner', () => ({toast: {error: toastErrorMock, success: toastSuccessMock}}));
+import type {Invitation, ProjectMemberRow} from '@/services/projectTeamService';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
+import {server} from '@/test/mocks/server';
 
 import {TeamMembersSection} from './TeamMembersSection';
 
-function member(over: Partial<ProjectMemberRow>): ProjectMemberRow {
-  return {
-    id: 'm1',
-    user_id: 'u1',
-    role: 'manager',
-    user_email: 'alice@example.com',
-    user_full_name: 'Alice',
-    user_avatar_url: null,
-    ...over,
-  };
-}
+settleRequestsBetweenTests();
 
-function renderSection() {
-  return render(
-    <TooltipProvider>
-      <TeamMembersSection projectId="p1" />
-    </TooltipProvider>,
-  );
-}
+const INVITATIONS = '*/api/v1/projects/p1/invitations';
+const MEMBERS = '*/api/v1/projects/p1/members';
 
-const REMOVE_LABEL = t('project', 'teamAriaRemoveMember');
-const GUARD_COPY = t('project', 'teamLastManagerGuard');
+const ana: ProjectMemberRow = {
+  id: 'm1',
+  user_id: 'u1',
+  role: 'manager',
+  user_email: 'ana@example.com',
+  user_full_name: 'Ana',
+  user_avatar_url: null,
+};
+const bo: ProjectMemberRow = {...ana, id: 'm2', user_id: 'u2', role: 'reviewer', user_email: 'bo@example.com', user_full_name: 'Bo'};
 
-afterEach(() => {
+const waiting: Invitation = {
+  id: 'i1',
+  email: 'cleo@example.com',
+  role: 'reviewer',
+  status: 'waiting',
+  expires_at: '2027-01-15T12:00:00Z',
+};
+
+const ok = (data: unknown) => HttpResponse.json({ok: true, data});
+const refuse = (status: number, code: string) =>
+  HttpResponse.json({ok: false, error: {code, message: 'From the server'}}, {status});
+
+/** What the server holds; a write changes it, so the next read shows it. */
+let members: ProjectMemberRow[];
+let list: Invitation[];
+const asked = vi.fn();
+
+beforeEach(() => {
   vi.clearAllMocks();
+  members = [ana, bo];
+  list = [];
+  rpc.mockImplementation(async () => ({data: members, error: null}));
+  server.use(
+    http.get(INVITATIONS, () => {
+      asked();
+      return ok(list);
+    }),
+    http.post(INVITATIONS, async ({request}) => {
+      const body = (await request.json()) as {email: string; role: Invitation['role']};
+      const made = {...waiting, ...body, email: body.email.toLowerCase()};
+      list = [...list.filter(({email}) => email !== made.email), made];
+      return ok(made);
+    }),
+  );
 });
 
-describe('TeamMembersSection — min-one-manager affordances', () => {
-  it('disables Remove for the sole manager', async () => {
-    getMembersMock.mockResolvedValue({ok: true, data: [member({})]});
-    renderSection();
-    const removeBtn = await screen.findByLabelText(REMOVE_LABEL);
-    expect(removeBtn).toBeDisabled();
+afterEach(() => vi.unstubAllEnvs());
+
+function renderTeam() {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <MemoryRouter initialEntries={['/projects/p1']}>
+          <Routes>
+            <Route path="/projects/p1" element={<TeamMembersSection projectId="p1" />} />
+            <Route path="/" element={<p>Projects page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+const emailField = () => screen.findByRole('textbox', {name: 'Email'});
+const create = () => screen.getByRole('button', {name: 'Create invitation'});
+
+describe('a manager invites', () => {
+  it('says before anything is typed that no account is needed and that prumo sends no email', async () => {
+    renderTeam();
+    expect(await emailField()).toHaveAccessibleDescription(
+      'They do not need an account yet. prumo sends no email: you copy the invitation and send it yourself.',
+    );
   });
 
-  it('keeps Remove enabled for both when there are two managers', async () => {
-    getMembersMock.mockResolvedValue({
-      ok: true,
-      data: [
-        member({id: 'm1', user_id: 'u1'}),
-        member({id: 'm2', user_id: 'u2', user_full_name: 'Bob', user_email: 'bob@example.com'}),
-      ],
-    });
-    renderSection();
-    await screen.findByText('Alice');
-    const removeButtons = screen.getAllByLabelText(REMOVE_LABEL);
-    expect(removeButtons).toHaveLength(2);
-    for (const btn of removeButtons) expect(btn).toBeEnabled();
+  it('makes the text to send, with the project, the role, the address of the app and the email to use', async () => {
+    vi.stubEnv('VITE_SITE_URL', 'https://prumo.example');
+    const user = renderTeam();
+    await user.type(await emailField(), ' Cleo@Example.com ');
+    await user.click(create());
+
+    const copy = await screen.findByRole('button', {name: 'Copy invitation'});
+    expect(copy).toHaveFocus();
+    expect(copy).toHaveAccessibleDescription(
+      'The invitation for cleo@example.com is ready. prumo did not send it: copy this text and send it to them.',
+    );
+    await user.click(copy);
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain('Project: Statins in older adults');
+    expect(text).toContain('Your role: Reviewer (Screens articles, extracts data and assesses quality)');
+    expect(text).toContain('1. Open https://prumo.example\n');
+    expect(text).toContain('Sign in with cleo@example.com. No account yet? Create one with this same email.');
+    expect(text).toContain('open until Jan 15, 2027');
+    expect(await screen.findByRole('button', {name: 'Copied'})).toBeInTheDocument();
+    expect(await emailField()).toHaveValue('');
   });
 
-  it('toasts the dedicated guard copy when a remove hits PM001 (stale-UI race)', async () => {
-    // Two managers => the button is enabled; the DB still rejects (a peer
-    // demoted the other manager first), returning PM001 through the service.
-    getMembersMock.mockResolvedValue({
-      ok: true,
-      data: [
-        member({id: 'm1', user_id: 'u1'}),
-        member({id: 'm2', user_id: 'u2', user_full_name: 'Bob', user_email: 'bob@example.com'}),
-      ],
-    });
-    removeMock.mockResolvedValue({
-      ok: false,
-      error: new PgError('a project must retain at least one manager', 'PM001'),
-    });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('says that somebody is in the project already, and keeps what was typed', async () => {
+    server.use(http.post(INVITATIONS, () => refuse(409, 'ALREADY_MEMBER')));
+    const user = renderTeam();
+    await user.type(await emailField(), 'bo@example.com');
+    await user.click(create());
 
-    renderSection();
-    await screen.findByText('Alice');
-    await userEvent.click(screen.getAllByLabelText(REMOVE_LABEL)[0]);
-
-    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith(GUARD_COPY));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This person is already in the project.'));
+    expect(await emailField()).toHaveValue('bo@example.com');
+    expect(screen.queryByRole('button', {name: 'Copy invitation'})).toBeNull();
   });
 
-  it('toasts the dedicated guard copy when a role save hits PM001', async () => {
-    getMembersMock.mockResolvedValue({
-      ok: true,
-      data: [
-        member({id: 'm1', user_id: 'u1'}),
-        member({id: 'm2', user_id: 'u2', user_full_name: 'Bob', user_email: 'bob@example.com'}),
-      ],
-    });
-    updateMock.mockResolvedValue({
-      ok: false,
-      error: new PgError('a project must retain at least one manager', 'PM001'),
-    });
+  it('lists where each invitation stands, and offers to copy only one that still works', async () => {
+    list = [
+      waiting,
+      {...waiting, id: 'i2', email: 'old@example.com', status: 'expired'},
+      {...waiting, id: 'i3', email: 'no@example.com', status: 'declined'},
+      {...waiting, id: 'i4', email: 'left@example.com', status: 'inviter_left'},
+    ];
+    renderTeam();
+    const row = async (email: string) => within((await screen.findByText(email)).closest('li')!);
 
-    renderSection();
-    await screen.findByText('Alice');
-    // Enter edit mode on the first row, then save (role unchanged is fine —
-    // the service is mocked to reject with PM001 regardless).
-    await userEvent.click(screen.getAllByLabelText(t('project', 'teamAriaEditRole'))[0]);
-    await userEvent.click(await screen.findByLabelText(t('project', 'teamAriaSaveChange')));
-
-    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith(GUARD_COPY));
-  });
-});
-
-describe('TeamMembersSection — flat layout (spec 2026-09-13 §4.3, §10)', () => {
-  const REVEAL = ['opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100', '[@media(hover:none)]:opacity-100'];
-  const twoManagers = () =>
-    getMembersMock.mockResolvedValue({
-      ok: true,
-      data: [
-        member({id: 'm1', user_id: 'u1'}),
-        member({id: 'm2', user_id: 'u2', user_full_name: 'Bob', user_email: 'bob@example.com'}),
-      ],
-    });
-
-  it('drops the selected-role description under the invite; the Roles group lists it once', async () => {
-    getMembersMock.mockResolvedValue({ok: true, data: [member({})]});
-    renderSection();
-    await screen.findByText('Alice');
-    const lines = screen.getAllByText(MEMBER_ROLES.reviewer.description);
-    expect(lines).toHaveLength(1);
-    const group = lines[0].closest('.border-t') as HTMLElement;
-    expect(within(group).getByRole('heading', {name: t('project', 'teamCardRolesTitle')})).toBeInTheDocument();
+    expect((await row('cleo@example.com')).getByText('Reviewer · Waiting for an answer until Jan 15, 2027')).toBeVisible();
+    expect((await row('cleo@example.com')).getByRole('button', {name: 'Copy invitation for cleo@example.com'})).toBeVisible();
+    for (const [email, says] of [
+      ['old@example.com', 'Reviewer · Expired'],
+      ['no@example.com', 'Reviewer · Declined'],
+      ['left@example.com', 'Reviewer · Not valid: the person who invited them is not a manager any more'],
+    ]) {
+      expect((await row(email)).getByText(says)).toBeVisible();
+      expect((await row(email)).queryByRole('button', {name: /^Copy/})).toBeNull();
+      expect((await row(email)).getByRole('button', {name: `Renew the invitation for ${email}`})).toBeVisible();
+    }
   });
 
-  it('the invite email is labelled by the row, described by its hint, with no absolute Mail icon', async () => {
-    getMembersMock.mockResolvedValue({ok: true, data: [member({})]});
-    renderSection();
-    await screen.findByText('Alice');
-    const email = screen.getByRole('textbox', {name: t('project', 'teamCardAddTitle')});
-    expect(email).toHaveAccessibleDescription(t('project', 'teamUserMustBeRegistered'));
-    expect(email).not.toHaveClass('pl-8');
-    expect(email.parentElement?.querySelector(':scope > svg')).toBeNull();
-    expect(screen.getByRole('button', {name: t('project', 'teamAddButton')})).not.toHaveClass('h-9');
+  it('renews with the same role, and shows the text again', async () => {
+    list = [{...waiting, role: 'viewer', status: 'expired'}];
+    const user = renderTeam();
+    await user.click(await screen.findByRole('button', {name: 'Renew the invitation for cleo@example.com'}));
+
+    const text = await screen.findByRole('textbox', {name: 'Text to send'});
+    expect(text).toHaveDisplayValue(/Your role: Viewer/);
+    expect(await screen.findByText('Viewer · Waiting for an answer until Jan 15, 2027')).toBeVisible();
   });
 
-  it('an empty member list is one muted line, not a callout', async () => {
-    getMembersMock.mockResolvedValue({ok: true, data: []});
-    renderSection();
-    const line = await screen.findByText(t('project', 'teamNoMembersYet'));
-    expect(line).toHaveClass('text-[13px]', 'text-muted-foreground');
-    expect(screen.queryByRole('alert')).toBeNull();
-    const group = line.closest('.border-t') as HTMLElement;
-    expect(within(group).getByRole('heading', {name: t('project', 'teamCardMembersTitle')})).toBeInTheDocument();
+  it('takes an invitation back', async () => {
+    list = [waiting];
+    server.use(
+      http.delete(`${INVITATIONS}/i1`, () => {
+        list = [];
+        return ok({id: 'i1'});
+      }),
+    );
+    const user = renderTeam();
+    await user.click(await screen.findByRole('button', {name: 'Remove the invitation for cleo@example.com'}));
+
+    await waitFor(() => expect(screen.queryByText('cleo@example.com')).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith('The invitation for cleo@example.com does not work any more');
   });
 
-  it('row actions carry the reveal classes on a group row', async () => {
-    twoManagers();
-    renderSection();
-    await screen.findByText('Alice');
-    const edit = screen.getAllByRole('button', {name: t('project', 'teamAriaEditRole')})[0];
-    const strip = edit.closest('[class~="opacity-0"]') as HTMLElement;
-    expect(strip).not.toBeNull();
-    expect(strip).toHaveClass(...REVEAL);
-    expect(strip.closest('li')).toHaveClass('group');
-  });
-
-  it('a row in the role-edit state shows its controls without hover', async () => {
-    twoManagers();
-    renderSection();
-    await screen.findByText('Alice');
-    await userEvent.click(screen.getAllByRole('button', {name: t('project', 'teamAriaEditRole')})[0]);
-    const save = await screen.findByRole('button', {name: t('project', 'teamAriaSaveChange')});
-    expect(save.closest('[class~="opacity-0"]')).toBeNull();
+  it('says that the invitations did not load, and still takes a new one', async () => {
+    server.use(http.get(INVITATIONS, () => refuse(500, 'INTERNAL_ERROR')));
+    renderTeam();
+    expect(await screen.findByText('Could not load the invitations.')).toBeVisible();
+    expect(await emailField()).toBeEnabled();
   });
 });
 
-// NOTE: the sole-manager role-Select's disabled non-manager <SelectItem>s are
-// intentionally not asserted here. Radix Select renders its items in a portal
-// only after a pointer-driven open, which this jsdom setup (no
-// hasPointerCapture / scrollIntoView polyfills) cannot drive reliably. The
-// `isSoleManager` guard that disables those items is the same expression that
-// disables the Remove button (asserted above), and the DB PM001 backstop is
-// covered by the backend guard tests + the service-boundary test.
+describe('a manager changes the team', () => {
+  it('removes after a question, and shows the new list', async () => {
+    server.use(
+      http.delete(`${MEMBERS}/m2`, () => {
+        members = [ana];
+        return ok({id: 'm2'});
+      }),
+    );
+    const user = renderTeam();
+    await user.click(await screen.findByRole('button', {name: 'Remove Bo'}));
+    const question = await screen.findByRole('alertdialog', {name: 'Remove Bo from the project?'});
+    expect(question).toHaveAccessibleDescription(/Their answers stay in it/);
+    await user.click(within(question).getByRole('button', {name: 'Remove'}));
+
+    await waitFor(() => expect(screen.queryByText('bo@example.com')).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith('Bo is not in the project any more');
+  });
+
+  it.each([
+    [403, 'FORBIDDEN', 'Only managers change the team. Nothing was changed.'],
+    [404, 'NOT_FOUND', 'This person is not in the project any more.'],
+    [409, 'LAST_MANAGER', 'A project must keep at least one manager'],
+    [500, 'INTERNAL_ERROR', 'This did not work. Check the list, then try again.'],
+  ])('a refused removal (%i) is never told as done', async (status, code, says) => {
+    server.use(http.delete(`${MEMBERS}/m2`, () => refuse(status, code)));
+    const user = renderTeam();
+    await user.click(await screen.findByRole('button', {name: 'Remove Bo'}));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Remove'}));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(says));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByText('bo@example.com')).toBeVisible();
+  });
+
+  it('changes a role', async () => {
+    const sent = vi.fn();
+    server.use(
+      http.patch(`${MEMBERS}/m2`, async ({request}) => {
+        sent(await request.json());
+        members = [ana, {...bo, role: 'viewer'}];
+        return ok({id: 'm2', role: 'viewer'});
+      }),
+    );
+    const user = renderTeam();
+    await user.click(await screen.findByRole('button', {name: 'Change the role of Bo'}));
+    await user.click(screen.getByRole('combobox', {name: 'Role of Bo'}));
+    await user.click(await screen.findByRole('option', {name: 'Viewer'}));
+    await user.click(screen.getByRole('button', {name: 'Save the role of Bo'}));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Bo is now Viewer'));
+    expect(sent).toHaveBeenCalledWith({role: 'viewer'});
+  });
+
+  it('the only manager cannot change their own role or leave, and reads why', async () => {
+    renderTeam();
+    expect(await screen.findByRole('button', {name: 'Change the role of Ana'})).toBeDisabled();
+    expect(screen.queryByRole('button', {name: 'Remove Ana'})).toBeNull();
+    const leave = screen.getByRole('button', {name: 'Leave project'});
+    expect(leave).toBeDisabled();
+    expect(leave).toHaveAccessibleDescription(
+      'You are the only manager, so you cannot leave. Make another member a manager first.',
+    );
+  });
+
+  it('one of two managers can do both', async () => {
+    members = [ana, {...bo, role: 'manager'}];
+    renderTeam();
+    expect(await screen.findByRole('button', {name: 'Change the role of Ana'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Leave project'})).toBeEnabled();
+  });
+});
+
+describe('everybody else', () => {
+  beforeEach(() => {
+    members = [{...ana, role: 'reviewer'}, {...bo, role: 'manager'}];
+  });
+
+  it('reads the team and one line, with no control that would be refused', async () => {
+    renderTeam();
+    expect(await screen.findByText('Only managers change the team')).toBeVisible();
+    expect(screen.getByText('bo@example.com')).toBeVisible();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Leave project']);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('leaves after a question, and lands on the projects', async () => {
+    const left = vi.fn();
+    server.use(
+      http.delete(`${MEMBERS}/me`, () => {
+        left();
+        return ok({id: 'm1'});
+      }),
+    );
+    const user = renderTeam();
+    await user.click(await screen.findByRole('button', {name: 'Leave project'}));
+    const question = await screen.findByRole('alertdialog', {name: 'Leave this project?'});
+    expect(left).not.toHaveBeenCalled();
+    await user.click(within(question).getByRole('button', {name: 'Leave project'}));
+
+    expect(await screen.findByText('Projects page')).toBeVisible();
+    expect(toast.success).toHaveBeenCalledWith('You left the project');
+  });
+
+  it('a refused leave stays on the page and says so', async () => {
+    server.use(http.delete(`${MEMBERS}/me`, () => refuse(409, 'LAST_MANAGER')));
+    const user = renderTeam();
+    await user.click(await screen.findByRole('button', {name: 'Leave project'}));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Leave project'}));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('A project must keep at least one manager'));
+    expect(screen.queryByText('Projects page')).toBeNull();
+  });
+});
+
+it('a team that did not load is an error with a way on, not an empty list', async () => {
+  rpc.mockResolvedValueOnce({data: null, error: {message: 'down'}});
+  const user = renderTeam();
+  expect(await screen.findByText('Could not load the team.')).toBeVisible();
+  await user.click(screen.getByRole('button', {name: 'Try again'}));
+  expect(await screen.findByText('bo@example.com')).toBeVisible();
+});

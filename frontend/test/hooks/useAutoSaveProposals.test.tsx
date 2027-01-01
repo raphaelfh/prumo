@@ -31,44 +31,10 @@ vi.mock('@/lib/copy', () => ({
 
 import { apiClient } from '@/integrations/api';
 import { useAutoSaveProposals } from '@/hooks/runs/useAutoSaveProposals';
+import { DECISION_RESPONSE, useQueue, type QueueProps } from '../helpers/autoSaveQueue';
 import type { WriteProposalParams } from '@/services/extractionRunService';
 
 const apiClientMock = apiClient as unknown as ReturnType<typeof vi.fn>;
-
-/**
- * The queue's injected writer, as a plain ``edit`` decision POST: the queue is
- * under test here, not the guarded writer ``useRunValues`` supplies (its own
- * suite covers that one).
- */
-const postEdit = async (p: WriteProposalParams): Promise<string | null> => {
-  await apiClient(`/api/v1/runs/${p.runId}/decisions`, {
-    method: 'POST',
-    keepalive: true,
-    body: {
-      instance_id: p.instanceId,
-      field_id: p.fieldId,
-      decision: 'edit',
-      value: p.absentReason ? { value: p.normalizedValue, absent_reason: p.absentReason } : { value: p.normalizedValue },
-    },
-  });
-  return null;
-};
-
-/** The queue's props as these tests vary them; the writer is always ``postEdit``. */
-type QueueProps = Omit<Parameters<typeof useAutoSaveProposals>[0], 'writeValue'>;
-const useQueue = (props: QueueProps) => useAutoSaveProposals({ ...props, writeValue: postEdit });
-
-const DECISION_RESPONSE = {
-  id: 'd-1',
-  run_id: 'run-1',
-  instance_id: 'inst-1',
-  field_id: 'field-1',
-  decision: 'edit',
-  proposal_record_id: null,
-  value: { value: 'hello' },
-  rationale: null,
-  created_at: '2026-04-28T00:00:00Z',
-};
 
 beforeEach(() => {
   apiClientMock.mockReset();
@@ -311,7 +277,7 @@ describe('useAutoSaveProposals — non-writable stages are inert', () => {
   // Regression: opening a run parked at ``consensus`` (or ``finalized``)
   // fired a doomed POST on load, which the backend rejects (HTTP 400 "run
   // stage is consensus, not in ['extract']") and the UI surfaced as a
-  // spurious "Error saving data automatically" toast. Only the editable
+  // spurious save-failed toast. Only the editable
   // ``extract`` stage writes — /decisions for both kinds (D8).
   it.each(['consensus', 'finalized', 'pending'])(
     'does NOT POST and stays idle when stage=%s',

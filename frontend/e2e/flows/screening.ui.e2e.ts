@@ -624,10 +624,10 @@ test("the Reporting outputs read the same counts and keep the audit log to manag
   await views.getByRole("tab", { name: "Audit log", exact: true }).click();
   await expect(owner.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
 
-  // 3. Owner: the Quality Summary sits in its empty state (no template, or no finalized report).
+  // 3. Owner: with no tool the Quality Summary offers the choice; with one and nothing published it says so.
   await owner.goto(`/projects/${SCREENING_PROJECT_ID}?tab=quality&qaTab=summary`);
   await expect(
-    owner.getByText(/No assessment template is active|No reports with finalized assessments/),
+    owner.getByText(/^Choose a quality tool$|^No assessment is published yet\./),
   ).toBeVisible();
   await ownerContext.close();
 

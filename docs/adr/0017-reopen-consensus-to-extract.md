@@ -116,7 +116,7 @@ run** like the finalized reopen (revision-lineage noise for what is an *undo*).
   endpoint-coroutine unit `test_reopen_run_to_extract_awaits_arbitrator_gate`
   (ASGI blind spot).
 - Frontend: `deriveCanReopenExtraction` (arbitrator + consensus gate),
-  `ReopenExtractionDialog` (adaptive discard copy), `useReopenExtraction`
+  `reopenToExtractQuestion` in `RunQuestionDialog` (adaptive discard copy), `useReopenExtraction`
   (endpoint + cache invalidation), ExtractionHeader menu-item visibility.
 
 ## More Information

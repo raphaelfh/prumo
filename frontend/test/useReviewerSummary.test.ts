@@ -389,4 +389,22 @@ describe("useReviewerSummary", () => {
     expect(result.current.touchedCoords.has("i1_f2")).toBe(true);
     expect(result.current.filledCoords.has("i1_f2")).toBe(true);
   });
+
+  it("a cleared answer is no answer: it fills nothing and disagrees with nobody", () => {
+    const { result } = renderHook(() =>
+      useReviewerSummary(
+        runDetail({
+          decisions: [
+            decision({ id: "d1", reviewer_id: "user-a", value: { value: null } }),
+            decision({ id: "d2", reviewer_id: "user-b", value: { value: "x" } }),
+            decision({ id: "d3", reviewer_id: "user-a", field_id: "field-2", value: { value: null } }),
+          ],
+        }),
+      ),
+    );
+    expect(result.current.reviewers).toHaveLength(2);
+    expect(result.current.divergentCoords.size).toBe(0);
+    expect([...result.current.filledCoords]).toEqual(["inst-1_field-1"]);
+    expect(result.current.decisionsByCoord.get("inst-1_field-1")).toHaveLength(1);
+  });
 });

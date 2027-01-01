@@ -1,5 +1,6 @@
 """Service: validate reviewer decisions, write append-only, upsert ReviewerState."""
 
+from collections.abc import Collection
 from typing import Any
 from uuid import UUID
 
@@ -26,7 +27,7 @@ from app.repositories.extraction_reviewer_state_repository import (
 from app.services.extraction_run_write import open_run_for_write
 from app.services.extraction_snapshot import pinned_field
 from app.services.value_contract import canonicalize_value
-from app.services.value_semantics import disposition_to_marker
+from app.services.value_semantics import disposition_to_marker, resolve_reviewer_value
 
 
 class InvalidDecisionError(Exception):
@@ -187,6 +188,61 @@ class ExtractionReviewService:
             current_decision_id=record.id,
         )
         return record
+
+    async def keep_published(
+        self, *, run_id: UUID, reviewer_id: UUID, coordinates: Collection[tuple[UUID, UUID]]
+    ) -> list[ExtractionReviewerDecision]:
+        """Record, as the caller's own ``edit`` decisions, what a reopened run
+        published before at ``coordinates``.
+
+        ``RunLifecycleService.reopen_run`` carries the published values over as
+        ``source='system'`` proposals, which are nobody's answer: consensus and
+        publishing read decisions only. Keeping one COPIES its value, as
+        ``materialize_qa_decisions`` does and for the same reasons, and the
+        rationale names the version it came from. A coordinate the caller has
+        answered in the meantime is left as it is and not returned; one that was
+        not published refuses the whole request.
+        """
+        run = await open_run_for_write(self.db, run_id, expect=ExtractionRunStage.EXTRACT.only())
+        seeds = {
+            (seed.instance_id, seed.field_id): seed
+            for seed in await self.db.scalars(
+                select(ExtractionProposalRecord).where(
+                    ExtractionProposalRecord.run_id == run_id,
+                    ExtractionProposalRecord.source == ExtractionProposalSource.SYSTEM.value,
+                )
+            )
+        }
+        wanted = list(dict.fromkeys(coordinates))
+        if unpublished := [coord for coord in wanted if coord not in seeds]:
+            raise InvalidDecisionError(
+                f"{len(unpublished)} of the questions had no published value in this revision"
+            )
+        answered = {
+            (decision.instance_id, decision.field_id)
+            for decision in await self._states.current_decisions(run_id, reviewer_id)
+            # An accepted proposal stores no value of its own; it is an answer.
+            if decision.decision == ExtractionReviewerDecisionType.ACCEPT_PROPOSAL.value
+            or resolve_reviewer_value(decision.decision, decision.value, None) is not None
+        }
+        return [
+            await self.record_decision(
+                run_id=run_id,
+                instance_id=instance_id,
+                field_id=field_id,
+                reviewer_id=reviewer_id,
+                decision=ExtractionReviewerDecisionType.EDIT,
+                value=seeds[instance_id, field_id].proposed_value,
+                rationale=(
+                    "Kept from the previous published version "
+                    f"(run {run.parameters.get('parent_run_id')})."
+                ),
+                # An already-stored value: see ``record_decision``.
+                enforce_contract=False,
+            )
+            for instance_id, field_id in wanted
+            if (instance_id, field_id) not in answered
+        ]
 
     async def materialize_qa_decisions(self, run: ExtractionRun) -> int:
         """One-shot QA parity (D8-c), called by ``advance_stage`` inside the

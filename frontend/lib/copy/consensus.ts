@@ -67,9 +67,9 @@ export const consensus = {
     resetError: 'Could not clear consensus configuration',
 
     // --- Runtime divergence resolution (consensus compare table) ---
-    panelResolveTitle: 'Resolve divergence',
     // Resolve-mode comparison table (spec 2026-07-03)
     filterAttention: 'Needs attention',
+    filterSingle: 'Answered by one person',
     filterAll: 'All',
     filterResolved: 'Resolved',
     statusConflict: 'Conflict',
@@ -87,8 +87,6 @@ export const consensus = {
     // has a Reopen action in the More menu (extraction and QA alike).
     nothingRecordedToReconcile:
       'Nothing was recorded, so there is nothing to publish. Reopen from the More options menu to edit.',
-    panelFinalize: 'Finalize',
-    panelFinalizing: 'Finalizing…',
     panelResolved: 'Resolved',
     panelUseThisValue: 'Use this value',
     panelRationaleLabel: 'Rationale (optional)',
@@ -100,7 +98,7 @@ export const consensus = {
     // Per-cell AI trace (spec 2026-07-04 D1/D4)
     traceTitle: 'AI used by {{name}}',
     traceManualChip: 'Manual',
-    traceManualChipTooltip: 'Entered manually — no AI suggestion in this run for this field.',
+    traceManualChipTooltip: 'The reviewer answered without an AI suggestion: this question has none.',
 
     // Per-field AI trace (spec 2026-07-09 D1) — endorsement-neutral: "the AI
     // proposed something for this field", never "this value is AI-derived".
@@ -111,10 +109,5 @@ export const consensus = {
     resolvedCustom: 'custom value',
     resolvedRationaleLabel: 'Rationale',
     change: 'Change',
-
-    // Soft-warn before finalize (Task 6)
-    finalizeWarnTitle: 'Finalize anyway?',
-    finalizeWarnMissingReviewers: 'Only {{count}} of {{required}} expected reviewers submitted.',
-    finalizeWarnSingleFiller: '{{count}} field(s) were filled by a single reviewer.',
 } as const;
 

@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0124_ai_only"
+    expected_head = "0125_project_invitations"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -5505,3 +5505,31 @@ async def test_ai_only_goes_up_and_down_over_a_check_and_its_result(
     assert await rows(_R124_STATE) == new
     count = text("SELECT count(*) FROM public.screening_ai_decisions")
     assert await rows(count) == [(0,)]
+
+
+# --- 0125: invitations to a project ----------------------------------------------------------
+_R125_STATE = text(
+    "SELECT to_regclass('public.project_invitations') IS NOT NULL, "
+    "to_regprocedure('public.find_user_id_by_email(text, uuid)') IS NOT NULL, "
+    "has_table_privilege('authenticated', 'public.project_members', 'INSERT, UPDATE, DELETE'), "
+    "(SELECT prosrc LIKE '%is_project_member%' FROM pg_proc WHERE proname = 'get_project_members'), "
+    "(SELECT prosrc LIKE '%auth.uid()%' FROM pg_proc WHERE proname = 'create_project_with_member')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0125_gives_the_team_one_door_and_takes_it_back(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    async def state() -> tuple[object, ...]:
+        found = tuple((await migration_session.execute(_R125_STATE)).one())
+        await migration_session.rollback()
+        return found
+
+    new, old = (True, False, False, True, True), (False, True, True, False, False)
+    _run_alembic("upgrade", "0125_project_invitations", database_url=migration_db_url)
+    assert await state() == new
+    _run_alembic("downgrade", "0124_ai_only", database_url=migration_db_url)
+    assert await state() == old
+    _run_alembic("upgrade", "0125_project_invitations", database_url=migration_db_url)
+    assert await state() == new

@@ -15,6 +15,7 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {toast} from "sonner";
 import {t} from "@/lib/copy";
+import {siteOrigin} from "@/lib/siteUrl";
 import {
     BarChart3,
     BookOpen,
@@ -27,23 +28,10 @@ import {
 
 // ─── E-mails ──────────────────────────────────────────────────────────────────
 
-const getAuthRedirectBaseUrl = (): string => {
-    const configuredUrl = import.meta.env.VITE_SITE_URL?.trim();
-    if (!configuredUrl) {
-        return window.location.origin;
-    }
-
-    try {
-        return new URL(configuredUrl).origin;
-    } catch {
-        return window.location.origin;
-    }
-};
-
-const confirmationReturnUrl = () => `${getAuthRedirectBaseUrl()}/`;
+const confirmationReturnUrl = () => `${siteOrigin()}/`;
 const sendConfirmation = (email: string) => resendConfirmation(email, confirmationReturnUrl());
 const sendRecovery = (email: string) =>
-    resetPasswordForEmail(email, `${getAuthRedirectBaseUrl()}${RESET_PASSWORD_PATH}`);
+    resetPasswordForEmail(email, `${siteOrigin()}${RESET_PASSWORD_PATH}`);
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 

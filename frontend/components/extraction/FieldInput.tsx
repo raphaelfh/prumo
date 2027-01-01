@@ -32,6 +32,8 @@ import {useJustUpdatedValue} from '@/hooks/extraction/useJustUpdatedValue';
 import {useRunEditability} from '@/components/runs/RunEditabilityContext';
 import {t} from '@/lib/copy';
 import {coordKey} from '@/lib/runs/coord';
+import {questionRowId} from '@/lib/runs/questionRow';
+import {PublishedBefore} from '@/components/runs/PublishedBefore';
 
 // =================== INTERFACES ===================
 
@@ -232,6 +234,8 @@ export function FieldInput(props: FieldInputProps) {
 
   return (
       <div
+          id={questionRowId({instanceId, fieldId: field.id})}
+          tabIndex={-1}
           data-just-updated={justUpdated || undefined}
           data-field-row
           data-pending-required={pendingRequired || undefined}
@@ -298,6 +302,7 @@ export function FieldInput(props: FieldInputProps) {
           onChange={handleDisposition}
           disabled={inputDisabled}
         />
+        <PublishedBefore instanceId={instanceId} field={field} />
 
                   {/* Suggested value + accept/reject buttons below input — only
                       when no manual value, and never on read-only runs (a
