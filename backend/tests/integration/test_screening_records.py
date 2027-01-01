@@ -41,7 +41,15 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
-from tests.integration.test_duplicate_answers import _answer, _articles, _ok, _restore, _undo, _wait
+from tests.integration.test_duplicate_answers import (
+    _answer,
+    _articles,
+    _give_work,
+    _ok,
+    _restore,
+    _undo,
+    _wait,
+)
 from tests.integration.test_project_overview_service import _overview
 
 MANAGER = SEED.primary_profile
@@ -77,6 +85,7 @@ _WIRE_FIELDS = {
     "my_answered_at",
     "second_look",
     "ai_decision",
+    "form_answers",
 }
 
 
@@ -479,6 +488,48 @@ async def test_has_pdf_only_with_a_main_file(db_session: AsyncSession) -> None:
     rows = _by_article(await _records(db, MANAGER, project_id))
 
     assert [rows[str(i)]["has_pdf"] for i in (bare, supplement, main)] == [False, False, True]
+
+
+@pytest.mark.parametrize("full_text", [False, True])
+async def test_form_answers_only_on_an_included_article_that_has_them(
+    db_session: AsyncSession, full_text: bool
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    included, excluded, untouched, waiting = await _articles(db, project_id, 4)
+    await set_policy(
+        db, project_id, title_abstract="one_person", full_text="one_person" if full_text else "none"
+    )
+    for article_id in (included, excluded, waiting):
+        await _give_work(db, project_id, article_id, "extraction")
+    reader = await add_member(db, project_id, "reviewer")
+    title = {
+        UUID(row["article_id"]): UUID(row["assignment_id"])
+        for row in (await _records(db, MANAGER, project_id))["rows"]
+    }
+    for article_id in (included, excluded, untouched):
+        kept = full_text or article_id != excluded
+        await add_decision(db, title[article_id], MANAGER, "include" if kept else "exclude")
+    if full_text:
+        rows = (await _records(db, MANAGER, project_id, "?phase=full_text"))["rows"]
+        for row in rows:
+            decision = "exclude" if UUID(row["article_id"]) == excluded else "include"
+            await add_decision(
+                db,
+                UUID(row["assignment_id"]),
+                MANAGER,
+                decision,
+                reason="Wrong population" if decision == "exclude" else None,
+            )
+        title_rows = (await _records(db, MANAGER, project_id))["rows"]
+        # Only the last step gives the included articles.
+        assert not any(row["form_answers"] for row in title_rows)
+
+    for user in (MANAGER, reader):
+        for query in ("", "?phase=full_text" if full_text else "?phase=title_abstract"):
+            rows = (await _records(db, user, project_id, query))["rows"]
+            marked = {UUID(row["article_id"]) for row in rows if row["form_answers"]}
+            assert marked == {included}
 
 
 async def test_moved_article_drops_out(db_session: AsyncSession) -> None:

@@ -16004,6 +16004,12 @@ export interface components {
             doi: string | null;
             /** First Author */
             first_author: string | null;
+            /**
+             * Form Answers
+             * @description The article is included, and data extraction or quality assessment holds answers of it. That they exist, never whose or what.
+             * @default false
+             */
+            form_answers: boolean;
             /** Has Pdf */
             has_pdf: boolean;
             /**

@@ -71,6 +71,7 @@ import {forgetSearch, leftSearch, listKey, rememberSearch} from './listMemory';
 import {lastAnswered} from './RecordFrame';
 import {useOpenRecord} from './RecordRows';
 import {RecordsTable} from './RecordsTable';
+import {useLeavesIncluded} from './useLeavesIncluded';
 import {HeldCopies, SecondAnswers} from './Waiting';
 
 /** While a colleague's answer is awaited. */
@@ -326,9 +327,12 @@ function Page({
     if (row) open(row);
     else go(phase, {article: articleId});
   };
+  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded();
   const undo = () =>
-    void queue.undo().then((undone) => {
-      if (undone && mounted.current) openQueue();
+    void askToLeave(rows.find((row) => row.article_id === last?.articleId), 'undo', () => {
+      void queue.undo().then((undone) => {
+        if (undone && mounted.current) openQueue();
+      });
     });
 
   const step = nothingLeft ? nextStep(phase, {...counts, duplicates: config.can_manage ? held.length : 0}) : null;
@@ -550,6 +554,7 @@ function Page({
       }
     >
       {body}
+      {leaveQuestion}
     </ListFrame>
   );
 }

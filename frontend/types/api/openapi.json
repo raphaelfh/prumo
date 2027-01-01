@@ -27875,6 +27875,12 @@
             ],
             "title": "First Author"
           },
+          "form_answers": {
+            "default": false,
+            "description": "The article is included, and data extraction or quality assessment holds answers of it. That they exist, never whose or what.",
+            "title": "Form Answers",
+            "type": "boolean"
+          },
           "has_pdf": {
             "title": "Has Pdf",
             "type": "boolean"

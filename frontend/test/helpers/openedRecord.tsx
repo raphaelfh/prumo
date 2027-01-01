@@ -122,6 +122,8 @@ export function backend(
   const state = {
     reads: new Map([...listed('a', reads), ...listed('f', texts, {exclusion_reasons: REASONS})]),
     withoutPdf: new Set<string>(),
+    /** Articles with answers in data extraction or quality assessment, said of an included one. */
+    inForms: new Set<string>(),
     decisions: [] as Array<ScreeningDecisionCreate & {id: string}>,
     rulings: [] as Array<ScreeningArbitrationCreate & {id: string}>,
     undone: [] as unknown[],
@@ -155,6 +157,7 @@ export function backend(
         ...(prefix === 'a' && state.sortedAt && {my_place: 99 - n}),
         my_decision: read.my_decision?.decision ?? null,
         my_answered_at: read.my_decision?.created_at ?? null,
+        form_answers: status === 'included' && state.inForms.has(`art${n}`),
         ...(prefix === 'f' && {
           phase: 'full_text' as const,
           assignment_id: id,

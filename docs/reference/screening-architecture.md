@@ -47,6 +47,8 @@ The frontend is under `frontend/components/screening/`; the design is
   last with the way back (`title/LastSettled.tsx`), only while that ruling stands. The line of the last answer says it
   too while nothing was answered or taken back since. Who settled a record
   (`settled_by_name`) is served with its answers, to those who may see them, and to nobody else.
+- Undo, or an answer, that takes an article out of the included ones asks first while the row says `form_answers`:
+  answers in data extraction or quality assessment, which are kept (`title/useLeavesIncluded.tsx`).
 - With nothing left a page has one button, where the person goes on: `nextStep` in `lib/screening/home.ts`.
 - PDFs are matched to their reports in the browser (`lib/screening/reportMatch.ts`); a match is only proposed.
 - "Second look" is a word of the code, the API and the database. A person reads "To resolve".
