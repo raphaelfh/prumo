@@ -129,13 +129,19 @@ async def test_a_deleted_article_still_counts_as_imported(session_factory: Facto
 
 
 async def test_a_repeated_record_of_a_file_counts_as_received(session_factory: Factory) -> None:
+    """And the row says how many there are: PRISMA counts the record once."""
     async with throwaway_project(session_factory) as pid:
         record = embase_record("L1")
         await import_file(session_factory, pid, [record, record], search=_embase())
 
         row = await only_search(session_factory, pid)
 
-        assert (row.imported, row.refused) == (2, 0)
+        assert (row.imported, row.repeated, row.refused) == (2, 1, 0)
+        async with session_factory() as session:
+            assert (
+                sum(source.count for source in await identified_by_source(session, pid))
+                == row.imported - row.repeated
+            )
 
 
 async def test_more_than_the_site_showed(session_factory: Factory) -> None:

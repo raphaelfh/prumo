@@ -10518,6 +10518,11 @@ export interface components {
              * @description Included reports and those selected outside prumo; every record while screening is not set up.
              */
             in_review: number;
+            /**
+             * Selected Outside
+             * @description Of `in_review`, those selected outside prumo that screening did not include.
+             */
+            selected_outside?: number;
         };
         /**
          * MethodsPhaseFacts
@@ -10551,7 +10556,7 @@ export interface components {
             settled_by_other: number;
             /**
              * Settled By Pair
-             * @description Records with differing answers, settled by one of the people who gave them.
+             * @description Records with differing answers, settled by one of the people who gave them, alone.
              */
             settled_by_pair: number;
             /**
@@ -11101,6 +11106,16 @@ export interface components {
         OverviewStage: {
             /** Active Templates */
             active_templates: number;
+            /**
+             * External In Scope
+             * @description Reports selected outside prumo that screening did not include: counted here, never in `in_scope`.
+             */
+            external_in_scope?: number;
+            /**
+             * External Published
+             * @description Of `external_in_scope`, those published.
+             */
+            external_published?: number;
             /**
              * In Scope
              * @description Included reports (the Included reports scope).
@@ -16275,6 +16290,11 @@ export interface components {
             last_import: string;
             /** Refused */
             refused: number;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
         };
         /**
          * SearchImportRead
@@ -16510,6 +16530,11 @@ export interface components {
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
             /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
+            /**
              * Searched On
              * Format: date
              */
@@ -16621,6 +16646,11 @@ export interface components {
             refused: number;
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
             /** Reported Count */
             reported_count: number | null;
             /**

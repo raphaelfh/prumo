@@ -118,9 +118,15 @@ class ExportValue:
     value_bool: bool | None = None
     value_label: str | None = None
     unit: str | None = None  # the ENVELOPE's unit only (D9)
-    other_text: str | None = None
+    other_texts: tuple[str, ...] = ()  # each as the person wrote it
     absent_code: str | None = None
     out_of_scope: bool = False
+
+    @property
+    def other_text(self) -> str | None:
+        """The ``other_text`` cell of a machine sheet: one line per text, since a text
+        may hold the "; " that stands between options."""
+        return "\n".join(self.other_texts) or None
 
 
 def build_option_labels(
@@ -184,7 +190,7 @@ def _select_value(
             and payload.get("selected") == "other"
             and isinstance(payload.get("other_text"), str)
         ):
-            return ExportValue(raw=raw, status="answered", other_text=payload["other_text"])
+            return ExportValue(raw=raw, status="answered", other_texts=(payload["other_text"],))
         return None
     codes: list[Any]
     others: list[Any] = []
@@ -205,7 +211,7 @@ def _select_value(
         status="answered",
         value_text="; ".join(codes) or None,
         value_label="; ".join(labels.get((fid, c), c) for c in codes) or None,
-        other_text="; ".join(others) or None,
+        other_texts=tuple(t for t in others if t),
     )
 
 
@@ -318,8 +324,8 @@ def _matrix_display(v: ExportValue, field: FieldDescriptor) -> CellValue:
         return f"{v.value_num} {unit}" if unit else v.value_num
     if v.value_bool is not None:
         return "Yes" if v.value_bool else "No"
-    if v.value_label is not None or v.other_text is not None:
+    if v.value_label is not None or v.other_texts:
         parts = [v.value_label] if v.value_label else []
-        parts += [f"Other: {t}" for t in (v.other_text or "").split("; ") if t]
+        parts += [f"Other: {t}" for t in v.other_texts]
         return "; ".join(parts)
     return v.value_text

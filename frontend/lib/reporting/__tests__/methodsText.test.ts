@@ -44,7 +44,7 @@ describe('buildMethodsText', () => {
     expect(text.split('\n')).toContain(
       'At title and abstract, one person decided 2 records and two people, without seeing each other\'s answers, decided 5. ' +
         '1 record still waits. ' +
-        'Differences were settled by the two people themselves in 2 records and by another team member in 1. ' +
+        'Differences were settled by one of the two people who had answered in 2 records and by another team member in 1. ' +
         'Who decides at title and abstract was changed on Dec 2, 2026; Dec 5, 2026 (UTC).',
     );
     expect(text.split('\n')).toContain('At full text, one person decided 1 record.');
@@ -164,7 +164,7 @@ describe('buildMethodsText', () => {
     expect(text).toContain('1 duplicate was removed (PMID: 1)');
     expect(text).toContain(
       'At title and abstract, two people, without seeing each other\'s answers, decided 1 record. 2 records still wait. ' +
-        'Differences were settled by the two people themselves in 1 record.',
+        'Differences were settled by one of the two people who had answered in 1 record.',
     );
     expect(text).toContain(
       'At full text, 3 records still wait. Differences were settled by another team member in 2 records. ' +
@@ -231,6 +231,11 @@ describe('buildMethodsText', () => {
     expect(text).toContain('Deduplication: not recorded.');
     expect(text).toContain('Full-text retrieval: not recorded.');
     expect(text).not.toContain('External selection');
+  });
+
+  it('says nothing of retrieval before any report was sought', () => {
+    const none = {...FACTS, reports_not_retrieved: 0, counts: {...COUNTS, sought_for_retrieval: 0}} as unknown as MethodsFacts;
+    expect(buildMethodsText(none, null)).not.toMatch(/retriev/i);
   });
 
   it('reports no duplicates, and flags full-text screening still in progress', () => {

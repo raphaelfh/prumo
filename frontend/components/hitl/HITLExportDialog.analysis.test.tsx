@@ -13,6 +13,9 @@ const useAnalysisMock = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/extraction/useExtractionAnalysis", () => ({
     useExtractionAnalysis: (...args: unknown[]) => useAnalysisMock(...args),
 }));
+vi.mock("@/hooks/extraction/useCallerArticleProgress", () => ({
+    useCallerArticleProgress: () => ({valuesByArticle: new Map(), isLoading: true, isError: false, isUnavailable: false}),
+}));
 vi.mock("@/hooks/extraction/useExportPreview", () => ({
     useExportPreview: () => ({data: undefined, isPending: false, isError: false}),
 }));
@@ -40,7 +43,7 @@ function renderDialog(overrides: Partial<Props> = {}) {
                 currentListIds={["a1", "a2"]}
                 scope="included"
                 isManager
-                hasAnalysis
+                kind="extraction"
                 {...overrides}
             />
         </MemoryRouter>,
@@ -129,7 +132,7 @@ describe("HITLExportDialog — an analysis dataset without rows", () => {
     });
 
     it("is not offered where no question can be chosen for the analysis, as in quality assessment", () => {
-        renderDialog({hasAnalysis: false});
+        renderDialog({kind: "quality_assessment"});
         expect(screen.queryByRole("radio", {name: "Analysis dataset"})).not.toBeInTheDocument();
         expect(screen.getByRole("radio", {name: "Publication tables"})).toBeInTheDocument();
     });

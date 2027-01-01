@@ -82,6 +82,7 @@ export function ListFilterPanel({
                             label={field.label}
                             options={field.options ?? []}
                             disabled={field.disabled}
+                            emptyLabel={field.emptyLabel}
                             value={selected}
                             onChange={(v) => updateField(field.id, v)}
                             counts={Object.keys(counts).length > 0 ? counts : undefined}

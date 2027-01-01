@@ -98,6 +98,7 @@ export const overview = {
   includedReportsOne: '{{n}} included article',
   noIncludedReports: 'No included articles yet',
   publishedOfIncluded: '{{published}} of {{included}} published',
+  publishedOutside: 'Selected outside prumo, counted apart: {{published}} of {{n}} published',
   noForm: 'No form yet',
   noTool: 'No tool yet',
 } as const;

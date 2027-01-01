@@ -192,6 +192,22 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(within(card('Quality assessment')).getByText('12 included articles')).toBeInTheDocument();
   });
 
+  it('counts what was selected outside prumo apart, and only when there is some', () => {
+    const LINE = 'Selected outside prumo, counted apart: 1 of 2 published';
+    const {unmount} = renderCards({extraction: {active_templates: 1, in_scope: 12, published: 4, external_in_scope: 2, external_published: 1}});
+    expect(within(card('Data extraction')).getByText('4 of 12 published')).toBeInTheDocument();
+    expect(within(card('Data extraction')).getByText(LINE)).toBeInTheDocument();
+    unmount();
+
+    const only = renderCards({extraction: {active_templates: 1, in_scope: 0, published: 0, external_in_scope: 2, external_published: 1}});
+    expect(within(card('Data extraction')).getByText('No included articles yet')).toBeInTheDocument();
+    expect(within(card('Data extraction')).getByText(LINE)).toBeInTheDocument();
+    only.unmount();
+
+    renderCards();
+    expect(screen.queryByText(/counted apart/)).toBeNull();
+  });
+
   it('says when there is no extraction form', () => {
     renderCards({extraction: {active_templates: 0, in_scope: 3, published: 0}});
 

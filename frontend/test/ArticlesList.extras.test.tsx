@@ -52,7 +52,7 @@ function renderList(visible?: Record<string, boolean>) {
     if (visible) localStorage.setItem("articles-list-visible-columns-v3", JSON.stringify(visible));
     render(
         <MemoryRouter>
-            <ArticlesList
+            <ArticlesList removedDuplicateIds={[]}
                 articles={articles}
                 onArticleClick={vi.fn()}
                 projectId="p1"

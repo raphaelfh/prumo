@@ -139,6 +139,8 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
       toast.error(t('navigation', 'exportDownloadFailed'));
       return;
     }
+    // Downloaded from here or from the message, or gone: the message has nothing more to say.
+    toast.dismiss(job.id);
     if (link.data === 'expired') {
       // The card says it from now on, and a job that fails says so in a message.
       updateJob(job.id, {status: 'failed', error: t('navigation', 'exportExpired')});
@@ -177,8 +179,9 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
         return;
       }
       if (isExportJob(job)) {
-        // It stays until it is closed: the file is what the person waited for.
+        // It stays until the file is downloaded or it is closed: the file is what the person waited for.
         toast.success(t('navigation', 'exportReady'), {
+          id: job.id,
           duration: Infinity,
           action: {label: t('navigation', 'exportDownload'), onClick: () => void downloadExport(job)},
         });

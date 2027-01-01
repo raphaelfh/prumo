@@ -26,8 +26,6 @@ export const scope = {
   previewError: 'prumo could not check which articles can be exported. You can still export.',
   previewOmittedTitle: 'Why articles are left out',
   reasonOutsideScope: 'Outside the chosen articles',
-  reasonNoRun: 'Not started',
-  reasonPending: 'Opened, no answers yet',
   reasonExtract: 'Not finished yet',
   reasonConsensus: 'Finished, not published yet',
   reasonCancelled: 'Cancelled',

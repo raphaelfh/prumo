@@ -51,14 +51,15 @@ class _Report:
     differed: dict[Question, tuple[UUID, frozenset[UUID]]] = field(default_factory=dict)
 
 
-async def _reports_in_review(db: AsyncSession, project_id: UUID) -> list[UUID]:
-    """The included reports and those selected outside prumo; every one without screening."""
+async def _reports_in_review(db: AsyncSession, project_id: UUID) -> tuple[list[UUID], int]:
+    """The included reports and those selected outside prumo, every one without screening; and how
+    many of them only the selection brought."""
     included = await resolve_scope(db, project_id, "included")
     external = await resolve_scope(db, project_id, "external")
     ids = {*included.ids, *external.ids}
     if not ids and included.screening == "unconfigured":
         ids = set((await resolve_scope(db, project_id, "all")).ids)
-    return sorted(ids)
+    return sorted(ids), len(set(external.ids).difference(included.ids))
 
 
 async def _with_earlier_runs(
@@ -192,7 +193,7 @@ async def _form(
 
 async def forms_facts(db: AsyncSession, project_id: UUID) -> MethodsForms:
     """The active forms with a published report, extraction before quality."""
-    in_review = await _reports_in_review(db, project_id)
+    in_review, selected_outside = await _reports_in_review(db, project_id)
     templates = await db.scalars(
         select(ProjectExtractionTemplate)
         .where(
@@ -213,4 +214,4 @@ async def forms_facts(db: AsyncSession, project_id: UUID) -> MethodsForms:
         if found.kept:
             current = [found.runs_by_article[article_id] for article_id in found.kept]
             forms.append(await _form(db, template, current))
-    return MethodsForms(in_review=len(in_review), forms=forms)
+    return MethodsForms(in_review=len(in_review), selected_outside=selected_outside, forms=forms)

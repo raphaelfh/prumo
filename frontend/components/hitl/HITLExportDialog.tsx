@@ -4,7 +4,7 @@
  * One dialog, two surfaces: Data Extraction mounts it with a single
  * template, Quality Assessment with every tool the project has enabled.
  * The multi-tool picker renders only above one template, so the extraction
- * surface is visually unchanged. The one difference by kind is `hasAnalysis`.
+ * surface is visually unchanged. `kind` decides two things: the analysis dataset, and whose answers the worklist counts.
  *
  * Sync uploads stream the blob via the browser; async uploads dispatch a
  * BackgroundJob + toast. Selecting N tools starts N exports and produces N
@@ -32,6 +32,7 @@ import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Label} from "@/components/ui/label";
 import {RadioGroup, RadioGroupItem} from "@/components/ui/radio-group";
+import {statusLabel} from "./ArticleStatusMark";
 import {ExportShapeSelector} from "./ExportShapeSelector";
 import {
     Select,
@@ -51,8 +52,11 @@ import {useEligibleReviewers} from "@/hooks/exports/useEligibleReviewers";
 import {useAuth} from "@/contexts/AuthContext";
 import {startExport} from "@/services/extractionExportService";
 import {useFocusReturn} from "@/hooks/useFocusReturn";
+import {useCallerArticleProgress} from "@/hooks/extraction/useCallerArticleProgress";
 import {useExportPreview} from "@/hooks/extraction/useExportPreview";
 import {useExtractionAnalysis} from "@/hooks/extraction/useExtractionAnalysis";
+import type {ReviewKind} from "@/lib/comparison/permissions";
+import {articleStatus} from "@/lib/hitl/articleStatus";
 import type {ListScope} from "@/lib/scope";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 import {createExtractionExportJob} from "@/types/background-jobs";
@@ -86,21 +90,24 @@ interface HITLExportDialogProps {
     scope: ListScope;
     /** Whether the current user has the project manager role. */
     isManager: boolean;
-    /** The questions of this form can be chosen for the analysis: extraction, not quality assessment. */
-    hasAnalysis?: boolean;
+    /** The questions of a form can be chosen for the analysis, those of a quality tool cannot. */
+    kind: ReviewKind;
 }
 
 type ExportOmitReason = ExtractionExportPreview["omitted"][number]["reason"];
 
 const OMIT_REASON_COPY = {
     outside_scope: "reasonOutsideScope",
-    no_run: "reasonNoRun",
-    pending: "reasonPending",
+    no_run: "reasonExtract",
+    pending: "reasonExtract",
     extract: "reasonExtract",
     consensus: "reasonConsensus",
     cancelled: "reasonCancelled",
     no_decisions_from_reviewer: "reasonNoDecisions",
 } as const satisfies Record<ExportOmitReason, string>;
+
+/** What left an article out is how far it got: the worklist says that, for the reader. */
+const NOT_PUBLISHED: ReadonlySet<ExportOmitReason> = new Set(["no_run", "pending", "extract", "consensus"]);
 
 /** Mirror of the backend SYNC_EXPORT_MAX_ARTICLES (research.md §3). */
 const SYNC_EXPORT_MAX_ARTICLES = 50;
@@ -132,7 +139,7 @@ export function HITLExportDialog({
     currentListIds,
     scope,
     isManager,
-    hasAnalysis = false,
+    kind,
 }: HITLExportDialogProps) {
     const {addJob} = useBackgroundJobs();
     const {user} = useAuth();
@@ -249,6 +256,7 @@ export function HITLExportDialog({
     // tool in this scope. A Codebook carries no article data, so it has none.
     const previewTemplateId = selectedTemplateIds[0] ?? null;
     const previewTemplateName = templates.find((tpl) => tpl.id === previewTemplateId)?.name ?? "";
+    const progress = useCallerArticleProgress(projectId, open ? previewTemplateId : null, kind);
     const scopePreview = useExportPreview(
         projectId,
         open && shape !== "dictionary" && previewTemplateId && modeReady
@@ -285,10 +293,14 @@ export function HITLExportDialog({
     const canSubmit =
         (articleCount > 0 || shape === "dictionary") && !nothingToExport && !readingRows && noRows === null &&
         modeReady && selectedTemplateIds.length > 0 && !submitting;
+    const progressRead = !progress.isLoading && !progress.isError && !progress.isUnavailable;
     const omittedByReason = (() => {
-        const counts = new Map<ExportOmitReason, number>();
-        for (const row of scopePreview.data?.omitted ?? []) {
-            counts.set(row.reason, (counts.get(row.reason) ?? 0) + 1);
+        const counts = new Map<string, number>();
+        for (const {article_id: articleId, reason} of scopePreview.data?.omitted ?? []) {
+            const label = progressRead && NOT_PUBLISHED.has(reason)
+                ? statusLabel(articleStatus(progress.valuesByArticle.get(articleId)))
+                : t("scope", OMIT_REASON_COPY[reason]);
+            counts.set(label, (counts.get(label) ?? 0) + 1);
         }
         return [...counts];
     })();
@@ -582,7 +594,7 @@ export function HITLExportDialog({
                     )}
 
                     {/* 3. Sheets to include */}
-                    <ExportShapeSelector shape={shape} onChange={setShape} hasAnalysis={hasAnalysis}/>
+                    <ExportShapeSelector shape={shape} onChange={setShape} hasAnalysis={kind === "extraction"}/>
 
                     {/* 4. Additional content */}
                     <div className="space-y-3">
@@ -655,9 +667,9 @@ export function HITLExportDialog({
                                         <>
                                             <p className="text-muted-foreground">{t("scope", "previewOmittedTitle")}</p>
                                             <ul className="list-disc pl-4 text-muted-foreground">
-                                                {omittedByReason.map(([reason, count]) => (
-                                                    <li key={reason}>
-                                                        <span>{t("scope", OMIT_REASON_COPY[reason])}</span>{" "}
+                                                {omittedByReason.map(([label, count]) => (
+                                                    <li key={label}>
+                                                        <span>{label}</span>{" "}
                                                         <span className="tabular-nums">{count}</span>
                                                     </li>
                                                 ))}

@@ -167,6 +167,28 @@ describe('RISImportDialog and the search of a file', () => {
     expect(bodies[0].search).toEqual({source: 'scopus', searched_on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/)});
   });
 
+  it.each([
+    ['a file imported again to name its source says so', false, 'Embase recorded as the source of 1 reference'],
+    ['a file whose search was there already records nothing', true, null],
+  ])('%s', async (_what, existed, said) => {
+    const search = {id: 's1', source: 'embase', source_label: null, searched_on: '2026-03-01'};
+    server.use(
+      http.post(URL, () =>
+        HttpResponse.json({
+          ok: true,
+          data: {sync_run_id: 'r1', created: 0, skipped: 1, failed: [], search, search_existed: existed},
+        }),
+      ),
+    );
+    setup();
+    await pick(EMBASE_FILE);
+    await userEvent.click(importButton());
+
+    await screen.findByText(/^1 copy left out/);
+    if (said) expect(screen.getByText(said)).toBeInTheDocument();
+    else expect(screen.queryByText(/recorded as the source/)).toBeNull();
+  });
+
   const bvs = (db: string, n: number) =>
     `TY  - JOUR\nTI  - Study\nDP  - https://pesquisa.bvsalud.org\nDB  - ${db}\nER  - \n`.repeat(n);
   const pickAny = async (text: string) => {

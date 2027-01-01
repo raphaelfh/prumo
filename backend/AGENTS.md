@@ -109,7 +109,8 @@ guard that drifted or was never made.
   `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
   and reads the included set through `included_article_ids`, so its figures never exceed what
-  the records list shows the same role; it adds no predicate. Its references are
+  the records list shows the same role; it adds no predicate. A stage card counts the external scope apart
+  (`external_in_scope`), and the diagram's included box and Methods add it to the included set: one total in the three. Its references are
   `prisma_service.identification`, the figures Reporting prints; a full text needs a PDF while it has no
   outcome and no MAIN file (`frontend/lib/screening/pdfFilter.ts` is the twin in the list). The one next
   action, and its order, is `project_overview_actions.choose_next_action`. Export

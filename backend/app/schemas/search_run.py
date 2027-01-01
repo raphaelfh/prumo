@@ -211,6 +211,11 @@ class SearchFileRead(BaseModel):
 
     file_name: str | None
     imported: int
+    repeated: int = Field(
+        default_factory=lambda: 0,
+        description="Of `imported`, further copies of a record of the same file: counted there, and "
+        "only once among the records identified.",
+    )
     refused: int
     complete: bool
     last_import: datetime
@@ -259,6 +264,11 @@ class SearchRow(SearchRunRef):
     reading: str | None
     skipped: list[str]
     imported: int
+    repeated: int = Field(
+        default_factory=lambda: 0,
+        description="Of `imported`, further copies of a record of the same file: counted there, and "
+        "only once among the records identified.",
+    )
     refused: int
     files: list[SearchFileRead]
     import_run: SearchImportRead | None = Field(description="Only for a search run in prumo.")

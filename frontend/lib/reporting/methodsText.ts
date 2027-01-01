@@ -206,6 +206,8 @@ function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null):
 
 function retrievalLines(facts: MethodsFacts): string[] {
   const n = facts.reports_not_retrieved;
+  // Full text is on and no report got there yet: nothing was sought, so nothing was retrieved.
+  if (n !== null && facts.counts.sought_for_retrieval === 0) return [];
   const line =
     n === null
       ? t('reporting', 'mRetrievalUnrecorded')

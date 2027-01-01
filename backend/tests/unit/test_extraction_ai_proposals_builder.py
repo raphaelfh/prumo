@@ -142,7 +142,7 @@ def test_value_of_an_absent_proposal_is_its_code() -> None:
         (export_value("absent", absent_code="not_applicable"), "Answered"),
         (export_value(value_text="NI", value_label="No information"), "Answered"),
         (export_value(value_num=0), "Answered"),
-        (export_value(other_text="Registry data"), "Answered"),
+        (export_value(other_texts=("Registry data",)), "Answered"),
     ],
 )
 def test_finding_nothing_is_told_apart_from_an_answer(value: ExportValue, result: str) -> None:
@@ -155,7 +155,7 @@ def test_value_of_a_select_is_its_code_not_its_label() -> None:
 
 
 def test_what_the_ai_typed_under_other_has_its_own_column() -> None:
-    picked = export_value(value_text="cohort", other_text="Registry data")
+    picked = export_value(value_text="cohort", other_texts=("Registry data",))
     cells = _cells(_spec(_layout(_ai_row(value=picked))))
     assert (cells["value"], cells["other_text"]) == ("cohort", "Registry data")
 
