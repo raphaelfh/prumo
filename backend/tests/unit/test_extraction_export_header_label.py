@@ -25,6 +25,9 @@ from app.services.exports.rater_labels import short_id
         # PubMed form: surname, then initials.
         (["Nguyen T"], 2017, "Nguyen 2017"),
         (["van der Berg JA"], 2017, "van der Berg 2017"),
+        (["Smith J.A."], 2017, "Smith 2017"),
+        (["Smith J. A."], 2017, "Smith 2017"),
+        (["Müller Ö"], 2017, "Müller 2017"),
         # No year — bare surname.
         (["De Feo, Carlo"], None, "De Feo"),
     ],

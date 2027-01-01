@@ -43,6 +43,7 @@ from app.schemas.hitl_session import (
     TemplatePortableRefusalDetails,
 )
 from app.schemas.template_portable import (
+    IMPORTING,
     PORTABLE_FORMAT_VERSION,
     PortableField,
     PortableSection,
@@ -141,7 +142,7 @@ def parse_portable_document(raw: dict[str, Any]) -> PortableTemplate:
     if kind != TemplateKind.EXTRACTION.value:
         raise TemplateImportWrongKindError(kind)
     try:
-        return PortableTemplate.model_validate(raw)
+        return PortableTemplate.model_validate(raw, context=IMPORTING)
     except ValidationError as exc:
         raise TemplateImportInvalidError(exc) from exc
 
