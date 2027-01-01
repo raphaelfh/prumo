@@ -7,6 +7,7 @@ import {pages} from './pages';
 import {auth} from './auth';
 import {extraction} from './extraction';
 import {qa} from './qa';
+import {hitl} from './hitl';
 import {articles} from './articles';
 import {project} from './project';
 import {consensus} from './consensus';
@@ -78,6 +79,7 @@ const copy = {
     auth,
     extraction,
     qa,
+    hitl,
     articles,
     project,
     consensus,

@@ -13,7 +13,7 @@ export const consensus = {
     projectDefaultDesc:
         'Used for any template that does not have its own override.',
     currentDefaultLabel: 'Current',
-    currentSystemDefault: 'System default (1 reviewer, unanimous)',
+    currentSystemDefault: 'System default: every reviewer must agree',
     saveProjectDefault: 'Save project default',
     resetProjectDefault: 'Reset to system default',
 

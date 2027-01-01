@@ -80,9 +80,10 @@ export function useArticleSelection({
 }: UseArticleSelectionOptions): UseArticleSelectionReturn {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
+  const allIds = new Set(allArticleIds);
   const hasActiveFilters =
     allArticleIds.length !== visibleArticleIds.length ||
-    !visibleArticleIds.every(id => allArticleIds.includes(id));
+    !visibleArticleIds.every(id => allIds.has(id));
 
   const isAllSelected =
     visibleArticleIds.length > 0 && visibleArticleIds.every(id => selectedIds.has(id));
@@ -133,7 +134,3 @@ export function useArticleSelection({
     hasActiveFilters,
   };
 }
-
-
-
-

@@ -41,9 +41,9 @@ export const screening = {
   affectedMore: 'and {{n}} more',
   startScreeningTitle: 'Start screening?',
   startScreeningNotice:
-    '{{n}} articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+    '{{n}} articles already have extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
   startScreeningNoticeOne:
-    '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+    '1 article already has extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
   markSelected: 'Mark them as selected outside prumo. You find them under Externally selected.',
   markSelectedOne: 'Mark it as selected outside prumo. You find it under Externally selected.',
   configureSave: 'Save',

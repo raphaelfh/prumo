@@ -26,7 +26,9 @@ const READY = {
   truncated: false,
 };
 
-function view(data: object, isManager = true, onRequest?: (url: URL) => void) {
+const MEMBER = {role: 'reviewer' as const, isManager: false, loading: false, reload: vi.fn()};
+
+function view(data: object, onRequest?: (url: URL) => void) {
   server.use(http.get(URL_, ({request}) => {
     onRequest?.(new URL(request.url));
     return HttpResponse.json({ok: true, data});
@@ -35,7 +37,7 @@ function view(data: object, isManager = true, onRequest?: (url: URL) => void) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <QualitySummaryBody projectId="p1" scope="included" templateId="tpl" isManager={isManager} />
+        <QualitySummaryBody projectId="p1" scope="included" templateId="tpl" member={MEMBER} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -44,13 +46,13 @@ function view(data: object, isManager = true, onRequest?: (url: URL) => void) {
 describe('QualitySummaryBody', () => {
   it('sends the scope and the template to the read', async () => {
     let seen: URL | null = null;
-    view(READY, true, (u) => { seen = u; });
+    view(READY, (u) => { seen = u; });
     await screen.findByRole('table');
     expect(seen!.searchParams.get('scope')).toBe('included');
     expect(seen!.searchParams.get('template_id')).toBe('tpl');
   });
 
-  it('renders the domain by report matrix with the overall judgment', async () => {
+  it('renders the domain by article matrix with the overall judgment', async () => {
     view(READY);
     const table = await screen.findByRole('table');
     expect(within(table).getByRole('columnheader', {name: 'Participants'})).toBeInTheDocument();
@@ -65,7 +67,7 @@ describe('QualitySummaryBody', () => {
     expect(screen.queryByRole('note')).toBeNull();
     unmount();
     view({...READY, truncated: true});
-    expect(await screen.findByRole('note')).toHaveTextContent(/only the first reports/i);
+    expect(await screen.findByRole('note')).toHaveTextContent(/only the first articles/i);
   });
 
   it('renders one column per derived overall', async () => {
@@ -111,25 +113,18 @@ describe('QualitySummaryBody', () => {
     expect(await download(READY)).not.toContain('data-role="note"');
     const cut = await download({...READY, truncated: true});
     const lines = [...cut.matchAll(/<text[^>]*data-role="note"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
-    expect(lines.join(' ')).toMatch(/^The table and plot show only the first reports in scope;/);
-    expect(lines.join(' ')).toMatch(/Export the assessment to get every report\.$/);
+    expect(lines.join(' ')).toMatch(/^The table and plot show only the first articles in scope;/);
+    expect(lines.join(' ')).toMatch(/Export the assessment to get every article\.$/);
   });
 
-  it('links a manager without a template to Configuration', async () => {
+  it('shows the one "no tool" state when the tool was switched off meanwhile', async () => {
     view({...READY, status: 'no_template', template_id: null, rows: [], domains: [], traffic_light: false});
-    const link = await screen.findByRole('link', {name: /open configuration/i});
-    expect(link).toHaveAttribute('href', '/projects/p1?tab=quality&qaTab=configuration');
+    expect(await screen.findByText('The project manager has not chosen a tool yet.')).toBeInTheDocument();
   });
 
-  it('has a plain note for a member when there is no template', async () => {
-    view({...READY, status: 'no_template', template_id: null, rows: [], domains: [], traffic_light: false}, false);
-    expect(await screen.findByText(/no assessment template/i)).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: /configuration/i})).toBeNull();
-  });
-
-  it('shows a no-report notice', async () => {
+  it('says when nothing is published yet', async () => {
     view({...READY, status: 'no_reports', rows: [], domains: []});
-    expect(await screen.findByText(/no reports with finalized assessments/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no assessment is published yet/i)).toBeInTheDocument();
   });
 
   it('shows an error state with retry', async () => {
@@ -138,7 +133,7 @@ describe('QualitySummaryBody', () => {
     render(
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <QualitySummaryBody projectId="p1" scope="all" templateId={null} isManager />
+          <QualitySummaryBody projectId="p1" scope="all" templateId="tpl" member={MEMBER} />
         </MemoryRouter>
       </QueryClientProvider>,
     );
