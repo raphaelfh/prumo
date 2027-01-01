@@ -9,13 +9,18 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import event, func, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError
 from app.main import app
 from app.models.article import ArticleFile
-from app.models.extraction import ExtractionRun, ExtractionRunStage
+from app.models.extraction import (
+    ExtractionEntityType,
+    ExtractionField,
+    ExtractionRun,
+    ExtractionRunStage,
+)
 from app.models.extraction_versioning import TemplateKind
 from app.models.screening import FULL_TEXT
 from app.repositories.extraction_reviewer_ready_repository import (
@@ -31,7 +36,8 @@ from app.services.protocol_version_service import (
     latest_version_number,
     versioned_write,
 )
-from app.services.template_versioning import clone_template
+from app.services.template_create_service import create_blank_template
+from app.services.template_versioning import TemplateVersionService, clone_template
 from tests.integration.conftest import CHARMS_GLOBAL_ID, clone_charms
 from tests.integration.fixtures.review_scope import (
     MANAGER,
@@ -424,7 +430,7 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     assert (await step(MANAGER), await step(reviewer)) == (("set_up_extraction", 2), None)
 
     extraction = await runs(CHARMS_GLOBAL_ID, TemplateKind.EXTRACTION)
-    assert await step(MANAGER) == ("open_included_reports", 2)
+    assert await step(MANAGER) == ("extract_reports", 2)
     assert await step(reviewer) == ("extract_reports", 2)
     # A colleague's mark moves nothing of mine; my own does.
     ready = ExtractionReviewerReadyRepository(db)
@@ -436,19 +442,87 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     extraction[1].stage = ExtractionRunStage.CONSENSUS.value
     await db.flush()
     assert await step(reviewer) is None
+    assert await step(MANAGER) == ("publish_extraction", 2)
     extraction[1].stage = ExtractionRunStage.EXTRACT.value
     await db.flush()
     assert await step(reviewer) == ("extract_reports", 1)
+    assert await step(MANAGER) == ("extract_reports", 1)
     await ready.upsert(run_id=extraction[1].id, reviewer_id=reviewer, is_ready=True)
-    assert await step(reviewer) is None
+    # What a colleague finished is not told.
+    assert (await step(MANAGER), await step(reviewer)) == (("extract_reports", 1), None)
 
     await publish(extraction)
     assert (await step(MANAGER), await step(reviewer)) == (("choose_quality_tool", 2), None)
     quality = await runs(GLOBAL_PROBAST_ID, TemplateKind.QUALITY_ASSESSMENT)
-    assert await step(MANAGER) == ("open_quality_reports", 2)
+    assert await step(MANAGER) == ("assess_reports", 2)
     assert await step(reviewer) == ("assess_reports", 2)
     await publish(quality)
     assert await step(MANAGER) == await step(reviewer) == ("open_reporting", 2)
+
+
+async def test_a_form_nobody_published_is_published_before_anybody_extracts(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="none")
+    article = await make_screening_article(db_session, project_id)
+    [assignment] = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await add_decision(db_session, assignment, MANAGER, "include")
+    form = await create_blank_template(
+        db_session, project_id=project_id, name="Mine", description=None, user_id=MANAGER
+    )
+
+    async def step() -> str | None:
+        action = (await _overview(db_session, MANAGER, project_id)).next_action
+        return action and action.label_key
+
+    assert await step() == "set_up_extraction"  # it asks nothing yet
+    section = await db_session.scalar(
+        select(ExtractionEntityType.id).where(
+            ExtractionEntityType.project_template_id == form.project_template_id
+        )
+    )
+    db_session.add(
+        ExtractionField(entity_type_id=section, name="n", label="Size", field_type="number")
+    )
+    await db_session.flush()
+    assert await step() == "publish_form"
+
+    await TemplateVersionService(db_session).republish(
+        project_id=project_id,
+        project_template_id=form.project_template_id,
+        user_id=MANAGER,
+    )
+    assert await step() == "extract_reports"
+
+
+@pytest.mark.parametrize(
+    ("column", "written", "step"),
+    [
+        ("eligibility_criteria", {}, "plan_eligibility"),
+        ("eligibility_criteria", {"exclusion": ["Animal studies"]}, "set_up_screening"),
+        (
+            "picots_config_ai_review",
+            {"population": {"description": "Adults"}},
+            "set_up_screening",
+        ),
+    ],
+)
+async def test_exclusion_criteria_or_the_question_are_a_plan(
+    db_session: AsyncSession, column: str, written: dict[str, Any], step: str
+) -> None:
+    project_id = await make_project(db_session)
+    await make_screening_article(db_session, project_id)
+    await db_session.execute(
+        text(f"UPDATE public.projects SET {column} = CAST(:w AS jsonb) WHERE id = :p"),
+        {"w": json.dumps(written), "p": project_id},
+    )
+
+    view = await _overview(db_session, MANAGER, project_id)
+
+    assert view.next_action is not None
+    assert view.next_action.label_key == step
+    assert view.protocol.question_written is ("population" in written)
 
 
 async def test_protocol_counts(db_session: AsyncSession) -> None:

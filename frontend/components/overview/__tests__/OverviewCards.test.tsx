@@ -168,6 +168,15 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(screen.getByText('No eligibility criteria yet · 7 to register')).toBeInTheDocument();
   });
 
+  it('shows the exclusion criteria of a protocol with no other, and a question without criteria', () => {
+    const protocol = {inclusion_criteria: 0, needed_missing: 9, needed_total: 16, to_register: 0, question_written: true};
+    const {unmount} = renderCards({protocol: {...protocol, exclusion_reasons: 2}});
+    expect(screen.getByText('0 inclusion criteria · 2 exclusion reasons')).toBeInTheDocument();
+    unmount();
+    renderCards({protocol: {...protocol, exclusion_reasons: 0}});
+    expect(screen.getByText('Question written, no criteria yet')).toBeInTheDocument();
+  });
+
   it('says all needed fields are filled when the protocol is complete', () => {
     renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 0, needed_total: 16, to_register: 0}});
 

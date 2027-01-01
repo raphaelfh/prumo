@@ -45,8 +45,8 @@ function Card({title, search, phase, children}: {title: string; search: string; 
 function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) {
   const {inclusion_criteria: criteria, needed_missing: missing, needed_total: total} = protocol;
   const facts = [
-    ...(criteria === 0
-      ? [t('overview', 'noEligibility')]
+    ...(criteria + protocol.exclusion_reasons === 0
+      ? [t('overview', protocol.question_written ? 'questionOnly' : 'noEligibility')]
       : [
           count('inclusionCriteria', criteria, 'inclusionCriteriaOne'),
           count('exclusionReasons', protocol.exclusion_reasons, 'exclusionReasonsOne'),

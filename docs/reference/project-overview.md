@@ -29,18 +29,22 @@ viewer gets none.
 | `screen_full_text` | reviewer | full texts with a PDF wait for the caller |
 | `attach_missing_pdfs` | reviewer | the caller's full texts that are left have no PDF |
 | `import_references` | manager | there are no references |
-| `plan_eligibility` | manager | there is no inclusion criterion |
+| `plan_eligibility` | manager | no criterion of either side and no element of the question is written, and nobody chose who decides or answered a record |
 | `compare_duplicates` | manager | groups of possible duplicates wait |
 | `set_up_screening` | manager | nobody chose who decides |
 | `attach_missing_pdfs` | manager | a full text needs a PDF |
-| `set_up_extraction` | manager | articles are included and there is no form |
-| `open_included_reports` | manager | an included article has no published extraction |
+| `publish_form` | manager | articles are included and the form has questions, but none that is published |
+| `set_up_extraction` | manager | articles are included and there is no form, or one without a question |
+| `publish_extraction` | manager | the answers of an article are being compared, or the caller has finished every article that is not published |
+| `extract_reports` | manager, reviewer | an included article is not finished by the caller |
 | `choose_quality_tool` | manager | there is no quality tool |
-| `open_quality_reports` | manager | an included article has no published assessment |
-| `extract_reports`, `assess_reports` | reviewer | an included article is not finished by the caller |
+| `publish_quality`, `assess_reports` | as for the extraction | the same, for the assessments |
 | `open_reporting` | manager, reviewer | every record has an outcome and every included article is published in both stages |
 
 Until somebody chose who decides, a manager gets the steps of the set-up and not the records to screen.
+Whether a colleague finished an article is never told: a manager who finished theirs is sent to
+publish. The rule is `_open_reports` in `services/project_overview_actions.py`.
+
 With no step left, the page says whether records still wait for other people.
 
 An empty project shows the ways to get references (`components/articles/ProjectEntryActions.tsx`) and how

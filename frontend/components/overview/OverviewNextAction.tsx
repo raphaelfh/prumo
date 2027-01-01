@@ -62,30 +62,31 @@ const ACTIONS: Record<NextAction['label_key'], ActionCopy> = {
     reasonOne: 'includedReportsOne',
     line: 'lineSetUpExtraction',
   },
+  publish_form: {label: 'actionPublishForm', reason: 'reasonFormNotPublished', line: 'linePublishForm'},
   extract_reports: {
     label: 'actionOpenExtraction',
     reason: 'reasonToExtract',
     reasonOne: 'reasonToExtractOne',
-    line: 'cardExtraction',
+    line: 'lineToAnswer',
   },
-  open_included_reports: {
+  publish_extraction: {
     label: 'actionOpenExtraction',
-    reason: 'reasonNotPublished',
-    reasonOne: 'reasonNotPublishedOne',
-    line: 'cardExtraction',
+    reason: 'reasonToPublish',
+    reasonOne: 'reasonToPublishOne',
+    line: 'lineToPublish',
   },
   choose_quality_tool: {label: 'actionChooseQualityTool', reason: 'reasonNoQualityTool', line: 'lineNoQualityTool'},
   assess_reports: {
     label: 'actionOpenQuality',
     reason: 'reasonToAssess',
     reasonOne: 'reasonToAssessOne',
-    line: 'cardQuality',
+    line: 'lineToAnswer',
   },
-  open_quality_reports: {
+  publish_quality: {
     label: 'actionOpenQuality',
-    reason: 'reasonNotPublished',
-    reasonOne: 'reasonNotPublishedOne',
-    line: 'cardQuality',
+    reason: 'reasonToPublishQuality',
+    reasonOne: 'reasonToPublishQualityOne',
+    line: 'lineToPublish',
   },
   open_reporting: {label: 'actionOpenReporting', reason: 'reasonAllPublished', line: 'lineAllPublished'},
 };
@@ -107,10 +108,12 @@ export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {
       </section>
     );
   }
-  const {label, reason, reasonOne, line} = ACTIONS[action.label_key];
-  const isCounted = t('overview', reason).includes('{{n}}');
+  // Another version of the server can name a step this one does not know: its link is enough.
+  const known = ACTIONS[action.label_key] as ActionCopy | undefined;
+  const isCounted = known !== undefined && t('overview', known.reason).includes('{{n}}');
   // An older API sends no figure: then only "Next step" is known.
-  const said = !isCounted || action.count ? count(reason, action.count ?? 0, reasonOne) : null;
+  const said = known && (!isCounted || action.count) ? count(known.reason, action.count ?? 0, known.reasonOne) : null;
+  const label = t('overview', known?.label ?? 'actionUnknown');
   return (
     <section
       aria-label={title}
@@ -118,13 +121,13 @@ export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {
     >
       <div className="min-w-0">
         <h3 className="text-base font-semibold text-foreground">{said ?? title}</h3>
-        {said !== null && <p className="text-[13px] text-muted-foreground">{line ? t('overview', line) : title}</p>}
+        {said !== null && <p className="text-[13px] text-muted-foreground">{known?.line ? t('overview', known.line) : title}</p>}
       </div>
       <Button asChild className="w-fit shrink-0">
         {action.label_key === 'plan_eligibility' ? (
-          <EligibilityLink>{t('overview', label)}</EligibilityLink>
+          <EligibilityLink>{label}</EligibilityLink>
         ) : (
-          <Link to={{search: action.href}}>{t('overview', label)}</Link>
+          <Link to={{search: action.href}}>{label}</Link>
         )}
       </Button>
     </section>

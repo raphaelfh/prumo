@@ -129,11 +129,12 @@ describe('OverviewTab next action', () => {
     resolve_conflicts: 'Resolve records',
     attach_missing_pdfs: 'Attach missing PDFs',
     set_up_extraction: 'Set up data extraction',
+    publish_form: 'Open the form',
     extract_reports: 'Open data extraction',
-    open_included_reports: 'Open data extraction',
+    publish_extraction: 'Open data extraction',
     choose_quality_tool: 'Choose a quality tool',
     assess_reports: 'Open quality assessment',
-    open_quality_reports: 'Open quality assessment',
+    publish_quality: 'Open quality assessment',
     open_reporting: 'Open Reporting',
   };
 
@@ -218,6 +219,11 @@ describe('OverviewTab next step reason', () => {
     return within(await screen.findByRole('region', {name: 'Next step'}));
   };
 
+  it('still opens a step that only another version of the server knows', async () => {
+    const step = await serveReason('open_included_reports' as Action['label_key'], 3);
+    expect(step.getByRole('link', {name: 'Open'})).toHaveAttribute('href', expect.stringContaining('tab=articles'));
+  });
+
   it.each<[Action['label_key'], number | null, string, string]>([
     ['compare_duplicates', 1, '1 group of possible duplicates to compare', 'Compare them first, so that nobody screens the same record twice.'],
     ['compare_duplicates', 6, '6 groups of possible duplicates to compare', 'Compare them first, so that nobody screens the same record twice.'],
@@ -233,12 +239,14 @@ describe('OverviewTab next step reason', () => {
     ['set_up_screening', null, 'Screening has not started', 'Next step'],
     ['import_references', null, 'No references yet', 'Next step'],
     ['set_up_extraction', 1, '1 included article', 'Choose what data to extract from them.'],
-    ['extract_reports', 1, '1 article for you to extract', 'Data extraction'],
-    ['extract_reports', 4, '4 articles for you to extract', 'Data extraction'],
-    ['open_included_reports', 5, '5 included articles are not published yet', 'Data extraction'],
-    ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every included article is published.'],
-    ['assess_reports', 2, '2 articles for you to assess', 'Quality assessment'],
-    ['open_quality_reports', 1, '1 included article is not published yet', 'Quality assessment'],
+    ['publish_form', null, 'The extraction form is not published yet', 'Publish it, so that people can answer its questions.'],
+    ['extract_reports', 1, '1 article to extract', 'Answer the questions of each article, then finish it.'],
+    ['extract_reports', 4, '4 articles to extract', 'Answer the questions of each article, then finish it.'],
+    ['publish_extraction', 1, 'Data of 1 article to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
+    ['publish_extraction', 5, 'Data of 5 articles to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
+    ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every included article is published. This step is optional: without it, go to Reporting.'],
+    ['assess_reports', 2, '2 articles to assess', 'Answer the questions of each article, then finish it.'],
+    ['publish_quality', 1, 'Assessment of 1 article to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
     ['open_reporting', null, 'Every included article is published', 'The flow diagram and the methods are in Reporting.'],
   ])('says why for %s with %s', async (labelKey, n, reason, context) => {
     const panel = await serveReason(labelKey, n);

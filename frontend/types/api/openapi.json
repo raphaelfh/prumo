@@ -16857,11 +16857,12 @@
               "resolve_conflicts",
               "attach_missing_pdfs",
               "set_up_extraction",
+              "publish_form",
               "extract_reports",
-              "open_included_reports",
+              "publish_extraction",
               "choose_quality_tool",
               "assess_reports",
-              "open_quality_reports",
+              "publish_quality",
               "open_reporting"
             ],
             "title": "Label Key",
@@ -16945,6 +16946,11 @@
             "description": "Protocol fields the project needs, registration left out.",
             "title": "Needed Total",
             "type": "integer"
+          },
+          "question_written": {
+            "description": "Whether an element of the question has a text.",
+            "title": "Question Written",
+            "type": "boolean"
           },
           "to_register": {
             "description": "Fields needed only to register the review and still short.",

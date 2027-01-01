@@ -25,6 +25,9 @@ from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.extraction_reviewer_ready_repository import (
     ExtractionReviewerReadyRepository,
 )
+from app.repositories.extraction_template_version_repository import (
+    ExtractionTemplateVersionRepository,
+)
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -144,8 +147,10 @@ async def _stage(
 ) -> tuple[OverviewStage, StageFacts]:
     """The card of a stage, and with ``reviewer_id`` how many reports are left for them: those
     whose current run still takes answers, or that have none, and that they have not marked as
-    finished. It reads only their own mark, so it says nothing of a colleague."""
+    finished. It reads only their own mark, so it says nothing of a colleague. A form that was
+    published with no question asks nobody anything: no report is left for it."""
     template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
+    questions = await ExtractionTemplateVersionRepository(db).questions_of(template_ids)
     resolver = CurrentRunResolver(db)
     published: set[UUID] = set()
     comparing: set[UUID] = set()
@@ -161,8 +166,9 @@ async def _stage(
             a for a, run in runs.items() if run.stage == ExtractionRunStage.CONSENSUS.value
         }
         article_of |= {run.id: a for a, run in runs.items()}
+    asking = sum(published for published, _ in questions)
     yours = 0
-    if reviewer_id is not None and template_ids:
+    if reviewer_id is not None and asking:
         ready = await ExtractionReviewerReadyRepository(db).ready_run_ids(
             reviewer_id=reviewer_id, run_ids=article_of.keys()
         )
@@ -172,7 +178,13 @@ async def _stage(
     card = OverviewStage(
         active_templates=len(template_ids), in_scope=len(in_scope), published=len(published)
     )
-    return card, StageFacts(templates=len(template_ids), published=len(published), yours=yours)
+    return card, StageFacts(
+        templates=asking,
+        published=len(published),
+        comparing=len(comparing - published),
+        yours=yours,
+        unpublished_form=not asking and any(drafted for _, drafted in questions),
+    )
 
 
 async def build_overview(
@@ -229,7 +241,8 @@ async def build_overview(
             can_review=roles.can_review,
             can_arbitrate=roles.can_arbitrate,
             total_references=found.total,
-            inclusion_criteria=protocol.inclusion_criteria,
+            eligibility_planned=protocol.inclusion_criteria + protocol.exclusion_reasons > 0
+            or protocol.question_written,
             duplicate_groups=duplicate_groups or 0,
             screening_configured=policy.configured,
             missing_pdfs=len(missing_pdfs),
