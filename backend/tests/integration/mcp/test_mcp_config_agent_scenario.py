@@ -103,7 +103,6 @@ async def test_blank_template_to_published_questionnaire(
             project_id=P,
             name="Scenario questionnaire",
             description=None,
-            framework="CUSTOM",
             user_id=SEED.primary_profile,
         )
     ).project_template_id
@@ -170,8 +169,17 @@ async def test_blank_template_to_published_questionnaire(
     assert details["after"]["eligibility_criteria"] == eligibility
 
     # 4. The questionnaire: a repeating section keyed by its entity-key
-    # question, and a single section with a coded select; every question
-    # carries AI instructions.
+    # question, and a coded select in the section a new form starts with;
+    # every question carries AI instructions.
+    form = structured(
+        await call_tool(
+            mcp_client,
+            pat_primary_rw,
+            "get_template",
+            {"project_id": str(P), "template_id": str(template_id), "view": "draft"},
+        )
+    )
+    [study_id] = [section["section_id"] for section in form["sections"]]
     sections = await edit(
         [
             {
@@ -180,10 +188,9 @@ async def test_blank_template_to_published_questionnaire(
                 "cardinality": "many",
                 "entry_label": "Model",
             },
-            {"op": "add_section", "label": "Study", "cardinality": "one"},
         ]
     )
-    models_id, study_id = (op["section_id"] for op in sections["applied"])
+    [models_id] = [op["section_id"] for op in sections["applied"]]
     questions = await edit(
         [
             {
@@ -228,11 +235,11 @@ async def test_blank_template_to_published_questionnaire(
     assert changes["fingerprint"] == fingerprint == keyed["draft_fingerprint"]
 
     # 6. Nothing blocks; the only items are the template's pending draft and
-    # its empty v1 baseline (a blank template publishes an empty version).
+    # its v1 baseline (a blank template publishes one section, no question).
     ready = await _readiness(mcp_client, pat_primary_rw)
     assert ready["summary"]["block"] == 0
     assert ready["summary"]["ok"] is True
-    assert _codes(ready) == {"DRAFT_PENDING_PUBLISH", "TEMPLATE_NARROW_BASELINE"}
+    assert _codes(ready) == {"DRAFT_PENDING_PUBLISH", "EMPTY_SECTION"}
     assert all(item["subject"]["id"] == str(template_id) for item in ready["items"])
 
     # 7. A manager publishes in prumo (REST), with the fingerprint they reviewed.
