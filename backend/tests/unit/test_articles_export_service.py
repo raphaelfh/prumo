@@ -5,6 +5,7 @@ ArticlesExportService plus the module-level pure helpers.
 """
 
 import io
+import re
 import uuid
 import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -56,6 +57,10 @@ def make_service(
     storage: MagicMock | None = None,
 ) -> ArticlesExportService:
     db = AsyncMock()
+    found = MagicMock()
+    found.scalar_one_or_none.return_value = MagicMock()
+    found.scalar_one_or_none.return_value.name = "Ação em saúde"
+    db.execute.return_value = found
     if storage is None:
         storage = AsyncMock()
     return ArticlesExportService(db=db, user_id="user-abc", storage=storage, trace_id="t-1")
@@ -290,7 +295,7 @@ class TestRunExportFileScope:
                 uuid.uuid4(), [arts[0].id], ["csv"], "none"
             )
         assert ct == "text/csv"
-        assert fname == "articles_export.csv"
+        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.csv", fname)
         assert b"T1" in content
 
     def test_text_that_looks_like_a_formula_stays_text(self) -> None:
@@ -307,7 +312,7 @@ class TestRunExportFileScope:
                 uuid.uuid4(), [arts[0].id], ["ris"], "none"
             )
         assert ct == "application/x-research-info-systems"
-        assert fname == "articles_export.ris"
+        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.ris", fname)
         assert b"TY  - JOUR" in content
 
     @pytest.mark.asyncio
@@ -319,7 +324,7 @@ class TestRunExportFileScope:
                 uuid.uuid4(), [arts[0].id], ["rdf"], "none"
             )
         assert ct == "application/rdf+xml"
-        assert fname == "articles_export.rdf"
+        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.rdf", fname)
 
     @pytest.mark.asyncio
     async def test_multiple_formats_returns_zip(self) -> None:
@@ -331,9 +336,9 @@ class TestRunExportFileScope:
             )
         assert ct == "application/zip"
         zf = zipfile.ZipFile(io.BytesIO(content))
-        names = zf.namelist()
-        assert "articles_export.csv" in names
-        assert "articles_export.ris" in names
+        stem = fname.removesuffix(".zip")
+        assert stem.startswith("Acao_em_saude_articles_")
+        assert zf.namelist() == [f"{stem}.csv", f"{stem}.ris"]
 
 
 # ---------------------------------------------------------------------------
@@ -363,7 +368,7 @@ class TestRunExportMainOnly:
         assert ct == "application/zip"
         zf = zipfile.ZipFile(io.BytesIO(content))
         names = zf.namelist()
-        assert "articles_export.csv" in names
+        assert fname.replace(".zip", ".csv") in names
         assert "paper.pdf" in names
         assert skipped == []
 

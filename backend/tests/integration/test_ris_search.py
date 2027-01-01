@@ -24,7 +24,7 @@ from app.schemas.article_import import RisArticleRecord, RisImportRequest
 from app.schemas.search_run import ImportSearch, RisFileSeen, SearchRunRef
 from app.services.article_ris_import_service import ArticleRisImportService
 from app.services.prisma_service import prisma_counts
-from app.services.search.identified import identified_by_source
+from app.services.search.identified import identified_by_source, named_sources
 from app.services.search.runs import seen_file
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
@@ -191,6 +191,47 @@ async def test_file_logged_after(session_factory: Factory) -> None:
         assert await _counts(session_factory, pid) == {"central": 2}
         assert answer.search is not None
         assert await _links(session_factory, pid) == [answer.search.id] * 2
+
+
+async def test_each_article_has_the_source_it_counts_under(session_factory: Factory) -> None:
+    """None while its file has no source; an ``other`` one by the name it was given."""
+
+    async def named() -> dict[tuple[str, str | None], int]:
+        async with session_factory() as session:
+            read = await named_sources(session, pid)
+        return {(s.source, s.label): len(set(s.article_ids)) for s in read}
+
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, _plain(3))
+        assert await named() == {}
+
+        await import_file(session_factory, pid, _plain(3), search=_other("PsycINFO"))
+        await import_file(
+            session_factory, pid, [embase_record("L1")], sha=OTHER_SHA, search=_search()
+        )
+
+        assert await named() == {("other", "PsycINFO"): 3, ("embase", None): 1}
+
+
+async def test_the_sources_of_the_records_are_for_members(
+    client_as_manager: AsyncClient, session_factory: Factory
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, _plain(2), search=_search())
+        answer = await client_as_manager.get(f"/api/v1/projects/{pid}/record-sources")
+
+    assert answer.status_code == 200
+    [source] = answer.json()["data"]["sources"]
+    assert (source["source"], len(source["article_ids"])) == ("embase", 2)
+
+
+async def test_the_sources_of_the_records_are_closed_to_an_outsider(
+    client_as_outsider: AsyncClient, session_factory: Factory
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        answer = await client_as_outsider.get(f"/api/v1/projects/{pid}/record-sources")
+
+    assert answer.status_code == 403
 
 
 async def test_an_unfinished_file_is_logged_as_it_goes_on(session_factory: Factory) -> None:

@@ -32,7 +32,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schemas.prisma import PrismaSourceCount
+from app.schemas.prisma import PrismaSourceCount, RecordSource
 
 #: The statuses of an event that found a record.
 FOUND_STATUSES = (
@@ -56,7 +56,7 @@ PROOF_STATUSES = tuple(status for status in FOUND_STATUSES if status != "duplica
 # and read by window per article. Just after a large import the planner still
 # expects a handful of rows, and a join between such sets becomes a nested loop
 # that does not finish.
-_IDENTIFIED = text(f"""
+_ORIGIN = f"""
 WITH searches AS (
     SELECT id, source AS src, CASE WHEN source = 'other' THEN lower(source_label) ELSE '' END AS lbl,
            source_label, kind, searched_on, created_at, withdrawn_at IS NULL AS live
@@ -122,13 +122,18 @@ sourced AS (
     WINDOW article AS (PARTITION BY article_id)
 ),
 origin AS (
-    SELECT coalesce(max(own_src), max(art_chan)) AS src, coalesce(max(own_lbl), '') AS lbl,
+    SELECT article_id, max(art_chan) AS chan,
+           coalesce(max(own_src), max(art_chan)) AS src, coalesce(max(own_lbl), '') AS lbl,
            max(created_at) AS created_at,
            coalesce(bool_or(live AND logged AND src = coalesce(own_src, art_chan)
                             AND lbl = coalesce(own_lbl, '')), false) AS searched
     FROM sourced
     GROUP BY article_id
-),
+)
+"""
+
+_IDENTIFIED = text(f"""
+{_ORIGIN},
 -- The distinct ids each live run holds for an article. ``rid`` is null when it gave none, and so
 -- is ``weak`` then: neither ``weak`` nor ``NOT weak`` holds, so a match without an id is no record.
 held AS (
@@ -229,8 +234,36 @@ LEFT JOIN searched s ON s.src = p.src AND s.lbl = p.lbl
 ORDER BY p.src <> 'pubmed', p.src, p.lbl
 """)
 
+_NAMED = text(f"""
+{_ORIGIN}
+SELECT o.src AS source, s.label, o.article_ids
+FROM (
+    SELECT src, lbl, array_agg(article_id) AS article_ids
+    FROM origin
+    WHERE src <> chan
+    GROUP BY src, lbl
+) o
+LEFT JOIN (
+    SELECT src, lbl,
+           (array_agg(source_label ORDER BY searched_on DESC, created_at DESC, id DESC))[1] AS label
+    FROM searches
+    WHERE live
+    GROUP BY src, lbl
+) s ON s.src = o.src AND s.lbl = o.lbl
+ORDER BY o.src, o.lbl
+""")
+
 
 async def identified_by_source(db: AsyncSession, project_id: UUID) -> list[PrismaSourceCount]:
     """Records identified per source, PubMed first; the counts sum to ``identified_total``."""
     rows = (await db.execute(_IDENTIFIED, {"project_id": project_id})).mappings()
     return [PrismaSourceCount.model_validate(dict(row)) for row in rows]
+
+
+async def named_sources(db: AsyncSession, project_id: UUID) -> list[RecordSource]:
+    """The articles that count under a source their way in does not tell, by that source.
+
+    An article in none of them counts under its ``ingestion_source``.
+    """
+    rows = (await db.execute(_NAMED, {"project_id": project_id})).mappings()
+    return [RecordSource.model_validate(dict(row)) for row in rows]

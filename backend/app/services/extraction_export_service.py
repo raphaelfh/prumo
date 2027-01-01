@@ -104,7 +104,7 @@ from app.services.exports.extraction_snapshot_reader import (
     AllowedValue,
     section_from_view,
 )
-from app.services.exports.file_name import file_name_part
+from app.services.exports.file_name import export_file_name, file_name_part
 from app.services.exports.rater_labels import label_raters, short_id
 from app.services.exports.values import (
     ExportValue,
@@ -872,15 +872,14 @@ class ExtractionExportService(LoggerMixin):
         timestamp is in UTC — predictable for logs/audit; the dialog's
         live-preview line displays the local-timezone equivalent.
         """
-        ts = (generated_at or datetime.now(UTC)).strftime("%Y%m%d-%H%M%S")
-        parts = [
-            file_name_part(project_name) or "project",
+        return export_file_name(
+            project_name,
             file_name_part(template_name) or "template",
             contents,
             *([mode.value] if mode else []),
-            ts,
-        ]
-        return f"{'_'.join(parts)}.xlsx"
+            extension="xlsx",
+            generated_at=generated_at,
+        )
 
     # ==================================================================
     # Internal helpers — layout assembly
