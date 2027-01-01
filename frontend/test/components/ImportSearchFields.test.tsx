@@ -11,7 +11,7 @@ function Harness({source = null, disabled}: {source?: SearchSource | null; disab
   return <ImportSearchFields value={draft} onChange={setDraft} disabled={disabled}/>;
 }
 
-const source = () => screen.getByRole('combobox', {name: 'Where the records came from'});
+const source = () => screen.getByRole('combobox', {name: 'Where the references came from'});
 const choose = async (name: string) => {
   await userEvent.click(source());
   await userEvent.click(await screen.findByRole('option', {name}));

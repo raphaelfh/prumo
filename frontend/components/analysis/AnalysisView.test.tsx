@@ -147,7 +147,7 @@ describe('AnalysisView states', () => {
   it('says the template is missing on a 404, not that access is missing', async () => {
     server.use(http.get(URL_, () => HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'no'}}, {status: 404})));
     view();
-    expect(await screen.findByText('This template was not found in this project.')).toBeInTheDocument();
+    expect(await screen.findByText('This form was not found in this project.')).toBeInTheDocument();
     expect(screen.queryByText('You do not have access to this project.')).not.toBeInTheDocument();
   });
 
@@ -170,8 +170,8 @@ describe('AnalysisView states', () => {
   it('shows the empty state when nothing is finalized and nothing is omitted', async () => {
     serve(preview({rows: [], omitted: [], missing: {rows: 0, rows_with_gaps: 0, by_role: []}}));
     view();
-    expect(await screen.findByText('No values extracted yet')).toBeInTheDocument();
-    expect(screen.getByText('Rows appear once an article is finalized.')).toBeInTheDocument();
+    expect(await screen.findByText('No numbers yet')).toBeInTheDocument();
+    expect(screen.getByText('Rows appear once an article is published.')).toBeInTheDocument();
   });
 });
 
@@ -217,7 +217,7 @@ describe('AnalysisView dataset', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getByText('No uncertainty reported')).toBeInTheDocument();
     expect(within(table).getByText('Units differ in this comparison')).toBeInTheDocument();
-    expect(within(table).getByText('Extracted with an older template version')).toBeInTheDocument();
+    expect(within(table).getByText('Extracted with an older version of the form')).toBeInTheDocument();
   });
 
   it('notes visibly when some rows predate the mapping', async () => {
@@ -262,7 +262,7 @@ describe('AnalysisView dataset', () => {
     const omitted = await screen.findByText('1 omitted row');
     await userEvent.click(omitted);
     expect(screen.getByRole('link', {name: 'Brown 2019'})).toHaveAttribute('href', `/projects/p1/extraction/${ART_B}`);
-    expect(screen.getByText('Article not finalized')).toBeInTheDocument();
+    expect(screen.getByText('Article not published')).toBeInTheDocument();
   });
 
   it('warns when the preview is truncated', async () => {
@@ -295,7 +295,7 @@ describe('AnalysisView gaps and unknown values', () => {
     view();
     const table = await screen.findByRole('table');
     const cell = within(table).getByText('Mortality').closest('td') as HTMLElement;
-    expect(within(cell).getByText('Does not fit the field')).toBeInTheDocument();
+    expect(within(cell).getByText('Does not fit the question')).toBeInTheDocument();
   });
 
   it('shows unknown gap, flag and omit values as sent', async () => {

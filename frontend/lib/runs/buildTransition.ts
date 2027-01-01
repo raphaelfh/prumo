@@ -91,7 +91,7 @@ export function buildTransition(args: BuildTransitionArgs): StageTransition | nu
     return canReview ? finish(args) : null;
   }
   if (stage === 'consensus' && canResolveConflicts) {
-    const label = t('extraction', 'runHeaderApproveFinalize');
+    const label = t('extraction', 'configPublishButton');
     const reason = approveBlockedReason(args);
     if (reason !== null) {
       return { to: 'finalized', label, gate: { ok: false, reason }, onAdvance: () => args.onApproveBlocked(reason) };

@@ -154,6 +154,19 @@ export function t<N extends CopyNamespace>(ns: N, key: keyof (typeof copy)[N]): 
 }
 
 /**
+ * A counted sentence: `one` when n is exactly 1, `many` (with `{{n}}` filled) for any other number.
+ * Usage: tn('scope', 3, 'articleCountOne', 'articleCount') => '3 articles'
+ */
+export function tn<N extends CopyNamespace>(
+    ns: N,
+    n: number,
+    one: keyof (typeof copy)[N],
+    many: keyof (typeof copy)[N],
+): string {
+    return n === 1 ? t(ns, one) : t(ns, many).replace('{{n}}', n.toLocaleString('en-US'));
+}
+
+/**
  * The whole namespace tree. Production reads copy through `t(ns, key)` — this
  * export exists so `copy-run-vocabulary.test.ts` can sweep *every* namespace
  * for leaked vocabulary, including namespaces added after the test was

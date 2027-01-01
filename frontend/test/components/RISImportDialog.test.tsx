@@ -70,7 +70,7 @@ function serveBatches(...failAt: number[]) {
 
 async function pick(n: number) {
   await upload(risFile(RIS(n)));
-  await screen.findByText(/record\(s\) found/);
+  await screen.findByText(/references? found/);
 }
 
 beforeEach(() => {
@@ -439,7 +439,7 @@ describe('RISImportDialog telling what went in', () => {
     expect(fireEvent.dragOver(area, fileDrag())).toBe(false);
     fireEvent.drop(area, fileDrag());
 
-    expect(await screen.findByText('3 record(s) found. Preview:')).toBeInTheDocument();
+    expect(await screen.findByText('3 references found. Preview:')).toBeInTheDocument();
     expect(screen.getByText('refs.ris')).toBeInTheDocument();
     expect(screen.queryByText('Drop a .ris file here, or select one')).toBeNull();
   });
@@ -459,7 +459,7 @@ describe('RISImportDialog telling what went in', () => {
     await upload(risFile('TI  - Lost\nDO  - 10.1/x\n'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No references found in this file.');
-    expect(screen.getByText('2 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('2 lines could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 1: TI  - Lost', {normalizer: (s) => s})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /^Import 0/})).toBeDisabled();
   });
@@ -531,7 +531,7 @@ describe('RISImportDialog telling what went in', () => {
       'TY  - JOUR', 'DO  - 10.1/3', 'ER  - ',
     ].join('\n');
     await upload(risFile(text));
-    await screen.findByText(/record\(s\) found/);
+    await screen.findByText(/references? found/);
 
     await userEvent.click(importButton('3'));
 
@@ -544,13 +544,13 @@ describe('RISImportDialog telling what went in', () => {
     setup();
     await upload(risFile('TY  - JOUR\nTI  - A\nTI- Broken\nER  - \n'));
 
-    expect(await screen.findByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(await screen.findByText('1 lines could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
 
     await userEvent.click(importButton('1'));
 
     expect(await screen.findByText('1 imported')).toBeInTheDocument();
-    expect(screen.getByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('1 lines could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
   });
 
@@ -569,7 +569,7 @@ describe('RISImportDialog telling what went in', () => {
     setup();
     await upload(risFile(['TY  - JOUR', ...Array.from({length: 300}, () => 'TI- bad'), 'ER  - '].join('\n')));
 
-    expect(await screen.findByText('300 line(s) could not be read')).toBeInTheDocument();
+    expect(await screen.findByText('300 lines could not be read')).toBeInTheDocument();
     expect(screen.getAllByText(/^Line \d+: TI- bad$/)).toHaveLength(200);
     expect(screen.getByText('and 100 more')).toBeInTheDocument();
   });
@@ -584,7 +584,7 @@ describe('RISImportDialog telling what went in', () => {
     await act(async () => slow.finish());
     await settle();
 
-    expect(screen.getByText('2 record(s) found. Preview:')).toBeInTheDocument();
+    expect(screen.getByText('2 references found. Preview:')).toBeInTheDocument();
     expect(screen.queryByText(/7 record/)).toBeNull();
   });
 
@@ -599,7 +599,7 @@ describe('RISImportDialog telling what went in', () => {
     await settle();
     setOpen(true);
 
-    expect(screen.queryByText(/record\(s\) found/)).toBeNull();
+    expect(screen.queryByText(/references? found/)).toBeNull();
     expect(screen.queryByText('Reading the file…')).toBeNull();
   });
 });
@@ -675,11 +675,11 @@ describe('RISImportDialog after the browser check', () => {
     );
     setup();
     await upload(risFile(`TY  - JOUR\nTI  - A\nTI- ${'y'.repeat(300)}\nER  - \n`));
-    await screen.findByText(/record\(s\) found/);
+    await screen.findByText(/references? found/);
     await userEvent.click(importButton('1'));
 
     expect(await screen.findByText('1 could not be imported')).toBeInTheDocument();
-    expect(screen.getByText('1 line(s) could not be read')).toBeInTheDocument();
+    expect(screen.getByText('1 lines could not be read')).toBeInTheDocument();
     for (const row of [screen.getByText(/^Line 1: x/), screen.getByText(/^Line 3: TI- y/)]) {
       expect(row.closest('ul')!.parentElement).toHaveClass('max-h-60', 'overflow-y-auto', 'min-w-0', 'break-words');
     }
@@ -697,7 +697,7 @@ describe('RISImportDialog after the browser check', () => {
     fireEvent.dragOver(title, fileDrag());
     fireEvent.drop(title, fileDrag());
 
-    expect(await screen.findByText('3 record(s) found. Preview:')).toBeInTheDocument();
+    expect(await screen.findByText('3 references found. Preview:')).toBeInTheDocument();
     expect(zone()).not.toHaveAttribute('data-drag-over');
   });
 

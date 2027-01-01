@@ -32,7 +32,7 @@ beforeEach(() => {
 const LIST = 'screeningTab=title_abstract';
 const PAGE = 'screeningTab=ai_check';
 const WARNING = /^AI only is not accepted for a review presented as systematic\./;
-const SURE = 'I understand that nobody will read the records the AI excludes.';
+const SURE = 'I understand that nobody will read the articles the AI excludes.';
 const AT = '2026-12-28T10:00:00Z';
 const ACCEPTANCE: ScreeningAiAcceptance = {
   can_accept: true, why_not: null, exclude: 1204, include: 131, person: 142, not_covered: 240, stop_waiting: 0, affected: 0,
@@ -83,7 +83,7 @@ describe('the acceptance', () => {
       await screen.findByText('A lost trial'),
       screen.getByText(/^Check 1, .+: no result, 4 of 50 kept\.$/),
       screen.getByText(/^The AI will exclude 1,204 records, and nobody will read them\./),
-      screen.getByText('240 records were not in the check: you answer them.'),
+      screen.getByText('240 articles were not in the check: you answer them.'),
       screen.getByText(/^Your name, this result and the date go to Methods\./),
       screen.getByRole('checkbox', {name: SURE}),
       await letIt(),
@@ -162,7 +162,7 @@ describe('the acceptance', () => {
   it('with few records left says that people answer them', async () => {
     serve(chosen('one_person', MANAGER), {...FOUND, acceptance: {can_accept: false, why_not: 'few_left'}});
     open(PAGE);
-    expect(await screen.findByText('Fewer than 10 records of this check are left. You answer them.')).toBeInTheDocument();
+    expect(await screen.findByText('Fewer than 10 articles of this check are left. You answer them.')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Let the AI decide'})).toBeNull();
   });
 
@@ -195,7 +195,7 @@ describe('how far the AI is', () => {
       const end = /^The AI excluded 1,204 records that nobody has read/;
       await waitFor(() => expect(screen.getAllByText(end)).toHaveLength(1));
       expect(screen.getByText(end).closest('[role="status"]')).not.toBeNull();
-      expect(screen.queryByText(/records to go/)).toBeNull();
+      expect(screen.queryByText(/articles to go/)).toBeNull();
       await waitFor(() => expect(state.recordReads.length).toBeGreaterThan(reads));
     } finally {
       vi.useRealTimers();
@@ -297,7 +297,7 @@ describe('who decides', () => {
     expect(await setup.findByRole('radio', {name: 'AI only'})).toBeChecked();
     expect(setup.getByText('Not accepted for a review presented as systematic.')).toBeInTheDocument();
     expect(await setup.findByText('Ana Silva let the AI decide on Dec 28, 2026.')).toBeInTheDocument();
-    expect(setup.queryByRole('checkbox', {name: 'AI also reads every record'})).toBeNull();
+    expect(setup.queryByRole('checkbox', {name: 'AI also reads every article'})).toBeNull();
     expect(setup.getByText('People read there what the AI keeps, so the step stays')).toBeInTheDocument();
   });
 
@@ -336,7 +336,7 @@ describe('who decides', () => {
     await SCREENS.list();
     const setup = await openSetup();
     await user.click(await titleRadio(setup, 'One person decides'));
-    await user.click(await setup.findByRole('checkbox', {name: 'AI also reads every record'}));
+    await user.click(await setup.findByRole('checkbox', {name: 'AI also reads every article'}));
     await user.click(setup.getByRole('radio', {name: 'AI only'}));
     expect(setup.getByRole('button', {name: 'Save'})).toHaveAttribute('aria-disabled', 'true');
   });
@@ -358,7 +358,7 @@ describe('who decides', () => {
     expect(await setup.findByText('AI only')).toBeInTheDocument();
     expect(setup.getByText('Not accepted for a review presented as systematic.')).toBeInTheDocument();
     expect(await setup.findByText('Ana Silva let the AI decide on Dec 28, 2026.')).toBeInTheDocument();
-    expect(setup.queryByText('AI also reads every record')).toBeNull();
+    expect(setup.queryByText('AI also reads every article')).toBeNull();
     expect(setup.queryByRole('button', {name: /^Take back/})).toBeNull();
   });
 });

@@ -251,7 +251,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
         peers_revealed: true,
       });
 
-    it("Approve & finalize publishes, re-reads the run and the screen's readers, then opens the next article", async () => {
+    it("Publish publishes, re-reads the run and the screen's readers, then opens the next article", async () => {
       const { result, invalidate, refreshReaders, goToNextArticle } = renderLifecycle(kind, {
         view: consensusView(),
         permissions: ARBITRATOR,
@@ -268,7 +268,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       expect(goToNextArticle).toHaveBeenCalledOnce();
     });
 
-    it("a refused Approve & finalize toasts the gate and stays", async () => {
+    it("a refused Publish toasts the gate and stays", async () => {
       routeApi({ "approve-finalize": new Error("Unresolved divergence") });
       const { result, goToNextArticle } = renderLifecycle(kind, {
         view: consensusView(),
@@ -367,7 +367,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
     });
   });
 
-  it("Reopen for revision asks, then forks a child of the finalized run and re-resolves the session", async () => {
+  it("Reopen asks, then forks a child of the finalized run and re-resolves the session", async () => {
     const { result, invalidate, refetchSession } = renderLifecycle(kind, {
       view: makeRunView({ run: { stage: "finalized" } }),
     });

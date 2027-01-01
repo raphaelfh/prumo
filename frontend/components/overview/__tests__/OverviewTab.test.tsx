@@ -120,13 +120,13 @@ describe('OverviewTab next action', () => {
   });
 
   const LABELS: Record<NonNullable<ProjectOverviewRead['next_action']>['label_key'], string> = {
-    import_references: 'Import references',
+    import_references: 'Import articles',
     plan_eligibility: 'Plan eligibility criteria',
     compare_duplicates: 'Compare duplicates',
     set_up_screening: 'Start screening',
     screen_title_abstract: 'Screen titles and abstracts',
     screen_full_text: 'Screen full texts',
-    resolve_conflicts: 'Resolve records',
+    resolve_conflicts: 'Resolve articles',
     attach_missing_pdfs: 'Attach missing PDFs',
     set_up_extraction: 'Set up data extraction',
     extract_reports: 'Open data extraction',
@@ -168,7 +168,7 @@ describe('OverviewTab next action', () => {
     renderTab();
 
     expect(
-      await screen.findByText('Nothing for you to do now. Some records still wait for other people.'),
+      await screen.findByText('Nothing for you to do now. Some articles still wait for other people.'),
     ).toBeInTheDocument();
   });
 
@@ -219,19 +219,19 @@ describe('OverviewTab next step reason', () => {
   };
 
   it.each<[Action['label_key'], number | null, string, string]>([
-    ['compare_duplicates', 1, '1 group of possible duplicates to compare', 'Compare them first, so that nobody screens the same record twice.'],
-    ['compare_duplicates', 6, '6 groups of possible duplicates to compare', 'Compare them first, so that nobody screens the same record twice.'],
-    ['resolve_conflicts', 1, '1 record to resolve', 'Screening'],
-    ['resolve_conflicts', 3, '3 records to resolve', 'Screening'],
-    ['screen_title_abstract', 1, '1 record to screen', 'Title and abstract'],
-    ['screen_title_abstract', 9, '9 records to screen', 'Title and abstract'],
+    ['compare_duplicates', 1, '1 group of possible duplicates to compare', 'Compare them first, so that nobody screens the same article twice.'],
+    ['compare_duplicates', 6, '6 groups of possible duplicates to compare', 'Compare them first, so that nobody screens the same article twice.'],
+    ['resolve_conflicts', 1, '1 article to resolve', 'Screening'],
+    ['resolve_conflicts', 3, '3 articles to resolve', 'Screening'],
+    ['screen_title_abstract', 1, '1 article to screen', 'Title and abstract'],
+    ['screen_title_abstract', 9, '9 articles to screen', 'Title and abstract'],
     ['screen_full_text', 1, '1 full text to screen', 'Full text'],
     ['screen_full_text', 3, '3 full texts to screen', 'Full text'],
     ['attach_missing_pdfs', 1, '1 full text still needs a PDF', 'Add the files, or answer Not retrieved for an article nobody can get.'],
     ['attach_missing_pdfs', 2, '2 full texts still need a PDF', 'Add the files, or answer Not retrieved for an article nobody can get.'],
     ['plan_eligibility', null, 'No eligibility criteria yet', 'Next step'],
     ['set_up_screening', null, 'Screening has not started', 'Next step'],
-    ['import_references', null, 'No references yet', 'Next step'],
+    ['import_references', null, 'No articles yet', 'Next step'],
     ['set_up_extraction', 1, '1 included article', 'Choose what data to extract from them.'],
     ['extract_reports', 1, '1 article for you to extract', 'Data extraction'],
     ['extract_reports', 4, '4 articles for you to extract', 'Data extraction'],
@@ -261,9 +261,9 @@ describe('OverviewTab new project', () => {
     serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
     const {onOpenAddArticle} = renderTab();
 
-    expect(await screen.findByText('No references yet')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', {name: 'Import references'})).toHaveLength(1);
-    expect(screen.queryByRole('link', {name: 'Import references'})).toBeNull();
+    expect(await screen.findByText('No articles yet')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', {name: 'Import articles'})).toHaveLength(1);
+    expect(screen.queryByRole('link', {name: 'Import articles'})).toBeNull();
     expect(screen.getByRole('link', {name: 'Search PubMed'})).toHaveAttribute(
       'href',
       '/projects/p1?tab=protocol&protocolTab=search',
@@ -285,7 +285,7 @@ describe('OverviewTab new project', () => {
     serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
     const {onOpenImport} = renderTab();
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Import references'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Import articles'}));
     await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
 
     expect(onOpenImport).toHaveBeenCalledWith('ris');
@@ -295,9 +295,9 @@ describe('OverviewTab new project', () => {
     serve({...NEW_PROJECT, ...VIEWER});
     renderTab();
 
-    expect(await screen.findByText('No references yet')).toBeInTheDocument();
-    expect(screen.getByText('A manager or a reviewer adds the references. They will show here.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', {name: 'Import references'})).toBeNull());
+    expect(await screen.findByText('No articles yet')).toBeInTheDocument();
+    expect(screen.getByText('A manager or a reviewer adds the articles. They will show here.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Import articles'})).toBeNull());
     expect(screen.queryByRole('link', {name: 'Search PubMed'})).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
   });

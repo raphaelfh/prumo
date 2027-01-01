@@ -35,7 +35,7 @@ import {AlertCircle, CheckCircle, Clock, FileCheck, FileText, Loader2, Plus, Upl
 import {useAuth} from "@/contexts/AuthContext";
 import {FILE_ROLE_DESCRIPTIONS, FILE_ROLE_LABELS, FILE_ROLES, FILE_UPLOAD_CONFIG, type FileRole} from "@/lib/file-constants";
 import {formatFileSize, generateStorageKey, validateFile} from "@/lib/file-validation";
-import {t} from "@/lib/copy";
+import {t, tn} from "@/lib/copy";
 import {articleKeys} from "@/lib/query-keys";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
@@ -393,10 +393,10 @@ export function ArticleFileUploadDialogNew({
       } else if (unparsedFiles > 0) {
         // Saved, so the lists refresh; but not "ok": the dialog stays open on the
         // rows that say which file still needs its parse retried.
-        toast.warning(t('articles', 'uploadSavedParseNotQueued').replace('{{n}}', String(unparsedFiles)));
+        toast.warning(tn('articles', unparsedFiles, 'uploadSavedParseNotQueuedOne', 'uploadSavedParseNotQueued'));
         onFileUploaded?.();
       } else {
-        toast.success(t('articles', 'uploadSuccessCount').replace('{{n}}', String(completedFiles)));
+        toast.success(tn('articles', completedFiles, 'uploadSuccessCountOne', 'uploadSuccessCount'));
         onFileUploaded?.();
         // Close after 2 seconds
         closing.current = setTimeout(() => {
@@ -686,7 +686,7 @@ export function ArticleFileUploadDialogNew({
               <div className="text-xs sm:text-sm text-muted-foreground text-center sm:text-left">
                 {files.length > 0 && (
                   <span>
-                    {t('articles', 'uploadSelectedCount').replace('{{n}}', String(files.length))}
+                    {tn('articles', files.length, 'uploadSelectedCountOne', 'uploadSelectedCount')}
                   </span>
                 )}
               </div>
@@ -717,7 +717,7 @@ export function ArticleFileUploadDialogNew({
                       <Upload className="mr-2 h-4 w-4" />
                       {isStaging
                         ? t('articles', 'attachToArticle')
-                        : t('articles', 'uploadSendCount').replace('{{n}}', String(files.length))}
+                        : tn('articles', files.length, 'uploadSendCountOne', 'uploadSendCount')}
                     </>
                   )}
                 </Button>

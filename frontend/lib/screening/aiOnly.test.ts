@@ -32,14 +32,14 @@ describe('how far a random check is', () => {
 
   it('names the gap of the person, else only that some records wait', () => {
     expect(checkLine(read({waiting_for_me: ['a']}), false)).toEqual({
-      text: 'Random check: 6 of 10 kept, 112 answered. The check waits for 1 record you have not answered.',
+      text: 'Random check: 6 of 10 kept, 112 answered. The check waits for 1 article you have not answered.',
       step: 'gap',
     });
     expect(checkLine(read({waiting_for_me: ['a', 'b'], waits_for_others: true}), false).text).toMatch(
       /The check waits for 2 records you have not answered\.$/,
     );
     expect(checkLine(read({waits_for_others: true}), false)).toEqual({
-      text: 'Random check: 6 of 10 kept, 112 answered. Some records before these still wait for an outcome.',
+      text: 'Random check: 6 of 10 kept, 112 answered. Some articles before these still wait for an outcome.',
       step: null,
     });
   });
@@ -52,7 +52,7 @@ describe('how far a random check is', () => {
 
   it('with too few kept it can only be closed', () => {
     const none = read({state: 'ready', kept: 4});
-    const text = 'Fewer than 10 records were kept, so there is no result.';
+    const text = 'Fewer than 10 articles were kept, so there is no result.';
     expect(checkLine(none, true)).toEqual({text, step: 'close'});
     expect(checkLine(none, false)).toEqual({text, step: null});
   });
@@ -84,9 +84,9 @@ describe('how far a random check is', () => {
 
 describe('what a finished check found', () => {
   it.each([
-    [0, 26, 'You kept 10 of 187. The AI would have dropped none of them. With 95% confidence, it could still drop up to 26% of the records you would keep.'],
-    [1, 40, 'You kept 10 of 187. The AI would have dropped 1 of them. With 95% confidence, it could drop up to 40% of the records you would keep.'],
-    [10, 100, 'You kept 10 of 187. The AI would have dropped all 10 of them. With 95% confidence, it could drop up to 100% of the records you would keep.'],
+    [0, 26, 'You kept 10 of 187. The AI would have dropped none of them. With 95% confidence, it could still drop up to 26% of the articles you would keep.'],
+    [1, 40, 'You kept 10 of 187. The AI would have dropped 1 of them. With 95% confidence, it could drop up to 40% of the articles you would keep.'],
+    [10, 100, 'You kept 10 of 187. The AI would have dropped all 10 of them. With 95% confidence, it could drop up to 100% of the articles you would keep.'],
   ])('with %i dropped', (dropped, shown_percent, text) => {
     const done = read({state: 'result', result: {...result, dropped, shown_percent}});
     expect(resultLines(done)[0]).toBe(text);

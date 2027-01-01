@@ -7,7 +7,7 @@
  *      + parks Run in EXTRACT).
  *   2. Visit /projects/{pid}/articles/{aid}/quality-assessment/{globalTemplateId}.
  *   3. Verify the form rendered and the staged header action is wired
- *      (Start consensus → Approve & finalize; extraction-HITL parity).
+ *      (Start consensus → Publish; extraction-HITL parity).
  *   4. Reload the page and verify the run + project_template_id are reused
  *      (idempotent session).
  *
@@ -154,7 +154,7 @@ test.describe("Quality Assessment HITL flow", () => {
     ).toBeVisible();
   });
 
-  test("Staged publish: Start consensus, then Approve & finalize", async ({ page, request }) => {
+  test("Staged publish: Start consensus, then Publish", async ({ page, request }) => {
     // The longest flow in the suite: login, arrange the run back to EXTRACT,
     // load the form, fill a field, drive TWO stage transitions, follow the
     // end-of-queue redirect, then reload and re-read the run. It does not fit
@@ -278,12 +278,12 @@ test.describe("Quality Assessment HITL flow", () => {
       page.getByTestId("run-stage-current").filter({ hasText: /consensus/i }),
     ).toBeVisible({ timeout: 30000 });
 
-    // Then Approve & finalize publishes the agreed value and finalizes
+    // Then Publish publishes the agreed value and finalizes
     // (single reviewer → no divergence → the gate is open).
     const qaRunUrl =
       `${env.frontendUrl}/projects/${env.projectId}/articles/${env.articleId}`
       + `/quality-assessment/${qaTemplateId}`;
-    const approveButton = page.getByRole("button", { name: /approve & finalize/i });
+    const approveButton = page.getByRole("button", { name: "Publish", exact: true });
     await expect(approveButton).toBeEnabled({ timeout: 5000 });
     await approveButton.click();
     // One answer out of the whole instrument: publishing says what is missing, and goes on.
@@ -298,7 +298,7 @@ test.describe("Quality Assessment HITL flow", () => {
     );
 
     // Re-open the finalized run: the RunHeader RunStatus chip
-    // (data-testid="run-stage-current") reads "Finalized", and survives a reload.
+    // (data-testid="run-stage-current") reads "Published", and survives a reload.
     await page.goto(qaRunUrl);
     await expect(
       page.getByTestId("run-stage-current").filter({ hasText: /finalized/i }),

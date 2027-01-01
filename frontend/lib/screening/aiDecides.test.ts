@@ -19,13 +19,13 @@ describe('what letting the AI decide would do', () => {
 
   it('adds only what is so', () => {
     expect(acceptanceLines(acceptance({exclude: 1, not_covered: 240, stop_waiting: 3, affected: 2}), 'two_people')).toEqual([
-      'The AI will exclude 1 record, and nobody will read it. It will keep 131 records for full text and leave 142 records to you.',
-      '240 records were not in the check: you answer them.',
-      'From then on one answer is enough for each record. 3 records have one already: it counts, not the AI.',
+      'The AI will exclude 1 article, and nobody will read it. It will keep 131 records for full text and leave 142 records to you.',
+      '240 articles were not in the check: you answer them.',
+      'From then on one answer is enough for each article. 3 articles have one already: it counts, not the AI.',
       '2 articles with extraction or quality data may enter or leave the included list. Their data stays.',
     ]);
     expect(acceptanceLines(acceptance({exclude: 0}), 'one_person')[0]).toBe(
-      'The AI will exclude no record. It will keep 131 records for full text and leave 142 records to you.',
+      'The AI will exclude no article. It will keep 131 records for full text and leave 142 records to you.',
     );
   });
 });
@@ -42,7 +42,7 @@ it('an earlier check says what it found, or why it has no result, without the on
   } as unknown as ScreeningAiCheckRead;
   expect(earlierLines(check)).toEqual([
     'Check 2, Dec 3, 2026: no result, 4 of 187 kept.',
-    'Check 1, Dec 3, 2026: You kept 10 of 187. The AI would have dropped 1 of them. With 95% confidence, it could drop up to 40% of the records you would keep.',
+    'Check 1, Dec 3, 2026: You kept 10 of 187. The AI would have dropped 1 of them. With 95% confidence, it could drop up to 40% of the articles you would keep.',
   ]);
 });
 
@@ -71,12 +71,12 @@ describe('taking it back', () => {
   const back = {returned: 1310, answered: 22, read_at_full_text: 3};
   it('says its three numbers, and what ends', () => {
     expect(takeBackLines(back, true)).toBe(
-      '1,310 records return to you. 22 records have a person’s answer, which stays. 3 records keep the AI’s decision, because their full text has an answer. The AI stops deciding, and one person decides. These records cannot be checked again with the same criteria and model.'.replaceAll('’', "'"),
+      '1,310 records return to you. 22 records have a person’s answer, which stays. 3 records keep the AI’s decision, because their full text has an answer. The AI stops deciding, and one person decides. These articles cannot be checked again with the same criteria and model.'.replaceAll('’', "'"),
     );
   });
   it('leaves out what is not so', () => {
     expect(takeBackLines({returned: 1, answered: 0, read_at_full_text: 0}, false)).toBe(
-      '1 record returns to you. These records cannot be checked again with the same criteria and model.',
+      '1 article returns to you. These articles cannot be checked again with the same criteria and model.',
     );
   });
 });

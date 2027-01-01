@@ -111,7 +111,7 @@ describe('RecordsPage at full text', () => {
   it('nothing kept yet: the way back to Title & abstract', async () => {
     const {user} = openFull([]);
     expect(await screen.findByRole('heading', {name: 'No full texts yet'})).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Import articles'})).toBeNull();
     await user.click(screen.getByRole('button', {name: 'Title & abstract'}));
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
   });
@@ -186,7 +186,7 @@ describe('RecordsPage at full text', () => {
   it('Add PDFs opens the batch dialog with every row; a viewer has no button', async () => {
     const first = openFull([report({title: 'With one'}), report({title: 'Lost', has_pdf: false}), excluded(1, {title: 'Out'})]);
     await first.user.click(await screen.findByRole('button', {name: 'Add PDFs'}));
-    const dialog = await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
+    const dialog = await screen.findByRole('dialog', {name: 'Add PDFs to full-text articles'});
     await first.user.upload(within(dialog).getByLabelText('Select PDFs'), new File(['x'], 'a.pdf', {type: 'application/pdf'}));
     await first.user.click(await within(dialog).findByRole('combobox', {name: 'Report for a.pdf'}));
     for (const name of ['With one', 'Lost', 'Out']) {
@@ -196,7 +196,7 @@ describe('RecordsPage at full text', () => {
     clearAnswerQueues();
 
     openFull([report({has_pdf: false}), excluded(1, {my_decision: null})], {cfg: config({...VIEWER, ...FULL})});
-    expect(await heading('2 records. 1 decided.')).toBeInTheDocument();
+    expect(await heading('2 articles. 1 decided.')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Add PDF|Start|Continue|Undo/})).toBeNull();
     expect(screen.getByText('1 of these still needs a PDF.')).toBeInTheDocument();
   });
@@ -204,7 +204,7 @@ describe('RecordsPage at full text', () => {
   it('Add PDFs has the focus again when its dialog closes', async () => {
     const {user} = openFull([report({has_pdf: false})]);
     await user.click(await screen.findByRole('button', {name: 'Add PDFs'}));
-    await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
+    await screen.findByRole('dialog', {name: 'Add PDFs to full-text articles'});
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(screen.getByRole('button', {name: 'Add PDFs'})).toHaveFocus());
@@ -266,7 +266,7 @@ describe('RecordsPage at full text', () => {
     cleanup();
     clearAnswerQueues();
     renderPage({phase: 'full_text'});
-    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the articles')).toBeInTheDocument();
     broken = false;
     await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await heading('1 left')).toBeInTheDocument();

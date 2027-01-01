@@ -90,7 +90,7 @@ describe('while a check is open', () => {
     expect(setup.queryByRole('radio')).toBeNull();
     expect(setup.queryByRole('heading', {name: 'AI match'})).toBeNull();
     expect(setup.queryByText('Likely relevant first')).toBeNull();
-    expect(setup.getByText('AI also reads every record')).toBeInTheDocument();
+    expect(setup.getByText('AI also reads every article')).toBeInTheDocument();
     expect(new Set(ai.asked)).toEqual(new Set(['check']));
   });
 
@@ -218,7 +218,7 @@ describe('the start', () => {
     open(LIST);
     await SCREENS.list();
     const setup = await openSetup();
-    await user.click(await setup.findByText('Check the AI on random records'));
+    await user.click(await setup.findByText('Check the AI on random articles'));
     ai.refuseWrite = () => {
       ai.check = checkRead({kept: 2, answered: 5, next: ['a1']});
       follow(true);
@@ -235,7 +235,7 @@ describe('the start', () => {
     open(LIST);
     await SCREENS.list();
     const setup = await openSetup();
-    await user.click(await setup.findByText('Check the AI on random records'));
+    await user.click(await setup.findByText('Check the AI on random articles'));
     expect(setup.getByText(/You get one check of these 1,664 records with these criteria and this model/)).toBeInTheDocument();
     expect(setup.getByText(/who decides cannot be changed\.$/)).toBeInTheDocument();
     follow(true);
@@ -250,7 +250,7 @@ describe('the start', () => {
     open(LIST);
     await SCREENS.list();
     const setup = await openSetup();
-    await user.click(await setup.findByText('Check the AI on random records'));
+    await user.click(await setup.findByText('Check the AI on random articles'));
     expect(setup.getByText('Add a full-text step first.')).toBeInTheDocument();
     expect(setup.queryByRole('button', {name: 'Start the check'})).toBeNull();
     expect(setup.queryByText(/these \d* ?records/)).toBeNull();
@@ -262,9 +262,9 @@ describe('the start', () => {
     open(LIST);
     await SCREENS.list();
     const setup = await openSetup();
-    await user.click(await setup.findByText('Check the AI on random records'));
+    await user.click(await setup.findByText('Check the AI on random articles'));
     await user.click(setup.getByRole('button', {name: 'Start the check'}));
-    expect(await setup.findByText('Wait until the AI has read all records.')).toBeInTheDocument();
+    expect(await setup.findByText('Wait until the AI has read all articles.')).toBeInTheDocument();
   });
 
   it.each([
@@ -277,7 +277,7 @@ describe('the start', () => {
     const setup = await openSetup();
     await setup.findByRole('heading', {name: 'AI match'});
     await waitFor(() => expect(ai.asked.filter((name) => name === 'check')).toHaveLength(asked));
-    expect(setup.queryByText('Check the AI on random records')).toBeNull();
+    expect(setup.queryByText('Check the AI on random articles')).toBeNull();
     expect(setup.queryByRole('heading', {name: 'Random check'})).toBeNull();
   });
 });
@@ -341,7 +341,7 @@ describe('the end', () => {
     open(LIST);
     await SCREENS.list();
     await user.click(await screen.findByRole('button', {name: 'See the result'}));
-    expect(await screen.findByText('Some records of this check still wait for an outcome.')).toBeInTheDocument();
+    expect(await screen.findByText('Some articles of this check still wait for an outcome.')).toBeInTheDocument();
     expect(address()).not.toContain('ai_check');
   });
 
@@ -393,7 +393,7 @@ describe('the end', () => {
     await user.click(setup.getByRole('button', {name: 'Give up the check'}));
     const dialog = within(await screen.findByRole('dialog'));
     expect(
-      dialog.getByText('These 1,664 records cannot be used for another check with the same criteria and model.'),
+      dialog.getByText('These 1,664 articles cannot be used for another check with the same criteria and model.'),
     ).toBeInTheDocument();
     expect(ai.writes).toEqual([]);
     follow(false);
@@ -412,7 +412,7 @@ describe('left before the server has answered', () => {
   const seeResult = async () => user.click(await screen.findByRole('button', {name: 'See the result'}));
   const start = async () => {
     const setup = await openSetup();
-    await user.click(await setup.findByText('Check the AI on random records'));
+    await user.click(await setup.findByText('Check the AI on random articles'));
     await user.click(setup.getByRole('button', {name: 'Start the check'}));
   };
   const giveUp = async () => {

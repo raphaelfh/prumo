@@ -26,10 +26,10 @@ function renderActions(onRunPlanned?: () => void) {
 }
 
 describe('ProjectEntryActions', () => {
-  it('offers Import references, Search PubMed and Add manually', () => {
+  it('offers Import articles, Search PubMed and Add manually', () => {
     renderActions();
 
-    expect(screen.getByRole('button', {name: 'Import references'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import articles'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Add manually'})).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Search PubMed'})).toHaveAttribute(
       'href',
@@ -61,7 +61,7 @@ describe('ProjectEntryActions', () => {
     const user = userEvent.setup();
     const {onSelectImport} = renderActions();
 
-    await user.click(screen.getByRole('button', {name: 'Import references'}));
+    await user.click(screen.getByRole('button', {name: 'Import articles'}));
     const names = ['PubMed file or IDs', 'File from a reference manager', 'Zotero library'];
     (await screen.findAllByRole('menuitem')).forEach((item, i) => expect(item).toHaveAccessibleName(names[i]));
     await user.click(screen.getByRole('menuitem', {name: 'File from a reference manager'}));

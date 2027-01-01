@@ -21,12 +21,10 @@ export interface RunScreenSpec {
   markReadySuccess: string;
   finalizeSuccess: string;
   reopenSuccess: string;
-  reopenToExtractSuccess: string;
   /** Fallback for a reopen failure without a server message. */
   reopenError: string;
-  menu: { reopenRevision: string; reopening: string; reopenToExtract: string };
-  /** ⌘K label of the compare toggle. */
-  paletteCompare: string;
+  /** The menu item that sends an article in consensus back to its reviewers. */
+  reopenToExtract: string;
   /** Whether ⌘K also offers the kebab's reopen items. */
   paletteOffersReopen: boolean;
   /** Whether the run-scoped auto-reveal (peers_revealed) opens the compare view. */
@@ -41,14 +39,8 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
       markReadySuccess: t('extraction', 'markReadySuccess'),
       finalizeSuccess: t('pages', 'extractionScreenFinalizeSuccess'),
       reopenSuccess: t('pages', 'extractionScreenReopenSuccess'),
-      reopenToExtractSuccess: t('extraction', 'reopenExtractionToast'),
       reopenError: t('pages', 'extractionScreenReopenError'),
-      menu: {
-        reopenRevision: t('extraction', 'runHeaderReopenForRevision'),
-        reopening: t('extraction', 'runHeaderReopening'),
-        reopenToExtract: t('extraction', 'runHeaderReopenExtraction'),
-      },
-      paletteCompare: t('extraction', 'runHeaderCompareToggle'),
+      reopenToExtract: t('extraction', 'runHeaderReopenExtraction'),
       paletteOffersReopen: true,
       compareHonoursRunReveal: true,
     };
@@ -59,14 +51,8 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
     markReadySuccess: t('qa', 'markReadySuccess'),
     finalizeSuccess: t('qa', 'finalizationSuccess'),
     reopenSuccess: t('qa', 'reopenSuccess'),
-    reopenToExtractSuccess: t('qa', 'reopenAssessmentToast'),
     reopenError: t('qa', 'reopenError'),
-    menu: {
-      reopenRevision: t('qa', 'reopenButton'),
-      reopening: t('qa', 'reopenProgress'),
-      reopenToExtract: t('qa', 'reopenAssessmentMenuItem'),
-    },
-    paletteCompare: t('runs', 'compareToggleLabel'),
+    reopenToExtract: t('qa', 'reopenAssessmentMenuItem'),
     paletteOffersReopen: false,
     compareHonoursRunReveal: false,
   };

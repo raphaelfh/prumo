@@ -32,7 +32,7 @@ describe('resultState', () => {
   it.each([
     [{state: 'hidden'}, null],
     [{state: 'shown'}, null],
-    [{state: 'not_read'}, 'The AI has not read this record.'],
+    [{state: 'not_read'}, 'The AI has not read this article.'],
     [{state: 'not_scored', why_not_scored: 'no_abstract'}, 'Not scored: no abstract'],
     [{state: 'not_scored', why_not_scored: 'failed'}, 'Not scored: the AI gave no usable answer'],
     [{state: 'outdated', outdated_by: 'criteria'}, 'Protocol or AI changed since'],
@@ -64,8 +64,8 @@ describe('offerLines', () => {
   it('says records, model, key, price level and limit', () => {
     expect(offerLines(OFFER)).toEqual([
       'The AI will read 1,648 records with Claude Haiku 4.5, on your key. Price level of this model: $$.',
-      '16 records have no abstract and are not read.',
-      'It may read up to 2,472 records in all, new imports included.',
+      '16 articles have no abstract and are not read.',
+      'It may read up to 2,472 articles in all, new imports included.',
     ]);
   });
 
@@ -111,7 +111,7 @@ describe('aiStep', () => {
 describe('stateLine', () => {
   it.each([
     ['no_progress', 'The AI has stopped reading: nothing new for 10 minutes.'],
-    ['limit_met', 'The AI has stopped reading: it read as many records as you agreed to.'],
+    ['limit_met', 'The AI has stopped reading: it read as many articles as you agreed to.'],
     ['key_lost', 'The AI has stopped reading: the key or the model no longer works.'],
     ['not_manager', 'The AI has stopped reading: who let it read no longer manages the project.'],
     [null, 'The AI has stopped reading.'],
@@ -122,7 +122,7 @@ describe('stateLine', () => {
   it('says that what the AI is asked changed, as the question or the designs may have, with how many were read before', () => {
     const stopped = progress({state: 'stopped', why: 'criteria_changed'});
     expect(stateLine(stopped, {...READ, outdated: 1648})).toBe(
-      'What the AI is asked has changed. 1,648 records were read before.',
+      'What the AI is asked has changed. 1,648 articles were read before.',
     );
     expect(stateLine(stopped, READ)).toBe('What the AI is asked has changed.');
     expect(stateLine(stopped, undefined)).toBe('What the AI is asked has changed.');

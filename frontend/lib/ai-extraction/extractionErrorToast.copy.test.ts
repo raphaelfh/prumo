@@ -9,7 +9,7 @@ describe('extractionErrorToast real copy', () => {
     const message = 'This article is finalized. Reopen it to run AI again.';
     const toast = extractionErrorToast('RUN_FINALIZED', message);
 
-    expect(toast?.title).toBe('Run already finalized');
+    expect(toast?.title).toBe('This article is already published');
     expect(toast?.description).toBe(message);
   });
 });

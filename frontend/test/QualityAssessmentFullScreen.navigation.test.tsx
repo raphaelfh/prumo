@@ -241,7 +241,7 @@ describe("QualityAssessmentFullScreen — header pager, [ / ] and ⌘K", () => {
     expect(
       within(dialog).getByText("Toggle source panel"),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("View run status")).toBeInTheDocument();
+    expect(within(dialog).getByText("Show the status of this article")).toBeInTheDocument();
   });
 });
 describe("QualityAssessmentFullScreen — run-switch hydration (in-place article navigation)", () => {

@@ -186,7 +186,7 @@ describe('ScreeningTab: full text', () => {
     const state = backend(config({...rights, ...NO_CHOICE}));
     open('screeningTab=full_text');
     expect(await screen.findByRole('heading', {name: NOT_YET})).toBeInTheDocument();
-    expect(screen.getByText('Records you include or mark Maybe come here.')).toBeInTheDocument();
+    expect(screen.getByText('Articles you include or mark Maybe come here.')).toBeInTheDocument();
     expect(screen.queryByText(/ off|step/)).toBeNull();
     expect(state.recordReads).not.toContain('full_text');
 

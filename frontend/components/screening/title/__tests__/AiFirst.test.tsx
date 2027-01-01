@@ -182,7 +182,7 @@ describe('the reading screen', () => {
     const {state} = serveFirst({3: WAITS});
     mount(FIRST, QUEUE);
     await reading('Dias');
-    expect(await screen.findByText('The AI has not read this record. You can answer now.')).toBeVisible();
+    expect(await screen.findByText('The AI has not read this article. You can answer now.')).toBeVisible();
     key('e');
     await waitFor(() => expect(state.decisions).toEqual([{id: 'a3', decision: 'exclude'}]));
   });
@@ -275,7 +275,7 @@ describe('the reading screen', () => {
     held.order = null;
     mount(FIRST, QUEUE);
     await reading('Barros');
-    expect(screen.getByText('Could not load the order by AI match. Records come in the usual order.')).toBeVisible();
+    expect(screen.getByText('Could not load the order by AI match. Articles come in the usual order.')).toBeVisible();
     held.order = {line: 45, above: ['a3'], below: ['a1', 'a2'], not_scored: []};
     fireEvent.click(button('Retry'));
     await waitFor(() => expect(screen.queryByText(/^Could not load the order/)).toBeNull());

@@ -208,12 +208,12 @@ describe('OpenedRecord: look again', () => {
     backend({1: {}, 2: {}, 3: {}});
     mount(ONE, 'title_abstract');
     await screen.findByRole('table');
-    await userEvent.type(screen.getByPlaceholderText('Search records…'), 'Costa');
+    await userEvent.type(screen.getByPlaceholderText('Search articles…'), 'Costa');
     await userEvent.click(button('Costa title'));
     await reading('Costa');
     key('i');
     await waitFor(() => expect(address()).toBe('title_abstract'));
-    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('Costa');
+    expect(screen.getByPlaceholderText('Search articles…')).toHaveValue('Costa');
     expect(screen.getByText('No match here.')).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: '2 left'})).toHaveFocus();
   });
@@ -245,7 +245,7 @@ describe('OpenedRecord: a record that takes no answer', () => {
       {status: 'decided', my_decision: mine('d1', 'include'), outcome: outcome('solo', 'include')},
       ONE,
       'Included',
-      'This record already has a full-text answer.',
+      'This article already has a full-text answer.',
     ],
     ['decided by a colleague', {status: 'decided', peer_decisions: [peer('d2', 'exclude')], outcome: outcome('solo', 'exclude')}, ONE, 'Excluded', null],
     ['in review', {status: 'awaiting_others'}, TWO, 'In review', null],
@@ -475,7 +475,7 @@ describe('OpenedRecord: settling', () => {
     const heading = await reading('Barros');
     await userEvent.click(button('Include'));
     expect(
-      await screen.findByText('The answers changed since you opened this record. It has been reloaded.'),
+      await screen.findByText('The answers changed since you opened this article. It has been reloaded.'),
     ).toBeInTheDocument();
     await notSaved(() => heading);
     expect(screen.getByText('Ana').parentElement).toHaveTextContent('Ana: Maybe');
@@ -577,7 +577,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     if (why === 'not sent') {
       await userEvent.click(button('Retry')); // the other record's
       await screen.findByText('Another answer had to be saved first. Send this one again.');
-    } else await screen.findByText('This record already has all its reviewers.');
+    } else await screen.findByText('This article already has all its reviewers.');
     await notSaved();
 
     expect(closingAsks()).toBe(true);
@@ -735,10 +735,10 @@ describe('OpenedRecord: what was not stored stays', () => {
     patch('a1', {status: 'decided', ruling_id: 'r9', outcome: outcome('arbitrated', 'include', false)});
     await userEvent.click(button('Retry'));
     expect(
-      await screen.findByText('A colleague settled this record the same way. Your note was not stored.'),
+      await screen.findByText('A colleague settled this article the same way. Your note was not stored.'),
     ).toBeInTheDocument();
     await notSaved();
-    expect(live()).toHaveTextContent('A colleague settled this record the same way.');
+    expect(live()).toHaveTextContent('A colleague settled this article the same way.');
     expect(state.rulings).toEqual([]);
     expect(address()).toBe('second_look&article=art1');
     expect(noteField()).toHaveValue('We talked');

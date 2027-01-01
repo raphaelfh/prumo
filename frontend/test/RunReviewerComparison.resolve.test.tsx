@@ -278,7 +278,7 @@ describe('RunReviewerComparison — resolve mode', () => {
     expect(screen.getByTestId('consensus-resolved-inst-1_field-1')).toBeInTheDocument();
   });
 
-  it('with no reviewer value and nothing resolved, the empty state points at Reopen, not Approve & finalize', () => {
+  it('with no reviewer value and nothing resolved, the empty state points at Reopen, not Publish', () => {
     // Nothing to publish: approve-finalize would reject, so "use Approve &
     // finalize" sends the arbitrator into a dead click. Resolve mode is
     // arbitrator-only, and every arbitrator has a Reopen action in More.

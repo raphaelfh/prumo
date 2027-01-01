@@ -24,7 +24,7 @@ import {Button} from '@/components/ui/button';
 import {Separator} from '@/components/ui/separator';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {cn} from '@/lib/utils';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import {valueAbsentReason} from '@/lib/extraction/valueSemantics';
 import type {AISuggestionHistoryItem, EvidenceCitation, RunProvenance} from '@/types/ai-extraction';
 import {formatFullSuggestionValue, valuelessProposalKind, valuelessProposalLabel} from '@/lib/ai-extraction/suggestionUtils';
@@ -469,7 +469,7 @@ export function AISuggestionReviewPopover(props: AISuggestionReviewPopoverProps)
 
   const countLabel = loading
     ? undefined
-    : t('extraction', 'reviewVersionsCount').replace('{{n}}', String(history.length));
+    : tn('extraction', history.length, 'reviewVersionsCountOne', 'reviewVersionsCount');
 
   return (
     <>

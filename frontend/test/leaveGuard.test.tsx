@@ -397,7 +397,7 @@ describe('leave guard: while the question is open', () => {
     await act(async () => answering.refused());
     await settle();
     expect(auth.signOuts).toBe(0);
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This record already has all its reviewers.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This article already has all its reviewers.');
     expect(screen.getByRole('alertdialog')).not.toHaveTextContent(ANSWER);
 
     await answer(layout.leaveConfirm);
@@ -414,7 +414,7 @@ describe('leave guard: while the question is open', () => {
     act(() => page.edit(false));
     await settle();
     expect(auth.signOuts).toBe(0);
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This record already has all its reviewers.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This article already has all its reviewers.');
 
     await answer(layout.leaveStay);
     await waitFor(() => expect(questions()).toHaveLength(0));

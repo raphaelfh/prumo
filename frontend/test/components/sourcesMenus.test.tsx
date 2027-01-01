@@ -388,7 +388,7 @@ describe('the menu by role and kind', () => {
 describe('Add files or log a search', () => {
   it.each([
     [PASTE, () => box()],
-    [LOG, async () => screen.findByRole('combobox', {name: 'Where the records came from'})],
+    [LOG, async () => screen.findByRole('combobox', {name: 'Where the references came from'})],
     [REGISTER, () => screen.findByRole('heading', {name: REGISTER})],
   ])('%s opens its panel, which takes the focus, and closing returns it to Add', async (entry, focused) => {
     await start();
@@ -448,7 +448,7 @@ describe('Add files or log a search', () => {
     expect(dialog.queryByText(/These records go to your search/)).toBeNull();
     const file = new File(['TY  - JOUR\nTI  - Study 1\nER  - \n'], 'a.ris');
     await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, file);
-    await userEvent.click(await dialog.findByRole('combobox', {name: 'Where the records came from'}));
+    await userEvent.click(await dialog.findByRole('combobox', {name: 'Where the references came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Scopus'}));
     await userEvent.click(dialog.getByRole('button', {name: /^Import \d/}));
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -523,7 +523,7 @@ describe('an empty Articles list', () => {
   it('nothing planned: no such button', async () => {
     const protocol = protocolNaming();
     await open({protocol});
-    await screen.findByRole('button', {name: 'Import references'});
+    await screen.findByRole('button', {name: 'Import articles'});
     await waitFor(() => expect(protocol.query.gets).toBe(1));
     await settle();
     expect(screen.queryByRole('button', {name: PLANNED})).toBeNull();
@@ -533,10 +533,10 @@ describe('an empty Articles list', () => {
     member.role = 'viewer';
     const protocol = protocolNaming('PubMed');
     await open({protocol});
-    await screen.findByText('A manager or a reviewer adds the references. They will show here.');
+    await screen.findByText('A manager or a reviewer adds the articles. They will show here.');
     await settle();
     expect(protocol.query.gets).toBe(0);
-    expect(screen.queryByRole('button', {name: 'Import references'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Import articles'})).toBeNull();
     expect(screen.queryByRole('button', {name: PLANNED})).toBeNull();
   });
 

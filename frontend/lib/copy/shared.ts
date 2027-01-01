@@ -18,12 +18,12 @@ export const shared = {
     required: 'Required',
     summary: 'Summary:',
     consensus: 'consensus',
-    fieldLabel: 'Field',
+    fieldLabel: 'Question',
     youLabel: 'You',
     // RunReviewerComparison (shared extraction + QA side-by-side compare)
     compareNoPeers: 'No other reviewers to compare yet.',
     compareNoPeersDesc:
-        'Other reviewers’ values appear here once they record decisions (and, for managers, once reviewer visibility is on).',
+        'The answers of other reviewers appear here once they give them (and, for managers, once reviewer visibility is on).',
     compareRejected: 'Rejected',
     compareNoValue: '—',
     // List toolbar

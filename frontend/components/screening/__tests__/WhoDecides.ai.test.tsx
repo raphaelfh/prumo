@@ -24,7 +24,7 @@ import {server} from '@/test/mocks/server';
 settleRequestsBetweenTests();
 
 const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
-const TICK = 'AI also reads every record';
+const TICK = 'AI also reads every article';
 const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 const withAi = (match: boolean) =>
   config({can_manage: true, exclusion_reasons: ['Animal study'], ai: {title_abstract: {match}}} as Partial<ScreeningConfigRead>);
@@ -96,7 +96,7 @@ describe('the AI in Who decides', () => {
         'The AI will read 1,648 records with Claude Haiku 4.5, on your key. Price level of this model: $$.',
       ),
     ).toBeVisible();
-    expect(screen.getByText('It may read up to 2,472 records in all, new imports included.')).toBeVisible();
+    expect(screen.getByText('It may read up to 2,472 articles in all, new imports included.')).toBeVisible();
     expect(screen.getByText(/^You still read every record\./)).toBeVisible();
     await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
     await user.click(save());
@@ -248,7 +248,7 @@ describe('one person, AI first', () => {
     const seen = show({cfg: chosen(true, 'after'), match: true, shows: 'after'});
     const user = userEvent.setup();
     await user.click(await first());
-    expect(screen.getByText('The AI already reads these records. This starts no new reading.')).toBeVisible();
+    expect(screen.getByText('The AI already reads these articles. This starts no new reading.')).toBeVisible();
     await user.click(save());
     await waitFor(() => expect(seen.saves).toHaveLength(1));
     expect(seen.saves[0]).toMatchObject({title_abstract_ai: {match: true, shows: 'before'}});

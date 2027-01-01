@@ -2,7 +2,7 @@
  * Consensus resolution panel — the consensus-stage surface for BOTH the
  * extraction and QA screens: the shared compare table in resolve mode, over the
  * resolution state the lifecycle hook derives. The header owns
- * "Approve & finalize".
+ * "Publish".
  *
  * Presentational-by-composition: the only IO is the caller's mutation callbacks.
  */

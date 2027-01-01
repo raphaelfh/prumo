@@ -25,7 +25,7 @@ export function reopenRevisionQuestion(): QuestionText {
   return {
     title: t('runs', 'reopenRevisionTitle'),
     lines: [t('runs', 'reopenRevisionEffect'), t('runs', 'reopenRevisionKeep')],
-    confirmLabel: t('runs', 'reopenRevisionConfirm'),
+    confirmLabel: t('runs', 'reopenForRevision'),
   };
 }
 
@@ -68,7 +68,7 @@ export function finalizeQuestion(p: {
   }
   if (p.singleFiller > 0) lines.push(t('runs', 'finalizeSingleFiller').replace('{{count}}', String(p.singleFiller)));
   if (lines.length === 0) return null;
-  return { title: t('runs', 'finalizeTitle'), lines, confirmLabel: t('runs', 'finalizeConfirm') };
+  return { title: t('runs', 'finalizeTitle'), lines, confirmLabel: t('extraction', 'configPublishButton') };
 }
 
 /** `resolvedCount`: the consensus decisions that going back deletes. */
@@ -76,11 +76,10 @@ export function reopenToExtractQuestion(kind: RunScreenKind, resolvedCount: numb
   const discards = resolvedCount > 0;
   const title = kind === 'qa' ? t('qa', 'reopenAssessmentTitle') : t('extraction', 'reopenExtractionTitle');
   const discard = kind === 'qa' ? t('qa', 'reopenAssessmentBodyDiscard') : t('extraction', 'reopenExtractionBodyDiscard');
-  const clean = kind === 'qa' ? t('qa', 'reopenAssessmentBodyClean') : t('extraction', 'reopenExtractionBodyClean');
   return {
     title,
-    lines: [discards ? discard.replace('{{count}}', String(resolvedCount)) : clean],
-    confirmLabel: discards ? t('extraction', 'reopenExtractionConfirmDiscard') : t('extraction', 'reopenExtractionConfirmClean'),
+    lines: [discards ? discard.replace('{{count}}', String(resolvedCount)) : t('extraction', 'reopenExtractionBodyClean')],
+    confirmLabel: discards ? t('extraction', 'reopenExtractionConfirmDiscard') : t('runs', 'reopenForRevision'),
     destructive: discards,
   };
 }

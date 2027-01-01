@@ -58,7 +58,7 @@ async function toOptions(user: User) {
   await user.click(screen.getByRole('button', {name: /next/i}));
 }
 
-const sourceSelect = () => screen.getByRole('combobox', {name: 'Where the records came from'});
+const sourceSelect = () => screen.getByRole('combobox', {name: 'Where the references came from'});
 
 async function pickSource(user: User, name: string) {
   await user.click(sourceSelect());

@@ -65,7 +65,7 @@ function renderDialog(onSelected = vi.fn(), onOpenChange = vi.fn(), articleIds: 
   return {onSelected, onOpenChange, invalidate};
 }
 
-const confirm = () => screen.getByRole('button', {name: 'Select reports'});
+const confirm = () => screen.getByRole('button', {name: 'Select articles'});
 
 describe('ExternalSelectionDialog', () => {
   beforeEach(() => {
@@ -77,7 +77,7 @@ describe('ExternalSelectionDialog', () => {
   it('shows a busy status while the preview loads and keeps confirm disabled', async () => {
     vi.mocked(previewExternalSelection).mockReturnValue(new Promise<never>(() => {}));
     renderDialog();
-    expect(await screen.findByRole('status')).toHaveTextContent('Checking the selected reports…');
+    expect(await screen.findByRole('status')).toHaveTextContent('Checking the selected articles…');
     expect(confirm()).toBeDisabled();
   });
 
@@ -87,10 +87,10 @@ describe('ExternalSelectionDialog', () => {
       .mockResolvedValueOnce(ok(PREVIEW));
     const user = userEvent.setup();
     renderDialog();
-    expect(await screen.findByText('Could not check these reports')).toBeInTheDocument();
+    expect(await screen.findByText('Could not check these articles')).toBeInTheDocument();
     expect(confirm()).toBeDisabled();
     await user.click(screen.getByRole('button', {name: 'Try again'}));
-    expect(await screen.findByText('2 reports will be selected')).toBeInTheDocument();
+    expect(await screen.findByText('2 articles will be selected')).toBeInTheDocument();
   });
 
   it('explains an empty outcome and keeps confirm disabled', async () => {
@@ -100,7 +100,7 @@ describe('ExternalSelectionDialog', () => {
     const user = userEvent.setup();
     renderDialog();
     expect(
-      await screen.findByText('Nothing new to select: every report is already selected or cannot be selected.'),
+      await screen.findByText('Nothing new to select: every article is already selected or cannot be selected.'),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText('Source'), 'Registry');
     expect(confirm()).toBeDisabled();
@@ -109,17 +109,17 @@ describe('ExternalSelectionDialog', () => {
   it('lists the titles that enter and the ones screening keeps out', async () => {
     vi.mocked(previewExternalSelection).mockResolvedValue(ok(PREVIEW));
     renderDialog();
-    expect(await screen.findByText('2 reports will be selected')).toBeInTheDocument();
+    expect(await screen.findByText('2 articles will be selected')).toBeInTheDocument();
     expect(screen.getByText('1 already selected')).toBeInTheDocument();
     expect(
       screen.getByText(
         '1 were excluded in screening. They stay out of the external scope until you remove their selection.',
       ),
     ).toBeInTheDocument();
-    const entering = screen.getByRole('list', {name: 'Reports that will enter the external scope'});
+    const entering = screen.getByRole('list', {name: 'Articles that will enter the external scope'});
     expect(within(entering).getByText('Registry trial')).toBeInTheDocument();
     expect(within(entering).queryByText('Excluded trial')).not.toBeInTheDocument();
-    const skipped = screen.getByRole('list', {name: 'Reports kept out because screening excluded them'});
+    const skipped = screen.getByRole('list', {name: 'Articles kept out because screening excluded them'});
     expect(within(skipped).getByText('Excluded trial')).toBeInTheDocument();
     expect(screen.queryByText('Already in')).not.toBeInTheDocument();
   });
@@ -129,9 +129,9 @@ describe('ExternalSelectionDialog', () => {
       ok({...PREVIEW, items: [item('a1', 'will_enter', null)], entering: 1, overlapping: 0}),
     );
     renderDialog();
-    const entering = await screen.findByRole('list', {name: 'Reports that will enter the external scope'});
+    const entering = await screen.findByRole('list', {name: 'Articles that will enter the external scope'});
     expect(within(entering).getByText('Untitled report')).toBeInTheDocument();
-    expect(screen.getByText('1 report will be selected')).toBeInTheDocument();
+    expect(screen.getByText('1 article will be selected')).toBeInTheDocument();
   });
 
   it('says removed duplicates cannot be selected', async () => {
@@ -146,7 +146,7 @@ describe('ExternalSelectionDialog', () => {
     renderDialog(vi.fn(), vi.fn(), many);
     expect(
       await screen.findByText(
-        `Select at most ${MAX_EXTERNAL_SELECTION_IDS} reports at a time. ${many.length} are selected: narrow the selection and try again.`,
+        `Select at most ${MAX_EXTERNAL_SELECTION_IDS} articles at a time. ${many.length} are selected: narrow the selection and try again.`,
       ),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText('Source'), 'Hand search');
@@ -160,7 +160,7 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(previewExternalSelection).mockResolvedValue(ok(PREVIEW));
     const user = userEvent.setup();
     renderDialog(vi.fn(), vi.fn(), exact);
-    await screen.findByText('2 reports will be selected');
+    await screen.findByText('2 articles will be selected');
     await user.type(screen.getByLabelText('Source'), 'Hand search');
     expect(confirm()).toBeEnabled();
   });
@@ -169,7 +169,7 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(previewExternalSelection).mockResolvedValue(ok(PREVIEW));
     const user = userEvent.setup();
     renderDialog();
-    await screen.findByText('2 reports will be selected');
+    await screen.findByText('2 articles will be selected');
     expect(confirm()).toBeDisabled();
     await user.type(screen.getByLabelText('Source'), '   ');
     expect(confirm()).toBeDisabled();
@@ -182,7 +182,7 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(putExternalSelection).mockResolvedValue(ok(WRITE_RESULT));
     const user = userEvent.setup();
     const {onSelected, onOpenChange, invalidate} = renderDialog();
-    await screen.findByText('2 reports will be selected');
+    await screen.findByText('2 articles will be selected');
     await user.type(screen.getByLabelText('Source'), ' Hand search ');
     await user.type(screen.getByLabelText('Selection date'), '2026-03-12');
     await user.type(screen.getByLabelText('Note'), 'From list X');
@@ -194,7 +194,7 @@ describe('ExternalSelectionDialog', () => {
     ]);
     await waitFor(() => expect(onSelected).toHaveBeenCalledTimes(1));
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(toast.success).toHaveBeenCalledWith('2 reports selected as outside prumo');
+    expect(toast.success).toHaveBeenCalledWith('2 articles selected as outside prumo');
     // Every screening read of the project (scope, PRISMA, previews) and the project's article lists refresh.
     expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
     expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
@@ -206,7 +206,7 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(putExternalSelection).mockResolvedValue(ok(WRITE_RESULT));
     const user = userEvent.setup();
     renderDialog();
-    await screen.findByText('2 reports will be selected');
+    await screen.findByText('2 articles will be selected');
     await user.type(screen.getByLabelText('Source'), 'Registry');
     await user.click(confirm());
     await waitFor(() => expect(putExternalSelection).toHaveBeenCalledTimes(1));
@@ -223,7 +223,7 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(putExternalSelection).mockReturnValue(new Promise<never>(() => {}));
     const user = userEvent.setup();
     renderDialog();
-    await screen.findByText('2 reports will be selected');
+    await screen.findByText('2 articles will be selected');
     await user.type(screen.getByLabelText('Source'), 'Registry');
     await user.click(confirm());
     const busy = await screen.findByRole('button', {name: 'Selecting…'});
@@ -236,11 +236,11 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(putExternalSelection).mockResolvedValue(fail(new ApiError('NOT_FOUND', 'Article not found', 404)));
     const user = userEvent.setup();
     const {onSelected, onOpenChange} = renderDialog();
-    await screen.findByText('2 reports will be selected');
+    await screen.findByText('2 articles will be selected');
     await user.type(screen.getByLabelText('Source'), 'Registry');
     await user.click(confirm());
     expect(
-      await screen.findByText('A selected report is no longer in this project. Reload and try again.'),
+      await screen.findByText('A selected article is no longer in this project. Reload and try again.'),
     ).toBeInTheDocument();
     expect(onSelected).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -251,10 +251,10 @@ describe('ExternalSelectionDialog', () => {
     vi.mocked(putExternalSelection).mockResolvedValue(fail(new ApiError('FORBIDDEN', 'No', 403)));
     const user = userEvent.setup();
     renderDialog();
-    await screen.findByText('2 reports will be selected');
+    await screen.findByText('2 articles will be selected');
     await user.type(screen.getByLabelText('Source'), 'Registry');
     await user.click(confirm());
-    expect(await screen.findByText('Could not select these reports')).toBeInTheDocument();
+    expect(await screen.findByText('Could not select these articles')).toBeInTheDocument();
     expect(confirm()).toBeEnabled();
   });
 });

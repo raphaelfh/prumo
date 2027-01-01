@@ -3,7 +3,7 @@
  *
  * Both `ExtractionFullScreen` and `QualityAssessmentFullScreen` had
  * grown their own copies of the same badge cluster (Published,
- * Revision) plus a "Reopen for revision" button. This component
+ * Revision) plus a "Reopen" button. This component
  * collapses those into a single primitive parameterized by `kind` so
  * the two pages stay visually + behaviorally aligned.
  *
@@ -52,7 +52,7 @@ function HITLStatusBadges({
           data-testid={`${kind}-finalized-badge`}
         >
           <CheckCircle2 className="mr-1 h-3 w-3" />
-          {t("runs", "published")}
+          {t("runs", "stageFinalized")}
         </Badge>
       ) : null}
       {parentRunId ? (
@@ -60,7 +60,7 @@ function HITLStatusBadges({
           variant="outline"
           className="border-info/30 bg-info/10 text-info"
           data-testid={`${kind}-revision-badge`}
-          title={t("runs", "revisionDerivedFrom")}
+          title={t("runs", "statusRevisionNote")}
         >
           <RotateCcw className="mr-1 h-3 w-3" />
           {t("runs", "revision")}
@@ -133,7 +133,7 @@ export function HITLPublishedBanner({
       {finalized && (
         <>
           <span className="text-muted-foreground">
-            {t("runs", canReopen ? "publishedReadOnlyNotice" : "publishedReadOnlyNoticeViewer")}
+            {t("runs", canReopen ? "stageExplainFinalized" : "stageExplainFinalizedViewer")}
           </span>
           <HITLReopenButton
             kind={kind}

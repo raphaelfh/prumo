@@ -133,7 +133,7 @@ describe('AboutSection', () => {
     for (const name of [
       'Copy citation',
       'Open form: Report a problem or idea',
-      'Open form: Suggest an extraction template',
+      'Open form: Suggest an extraction form',
     ]) {
       expect(screen.getByRole('button', {name})).toBeInTheDocument();
     }

@@ -49,7 +49,7 @@ describe('ImportTemplateFilePane', () => {
     importTemplateFromFile.mockResolvedValueOnce({
       ok: false,
       error: new TemplatePortableRefusal(
-        'Invalid template file (1 issue(s)):\nsections[0].fields[1].name: String should match pattern',
+        'This is not a valid form file. Problems: 1.\nsections[0].fields[1].name: String should match pattern',
         'TEMPLATE_IMPORT_INVALID',
         [{path: 'sections[0].fields[1].name', message: 'String should match pattern'}],
       ),
@@ -83,7 +83,7 @@ describe('ImportTemplateFilePane', () => {
     importTemplateFromFile.mockResolvedValueOnce({
       ok: false,
       error: new TemplatePortableRefusal(
-        'Invalid template file (57 issue(s))',
+        'This is not a valid form file. Problems: 57.',
         'TEMPLATE_IMPORT_INVALID',
         Array.from({length: 20}, (_, i) => ({path: `sections[${i}].name`, message: 'bad'})),
         57,

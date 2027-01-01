@@ -287,7 +287,7 @@ export function titleTests() {
       const page = await context.newPage();
       await loginViaUiAs(page, VIEWER_EMAIL, FIXTURE_PASSWORD);
       await openTitleList(page, SCREENING_PROJECT_ID);
-      await expect(headline(page)).toHaveText("5 records. 0 decided.");
+      await expect(headline(page)).toHaveText("5 articles. 0 decided.");
       await expect(startButton(page)).toHaveCount(0);
       const setup = await openSetup(page);
       await expect(setup).toContainText("Nobody has chosen yet.");
@@ -295,7 +295,7 @@ export function titleTests() {
       await expect(setup.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
       // The queue's address offers no answer either.
       await page.goto(`/projects/${SCREENING_PROJECT_ID}?tab=screening&screeningTab=title_abstract&read=1`);
-      await expect(headline(page)).toHaveText("5 records. 0 decided.");
+      await expect(headline(page)).toHaveText("5 articles. 0 decided.");
       await expect(answers(page)).toHaveCount(0);
     });
 

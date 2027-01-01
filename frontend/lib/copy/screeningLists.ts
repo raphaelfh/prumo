@@ -1,7 +1,6 @@
 /** Copy for the lists of records: of a phase, and To resolve. */
 export const screeningLists = {
   secondLookTitle: 'To resolve',
-  columnRecord: 'Record',
   columnYear: 'Year',
   columnSource: 'Source',
   columnAnswer: 'Your answer',
@@ -25,7 +24,7 @@ export const screeningLists = {
   unnamed: 'another reviewer',
   you: 'You',
   secondLookEmpty: 'Nothing to resolve',
-  secondLookHolds: 'A record comes here when it needs one more decision: {{causes}}.',
+  secondLookHolds: 'An article comes here when it needs one more decision: {{causes}}.',
   causeDiffer: 'two people answered differently',
   causeMaybe: 'an answer is Maybe with no full text to follow',
   causeCopies: 'two copies of the same article got different answers',

@@ -388,14 +388,14 @@ export function RecordRows({memory, rows, headings = NO_HEADINGS, subtitle, colu
                   <Checkbox
                     checked={allChecked ? true : checkedShown > 0 ? 'indeterminate' : false}
                     onCheckedChange={checkAll}
-                    aria-label={t('screening', 'selectAllRecords')}
+                    aria-label={t('extraction', 'tableSelectAll')}
                     className={cn(BOX_CLASS, checkedShown > 0 && 'opacity-100')}
                   />
                 </TableHead>
               )}
               {/* In the head, whose height is fixed: checking a row moves none. */}
               <TableHead className={cn(HEAD_CLASS, 'py-0')}>
-                <span className={cn(checkedShown > 0 && 'sr-only')}>{t('screeningLists', 'columnRecord')}</span>
+                <span className={cn(checkedShown > 0 && 'sr-only')}>{t('qa', 'summaryArticle')}</span>
                 {checks && checkedShown > 0 && (
                   <>
                     {' '}

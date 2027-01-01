@@ -32,7 +32,7 @@ const NOT_SEEN: Seen = {imported_at: null, file_name: null, search: null};
 const IN_EMBASE: SearchRef = {id: 's1', source: 'embase', source_label: null, searched_on: '2026-12-01'};
 const SEEN: Seen = {imported_at: '2026-12-12T12:00:00Z', file_name: 'refs.ris', search: IN_EMBASE};
 const SEEN_TEXT = /^This file was imported on Dec 12, 2026\. Importing it again adds only records/;
-const JOINED_TEXT = 'This file already belongs to a search in Embase of Dec 1, 2026. Its records stay there.';
+const JOINED_TEXT = 'This file already belongs to a search in Embase of Dec 1, 2026. Its references stay there.';
 const TEXT_NOT_SAVED = 'The search text you wrote was not saved.';
 
 const serverError = (status: number) =>
@@ -124,10 +124,10 @@ function setup(extra: Partial<ComponentProps<typeof RISImportDialog>> = {}) {
 
 async function pick(text: string) {
   await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, new File([text], 'refs.ris'));
-  await screen.findByText(/record\(s\) found/);
+  await screen.findByText(/references? found/);
 }
-const source = () => screen.getByRole('combobox', {name: 'Where the records came from'});
-const noSource = () => screen.queryByRole('combobox', {name: 'Where the records came from'});
+const source = () => screen.getByRole('combobox', {name: 'Where the references came from'});
+const noSource = () => screen.queryByRole('combobox', {name: 'Where the references came from'});
 async function choose(name: string) {
   await userEvent.click(source());
   await userEvent.click(await screen.findByRole('option', {name}));
@@ -171,7 +171,7 @@ describe('RISImportDialog and the search of a file', () => {
     `TY  - JOUR\nTI  - Study\nDP  - https://pesquisa.bvsalud.org\nDB  - ${db}\nER  - \n`.repeat(n);
   const pickAny = async (text: string) => {
     await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, new File([text], 'refs.ris'));
-    await screen.findByText(/record\(s\) found/);
+    await screen.findByText(/references? found/);
   };
   const mixed = () => screen.queryByText(/^This file mixes databases/);
 
@@ -180,7 +180,7 @@ describe('RISImportDialog and the search of a file', () => {
     await pickAny(bvs('BINACIS', 3) + bvs('LILACS', 1200) + bvs('IBECS', 2) + bvs('MEDLINE', 5) + bvs('CUMED', 1));
 
     expect(mixed()).toHaveTextContent(
-      'This file mixes databases: LILACS 1,200, MEDLINE 5, BINACIS 3 and 2 more (3 records). To report LILACS alone, filter by LILACS in the portal and export again.',
+      'This file mixes databases: LILACS 1,200, MEDLINE 5, BINACIS 3 and 2 more (3 references). To report LILACS alone, filter by LILACS in the portal and export again.',
     );
     expect(mixed()).toHaveAttribute('role', 'status');
     expect(screen.getByRole('button', {name: /^Import 1,211/})).toBeInTheDocument();
@@ -276,7 +276,7 @@ describe('RISImportDialog and a file the project has', () => {
     setup();
     await pick(EMBASE_FILE);
 
-    expect(await screen.findByText(/Its records stay under Embase\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Its references stay under Embase\./)).toBeInTheDocument();
     expect(noSource()).toBeNull();
     await runImport();
 
@@ -541,7 +541,7 @@ describe('RISImportDialog for a search that is given', () => {
     const {onSearch, onAnswerLost} = given();
     await pick(EMBASE_FILE);
     expect(noSource()).toBeNull();
-    expect(screen.getByText('These records go to your search in Embase of Dec 1, 2026.')).toBeInTheDocument();
+    expect(screen.getByText('These references go to your search in Embase of Dec 1, 2026.')).toBeInTheDocument();
     await runImport();
     expect(bodies[0].search).toEqual(draft);
     expect(onSearch).toHaveBeenCalledWith(IN_EMBASE);

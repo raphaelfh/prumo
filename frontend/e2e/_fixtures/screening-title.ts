@@ -30,7 +30,7 @@ export const screeningUrl = (projectId: string) => `/projects/${projectId}?tab=s
 export const headline = (page: Page): Locator => page.locator("[data-list-frame]").getByRole("heading", { level: 2 });
 /** Which records the list shows, with how many each holds. */
 export const showing = (page: Page, name: "To screen" | "Answered" | "All"): Locator =>
-  page.getByRole("group", { name: "Records shown" }).getByRole("button", { name: new RegExp(`^${name}`) });
+  page.getByRole("group", { name: "Articles shown" }).getByRole("button", { name: new RegExp(`^${name}`) });
 export const answers = (page: Page): Locator => page.getByRole("group", { name: "Your answer" });
 export const setupButton = (page: Page): Locator =>
   page.locator("header").getByRole("button", { name: "Setup", exact: true });

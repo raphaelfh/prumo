@@ -44,7 +44,7 @@ import {readRisFile, type RisFile, type RisImportProgress} from '@/services/arti
 import {formatCalendarDate} from '@/lib/format-date';
 import {cn} from '@/lib/utils';
 import {ApiError} from '@/integrations/api/client';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 
 /** Rows a list shows before it says how many more there are. */
 const MAX_LIST_ROWS = 200;
@@ -544,7 +544,7 @@ export function RISImportDialog({
 
                     {unreadRows.length > 0 && (
                         <div className="space-y-2 text-[13px] text-foreground">
-                            <p>{fill(t('articles', 'risUnreadLines'), {n: count(unreadRows.length)})}</p>
+                            <p>{tn('articles', unreadRows.length, 'risUnreadLinesOne', 'risUnreadLines')}</p>
                             <CappedList rows={unreadRows}/>
                         </div>
                     )}
@@ -552,7 +552,7 @@ export function RISImportDialog({
                     {!finished && records.length > 0 && (
                         <div className="space-y-2">
                             <p className="text-[13px] text-muted-foreground">
-                                {count(records.length)} {t('articles', 'risRecordsFound')}
+                                {tn('articles', records.length, 'risRecordsFoundOne', 'risRecordsFound')}
                             </p>
                             <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
                                 <ul className="wrap-anywhere text-[13px] text-foreground space-y-1 list-none">
@@ -589,7 +589,7 @@ export function RISImportDialog({
                                 ) : stopped ? (
                                     t('articles', 'risContinue')
                                 ) : (
-                                    `${t('articles', 'risImportCount')} ${count(records.length)} article(s)`
+                                    tn('articles', records.length, 'risImportCountOne', 'risImportCount')
                                 )}
                             </Button>
                             {searchProblem && (

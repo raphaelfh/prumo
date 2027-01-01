@@ -139,7 +139,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
       <Card title={t('overview', 'cardProtocol')} search="?tab=protocol">
         <ProtocolLines protocol={protocol}/>
       </Card>
-      <Card title={t('overview', 'cardReferences')} search="?tab=articles">
+      <Card title={t('layout', 'navArticles')} search="?tab=articles">
         <ReferencesLines references={references}/>
       </Card>
       <Card

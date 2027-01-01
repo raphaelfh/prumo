@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 // Only the field-level aria/title needs a real string; everything else echoes.
 vi.mock('@/lib/copy', () => ({
   t: (_ns: string, key: string) =>
-    key === 'fieldTraceAria' ? 'AI suggestions for this field' : key,
+    key === 'fieldTraceAria' ? 'AI suggestions for this question' : key,
 }));
 
 import { FieldAITrace } from './FieldAITrace';
@@ -52,7 +52,7 @@ describe('FieldAITrace', () => {
   it('renders the AI icon when the coord has a suggestion', () => {
     renderTrace(<FieldAITrace {...baseProps} hasAISuggestion />);
     expect(
-      screen.getByRole('button', { name: 'AI suggestions for this field' }),
+      screen.getByRole('button', { name: 'AI suggestions for this question' }),
     ).toBeInTheDocument();
   });
 
@@ -75,7 +75,7 @@ describe('FieldAITrace', () => {
         hasAISuggestion
       />,
     );
-    await user.click(screen.getByRole('button', { name: 'AI suggestions for this field' }));
+    await user.click(screen.getByRole('button', { name: 'AI suggestions for this question' }));
     await screen.findAllByText('Retrospective cohort');
     expect(
       screen.queryByRole('button', { name: /reviewUseThisVersion/ }),

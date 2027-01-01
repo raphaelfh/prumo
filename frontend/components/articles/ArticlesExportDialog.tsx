@@ -104,13 +104,13 @@ export function ArticlesExportDialog({
         try {
             exportResult = await startExport(projectId, articleIds, formats, fileScope);
         } catch (e) {
-            exportError = e instanceof Error ? e.message : "Export failed";
+            exportError = e instanceof Error ? e.message : t("articles", "exportFailed");
         }
 
         setSubmitting(false);
 
         if (exportError !== null || exportResult === null) {
-            toast.error(t("articles", "exportError"), {description: exportError ?? "Export failed"});
+            toast.error(t("articles", "exportError"), {description: exportError ?? t("articles", "exportFailed")});
             return;
         }
 

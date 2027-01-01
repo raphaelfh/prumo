@@ -172,7 +172,7 @@ describe('Show now', () => {
     const ai = await open();
     ai.findings.a1 = {...FOUND, state: 'not_read', match: null, place: null, sentence: null, model: null, read_at: null, findings: []};
     key('r');
-    expect(await screen.findByText('The AI has not read this record.')).toBeVisible();
+    expect(await screen.findByText('The AI has not read this article.')).toBeVisible();
     expect(screen.queryByText(/Your answer will be marked/)).toBeNull();
   });
 

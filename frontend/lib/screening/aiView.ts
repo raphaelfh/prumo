@@ -1,5 +1,5 @@
 /** What the screens say of the AI match, state by state, and the one step a manager can take. */
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import type {screeningAi} from '@/lib/copy/screeningAi';
 import {fill} from '@/lib/reporting/fill';
 import type {
@@ -20,9 +20,8 @@ export const count = (n: number): string => COUNT.format(n);
 
 const say = (key: Key, vars: Record<string, string | number> = {}) => fill(t('screeningAi', key), vars);
 
-/** `1 record`, `1,204 records`. */
-export const recordCount = (n: number): string =>
-  n === 1 ? t('reporting', 'mRecordsOne') : fill(t('reporting', 'mRecords'), {n: count(n)});
+/** `1 article`, `1,204 articles`. */
+export const recordCount = (n: number): string => tn('scope', n, 'articleCountOne', 'articleCount');
 
 /** Why there is no match to show. Null when there is one, and when the server says no more than that it is hidden. */
 export function resultState(

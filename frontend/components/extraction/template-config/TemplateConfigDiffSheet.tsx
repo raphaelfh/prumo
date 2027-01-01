@@ -32,7 +32,7 @@ import {
 import {Textarea} from '@/components/ui/textarea';
 import {useTemplateConfigDiff} from '@/hooks/extraction/useTemplateConfigDiff';
 import {useTemplateRepublish} from '@/hooks/extraction/useTemplateRepublish';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import type {templateConfig} from '@/lib/copy';
 import type {
   ChangeTier,
@@ -554,10 +554,7 @@ export function TemplateConfigDiffSheet({
           </div>
           {unacknowledged > 0 && (
             <p className="text-xs text-muted-foreground">
-              {t('templateConfig', 'publishAckPending').replace(
-                '{{n}}',
-                String(unacknowledged),
-              )}
+              {tn('templateConfig', unacknowledged, 'publishAckPendingOne', 'publishAckPending')}
             </p>
           )}
           <Button
