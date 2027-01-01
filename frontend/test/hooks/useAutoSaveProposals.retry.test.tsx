@@ -16,6 +16,7 @@ vi.mock('@/lib/copy', () => ({
 
 import { toast } from 'sonner';
 import { apiClient } from '@/integrations/api';
+import { ApiError } from '@/integrations/api/client';
 import { DECISION_RESPONSE, useQueue, type QueueProps } from '../helpers/autoSaveQueue';
 
 const apiClientMock = vi.mocked(apiClient);
@@ -65,6 +66,19 @@ describe('useAutoSaveProposals — after a failed save', () => {
 
   it('does not try again while the caller says it is no help', async () => {
     await failed({ retryFailed: false });
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(apiClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])('a %s is final: it is never tried again, and nobody is told that it is', async (status) => {
+    apiClientMock.mockRejectedValue(new ApiError('REFUSED', 'no', status));
+    const hook = renderHook((p: QueueProps) => useQueue(p), {
+      initialProps: { runId: 'run-1', stage: 'extract', values: typed } as QueueProps,
+    });
+    await act(async () => { await hook.result.current.saveNow().catch(() => undefined); });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors_saveNoLongerPossible');
+    expect(hook.result.current).toMatchObject({ saveState: 'error', unsaved: true });
+    apiClientMock.mockClear();
     await act(() => vi.advanceTimersByTimeAsync(120_000));
     expect(apiClientMock).not.toHaveBeenCalled();
   });

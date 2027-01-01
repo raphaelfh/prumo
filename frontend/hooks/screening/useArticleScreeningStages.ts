@@ -2,7 +2,9 @@
  * Every article's screening stage for the Articles list: ONE phase-less
  * records read shared by every chip through the cache, never one request per
  * row. It reads `screeningKeys.records(projectId)` (the phase-less key), so
- * `invalidateScreening` refetches it after an article write or a decision.
+ * `invalidateScreening` refetches it after an article write or a decision. The
+ * cache holds the read as the server sent it, because the answer queue writes
+ * every saved answer into each read under that key.
  *
  * Deliberately not `refetchOnMount: 'always'` (unlike the screening reads):
  * each row mounts an observer, and 50 of them would refetch on every scroll.
@@ -21,11 +23,26 @@ import {screeningConfigQueryOptions} from '@/hooks/screening/useScreeningConfig'
 import {articleScreeningStage, type ArticleStage} from '@/lib/screening/articleStage';
 import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import {fetchScreeningRecords, type ScreeningRecordRow} from '@/services/screeningService';
+import {fetchScreeningRecords, type ScreeningRecordRow, type ScreeningRecordsRead} from '@/services/screeningService';
 
 const STALE_TIME_MS = 30_000;
 
-type StagesData = {rows: Map<string, ScreeningRecordRow>; removed: Set<string>};
+type Stages = {rows: ReadonlyMap<string, ScreeningRecordRow>; removed: ReadonlySet<string>};
+
+/** One index of each read, whatever the number of chips that ask for it. */
+const indexed = new WeakMap<ScreeningRecordsRead, Stages>();
+
+function toStages(read: ScreeningRecordsRead): Stages {
+  let stages = indexed.get(read);
+  if (!stages) {
+    stages = {
+      rows: new Map(read.rows.map((row) => [row.article_id, row])),
+      removed: new Set(read.removed_duplicate_ids),
+    };
+    indexed.set(read, stages);
+  }
+  return stages;
+}
 
 export function useArticleScreeningStages(projectId: string): {stageOf(articleId: string): ArticleStage | null} {
   const {data: config} = useQuery({
@@ -41,16 +58,14 @@ export function useArticleScreeningStages(projectId: string): {stageOf(articleId
     staleTime: STALE_TIME_MS,
     retry: false,
     retryOnMount: false,
-    // Rebuilding the Map/Set per fetch is the point; structural sharing would walk them for nothing.
-    structuralSharing: false,
-    queryFn: async (): Promise<StagesData> => {
+    queryFn: async () => {
       const result = await fetchScreeningRecords(projectId);
       if (!result.ok) throw result.error;
-      return {
-        rows: new Map(result.data.rows.map((row) => [row.article_id, row])),
-        removed: new Set(result.data.removed_duplicate_ids),
-      };
+      return result.data;
     },
+    select: toStages,
+    // `select` gives a Map and a Set, which structural sharing cannot compare.
+    structuralSharing: false,
   });
 
   const fullTextOn = config !== undefined && hasFullTextStep(config);

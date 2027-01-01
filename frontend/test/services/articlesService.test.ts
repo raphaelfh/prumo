@@ -81,6 +81,19 @@ describe('articlesService.uploadArticleFile', () => {
   });
 });
 
+describe('articlesService.uploadArticleFile — storage refuses', () => {
+  it.each([
+    ['403', 'new row violates row-level security policy', 'You cannot add files here. Ask a project manager to add it, or to change your role.'],
+    ['500', 'duplicate key value', 'The file could not be uploaded. Check your connection and try again.'],
+  ])('a %s is told in words of ours', async (statusCode, message, told) => {
+    vi.mocked(supabase.storage.from).mockReturnValue({upload: vi.fn(async () => ({error: {message, statusCode}}))} as never);
+    const result = await uploadArticleFile({
+      projectId: 'proj-1', articleId: 'art-1', storageKey: 'k', file: new File(['%PDF'], 'refused.pdf'), role: 'MAIN',
+    });
+    expect(!result.ok && result.error.message).toBe(told);
+  });
+});
+
 describe('articlesService.uploadArticleFile — retry after a failed register', () => {
   beforeEach(() => vi.clearAllMocks());
 

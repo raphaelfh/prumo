@@ -15,6 +15,7 @@ import {apiClient} from '@/integrations/api';
 import {ApiError} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {deleteOne} from '@/lib/supabase/baseRepository';
+import {uploadProblem} from '@/lib/supabase/uploadProblem';
 import {detectFileFormat, generateStorageKey} from '@/lib/file-validation';
 import {FILE_ROLES, type FileRole} from '@/lib/file-constants';
 import {t} from '@/lib/copy';
@@ -297,7 +298,7 @@ export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult
         .from('articles')
         .upload(storageKey, params.file);
 
-      if (uploadError) throw new Error('Upload failed: ' + uploadError.message);
+      if (uploadError) throw uploadProblem(uploadError);
       landedUploads.set(params.file, {articleId: params.articleId, storageKey});
     }
 

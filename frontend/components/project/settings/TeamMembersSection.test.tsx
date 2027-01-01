@@ -132,6 +132,26 @@ describe('a manager invites', () => {
     expect(await emailField()).toHaveValue('');
   });
 
+  it('a slow answer leaves what is typed for the next person, and the cursor in it', async () => {
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => { answer = resolve; });
+    server.use(http.post(INVITATIONS, async () => {
+      await slow;
+      list = [waiting];
+      return ok(waiting);
+    }));
+    const user = renderTeam();
+    await user.type(await emailField(), 'cleo@example.com');
+    await user.click(create());
+    await user.clear(await emailField());
+    await user.type(await emailField(), 'dora@example.com');
+    answer();
+
+    expect(await screen.findByRole('button', {name: 'Copy invitation'})).not.toHaveFocus();
+    expect(await emailField()).toHaveValue('dora@example.com');
+    expect(await emailField()).toHaveFocus();
+  });
+
   it('says that somebody is in the project already, and keeps what was typed', async () => {
     server.use(http.post(INVITATIONS, () => refuse(409, 'ALREADY_MEMBER')));
     const user = renderTeam();

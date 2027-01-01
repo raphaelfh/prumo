@@ -62,7 +62,6 @@ const RUN_VIEW_FIXTURE: RunViewResponse = {
     parameters: {},
     results: {},
     created_at: '2026-01-01T00:00:00Z',
-    created_by: 'user-1',
   },
   proposals: [],
   decisions: [],
