@@ -50,6 +50,14 @@ describe('addConnection', () => {
     expect(apiClientMock).toHaveBeenLastCalledWith(`${path}/c1`, {method: 'DELETE'});
   });
 
+  it('says so when a refused key could not be removed again', async () => {
+    apiClientMock
+      .mockResolvedValueOnce({id: 'c1'})
+      .mockResolvedValueOnce({validation_status: 'failed', error: 'unauthorized'})
+      .mockRejectedValueOnce(new Error('timeout'));
+    expect(await addConnection(null, body)).toEqual({ok: true, data: 'refusedKept'});
+  });
+
   it('keeps a key that could not be checked', async () => {
     apiClientMock.mockResolvedValueOnce({id: 'c1'}).mockResolvedValueOnce({validation_status: 'failed', error: 'unreachable'});
     expect(await addConnection(null, body)).toEqual({ok: true, data: 'unchecked'});
