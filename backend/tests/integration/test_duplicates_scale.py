@@ -408,7 +408,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
                 **first, reviewer_id=SEED.primary_profile
             ),
             "record_rows": lambda: screening.record_rows(**first),
-            "missing_pdfs": lambda: screening.count_full_text_without_main(
+            "missing_pdfs": lambda: screening.full_text_without_main(
                 **whole, assignment_ids=reports
             ),
             "selected_elsewhere_ids": lambda: screening.selected_elsewhere_ids(**whole),

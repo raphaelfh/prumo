@@ -624,19 +624,18 @@ class ScreeningRepository:
         await self.db.flush()
         return row
 
-    async def count_full_text_without_main(
+    async def full_text_without_main(
         self, *, project_id: UUID, assignment_ids: Sequence[UUID]
-    ) -> int:
-        """The listed full-text reports with no ``MAIN`` file: the "Missing PDFs" figure.
+    ) -> frozenset[UUID]:
+        """Of the listed full-text assignments, those whose report has no ``MAIN`` file.
 
         ``assignment_ids`` as in ``full_text_identity_rows``, with the same ``has_main_pdf``
-        test as the list's ``has_pdf``, so the count and the list cannot disagree.
+        test as the list's ``has_pdf``, so the figures and the list cannot disagree.
         """
         missing = (
             live_assignments(project_id, FULL_TEXT)
+            .with_only_columns(ScreeningAssignment.id)
             .where(any_of(ScreeningAssignment.id, assignment_ids), ~has_main_pdf(LIVE_ARTICLE))
-            .subquery()
         )
         async with by_index(self.db, among=assignment_ids):
-            found = await self.db.execute(select(func.count()).select_from(missing))
-        return int(found.scalar_one())
+            return frozenset((await self.db.execute(missing)).scalars().all())

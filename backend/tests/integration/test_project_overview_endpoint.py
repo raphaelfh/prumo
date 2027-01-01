@@ -25,10 +25,12 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 _FT_CONFLICT = {
     "label_key": "resolve_conflicts",
     "href": "?tab=screening&screeningTab=second_look",
+    "count": 1,
 }
-_FT_QUEUE = {
-    "label_key": "screen_full_text",
-    "href": "?tab=screening&screeningTab=full_text",
+_TITLES = {
+    "label_key": "screen_title_abstract",
+    "href": "?tab=screening&screeningTab=title_abstract",
+    "count": 1,
 }
 
 
@@ -60,9 +62,9 @@ async def test_four_roles_get_their_next_action(db_session: AsyncSession) -> Non
     assert (await _data(db_session, scope.reviewer_1, scope.project_id))[
         "next_action"
     ] == _FT_CONFLICT
-    # A reviewer who answered nothing gets their queue: the kept record nobody read in full text.
+    # A reviewer who answered nothing gets the title nobody read, before the full texts.
     outsider = await add_member(db_session, scope.project_id, "reviewer")
-    assert (await _data(db_session, outsider, scope.project_id))["next_action"] == _FT_QUEUE
+    assert (await _data(db_session, outsider, scope.project_id))["next_action"] == _TITLES
 
 
 async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
@@ -70,14 +72,25 @@ async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
 ) -> None:
     project_id = await make_project(db_session)
     empty = await _data(db_session, MANAGER, project_id)
-    assert empty["references"] == {"total": 0, "removed_duplicates": 0}
-    assert empty["next_action"] == {"label_key": "import_references", "href": "?tab=articles"}
+    assert empty["references"] == {
+        "total": 0,
+        "identified": 0,
+        "removed_duplicates": 0,
+        "unique": 0,
+        "duplicate_groups": 0,
+    }
+    assert empty["next_action"] == {
+        "label_key": "import_references",
+        "href": "?tab=articles",
+        "count": None,
+    }
 
     await make_screening_article(db_session, project_id, title="First")
     after_import = await _data(db_session, MANAGER, project_id)
     assert after_import["next_action"] == {
         "label_key": "plan_eligibility",
         "href": "?tab=protocol&section=eligibility",
+        "count": None,
     }
 
 
@@ -97,10 +110,7 @@ async def test_a_reviewer_is_told_of_their_own_conflict_and_nobody_elses(
             "decided": 4,
             "decided_by_ai": 0,
         }
-    assert data["next_action"] != {
-        "label_key": "resolve_conflicts",
-        "href": "?tab=screening&screeningTab=second_look",
-    }
+    assert data["next_action"]["label_key"] != "resolve_conflicts"
 
 
 async def test_the_arbitrator_sees_only_the_conflicts_she_may_resolve(
@@ -110,7 +120,7 @@ async def test_the_arbitrator_sees_only_the_conflicts_she_may_resolve(
     manager = (await _data(db_session, MANAGER, scope.project_id))["full_text"]["progress"][
         "personal"
     ]
-    assert manager == {"to_screen": 1, "conflicts_for_you": 1}
+    assert manager == {"to_screen": 1, "conflicts_for_you": 1, "answered_by_you": 0}
 
 
 async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
@@ -135,6 +145,7 @@ async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
     assert set(data["screening"]["title_abstract"]["personal"]) == {
         "to_screen",
         "conflicts_for_you",
+        "answered_by_you",
     }
     assert set(data["full_text"]) == {"enabled", "missing_pdfs", "progress"}
     assert set(data["extraction"]) == {"active_templates", "in_scope", "published"}

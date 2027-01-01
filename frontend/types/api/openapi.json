@@ -16135,7 +16135,7 @@
                 "type": "null"
               }
             ],
-            "description": "Full-text reports without a MAIN file; null when off.",
+            "description": "Full-text reports with no outcome yet and no MAIN file; null when off.",
             "title": "Missing Pdfs"
           },
           "progress": {
@@ -16160,6 +16160,18 @@
       },
       "OverviewNextAction": {
         "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the action is about, as a number; null when it has none.",
+            "title": "Count"
+          },
           "href": {
             "description": "App-relative query string, e.g. ``?tab=articles``.",
             "title": "Href",
@@ -16170,13 +16182,19 @@
             "enum": [
               "import_references",
               "plan_eligibility",
+              "compare_duplicates",
               "set_up_screening",
               "screen_title_abstract",
               "screen_full_text",
               "resolve_conflicts",
               "attach_missing_pdfs",
               "set_up_extraction",
-              "open_included_reports"
+              "extract_reports",
+              "open_included_reports",
+              "choose_quality_tool",
+              "assess_reports",
+              "open_quality_reports",
+              "open_reporting"
             ],
             "title": "Label Key",
             "type": "string"
@@ -16191,6 +16209,11 @@
       },
       "OverviewPersonalWork": {
         "properties": {
+          "answered_by_you": {
+            "description": "Records the caller answered: their own count, which says nothing of a colleague's answer.",
+            "title": "Answered By You",
+            "type": "integer"
+          },
           "conflicts_for_you": {
             "description": "Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.",
             "title": "Conflicts For You",
@@ -16273,13 +16296,36 @@
       },
       "OverviewReferences": {
         "properties": {
+          "duplicate_groups": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups of possible copies that wait for an answer; null for who may not answer them.",
+            "title": "Duplicate Groups"
+          },
+          "identified": {
+            "description": "What every search and import found: the PRISMA identification figure.",
+            "title": "Identified",
+            "type": "integer"
+          },
           "removed_duplicates": {
+            "description": "Of `identified`, the copies: merged on import or removed later. The PRISMA figure.",
             "title": "Removed Duplicates",
             "type": "integer"
           },
           "total": {
             "description": "Every article of the project, removed duplicates included.",
             "title": "Total",
+            "type": "integer"
+          },
+          "unique": {
+            "description": "`identified` without the copies: the records to review.",
+            "title": "Unique",
             "type": "integer"
           }
         },
@@ -16305,7 +16351,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null while screening is not set up."
+            "description": "Null while nobody chose who decides, but for a reviewer whose first answer may start it."
           }
         },
         "required": [
