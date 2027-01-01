@@ -259,18 +259,18 @@ describe('OverviewCards what you answered', () => {
     },
   });
 
-  it('leads with it when nothing is left, and says that the answers wait for a second person', () => {
+  it('leads with it when nothing is left, and says that second answers are pending', () => {
     renderCards(answered(55, 0));
 
     expect(within(mine()).getByText('You answered 55')).toHaveClass('text-xl');
-    expect(within(mine()).getByText('Waiting for a second person')).toBeInTheDocument();
+    expect(within(mine()).getByText('Second answers pending')).toBeInTheDocument();
     expect(within(mine()).queryByText('Nothing to screen')).toBeNull();
   });
 
   it('does not say so once as many records are decided', () => {
     renderCards(answered(55, 55));
 
-    expect(within(mine()).queryByText('Waiting for a second person')).toBeNull();
+    expect(within(mine()).queryByText('Second answers pending')).toBeNull();
   });
 
   it('is a second line while some are left', () => {

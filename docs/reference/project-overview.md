@@ -55,7 +55,7 @@ many needed fields the protocol has left. A viewer is offered none of them and r
 - **References**: the identification figures of Reporting (`services/prisma_service.identification`): found,
   duplicates removed, and what is left. Managers also see how many groups of duplicates wait.
 - **Screening, Full text**: the caller's own work and the team's progress, in separate groups and never
-  summed. `answered_by_you` is the caller's own count. "Waiting for a second person" compares it with the
+  summed. `answered_by_you` is the caller's own count. "Second answers pending" compares it with the
   team's decided count, so it tells nobody of a colleague's answer or of a conflict.
 - **Full texts that need a PDF**: no main file and no outcome. One that is excluded or Not retrieved waits for
   none. The full-text list uses the same rule (`lib/screening/pdfFilter.ts`, `needsPdf`).

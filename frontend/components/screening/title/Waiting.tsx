@@ -1,4 +1,9 @@
-/** What waits for somebody else: the answers of a second person, and the possible duplicates. */
+/**
+ * What waits for somebody else: the answers of a second person, and the possible duplicates.
+ *
+ * A second answer counts only once it cannot be undone any more, and until then nothing may tell that it was given.
+ * So nobody is said to have any left: what is said is true before that answer and after it.
+ */
 import {Button} from '@/components/ui/button';
 import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
 import {t} from '@/lib/copy';
@@ -18,16 +23,19 @@ function useColleague(projectId: string, userId: string, asked: boolean): string
 interface SecondAnswersProps {
   projectId: string;
   userId: string;
-  /** I answered them, and a second person has not. */
+  /** I answered them, and no second answer counts yet. */
   waiting: number;
 }
 
 export function SecondAnswers({projectId, userId, waiting}: SecondAnswersProps) {
-  const name = useColleague(projectId, userId, waiting > 0);
+  const colleague = useColleague(projectId, userId, waiting > 0);
   if (waiting === 0) return null;
-  if (name) return <p>{fill(t('screeningHome', 'colleagueLeft'), {name, n: count(waiting)})}</p>;
+  const name = colleague ?? t('screeningHome', 'waitingSecondPerson');
   return (
-    <p>{waiting === 1 ? t('screeningHome', 'waitingOne') : fill(t('screeningHome', 'waitingMany'), {n: count(waiting)})}</p>
+    <p>
+      {fill(t('screeningHome', waiting === 1 ? 'waitingOne' : 'waitingMany'), {name, n: count(waiting)})}{' '}
+      {t('screeningHome', 'waitingWhy')}
+    </p>
   );
 }
 
