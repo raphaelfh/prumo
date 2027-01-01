@@ -13,5 +13,5 @@ export function isRunEditable(stage: string | null | undefined): boolean {
 /** Whether this person may answer here at all, whatever the stage: not a viewer, and not in an article
  * that was removed as a duplicate before work on it began. The server refuses both. */
 export function mayAnswer(runDetail: RunViewResponse | undefined, role: string | null | undefined): boolean {
-  return role !== 'viewer' && !runDetail?.article_removed;
+  return role !== 'viewer' && runDetail?.removed_duplicate?.takes_answers !== false;
 }

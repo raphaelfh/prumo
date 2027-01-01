@@ -138,7 +138,7 @@ export default function ExtractionFullScreen() {
   // The one AI kickoff gate, computed here and threaded down: hidden while
   // the role loads, when no membership was found, and for a viewer.
   const {role, loading: roleLoading} = useProjectMemberRole(projectId ?? '');
-  const canRunAI = !roleLoading && role !== null && mayAnswer(runDetail, role);
+  const canRunAI = !roleLoading && role !== null && role !== 'viewer' && !runDetail?.removed_duplicate;
 
   // The comparison access + the viewer write gate.
   const permissions = useComparisonPermissions(projectId || '', currentUserId, 'extraction');

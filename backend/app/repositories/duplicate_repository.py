@@ -230,6 +230,15 @@ class StoredPair:
 
 
 @dataclass(frozen=True, slots=True)
+class Removal:
+    """Where a removed article goes on: the one that stays, past any that was removed in turn."""
+
+    kept_article_id: UUID
+    kept_title: str | None
+    worked: bool
+
+
+@dataclass(frozen=True, slots=True)
 class PairVerdict:
     article_id: UUID
     kept_article_id: UUID
@@ -572,6 +581,26 @@ class DuplicateRepository:
         )
         async with by_index(self.db):
             return set((await self.db.execute(stmt)).scalars().all())
+
+    async def removal_of(self, *, project_id: UUID, article_id: UUID) -> Removal | None:
+        """Where a removed project article goes on, and whether :func:`extraction_work` stands
+        on it; None for an article that is not removed."""
+        stmt = select(extraction_work(Article)).where(
+            Article.project_id == project_id, Article.id == article_id, removed_duplicate(Article)
+        )
+        async with by_index(self.db):
+            worked = (await self.db.execute(stmt)).scalar_one_or_none()
+        if worked is None:
+            return None
+        into = await self.removed_into(project_id=project_id)
+        kept, passed = into[article_id], {article_id}
+        while kept in into and kept not in passed:
+            passed.add(kept)
+            kept = into[kept]
+        title = await self.db.scalar(
+            select(Article.title).where(Article.project_id == project_id, Article.id == kept)
+        )
+        return Removal(kept_article_id=kept, kept_title=title, worked=worked)
 
     async def add_verdict(
         self,

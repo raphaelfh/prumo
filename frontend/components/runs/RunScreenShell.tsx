@@ -186,7 +186,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
             lastSavedAt={values.lastSavedAt}
             // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
             onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
-            hidden={stage === null || lifecycle.finalized || !!runDetail?.article_removed}
+            hidden={stage === null || lifecycle.finalized || runDetail?.removed_duplicate?.takes_answers === false}
           />
         </RunHeader.Left>
 
@@ -319,7 +319,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
           onReopen={reopen.reopenRevision}
           reopening={reopen.reopening}
           lockedByConsensus={lifecycle.lockedByConsensus}
-          articleRemoved={!!runDetail?.article_removed}
+          removed={runDetail?.removed_duplicate}
+          onGoToArticle={worklist.goToArticle}
         />
       }
       formPanel={formPanel}

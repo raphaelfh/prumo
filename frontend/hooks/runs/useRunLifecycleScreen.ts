@@ -507,7 +507,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // POST /ready and /reopen need the reviewer capability, which every role but
   // viewer has. Nothing is offered before the first permissions read settles;
   // after a failed one the server decides, so a reviewer can still finish.
-  const closed = !!runDetail?.article_removed;
+  // The review does not use a removed copy, whoever worked on it: no step moves it on.
+  const closed = !!runDetail?.removed_duplicate;
   const canReview = permissions.roleKnown
     ? permissions.userRole !== 'viewer'
     : permissions.error !== null;
@@ -660,10 +661,10 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     reopen: {
       /** The screen shows a published run, whoever is looking. */
       published,
-      canReopen: published && canReview,
+      canReopen: published && canReview && !closed,
       reopening,
       reopenRevision,
-      canReopenToExtract: deriveCanReopenExtraction(permissions.canResolveConflicts, stage),
+      canReopenToExtract: !closed && deriveCanReopenExtraction(permissions.canResolveConflicts, stage),
       reopenToExtract,
     },
   };

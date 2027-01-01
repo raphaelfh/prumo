@@ -14701,6 +14701,24 @@ export interface components {
             updated_at: string;
         };
         /**
+         * RunViewRemovedDuplicate
+         * @description The article was removed as a duplicate: the review goes on in the article that stays.
+         *
+         *     `takes_answers` is false when nobody had worked on it: every write is then refused with 409
+         *     `ARTICLE_REMOVED_DUPLICATE`.
+         */
+        RunViewRemovedDuplicate: {
+            /**
+             * Kept Article Id
+             * Format: uuid
+             */
+            kept_article_id: string;
+            /** Kept Title */
+            kept_title: string | null;
+            /** Takes Answers */
+            takes_answers: boolean;
+        };
+        /**
          * RunViewResponse
          * @description ``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three
          *     pieces the run-open form needs server-side: the frozen entity_types tree,
@@ -14708,12 +14726,6 @@ export interface components {
          *     (article_id, template_id) scope.
          */
         RunViewResponse: {
-            /**
-             * Article Removed
-             * @description The article was removed as a duplicate before anybody worked on it: every write is refused with 409 `ARTICLE_REMOVED_DUPLICATE`.
-             * @default false
-             */
-            article_removed: boolean;
             /** Consensus Decisions */
             consensus_decisions: components["schemas"]["ConsensusDecisionResponse"][];
             /** Current Values */
@@ -14752,6 +14764,7 @@ export interface components {
              * @default 0
              */
             ready_count: number;
+            removed_duplicate?: components["schemas"]["RunViewRemovedDuplicate"] | null;
             /** Review Question */
             review_question?: string | null;
             /**

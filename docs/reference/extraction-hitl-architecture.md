@@ -471,9 +471,11 @@ runner for the whole run.
   step is dropped and the newer answer shows; only typed text stops saving until
   the person tries again.
 - **Article removed as a duplicate** while its form is open, with no work stored: every write and
-  Finish answer 409 `ARTICLE_REMOVED_DUPLICATE` (`hold_run_for_work`), and the run view says
-  `article_removed`. The form turns read-only under a notice, autosave does not retry, and leaving
-  asks nothing (`refusedSave.ts` and `mayAnswer` under `lib/runs/`).
+  Finish answer 409 `ARTICLE_REMOVED_DUPLICATE` (`hold_run_for_work`). The form turns read-only,
+  autosave does not retry, and leaving asks nothing (`refusedSave.ts` and `mayAnswer` under
+  `lib/runs/`). With work stored it still takes answers (ADR 0029). Either way the run view says
+  `removed_duplicate` (`DuplicateRepository.removal_of`): the page names the article that stays and
+  offers no Finish, consensus, publish, reopen or AI.
 - **Focus mode** hides the other sections; the section rail follows the
   current navigation section.
 - **Column resize.** The question and value columns resize only when the review

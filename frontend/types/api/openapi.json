@@ -24875,15 +24875,41 @@
         "title": "RunViewInstance",
         "type": "object"
       },
+      "RunViewRemovedDuplicate": {
+        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`.",
+        "properties": {
+          "kept_article_id": {
+            "format": "uuid",
+            "title": "Kept Article Id",
+            "type": "string"
+          },
+          "kept_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Title"
+          },
+          "takes_answers": {
+            "title": "Takes Answers",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kept_article_id",
+          "kept_title",
+          "takes_answers"
+        ],
+        "title": "RunViewRemovedDuplicate",
+        "type": "object"
+      },
       "RunViewResponse": {
         "description": "``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three\npieces the run-open form needs server-side: the frozen entity_types tree,\nthe caller's current_values, and the instances for the run's\n(article_id, template_id) scope.",
         "properties": {
-          "article_removed": {
-            "default": false,
-            "description": "The article was removed as a duplicate before anybody worked on it: every write is refused with 409 `ARTICLE_REMOVED_DUPLICATE`.",
-            "title": "Article Removed",
-            "type": "boolean"
-          },
           "consensus_decisions": {
             "items": {
               "$ref": "#/components/schemas/ConsensusDecisionResponse"
@@ -24989,6 +25015,16 @@
             "default": 0,
             "title": "Ready Count",
             "type": "integer"
+          },
+          "removed_duplicate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunViewRemovedDuplicate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "review_question": {
             "anyOf": [

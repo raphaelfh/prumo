@@ -177,6 +177,8 @@ export const runs = {
   publishedKeepLabel: 'Keep the published answer: {{question}}',
   publishedKeepAll: 'Keep all published answers ({{count}})',
   // Consensus started: why a reviewer's form is locked
+  removedKeepsAnswers: 'This article was removed as a duplicate. What you enter here is kept, but the review does not use it.',
+  removedGoOn: 'Go on in',
   lockedByConsensusExtraction:
     'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the extraction.',
   lockedByConsensusAssessment:

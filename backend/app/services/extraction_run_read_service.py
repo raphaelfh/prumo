@@ -34,6 +34,7 @@ from app.models.extraction_workflow import (
 )
 from app.models.project import ProjectMemberRole
 from app.models.user import Profile
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.extraction_consensus_decision_repository import (
     ExtractionConsensusDecisionRepository,
 )
@@ -60,9 +61,9 @@ from app.schemas.extraction_run import (
     RunViewDerivedJudgment,
     RunViewEntityType,
     RunViewInstance,
+    RunViewRemovedDuplicate,
     RunViewResponse,
 )
-from app.services.article_read_service import closed_as_duplicate
 from app.services.derived_judgment_payload import (
     build_derived_judgments_payload,
     values_for_derivation,
@@ -448,6 +449,15 @@ async def build_run_view(
         else {}
     )
 
+    removal = await DuplicateRepository(db).removal_of(
+        project_id=detail.run.project_id, article_id=detail.run.article_id
+    )
+    removed_duplicate = removal and RunViewRemovedDuplicate(
+        kept_article_id=removal.kept_article_id,
+        kept_title=removal.kept_title,
+        takes_answers=removal.worked,
+    )
+
     return RunViewResponse(
         run=detail.run,
         proposals=detail.proposals,
@@ -461,9 +471,7 @@ async def build_run_view(
         reviewer_count=ready.reviewer_count,
         reviewers_ready=ready.reviewers_ready,
         others=others.get(run_id),
-        article_removed=await closed_as_duplicate(
-            db, project_id=detail.run.project_id, article_id=detail.run.article_id
-        ),
+        removed_duplicate=removed_duplicate,
         derived_judgments=derived_judgments,
         scope_rules=scope_rules,
         general_instructions=general_instructions,

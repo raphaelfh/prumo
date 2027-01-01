@@ -98,9 +98,9 @@ export default function QualityAssessmentFullScreen() {
   const { data: runDetail, refetch: refetchRun } = useRunView(session?.runId);
 
   // The one AI kickoff gate, computed here and threaded down: hidden while
-  // the role loads, when no membership was found, and for whoever may not answer.
+  // the role loads, when no membership was found, for a viewer, and on a removed duplicate, which the review does not use.
   const { role, loading: roleLoading } = useProjectMemberRole(projectId ?? "");
-  const canRunAI = !roleLoading && role !== null && mayAnswer(runDetail, role);
+  const canRunAI = !roleLoading && role !== null && role !== "viewer" && !runDetail?.removed_duplicate;
 
   // The :templateId segment is carried through verbatim — it may name either
   // a project or a global template, so reconstructing it from the resolved
