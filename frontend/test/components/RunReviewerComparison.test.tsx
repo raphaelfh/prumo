@@ -162,7 +162,7 @@ describe('RunReviewerComparison', () => {
     expect(screen.getByText(/no other reviewers/i)).toBeInTheDocument();
   });
 
-  it('reads each "Use this value" aloud with its own value and reviewer', () => {
+  it('reads each "Use this answer" aloud with its own value and reviewer', () => {
     render(
       <RunReviewerComparison
         decisionsByCoord={new Map([['i1_f1', [
@@ -192,9 +192,9 @@ describe('RunReviewerComparison', () => {
         }}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Use this value: Cohort, from Alice' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use this answer: Cohort, from Alice' })).toBeInTheDocument();
     // A name nobody may read yet stays the plain word.
-    expect(screen.getByRole('button', { name: 'Use this value: Trial, from Reviewer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use this answer: Trial, from Reviewer' })).toBeInTheDocument();
   });
 
   describe('once published', () => {
@@ -218,13 +218,13 @@ describe('RunReviewerComparison', () => {
 
     it('names the published value as published, and the caller reads their own answer as theirs', () => {
       published('rB');
-      expect(columns()).toEqual(['Field', 'Published', 'You', 'Alice']);
+      expect(columns()).toEqual(['Question', 'Published', 'You', 'Alice']);
       expect(answers()).toEqual(['205', '205', '210']);
     });
 
     it('has no You column for somebody who answered nothing', () => {
       published('viewer');
-      expect(columns()).toEqual(['Field', 'Published', 'Alice', 'Bob']);
+      expect(columns()).toEqual(['Question', 'Published', 'Alice', 'Bob']);
       expect(answers()).toEqual(['205', '210', '205']);
     });
   });
