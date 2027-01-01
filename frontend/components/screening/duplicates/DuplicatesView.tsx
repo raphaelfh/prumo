@@ -22,7 +22,6 @@ import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
 import {useDuplicateGroups, useDuplicateRestore, useDuplicateUndo} from '@/hooks/screening/useDuplicateGroups';
 import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
-import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
 import {useCurrentUser} from '@/hooks/useCurrentUser';
@@ -33,11 +32,12 @@ import {t} from '@/lib/copy';
 import {checkDue} from '@/lib/duplicates/check';
 import {confirmNeeded, duplicatesErrorMessage} from '@/lib/duplicates/errors';
 import {answerFor, answerNews, isPair, isTicked, sameLabel, sameParts, type Ticks} from '@/lib/duplicates/groups';
+import {nextStep} from '@/lib/screening/home';
 import type {DuplicateAnswerCreate, DuplicateConfirmNeeded} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {SetupButton} from '../SetupButton';
-import {EnterButton} from '../title/EnterButton';
+import {NextStep} from '../title/NextStep';
 import {SetupView} from '../title/SetupView';
 import {useLedToHeading} from '../title/useLedToHeading';
 import {DuplicateAnnouncer, type Announcement} from './DuplicateAnnouncer';
@@ -104,7 +104,6 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
   const members = useProjectMembers(projectId);
   const myName = members.data?.find((member) => member.user_id === userId)?.user_full_name ?? undefined;
   const counts = useScreeningCounts(projectId, true);
-  const go = useScreeningGo();
   const narrow = useIsPanelCover();
   const panel = useSidePanel('duplicates');
 
@@ -283,18 +282,11 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
       </section>
     );
   } else if (nothingToCompare) {
-    let next: 'title_abstract' | 'full_text' | null = null;
-    if (counts.title_abstract > 0) next = 'title_abstract';
-    else if (counts.full_text > 0) next = 'full_text';
+    const step = nextStep('duplicates', {...counts, duplicates: 0});
     body = (
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-muted-foreground">{t('duplicates', 'nothingToCompare')}</p>
-        {next && (
-          <EnterButton
-            label={t('screeningHome', next === 'full_text' ? 'openFullText' : 'openTitle')}
-            onPress={() => go(next)}
-          />
-        )}
+        {step && <NextStep view={step} toResolve={counts.second_look} />}
       </div>
     );
   }

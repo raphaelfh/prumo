@@ -26610,6 +26610,18 @@
             "description": "The caller recorded what was agreed; false when somebody else did, or nobody.",
             "title": "Settled By Me",
             "type": "boolean"
+          },
+          "settled_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who recorded what was agreed, for a caller who sees the answers of the record. Null when nobody did, or their profile has no name.",
+            "title": "Settled By Name"
           }
         },
         "required": [

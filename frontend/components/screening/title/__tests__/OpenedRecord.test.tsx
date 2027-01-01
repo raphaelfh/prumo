@@ -347,7 +347,7 @@ describe('OpenedRecord: settling', () => {
     const {state} = backend({1: settled});
     mount(TWO, 'title_abstract&show=all&article=art1');
     await reading('Barros');
-    expect(answers()).toEqual(['Exclude', 'Maybe', 'Keep Include']);
+    expect(answers()).toEqual(['Change to Exclude', 'Change to Maybe', 'Keep Include']);
     key('Enter');
     await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.rulings).toEqual([]);
@@ -358,6 +358,72 @@ describe('OpenedRecord: settling', () => {
     key('e');
     await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.rulings).toMatchObject([{decision: 'exclude', ruled_on_decision_ids: ['d1', 'd2']}]);
+  });
+
+  it.each([
+    ['you', outcome('arbitrated', 'include', true, null, 'Me'), 'Settled as Include by you'],
+    ['a colleague', outcome('arbitrated', 'include', false, null, 'Ana'), 'Settled as Include by Ana'],
+    ['somebody without a name', outcome('arbitrated', 'include'), 'Settled as Include'],
+  ])('a record settled by %s says so first, then both answers', async (_, settled, said) => {
+    backend({1: {...DIFFER, status: 'decided', outcome: settled}});
+    mount(TWO, 'title_abstract&show=all&article=art1');
+    await reading('Barros');
+    const first = screen.getByText(said);
+    const line = first.parentElement!.parentElement!;
+    expect(line.textContent).toBe(`${said}You: ExcludeAna: Include`);
+  });
+
+  it('after a ruling the next record says what was settled, and the way back to it corrects it', async () => {
+    const {state} = backend({1: DIFFER, 2: DIFFER, 3: DIFFER});
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    expect(screen.queryByText('Settled as Include.')).toBeNull();
+    key('i');
+    await reading('Costa');
+    expect(await screen.findByText('Settled as Include.')).toBeInTheDocument();
+    expect(screen.getByText('Barros 2020.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
+
+    await userEvent.click(button('Look again'));
+    await waitFor(() => expect(address()).toBe('second_look&article=art1'));
+    await reading('Barros');
+    expect(screen.getByText('Settled as Include by you')).toBeInTheDocument();
+    // Of the open record the line above says nothing more.
+    expect(screen.queryByText('Settled as Include.')).toBeNull();
+    await userEvent.click(button('Change to Exclude'));
+    await waitFor(() => expect(address()).toBe('second_look'));
+    expect(state.rulings).toMatchObject([
+      {id: 'a1', decision: 'include', seen_ruling_id: null},
+      {id: 'a1', decision: 'exclude', seen_ruling_id: 'mine1'},
+    ]);
+    expect(await screen.findByText('Settled as Exclude.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: '2 to resolve'})).toBeInTheDocument();
+  });
+
+  it('a colleague settled it again: the line is gone', async () => {
+    const {patch} = backend({1: DIFFER, 2: DIFFER});
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    key('i');
+    await reading('Costa');
+    expect(await screen.findByText('Settled as Include.')).toBeInTheDocument();
+    patch('a1', {ruling_id: 'r9', outcome: outcome('arbitrated', 'exclude', false, null, 'Ana')});
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByText('Settled as Include.')).toBeNull());
+  });
+
+  it('says how many are left to resolve, and on a settled record nothing', async () => {
+    backend({1: DIFFER, 2: DIFFER, 3: {...DIFFER, status: 'decided', outcome: outcome('arbitrated', 'include')}});
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    expect(await screen.findByText('2 to resolve')).toBeInTheDocument();
+    key('i');
+    await reading('Costa');
+    expect(screen.getByText('1 to resolve')).toBeInTheDocument();
+    cleanup();
+    mount(TWO, 'title_abstract&show=all&article=art3');
+    await reading('Dias');
+    expect(screen.queryByText(/to resolve$| left$/)).toBeNull();
   });
 
   it('Keep with a note is a ruling with that note, also when the first try is lost', async () => {
@@ -450,7 +516,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'Wrong dose');
     act(() => noteField().blur());
-    await userEvent.click(button('Exclude'));
+    await userEvent.click(button('Change to Exclude'));
     await notSaved();
     patch('a1', {outcome: outcome('arbitrated', 'exclude', true)}); // read only when it is sent again
     await userEvent.click(screen.getByRole('button', {name: /^Keep Include/}));

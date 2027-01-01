@@ -85,14 +85,47 @@ function AnswersGiven({answers, className}: {answers: GivenBy[]; className?: str
   );
 }
 
+/** "Settled as Exclude by Ana", with the reason of full text, which is cut first. */
+export function SettledAs({outcome}: {outcome: NonNullable<ScreeningAssignmentRead['outcome']>}) {
+  const {decision, exclusion_reason: reason, settled_by_me: isMine, settled_by_name: name} = outcome;
+  const words = isMine ? 'settledAsByYou' : name ? 'settledAsBy' : 'settledAs';
+  return (
+    <span className="flex max-w-full min-w-0 items-center gap-1 leading-5 text-foreground">
+      <AnswerMark answer={decision} />
+      <span className="truncate font-medium">
+        {t('screeningRead', words)
+          .replace('{{answer}}', decisionLabel(decision))
+          .replace('{{name}}', () => name ?? '')}
+      </span>
+      {reason && (
+        <>
+          {' '}
+          <span className="min-w-16 shrink-[99] truncate">
+            {t('screeningRead', 'settledReason').replace('{{reason}}', () => reason)}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** My answer first, then the others in the server's order. */
 const answersOf = ({my_decision: mine, peer_decisions: peers}: ScreeningAssignmentRead) => [
   ...(mine ? [{...mine, mine: true, reviewer_name: null}] : []),
   ...peers.map((peer) => ({...peer, mine: false})),
 ];
 
+/** What the person settles on: both answers, and over them what it is settled as now, if it is. */
 export function SettleAnswers({read}: {read: ScreeningAssignmentRead}) {
-  return <AnswersGiven answers={answersOf(read)} className="gap-y-0 leading-5" />;
+  const {outcome} = read;
+  if (outcome?.kind !== 'arbitrated') return <AnswersGiven answers={answersOf(read)} className="gap-y-0 leading-5" />;
+  return (
+    <span className="flex min-w-0 max-w-full flex-col @[50rem]/answerbar:items-end">
+      <SettledAs outcome={outcome} />
+      {/* One line: the bar holds two. Their whole reasons are with the text. */}
+      <AnswersGiven answers={answersOf(read)} className="max-w-full flex-nowrap gap-y-0 leading-5" />
+    </span>
+  );
 }
 
 /** The sentence of a record whose answers differ in their reason alone; else null. */

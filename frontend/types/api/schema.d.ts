@@ -15192,6 +15192,11 @@ export interface components {
              * @default false
              */
             settled_by_me: boolean;
+            /**
+             * Settled By Name
+             * @description Who recorded what was agreed, for a caller who sees the answers of the record. Null when nobody did, or their profile has no name.
+             */
+            settled_by_name?: string | null;
         };
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {

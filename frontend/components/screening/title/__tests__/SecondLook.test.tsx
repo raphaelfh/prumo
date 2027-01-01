@@ -207,6 +207,26 @@ describe('SecondLook', () => {
     expect(screen.queryByRole('button', {name: 'Start'})).toBeNull();
   });
 
+  it.each([
+    ['title and abstract first', [row()], [conflict(5, null, {phase: 'full_text', status: 'to_screen'})], 'Go to Title & abstract', 'title_abstract'],
+    ['then full text', [row({status: 'included'})], [conflict(5, null, {phase: 'full_text', status: 'to_screen'})], 'Go to Full text', 'full_text'],
+  ])('with nothing to resolve it leads on: %s', async (_, titles, texts, label, view) => {
+    serveLists(titles, texts);
+    show({full_text_reviewer_count: 1});
+    await userEvent.setup().click(await screen.findByRole('button', {name: new RegExp(`^${label}`)}));
+    expect(address().get('screeningTab')).toBe(view);
+  });
+
+  it('a manager goes on to the copies that wait, and a reviewer has no button for them', async () => {
+    serveLists([row({held_as_duplicate: true})]);
+    show({can_manage: true});
+    expect(await screen.findByRole('button', {name: /^Compare duplicates/})).toBeInTheDocument();
+    cleanup();
+    show();
+    await screen.findByRole('heading', {name: 'Nothing to resolve'});
+    expect(screen.queryByRole('button', {name: /^Compare duplicates/})).toBeNull();
+  });
+
   const COPIES = 'two copies of the same article got different answers';
   const MAYBE = 'an answer is Maybe with no full text to follow';
   const DIFFERENT = 'two people answered differently';

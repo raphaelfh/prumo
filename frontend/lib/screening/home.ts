@@ -50,6 +50,18 @@ export function lastRecord(
   return newest ? {row: newest, undo: false} : null;
 }
 
+/** A view of Screening that may be the next step, by its name in the address. */
+export type StepView = ScreeningPhase | 'second_look' | 'duplicates';
+
+/**
+ * Where a person goes on once nothing is left in `here`: what is to resolve, then the records of a phase, then the
+ * possible duplicates, which only a manager compares. Null: nothing waits for them.
+ */
+export function nextStep(here: StepView, waits: Readonly<Record<StepView, number>>): StepView | null {
+  const order = ['second_look', 'title_abstract', 'full_text', 'duplicates'] as const;
+  return order.find((view) => view !== here && waits[view] > 0) ?? null;
+}
+
 // The title/abstract key is the one of before full text had its own, so nobody sees "new records".
 const doneKey = (userId: string, projectId: string, phase: ScreeningPhase) =>
   `prumo:screening-done:${userId}:${projectId}${phase === 'full_text' ? ':full_text' : ''}`;

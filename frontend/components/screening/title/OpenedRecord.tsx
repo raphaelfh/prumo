@@ -25,8 +25,9 @@ import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
 import {criterionOfAi} from '@/lib/screening/aiDecides';
-import {unfitText} from '@/lib/screening/aiView';
+import {count, unfitText} from '@/lib/screening/aiView';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {LEFT_FULL_TEXT} from '@/lib/screening/errors';
@@ -46,10 +47,11 @@ import {RecordStatusChip} from '../RecordStatusChip';
 import type {Answer} from './AnswerMark';
 import {LastInBar} from './LastInBar';
 import {YourAnswer} from './LastRecord';
+import {LastSettled} from './LastSettled';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {RECORD_GONE} from './RecordGone';
 import {useOpenRecord} from './RecordRows';
-import {NotesGiven, ReasonsGiven, reasonsInUse, SettleAnswers, SettleNotes, whyReasonsDiffer} from './SettleAnswers';
+import {NotesGiven, ReasonsGiven, reasonsInUse, SettleAnswers, SettledAs, SettleNotes, whyReasonsDiffer} from './SettleAnswers';
 
 function backLabel(view: ScreeningView, phase: ScreeningPhase): string {
   if (view === 'queue') return t('screeningRead', 'backToReading');
@@ -300,11 +302,13 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
     unread = {text: t('screeningHome', 'loadError'), focus: true, onRetry: () => void records.refetch()};
   }
 
+  /** What somebody settled: a new answer here changes it. */
+  const ruled = read?.outcome?.kind === 'arbitrated' ? read.outcome : null;
   let settles: ReactNode = null;
   if (read && mode?.is === 'settle') {
-    // Settled before, at full text the reason that stands is what may change.
+    // Agreed without a ruling, at full text the reason that stands is what may change.
     settles =
-      isFullText && keep ? <YourAnswer agreed answer={keep} reason={keepReason} /> : <SettleAnswers read={read} />;
+      isFullText && keep && !ruled ? <YourAnswer agreed answer={keep} reason={keepReason} /> : <SettleAnswers read={read} />;
   }
   const undoThis = canUndoThis && (
     <Button type="button" variant="ghost" size="xs" className="shrink-0" onKeyDown={refuseHeldEnter} onClick={undo}>
@@ -375,7 +379,8 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
   if (why && read && keepIsStored && stands?.keep && (settles || !canUndoThis)) {
     line = (
       <div className="flex min-w-0 flex-col text-[13px] leading-5 @[50rem]/answerbar:items-end">
-        {settles ?? <YourAnswer answer={stands.keep} />}
+        {/* The bar has two lines: the answers stay in To resolve and in the notes. */}
+        {settles && ruled ? <SettledAs outcome={ruled} /> : (settles ?? <YourAnswer answer={stands.keep} />)}
         <p className="max-w-full truncate text-muted-foreground">{why}</p>
       </div>
     );
@@ -400,6 +405,9 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
       addPdf: onAddPdf && !isAddInBar ? {onAddPdf, addPdfRef} : undefined,
     };
   }
+  let left: string | undefined;
+  if (at >= 0) left = fill(t('screeningLists', 'secondLookMany'), {n: count(looks.length)});
+  else if (mode?.is === 'answer' && !inSecondLook) left = fill(t('screeningHome', 'left'), {n: count(state.left)});
   return (
     <>
       <RecordFrame
@@ -409,6 +417,8 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
         turn={turn}
         terms={terms}
         ai={ai}
+        left={left}
+        above={inSecondLook && <LastSettled projectId={projectId} config={config} openArticle={articleId} />}
         fullText={fullText}
         question={isFullText ? {asked, isRefused: false, onPick: pick, onCancel: cancel} : undefined}
         note={takesAnswer && id ? {id, text: note, closed: saving} : undefined}
@@ -418,6 +428,7 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
                 onAnswer: give,
                 offered,
                 keep,
+                changes: mode?.is === 'settle' && keep !== undefined,
                 unsaved: saving || isOtherReason ? undefined : unsaved,
                 onAddPdf: isAddInBar ? onAddPdf : undefined,
                 addPdfRef: isAddInBar ? addPdfRef : undefined,

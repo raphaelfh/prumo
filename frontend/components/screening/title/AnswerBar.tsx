@@ -38,6 +38,8 @@ export interface AnswerBarProps {
     offered?: readonly Answer[];
     /** Look again: the answer that stands reads "Keep Exclude". */
     keep?: Answer;
+    /** A settled record: what does not keep it reads "Change to Exclude". */
+    changes?: boolean;
     /** The answer of this record that is not saved. */
     unsaved?: Answer;
     /** A full text without a PDF: Add PDF stands first, and shares the width with Not retrieved. */
@@ -132,7 +134,7 @@ function Cancel({onCancel}: {onCancel: () => void}) {
 }
 
 function Answers({
-  answers: {onAnswer, offered = TITLE_ANSWERS, keep, unsaved, onAddPdf, addPdfRef},
+  answers: {onAnswer, offered = TITLE_ANSWERS, keep, changes = false, unsaved, onAddPdf, addPdfRef},
   excludeRef,
   notSavedId,
 }: {
@@ -175,7 +177,17 @@ function Answers({
             )}
           >
             <AnswerMark answer={answer} />
-            {kept ? t('screeningRead', 'keepAnswer').replace('{{answer}}', label) : label}
+            {changes && !kept ? (
+              // Two lines: three of these beside each other have room on a phone, and for the line beside them.
+              <span className="flex flex-col items-start leading-4">
+                <span className="text-[11px] leading-3 font-normal">{t('screeningRead', 'changeTo')}</span>{' '}
+                {label}
+              </span>
+            ) : kept ? (
+              t('screeningRead', 'keepAnswer').replace('{{answer}}', label)
+            ) : (
+              label
+            )}
             <span className="hidden @[35rem]/answerbar:contents">
               <KbdBadge
                 keys={[hint]}

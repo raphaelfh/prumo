@@ -127,6 +127,14 @@ export interface FailedAnswer {
   retry: boolean;
 }
 
+/** A ruling this person gave here, and when. */
+export interface GivenSettlement {
+  record: RecordRef;
+  decision: Decision;
+  exclusionReason: string | null;
+  at: number;
+}
+
 export interface AnswerQueueState {
   /** The queue's open record; null when none is left (`loaded`) or the list is not read yet. */
   open: RecordRef | null;
@@ -134,6 +142,8 @@ export interface AnswerQueueState {
   turn: number;
   /** The next records, to be read before they open. */
   ahead: readonly RecordRef[];
+  /** How many still wait, the open one among them; an answer on its way waits no more. */
+  left: number;
   loaded: boolean;
   /** No answer is taken now because of the ones being saved. */
   saving: boolean;
@@ -141,6 +151,8 @@ export interface AnswerQueueState {
   unsaved: boolean;
   /** The newest answer on its way: the one Undo would take back. Never a ruling. */
   given: {record: RecordRef; decision: Decision; exclusionReason: string | null} | null;
+  /** The last ruling that was stored; none of an earlier visit. */
+  settled: GivenSettlement | null;
   /** The open record gives its place up when what is on its way ends. */
   leaving: boolean;
   /** The notes typed, by assignment id, each kept until its answer is stored, and back when that is undone. */
@@ -216,6 +228,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   /** What runs alone, from its press to its end. */
   let alone: {write: Write | null; begun: boolean; begin(): void; drop(): void} | null = null;
   let undoable: Undoable | null = null;
+  let settled: GivenSettlement | null = null;
   let notice: AnswerNotice | null = null;
 
   /** Records that take no answer, by the mark of when that was learned: an older list may still offer them. */
@@ -250,6 +263,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       open,
       turn,
       ahead: listed.onward(open, others).slice(0, AHEAD),
+      left: others.length + (open === null ? 0 : 1),
       loaded,
       saving: isSaving(),
       unsaved: sending !== null || waiting !== null || failed !== null || alone !== null,
@@ -258,6 +272,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         decision: given.body.decision,
         exclusionReason: given.body.exclusion_reason ?? null,
       },
+      settled,
       leaving: (alone !== null && alone.write === null) || (sending !== null && sending.stays && sending.record.id === open?.id),
       notes,
       failed: failed && {
@@ -404,6 +419,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     notes = others;
     const {decision, exclusion_reason: reason} = write.body;
     notice = {kind: 'saved', record, decision, exclusionReason: reason ?? null};
+    if (write.kind === 'ruling' && !kept) settled = {record, decision, exclusionReason: reason ?? null, at: deps.now()};
     if (write.stays && open?.id === record.id) {
       if (write.check) resume = [];
       go(write.check ? (left()[0] ?? null) : following(record));
@@ -789,6 +805,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       failed = null;
       alone = null;
       undoable = null;
+      settled = null;
       notice = null;
       deps.ended();
       emit();
