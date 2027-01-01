@@ -5512,7 +5512,8 @@ _R125_STATE = text(
     "SELECT to_regclass('public.project_invitations') IS NOT NULL, "
     "to_regprocedure('public.find_user_id_by_email(text, uuid)') IS NOT NULL, "
     "has_table_privilege('authenticated', 'public.project_members', 'INSERT, UPDATE, DELETE'), "
-    "(SELECT prosrc LIKE '%is_project_member%' FROM pg_proc WHERE proname = 'get_project_members')"
+    "(SELECT prosrc LIKE '%is_project_member%' FROM pg_proc WHERE proname = 'get_project_members'), "
+    "(SELECT prosrc LIKE '%auth.uid()%' FROM pg_proc WHERE proname = 'create_project_with_member')"
 )
 
 
@@ -5525,7 +5526,7 @@ async def test_0125_gives_the_team_one_door_and_takes_it_back(
         await migration_session.rollback()
         return found
 
-    new, old = (True, False, False, True), (False, True, True, False)
+    new, old = (True, False, False, True, True), (False, True, True, False, False)
     _run_alembic("upgrade", "0125_project_invitations", database_url=migration_db_url)
     assert await state() == new
     _run_alembic("downgrade", "0124_ai_only", database_url=migration_db_url)

@@ -73,7 +73,8 @@ guard that drifted or was never made.
   always stays, PM001 → 409 `LAST_MANAGER`); the browser holds no write grant on the table. Somebody
   joins only by accepting an invitation: `project_invitation_service._state` is the one rule of
   where it stands (its sender must still be a manager), and no answer to a manager may tell
-  whether an address has an account.
+  whether an address has an account. Nobody is given
+  a project: `create_project_with_member` refuses a signed-in caller who names another owner.
 - **A run by id** → `api/deps/scope.load_run_for_member`. It resolves the
   run, then checks membership on the run's own project, so there is no
   second client id to compare. It answers 404 missing / 403 non-member:
