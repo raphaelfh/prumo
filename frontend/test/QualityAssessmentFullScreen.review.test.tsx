@@ -648,7 +648,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     ).toBe(false);
   });
 
-  it("consensus: a viewer reads that the answers come once published, with no resolve chrome", async () => {
+  it("consensus: a read-only viewer gets no resolve chrome (its writes 403)", async () => {
     mockedPermissions.mockReturnValue({
       ...SEEING_REVIEWER,
       userRole: "viewer" as never,
@@ -656,7 +656,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     mockConsensusView();
     renderQaPage();
     await waitFor(() =>
-      expect(screen.getByTestId("not-published")).toBeInTheDocument(),
+      expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     expect(
       screen.queryByRole("button", { name: /^use this answer: /i }),
