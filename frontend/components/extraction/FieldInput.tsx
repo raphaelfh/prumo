@@ -206,10 +206,9 @@ export function FieldInput(props: FieldInputProps) {
           data-field-row
           data-pending-required={pendingRequired || undefined}
           className={cn(
-            // Stack label over input on narrow containers; switch to a capped-left
-            // two-column grid at @md so the PDF panel width (not the viewport)
-            // drives the breakpoint.
-            'grid grid-cols-1 @md:grid-cols-[minmax(0,232px)_1fr] items-start',
+            // Label over input, or beside it where the section itself is wide
+            // enough to leave the input room: with the article open it is not.
+            'grid grid-cols-1 @lg:grid-cols-[minmax(0,232px)_1fr] items-start',
             'border-b border-border/40 last:border-b-0 transition-colors',
             'outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             // Left gutter reserved on EVERY row (transparent when answered), so

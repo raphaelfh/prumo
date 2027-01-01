@@ -141,7 +141,7 @@ async def _advance(client: AsyncClient, run_id: UUID, target_stage: str) -> None
 async def test_create_run_returns_201_and_summary(
     db_client: AsyncClient,
     db_session: AsyncSession,
-    auth_as_profile: UUID,
+    auth_as_profile: UUID,  # noqa: ARG001
 ) -> None:
     fx = await _resolve_fixtures(db_session)
     if fx is None:
@@ -167,7 +167,7 @@ async def test_create_run_returns_201_and_summary(
     assert data["template_id"] == str(template_id)
     assert data["project_id"] == str(project_id)
     assert data["article_id"] == str(article_id)
-    assert data["created_by"] == str(auth_as_profile)
+    assert "created_by" not in data, "the reply told who opened the article first"
     assert "hitl_config_snapshot" in data
 
 

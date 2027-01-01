@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import type { StoreApi } from "zustand";
 
 import {
@@ -10,6 +10,10 @@ import {
 // not pull pdfjs into its module graph — the viewer engine arrives via the
 // PrumoPdfViewer the pages pass as `pdfPanel`, not through this shell.
 import { ViewerProvider, type ViewerState } from "@/pdf-viewer/core";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useMessagesAbove } from "@/hooks/useMessagesAbove";
+import { t } from "@/lib/copy";
+import { cn } from "@/lib/utils";
 import { usePdfPanel, type UsePdfPanelResult } from "@/hooks/usePdfPanel";
 import { isDialogOpen, useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
@@ -99,8 +103,17 @@ export function RunSplitShell({
   // watched the document reload (and lost page, zoom and search) on a control
   // that only changes the layout. Keeping one keyed <ResizablePanel> across
   // both states makes the toggle a pure resize.
-  const maximized = pdf.isOpen && pdf.isExpanded;
-  const panels = (
+  //
+  // On a phone the two take turns instead, both staying in place once shown:
+  // going to the article and back costs neither the question the reviewer was
+  // at nor the page they were reading. The hidden one is `invisible`, which
+  // takes it out of the Tab order and keeps its scroll.
+  const phone = pdf.compact;
+  const maximized = !phone && pdf.isOpen && pdf.isExpanded;
+  const isReading = phone && pdf.isOpen;
+  const [hasRead, setHasRead] = useState(isReading);
+  if (isReading && !hasRead) setHasRead(true);
+  const split = (
     <ResizablePanelGroup orientation="horizontal" className="h-full">
       {/* v4 stamps data-testid={id} on panels (overriding any explicit
           data-testid prop), so the ids ARE the DOM test contract. */}
@@ -108,7 +121,7 @@ export function RunSplitShell({
         <ResizablePanel
           key="form"
           id="assessment-shell-form"
-          defaultSize={pdf.isOpen ? "50%" : "100%"}
+          defaultSize={pdf.isOpen && !phone ? "50%" : "100%"}
           minSize="30%"
         >
           <div className="flex h-full flex-col">
@@ -141,8 +154,8 @@ export function RunSplitShell({
           </div>
         </ResizablePanel>
       )}
-      {pdf.isOpen && !maximized ? <ResizableHandle key="handle" withHandle /> : null}
-      {pdf.isOpen ? (
+      {pdf.isOpen && !phone && !maximized ? <ResizableHandle key="handle" withHandle /> : null}
+      {pdf.isOpen && !phone ? (
         <ResizablePanel
           key="pdf"
           id="assessment-shell-pdf"
@@ -158,15 +171,26 @@ export function RunSplitShell({
       ) : null}
     </ResizablePanelGroup>
   );
+  const panels = (
+    <div className="relative h-full">
+      <div className={cn("h-full", isReading && "invisible")}>{split}</div>
+      {phone && hasRead && (
+        <div data-testid="run-phone-article" className={cn("absolute inset-0 bg-background", !isReading && "invisible")}>
+          {pdfPanel}
+        </div>
+      )}
+    </div>
+  );
+  const isFolded = maximized || isReading;
 
   return (
     <div className="flex h-full w-full flex-col" data-testid="assessment-shell">
       {/* Maximizing gives the PDF the whole workspace, vertically too: the run
           header and its status strip fold away, and the viewer's own restore
           button (or Escape) brings them back. On a phone-width viewport that
-          header is most of the screen. */}
-      {header && !maximized ? <div className="shrink-0">{header}</div> : null}
-      {subHeader && !maximized ? <div className="shrink-0">{subHeader}</div> : null}
+          header is most of the screen; the switch below it is the way back. */}
+      {header && !isFolded ? <div className="shrink-0">{header}</div> : null}
+      {subHeader && !isFolded ? <div className="shrink-0">{subHeader}</div> : null}
       <div className="min-h-0 flex-1 overflow-hidden">
         {viewerStore ? (
           <ViewerProvider store={viewerStore}>{panels}</ViewerProvider>
@@ -174,6 +198,34 @@ export function RunSplitShell({
           panels
         )}
       </div>
+      {phone && <FormOrArticle isReading={isReading} onForm={pdf.close} onArticle={pdf.open} />}
+    </div>
+  );
+}
+
+/** The phone's two views. At the bottom, so it stands in one place whichever is open. */
+function FormOrArticle({ isReading, onForm, onArticle }: { isReading: boolean; onForm: () => void; onArticle: () => void }) {
+  const barRef = useRef<HTMLDivElement>(null);
+  useMessagesAbove(barRef);
+  return (
+    <div
+      ref={barRef}
+      className="shrink-0 border-t border-border/40 bg-background px-3 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
+    >
+      <ToggleGroup
+        type="single"
+        value={isReading ? "article" : "form"}
+        // Radix empties the value when the chosen one is tapped again: that changes nothing here.
+        onValueChange={(view) => {
+          if (view === "article") onArticle();
+          if (view === "form") onForm();
+        }}
+        aria-label={t("runs", "viewSwitch")}
+        className="flex w-full"
+      >
+        <ToggleGroupItem value="form" className="flex-1">{t("runs", "viewForm")}</ToggleGroupItem>
+        <ToggleGroupItem value="article" className="flex-1">{t("runs", "viewArticle")}</ToggleGroupItem>
+      </ToggleGroup>
     </div>
   );
 }

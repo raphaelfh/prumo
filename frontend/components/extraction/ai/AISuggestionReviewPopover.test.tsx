@@ -18,6 +18,8 @@ vi.mock('@/lib/copy', () => ({
 }));
 
 const locate = vi.hoisted(() => vi.fn());
+const isNarrow = vi.hoisted(() => vi.fn(() => false));
+vi.mock('@/hooks/use-mobile', () => ({ useIsNarrow: isNarrow }));
 vi.mock('@/hooks/extraction/useReaderLocate', () => ({
   useReaderLocate: () => ({ locate, isAvailable: true }),
 }));
@@ -695,6 +697,16 @@ describe('AISuggestionReviewPopover — locate by evidence state', () => {
     const user = await openWith({});
     await user.click(screen.getByRole('button', { name: 'evidenceLocate' }));
     expect(locate).toHaveBeenCalledWith('cited passage', 4, [7]);
+  });
+
+  it.each([
+    ['a phone, where the article takes the place of the form', true],
+    ['a wide screen, where the article is beside it', false],
+  ])('after the jump, on %s: closed is %s', async (_, closed) => {
+    isNarrow.mockReturnValue(closed);
+    const user = await openWith({});
+    await user.click(screen.getByRole('button', { name: 'evidenceLocate' }));
+    expect(screen.queryAllByText(/cited passage/)).toHaveLength(closed ? 0 : 1);
   });
 
   it('locates a stale citation by its text only', async () => {

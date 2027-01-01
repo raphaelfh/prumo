@@ -21,8 +21,10 @@ const ok = (data: object) => HttpResponse.json({ok: true, data: {sync_run_id: 'r
 const forbidden = () =>
   HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'Reviewer role required'}}, {status: 403});
 type Body = {first_index: number; sync_run_id?: string; file?: {import_id: string}; records: unknown[]};
+/** A record that says where it came from, so that nobody has to choose the source. */
+const FROM_EMBASE = 'UR  - https://www.embase.com/record\nER  - \n';
 const RIS = (n: number) =>
-  Array.from({length: n}, (_, i) => `TY  - JOUR\nTI  - Study ${i + 1}\nDO  - 10.1/${i}\nER  - \n`).join('\n');
+  Array.from({length: n}, (_, i) => `TY  - JOUR\nTI  - Study ${i + 1}\n${FROM_EMBASE}`).join('\n');
 
 const onPubmedFile = vi.fn();
 
@@ -526,9 +528,9 @@ describe('RISImportDialog telling what went in', () => {
     );
     setup();
     const text = [
-      'TY  - JOUR', 'TI  - Study 1', 'PY  - 2020', 'DO  - 10.1/1', 'ER  - ', '',
-      'TY  - JOUR', 'TI  - Study 2', 'DO  - 10.1/2', 'ER  - ', '',
-      'TY  - JOUR', 'DO  - 10.1/3', 'ER  - ',
+      'TY  - JOUR', 'TI  - Study 1', 'PY  - 2020', 'UR  - https://www.embase.com/record', 'ER  - ', '',
+      'TY  - JOUR', 'TI  - Study 2', 'UR  - https://www.embase.com/record', 'ER  - ', '',
+      'TY  - JOUR', 'UR  - https://www.embase.com/record', 'ER  - ',
     ].join('\n');
     await upload(risFile(text));
     await screen.findByText(/references? found/);
@@ -542,7 +544,7 @@ describe('RISImportDialog telling what went in', () => {
   it('lists the lines it could not read, before the import and after it', async () => {
     server.use(http.post(URL, () => ok({created: 1, skipped: 0, failed: []})));
     setup();
-    await upload(risFile('TY  - JOUR\nTI  - A\nTI- Broken\nER  - \n'));
+    await upload(risFile(`TY  - JOUR\nTI  - A\nTI- Broken\n${FROM_EMBASE}`));
 
     expect(await screen.findByText('1 line could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 3: TI- Broken')).toBeInTheDocument();
@@ -674,7 +676,7 @@ describe('RISImportDialog after the browser check', () => {
       ),
     );
     setup();
-    await upload(risFile(`TY  - JOUR\nTI  - A\nTI- ${'y'.repeat(300)}\nER  - \n`));
+    await upload(risFile(`TY  - JOUR\nTI  - A\nTI- ${'y'.repeat(300)}\n${FROM_EMBASE}`));
     await screen.findByText(/references? found/);
     await userEvent.click(importButton('1'));
 

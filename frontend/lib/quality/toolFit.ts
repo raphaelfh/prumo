@@ -8,6 +8,14 @@ const TOOLS_FOR: Partial<Record<string, readonly Instrument[]>> = {
   diagnostic: ['quadas2'],
 };
 
+/** What a review of a type that no tool of prumo is made for usually uses, outside prumo. */
+export const USUAL_TOOL = {
+  interventional: 'usualToolInterventional',
+  prognostic: 'usualToolPrognostic',
+  qualitative: 'usualToolQualitative',
+  scoping: 'usualToolScoping',
+} as const;
+
 export function fitsReviewType(instrument: Instrument, reviewType: string | null): boolean {
   return reviewType !== null && (TOOLS_FOR[reviewType]?.includes(instrument) ?? false);
 }

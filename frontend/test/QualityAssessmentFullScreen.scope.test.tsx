@@ -45,7 +45,6 @@ vi.mock("@/hooks/shared/useComparisonPermissions", () => ({
 // Hoisted state the factories below read: the member roster, and each test's
 // saved answers (`current_values` on the run view).
 const fixture = vi.hoisted(() => ({
-  members: { rows: [] as Array<Record<string, unknown>> },
   currentValues: [] as Array<Record<string, unknown>>,
 }));
 
@@ -89,7 +88,6 @@ vi.mock("@/integrations/supabase/client", async () => {
   };
   return {
     supabase: makeSupabaseClientMock({
-      members: fixture.members,
       userId: "qa-test-reviewer-id",
       tables: {
         project_extraction_templates: {

@@ -31,6 +31,7 @@ import {formatFullSuggestionValue, valuelessProposalKind, valuelessProposalLabel
 import {adoptionWording, type PeerAdoptionMark} from '@/lib/runs/adoption';
 import {initials} from '@/components/runs/ReviewerAvatarStack';
 import {useReaderLocate} from '@/hooks/extraction/useReaderLocate';
+import {useIsNarrow} from '@/hooks/use-mobile';
 import {useRunEditability} from '@/components/runs/RunEditabilityContext';
 import {AIPopoverShell} from './shared/AIPopoverShell';
 import {AISuggestionEvidence, citationLocateArgs} from './AISuggestionEvidence';
@@ -79,9 +80,10 @@ function formatTimestamp(date: Date | string): string {
 
 interface EvidenceSectionProps {
   evidence: EvidenceCitation[];
+  onLocated?: () => void;
 }
 
-function EvidenceSection({evidence}: EvidenceSectionProps) {
+function EvidenceSection({evidence, onLocated}: EvidenceSectionProps) {
   const {locate, isAvailable} = useReaderLocate();
   const [activeRank, setActiveRank] = useState<number | null>(null);
 
@@ -92,6 +94,7 @@ function EvidenceSection({evidence}: EvidenceSectionProps) {
         if (!args) return;
         setActiveRank(rank);
         locate(...args);
+        onLocated?.();
       }
     : undefined;
 
@@ -162,13 +165,14 @@ interface VersionRowProps {
   marks?: PeerAdoptionMark[];
   onUse: () => void;
   onOpenDetails: (provenance: RunProvenance, generationSnapshot?: RunProvenance) => void;
+  onLocated?: () => void;
   /** Read-only run: the row is audit-only — no "Use this version" action. */
   readOnly?: boolean;
   fieldType?: string | null;
   allowedValues?: unknown;
 }
 
-function VersionRow({version, ranByName, isSelected, selectedChipLabel, marks, onUse, onOpenDetails, readOnly, fieldType, allowedValues}: VersionRowProps) {
+function VersionRow({version, ranByName, isSelected, selectedChipLabel, marks, onUse, onOpenDetails, onLocated, readOnly, fieldType, allowedValues}: VersionRowProps) {
   const fieldContext = {fieldType, allowedValues};
   const [expanded, setExpanded] = useState(false);
   const showDetails = isSelected || expanded;
@@ -315,7 +319,7 @@ function VersionRow({version, ranByName, isSelected, selectedChipLabel, marks, o
               </p>
             </div>
           )}
-          {hasEvidence && <EvidenceSection evidence={evidence} />}
+          {hasEvidence && <EvidenceSection evidence={evidence} onLocated={onLocated} />}
         </div>
       )}
     </div>
@@ -373,6 +377,7 @@ export function AISuggestionReviewPopover(props: AISuggestionReviewPopoverProps)
   // showPeerIdentity gates every "Run by" label, header or row (D3, fail-closed).
   const {readOnly, showPeerIdentity} = useRunEditability();
   const readOnlyEffective = readOnly || !onSelect;
+  const isPhone = useIsNarrow();
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState<AISuggestionHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -565,6 +570,8 @@ export function AISuggestionReviewPopover(props: AISuggestionReviewPopoverProps)
                     marks={adoptionByProposalId?.[version.id]}
                     onUse={() => handleUse(version)}
                     onOpenDetails={handleOpenDetails}
+                    // On a phone the article takes the form's place: this would lie over it.
+                    onLocated={isPhone ? () => setOpen(false) : undefined}
                     readOnly={readOnlyEffective}
                     fieldType={fieldType}
                     allowedValues={allowedValues}

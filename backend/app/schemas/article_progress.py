@@ -28,8 +28,11 @@ class ArticleProgressItemRead(BaseModel):
         description="Stage of the article's current run on this template; null when it has none."
     )
     finished_by_caller: bool = Field(
-        description="The caller marked their own work on the current run as finished. "
-        "Nothing here tells what another person did."
+        description="The caller marked their own work on the current run as finished."
+    )
+    ready_to_compare: bool | None = Field(
+        description="Everybody this article waits for has finished, and consensus has not "
+        "started. Told only to whoever may start it; null for everybody else."
     )
     instances: list[ArticleProgressInstanceRead]
     values: list[ArticleProgressValueRead]

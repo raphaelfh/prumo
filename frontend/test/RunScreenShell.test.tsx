@@ -13,10 +13,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 vi.mock("@/services/hitlConfigService", () => ({ setManagerReviewVisibility: vi.fn() }));
-vi.mock("@/hooks/runs/useExpectedReviewerCount", () => ({
-  useExpectedReviewerCount: (_project: string, participants: number) => Math.max(participants, 1),
-}));
-vi.mock("@/hooks/hitl/useProjectMembers", () => ({ useProjectMembers: () => ({ data: [] }) }));
 // Utility mounts NotificationCenter, whose import graph reaches the supabase
 // client; it makes no supabase call here. Its AI-batch hooks are not under test.
 vi.mock("@/integrations/supabase/client", () => ({

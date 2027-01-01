@@ -14,7 +14,11 @@ export const qa = {
   noToolOthers: 'The project manager has not chosen a tool yet.',
   chooseToolTitle: 'Choose a quality tool',
   chooseToolBody: 'Your team uses it to judge every article. You can add another tool later, in Tool setup.',
-  chooseToolNoneFits: 'None of these tools is made for your type of review. Check that the one you choose fits.',
+  chooseToolNoneFits: 'None of these tools is made for your type of review. This step is optional: you can judge the articles outside prumo.',
+  usualToolInterventional: 'The usual tools are RoB 2 for randomised trials and ROBINS-I for other studies of a treatment.',
+  usualToolPrognostic: 'The usual tool is QUIPS.',
+  usualToolQualitative: 'The usual tool is the JBI checklist for qualitative research.',
+  usualToolScoping: 'Many scoping reviews have no quality step.',
   // What each tool is for; a tool made elsewhere shows its own description.
   toolForProbast: 'For studies of prediction models (2019).',
   toolForProbastAi: 'For studies of prediction models, also those made with AI (2025). It has more questions than PROBAST.',

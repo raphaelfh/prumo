@@ -30,7 +30,7 @@ from app.models.extraction_workflow import (
 )
 from app.repositories.article_progress_repository import ArticleProgressRepository
 from app.schemas.article_progress import ArticleProgressKind, ArticleProgressRead
-from app.services.article_progress_service import get_article_progress
+from app.services.article_progress_service import articles_ready_to_compare, get_article_progress
 from app.services.current_run import CurrentRunResolver
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED, make_proposal, open_session
@@ -212,9 +212,9 @@ async def _proposal(
     )
 
 
-async def _read(db: AsyncSession, w: World) -> ArticleProgressRead:
+async def _read(db: AsyncSession, w: World, user: UUID = ME) -> ArticleProgressRead:
     return await get_article_progress(
-        db, project_id=PID, template_id=w.tid, user_id=ME, kind=w.kind
+        db, project_id=PID, template_id=w.tid, user_id=user, kind=w.kind
     )
 
 
@@ -397,8 +397,9 @@ async def test_bind_parameter_count_is_independent_of_article_count(
     large = [
         len(p) for _, p in await _statements(db_session, await _world(db_session, articles=1500))
     ]
-    # owned_template, list_instances, list_run_states, list_caller_values
-    assert len(small) == 4
+    # owned_template, list_instances, list_run_states, list_caller_values, and for a manager
+    # the role twice, the setting, and who finished
+    assert len(small) == 8
     assert small == large
 
 
@@ -440,11 +441,7 @@ async def test_values_are_read_in_one_statement_with_one_run_choice(
 ) -> None:
     w, _, iid, run = await _one_coord(db_session)
     await _state(db_session, run, iid, w.fid, "edit", {"value": "x"})
-    value_reads = [
-        sql
-        for sql, _ in await _statements(db_session, w)
-        if "extraction_reviewer_states" in sql or "extraction_proposal_records" in sql
-    ]
+    value_reads = [sql for sql, _ in await _statements(db_session, w) if "caller_values" in sql]
     assert len(value_reads) == 1
     assert (
         "extraction_reviewer_states" in value_reads[0]
@@ -461,6 +458,34 @@ async def _states(db: AsyncSession, w: World) -> dict[UUID, tuple[str | None, bo
 
 async def _ready(db: AsyncSession, run: UUID, reviewer: UUID, *, is_ready: bool = True) -> None:
     await _add(db, ExtractionReviewerReady(run_id=run, reviewer_id=reviewer, is_ready=is_ready))
+
+
+async def _to_compare(db: AsyncSession, w: World, user: UUID) -> set[UUID] | None:
+    told = {a.article_id: a.ready_to_compare for a in (await _read(db, w, user)).articles}
+    alone = await articles_ready_to_compare(
+        db, project_id=PID, template_id=w.tid, user_id=user, kind=w.kind
+    )
+    assert told == {aid: None if alone is None else aid in alone for aid in told}
+    return alone
+
+
+@pytest.mark.parametrize("kind", ["extraction", "quality_assessment"])
+async def test_a_manager_is_told_what_is_ready_to_compare_and_a_reviewer_is_not(
+    db_session: AsyncSession, kind: ArticleProgressKind
+) -> None:
+    """The seed project has one manager (ME) and one reviewer (OTHER)."""
+    w = await _world(db_session, articles=5, kind=kind)
+    finished, unfinished, comparing, unmarked, mine_open = w.aids
+    for aid, stage in zip(
+        w.aids, ["extract", "extract", "consensus", "extract", "extract"], strict=True
+    ):
+        run = await _run(db_session, w, aid, stage, 0)
+        if aid != unfinished:
+            await _ready(db_session, run, OTHER, is_ready=aid != unmarked)
+        if aid == mine_open:  # the manager began too, so the article waits for them
+            await _state(db_session, run, w.inst[aid][0], w.fid, "edit", {"value": "x"})
+    assert await _to_compare(db_session, w, ME) == {finished}
+    assert await _to_compare(db_session, w, OTHER) is None
 
 
 @pytest.mark.parametrize("kind", ["extraction", "quality_assessment"])
@@ -514,13 +539,15 @@ async def test_finished_is_the_callers_own_mark_on_the_resolved_run(
 
 
 async def test_nothing_a_peer_does_changes_the_reply(db_session: AsyncSession) -> None:
-    """Blind review: a peer's answers and a peer's Finish leave my reply byte for byte as it was."""
+    """Blind review: a peer's answers and a peer's Finish leave a reviewer's reply byte for byte
+    as it was. OTHER is the reviewer of the seed project, ME its manager."""
     w, _, iid, run = await _one_coord(db_session)
-    await _proposal(db_session, run, iid, w.fid, {"value": "mine"})
-    before = (await _read(db_session, w)).model_dump_json()
-    await _state(db_session, run, iid, w.fid, "edit", {"value": "theirs"}, reviewer=OTHER)
+    await _proposal(db_session, run, iid, w.fid, {"value": "mine"}, user=OTHER)
     await _ready(db_session, run, OTHER)
-    assert (await _read(db_session, w)).model_dump_json() == before
+    before = (await _read(db_session, w, OTHER)).model_dump_json()
+    await _state(db_session, run, iid, w.fid, "edit", {"value": "theirs"}, reviewer=ME)
+    await _ready(db_session, run, ME)
+    assert (await _read(db_session, w, OTHER)).model_dump_json() == before
 
 
 # =================== HTTP: endpoint + guards + rate limit (Task 2) ===================
@@ -616,7 +643,14 @@ async def test_member_reads_own_progress_per_article(db_session, progress_member
     body = resp.json()
     assert body["ok"] is True
     item = next(a for a in body["data"]["articles"] if a["article_id"] == str(SEED.primary_article))
-    assert set(item) == {"article_id", "stage", "finished_by_caller", "instances", "values"}
+    assert set(item) == {
+        "article_id",
+        "stage",
+        "finished_by_caller",
+        "ready_to_compare",
+        "instances",
+        "values",
+    }
     assert (item["stage"], item["finished_by_caller"]) == ("extract", False)
     instance = {"id": str(SEED.primary_instance), "entity_type_id": str(SEED.primary_entity_type)}
     assert instance in item["instances"]

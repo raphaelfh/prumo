@@ -19,6 +19,8 @@ export const search = {
     searchedOn: 'Date of the search',
     query: 'Search text (optional)',
     queryPlaceholder: 'Paste the search as it was run',
+    chooseSource: 'Choose a source',
+    needSource: 'Say where the references came from.',
     needName: 'Write the name of the source.',
     needDate: 'Pick the date of the search.',
     futureDate: 'The date of the search cannot be in the future.',

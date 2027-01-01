@@ -33,22 +33,30 @@ HREFS: dict[OverviewActionKey, str] = {
     "resolve_conflicts": "?tab=screening&screeningTab=second_look",
     "attach_missing_pdfs": f"{_FT}&show=all&pdf=missing",
     "set_up_extraction": "?tab=extraction&extractionTab=configuration",
+    "publish_form": "?tab=extraction&extractionTab=configuration",
     "extract_reports": _EXTRACTION,
-    "open_included_reports": _EXTRACTION,
-    "choose_quality_tool": "?tab=quality&qaTab=configuration",
+    "publish_extraction": _EXTRACTION,
+    "choose_quality_tool": "?tab=quality",
     "assess_reports": _QUALITY,
-    "open_quality_reports": _QUALITY,
+    "publish_quality": _QUALITY,
     "open_reporting": "?tab=prisma",
 }
 
 
 @dataclass(frozen=True, slots=True)
 class StageFacts:
-    """Extraction or quality: ``yours`` are the unpublished reports the caller has not finished."""
+    """Extraction or quality, of the included reports. What is in none of the three counts waits
+    for somebody else."""
 
     templates: int
+    """The active forms or tools that ask something."""
     published: int
+    to_publish: int
+    """Being compared, or finished by everybody; the second is told only to who may compare."""
     yours: int
+    """In neither count, and not finished by the caller."""
+    unpublished_form: bool
+    """No active form asks anything, and one has questions that nobody published."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +65,8 @@ class OverviewFacts:
     can_review: bool
     can_arbitrate: bool
     total_references: int
-    inclusion_criteria: int
+    eligibility_planned: bool
+    """A criterion of either side is written, or an element of the question."""
     duplicate_groups: int
     screening_configured: bool
     missing_pdfs: int
@@ -95,7 +104,7 @@ def _personal_work(f: OverviewFacts) -> OverviewNextAction | None:
 def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
     if f.total_references == 0:
         return _action("import_references")
-    if f.inclusion_criteria == 0:
+    if not f.eligibility_planned and not f.screening_configured:
         return _action("plan_eligibility")
     if f.duplicate_groups > 0:
         return _action("compare_duplicates", f.duplicate_groups)
@@ -105,15 +114,25 @@ def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
         return _action("attach_missing_pdfs", f.missing_pdfs)
     if f.in_scope == 0:
         return None
+    if f.extraction.unpublished_form:
+        return _action("publish_form")
     if f.extraction.templates == 0:
         return _action("set_up_extraction", f.in_scope)
-    if f.extraction.published < f.in_scope:
-        return _action("open_included_reports", f.in_scope - f.extraction.published)
+    if step := _open_reports(f.extraction, "extract_reports", "publish_extraction"):
+        return step
     if f.quality.templates == 0:
-        return _action("choose_quality_tool", f.in_scope)
-    if f.quality.published < f.in_scope:
-        return _action("open_quality_reports", f.in_scope - f.quality.published)
-    return None
+        done = f.extraction.published >= f.in_scope
+        return _action("choose_quality_tool", f.in_scope) if done else None
+    return _open_reports(f.quality, "assess_reports", "publish_quality")
+
+
+def _open_reports(
+    stage: StageFacts, answer: OverviewActionKey, publish: OverviewActionKey
+) -> OverviewNextAction | None:
+    """A manager publishes what is ready, then answers what they have not finished."""
+    if stage.to_publish > 0:
+        return _action(publish, stage.to_publish)
+    return _action(answer, stage.yours) if stage.yours > 0 else None
 
 
 def _reviewer_step(f: OverviewFacts) -> OverviewNextAction | None:

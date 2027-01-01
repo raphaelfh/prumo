@@ -91,7 +91,7 @@ export function ZoteroImportDialog({
     importTags: true,
     conflictResolution: 'update',
   });
-  const [draft, setDraft] = useState(() => emptySearchDraft());
+  const [draft, setDraft] = useState(() => emptySearchDraft(null));
   const searchProblem = searchDraftProblem(draft);
   // One sync per press of Start import: `importing` disables the button only from the next render.
   // Not held until the sync ends, which a minimised one would do to the next.
@@ -105,7 +105,7 @@ export function ZoteroImportDialog({
     if (open) {
       setCurrentStep('select-collection');
       setSelectedCollection(null);
-      setDraft(emptySearchDraft());
+      setDraft(emptySearchDraft(null));
     }
   }
 

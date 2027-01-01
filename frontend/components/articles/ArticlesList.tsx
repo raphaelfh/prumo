@@ -417,6 +417,7 @@ export function ArticlesList({
     ) : null;
 
     const rowActions = {
+        canAttach: canEditArticles(role),
         canDelete: isManager,
         onOpen: onArticleClick,
         onSelect: handleSelectArticle,

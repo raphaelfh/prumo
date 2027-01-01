@@ -10,7 +10,7 @@ import {useActiveTemplateStructure} from '@/hooks/extraction/useActiveTemplateSt
 import {resolveProgressGate, useCallerArticleProgress} from '@/hooks/extraction/useCallerArticleProgress';
 import {useProjectArticlesQuery} from '@/hooks/shared/useProjectArticlesQuery';
 import type {ReviewKind} from '@/lib/comparison/permissions';
-import {articleStatus, type ArticleStatus} from '@/lib/hitl/articleStatus';
+import {articleStatus, offeredStatuses, type ArticleStatus} from '@/lib/hitl/articleStatus';
 import {scopedRowProgress} from '@/lib/qa/scopedProgress';
 import type {ListScope} from '@/lib/scope';
 import type {ArticleListItem} from '@/services/articlesService';
@@ -27,7 +27,7 @@ type ArticleStatuses =
   | {state: 'loading'}
   | {state: 'signedOut'}
   | {state: 'error'; failed: 'articles' | 'progress'; retry: () => void}
-  | {state: 'ready'; articles: ArticleListItem[]; standingOf: (articleId: string) => ArticleStanding};
+  | {state: 'ready'; articles: ArticleListItem[]; statuses: readonly ArticleStatus[]; standingOf: (articleId: string) => ArticleStanding};
 
 interface UseArticleStatusesParams {
   kind: ReviewKind;
@@ -67,6 +67,7 @@ export function useArticleStatuses({
   return {
     state: 'ready',
     articles: articles.data,
+    statuses: offeredStatuses(progress.valuesByArticle.values()),
     standingOf: (articleId) => standings.get(articleId) ?? NOTHING_DONE,
   };
 }
