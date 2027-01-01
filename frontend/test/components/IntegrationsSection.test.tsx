@@ -4,13 +4,12 @@ import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {t} from '@/lib/copy';
-import {zoteroImportFrom} from '@/lib/zoteroLinks';
 
 vi.mock('@/services/llmConnectionsService', () => ({
   fetchMyConnections: vi.fn(),
   fetchProviders: vi.fn(),
   fetchProjectConnections: vi.fn(),
-  createMyConnection: vi.fn(),
+  addConnection: vi.fn(),
   deleteMyConnection: vi.fn(),
   verifyMyConnection: vi.fn(),
 }));
@@ -56,11 +55,11 @@ function renderSection(state?: unknown) {
 }
 
 describe('IntegrationsSection', () => {
-  it('puts Zotero first, with the way back, for who came from an import', async () => {
-    renderSection(zoteroImportFrom({pathname: '/projects/p1', search: '?tab=articles'}));
+  it('puts Zotero first, for who came from an import', async () => {
+    renderSection({returnTo: '/projects/p1?tab=articles', toDo: 'zoteroImport'});
     expect(screen.getAllByRole('heading', {level: 2})[0]).toHaveTextContent('Zotero');
     expect(screen.getAllByRole('heading', {level: 2})).toHaveLength(5);
-    expect(await screen.findByRole('link', {name: 'Back to the project'})).toHaveAttribute('href', '/projects/p1?tab=articles');
+    expect(await screen.findByText(t('project', 'zoteroImportNeedsKey'))).toBeInTheDocument();
   });
 
   it('renders one SettingsPage whose body holds exactly the five groups', () => {
@@ -71,7 +70,7 @@ describe('IntegrationsSection', () => {
     const groups = Array.from(body!.children);
     expect(groups).toHaveLength(5);
     groups.forEach((g) => expect(g).toHaveClass('border-t'));
-    expect(within(groups[0] as HTMLElement).getByRole('heading', {level: 2, name: t('llmConnections', 'integrationsTitle')})).toBeInTheDocument();
+    expect(within(groups[0] as HTMLElement).getByRole('heading', {level: 2, name: t('aiKey', 'mineTitle')})).toBeInTheDocument();
     expect(within(groups[1] as HTMLElement).getByRole('heading', {level: 2, name: t('user', 'integrationsZoteroTitle')})).toBeInTheDocument();
     expect(within(groups[2] as HTMLElement).getByRole('heading', {level: 2, name: t('personalAccessTokens', 'groupTitle')})).toBeInTheDocument();
     expect(within(groups[3] as HTMLElement).getByRole('heading', {level: 2, name: t('connectedApps', 'groupTitle')})).toBeInTheDocument();

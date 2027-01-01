@@ -89,7 +89,7 @@ export const extraction = {
     sectionExtractionNoSuggestionsDesc: 'No new suggestions were found for this section. Your current values are unchanged.',
     sectionExtractionSuccessTitle: 'Extraction completed! {{n}} suggestion(s) created for this section.',
     sectionExtractionErrorTitle: 'Extraction error',
-    sectionExtractionErrorAuth: 'Authentication error',
+    sectionExtractionErrorNoKey: 'The AI needs a key',
     sectionExtractionErrorNoEntryKey: 'Entry key missing',
     sectionExtractionErrorRunBusy: 'AI extraction is paused during consensus',
     sectionExtractionErrorRunFinalized: 'Run already finalized',

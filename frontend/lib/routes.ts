@@ -27,3 +27,9 @@ export function safeReturnPath(from: unknown): string {
   const url = new URL(from, window.location.origin);
   return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : "/";
 }
+
+/** One's own keys and accounts at other services. */
+export const INTEGRATIONS_HREF = "/settings?tab=integrations";
+
+/** The project's AI engine, with the keys everybody in it shares. */
+export const aiEngineHref = (projectId: string): string => `/projects/${projectId}?tab=settings&section=ai-engine`;

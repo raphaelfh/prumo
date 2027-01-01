@@ -4,6 +4,8 @@
 export const layout = {
     defaultProjectName: 'Project',
     backToProjects: 'Back to projects',
+    // From a settings page somebody was sent to, to the work that needed it
+    backToWork: 'Back to your work',
     dashboard: 'Dashboard',
     settings: 'Settings',
     signOut: 'Sign out',

@@ -23,6 +23,7 @@ import {parsing} from './parsing';
 import {templateConfig} from './templateConfig';
 import {llmConnections} from './llmConnections';
 import {aiBatch} from './aiBatch';
+import {aiKey} from './aiKey';
 import {scope} from './scope';
 import {personalAccessTokens} from './personalAccessTokens';
 import {oauthConsent} from './oauthConsent';
@@ -95,6 +96,7 @@ const copy = {
     templateConfig,
     llmConnections,
     aiBatch,
+    aiKey,
     scope,
     personalAccessTokens,
     oauthConsent,

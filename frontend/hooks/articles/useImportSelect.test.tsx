@@ -51,7 +51,7 @@ describe('useImportSelect', () => {
 
     expect(onOpenImport).not.toHaveBeenCalled();
     expect(screen.getByTestId('where')).toHaveTextContent(
-      '/settings?tab=integrations {"zoteroImportFrom":"/projects/p1?tab=overview"}',
+      '/settings?tab=integrations {"returnTo":"/projects/p1?tab=overview","toDo":"zoteroImport"}',
     );
   });
 

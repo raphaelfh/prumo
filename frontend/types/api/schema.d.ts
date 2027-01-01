@@ -12882,6 +12882,12 @@ export interface components {
             global_key_available: boolean;
             /** Id */
             id: string;
+            /**
+             * Is Default
+             * @description A project runs on this provider until somebody chooses another engine.
+             * @default false
+             */
+            is_default: boolean;
             /** Key Optional */
             key_optional: boolean;
             /** Label */

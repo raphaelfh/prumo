@@ -1,12 +1,10 @@
 /**
- * Me → Settings → Integrations → AI connections (spec §5): every connection
- * the viewer owns — hosted keys and custom hosts — in one list, with one
- * Add form: provider (user-scope providers only), docs link, key, host
- * (only when the provider needs one). Replaces the API keys section.
- * Renders one SettingsGroup as its root (borderless density pass § 4.3).
+ * Me → Settings → Integrations → AI keys (spec §5): what most people come to
+ * this page for, so it leads it. Every connection the viewer owns — hosted
+ * keys and custom hosts — in one list, then the form of `AddAiKey`, open at
+ * once for somebody who has none. Renders one SettingsGroup as its root.
  */
-import {useState} from 'react';
-import {ExternalLink, Loader2, Plus, RefreshCw, Trash2} from 'lucide-react';
+import {Loader2, RefreshCw, Trash2} from 'lucide-react';
 import {toast} from 'sonner';
 
 import {
@@ -20,20 +18,20 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import {AddAiKey} from '@/components/ai/AddAiKey';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
-import {Input} from '@/components/ui/input';
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Skeleton} from '@/components/ui/skeleton';
-import {SettingsActions, SettingsGroup, SettingsRow} from '@/components/settings';
+import {SettingsGroup} from '@/components/settings';
+import {useLlmEngine} from '@/hooks/extraction/useLlmEngine';
 import {
-  useCreateMyConnection,
   useDeleteMyConnection,
   useMyConnections,
   useProviders,
   useVerifyMyConnection,
 } from '@/hooks/user/useLlmConnections';
+import {useWayBack} from '@/hooks/useWayBack';
 import {t} from '@/lib/copy';
 import type {LlmConnectionRead, ProviderRead} from '@/services/llmConnectionsService';
 
@@ -48,7 +46,7 @@ const STATUS_COPY = {
  * the provider's rejection) next to the generic line — a bare "Failed to …"
  * leaves the user with nothing to act on.
  */
-function errorToast(key: 'createError' | 'removeError' | 'verifyError', error: Error) {
+function errorToast(key: 'removeError' | 'verifyError', error: Error) {
   const generic = t('llmConnections', key);
   toast.error(
     error.message === ''
@@ -60,12 +58,15 @@ function errorToast(key: 'createError' | 'removeError' | 'verifyError', error: E
 function ConnectionRow({row, provider}: {row: LlmConnectionRead; provider: ProviderRead | undefined}) {
   const verify = useVerifyMyConnection();
   const remove = useDeleteMyConnection();
+  const name = provider?.label ?? row.provider;
   const onVerify = () =>
     verify.mutate(row.id, {
       onSuccess: (r) =>
         r.validation_status === 'ok'
           ? toast.success(t('llmConnections', 'verifySuccess'))
-          : toast.error(t('llmConnections', 'verifyFailed').replace('{{reason}}', r.error ?? r.validation_status)),
+          : toast.error(
+              t('llmConnections', r.error === 'unauthorized' ? 'verifyRefused' : 'verifyFailed').replace('{{company}}', () => name),
+            ),
       onError: (error) => errorToast('verifyError', error),
     });
   const onRemove = () =>
@@ -76,7 +77,7 @@ function ConnectionRow({row, provider}: {row: LlmConnectionRead; provider: Provi
   return (
     <li className="flex items-center gap-3 rounded-md px-2 py-1 text-[13px] hover:bg-muted/60">
       <span className="font-medium">{row.label}</span>
-      <span className="text-muted-foreground">{provider?.label ?? row.provider}</span>
+      {row.label !== name && <span className="text-muted-foreground">{name}</span>}
       {row.base_url && <Badge variant="outline">{t('llmConnections', 'hostTag')}</Badge>}
       <Badge variant={row.validation_status === 'ok' ? 'default' : 'secondary'}>
         {t('llmConnections', STATUS_COPY[row.validation_status])}
@@ -111,89 +112,22 @@ function ConnectionRow({row, provider}: {row: LlmConnectionRead; provider: Provi
   );
 }
 
-function AddForm({providers, onDone}: {providers: ProviderRead[]; onDone: () => void}) {
-  const create = useCreateMyConnection();
-  const [provider, setProvider] = useState(providers[0]?.id ?? '');
-  const [label, setLabel] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  const [baseUrl, setBaseUrl] = useState('');
-  const spec = providers.find((p) => p.id === provider);
-  const submit = () =>
-    create.mutate(
-      {provider, label, api_key: apiKey === '' ? null : apiKey, base_url: spec?.needs_host ? baseUrl : null, allowed_models: []},
-      {
-        onSuccess: () => { toast.success(t('llmConnections', 'createSuccess')); onDone(); },
-        onError: (error) => errorToast('createError', error),
-      },
-    );
-  return (
-    <form className="space-y-1" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <SettingsRow
-        label={t('llmConnections', 'providerLabel')}
-        htmlFor="conn-provider"
-        hint={spec?.global_key_available ? t('llmConnections', 'globalKeyNote') : undefined}
-      >
-        {({describedBy}) => (
-          <div className="space-y-1">
-            <Select value={provider} onValueChange={(next) => { setProvider(next); setBaseUrl(''); }}>
-              <SelectTrigger id="conn-provider" size="sm" aria-describedby={describedBy}>
-                <SelectValue placeholder={t('llmConnections', 'providerPlaceholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                {providers.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>{p.label} <span className="text-[12px] text-muted-foreground">({p.description})</span></SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {spec?.docs_url && (
-              <a href={spec.docs_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2 text-[12px] text-primary hover:underline">
-                {t('llmConnections', 'docsLink')}<ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-              </a>
-            )}
-          </div>
-        )}
-      </SettingsRow>
-      <SettingsRow label={t('llmConnections', 'labelLabel')} htmlFor="conn-label">
-        <Input id="conn-label" size="sm" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('llmConnections', 'labelPlaceholder')} maxLength={80} />
-      </SettingsRow>
-      {spec?.needs_host && (
-        <SettingsRow label={t('llmConnections', 'hostLabel')} htmlFor="conn-host" hint={t('llmConnections', 'hostHint')}>
-          {({describedBy}) => (
-            <Input id="conn-host" size="sm" aria-describedby={describedBy} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://host/v1" />
-          )}
-        </SettingsRow>
-      )}
-      <SettingsRow label={t('llmConnections', 'keyLabel')} htmlFor="conn-key">
-        <Input id="conn-key" size="sm" type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
-          placeholder={spec?.key_optional ? t('llmConnections', 'keyOptionalPlaceholder') : t('llmConnections', 'keyPlaceholder')} />
-      </SettingsRow>
-      <SettingsActions>
-        <Button type="submit" size="sm" disabled={create.isPending || label === '' || (!spec?.key_optional && apiKey === '') || (Boolean(spec?.needs_host) && baseUrl === '')}>
-          {create.isPending ? t('llmConnections', 'saving') : t('llmConnections', 'saveButton')}
-        </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onDone}>{t('llmConnections', 'cancelButton')}</Button>
-      </SettingsActions>
-    </form>
-  );
-}
-
 export function AiConnectionsSection() {
   const connections = useMyConnections();
   const providers = useProviders();
-  const [adding, setAdding] = useState(false);
-  // Either read failing leaves the Add form without its provider list; one
+  // Either read failing leaves the form without its companies; one
   // error line owns both, and its retry refetches both.
   const hasError = connections.isError || providers.isError;
   const retryBoth = () => { void connections.refetch(); void providers.refetch(); };
-  const userProviders = (providers.data ?? []).filter((p) => p.scopes.includes('user'));
+  const mine = (providers.data ?? []).filter((p) => p.scopes.includes('user'));
+  // The project the person came from says which company to take.
+  const engine = useLlmEngine(useWayBack()?.projectId);
+  const projectUses = mine.find((p) => p.id === engine.data?.effective.provider && !p.needs_host) ?? null;
+  const keyed = new Set((connections.data ?? []).map((row) => row.provider));
   const paysDrafts = providers.data?.find((p) => p.draft_key_available && !p.global_key_available);
-  const addButton = (
-    <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setAdding(true)} disabled={!providers.data || adding}>
-      <Plus className="mr-1 h-4 w-4" strokeWidth={1.5} />{t('llmConnections', 'addButton')}
-    </Button>
-  );
+  const hasNone = connections.data?.length === 0;
   return (
-    <SettingsGroup title={t('llmConnections', 'integrationsTitle')} hint={t('llmConnections', 'integrationsDescription')}>
+    <SettingsGroup title={t('aiKey', hasNone ? 'add' : 'mineTitle')}>
       {connections.isPending && (
         <ul className="space-y-1" aria-label={t('llmConnections', 'listLoading')}>
           <li><Skeleton className="h-8 w-full" /></li><li><Skeleton className="h-8 w-full" /></li>
@@ -205,12 +139,6 @@ export function AiConnectionsSection() {
           <Button size="sm" variant="ghost" onClick={retryBoth}>{t('llmConnections', 'retry')}</Button>
         </p>
       )}
-      {!hasError && connections.data && connections.data.length === 0 && !adding && (
-        <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
-          <span>{t('llmConnections', 'listEmpty')}</span>
-          {addButton}
-        </div>
-      )}
       {!hasError && connections.data && connections.data.length > 0 && (
         <ul role="list">
           {connections.data.map((row) => (
@@ -218,16 +146,20 @@ export function AiConnectionsSection() {
           ))}
         </ul>
       )}
+      {/* Not while the engine loads: the company would change under the key being pasted. */}
+      {!hasError && connections.data && providers.data && !engine.isLoading && (
+        <AddAiKey
+          projectId={null}
+          providers={mine.filter((p) => p.needs_host || !keyed.has(p.id))}
+          projectUses={projectUses}
+          open={hasNone}
+        />
+      )}
       {paysDrafts && (
-        <p className="px-2 text-[13px] text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           {t('llmConnections', 'draftKeyNote').replace('{{provider}}', paysDrafts.label)}
         </p>
       )}
-      {adding ? (
-        <AddForm providers={userProviders} onDone={() => setAdding(false)} />
-      ) : !hasError && ((connections.data?.length ?? 0) > 0 || connections.isPending) ? (
-        addButton
-      ) : null}
     </SettingsGroup>
   );
 }

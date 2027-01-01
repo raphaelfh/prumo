@@ -38,6 +38,7 @@ vi.mock("@/components/extraction/batch/BatchDetailsSheet", () => ({
 }));
 
 import {NotificationCenter} from "../NotificationCenter";
+import {useEngineProblemStore} from '@/stores/engineProblem';
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 import {ApiError} from "@/integrations/api/client";
 import {downloadFromUrl} from "@/lib/download";
@@ -409,7 +410,7 @@ describe("NotificationCenter — AI batch origin and stop reason", () => {
     });
 
     it.each([
-        ["MISSING_API_KEY", "Stopped: the AI engine has no API key"],
+        ["MISSING_API_KEY", "Stopped: the AI needs a key"],
         ["ENGINE_RETIRED", "Stopped: the AI engine is no longer available"],
         ["LLM_ENDPOINT_UNAVAILABLE", "Stopped: the AI endpoint could not be reached"],
         ["AGENT_TOKEN_INACTIVE", "Stopped: the agent's access token was revoked or expired"],
@@ -445,7 +446,7 @@ describe("NotificationCenter — AI batch origin and stop reason", () => {
         expect((options as {action?: unknown} | undefined)?.action).toBeUndefined();
     });
 
-    it("toasts an engine stop with its reason and the engine settings action", async () => {
+    it("toasts an engine stop with its reason and a button that explains it", async () => {
         act(() => {
             useBackgroundJobs.setState({jobs: [aiBatchJob({}, "running")], lastReadAt: Date.now()});
         });
@@ -460,7 +461,10 @@ describe("NotificationCenter — AI batch origin and stop reason", () => {
 
         await waitFor(() => expect(toast.error).toHaveBeenCalled());
         const [message, options] = vi.mocked(toast.error).mock.calls[0];
-        expect(message).toBe("Stopped: the AI engine has no API key");
-        expect((options as {action?: {label: string}}).action?.label).toBe("Choose engine");
+        expect(message).toBe("Stopped: the AI needs a key");
+        const {action} = options as unknown as {action: {label: string; onClick: () => void}};
+        expect(action.label).toBe("What can I do?");
+        action.onClick();
+        expect(useEngineProblemStore.getState().asked).toEqual({problem: "MISSING_API_KEY", projectId: aiBatchJob().metadata.projectId});
     });
 });

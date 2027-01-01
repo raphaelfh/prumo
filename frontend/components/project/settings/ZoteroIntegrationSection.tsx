@@ -2,7 +2,7 @@
  * Zotero integration (Settings → Integrations): one settings group. Saved
  * credentials read "Connected" only once Zotero accepted them; refused ones
  * bring the form back with what is wrong. Somebody who came from a project to
- * import sees why they are here, and the way back.
+ * import sees why they are here, and goes on with the import from here.
  */
 
 import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
@@ -160,13 +160,9 @@ function ImportNotice({from, ready, needsKey}: {from: string; ready: boolean; ne
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-muted px-3 py-2">
       <p className="min-w-0 text-[13px] text-foreground">{words}</p>
-      {ready ? (
+      {ready && (
         <Button asChild size="sm">
           <Link to={from} state={OPEN_ZOTERO_IMPORT}>{t('project', 'zoteroGoOnWithImport')}</Link>
-        </Button>
-      ) : (
-        <Button asChild variant="outline" size="sm">
-          <Link to={from}>{t('project', 'zoteroBackToProject')}</Link>
         </Button>
       )}
     </div>

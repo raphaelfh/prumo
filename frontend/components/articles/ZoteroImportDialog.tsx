@@ -3,7 +3,7 @@
  */
 
 import {useEffect, useRef, useState} from 'react';
-import {Link, useLocation} from 'react-router';
+import {Link} from 'react-router';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
 import {
     AlertDialog,
@@ -36,6 +36,7 @@ import {
     Minimize2,
     XCircle,
 } from 'lucide-react';
+import {useReturnState} from '@/hooks/useWayBack';
 import {useZoteroImport} from '@/hooks/useZoteroImport';
 import {useBackgroundJobs} from '@/stores/useBackgroundJobs';
 import {useProject} from '@/contexts/ProjectContext';
@@ -43,7 +44,7 @@ import {createZoteroImportJob} from '@/types/background-jobs';
 import type {ImportOptions} from '@/types/zotero';
 import {emptySearchDraft, searchDraftProblem, toImportSearch} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
-import {ZOTERO_SETTINGS, zoteroImportFrom} from '@/lib/zoteroLinks';
+import {INTEGRATIONS_HREF} from '@/lib/routes';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
 
@@ -78,7 +79,7 @@ export function ZoteroImportDialog({
 
   const { addJob, updateJob } = useBackgroundJobs();
   const { project } = useProject();
-  const location = useLocation();
+  const returnState = useReturnState('zoteroImport');
 
   const [currentStep, setCurrentStep] = useState<Step>('select-collection');
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
@@ -275,7 +276,7 @@ export function ZoteroImportDialog({
                     <div className="flex flex-wrap items-center gap-2">
                       {retryCollections}
                       <Button asChild variant="outline" size="sm" className="text-foreground">
-                        <Link to={ZOTERO_SETTINGS} state={zoteroImportFrom(location)}>
+                        <Link to={INTEGRATIONS_HREF} state={returnState}>
                           {t('articles', 'zoteroCheckConnection')}
                         </Link>
                       </Button>

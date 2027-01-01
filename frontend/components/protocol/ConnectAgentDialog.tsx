@@ -18,6 +18,7 @@ import {focusConnectControl} from '@/hooks/protocol/headerFocus';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
+import {INTEGRATIONS_HREF} from '@/lib/routes';
 import {formatCalendarDate} from '@/lib/format-date';
 import {addConnectorUrl, CLAUDE_CONNECTORS_URL, connectionAccess, requestText, type ConnectionAccess} from '@/lib/mcp/agentConnection';
 import {TOKEN_CLIENT_IDS, TOKEN_PLACEHOLDER, type ClientId} from '@/lib/mcp/clientSnippets';
@@ -30,7 +31,6 @@ interface Project {
   name: string;
 }
 
-const SETTINGS_URL = '/settings?tab=integrations';
 /** Claude first: it needs no token, and works on the web and on a phone. */
 const AGENTS: readonly ClientId[] = ['claude-ai', ...TOKEN_CLIENT_IDS];
 
@@ -108,7 +108,7 @@ function TokenSteps({agent}: {agent: ClientId}) {
       <Step title={t('connectedApps', 'tokenStepCreate')}>
         <p className="text-muted-foreground">{t('connectedApps', 'tokenStepCreateBody')}</p>
         <Button asChild size="sm">
-          <a href={SETTINGS_URL} {...NEW_TAB}>
+          <a href={INTEGRATIONS_HREF} {...NEW_TAB}>
             {t('connectedApps', 'tokenOpen')}
           </a>
         </Button>
@@ -288,7 +288,7 @@ function ConnectAgentBody({project}: {project: Project}) {
           {!byToken && <p>{t('connectedApps', 'agentScope')}</p>}
           <p>
             {t('connectedApps', 'agentManage')}{' '}
-            <a className={TEXT_LINK} href={SETTINGS_URL} {...NEW_TAB}>
+            <a className={TEXT_LINK} href={INTEGRATIONS_HREF} {...NEW_TAB}>
               {t('connectedApps', 'agentManageLink')}
             </a>
             .

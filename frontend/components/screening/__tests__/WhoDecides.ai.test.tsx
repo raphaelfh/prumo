@@ -10,6 +10,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('@/hooks/useProjectMemberRole', async () => (await import('@/test/helpers/memberRole')).memberRoleMock);
 
 import {toast} from 'sonner';
 
@@ -139,8 +140,8 @@ describe('the AI in Who decides', () => {
     ai.refuseOffer = () => refused('MISSING_API_KEY');
     show();
     await userEvent.click(await tick());
-    expect(await screen.findByText('This needs an AI key of yours or of the project.')).toBeVisible();
-    expect(screen.getByRole('link', {name: 'Add your AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(await screen.findByText('The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.')).toBeVisible();
+    expect(screen.getByRole('link', {name: 'Add an AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
     expect(save()).toHaveAttribute('aria-disabled', 'true');
   });
 

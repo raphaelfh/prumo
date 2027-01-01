@@ -177,10 +177,10 @@ describe('ZoteroIntegrationSection', () => {
 });
 
 describe('for who came from an import', () => {
-  it('says why, with the way back; once connected, goes on with the import', async () => {
+  it('says why; once connected, goes on with the import', async () => {
     const {user} = renderSection(FROM);
     expect(await screen.findByText('To import from Zotero, connect your account here. Then go on with the import.')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Back to the project'})).toHaveAttribute('href', FROM);
+    expect(screen.queryByRole('link', {name: 'Go on with the import'})).toBeNull();
     await user.type(screen.getByRole('textbox', {name: 'Zotero User ID'}), '1301234353');
     saved(INTEGRATION);
     answers({success: true});
@@ -189,18 +189,18 @@ describe('for who came from an import', () => {
     expect(screen.getByText('Zotero is connected. You can go on with the import.')).toBeInTheDocument();
   });
 
-  it('leads back also while Zotero does not answer', async () => {
+  it('waits with the import while Zotero does not answer', async () => {
     saved(INTEGRATION);
     answers({success: false, problem: 'no_answer'});
     renderSection(FROM);
     expect(await screen.findByText('Not checked')).toBeInTheDocument();
     expect(screen.getByText('You can go on with the import once Zotero is connected.')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Back to the project'})).toHaveAttribute('href', FROM);
+    expect(screen.queryByRole('link', {name: 'Go on with the import'})).toBeNull();
   });
 
   it('shows no notice otherwise', async () => {
     renderSection();
     await screen.findByLabelText('API Key');
-    expect(screen.queryByRole('link', {name: 'Back to the project'})).toBeNull();
+    expect(screen.queryByText(t('project', 'zoteroImportNeedsKey'))).toBeNull();
   });
 });

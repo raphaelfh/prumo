@@ -96,7 +96,7 @@ describe("ZoteroImportDialog without collections", () => {
         expect(hookValue.listCollections).toHaveBeenCalledOnce();
         await user.click(screen.getByRole("link", {name: "Check your Zotero connection"}));
         expect(screen.getByRole("status")).toHaveTextContent(
-            '?tab=integrations {"zoteroImportFrom":"/projects/p1?tab=articles"}',
+            '?tab=integrations {"returnTo":"/projects/p1?tab=articles","toDo":"zoteroImport"}',
         );
     });
 

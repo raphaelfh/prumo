@@ -23,7 +23,6 @@ export const suggest = {
   unknownMany: '{{n}} suggested headings do not exist in MeSH and were left out.',
   uncheckedOne: 'MeSH did not answer about 1 suggested heading. It is not shown.',
   uncheckedMany: 'MeSH did not answer about {{n}} suggested headings. They are not shown.',
-  noKey: 'This needs an AI key of yours or of the project.',
   managerChooses: 'A manager of the project must choose another one.',
   roleUnread: 'Could not read your role in the project.',
   failed: 'The AI did not answer. Check the key and its credit with the provider, then try again.',

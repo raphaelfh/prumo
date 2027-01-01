@@ -107,7 +107,6 @@ export const project = {
     zoteroImportOnceConnected: 'You can go on with the import once Zotero is connected.',
     zoteroImportReady: 'Zotero is connected. You can go on with the import.',
     zoteroGoOnWithImport: 'Go on with the import',
-    zoteroBackToProject: 'Back to the project',
     zoteroDisconnect: 'Disconnect',
     zoteroDisconnectTitle: 'Disconnect from Zotero?',
     zoteroDisconnectDescription: 'This will remove your Zotero credentials. Already imported articles will not be affected. You will need to reconnect to perform new imports.',

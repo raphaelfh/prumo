@@ -327,7 +327,7 @@ describe('the questions in the start box', () => {
     mountDraft({state: {draft: asked(), engine_problem: 'PROTOCOL_DRAFT_LIMIT', limit_until: '2099-01-01T00:00:00Z'}});
     await title();
     expect(screen.getByText(/You have used today's AI drafts/)).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Add your AI key'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Add an AI key'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Connect AI agent'})).toBeInTheDocument();
     expect(items()).toHaveLength(3);
     expect(screen.queryByRole('button', {name: 'Draft from this question'})).toBeNull();
