@@ -155,6 +155,12 @@ describe('ArticleForm — staged files', () => {
         expect(vi.mocked(uploadArticleFile).mock.calls[1][0]).toEqual(
             expect.objectContaining({articleId: 'srv-partial'}),
         );
+        // The browser may say where an article came from only when it adds it.
+        const origin = {ingestion_source: 'MANUAL', source_lineage: 'manual', sync_state: 'active'};
+        expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining(origin));
+        expect(updateArticle).toHaveBeenCalledExactlyOnceWith('srv-partial', expect.objectContaining({title: 'A staged study'}));
+        const sent = Object.keys(vi.mocked(updateArticle).mock.calls[0][1]);
+        expect(sent.filter((key) => key in origin)).toEqual([]);
     });
 
     // `has_pdf` on a screening row is read from the uploaded files: refetching

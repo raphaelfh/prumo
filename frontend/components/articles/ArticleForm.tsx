@@ -544,9 +544,6 @@ export function ArticleForm({
       data_availability: formData.data_availability.trim() || null,
       open_access: formData.open_access,
       license: formData.license.trim() || null,
-      ingestion_source: mode === 'add' ? "MANUAL" : undefined,
-        source_lineage: mode === 'add' ? "manual" : undefined,
-        sync_state: mode === 'add' ? "active" : undefined,
     };
 
     // Creating an article with staged files is two writes: the row, then N
@@ -557,7 +554,12 @@ export function ArticleForm({
 
     let savedArticleId: string;
     if (isCreating) {
-      const created = await insertArticle(articleData);
+      const created = await insertArticle({
+        ...articleData,
+        ingestion_source: 'MANUAL',
+        source_lineage: 'manual',
+        sync_state: 'active',
+      });
       if (!created.ok) {
         setSaving(false);
         toast.error(`${t('articles', 'errorCreateArticle')}: ${created.error.message || t('articles', 'errorCreateArticle')}`);

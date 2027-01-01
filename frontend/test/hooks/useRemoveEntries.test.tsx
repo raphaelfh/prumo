@@ -25,12 +25,14 @@ const instance = (id: string, created_by: string, parent_instance_id: string | n
   ({id, label: id, created_by, parent_instance_id, entity_type_id: 'models'}) as ExtractionInstance;
 
 const onRemoved = vi.fn(async () => {});
+const stillThere = vi.fn();
+const onRemoving = vi.fn(() => stillThere);
 const hook = (isManager = false) => renderHook(() => useRemoveEntries({
   projectId: 'p1', articleId: 'a1', templateId: 't1',
   entityTypes: [{id: 'models', entry_label: 'model'}] as ExtractionEntityTypeWithFields[],
   instances: [instance('mine', 'me'), instance('child', 'somebody', 'mine'), instance('theirs', 'somebody')],
   values: {mine_f1: 'x', child_f2: {value: null, absent_reason: 'no_information'}, mine_f3: '', theirs_f1: 'y'},
-  currentUserId: 'me', isManager, onRemoved,
+  currentUserId: 'me', isManager, onRemoving, onRemoved,
 })).result;
 
 beforeEach(() => vi.clearAllMocks());
@@ -45,6 +47,10 @@ describe('useRemoveEntries', () => {
     await act(() => result.current.dialog.onConfirm());
     expect(deleteEntries).toHaveBeenCalledWith({projectId: 'p1', articleId: 'a1', templateId: 't1', instanceIds: ['mine']});
     expect(onRemoved).toHaveBeenCalled();
+    // Told before the request: a read of the run may overtake its answer.
+    expect(onRemoving).toHaveBeenCalledExactlyOnceWith(['mine']);
+    expect(onRemoving.mock.invocationCallOrder[0]).toBeLessThan(deleteEntries.mock.invocationCallOrder[0]);
+    expect(stillThere).not.toHaveBeenCalled();
     expect(result.current.dialog.open).toBe(false);
   });
 
@@ -66,6 +72,7 @@ describe('useRemoveEntries', () => {
     expect(said).toBe('You cannot remove this entry. Ask a manager to remove it.');
     expect(result.current.dialog.open).toBe(true);
     expect(onRemoved).not.toHaveBeenCalled();
+    expect(stillThere).toHaveBeenCalledOnce();
   });
 
   it('lets a manager remove any entry, one or several, and names a published one', async () => {
