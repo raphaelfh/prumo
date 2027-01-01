@@ -11,6 +11,8 @@ export const projectKeys = {
     [...projectKeys.all, 'detail', projectId] as const,
   members: (projectId: string) =>
     [...projectKeys.all, 'members', projectId] as const,
+  invitations: (projectId: string) =>
+    [...projectKeys.all, 'invitations', projectId] as const,
   templates: (projectId: string) =>
     [...projectKeys.all, 'templates', projectId] as const,
   hitlConfig: (projectId: string) =>

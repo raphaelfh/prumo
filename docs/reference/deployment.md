@@ -293,6 +293,12 @@ Vercel, so these are unused by the static build (no `VITE_` prefix → never bun
 are needless secret surface on a second platform. They are safe to delete from Vercel;
 keep them only in Coolify.
 
+#### Confirm email stays on
+
+An invitation to a project belongs to whoever is signed in with its address. Supabase Auth's
+**Confirm email** setting is what proves that the address is theirs: with it off, anybody can sign
+up with somebody else's address and accept.
+
 #### Supabase auth redirects: the silent failure
 
 The sign-up-confirmation and password-reset e-mails carry a `redirect_to` built

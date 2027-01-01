@@ -9,6 +9,7 @@ import {extraction} from './extraction';
 import {qa} from './qa';
 import {articles} from './articles';
 import {project} from './project';
+import {invitations} from './invitations';
 import {consensus} from './consensus';
 import {user} from './user';
 import {navigation} from './navigation';
@@ -80,6 +81,7 @@ const copy = {
     qa,
     articles,
     project,
+    invitations,
     consensus,
     user,
     navigation,

@@ -5,10 +5,12 @@ import {Skeleton} from "@/components/ui/skeleton";
 import {BookOpen, Plus, Search} from "lucide-react";
 import {toast} from "sonner";
 import {AddProjectDialog} from "@/components/project/AddProjectDialog";
+import {MyInvitations} from "@/components/project/MyInvitations";
 import {ProjectRow} from "@/components/project/ProjectRow";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {ApiError} from "@/integrations/api/client";
 import {EmptyListState, ListDisplaySortPopover, ListToolbarSearch} from "@/components/shared/list";
+import {useMyInvitations} from "@/hooks/project/useMyInvitations";
 import {useProjectsQuery} from "@/hooks/useProjectsQuery";
 import {useCreateProject} from "@/hooks/useCreateProject";
 import {useArchiveProject} from "@/hooks/useArchiveProject";
@@ -46,6 +48,7 @@ export default function Dashboard() {
   const {create, isCreating} = useCreateProject(() => setAddDialogOpen(false));
 
   const {data: projects = [], isLoading, isError, refetch} = useProjectsQuery();
+  const {data: invitations} = useMyInvitations();
   const archive = useArchiveProject();
 
   const term = searchTerm.trim().toLowerCase();
@@ -160,6 +163,13 @@ export default function Dashboard() {
             <Plus className="mr-2 h-3.5 w-3.5"/>
             {t('pages', 'dashboardCreateProject')}
           </Button>
+          {/* Somebody who waits for an invitation: it is tied to this address, and to no other. */}
+          {invitations?.length === 0 && user?.email && (
+            <p className="mt-8 text-[13px] leading-relaxed text-muted-foreground">
+              {t('invitations', 'waitingHint')}{' '}
+              <span className="font-medium break-all text-foreground">{user.email}</span>
+            </p>
+          )}
         </div>
       </div>
     );
@@ -250,6 +260,7 @@ export default function Dashboard() {
   return (
     <>
       {header}
+      <MyInvitations className={GUTTER}/>
       {body}
       <AddProjectDialog
         open={addDialogOpen}

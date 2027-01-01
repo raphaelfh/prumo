@@ -7,6 +7,7 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {toast} from "sonner";
 import {t, auth} from "@/lib/copy";
+import {siteOrigin} from "@/lib/siteUrl";
 import {
     AlertCircle,
     BarChart3,
@@ -34,19 +35,6 @@ const mapAuthError = (msg: string): string => {
         msg.toLowerCase().includes(k.toLowerCase())
     );
     return key ? t("auth", AUTH_ERROR_KEYS[key]) : msg;
-};
-
-const getAuthRedirectBaseUrl = (): string => {
-    const configuredUrl = import.meta.env.VITE_SITE_URL?.trim();
-    if (!configuredUrl) {
-        return window.location.origin;
-    }
-
-    try {
-        return new URL(configuredUrl).origin;
-    } catch {
-        return window.location.origin;
-    }
 };
 
 // ─── Password helpers ─────────────────────────────────────────────────────────
@@ -308,7 +296,7 @@ function RegisterForm({onSwitchToLogin}: { onSwitchToLogin: () => void }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [emailSent, setEmailSent] = useState(false);
-    const authRedirectBaseUrl = getAuthRedirectBaseUrl();
+    const authRedirectBaseUrl = siteOrigin();
 
     const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -490,7 +478,7 @@ function ForgotPasswordForm({onBack}: { onBack: () => void }) {
     const [loading, setLoading] = useState(false);
     const [sent, setSent] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const authRedirectBaseUrl = getAuthRedirectBaseUrl();
+    const authRedirectBaseUrl = siteOrigin();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

@@ -7,7 +7,8 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 
-const LINK = `relative inline-block text-foreground underline ${COARSE_HIT}`;
+/** The look of a way on, under a reason. */
+export const LINK = `relative inline-block text-foreground underline ${COARSE_HIT}`;
 
 /** To the protocol, where the criteria are. */
 export function CriteriaLink() {
