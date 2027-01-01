@@ -114,9 +114,8 @@ async def restore_version(
         # Same gate as Discard, and for the same reason: a pre-0026 snapshot
         # would erase AI instructions and option settings project-wide.
         raise NarrowBaselineError(
-            f"Version {version.version} predates the current snapshot format, so "
-            "restoring it would erase AI instructions and option settings across "
-            "the project."
+            f"Version {version.version} is too old to restore: the form would lose its AI "
+            "guidance and option settings. Choose a later version."
         )
 
     reconciled = await reconcile_to_baseline(

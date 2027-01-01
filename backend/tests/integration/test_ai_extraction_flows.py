@@ -510,7 +510,7 @@ async def test_a_batch_on_the_session_run_raises_but_leaves_the_run(
     await seed_article_text(db_session)
     fake = RecordedLlm(during=_failing_on("only_child"))
 
-    with pytest.raises(BatchAllSectionsFailed, match="All 1 section"):
+    with pytest.raises(BatchAllSectionsFailed, match="Sections that failed: 1"):
         await extraction(db_session, fake).run_from_request(
             request(parent_instance_id=parent, run_id=run.id, extract_all_sections=True)
         )
