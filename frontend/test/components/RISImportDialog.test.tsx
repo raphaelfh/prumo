@@ -371,7 +371,6 @@ describe('RISImportDialog telling what went in', () => {
   });
 
   it('a stopped import closes without asking: its progress is kept', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     serveBatches(2);
     const {onOpenChange} = setup();
     await pick(501);
@@ -379,23 +378,28 @@ describe('RISImportDialog telling what went in', () => {
 
     await userEvent.click(await screen.findByRole('link', {name: 'Go to Screening'}));
 
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('asks before it closes on a file not imported yet', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const {onOpenChange} = setup();
     await pick(1);
 
     await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
 
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog', {name: 'Close without importing?'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Keep it open'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus());
     expect(onOpenChange).not.toHaveBeenCalled();
+    expect(importButton('1')).toBeEnabled();
+
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('another file never continues the first one', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const bodies = serveBatches(2);
     const {setOpen} = setup();
     const expectFirstStopped = () => {

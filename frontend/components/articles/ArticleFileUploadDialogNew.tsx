@@ -22,6 +22,7 @@ import {
     DialogTitle
 } from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
+import {ConfirmAction} from "@/components/patterns/ConfirmAction";
 import {IconButton} from "@/components/patterns/IconButton";
 import {Label} from "@/components/ui/label";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
@@ -93,6 +94,7 @@ export function ArticleFileUploadDialogNew({
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<FileWithRole[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [asksToClose, setAsksToClose] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // The caller closes it too, as soon as a file is stored: what was chosen goes either way.
   const [wasOpen, setWasOpen] = useState(open);
@@ -342,6 +344,7 @@ export function ArticleFileUploadDialogNew({
     }
 
     setIsUploading(true);
+    setAsksToClose(false);
 
     // Set status to uploading with initial progress 0
     setFiles(prev => prev.map(f => ({
@@ -399,9 +402,7 @@ export function ArticleFileUploadDialogNew({
         toast.success(t('articles', 'uploadSuccessCount').replace('{{n}}', String(completedFiles)));
         onFileUploaded?.();
         // Close after 2 seconds
-        closing.current = setTimeout(() => {
-          handleClose();
-        }, 2000);
+        closing.current = setTimeout(close, 2000);
       }
     }
 
@@ -409,17 +410,13 @@ export function ArticleFileUploadDialogNew({
   };
 
   // Close the dialog
-  const handleClose = () => {
-    if (isUploading) {
-        const confirm = window.confirm(t('articles', 'uploadCancelConfirm'));
-      if (!confirm) return;
-    }
-
+  const close = () => {
     setFiles([]);
     setIsUploading(false);
     setIsDragOver(false);
     onOpenChange(false);
   };
+  const handleClose = () => (isUploading ? setAsksToClose(true) : close());
 
     // File selection via input
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -744,6 +741,17 @@ export function ArticleFileUploadDialogNew({
           )}
         </DialogFooter>
       </DialogContent>
+      <ConfirmAction
+        // Answered by itself once the last file is there.
+        open={asksToClose && isUploading}
+        onOpenChange={setAsksToClose}
+        title={t('articles', 'uploadCloseTitle')}
+        about={t('articles', 'uploadCloseAbout')}
+        confirmLabel={t('common', 'close')}
+        cancelLabel={t('articles', 'keepOpen')}
+        confirmVariant="default"
+        onConfirm={close}
+      />
     </Dialog>
   );
 }

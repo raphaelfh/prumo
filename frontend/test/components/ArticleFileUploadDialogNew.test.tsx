@@ -123,6 +123,40 @@ describe('ArticleFileUploadDialogNew opened again', () => {
         );
     }
 
+    it('asks before it closes on an upload under way, and the question goes with the upload', async () => {
+        let end = () => undefined as void;
+        vi.mocked(uploadArticleFile).mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    end = () => resolve({ok: true, data: {parseQueued: true}} as never);
+                }),
+        );
+        const user = userEvent.setup();
+        render(<Host />, {wrapper: createQueryWrapper().wrapper});
+        const send = async () => {
+            await user.upload(await screen.findByLabelText(/uploadSelectFiles/), [PDF('a.pdf')]);
+            await user.click(screen.getByRole('button', {name: /uploadSendCount/}));
+            await waitFor(() => expect(uploadArticleFile).toHaveBeenCalled());
+        };
+        await send();
+        await user.keyboard('{Escape}');
+        expect(await screen.findByRole('alertdialog', {name: 'uploadCloseTitle'})).toBeInTheDocument();
+        await user.click(screen.getByRole('button', {name: 'keepOpen'}));
+        expect(screen.getByRole('dialog')).toHaveTextContent('a.pdf');
+
+        await user.keyboard('{Escape}');
+        await screen.findByRole('alertdialog');
+        await act(async () => end());
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+        await user.click(screen.getByRole('button', {name: 'Open again'}));
+        await send();
+        await user.keyboard('{Escape}');
+        await user.click(await screen.findByRole('button', {name: 'close'}));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await act(async () => end());
+    });
+
     it('starts empty, and the end of the upload before does not close it', async () => {
         vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}} as never);
         const user = userEvent.setup();

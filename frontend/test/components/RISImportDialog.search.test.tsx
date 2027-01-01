@@ -473,7 +473,6 @@ describe('RISImportDialog going on with a search', () => {
   });
 
   it('Continue sends the search of the first press, also after the dialog was closed', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const bodies = serveImport(null, 500);
     const {setOpen} = setup();
     await pick(EMBASE_FILE);
