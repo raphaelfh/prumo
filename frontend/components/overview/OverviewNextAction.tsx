@@ -115,13 +115,15 @@ function copyOf(
     };
   }
   if (incomplete === 0) return {copy, n: null};
+  // The count holds the reports selected outside prumo too, which the included list leaves out.
+  const scope = (quality.external_published ?? 0) > 0 ? 'all' : 'included';
   return {
     copy: {
       ...copy,
       reason: 'reasonIncomplete',
       reasonOne: 'reasonIncompleteOne',
       line: 'lineIncomplete',
-      other: {label: 'actionOpenQuality', search: '?tab=quality&scope=included'},
+      other: {label: 'actionOpenQuality', search: `?tab=quality&scope=${scope}`},
     },
     n: incomplete,
   };

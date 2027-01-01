@@ -178,7 +178,17 @@ describe('OverviewTab next action', () => {
     expect(within(nextStep()).getByRole('link', {name: 'Open Reporting'})).toBeInTheDocument();
     expect(within(nextStep()).getByRole('link', {name: 'Open quality assessment'})).toHaveAttribute(
       'href',
-      expect.stringContaining('tab=quality'),
+      expect.stringContaining('tab=quality&scope=included'),
+    );
+  });
+
+  it('opens the list that also holds the reports selected outside prumo when their assessments are counted', async () => {
+    serve({quality: {...DONE_QUALITY, external_in_scope: 1, external_published: 1}, next_action: REPORTING});
+    renderTab();
+
+    expect(await screen.findByRole('link', {name: 'Open quality assessment'})).toHaveAttribute(
+      'href',
+      expect.stringContaining('tab=quality&scope=all'),
     );
   });
 
