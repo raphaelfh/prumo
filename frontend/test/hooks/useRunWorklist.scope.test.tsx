@@ -26,8 +26,8 @@ vi.mock('@/services/articleScopeService', () => ({
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {useRunWorklist} from '@/hooks/runs/useRunLifecycleScreen';
 
-const own = (article_id: string, finished_by_caller: boolean) =>
-  ({article_id, stage: 'extract', finished_by_caller, ready_to_compare: null, others: null, instances: [], values: []});
+const own = (article_id: string, finished_by_caller: boolean, ready_to_compare: boolean | null = null) =>
+  ({article_id, stage: 'extract', finished_by_caller, ready_to_compare, others: null, instances: [], values: []});
 
 function setup(search: string, articleId = 'a1') {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -70,6 +70,18 @@ describe('useRunWorklist scope', () => {
     expect(next).toEqual({id: 'a3', title: 'Title a3'});
     act(() => result.current.wl.goToArticle(next!.id));
     expect(result.current.loc.pathname + result.current.loc.search).toBe('/projects/p1/extraction/a3?scope=included');
+  });
+
+  it.each([
+    ['the open article, once everybody has finished it', [own('a1', true, true), own('a2', false, false), own('a3', true, true)], 'a1'],
+    ['an article to compare before one still to answer', [own('a1', true, false), own('a2', false, false), own('a3', true, true)], 'a3'],
+    ['one still to answer when none is to compare', [own('a1', true, false), own('a2', false, false), own('a3', true, false)], 'a2'],
+  ])('for whoever may start consensus, next is %s', async (_name, articles, next) => {
+    ids.included = ['a1', 'a2', 'a3'];
+    progress.mockResolvedValue({articles});
+    const {result} = setup('?scope=included');
+    await waitFor(() => expect(result.current.wl.articles).toHaveLength(3));
+    expect(await act(() => result.current.wl.findNextToDo('t1', 'u1'))).toMatchObject({id: next});
   });
 
   it('tells "nothing left" apart from "it could not be read"', async () => {

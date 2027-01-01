@@ -26,11 +26,16 @@ export function articleStatus(facts: StatusFacts | undefined): ArticleStatus {
   return facts.values.length > 0 ? 'in_progress' : 'todo';
 }
 
-/** Whether the caller's own next step is on this article: their part, or, for whoever may start consensus, what comes after everybody's. */
+/** Whether the answers of this article wait for the caller to compare and publish them: never for somebody who may not start consensus. */
+export function waitsToBeCompared(facts: StatusFacts | undefined): boolean {
+  const status = articleStatus(facts);
+  return status === 'ready' || (status === 'consensus' && facts?.ready_to_compare !== null);
+}
+
+/** Whether the caller's own next step is on this article: their part, or what comes after everybody's. */
 export function waitsForCaller(facts: StatusFacts | undefined): boolean {
   const status = articleStatus(facts);
-  return status === 'todo' || status === 'in_progress' || status === 'ready'
-    || (status === 'consensus' && facts?.ready_to_compare !== null);
+  return status === 'todo' || status === 'in_progress' || waitsToBeCompared(facts);
 }
 
 /** The statuses the caller can meet: "ready" only where the server tells it. */

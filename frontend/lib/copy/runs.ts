@@ -88,6 +88,7 @@ export const runs = {
   goBack: 'Go back',
   // What comes after finishing, and who does it
   afterFinishYou: 'When everybody has finished, open this article again and start consensus.',
+  everybodyFinished: 'Everybody has finished this article, so you can start consensus now.',
   afterFinishManager: 'When everybody has finished, a manager or a consensus member compares the answers and publishes.',
   // Two people settle the same question
   settledMeanwhileTitle: 'This question was settled meanwhile',
@@ -198,7 +199,7 @@ export const runs = {
   publishedKeepLabel: 'Keep the published answer: {{question}}',
   publishedKeepAll: 'Keep all published answers ({{count}})',
   // Consensus started: why a reviewer's form is locked
-  removedKeepsAnswers: 'This article was removed as a duplicate. What you enter here is kept, but the review does not use it.',
+  removedKeepsAnswers: 'This article was removed as a duplicate. The answers here are kept, but the review does not use them.',
   removedGoOn: 'Go on in',
   lockedByConsensusExtraction:
     'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager or a consensus member to reopen the extraction.',
