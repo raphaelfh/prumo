@@ -6,7 +6,9 @@
  * selected one for a target without a MAIN, otherwise as SUPPLEMENT.
  */
 import {FILE_ROLES, type FileRole} from '@/lib/file-constants';
-import type {FileMatchResult} from '@/services/articleFileMatchService';
+import type {ScreeningRecordRow} from '@/services/screeningService';
+
+import type {ReportMatch} from './reportMatch';
 
 export const BATCH_CONCURRENCY = 3;
 export const MAX_BATCH_FILES = 100;
@@ -17,18 +19,13 @@ export interface AttachTarget {
   hasMain: boolean;
 }
 
-/** What the match request said about one file; absent when the user picks by hand. */
-type MatchState =
-  | {kind: 'matched'}
-  | {kind: 'ambiguous'; candidates: AttachTarget[]}
-  | {kind: 'unmatched'};
-
 export interface BatchEntry {
   id: string;
   file: File;
   target: AttachTarget | null;
   selected: boolean;
-  match?: MatchState;
+  /** What its name and its first page said; absent until it is read. */
+  match?: ReportMatch;
 }
 
 type EntryFlag = 'existing-main' | 'shared-target';
@@ -56,36 +53,27 @@ export function assignTarget(entries: BatchEntry[], id: string, target: AttachTa
   });
 }
 
-const toTarget = (candidate: FileMatchResult['candidates'][number]): AttachTarget => ({
-  articleId: candidate.article_id,
-  title: candidate.title,
-  hasMain: candidate.has_main,
+export const targetOf = (row: Pick<ScreeningRecordRow, 'article_id' | 'title' | 'has_pdf'>): AttachTarget => ({
+  articleId: row.article_id,
+  title: row.title,
+  hasMain: row.has_pdf,
 });
 
 /**
- * Folds the match results into the entries, by request index. A matched file
- * takes its report (through `assignTarget`, so a taken target or one with a
- * MAIN starts unselected); ties and misses stay empty for the user.
+ * The files with what was found for each. A matched one takes its report (through `assignTarget`, so a report that is
+ * taken or has a MAIN starts unselected). Those that wait for a choice by hand come first.
  */
-export function applyMatches(entries: BatchEntry[], results: readonly FileMatchResult[]): BatchEntry[] {
-  let next = entries;
-  for (const result of results) {
-    const current = next[result.index];
-    if (!current) continue;
-    if (result.status === 'matched' && result.candidates.length === 1) {
-      next = assignTarget(next, current.id, toTarget(result.candidates[0]));
-      next = next.map((entry) => (entry.id === current.id ? {...entry, match: {kind: 'matched'}} : entry));
-    } else if (result.status === 'ambiguous') {
-      next = next.map((entry) =>
-        entry.id === current.id
-          ? {...entry, match: {kind: 'ambiguous', candidates: result.candidates.map(toTarget)}}
-          : entry,
-      );
-    } else {
-      next = next.map((entry) => (entry.id === current.id ? {...entry, match: {kind: 'unmatched'}} : entry));
-    }
+export function applyMatches(
+  entries: BatchEntry[],
+  matches: ReadonlyMap<string, ReportMatch>,
+  rows: readonly ScreeningRecordRow[],
+): BatchEntry[] {
+  let next: BatchEntry[] = entries.map((entry) => ({...entry, match: matches.get(entry.id)}));
+  for (const {id, match} of next) {
+    const row = match?.kind === 'matched' && rows.find((one) => one.article_id === match.articleId);
+    if (row) next = assignTarget(next, id, targetOf(row));
   }
-  return next;
+  return [...next.filter((entry) => entry.target === null), ...next.filter((entry) => entry.target !== null)];
 }
 
 export function setSelected(entries: BatchEntry[], id: string, selected: boolean): BatchEntry[] {

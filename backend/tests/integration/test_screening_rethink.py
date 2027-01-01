@@ -14,9 +14,7 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.article_file_match import FileMatchItem
 from app.schemas.screening import ScreeningPhase, ScreeningPolicyChange
-from app.services.article_file_match_service import ArticleFileMatchService
 from app.services.project_overview_service import build_overview
 from app.services.screening_assignment_states import AssignmentSnapshot, assignment_states
 from app.services.screening_policy import load_policy
@@ -250,26 +248,22 @@ async def test_an_empty_full_text_assignment_follows_the_title_abstract_outcome(
 
 
 @pytest.mark.parametrize(("ruling", "listed"), [("exclude", 0), ("include", 1)])
-async def test_the_missing_pdf_count_and_pdf_matching_skip_an_unkept_record(
+async def test_the_missing_pdf_count_and_the_reports_skip_an_unkept_record(
     db_session: AsyncSession, ruling: str, listed: int
 ) -> None:
     db = db_session
     project_id = await make_project(db)
     await set_policy(db, project_id, title_abstract="one_person", full_text="one_person")
-    article = await make_screening_article(db, project_id, doi="10.1/kept")
+    article = await make_screening_article(db, project_id)
     (title_abstract,) = await enroll_articles(db, project_id, [article], by=MANAGER)
     await enroll_articles(db, project_id, [article], by=MANAGER, phase=FULL_TEXT)
     await add_ruling(db, title_abstract, MANAGER, ruling)
 
     view = await build_overview(db, project_id=project_id, user_id=MANAGER)
-    (match,) = (
-        await ArticleFileMatchService(db).match(
-            project_id, [FileMatchItem(filename="a.pdf", doi="10.1/kept")]
-        )
-    ).results
+    read = await ScreeningReviewService(db).records(project_id, MANAGER, FULL_TEXT)
 
     assert view.full_text.missing_pdfs == listed
-    assert match.status == ("matched" if listed else "unmatched")
+    assert [row.article_id for row in read.rows] == [article] * listed
 
 
 @pytest.mark.parametrize("second", ["include", "exclude"], ids=["decided", "conflict"])
@@ -466,12 +460,6 @@ async def test_the_readers_of_an_id_list_take_more_than_one_bind_each(
     project_id, ids = uuid4(), [uuid4() for _ in range(33_000)]
     screening = ScreeningRepository(db_session)
 
-    assert (
-        await screening.full_text_identity_rows(
-            project_id=project_id, assignment_ids=ids, doi_keys=["10.1/x"], pmids=[]
-        )
-        == []
-    )
     assert (
         await screening.count_full_text_without_main(project_id=project_id, assignment_ids=ids) == 0
     )

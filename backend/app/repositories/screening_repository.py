@@ -44,7 +44,6 @@ from app.models.screening import (
     ScreeningAssignment,
     ScreeningDecision,
 )
-from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.repositories.in_use_predicates import ACTIVE_SELECTION
 from app.repositories.row_lookup import by_index, looked_up, rows_of
@@ -137,17 +136,6 @@ def any_of(column: QueryableAttribute[UUID], ids: Sequence[UUID]) -> ColumnEleme
 def _narrowed(stmt: _S, column: QueryableAttribute[UUID], ids: Sequence[UUID] | None) -> _S:
     """Narrow a project-scoped read to ``ids``; ``None`` keeps the whole project."""
     return stmt if ids is None else stmt.where(any_of(column, ids))
-
-
-@dataclass(frozen=True, slots=True)
-class IdentityRow:
-    """A live full-text report and the identifiers it can be matched on; nothing of its screening state."""
-
-    article_id: UUID
-    title: str
-    doi_key: str | None
-    pmid: str | None
-    has_main: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -535,40 +523,6 @@ class ScreeningRepository:
         async with by_index(self.db):
             return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
 
-    async def full_text_identity_rows(
-        self,
-        *,
-        project_id: UUID,
-        assignment_ids: Sequence[UUID],
-        doi_keys: Sequence[str],
-        pmids: Sequence[str],
-    ) -> list[IdentityRow]:
-        """The listed full-text reports whose DOI (``doi_match_key``) or PMID is listed.
-
-        ``assignment_ids`` are the live full-text assignments ``assignment_states`` returns,
-        so these are the rows the full-text list shows. Oldest first, then id.
-        """
-        if not doi_keys and not pmids:
-            return []
-        doi_key = doi_match_key(LIVE_ARTICLE.doi)
-        stmt = (
-            live_assignments(project_id, FULL_TEXT)
-            .with_only_columns(
-                LIVE_ARTICLE.id,
-                LIVE_ARTICLE.title,
-                doi_key,
-                LIVE_ARTICLE.pmid,
-                has_main_pdf(LIVE_ARTICLE),
-            )
-            .where(
-                any_of(ScreeningAssignment.id, assignment_ids),
-                or_(doi_key.in_(list(doi_keys)), LIVE_ARTICLE.pmid.in_(list(pmids))),
-            )
-            .order_by(LIVE_ARTICLE.created_at, LIVE_ARTICLE.id)
-        )
-        async with by_index(self.db, among=assignment_ids):
-            return [IdentityRow(*row) for row in (await self.db.execute(stmt)).all()]
-
     async def add_decision(
         self,
         assignment_id: UUID,
@@ -629,8 +583,9 @@ class ScreeningRepository:
     ) -> int:
         """The listed full-text reports with no ``MAIN`` file: the "Missing PDFs" figure.
 
-        ``assignment_ids`` as in ``full_text_identity_rows``, with the same ``has_main_pdf``
-        test as the list's ``has_pdf``, so the count and the list cannot disagree.
+        ``assignment_ids`` are the live full-text assignments ``assignment_states`` returns. The
+        same ``has_main_pdf`` test as the list's ``has_pdf``, so the count and the list cannot
+        disagree.
         """
         missing = (
             live_assignments(project_id, FULL_TEXT)
