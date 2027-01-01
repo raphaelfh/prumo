@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import get_args
 from uuid import uuid4
 
 from app.models.extraction import (
     ExtractionCardinality,
     ExtractionFieldType,
 )
+from app.schemas.extraction_export import ExportOmitReason
 from app.services.exports.descriptors import value_key
+from app.services.exports.extraction.eligibility import OMIT_REASON_LABELS
 from app.services.exports.extraction.summary import _completeness, build_summary
 from app.services.exports.extraction.workbook import ExportShape, allocate_titles
 from app.services.exports.values import ExportValue, to_export_value
@@ -200,8 +203,12 @@ def test_summary_lists_each_omitted_article():
     layout = _layout((), (), {}, omitted=omitted)
     spec = build_summary(layout, allocate_titles(layout, ExportShape.COMPLETE, include_matrix=True))
     rows = [tuple(c.value for c in r) for r in spec.rows]
-    start = rows.index(("Articles omitted",)) + 1
-    assert rows[start:] == [("Smith 2020b", "no_run"), ("Jones 2019", "extract")]
+    start = rows.index(("Reports left out of this file", "Why")) + 1
+    assert rows[start:] == [("Smith 2020b", "Not started"), ("Jones 2019", "Not finished yet")]
+
+
+def test_every_reason_to_leave_a_report_out_has_words() -> None:
+    assert set(OMIT_REASON_LABELS) == set(get_args(ExportOmitReason))
 
 
 def test_completeness_counts_markers_and_stamps_not_cleared_values() -> None:

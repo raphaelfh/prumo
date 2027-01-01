@@ -128,7 +128,7 @@ describe('ScopedView ready', () => {
   it('shows the count and the exportable figure, and changes the scope', async () => {
     m.preview.mockReturnValue({data: {exportable_count: 1, resolved_count: 2, omitted: []}, isPending: false, isError: false});
     view(ready(), 'tpl-1');
-    expect(screen.getByText(/2 reports/)).toHaveTextContent('1 with exportable results');
+    expect(screen.getByText(/2 reports/)).toHaveTextContent('1 ready to export');
     expect(m.preview).toHaveBeenCalledWith('p1', {
       template_id: 'tpl-1', mode: 'consensus', scope: 'included', article_ids: [], include_omitted: false,
     });
@@ -139,7 +139,7 @@ describe('ScopedView ready', () => {
   it('a failed preview hides the figure and keeps the list', () => {
     m.preview.mockReturnValue({data: undefined, isPending: false, isError: true});
     view(ready(), 'tpl-1');
-    expect(screen.getByText(/2 reports/)).not.toHaveTextContent('exportable');
+    expect(screen.getByText(/2 reports/)).not.toHaveTextContent('export');
     expect(screen.getByTestId('child')).toBeInTheDocument();
   });
 

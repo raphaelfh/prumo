@@ -287,7 +287,7 @@ describe("NotificationCenter", () => {
         // must degrade to a generic noun — never to the export dialog's own
         // title, which reads as nonsense in this sentence.
         expect(
-            await screen.findByText("Generating… (5 articles, Template)"),
+            await screen.findByText("Preparing… (5 articles, Template)"),
         ).toBeInTheDocument();
     });
 });

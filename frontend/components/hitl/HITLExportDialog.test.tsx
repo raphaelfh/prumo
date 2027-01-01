@@ -133,7 +133,6 @@ function renderDialog(
         currentListIds: ["a1", "a2", "a3"],
         scope: "included",
         isManager: true,
-        fieldCount: 42,
         ...overrides,
     };
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -207,7 +206,7 @@ describe("HITLExportDialog", () => {
         expect(toastInfo).toHaveBeenCalled();
     });
 
-    it("shows 'Generating…' spinner on the submit button while the request is in flight (FR-030)", async () => {
+    it("shows 'Preparing…' spinner on the submit button while the request is in flight (FR-030)", async () => {
         let resolve: (v: unknown) => void = () => {};
         startExportMock.mockImplementationOnce(
             () => new Promise((r) => (resolve = r)),
@@ -218,7 +217,7 @@ describe("HITLExportDialog", () => {
         // While the promise is pending, the button label flips.
         await waitFor(() =>
             expect(screen.getByTestId("extraction-export-submit")).toHaveTextContent(
-                /Generating/i,
+                /Preparing/i,
             ),
         );
         // Resolve to let the component clean up.
@@ -238,7 +237,7 @@ describe("HITLExportDialog", () => {
             ).toBeInTheDocument(),
         );
         // Retry button replaces the Export button until cleared.
-        expect(screen.getByRole("button", {name: /Retry/i})).toBeInTheDocument();
+        expect(screen.getByRole("button", {name: /Try again/i})).toBeInTheDocument();
     });
 
     it("forwards include_ai_metadata=true when the checkbox is ticked (FR-002 §3)", async () => {
@@ -249,7 +248,7 @@ describe("HITLExportDialog", () => {
         });
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/Include AI detail/i));
+        await user.click(screen.getByLabelText(/Add what the AI suggested/i));
         await user.click(screen.getByTestId("extraction-export-submit"));
         await waitFor(() => expect(startExportMock).toHaveBeenCalled());
         expect(startExportMock.mock.calls[0][1].include_ai_metadata).toBe(true);
@@ -257,14 +256,14 @@ describe("HITLExportDialog", () => {
 
     it("hides the All-users option for non-managers (FR-004)", () => {
         renderDialog({isManager: false});
-        const allUsers = screen.getByLabelText(/All users/i) as HTMLInputElement;
+        const allUsers = screen.getByLabelText(/every person/i) as HTMLInputElement;
         expect(allUsers).toBeDisabled();
     });
 
     it("reveals the reviewer picker when Single-user is selected (US2 / FR-028)", async () => {
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/Single user/i));
+        await user.click(screen.getByLabelText(/one person/i));
         await waitFor(() =>
             expect(
                 screen.getByTestId("extraction-export-reviewer-picker"),
@@ -275,7 +274,7 @@ describe("HITLExportDialog", () => {
     it("locks the reviewer picker to the current user for non-managers (FR-028)", async () => {
         const user = userEvent.setup();
         renderDialog({isManager: false});
-        await user.click(screen.getByLabelText(/Single user/i));
+        await user.click(screen.getByLabelText(/one person/i));
         await waitFor(() =>
             expect(
                 screen.getByTestId("extraction-export-reviewer-locked"),
@@ -295,7 +294,7 @@ describe("HITLExportDialog", () => {
         });
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/Single user/i));
+        await user.click(screen.getByLabelText(/one person/i));
         await user.click(screen.getByTestId("extraction-export-submit"));
         await waitFor(() => expect(startExportMock).toHaveBeenCalled());
         expect(startExportMock.mock.calls[0][1].mode).toBe("single_user");
@@ -308,7 +307,7 @@ describe("HITLExportDialog", () => {
         useEligibleReviewersMock.mockReturnValue({data: [], isLoading: false});
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/Single user/i));
+        await user.click(screen.getByLabelText(/one person/i));
 
         // Empty-state message replaces the picker — there is nobody to pick.
         await waitFor(() =>
@@ -326,20 +325,20 @@ describe("HITLExportDialog", () => {
     it("labels the shapes for their readers (§3)", () => {
         renderDialog();
         expect(screen.getByLabelText(/Review workbook/i)).toBeChecked();
-        expect(screen.getByLabelText(/^Codebook$/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/^Codebook only$/i)).toBeInTheDocument();
         expect(screen.getByLabelText(/Publication tables/i)).toBeInTheDocument();
-        expect(screen.getByLabelText(/Include AI detail/i)).not.toBeChecked();
+        expect(screen.getByLabelText(/Add what the AI suggested/i)).not.toBeChecked();
     });
 
     it("offers anonymize in every mode and role (§3)", async () => {
         const user = userEvent.setup();
         renderDialog({isManager: false});
         expect(
-            screen.getByLabelText(/Anonymize reviewer names/i),
+            screen.getByLabelText(/Hide the names of reviewers/i),
         ).toBeInTheDocument();
-        await user.click(screen.getByLabelText(/Single user/i));
+        await user.click(screen.getByLabelText(/one person/i));
         expect(
-            screen.getByLabelText(/Anonymize reviewer names/i),
+            screen.getByLabelText(/Hide the names of reviewers/i),
         ).toBeInTheDocument();
     });
 
@@ -351,10 +350,10 @@ describe("HITLExportDialog", () => {
         });
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/All users/i));
-        await user.click(screen.getByLabelText(/Anonymize reviewer names/i));
-        await user.click(screen.getByLabelText("Consensus"));
-        expect(screen.getByLabelText(/Anonymize reviewer names/i)).toBeChecked();
+        await user.click(screen.getByLabelText(/every person/i));
+        await user.click(screen.getByLabelText(/Hide the names of reviewers/i));
+        await user.click(screen.getByLabelText("Published answers"));
+        expect(screen.getByLabelText(/Hide the names of reviewers/i)).toBeChecked();
         await user.click(screen.getByTestId("extraction-export-submit"));
         await waitFor(() => expect(startExportMock).toHaveBeenCalled());
         expect(startExportMock.mock.calls[0][1]).toMatchObject({
@@ -370,8 +369,8 @@ describe("HITLExportDialog", () => {
         });
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/All users/i));
-        await user.click(screen.getByLabelText(/Anonymize reviewer names/i));
+        await user.click(screen.getByLabelText(/every person/i));
+        await user.click(screen.getByLabelText(/Hide the names of reviewers/i));
         await user.click(screen.getByTestId("extraction-export-submit"));
         await waitFor(() => expect(startExportMock).toHaveBeenCalled());
         expect(startExportMock.mock.calls[0][1].anonymize_reviewer_names).toBe(
@@ -484,7 +483,7 @@ describe("HITLExportDialog", () => {
         await user.click(screen.getByLabelText("QUADAS-2"));
         expect(screen.getByLabelText("QUADAS-2")).toBeChecked();
 
-        await user.click(screen.getByLabelText(/Single user/i));
+        await user.click(screen.getByLabelText(/one person/i));
 
         // Eligibility is per template, so only one tool can be targeted at a
         // time — the extra tick is dropped rather than 422ing on submit.
@@ -494,22 +493,6 @@ describe("HITLExportDialog", () => {
         expect(screen.getByLabelText("PROBAST")).toBeChecked();
     });
 
-    it("does not promise an article count for a dictionary-only export", async () => {
-        const user = userEvent.setup();
-        renderDialog();
-        // Review workbook: the count is the right thing to promise.
-        expect(screen.getByTestId("extraction-export-preview")).toHaveTextContent(
-            /3 articles/,
-        );
-
-        await user.click(screen.getByLabelText(/^Codebook$/i));
-
-        // That workbook carries no article data at all, so a count describes
-        // the wrong thing.
-        const preview = screen.getByTestId("extraction-export-preview");
-        expect(preview).not.toHaveTextContent(/3 articles/);
-        expect(preview).toHaveTextContent(/codebook/i);
-    });
     it("submits a Codebook export with zero articles (§3)", async () => {
         startExportMock.mockResolvedValueOnce({
             kind: "sync",
@@ -519,8 +502,8 @@ describe("HITLExportDialog", () => {
         const user = userEvent.setup();
         renderDialog({currentListIds: []});
         expect(screen.getByTestId("extraction-export-submit")).toBeDisabled();
-        await user.click(screen.getByLabelText(/^Codebook$/i));
-        expect(screen.queryByText(/No articles in scope/i)).not.toBeInTheDocument();
+        await user.click(screen.getByLabelText(/^Codebook only$/i));
+        expect(screen.queryByText(/no reports in this list/i)).not.toBeInTheDocument();
         await user.click(screen.getByTestId("extraction-export-submit"));
         await waitFor(() => expect(startExportMock).toHaveBeenCalled());
         expect(startExportMock.mock.calls[0][1]).toMatchObject({
@@ -558,10 +541,12 @@ describe("HITLExportDialog", () => {
             isError: false,
         });
         renderDialog();
-        expect(screen.getByTestId("extraction-export-scope-preview")).toHaveTextContent(
-            t("scope", "previewLine").replace("{{m}}", "1").replace("{{n}}", "2"),
+        expect(screen.getByTestId("extraction-export-preview")).toHaveTextContent(
+            "Reports in this file: 1 of 2",
         );
-        expect(screen.getByText(t("scope", "reasonExtract"))).toBeInTheDocument();
+        expect(screen.getByText("Not finished yet").parentElement).toHaveTextContent("Not finished yet 1");
+        // One count, never the length of the list beside it (it said 3 here).
+        expect(screen.queryByText(/3 articles/)).toBeNull();
         expect(useExportPreviewMock).toHaveBeenCalledWith(
             "11111111-1111-1111-1111-111111111111",
             expect.objectContaining({
@@ -571,6 +556,31 @@ describe("HITLExportDialog", () => {
                 include_omitted: true,
             }),
         );
+    });
+
+    it("names the form that the count is of, when several are exported", async () => {
+        useExportPreviewMock.mockReturnValue({
+            data: {scope: "included", resolved_count: 6, exportable_count: 2, omitted: []},
+            isPending: false,
+            isError: false,
+        });
+        const user = userEvent.setup();
+        renderDialog({templates: [PROBAST, QUADAS]});
+        await user.click(screen.getByLabelText("QUADAS-2"));
+        expect(screen.getByTestId("extraction-export-preview")).toHaveTextContent("Reports in the PROBAST file: 2 of 6");
+    });
+
+    it("says that a long file is prepared in the background, and nothing when it downloads at once", async () => {
+        useExportPreviewMock.mockReturnValue({
+            data: {scope: "included", resolved_count: 3, exportable_count: 3, omitted: []},
+            isPending: false,
+            isError: false,
+        });
+        const user = userEvent.setup();
+        renderDialog();
+        expect(screen.queryByText(/prepared in the background/)).toBeNull();
+        await user.click(screen.getByLabelText(/Add what the AI suggested/i));
+        expect(screen.getByText(/prepared in the background/)).toBeInTheDocument();
     });
 
     it.each([{isError: true, isFetching: false}, {isError: false, isFetching: true}])(
@@ -595,7 +605,7 @@ describe("HITLExportDialog", () => {
         renderDialog();
         expect(screen.getByTestId("extraction-export-submit")).toBeDisabled();
 
-        await user.click(screen.getByLabelText(/^Codebook$/i));
+        await user.click(screen.getByLabelText(/^Codebook only$/i));
         expect(screen.getByTestId("extraction-export-submit")).toBeEnabled();
     });
 
@@ -616,12 +626,12 @@ describe("HITLExportDialog", () => {
     it("has no preview for a Codebook-only export", async () => {
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/^Codebook$/i));
+        await user.click(screen.getByLabelText(/^Codebook only$/i));
         expect(useExportPreviewMock).toHaveBeenLastCalledWith(
             "11111111-1111-1111-1111-111111111111",
             null,
         );
-        expect(screen.queryByTestId("extraction-export-scope-preview")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("extraction-export-preview")).not.toBeInTheDocument();
     });
     // ---- analysis dataset shape ----------------------------------------
 
@@ -629,7 +639,7 @@ describe("HITLExportDialog", () => {
         renderDialog();
         expect(screen.getByRole("radio", {name: "Analysis dataset"})).toBeInTheDocument();
         expect(
-            screen.getByText(/Tidy rows of published values mapped to analysis roles/),
+            screen.getByText(/ready for a meta-analysis in statistics software/),
         ).toBeInTheDocument();
     });
 
@@ -656,24 +666,16 @@ describe("HITLExportDialog", () => {
         });
     });
 
-    it("hides the 'articles x fields' preview line for the analysis dataset", async () => {
-        const user = userEvent.setup();
-        renderDialog();
-        expect(screen.getByTestId("extraction-export-preview")).toBeInTheDocument();
-        await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
-        expect(screen.queryByTestId("extraction-export-preview")).not.toBeInTheDocument();
-    });
-
     it("locks the options the analysis dataset ignores and says why", async () => {
         const user = userEvent.setup();
         renderDialog();
         await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
-        expect(screen.getByRole("radio", {name: /Single user/i})).toBeDisabled();
-        expect(screen.getByRole("radio", {name: /All users/i})).toBeDisabled();
-        expect(screen.getByLabelText(/Include AI detail/i)).toBeDisabled();
-        expect(screen.getByLabelText(/Anonymize/i)).toBeDisabled();
-        expect(screen.getByRole("radio", {name: /Consensus/i})).toBeChecked();
-        expect(screen.getByText(/uses consensus values from finalized reports only/)).toBeInTheDocument();
+        expect(screen.getByRole("radio", {name: /one person/i})).toBeDisabled();
+        expect(screen.getByRole("radio", {name: /every person/i})).toBeDisabled();
+        expect(screen.getByLabelText(/Add what the AI suggested/i)).toBeDisabled();
+        expect(screen.getByLabelText(/Hide the names/i)).toBeDisabled();
+        expect(screen.getByRole("radio", {name: /Published answers/i})).toBeChecked();
+        expect(screen.getByText(/always holds the published answers/)).toBeInTheDocument();
     });
 
     it("drops a reviewer or AI choice made before switching to the analysis dataset", async () => {
@@ -684,8 +686,8 @@ describe("HITLExportDialog", () => {
         });
         const user = userEvent.setup();
         renderDialog();
-        await user.click(screen.getByLabelText(/Include AI detail/i));
-        await user.click(screen.getByRole("radio", {name: /Single user/i}));
+        await user.click(screen.getByLabelText(/Add what the AI suggested/i));
+        await user.click(screen.getByRole("radio", {name: /one person/i}));
         await user.click(screen.getByRole("radio", {name: "Analysis dataset"}));
         await user.click(screen.getByTestId("extraction-export-submit"));
         await waitFor(() => expect(startExportMock).toHaveBeenCalled());
