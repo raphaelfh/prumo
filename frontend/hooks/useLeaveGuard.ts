@@ -16,6 +16,7 @@
  */
 import {useCallback, useEffect, useRef} from 'react';
 import {useLocation, useNavigate, type NavigateOptions} from 'react-router';
+import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {noteEntry, trapHistory} from '@/lib/historyTrap';
 import {anyUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
@@ -170,13 +171,26 @@ export function useGuardedNavigate(): (to: string, options?: NavigateOptions, on
   );
 }
 
-/** The browser's Back and Forward, asking as every other exit does. Mounted once, with the question. */
+/**
+ * Gives Escape to what lies over the page: a dialog, a sheet, a menu, or the side panel where it covers
+ * everything. True when it was taken, also by a dialog that has to stay.
+ */
+function closeWhatCovers(): boolean {
+  if (!isDialogOpen() && document.querySelector('main[inert]') === null) return false;
+  return !document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+}
+
+/**
+ * The browser's Back and Forward: what covers the page closes first, and the person stays; then they ask
+ * as every other exit does. Mounted once, with the question.
+ */
 export function useGuardedHistory(): void {
   const location = useLocation();
   useEffect(() => noteEntry(true), [location]);
   useEffect(
     () =>
       trapHistory((to, go) => {
+        if (closeWhatCovers()) return false;
         const losing = lostBy(to);
         if (losing.length > 0) ask({run: go, to, pages: losing, endsSession: false});
         return losing.length === 0;

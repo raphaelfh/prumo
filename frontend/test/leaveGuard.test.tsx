@@ -606,6 +606,33 @@ describe('leave guard: a new project from the sidebar', () => {
   });
 });
 
+describe('the browser’s Back with something open over the page', () => {
+  const press = () => act(async () => window.history.back());
+
+  it.each([
+    ['a menu', async () => {
+      await userEvent.click(switcher());
+      return () => screen.queryByRole('menu');
+    }],
+    ['a dialog', async () => {
+      await userEvent.click(switcher());
+      await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+      return () => screen.queryByRole('dialog');
+    }],
+  ])('closes %s first, and only then leaves', async (_what, open) => {
+    await mount('overview', 'nothing');
+    await userEvent.click(rail());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    const shown = await open();
+    expect(shown()).not.toBeNull();
+    await press();
+    await waitFor(() => expect(shown()).toBeNull());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    await press();
+    await waitFor(() => expect(url()).toBe(PLACES.overview.path));
+  });
+});
+
 describe('leave guard: leaving while a project is created takes the press back', () => {
   const IDEA = 'Does exercise help back pain?';
   const START = PLACES.overview.path;
