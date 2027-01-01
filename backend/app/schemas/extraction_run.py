@@ -441,6 +441,13 @@ class RunViewResponse(RunDetailResponse):
     reviewer_count: int = 0
     reviewers_ready: list[UUID] = Field(default_factory=list)
     others: OthersOnRun | None = Field(default=None, description=OTHERS_DESCRIPTION)
+    article_removed: bool = Field(
+        default=False,
+        description=(
+            "The article was removed as a duplicate before anybody worked on it: every write is "
+            "refused with 409 `ARTICLE_REMOVED_DUPLICATE`."
+        ),
+    )
     # Computed overalls (worst-domain over the domain judgments). Empty for
     # templates that declare no derivation spec — i.e. everything except
     # PROBAST+AI today.

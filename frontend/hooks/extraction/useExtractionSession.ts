@@ -18,7 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { runsKeys, type RunViewResponse } from "@/hooks/runs/types";
 import { t } from '@/lib/copy';
-import { isNotStarted, type OpenFailure } from "@/lib/runs/notStarted";
+import { noFormReason, type NoForm, type OpenFailure } from "@/lib/runs/openFailure";
 import { openExtractionSession } from "@/services/extractionRunService";
 
 // Monotonically-increasing generation token. Each effect-driven call to
@@ -45,8 +45,8 @@ interface UseExtractionSessionResult {
   session: ExtractionSession | null;
   loading: boolean;
   error: string | null;
-  /** Nobody has started the article, and this person can only read: ``error`` is set too. */
-  notStarted: boolean;
+  /** There is no form to show, which is no error: ``error`` is set too. */
+  noForm: NoForm | null;
   refetch: () => Promise<void>;
 }
 
@@ -125,7 +125,7 @@ export function useExtractionSession({
       // extraction route renders its loader until the session resolves. Without this log a silent backend rejection
       // (BOLA, 401, 404) is invisible to support.
       console.error("[useExtractionSession] open() failed:", result.error);
-      setFailure({ message: result.error.message || t('extraction', 'errors_loadExtractionData'), notStarted: isNotStarted(result.error) });
+      setFailure({ message: result.error.message || t('extraction', 'errors_loadExtractionData'), noForm: noFormReason(result.error) });
       setLoading(false);
       return;
     }
@@ -172,5 +172,5 @@ export function useExtractionSession({
     };
   }, [openCore]);
 
-  return { session, loading, error: failure?.message ?? null, notStarted: failure?.notStarted ?? false, refetch };
+  return { session, loading, error: failure?.message ?? null, noForm: failure?.noForm ?? null, refetch };
 }

@@ -52,7 +52,7 @@ import { isValueEmpty, toConsensusValueEnvelope, valueAbsentReason } from '@/lib
 import { dispatchValueUpdates } from '@/lib/extraction/valueUpdates';
 import { coordKey, parseCoordKey, type Coord } from '@/lib/runs/coord';
 import { continueOver, hydrate, overtaken, readRun, sameValue, type Known, type RunForm } from '@/lib/runs/runForm';
-import { isEntryRemoved } from '@/lib/runs/refusedSave';
+import { isArticleRemoved, isEntryRemoved } from '@/lib/runs/refusedSave';
 import { decisionMatchesVersion } from '@/lib/runs/valueEquality';
 import { appendReviewerDecision, keepPublishedValues, type WriteProposalParams } from '@/services/extractionRunService';
 import { fetchRunView } from '@/services/runLifecycleService';
@@ -74,9 +74,9 @@ export interface UseRunValuesArgs {
   debounceMs?: number;
 }
 
-/** `conflict`: the review authority disagrees (409, moved head, run left extract); `told`: refused, and a
+/** `closed`: the article was removed. `conflict`: the review authority disagrees (409, moved head, run left extract); `told`: refused, and a
  * toast has said why; `failed`: anything else. */
-type Outcome = 'saved' | 'conflict' | 'told' | 'failed';
+type Outcome = 'saved' | 'closed' | 'conflict' | 'told' | 'failed';
 /** `value`/`proposalRecordId` are the action itself, so an undone action can be redone verbatim;
  * `predecessor`/`predecessorLink` are what undo restores. */
 interface LocalDecision extends Coord { id: string; expectedId: string; predecessorId: string | null; predecessor: Record<string, unknown>; predecessorLink: string | null; value: Record<string, unknown>; proposalRecordId: string | null }
@@ -247,6 +247,10 @@ export function useRunValues(args: UseRunValuesArgs) {
       if (runId) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
       return 'told';
     }
+    if (isArticleRemoved(error)) {
+      if (runId) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
+      return 'closed';
+    }
     if (isConflict(error)) {
       freezeConflict(t('extraction', 'reviewDecisionConflict'));
       await readHistory(coordinate);
@@ -351,7 +355,7 @@ export function useRunValues(args: UseRunValuesArgs) {
       if (isCurrent()) {
         lockRef.current = false;
         const blocked = blockedSessionsRef.current.get(session);
-        const error = blocked ?? (ok || outcome === 'told' ? null : t('extraction', 'reviewDecisionSaveFailed'));
+        const error = blocked ?? (ok || outcome === 'told' ? null : t('extraction', outcome === 'closed' ? 'errors_articleRemoved' : 'reviewDecisionSaveFailed'));
         if (error !== null && outcome !== 'told') toast.error(error);
         setState(prev => ({...prev, session, saving: false, pending: null, error}));
       }

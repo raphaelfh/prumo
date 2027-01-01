@@ -25,6 +25,7 @@ from app.repositories.extraction_reviewer_ready_repository import (
 )
 from app.repositories.project_repository import ProjectMemberRepository
 from app.schemas.extraction_run import OthersOnRun, RunReadyStateResponse
+from app.services.article_read_service import hold_run_for_work
 
 
 def expected_on_run(
@@ -54,6 +55,8 @@ class ExtractionReviewerReadyService:
         self._repo = ExtractionReviewerReadyRepository(db)
 
     async def mark_ready(self, *, run_id: UUID, reviewer_id: UUID, is_ready: bool) -> None:
+        """Raises ``ArticleRemovedDuplicateError`` when the article was removed before any work."""
+        await hold_run_for_work(self.db, run_id)
         await self._repo.upsert(run_id=run_id, reviewer_id=reviewer_id, is_ready=is_ready)
 
     async def ready_summary(

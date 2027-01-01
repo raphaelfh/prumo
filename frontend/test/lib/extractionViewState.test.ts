@@ -25,7 +25,7 @@ function base(overrides: Partial<Input> = {}): Input {
     hasArticleAndTemplate: true,
     runDetailLoaded: true,
     sessionError: null,
-    notStarted: false,
+    noForm: null,
     runError: false,
     runErrorMessage: null,
     questionsCount: 14,
@@ -60,8 +60,8 @@ describe('resolveExtractionViewState', () => {
 
   it('tells a reader that nobody has started, which is no error', () => {
     expect(
-      resolveExtractionViewState(base({runDetailLoaded: false, sessionError: 'Nobody has started.', notStarted: true})),
-    ).toEqual({kind: 'not-started'});
+      resolveExtractionViewState(base({runDetailLoaded: false, sessionError: 'Nobody has started.', noForm: 'not-started'})),
+    ).toEqual({kind: 'no-form', reason: 'not-started'});
   });
 
   it('shows run-error when the RunView fetch errored and runDetail is absent', () => {

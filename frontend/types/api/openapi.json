@@ -24877,6 +24877,12 @@
       "RunViewResponse": {
         "description": "``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three\npieces the run-open form needs server-side: the frozen entity_types tree,\nthe caller's current_values, and the instances for the run's\n(article_id, template_id) scope.",
         "properties": {
+          "article_removed": {
+            "default": false,
+            "description": "The article was removed as a duplicate before anybody worked on it: every write is refused with 409 `ARTICLE_REMOVED_DUPLICATE`.",
+            "title": "Article Removed",
+            "type": "boolean"
+          },
           "consensus_decisions": {
             "items": {
               "$ref": "#/components/schemas/ConsensusDecisionResponse"

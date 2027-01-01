@@ -470,21 +470,19 @@ runner for the whole run.
   `expected_current_decision_id`. When the answer changed in another tab, that
   step is dropped and the newer answer shows; only typed text stops saving until
   the person tries again.
+- **Article removed as a duplicate** while its form is open, with no work stored: every write and
+  Finish answer 409 `ARTICLE_REMOVED_DUPLICATE` (`hold_run_for_work`), and the run view says
+  `article_removed`. The form turns read-only under a notice, autosave does not retry, and leaving
+  asks nothing (`lib/runs/refusedSave.ts`, `mayAnswer` in `lib/runs/editability.ts`).
 - **Focus mode** hides the other sections; the section rail follows the
   current navigation section.
 - **Column resize.** The question and value columns resize only when the review
   pane is at least 900 px wide (`fitReviewColumns`, `ExtractionReviewTable`).
   Widths persist per reviewer and template under
   `prumo:extraction-review:{reviewerId}:{templateId}:columns`.
-- **Retired highlight.** The post-refresh "just updated" highlight
-  (`useJustUpdatedValue`, `.field-just-updated`) is not rendered on the review
-  table, because its editors (`FieldValueEditor`) do not subscribe to the value
-  bus. `useExtractedValues` dispatches only on hydration and new coordinates,
-  since section extraction writes proposals, not reviewer values.
-  `FieldInput` still lights only where `useExtractedValues` feeds the value
-  bus, i.e. `ExtractionFullScreen`'s default presentation (read-only,
-  consensus). QA's `FieldInput` subscribes, but the QA screen never
-  dispatches, so it does not light.
+- **"Just updated" highlight** (`useJustUpdatedValue`, `.field-just-updated`): `useRunValues`
+  dispatches the coordinates that a re-read changed, for both kinds, and `FieldInput` lights them.
+  The review table does not: its editors (`FieldValueEditor`) do not subscribe.
 
 ### AI batch runs (0076, 0093)
 

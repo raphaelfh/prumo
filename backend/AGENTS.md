@@ -154,8 +154,8 @@ guard that drifted or was never made.
 - **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
   a value, or one was published. A form only opened, or an entry without an answer, is none; never
   ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,
-  and whatever writes the first answer, proposal or final answer through `hold_run_for_work`, before
-  any other lock (ADR 0029).
+  and whatever writes the first answer, proposal or final answer, or finishes, through
+  `hold_run_for_work`, before any other lock (ADR 0029).
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,

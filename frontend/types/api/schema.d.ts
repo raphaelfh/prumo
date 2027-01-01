@@ -14705,6 +14705,12 @@ export interface components {
          *     (article_id, template_id) scope.
          */
         RunViewResponse: {
+            /**
+             * Article Removed
+             * @description The article was removed as a duplicate before anybody worked on it: every write is refused with 409 `ARTICLE_REMOVED_DUPLICATE`.
+             * @default false
+             */
+            article_removed: boolean;
             /** Consensus Decisions */
             consensus_decisions: components["schemas"]["ConsensusDecisionResponse"][];
             /** Current Values */

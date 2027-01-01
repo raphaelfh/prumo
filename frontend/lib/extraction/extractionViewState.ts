@@ -17,10 +17,12 @@
  * No hooks, no side-effects, no copy — safe to unit-test and import anywhere.
  */
 
+import type { NoForm } from '@/lib/runs/openFailure';
+
 export type ExtractionViewState =
   | {kind: 'loading'}
   | {kind: 'load-error'}
-  | {kind: 'not-started'}
+  | {kind: 'no-form'; reason: NoForm}
   | {kind: 'run-error'; message: string | null}
   | {kind: 'no-fields'}
   | {kind: 'ready'};
@@ -34,8 +36,8 @@ export interface ExtractionViewStateInput {
   runDetailLoaded: boolean;
   /** Session-open error message, if the open() call failed. */
   sessionError: string | null;
-  /** Nobody has started the article and this person can only read it. */
-  notStarted: boolean;
+  /** Why there is no form to open, when that is no failure. */
+  noForm: NoForm | null;
   /** The RunView fetch (``useRun``) is in an error state. */
   runError: boolean;
   /** Optional RunView error message for display. */
@@ -58,7 +60,7 @@ export function resolveExtractionViewState(
   // (surface it, with retry) from work still in flight (keep the loader) —
   // never fall through to the "no fields" empty state here.
   if (!input.runDetailLoaded) {
-    if (input.notStarted) return {kind: 'not-started'};
+    if (input.noForm) return {kind: 'no-form', reason: input.noForm};
     if (input.sessionError || input.runError) {
       return {kind: 'run-error', message: input.sessionError ?? input.runErrorMessage ?? null};
     }

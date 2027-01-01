@@ -507,10 +507,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // POST /ready and /reopen need the reviewer capability, which every role but
   // viewer has. Nothing is offered before the first permissions read settles;
   // after a failed one the server decides, so a reviewer can still finish.
+  const closed = !!runDetail?.article_removed;
   const canReview = permissions.roleKnown
     ? permissions.userRole !== 'viewer'
     : permissions.error !== null;
-  const transition: StageTransition | null = buildTransition({
+  const transition: StageTransition | null = closed ? null : buildTransition({
     kind,
     stage,
     canResolveConflicts: permissions.canResolveConflicts,
@@ -619,7 +620,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     alone,
     /** Set while the arbitrator may start consensus and the header's primary is something else. */
     startConsensus:
-      stage === 'extract' && !alone && permissions.canResolveConflicts && transition?.onAdvance !== startConsensus
+      stage === 'extract' && !alone && !closed && permissions.canResolveConflicts && transition?.onAdvance !== startConsensus
         ? () => void startConsensus()
         : undefined,
     /** Consensus runs without this caller: their answers are locked, and the screen says why. */

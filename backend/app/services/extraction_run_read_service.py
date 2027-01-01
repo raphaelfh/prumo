@@ -62,6 +62,7 @@ from app.schemas.extraction_run import (
     RunViewInstance,
     RunViewResponse,
 )
+from app.services.article_read_service import closed_as_duplicate
 from app.services.derived_judgment_payload import (
     build_derived_judgments_payload,
     values_for_derivation,
@@ -460,6 +461,9 @@ async def build_run_view(
         reviewer_count=ready.reviewer_count,
         reviewers_ready=ready.reviewers_ready,
         others=others.get(run_id),
+        article_removed=await closed_as_duplicate(
+            db, project_id=detail.run.project_id, article_id=detail.run.article_id
+        ),
         derived_judgments=derived_judgments,
         scope_rules=scope_rules,
         general_instructions=general_instructions,

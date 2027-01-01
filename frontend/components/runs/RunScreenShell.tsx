@@ -39,6 +39,7 @@ import type { RunValues } from '@/hooks/runs/useRunValues';
 import type { RunViewResponse } from '@/hooks/runs/types';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
 import { t } from '@/lib/copy';
+import { mayAnswer } from '@/lib/runs/editability';
 import { runScreenSpec } from '@/lib/runs/runScreenKind';
 
 interface RunScreenConsensus {
@@ -185,7 +186,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
             lastSavedAt={values.lastSavedAt}
             // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
             onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
-            hidden={stage === null || lifecycle.finalized}
+            hidden={stage === null || lifecycle.finalized || !!runDetail?.article_removed}
           />
         </RunHeader.Left>
 
@@ -299,8 +300,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
       stage={stage}
       // Gates "Run by {name}".
       showPeerIdentity={lifecycle.showPeerIdentity}
-      // The viewer role renders read-only.
-      forceReadOnly={permissions.userRole === 'viewer'}
+      forceReadOnly={!mayAnswer(runDetail, permissions.userRole)}
     >
     <PublishedBeforeProvider
       value={{ before: values.publishedBefore, unkept: values.unkept, values: values.values, keep: values.keepPublished, busy: values.saving }}
@@ -319,6 +319,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           onReopen={reopen.reopenRevision}
           reopening={reopen.reopening}
           lockedByConsensus={lifecycle.lockedByConsensus}
+          articleRemoved={!!runDetail?.article_removed}
         />
       }
       formPanel={formPanel}

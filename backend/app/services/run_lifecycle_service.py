@@ -28,7 +28,11 @@ from app.models.extraction_workflow import (
     ExtractionReviewerDecision,
     ExtractionReviewerState,
 )
-from app.services.article_read_service import ArticleNotFoundError, hold_for_extraction
+from app.services.article_read_service import (
+    ArticleNotFoundError,
+    hold_for_extraction,
+    hold_run_for_work,
+)
 from app.services.extraction_consensus_service import ExtractionConsensusService
 from app.services.extraction_review_service import ExtractionReviewService
 from app.services.extraction_reviewer_ready_service import ExtractionReviewerReadyService
@@ -311,6 +315,7 @@ class RunLifecycleService:
         it was. Refused while somebody else can answer, or did before they left
         (``others_on_runs``): their work is compared first.
         """
+        await hold_run_for_work(self.db, run_id)
         run = await load_run_for_update(self.db, run_id)
         if run is None:
             raise ValueError(RUN_NOT_FOUND_MESSAGE)
