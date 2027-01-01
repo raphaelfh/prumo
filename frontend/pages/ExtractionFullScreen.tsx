@@ -292,6 +292,7 @@ export default function ExtractionFullScreen() {
     values,
     currentUserId,
     isManager: permissions.userRole === 'manager',
+    onRemoving: runValues.leaveEntries,
     onRemoved: refetchRun,
   });
 

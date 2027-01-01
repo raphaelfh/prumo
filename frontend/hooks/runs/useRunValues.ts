@@ -35,9 +35,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 
 import { useAutoSaveProposals } from '@/hooks/runs/useAutoSaveProposals';
+import { useRemovedEntryNotice } from '@/hooks/runs/useRemovedEntryNotice';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { ApiError } from '@/integrations/api/client';
@@ -156,6 +156,9 @@ export function useRunValues(args: UseRunValuesArgs) {
     setForm(prev => ({...prev, values: {...prev.values, [key]: value}}));
   };
 
+  // Before the autosave: its report of a dropped answer needs the entry's place.
+  const notice = useRemovedEntryNotice(runDetail);
+
   // ---- Decision session: one per (caller, run) ----
   const [session, setSession] = useState({scope});
   if (session.scope !== scope) setSession({scope});
@@ -264,8 +267,7 @@ export function useRunValues(args: UseRunValuesArgs) {
   const settleFailure = async (error: unknown, coordinate: Coord): Promise<Exclude<Outcome, 'saved'>> => {
     if (!(error instanceof ApiError)) return 'failed';
     if (isEntryRemoved(error)) {
-      // One toast for an entry, however many answers were on their way to it.
-      toast.error(t('extraction', 'errors_entryRemoved'), {id: `entry-removed-${coordinate.instanceId}`});
+      notice.tellRefused(coordinate.instanceId);
       if (runId) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
       return 'removed';
     }
@@ -305,6 +307,7 @@ export function useRunValues(args: UseRunValuesArgs) {
     runId, stage, values, baselineValues: server, linkByKey, baselineLinkByKey, writeValue,
     scopeKey: session, enabled: enabled && !!currentUserId, debounceMs: args.debounceMs,
     retryFailed: canRetry,
+    onDropped: keys => notice.tellDropped(keys.map(key => parseCoordKey(key).instanceId), form.removed),
   });
   // Leaving the article now would lose the edit: every exit asks first.
   useLeaveGuard(autosave.unsaved, () => false, {
@@ -475,6 +478,7 @@ export function useRunValues(args: UseRunValuesArgs) {
     undoLatestLocalDecision,
     redoLatestLocalDecision,
     resumeDraftAfterConflict,
+    leaveEntries: notice.leaveEntries,
     pendingDecision: activeState.pending,
     canUndo: undoable.length > 0,
     undoTarget: undoable.at(-1) ?? null,
