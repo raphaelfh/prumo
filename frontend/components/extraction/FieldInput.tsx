@@ -25,6 +25,7 @@ import {valueAbsentReason} from '@/lib/extraction/valueSemantics';
 import {useJustUpdatedValue} from '@/hooks/extraction/useJustUpdatedValue';
 import {useRunEditability} from '@/components/runs/RunEditabilityContext';
 import {t} from '@/lib/copy';
+import {answerText} from '@/lib/runs/answerText';
 import {coordKey} from '@/lib/runs/coord';
 import {questionRowId} from '@/lib/runs/questionRow';
 import {PublishedBefore} from '@/components/runs/PublishedBefore';
@@ -62,15 +63,29 @@ interface FieldInputProps {
   articleId?: string;
 }
 
+/** The whole answer, wrapped and with its line breaks. A marker is DispositionRow's to say. */
+function ReadOnlyAnswer({ field, value }: { field: ExtractionField; value: unknown }) {
+  if (valueAbsentReason(value) !== null) return null;
+  const text = answerText(value, field);
+  return (
+    <div
+      role="group"
+      aria-label={field.label}
+      className={cn('text-sm whitespace-pre-wrap wrap-anywhere', text === null && 'text-muted-foreground')}
+    >
+      {text ?? t('extraction', 'fieldNotAnswered')}
+    </div>
+  );
+}
+
 // =================== COMPONENT ===================
 
 export function FieldInput(props: FieldInputProps) {
   const { field, instanceId, value, onChange, disabled, aiSuggestion, onAcceptAI, onRejectAI, getSuggestionsHistory, selectSuggestion, aiNotRun, articleId } = props;
-  // Read-only run (published/consensus/pending): every input variant and the
-  // disposition buttons disable; the actionable AI chrome (badge + inline
+  // Read-only run (published/consensus/pending): the answer is text, not a box,
+  // and there is no disposition to press; the actionable AI chrome (badge + inline
   // accept/reject strip) hides — the History popover stays as audit trail.
   const { readOnly } = useRunEditability();
-  const inputDisabled = disabled || readOnly;
   const [validationError, setValidationError] = useState<string | null>(null);
   // Briefly highlights this field when its value was just updated (e.g. by an
   // AI extraction refresh) so the user sees what changed without having to
@@ -140,7 +155,7 @@ export function FieldInput(props: FieldInputProps) {
     // (FieldValueEditor) so the consensus override can reuse the exact same
     // per-type inputs. This component keeps the AI badges, disposition row,
     // validation, and read-only gating around it.
-  const renderInput = () => (
+  const renderInput = () => readOnly ? <ReadOnlyAnswer field={field} value={value} /> : (
     <FieldValueEditor
       field={field}
       // The form value, and ONLY the form value: falling back to an accepted
@@ -148,7 +163,7 @@ export function FieldInput(props: FieldInputProps) {
       // way to pick that same option again.
       value={value}
       onChange={handleChange}
-      disabled={inputDisabled}
+      disabled={disabled}
       inputClassName={cn(
         // The empty box itself carries the accent, so the eye lands on the thing
         // to type into — not just on the row gutter. A real validation error

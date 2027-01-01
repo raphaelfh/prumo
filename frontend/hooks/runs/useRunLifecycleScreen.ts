@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
+import { useConsensusDrafts } from '@/hooks/runs/useConsensusDrafts';
 import { useReviewerSummary, type ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
 import { useRunReviewers } from '@/hooks/runs/useRunReviewers';
 import { useProjectWorklist } from '@/hooks/shared/useProjectArticlesQuery';
@@ -36,11 +37,14 @@ import { nextArticleTarget } from '@/lib/extraction/worklistNav';
 import { parseScopeParam, SCOPE_PARAM, withScopeParam } from '@/lib/scope';
 import { buildTransition } from '@/lib/runs/buildTransition';
 import type { FormQuestion, RunGap } from '@/lib/runs/nextGap';
-import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
+import { answerText } from '@/lib/runs/answerText';
+import { deriveConsensusResolution, publishedByCoord, settledAnswers } from '@/lib/runs/reconciliation';
 import { unkeptPublished } from '@/lib/runs/unkeptPublished';
 import { nextStepFor } from '@/lib/runs/nextStep';
+import { refusedStepText } from '@/lib/runs/refusedSave';
 import {
   finalizeQuestion,
+  settledMeanwhileQuestion,
   reopenRevisionQuestion,
   reopenToExtractQuestion,
   finishQuestion,
@@ -53,10 +57,16 @@ import { setManagerReviewVisibility } from '@/services/hitlConfigService';
 import type { RunHeaderValue, StageTransition } from '@/components/runs/header';
 import type { ExtractionRunStage } from '@/types/ai-extraction';
 
-import { runsKeys, type RunViewResponse } from './types';
+import { runsKeys, type CreateConsensusRequest, type RunViewResponse } from './types';
 import { coordKey, type Coord } from '@/lib/runs/coord';
 
 // =================== RUN VIEW ===================
+
+async function readRunView(runId: string): Promise<RunViewResponse> {
+  const result = await fetchRunView(runId);
+  if (!result.ok) throw result.error;
+  return result.data;
+}
 
 /**
  * GET /runs/{id}/view — the aggregate both screens render from. The session
@@ -65,11 +75,7 @@ import { coordKey, type Coord } from '@/lib/runs/coord';
 export function useRunView(runId: string | null | undefined) {
   return useQuery<RunViewResponse>({
     queryKey: runId ? runsKeys.detail(runId) : runsKeys.disabled,
-    queryFn: async () => {
-      const result = await fetchRunView(runId ?? '');
-      if (!result.ok) throw result.error;
-      return result.data;
-    },
+    queryFn: () => readRunView(runId ?? ''),
     enabled: Boolean(runId),
     staleTime: 30_000,
     retry: 1,
@@ -239,8 +245,18 @@ function useCurrentScreen({ runId, goToNextArticle }: OpenScreen): () => OpenScr
 const droppedCount = (err: unknown): number | null =>
   err instanceof ApiError && err.code === 'PUBLISHED_VALUES_DROPPED' ? Number(err.details?.count) : null;
 
-const errorMessage = (err: unknown, fallback: string) =>
-  (err instanceof Error && err.message) || fallback;
+/** A final answer for one question, as the person chose it. */
+interface Choice {
+  coord: Coord;
+  /** The consensus decision the page showed for the question, null when it showed none. */
+  seen: string | null;
+  answer: Pick<CreateConsensusRequest, 'mode' | 'selected_decision_id' | 'value' | 'rationale'>;
+  /** Hears that it is stored. */
+  stored?: () => void;
+}
+
+const isSettledMeanwhile = (err: unknown): boolean =>
+  err instanceof ApiError && err.code === 'CONSENSUS_SETTLED_MEANWHILE';
 
 export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const { kind, projectId, runId, runDetail, permissions, currentUserId } = args;
@@ -269,21 +285,21 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const nextStep = nextStepFor(others);
   // Finishing and publishing are one step where nobody else works, or worked.
   const alone = others === 'none';
+  const drafts = useConsensusDrafts();
+  const finalAnswers = publishedByCoord(runDetail?.published_states ?? []);
   // Where every coordinate stands: the one source of each count below.
   const resolution = deriveConsensusResolution({
     consensusDecisions: runDetail?.consensus_decisions ?? [],
-    publishedCoords: new Set((runDetail?.published_states ?? []).map((p) => coordKey(p.instance_id, p.field_id))),
+    published: finalAnswers,
     divergentCoords: reviewerSummary.divergentCoords,
     decisionCountByCoord: new Map([...reviewerSummary.decisionsByCoord].map(([key, rows]) => [key, rows.length])),
-    participantCount: reviewerSummary.reviewers.length,
     requiredCoords,
   });
   // What a reopened article had published and no answer holds now: publishing would drop it.
   // The server counts the same (`published_dropped_gate.py`).
   const publishedBefore = runDetail && inConsensusStage ? publishedBeforeMap(runDetail) : {};
-  const settled = new Set((runDetail?.published_states ?? [])
-    .filter((p) => !isValueEmpty(p.value)).map((p) => coordKey(p.instance_id, p.field_id)));
-  const dropped = unkeptPublished(publishedBefore, (key) => reviewerSummary.filledCoords.has(key) || settled.has(key));
+  const dropped = unkeptPublished(publishedBefore, (key) =>
+    reviewerSummary.filledCoords.has(key) || !isValueEmpty(finalAnswers.get(key)));
   const unkeptKeys = new Set(args.unkept.map((c) => coordKey(c.instanceId, c.fieldId)));
   const isUnkept = (q: Coord) => unkeptKeys.has(coordKey(q.instanceId, q.fieldId));
   // Required, empty, and published before: keeping the published answers fills them.
@@ -323,11 +339,15 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     Promise.all([invalidateRun(), refreshReaders?.()]).catch(() => undefined);
   // The person went to another article, or closed the page, while a step ran.
   const wentElsewhere = () => currentScreen()?.runId !== runId;
-  // A step refused: say the server's reason, and show the run as it is now. On
-  // another article the reason would read as that article's.
-  const toastFailure = (fallback: string) => async (err: unknown) => {
-    toast.error(wentElsewhere() ? t('runs', 'stepFailedElsewhere') : errorMessage(err, fallback));
-    await reread();
+  // A step refused: say the reason, and show the run, and what the person may do in it, as they are now.
+  // On another article the reason would read as that article's.
+  const toastFailure = (fallback: string, what?: string) => async (err: unknown) => {
+    const why = refusedStepText(err, fallback);
+    if (wentElsewhere()) toast.error(t('runs', 'stepFailedElsewhere'));
+    else if (what) toast.error(what, { description: why });
+    else toast.error(why);
+    const roleMoved = err instanceof ApiError && err.status === 403;
+    await Promise.all([reread(), roleMoved ? permissions.refresh() : undefined]);
     return false;
   };
 
@@ -391,6 +411,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const publish = async (call: (drop: number) => Promise<ErrorResult<unknown>>, drop: number): Promise<void> => {
     const failure = await run('publish', () => call(drop)).then(() => null, (err: unknown) => ({ err }));
     if (!failure) {
+      // What was written and not used was agreed to be left out.
+      drafts.clear();
       await reread();
       moveOn(spec.finalizeSuccess);
       return;
@@ -401,7 +423,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       await toastFailure(t('extraction', 'errors_advanceFailed'))(failure.err);
       return;
     }
-    const text = finalizeQuestion({ participants: 0, expected: 0, singleFiller: 0, unanswered: 0, dropped: droppedNow });
+    const text = finalizeQuestion({ participants: 0, expected: 0, singleFiller: 0, unanswered: 0, dropped: droppedNow, unused: 0 });
     void ask(text, () => exclusive(() => publish(call, droppedNow)));
   };
 
@@ -472,9 +494,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     const text = finalizeQuestion({
       participants: reviewerSummary.reviewers.length,
       expected: expectedReviewerCount,
-      singleFiller: resolution.singleFillerCount,
+      // With one person, all of them are: the line above says so.
+      singleFiller: reviewerSummary.reviewers.length > 1 ? resolution.singleFillerCount : 0,
       unanswered: args.kind === 'qa' ? args.unanswered : 0,
       dropped: dropped.length,
+      unused: drafts.typed.length,
     });
     const choices = dropped.length > 0
       ? [{ label: t('runs', 'finalizeShowDropped'), onSelect: () => setDroppedShown((n) => n + 1), shows: true }]
@@ -486,15 +510,41 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       }));
   };
 
-  // Consensus resolution toasts the refusal (e.g. a value-contract 422) and
-  // rejects, so the panel keeps its editor open.
-  const resolve = async (body: Parameters<typeof runLifecycleService.createConsensus>[1]) => {
+  // A refusal says that the answer was not saved and why, and reads the article again; the editor keeps
+  // what was written. Settled by somebody else since this page read it: show that answer, and ask.
+  const settle = async ({ coord, seen, answer, stored }: Choice): Promise<void> => {
     if (!runId) return;
-    await run('consensus', () => runLifecycleService.createConsensus(runId, body)).catch((err: unknown) => {
-      toast.error(errorMessage(err, t('consensus', 'overridePublishFailed')));
-      throw err;
-    });
-    await queryClient.invalidateQueries({ queryKey: runsKeys.detail(runId), exact: true });
+    const sent = { instance_id: coord.instanceId, field_id: coord.fieldId, seen_consensus_id: seen, ...answer };
+    const failure = await run('consensus', () => runLifecycleService.createConsensus(runId, sent))
+      .then(() => null, (err: unknown) => ({ err }));
+    if (!failure) {
+      stored?.();
+      await queryClient.invalidateQueries({ queryKey: runsKeys.detail(runId), exact: true });
+      return;
+    }
+    const refused = toastFailure(t('consensus', 'answerNotSavedRetry'), t('consensus', 'answerNotSaved'));
+    const now = isSettledMeanwhile(failure.err) && !wentElsewhere()
+      ? await queryClient.fetchQuery({ queryKey: runsKeys.detail(runId), queryFn: () => readRunView(runId), staleTime: 0 }).catch(() => null)
+      : null;
+    const key = coordKey(coord.instanceId, coord.fieldId);
+    const theirs = now && settledAnswers(now.consensus_decisions, publishedByCoord(now.published_states)).get(key);
+    if (!theirs || wentElsewhere()) {
+      await refused(failure.err);
+      return;
+    }
+    const field = now.entity_types.flatMap((section) => section.fields).find((f) => f.id === coord.fieldId);
+    const mine = answer.mode === 'select_existing'
+      ? now.decisions.find((d) => d.id === answer.selected_decision_id)?.value
+      : answer.value;
+    void ask(
+      settledMeanwhileQuestion({
+        question: field?.label ?? '',
+        theirs: answerText(theirs.value, field),
+        theirReason: theirs.rationale ?? null,
+        mine: answerText(mine, field),
+      }),
+      () => settle({ coord, seen: theirs.id, answer, stored }),
+    );
   };
 
   const onFinishBlocked = () => {
@@ -639,21 +689,22 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       resolution,
       /** What was published before the reopen and no answer holds now, and who left it empty; `shown` counts the asks to see it. */
       dropped: { before: publishedBefore, coords: dropped, leftEmptyBy: reviewerSummary.leftEmptyBy, shown: droppedShown },
-      onSelectExisting: (p: { instanceId: string; fieldId: string; decisionId: string }) =>
-        resolve({
-          instance_id: p.instanceId,
-          field_id: p.fieldId,
-          mode: 'select_existing',
-          selected_decision_id: p.decisionId,
+      onSelectExisting: (coord: Coord, seen: string | null, decisionId: string) =>
+        settle({ coord, seen, answer: { mode: 'select_existing', selected_decision_id: decisionId } }),
+      onManualOverride: (
+        coord: Coord,
+        seen: string | null,
+        written: { value: unknown; rationale: string },
+        stored?: () => void,
+      ) =>
+        settle({
+          coord,
+          seen,
+          answer: { mode: 'manual_override', value: toConsensusValueEnvelope(written.value), rationale: written.rationale },
+          stored,
         }),
-      onManualOverride: (p: { instanceId: string; fieldId: string; value: unknown; rationale: string }) =>
-        resolve({
-          instance_id: p.instanceId,
-          field_id: p.fieldId,
-          mode: 'manual_override',
-          value: toConsensusValueEnvelope(p.value),
-          rationale: p.rationale,
-        }),
+      /** What is being written for a question and not used yet. */
+      drafts,
       resolving: pendingOp === 'consensus',
     },
     reveal: { canReveal, onReveal },

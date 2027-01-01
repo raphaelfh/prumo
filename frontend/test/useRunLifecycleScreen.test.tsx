@@ -20,10 +20,14 @@ import { ApiError } from "@/integrations/api/client";
 import { setManagerReviewVisibility } from "@/services/hitlConfigService";
 import { useRunView } from "@/hooks/runs/useRunLifecycleScreen";
 import { runsKeys } from "@/hooks/runs/types";
-import { api, gap, order, posted, renderLifecycle, resetLifecycleApi, routeApi } from "./helpers/renderLifecycle";
+import { api, coord, gap, order, posted, renderLifecycle, resetLifecycleApi, routeApi } from "./helpers/renderLifecycle";
 import { ARBITRATOR, BLIND_PERMISSIONS, makeConsensusDecision, makeDecision, makeRunView } from "./helpers/runScreenFixtures";
 
 beforeEach(resetLifecycleApi);
+
+/** The answers sent to settle a question, in order. */
+const picks = () => api.mock.calls.filter(([url]) => url.endsWith("/consensus")).map(([, init]) => init?.body);
+const lastPick = () => picks().at(-1);
 
 describe("useRunView", () => {
   it("GETs /api/v1/runs/{runId}/view under the run's detail key", async () => {
@@ -216,44 +220,102 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
         view: consensusView(),
         permissions: ARBITRATOR,
       });
-      await act(() =>
-        result.current.consensus.onSelectExisting({ instanceId: "i1", fieldId: "f1", decisionId: "dec-a" }),
-      );
+      await act(async () => result.current.consensus.onSelectExisting(coord("f1"), null, "dec-a"));
       expect(posted("consensus")?.[1]).toEqual({
         method: "POST",
-        body: { instance_id: "i1", field_id: "f1", mode: "select_existing", selected_decision_id: "dec-a" },
-      });
-      await act(() =>
-        result.current.consensus.onManualOverride({ instanceId: "i1", fieldId: "f1", value: "Maybe", rationale: "why" }),
-      );
-      expect(api.mock.calls.filter(([url]) => url.endsWith("/consensus")).at(-1)?.[1]).toEqual({
-        method: "POST",
         body: {
-          instance_id: "i1",
-          field_id: "f1",
-          mode: "manual_override",
-          value: { value: "Maybe" },
-          rationale: "why",
+          instance_id: "i1", field_id: "f1", seen_consensus_id: null, mode: "select_existing", selected_decision_id: "dec-a",
         },
       });
+      const stored = vi.fn();
+      await act(async () =>
+        result.current.consensus.onManualOverride(coord("f1"), "cons-1", { value: "Maybe", rationale: "why" }, stored),
+      );
+      expect(lastPick()).toEqual({
+        instance_id: "i1",
+        field_id: "f1",
+        seen_consensus_id: "cons-1",
+        mode: "manual_override",
+        value: { value: "Maybe" },
+        rationale: "why",
+      });
+      expect(stored).toHaveBeenCalledOnce();
       expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1"), exact: true });
     });
 
-    it("a refused resolution rejects, so the override editor stays open", async () => {
-      routeApi({ consensus: new Error("Forbidden") });
-      const { result } = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
-      await expect(
-        result.current.consensus.onSelectExisting({ instanceId: "i1", fieldId: "f1", decisionId: "dec-a" }),
-      ).rejects.toThrow("Forbidden");
+    it("a refused answer says that it was not saved and why, keeps what was written, and reads the article again", async () => {
+      routeApi({ consensus: new ApiError("VALUE_CONTRACT_VIOLATION", "Refused by contract", 422) });
+      const { result, refreshReaders } = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
+      const stored = vi.fn();
+      await act(async () =>
+        result.current.consensus.onManualOverride(coord("f1"), null, { value: "Maybe", rationale: "why" }, stored),
+      );
+      expect(toast.error).toHaveBeenCalledWith("answerNotSaved", { description: "Refused by contract" });
+      expect(stored).not.toHaveBeenCalled();
+      expect(refreshReaders).toHaveBeenCalled();
     });
 
-    it("a value-contract refusal of an override toasts the server message and rejects", async () => {
-      routeApi({ consensus: new ApiError("VALUE_CONTRACT_VIOLATION", "Refused by contract", 422) });
+    it("a person whose role changed hears that, and the page asks for their role again", async () => {
+      routeApi({ consensus: new ApiError("HTTP_ERROR", "Forbidden", 403) });
+      const refresh = vi.fn(async () => undefined);
+      const { result } = renderLifecycle(kind, { view: consensusView(), permissions: { ...ARBITRATOR, refresh } });
+      await act(async () => result.current.consensus.onSelectExisting(coord("f1"), null, "dec-a"));
+      expect(toast.error).toHaveBeenCalledWith("answerNotSaved", { description: "stepRoleChanged" });
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    describe("a question somebody else settled since the page read it", () => {
+      const meanwhile = new ApiError("CONSENSUS_SETTLED_MEANWHILE", "Somebody settled it", 409);
+      const pick = async () => {
+        const settledView = { ...consensusView(), consensus_decisions: [makeConsensusDecision({ id: "cons-9", instance_id: "i1", field_id: "f1" })] };
+        api.mockImplementation(async (url: string) => {
+          if (url.endsWith("/consensus")) {
+            if (!refusals.length) return {};
+            throw refusals.pop();
+          }
+          return url.endsWith("/reviewers") ? { reviewers: [] } : settledView;
+        });
+        const view = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
+        const stored = vi.fn();
+        await act(async () =>
+          view.result.current.consensus.onManualOverride(coord("f1"), null, { value: "Maybe", rationale: "why" }, stored),
+        );
+        return { ...view, stored };
+      };
+      let refusals: Error[] = [];
+      beforeEach(() => {
+        refusals = [meanwhile];
+      });
+
+      it("is shown, and asked about: theirs stays unless the person puts their own over it", async () => {
+        const { result, stored } = await pick();
+        expect(result.current.question).toMatchObject({ title: "settledMeanwhileTitle", cancelLabel: "settledMeanwhileKeep" });
+        expect(toast.error).not.toHaveBeenCalled();
+        act(() => result.current.dismissQuestion());
+        expect(stored).not.toHaveBeenCalled();
+        expect(picks()).toHaveLength(1);
+      });
+
+      it("takes the person's own answer on top of the one they now saw, and asks again over a third", async () => {
+        const { result, stored } = await pick();
+        refusals = [meanwhile];
+        await act(async () => result.current.question!.onConfirm());
+        expect(lastPick()).toMatchObject({ seen_consensus_id: "cons-9", value: { value: "Maybe" } });
+        expect(result.current.question?.title).toBe("settledMeanwhileTitle");
+        await act(async () => result.current.question!.onConfirm());
+        expect(stored).toHaveBeenCalledOnce();
+      });
+    });
+
+    it("publishing asks about an answer that is written and not used, and then lets it go", async () => {
       const { result } = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
-      await expect(
-        result.current.consensus.onManualOverride({ instanceId: "i1", fieldId: "f1", value: "Maybe", rationale: "why" }),
-      ).rejects.toThrow("Refused by contract");
-      expect(toast.error).toHaveBeenCalledWith("Refused by contract");
+      act(() => result.current.consensus.drafts.start("i1_f1", "AUC", { id: "f1", label: "AUC" }, { value: "", rationale: "" }));
+      act(() => result.current.consensus.drafts.change("i1_f1", { rationale: "Table 2" }));
+      await act(async () => result.current.transition!.onAdvance());
+      expect(result.current.question?.lines).toEqual(["finalizeUnusedOne"]);
+      await act(async () => result.current.question!.onConfirm());
+      expect(posted("approve-finalize")).toBeDefined();
+      expect(result.current.consensus.drafts.typed).toEqual([]);
     });
 
     it("asks before publishing when a reviewer is missing, and a no sends nothing", async () => {

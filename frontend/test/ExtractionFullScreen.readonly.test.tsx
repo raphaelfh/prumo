@@ -138,10 +138,10 @@ describe("ExtractionFullScreen — finalized (published, read-only)", () => {
   it("published run renders read-only with published values", async () => {
     renderExtractionPage();
 
-    // Published value hydrates (not the viewer draft) and the input disables.
-    const input = await screen.findByDisplayValue("published-final");
-    expect(input).toBeDisabled();
-    expect(screen.queryByDisplayValue("MY-DRAFT")).not.toBeInTheDocument();
+    // The published value (not the viewer draft), as text: there is no box to type in.
+    expect(await screen.findByText("published-final")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByText("MY-DRAFT")).not.toBeInTheDocument();
 
     // Banner: Published badge + read-only notice + inline Reopen.
     expect(screen.getByTestId("extraction-finalized-badge")).toBeInTheDocument();

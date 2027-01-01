@@ -87,7 +87,7 @@ describe('FieldInput — unified review popover wiring', () => {
     expect(onRejectAI).toHaveBeenCalled();
   });
 
-  it('forceReadOnly (viewer role) disables the input even in the editable stage', () => {
+  it('forceReadOnly (viewer role) leaves no box to type in, even in the editable stage', () => {
     // The backend 403s viewer writes; the provider's viewer gate must render
     // the form read-only instead of letting keystrokes fire doomed autosaves.
     render(
@@ -95,7 +95,8 @@ describe('FieldInput — unified review popover wiring', () => {
         <FieldInput {...props()} />
       </RunEditabilityProvider>,
     );
-    expect(screen.getByDisplayValue('Retrospective cohort')).toBeDisabled();
+    expect(screen.getByText('Retrospective cohort')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('positive control: the editable stage without the viewer gate stays enabled', () => {

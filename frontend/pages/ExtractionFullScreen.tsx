@@ -513,7 +513,6 @@ export default function ExtractionFullScreen() {
         consensus={{
           entityTypes,
           instances,
-          formValues: values,
           // A deeper history window (50) so adopted versions rarely fall
           // outside it; a not-yet-loaded/failed map passes null so no coord mislabels.
           aiTrace: {

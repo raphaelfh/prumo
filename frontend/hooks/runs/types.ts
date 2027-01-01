@@ -7,14 +7,7 @@
 import type {components} from '@/types/api/schema';
 import type {OptionItem} from '@/lib/extraction/options';
 
-export interface CreateConsensusRequest {
-  instance_id: string;
-  field_id: string;
-  mode: "select_existing" | "manual_override";
-  selected_decision_id?: string | null;
-  value?: Record<string, unknown> | null;
-  rationale?: string | null;
-}
+export type CreateConsensusRequest = components['schemas']['CreateConsensusRequest'];
 
 export interface AdvanceStageRequest {
   target_stage:

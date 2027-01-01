@@ -7,10 +7,8 @@
  * It emits the FORM-SHAPED value (e.g. a scalar, `{value, unit}`, an array, or
  * the flat `{value: null, absent_reason}` marker); the caller applies
  * `toConsensusValueEnvelope` before POSTing so the payload is shape-identical
- * to a `select_existing` publish.
+ * to a `select_existing` publish. What is written is held by `useConsensusDrafts`.
  */
-import { useState } from 'react';
-
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -31,27 +29,26 @@ export interface ConsensusOverrideEditorProps {
    *  one field object, so a new flag reaches both controls at once. */
   field: FieldValueEditorField & DispositionRowField;
   disabled: boolean;
-  /** Seed for "Change" on a resolved manual_override (form-shaped, unwrapped). */
-  initialValue?: unknown;
-  initialRationale?: string;
+  /** Form-shaped editor output OR the flat marker envelope. */
+  value: unknown;
+  rationale: string;
+  onChange: (written: { value?: unknown; rationale?: string }) => void;
   onCancel: () => void;
-  /** value = form-shaped editor output OR the flat marker envelope. */
-  onPublish: (value: unknown, rationale: string) => Promise<void> | void;
+  onPublish: () => void;
 }
 
 export function ConsensusOverrideEditor({
   coordKey,
   field,
   disabled,
-  initialValue,
-  initialRationale,
+  value,
+  rationale,
+  onChange,
   onCancel,
   onPublish,
 }: ConsensusOverrideEditorProps) {
-  const [value, setValue] = useState<unknown>(initialValue ?? '');
-  const [rationale, setRationale] = useState(initialRationale ?? '');
   // Always false while `allowsNoInformation` is off: the caller drops a marker
-  // from `overrideSeed`, and with the toggle hidden nothing can set one. If that
+  // from what the editor opens with, and with the toggle hidden nothing can set one. If that
   // ever changes, the editor would open disabled with no control to clear it.
   const markerActive = valueAbsentReason(value) !== null;
 
@@ -64,13 +61,13 @@ export function ConsensusOverrideEditor({
       <FieldValueEditor
         field={field}
         value={value}
-        onChange={setValue}
+        onChange={(next) => onChange({ value: next })}
         disabled={disabled || markerActive}
       />
       <DispositionRow
         field={field}
         value={value}
-        onChange={setValue}
+        onChange={(next) => onChange({ value: next })}
         disabled={disabled}
         activeHint={t('consensus', 'overrideDispositionRecorded')}
       />
@@ -80,7 +77,7 @@ export function ConsensusOverrideEditor({
       <Textarea
         id={`override-rationale-${coordKey}`}
         value={rationale}
-        onChange={(e) => setRationale(e.target.value)}
+        onChange={(e) => onChange({ rationale: e.target.value })}
         placeholder={t('consensus', 'panelRationalePlaceholder')}
         disabled={disabled}
       />
@@ -91,11 +88,7 @@ export function ConsensusOverrideEditor({
         <Button
           size="sm"
           disabled={disabled || !isValueFilled(value)}
-          onClick={() => {
-            // The caller toasts a refusal and keeps the editor open; only
-            // the unhandled rejection is swallowed here.
-            Promise.resolve(onPublish(value, rationale.trim())).catch(() => undefined);
-          }}
+          onClick={onPublish}
           data-testid={`consensus-override-submit-${coordKey}`}
         >
           {t('consensus', 'panelUseThisValue')}

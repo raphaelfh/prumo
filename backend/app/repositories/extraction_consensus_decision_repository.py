@@ -28,3 +28,19 @@ class ExtractionConsensusDecisionRepository:
         )
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
+
+    async def standing(
+        self, *, run_id: UUID, instance_id: UUID, field_id: UUID
+    ) -> ExtractionConsensusDecision | None:
+        """The decision that settles the question now: the newest one."""
+        stmt = (
+            select(ExtractionConsensusDecision)
+            .where(
+                ExtractionConsensusDecision.run_id == run_id,
+                ExtractionConsensusDecision.instance_id == instance_id,
+                ExtractionConsensusDecision.field_id == field_id,
+            )
+            .order_by(ExtractionConsensusDecision.created_at.desc())
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()

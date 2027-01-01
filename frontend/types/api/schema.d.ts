@@ -7594,6 +7594,11 @@ export interface components {
             mode: string;
             /** Rationale */
             rationale?: string | null;
+            /**
+             * Seen Consensus Id
+             * @description The consensus decision the client showed for this question, null when it showed none. Another one made since is not overridden: 409 (CONSENSUS_SETTLED_MEANWHILE). Left out, nothing is checked.
+             */
+            seen_consensus_id?: string | null;
             /** Selected Decision Id */
             selected_decision_id?: string | null;
             /** Value */

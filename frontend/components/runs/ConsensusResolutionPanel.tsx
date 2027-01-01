@@ -11,25 +11,24 @@ import {
   type ComparisonEntityType,
   type ComparisonInstance,
   type ConsensusTraceContext,
-  type DroppedPublished,
 } from '@/components/runs/RunReviewerComparison';
 import { isValueEmpty } from '@/lib/extraction/valueSemantics';
 import { t } from '@/lib/copy';
-import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
 
 import type { ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
+import type { RunLifecycleScreen } from '@/hooks/runs/useRunLifecycleScreen';
 
 export interface ConsensusResolutionPanelProps {
-  resolution: ConsensusResolutionView;
   summary: ReviewerSummary;
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
-  /** The caller's form, by `coordKey`: the read-only fallback's "You" column. */
+  /** The caller's stored answers, by `coordKey`: the read-only fallback's "You" column. */
   formValues: Record<string, unknown>;
   reviewerLabelById: Record<string, string>;
   reviewerAvatarById: Record<string, string | null | undefined>;
-  isResolving: boolean;
-  dropped?: DroppedPublished;
+  /** The caller's answers that were refused, by `coordKey`. */
+  refused: Record<string, unknown>;
+  consensus: Pick<RunLifecycleScreen['consensus'], 'resolution' | 'resolving' | 'dropped' | 'drafts' | 'onSelectExisting' | 'onManualOverride'>;
   peersRevealed: boolean;
   /** Whether this caller may resolve (arbitrator for extraction; reviewer for QA). */
   canResolve: boolean;
@@ -37,38 +36,25 @@ export interface ConsensusResolutionPanelProps {
    *  as a top-level channel so the per-field trace reaches non-resolvers/viewers
    *  too — only the resolve chrome stays gated behind `canResolve`. */
   aiTrace?: ConsensusTraceContext;
-  onSelectExisting: (p: {
-    instanceId: string;
-    fieldId: string;
-    decisionId: string;
-  }) => Promise<void> | void;
-  onManualOverride: (p: {
-    instanceId: string;
-    fieldId: string;
-    value: unknown;
-    rationale: string;
-  }) => Promise<void> | void;
 }
 
 export function ConsensusResolutionPanel({
-  resolution,
   summary,
   entityTypes,
   instances,
   formValues,
   reviewerLabelById,
   reviewerAvatarById,
-  isResolving,
-  dropped,
+  refused,
+  consensus,
   peersRevealed,
   canResolve,
   aiTrace,
-  onSelectExisting,
-  onManualOverride,
 }: ConsensusResolutionPanelProps) {
   // A viewer, or a reviewer who gave no answer, sees nobody's: an empty column would say that there are none.
   const nothingToRead =
-    !canResolve && summary.decisionsByCoord.size === 0 && Object.values(formValues).every(isValueEmpty);
+    !canResolve && summary.decisionsByCoord.size === 0 && Object.values(formValues).every(isValueEmpty) &&
+    Object.keys(refused).length === 0;
   const hasSuggestions = Object.keys(aiTrace?.aiSuggestions ?? {}).length > 0;
   return (
     <div className="space-y-4 p-4" data-testid="consensus-panel">
@@ -78,6 +64,7 @@ export function ConsensusResolutionPanel({
         entityTypes={entityTypes}
         instances={instances}
         formValues={formValues}
+        refused={refused}
         finalized={false}
         currentUserId={aiTrace?.currentUserId ?? null}
         reviewerLabelById={reviewerLabelById}
@@ -86,12 +73,13 @@ export function ConsensusResolutionPanel({
         resolution={
           canResolve
             ? {
-                view: resolution,
-                dropped,
-                disabled: isResolving,
+                view: consensus.resolution,
+                dropped: consensus.dropped,
+                disabled: consensus.resolving,
                 peersRevealed,
-                onSelectExisting,
-                onManualOverride,
+                drafts: consensus.drafts,
+                onSelectExisting: consensus.onSelectExisting,
+                onManualOverride: consensus.onManualOverride,
               }
             : undefined
         }

@@ -472,7 +472,6 @@ export default function QualityAssessmentFullScreen() {
           ? {
               entityTypes: compareEntityTypes,
               instances: compareInstances,
-              formValues: values,
               aiTrace: {
                 articleId,
                 getHistory: (i, f) => getAISuggestionsHistory(i, f, 50),

@@ -14,7 +14,7 @@ export const hitl = {
   statusFinishedHint: 'You have finished your part. The line below it says what comes next, and who does it.',
   nextPublish: 'Next: you publish it',
   nextConsensus: 'Next: you start consensus',
-  nextManager: 'Next: a manager compares',
+  nextManager: 'Next: a manager or a consensus member compares',
   statusReady: 'Ready to compare',
   statusReadyHint: 'Everybody has finished. Open the article and start consensus to compare the answers.',
   statusConsensus: 'In consensus',

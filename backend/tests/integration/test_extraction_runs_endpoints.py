@@ -364,8 +364,7 @@ async def test_advance_pending_to_consensus_returns_400(
     body = response.json()
     assert body["ok"] is False
     assert body["error"]["message"] == (
-        "This article has not been started yet, so nothing was changed. "
-        "Reload the page to see it as it is now."
+        "This article has not been started yet, so nothing was changed."
     )
 
 
@@ -634,6 +633,67 @@ async def test_create_consensus_select_existing_returns_201(
     assert data["consensus"]["mode"] == "select_existing"
     assert data["published"]["version"] == 1
     assert data["published"]["run_id"] == str(run_id)
+
+
+async def _older(db: AsyncSession, consensus_id: str) -> None:
+    """Rows of one test share the transaction's time: make this one the older."""
+    await db.execute(
+        text(
+            "UPDATE public.extraction_consensus_decisions "
+            "SET created_at = created_at - interval '1 minute' WHERE id = :id"
+        ),
+        {"id": consensus_id},
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_settled_question_changes_only_for_somebody_who_saw_how_it_was_settled(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_profile: UUID,  # noqa: ARG001
+) -> None:
+    run_id, instance_id, field_id, decision_id = await _setup_consensus_run(db_client, db_session)
+    where = {"instance_id": str(instance_id), "field_id": str(field_id)}
+    pick = {**where, "mode": "select_existing", "selected_decision_id": str(decision_id)}
+    other = {**where, "mode": "manual_override", "value": {"value": 7}}
+    url = f"{API_PREFIX}/{run_id}/consensus"
+
+    first = await db_client.post(url, json={**pick, "seen_consensus_id": None})
+    assert first.status_code == 201, first.text
+    settled = first.json()["data"]["consensus"]["id"]
+    await _older(db_session, settled)
+
+    stale = await db_client.post(url, json={**other, "seen_consensus_id": None})
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "CONSENSUS_SETTLED_MEANWHILE"
+    view = (await db_client.get(f"{API_PREFIX}/{run_id}/view")).json()["data"]
+    assert [d["id"] for d in view["consensus_decisions"]] == [settled]
+
+    seen = await db_client.post(url, json={**other, "seen_consensus_id": settled})
+    assert seen.status_code == 201, seen.text
+    assert seen.json()["data"]["published"]["value"] == {"value": 7}
+
+
+@pytest.mark.asyncio
+async def test_the_same_choice_sent_twice_is_stored_once(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_profile: UUID,  # noqa: ARG001
+) -> None:
+    run_id, instance_id, field_id, _ = await _setup_consensus_run(db_client, db_session)
+    body = {
+        "instance_id": str(instance_id),
+        "field_id": str(field_id),
+        "mode": "manual_override",
+        "value": {"value": 7},
+        "rationale": "Table 2",
+        "seen_consensus_id": None,
+    }
+    url = f"{API_PREFIX}/{run_id}/consensus"
+    first = (await db_client.post(url, json=body)).json()["data"]
+    again = await db_client.post(url, json=body)
+    assert again.status_code == 201, again.text
+    assert again.json()["data"] == first
 
 
 @pytest.mark.asyncio

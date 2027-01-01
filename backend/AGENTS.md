@@ -148,6 +148,9 @@ guard that drifted or was never made.
   `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
   one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
+- **Changing how a question was settled in consensus** → `ExtractionConsensusService.record_consensus`
+  alone compares the decision its author saw (`seen_consensus_id`) with the standing one, under the
+  run lock; the same choice sent twice stores one row.
 - **An article stays in its project**: the database refuses a changed `articles.project_id` for
   every role (0127). Rows from before it may still have moved, so a read keeps binding an
   assignment to the article's current project.

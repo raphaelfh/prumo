@@ -24,7 +24,7 @@ export const runs = {
   stageExplainExtract: 'Answer on your own. You do not see the other reviewers.',
   stageExplainExtractAlone: 'Answer the questions, then publish.',
   stageExplainExtractArbiter: 'Reviewers answer on their own. Start consensus when they have finished.',
-  stageExplainConsensus: 'A manager settles the differences and publishes the answers.',
+  stageExplainConsensus: 'A manager or a consensus member settles the differences and publishes the answers.',
   stageExplainConsensusArbiter: 'Settle the differences, then publish.',
   stageExplainFinalized: 'Published answers, read-only. Reopen to change them.',
   stageExplainFinalizedViewer: 'Published answers, read-only.',
@@ -77,7 +77,16 @@ export const runs = {
   goBack: 'Go back',
   // What comes after finishing, and who does it
   afterFinishYou: 'When everybody has finished, open this article again and start consensus.',
-  afterFinishManager: 'When everybody has finished, a manager compares the answers and publishes.',
+  afterFinishManager: 'When everybody has finished, a manager or a consensus member compares the answers and publishes.',
+  // Two people settle the same question
+  settledMeanwhileTitle: 'This question was settled meanwhile',
+  settledMeanwhileNow: 'Settled as: {{value}}',
+  settledMeanwhileReason: 'Rationale: {{reason}}',
+  settledMeanwhileYours: 'Your answer: {{value}}',
+  settledMeanwhileUseMine: 'Use my answer',
+  settledMeanwhileKeep: 'Keep it as settled',
+  // A step refused
+  stepRoleChanged: 'Your role in this project changed, or you are no longer in it. Ask a manager.',
   // A step refused when the person had already opened another article
   stepFailedElsewhere: 'The last step in the article you left did not go through. Open it again to go on.',
   // Nobody else can answer now, but somebody did
@@ -87,6 +96,8 @@ export const runs = {
   startConsensusReady: 'Finished: {{ready}} of {{total}} reviewers.',
   startConsensusEffect: 'Nobody can change their answers after this, unless you reopen the form.',
   finalizeTitle: 'Publish anyway?',
+  finalizeUnused: '{{count}} answers you wrote are not used yet, and are lost when you publish.',
+  finalizeUnusedOne: '1 answer you wrote is not used yet, and is lost when you publish.',
   finalizeDropped: '{{count}} published answers are not in this version. They leave the article when you publish.',
   finalizeDroppedOne: '1 published answer is not in this version. It leaves the article when you publish.',
   finalizeShowDropped: 'Show the first one',
@@ -178,9 +189,9 @@ export const runs = {
   publishedKeepAll: 'Keep all published answers ({{count}})',
   // Consensus started: why a reviewer's form is locked
   lockedByConsensusExtraction:
-    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the extraction.',
+    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager or a consensus member to reopen the extraction.',
   lockedByConsensusAssessment:
-    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the assessment.',
+    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager or a consensus member to reopen the assessment.',
   // A reviewer whose name is not known (yet)
   reviewerUnnamed: 'Reviewer',
 } as const;
