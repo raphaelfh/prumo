@@ -17,8 +17,9 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -40,13 +41,14 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {useInsertTemplateField} from '@/hooks/extraction/useInsertTemplateField';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 
 import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
 import {TemplateOutlineRail} from './TemplateOutlineRail';
 import {buildTemplateTree} from './templateTree';
 import type {TemplateSectionActions} from './TemplateGrid';
 import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
+import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 const sectionActions: TemplateSectionActions = {
   onCommitRename: vi.fn(),
@@ -118,7 +120,7 @@ const panel = () => (
       onAddSection={vi.fn()}
       onAddGroup={vi.fn()}
       instruction={{draft: null, onDraftChange: vi.fn()}}
-      templateFocusSeq={0}
+      focusRequest={NO_FOCUS_REQUEST}
     />
   </TooltipProvider>
   </QueryClientProvider>
@@ -137,10 +139,12 @@ beforeEach(() => {
     isError: false,
     error: null,
   });
-  vi.mocked(useUpdateTemplateField).mockReturnValue({
-    mutate: vi.fn(),
-    isPending: false,
-  } as unknown as ReturnType<typeof useUpdateTemplateField>);
+  vi.mocked(useFieldSaves).mockReturnValue({
+    saves: [],
+    save: vi.fn(async () => true),
+    retry: vi.fn(),
+    undo: vi.fn(),
+  });
 });
 
 describe('TemplateConfigGridPanel — outline rail collapse', () => {

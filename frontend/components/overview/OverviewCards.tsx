@@ -74,19 +74,20 @@ function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) 
   );
 }
 
-function StageLines({stage}: {stage: ProjectOverviewRead['extraction']}) {
+/** `none` says that the stage has nothing set up: no form, no tool. */
+function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; none: 'noForm' | 'noTool'}) {
   const {in_scope: included, published} = stage;
-  const reports =
+  const articles =
     included === 0 ? t('overview', 'noIncludedReports') : count('includedReports', included, 'includedReportsOne');
   if (stage.active_templates === 0) {
     return (
       <>
-        <State>{t('overview', 'noTemplate')}</State>
-        <Muted>{reports}</Muted>
+        <State>{t('overview', none)}</State>
+        <Muted>{articles}</Muted>
       </>
     );
   }
-  if (included === 0) return <State>{reports}</State>;
+  if (included === 0) return <State>{articles}</State>;
   return (
     <>
       <Lead>
@@ -173,10 +174,10 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         )}
       </Card>
       <Card title={t('overview', 'cardExtraction')} search="?tab=extraction">
-        <StageLines stage={data.extraction}/>
+        <StageLines none="noForm" stage={data.extraction}/>
       </Card>
       <Card title={t('overview', 'cardQuality')} search="?tab=quality">
-        <StageLines stage={data.quality}/>
+        <StageLines none="noTool" stage={data.quality}/>
       </Card>
     </div>
   );

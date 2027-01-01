@@ -6,11 +6,14 @@
  *
  * Deliberately not `refetchOnMount: 'always'` (unlike the screening reads):
  * each row mounts an observer, and 50 of them would refetch on every scroll.
- * A 30 s staleTime bounds drift instead. The records read is skipped while
- * screening is unconfigured (it answers 409), and a failed read leaves every
- * chip blank (`toResult` already logged it) and stays
- * failed until an invalidation refetches it (`retryOnMount: false`, else every
- * newly mounting chip would re-request).
+ * A 30 s staleTime bounds drift instead. A failed read leaves every chip blank
+ * (`toResult` already logged it) and stays failed until an invalidation
+ * refetches it (`retryOnMount: false`, else every newly mounting chip would
+ * re-request).
+ *
+ * Until somebody chose who decides, every record is "to screen" and no chip
+ * says so; a removed duplicate is marked all the same, because duplicates are
+ * found and removed before that choice.
  */
 import {useQuery} from '@tanstack/react-query';
 
@@ -34,7 +37,7 @@ export function useArticleScreeningStages(projectId: string): {stageOf(articleId
 
   const {data} = useQuery({
     queryKey: screeningKeys.records(projectId),
-    enabled: configured && Boolean(projectId),
+    enabled: Boolean(projectId),
     staleTime: STALE_TIME_MS,
     retry: false,
     retryOnMount: false,
@@ -53,8 +56,8 @@ export function useArticleScreeningStages(projectId: string): {stageOf(articleId
   const fullTextOn = config !== undefined && hasFullTextStep(config);
   return {
     stageOf(articleId) {
-      if (!configured || !data) return null;
-      return articleScreeningStage(data.rows.get(articleId), {
+      if (!data) return null;
+      return articleScreeningStage(configured ? data.rows.get(articleId) : undefined, {
         fullTextOn,
         isDuplicate: data.removed.has(articleId),
       });

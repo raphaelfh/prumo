@@ -430,7 +430,7 @@ test.describe("Protocol draft", () => {
     const projectId = await createProject(page, uniqueName("draft phone"));
     server.state = { ...server.state, engine_problem: "MISSING_API_KEY" };
     await page.goto(`/projects/${projectId}?tab=protocol`);
-    await expect(page.getByText("Drafting needs an AI engine.")).toBeVisible();
+    await expect(page.getByText("The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.")).toBeVisible();
     await expectFitsPhone(page, "no engine");
 
     server.state = { ...server.state, engine_problem: "PROTOCOL_DRAFT_LIMIT", limit_until: inFiveHours() };
@@ -478,7 +478,7 @@ test.describe("Protocol draft", () => {
     const projectId = await createProject(page, uniqueName("draft axe"));
     server.state = { ...server.state, engine_problem: "MISSING_API_KEY" };
     await openProtocol(page);
-    await expect(page.getByText("Drafting needs an AI engine.")).toBeVisible();
+    await expect(page.getByText("The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.")).toBeVisible();
     await scanBoth("no engine");
 
     server.state = { ...server.state, engine_problem: "PROTOCOL_DRAFT_LIMIT", limit_until: inFiveHours() };

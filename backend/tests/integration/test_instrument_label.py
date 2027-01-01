@@ -70,7 +70,6 @@ async def test_blank_template_reads_custom(db_session: AsyncSession) -> None:
         project_id=SEED.secondary_project,
         name="Blank instrument",
         description=None,
-        framework="CUSTOM",
         user_id=SEED.primary_profile,
     )
     tpl = await db_session.get(ProjectExtractionTemplate, result.project_template_id)

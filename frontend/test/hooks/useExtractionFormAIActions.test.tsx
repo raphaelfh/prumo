@@ -143,4 +143,16 @@ describe('useExtractionFormAIActions', () => {
     expect(props.onRefreshInstances).toHaveBeenCalled();
     expect(props.onExtractionComplete).toHaveBeenCalled();
   });
+
+  it.each(['__identifyOnSuccess', '__batchSectionOnSuccess', '__batchAllOnSuccess'])(
+    '%s: a first refresh that fails does not hold back the suggestions (#485)',
+    async (name) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const props = {...baseProps(), onRefreshInstances: vi.fn().mockRejectedValue(new Error('offline'))};
+      renderHook(() => useExtractionFormAIActions(props));
+      const cb = (globalThis as Record<string, unknown>)[name] as (r: unknown) => Promise<void>;
+      await act(() => cb({}));
+      expect(props.onExtractionComplete).toHaveBeenCalledOnce();
+    },
+  );
 });

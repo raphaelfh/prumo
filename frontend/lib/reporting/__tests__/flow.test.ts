@@ -78,10 +78,20 @@ describe('buildFlow', () => {
     expect(text({...ai, full_text_in_progress: true}, 'sought')).not.toContain('automation');
   });
 
-  it('renders studies as Not verified until the studies slice has verified them', () => {
-    expect(text(BASE, 'included')).toContain('Studies: Not verified');
-    const verified = {...BASE, studies_included: 2, studies_reconciled_at: '2026-12-10T00:00:00Z'};
-    expect(text(verified, 'included')).toContain('Studies: 2');
+  it('counts reports only until somebody answered whether two describe one study', () => {
+    const unanswered = byId(BASE).included;
+    expect([unanswered.title, unanswered.lines]).toEqual(['Reports included', ['Reports: 2']]);
+    const answered = byId({...BASE, studies_included: 1, studies_reconciled_at: '2026-12-10T00:00:00Z'}).included;
+    expect([answered.title, answered.lines]).toEqual(['Studies included', ['Studies: 1', 'Reports: 2']]);
+  });
+
+  it('says how many have an outcome only when that is another number than the screened', () => {
+    expect(byId({...BASE, screened: 21, screened_decided: 21}).screened.lines).toEqual(['Screened: 21']);
+  });
+
+  it('says nothing of reasons when nobody gave one', () => {
+    const none = {...BASE, excluded: 11, excluded_by_reason: [], excluded_without_reason: 11};
+    expect(byId(none).excluded.lines).toEqual(['Records: 11']);
   });
 
   it('draws the external selection as a side box that flows into included', () => {

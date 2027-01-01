@@ -1,5 +1,6 @@
 /** What a run of suggested terms, or a refused start, says to the person. */
 import {ApiError} from '@/integrations/api/client';
+import {engineProblemOfCode, engineProblemSentence} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
 import {isAnswerLost, isStrategyChanged} from '@/lib/search/searchErrors';
 import type {SuggestionRun} from '@/services/suggestionService';
@@ -8,9 +9,9 @@ type Code = NonNullable<SuggestionRun['error_code']>;
 
 /** Those of every run that suggests terms. */
 export const RUN_FAILED = {
-  MISSING_API_KEY: () => t('suggest', 'noKey'),
-  ENGINE_RETIRED: () => t('protocolStart', 'draftEngineRetired'),
-  LLM_ENDPOINT_UNAVAILABLE: () => t('protocolStart', 'draftConnectionUnavailable'),
+  MISSING_API_KEY: () => engineProblemSentence('MISSING_API_KEY'),
+  ENGINE_RETIRED: () => engineProblemSentence('ENGINE_RETIRED'),
+  LLM_ENDPOINT_UNAVAILABLE: () => engineProblemSentence('LLM_ENDPOINT_UNAVAILABLE'),
   INVALID_OUTPUT: () => t('suggest', 'unreadable'),
   TIMEOUT: () => t('protocolStart', 'draftTimeout'),
   STOPPED: () => t('suggest', 'stopped'),
@@ -43,9 +44,8 @@ export function startMessage(error: unknown): string {
     // Trying again cannot help: why, in the server's own words.
     if ([403, 404].includes(error.status)) return error.message;
     if (error.code === 'ENGINE_CHANGED') return t('suggest', 'engineChanged');
-    if (error.code === 'MISSING_API_KEY') return t('suggest', 'noKey');
-    if (error.code === 'LLM_ENGINE_RETIRED') return t('protocolStart', 'draftEngineRetired');
-    if (error.code === 'LLM_ENDPOINT_UNAVAILABLE') return t('protocolStart', 'draftConnectionUnavailable');
+    const problem = engineProblemOfCode(error.code);
+    if (problem) return engineProblemSentence(problem);
   }
   return t('suggest', 'notStarted');
 }

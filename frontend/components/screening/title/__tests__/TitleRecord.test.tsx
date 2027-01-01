@@ -296,6 +296,19 @@ describe('TitleRecord: reading and answering', () => {
     expect(screen.getByText('You: Include.')).toBeInTheDocument();
   });
 
+  it('says how many are left: an answer on its way is out of the number, and a step without one changes nothing', async () => {
+    backend();
+    mount();
+    await reading('Barros');
+    expect(screen.getByText('4 left')).toBeInTheDocument();
+    key('j');
+    await reading('Costa');
+    expect(screen.getByText('4 left')).toBeInTheDocument();
+    key('i');
+    await reading('Dias');
+    expect(screen.getByText('3 left')).toBeInTheDocument();
+  });
+
   it('an answer before the text is there is refused', async () => {
     const state = backend();
     const {hold, release} = held();

@@ -2,7 +2,15 @@ import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
-import {isAnswerLost, isRandomTooLarge, plannedRunMessage, registerErrorMessage, runErrorMessage, searchErrorMessage} from '@/lib/search/searchErrors';
+import {
+  checkFailureMessage,
+  isAnswerLost,
+  isRandomTooLarge,
+  plannedRunMessage,
+  registerErrorMessage,
+  runErrorMessage,
+  searchErrorMessage,
+} from '@/lib/search/searchErrors';
 
 const error = (code: string, status: number, details?: Record<string, unknown>) =>
   new ApiError(code, 'The server sentence', status, undefined, details);
@@ -83,6 +91,21 @@ describe.each([
   });
 });
 
+// A check stands beside what is saved: it never says that nothing was.
+describe('checkFailureMessage', () => {
+  it.each([
+    ['NCBI_EMAIL_NOT_CONFIGURED', 503, 'Searching is not available now. Try again later.'],
+    ['SERVICE_UNAVAILABLE', 503, 'Searching is not available now. Try again later.'],
+    ['UNKNOWN_ERROR', 404, 'Searching is not available now. Try again later.'],
+    ['HTTP_ERROR', 405, 'Searching is not available now. Try again later.'],
+    ['EXTERNAL_SERVICE_ERROR', 502, 'Not checked: PubMed did not answer'],
+    ['TIMEOUT', 408, 'Not checked: PubMed did not answer'],
+    ['RATE_LIMIT_EXCEEDED', 429, 'Too many requests. Try again in a minute.'],
+  ])('%s %i', (code, status, words) => {
+    expect(checkFailureMessage(error(code, status))).toBe(words);
+  });
+});
+
 describe('registerErrorMessage', () => {
   const draft = {
     document: {
@@ -122,15 +145,24 @@ describe('registerErrorMessage', () => {
   it.each([
     ['EXTERNAL_SERVICE_ERROR', 502, 'ClinicalTrials.gov did not answer. Nothing was saved. Try again.'],
     ['SERVICE_UNAVAILABLE', 503, 'Searching is not available now. Nothing was saved.'],
+    ['UNKNOWN_ERROR', 404, 'Searching is not available now. Nothing was saved.'],
+    ['HTTP_ERROR', 405, 'Searching is not available now. Nothing was saved.'],
+  ])('a run: %s %i', (code, status, message) => {
+    expect(said(error(code, status), 'run')).toBe(message);
+  });
+
+  it.each([
+    ['EXTERNAL_SERVICE_ERROR', 502, 'Not checked: no answer came back. Try again.'],
+    ['SERVICE_UNAVAILABLE', 503, 'Searching is not available now. Try again later.'],
     ['STRATEGY_CHANGED', 409, 'The strategy was changed. Look at the concepts and check again.'],
     ['CONFLICT', 409, 'The server sentence'],
     ['AUTHORIZATION_ERROR', 403, 'The server sentence'],
     ['NOT_FOUND', 404, 'The server sentence'],
-    ['UNKNOWN_ERROR', 404, 'Searching is not available now. Nothing was saved.'],
-    ['HTTP_ERROR', 405, 'Searching is not available now. Nothing was saved.'],
+    ['UNKNOWN_ERROR', 404, 'Searching is not available now. Try again later.'],
+    ['HTTP_ERROR', 405, 'Searching is not available now. Try again later.'],
     ['RATE_LIMIT_EXCEEDED', 429, 'Too many requests. Try again in a minute.'],
     ['VALIDATION_ERROR', 422, 'That did not work. Try again.'],
-  ])('%s %i', (code, status, message) => {
+  ])('a check: %s %i', (code, status, message) => {
     expect(said(error(code, status))).toBe(message);
   });
 

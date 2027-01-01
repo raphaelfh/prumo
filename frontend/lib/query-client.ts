@@ -1,5 +1,6 @@
 import {
   QueryClient,
+  type DefaultOptions,
   type InvalidateOptions,
   type InvalidateQueryFilters,
   type QueryKey,
@@ -12,8 +13,14 @@ export const queryDefaultOptions = {
     gcTime: 10 * 60 * 1000, // 10 minutes (formerly cacheTime)
     refetchOnWindowFocus: false,
     retry: 1,
+    // Without a network a request is tried, fails and says so. TanStack's default holds it
+    // back in silence: a page that loads for ever, a save that is sent some time later.
+    networkMode: 'always',
+    // 'always' turns this off by default: without it a failed read stays after the network returns.
+    refetchOnReconnect: true,
   },
-};
+  mutations: {networkMode: 'always'},
+} as const satisfies DefaultOptions;
 
 /**
  * The app's client. TanStack's `invalidateQueries` reuses a first read that is

@@ -1,14 +1,14 @@
 ---
 status: stable
-last_reviewed: 2026-05-24
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-05-24 · Owner: @raphaelfh
-
 # `docs/superpowers/quality-runs/` — runtime artefacts from the architectural quality loop
 
-Every invocation of `Skill architectural-quality-loop` (manual or autonomous) creates a self-contained directory here. Each directory is an immutable audit log — once a run converges, do not edit it; future runs cite it via `resumed_from` in their telemetry.
+Every invocation of `Skill architectural-quality-loop` (manual or autonomous) creates a self-contained directory here. A directory lives until its findings are fixed, filed or dismissed; after that `git log` is the record and the directory goes.
+
+The parser bake-offs (`*-parsing-bakeoff-*`, `*-pymupdf-vs-docling`) also live here. They stay: ADR-0011 and ADR-0013 cite them as evidence.
 
 ## Layout
 
@@ -96,13 +96,13 @@ jq -s 'map(select(.resumed_from != null)) | .[0].resumed_from' "${RUN_DIR}/telem
 ## Lifecycle
 
 - **Created** by `Skill architectural-quality-loop`.
-- **Kept indefinitely** for runs ending in `non_converged`, `budget_exceeded`, `awaiting_human_review` (human attention needed).
+- **Kept** for runs ending in `non_converged`, `budget_exceeded`, `awaiting_human_review`, until a person has triaged every row. Then delete the directory.
 - **Renamed** to `<run-id>-converged` on success.
 - **Pruned** by `make quality-clean` once they reach 30 days old AND status is `converged` (or `scan_complete`).
 
 ## What lives outside this dir
 
-- Skill definitions, prompts, refs: `.claude/skills/architectural-quality-loop/`.
+- Skill definitions, prompts, refs: `.agents/skills/architectural-quality-loop/`.
 - Fitness scripts: `scripts/fitness/`.
 - Verification wrapper: `scripts/verify_all.sh`.
 - Mutation wrapper: `scripts/run_mutation_tests.sh`.

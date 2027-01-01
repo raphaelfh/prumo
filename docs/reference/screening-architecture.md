@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
@@ -43,6 +43,11 @@ The frontend is under `frontend/components/screening/`; the design is
   section forgets both. Only the queue goes on by itself.
 - Lines over the rows come and go. While the pointer or the focus is in the rows, `ListFrame` keeps the rows still. Of
   the lines that only inform (`data-news`) it shows one at a time.
+- A ruling has no Undo: a new one corrects it. To resolve, and the record opened from it, say what the person settled
+  last with the way back (`title/LastSettled.tsx`), only while that ruling stands. Who settled a record
+  (`settled_by_name`) is served with its answers, to those who may see them, and to nobody else.
+- With nothing left a page has one button, where the person goes on: `nextStep` in `lib/screening/home.ts`.
+- PDFs are matched to their reports in the browser (`lib/screening/reportMatch.ts`); a match is only proposed.
 - "Second look" is a word of the code, the API and the database. A person reads "To resolve".
 
 ## Tables

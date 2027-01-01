@@ -16,9 +16,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme}
       className="toaster group"
       closeButton
-      // 24 and 16 are its own defaults. `--total-bar`: the bar of the search strategy, which a message must not cover.
-      offset={{ bottom: "calc(24px + var(--total-bar, 0px))" }}
-      mobileOffset={{ bottom: "calc(16px + var(--total-bar, 0px))" }}
+      // 24 and 16 are its own defaults. `--message-floor`: a bar at the bottom of the page, which a message must not cover (`useMessagesAbove`).
+      offset={{ bottom: "calc(24px + var(--message-floor, 0px))" }}
+      mobileOffset={{ bottom: "calc(16px + var(--message-floor, 0px))" }}
       toastOptions={{
         classNames: {
           toast:

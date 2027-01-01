@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { RotateCcw, UploadCloud } from "lucide-react";
+import { toast } from "sonner";
 
 import { TemplateConfigDiffSheet } from "@/components/extraction/template-config/TemplateConfigDiffSheet";
 import { TemplateDiscardDialog } from "@/components/extraction/template-config/TemplateDiscardDialog";
@@ -14,13 +15,18 @@ import { useTakeOverDraftLock } from "@/hooks/extraction/useTakeOverDraftLock";
 import { useTemplateConfigStatus } from "@/hooks/extraction/useTemplateConfigStatus";
 import { useTemplateInstruction } from "@/hooks/extraction/useTemplateInstruction";
 import { t } from "@/lib/copy";
+import { useTemplateSaving } from "@/stores/templateSaves";
+
+import type { PublishBlocker } from "./publishBlockers";
+import type { TemplateFocusTarget } from "./useTemplateFocus";
 
 /**
  * The B-4 Draft chip + explicit Publish button (command-bar cluster),
  * plus the B-9c2 Discard button that rewinds the draft.
  *
  * Publish is disabled unless the status query POSITIVELY reports pending
- * changes — loading and error states never enable a publish.
+ * changes, or one is on its way — loading and error states never enable a
+ * publish.
  *
  * B-9b2b: this button OPENS the diff sheet rather than publishing. The
  * sheet owns the publish contract (the fingerprint of what was shown, the
@@ -39,6 +45,9 @@ interface TemplateConfigPublishControlsProps {
    * Sheet rather than let two modal sheets stack. */
   diffSheetOpen: boolean;
   onDiffSheetOpenChange: (open: boolean) => void;
+  /** What has to be settled first; listed by the sheet. */
+  blockers: readonly PublishBlocker[];
+  onShowInGrid: (target: TemplateFocusTarget) => void;
 }
 
 export function TemplateConfigPublishControls({
@@ -46,6 +55,8 @@ export function TemplateConfigPublishControls({
   templateId,
   diffSheetOpen,
   onDiffSheetOpenChange,
+  blockers,
+  onShowInGrid,
 }: TemplateConfigPublishControlsProps) {
   const { data: configStatus } = useTemplateConfigStatus(projectId, templateId);
   // D10 — the Discard confirm pane warns about the AI instruction only when
@@ -59,6 +70,7 @@ export function TemplateConfigPublishControls({
   // sheet that does.
   const [historyOpen, setHistoryOpen] = useState(false);
 
+  const saving = useTemplateSaving(templateId);
   const hasPendingChanges = configStatus?.has_pending_changes === true;
   // B-9a/D9: the count qualifies the chip only when it is a POSITIVE
   // integer. `null` (unreliable or absent baseline) and `0` (a no-op draft
@@ -77,7 +89,8 @@ export function TemplateConfigPublishControls({
   // has not answered yet therefore says what the button does rather than
   // inventing a reason — a loading spinner must not turn into a lie.
   const discardAvailable = configStatus?.discard_available === true;
-  const canDiscard = discardAvailable && hasPendingChanges;
+  // A change on its way would land after the discard and open a new draft.
+  const canDiscard = discardAvailable && hasPendingChanges && !saving;
   let discardReason:
     | "discardTooltipNothing"
     | "discardTooltipNeverPublished"
@@ -103,7 +116,12 @@ export function TemplateConfigPublishControls({
   // acknowledgements and the note. Publishing straight from the command
   // bar meant the primary product path never fetched a diff at all, so
   // destructive changes shipped with nothing confirmed.
-  const handlePublish = () => onDiffSheetOpenChange(true);
+  const handlePublish = () => {
+    // Messages sit where the sheet has its Publish button, and the sheet
+    // itself lists what is not saved.
+    toast.dismiss();
+    onDiffSheetOpenChange(true);
+  };
 
   // B-9f: someone ELSE holds the advisory lock. Rendered only when the
   // server says so — `is_draft_holder` is derived server-side, so the chip
@@ -157,7 +175,7 @@ export function TemplateConfigPublishControls({
             variant="ghost"
             size="xs"
             className="border border-warning/50 font-semibold text-warning hover:text-warning"
-            onClick={() => onDiffSheetOpenChange(true)}
+            onClick={handlePublish}
           >
             {draftChangeCount == null
               ? t("extraction", "configUnpublishedChanges")
@@ -264,16 +282,15 @@ export function TemplateConfigPublishControls({
       <Tooltip>
         <TooltipTrigger asChild>
           {/* span keeps the tooltip alive while the button is disabled */}
-          <span className="inline-flex">
+          <span className="inline-flex max-sm:sticky max-sm:right-0 max-sm:bg-card max-sm:pl-1">
             <Button
               size="sm"
-              onClick={() => void handlePublish()}
-              disabled={!hasPendingChanges}
+              onClick={handlePublish}
+              disabled={!hasPendingChanges && !saving}
               aria-label={t("extraction", "configPublishTooltip")}
             >
-              {/* The LAST rung, below Discard's: on a phone the labelled
-                  bar overflows by ~42px. Only the word folds — the control,
-                  its primary fill and its accessible name all stay. */}
+              {/* The LAST rung, below Discard's. On a phone the bar scrolls
+                  and Publish stays at its right edge, always whole. */}
               <UploadCloud
                 className="h-4 w-4 @[28rem]/configbar:mr-2"
                 aria-hidden
@@ -318,6 +335,8 @@ export function TemplateConfigPublishControls({
         <TemplateConfigDiffSheet
           projectId={projectId}
           templateId={templateId}
+          blockers={blockers}
+          onShowInGrid={onShowInGrid}
           onClose={() => onDiffSheetOpenChange(false)}
         />
       )}

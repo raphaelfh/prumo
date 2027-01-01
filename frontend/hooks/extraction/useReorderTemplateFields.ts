@@ -1,6 +1,6 @@
 /**
  * Batch renumber of a section's fields (B-6 T1). Same rationale as
- * `useUpdateTemplateField`: a small write-only mutation, no per-mount
+ * `useDeleteTemplateField`: a small write-only mutation, no per-mount
  * permission/field fetches for state the panel already has. B-4: a
  * reorder is a draft edit — nothing republishes; on success the grid +
  * Draft chip caches refresh. Permission gating is the Configuration tab

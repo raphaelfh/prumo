@@ -1,4 +1,5 @@
-"""Set-based reads behind the article progress read (spec R8-R12); no statement binds a Python id list. list_caller_values
+"""Set-based reads behind the article progress read (spec R8-R12); no statement binds a Python id list. list_run_states
+reads the resolved run's stage and the CALLER's own ready mark; a colleague's mark is never selected. list_caller_values
 is ONE statement: current-decision states (LEFT JOIN accepted proposal) UNION ALL human proposals; instances filter project+template.
 For kind="extraction" both branches join one resolved_runs CTE (R10), so the run choice is made once per request."""
 
@@ -7,15 +8,17 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import String, and_, cast, literal_column, null, select, union_all
+from sqlalchemy import String, and_, cast, func, literal_column, null, select, union_all
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.models.extraction_workflow import (
     ExtractionProposalRecord,
     ExtractionReviewerDecision,
+    ExtractionReviewerReady,
     ExtractionReviewerState,
 )
 from app.repositories.current_run_repository import resolved_run_ids
@@ -27,6 +30,13 @@ class ProgressInstanceRow:
     id: UUID
     article_id: UUID
     entity_type_id: UUID
+
+
+@dataclass(frozen=True)
+class RunStateRow:
+    article_id: UUID
+    stage: str
+    finished_by_caller: bool
 
 
 @dataclass(frozen=True)
@@ -56,6 +66,20 @@ class ArticleProgressRepository:
             .order_by(inst.article_id, inst.id)
         )
         return [ProgressInstanceRow(*row) for row in (await self.db.execute(stmt)).all()]
+
+    async def list_run_states(
+        self, *, project_id: UUID, template_id: UUID, user_id: UUID
+    ) -> list[RunStateRow]:
+        """The stage of each article's resolved run, and whether the caller marked it ready."""
+        run, ready = ExtractionRun, ExtractionReviewerReady
+        resolved = resolved_run_ids(project_id=project_id, template_id=template_id)
+        stmt = (
+            select(run.article_id, run.stage, func.coalesce(ready.is_ready, False))
+            .join(resolved, resolved.c.run_id == run.id)
+            .outerjoin(ready, and_(ready.run_id == run.id, ready.reviewer_id == user_id))
+            .order_by(run.article_id)
+        )
+        return [RunStateRow(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def list_caller_values(
         self, *, project_id: UUID, template_id: UUID, user_id: UUID, kind: ArticleProgressKind

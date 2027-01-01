@@ -105,4 +105,4 @@ Each removal stores the rule that matched, the rule version and the title simila
 
 ## More Information
 
-- Related: [screening design](../superpowers/specs/2026-12-24-screening-rethink-design.md), [engine plan](../superpowers/plans/2026-12-24-screening-rethink-dedup_engine.md), [screen plan](../superpowers/plans/2026-12-24-screening-rethink-dedup_screen.md).
+- Related: [screening design](../superpowers/specs/2026-12-24-screening-rethink-design.md), [engine plan](../superpowers/plans/archive/2027-01-01-shipped-sweep/2026-12-24-screening-rethink-dedup_engine.md), [screen plan](../superpowers/plans/archive/2027-01-01-shipped-sweep/2026-12-24-screening-rethink-dedup_screen.md).

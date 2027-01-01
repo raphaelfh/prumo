@@ -174,19 +174,25 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(screen.getByText('All needed fields filled')).toBeInTheDocument();
   });
 
-  it('leads extraction with published of included, and says when there is no template', () => {
+  it('leads extraction with published of included, and says when no tool is chosen', () => {
     renderCards();
 
     expect(within(card('Data extraction')).getByText('4 of 12 published')).toBeInTheDocument();
-    expect(within(card('Data extraction')).queryByText(/included report/)).toBeNull();
-    expect(within(card('Quality assessment')).getByText('No template yet')).toBeInTheDocument();
-    expect(within(card('Quality assessment')).getByText('12 included reports')).toBeInTheDocument();
+    expect(within(card('Data extraction')).queryByText(/included article/)).toBeNull();
+    expect(within(card('Quality assessment')).getByText('No tool yet')).toBeInTheDocument();
+    expect(within(card('Quality assessment')).getByText('12 included articles')).toBeInTheDocument();
   });
 
-  it('says no report is included yet', () => {
+  it('says when there is no extraction form', () => {
+    renderCards({extraction: {active_templates: 0, in_scope: 3, published: 0}});
+
+    expect(within(card('Data extraction')).getByText('No form yet')).toBeInTheDocument();
+  });
+
+  it('says no article is included yet', () => {
     renderCards({extraction: {active_templates: 1, in_scope: 0, published: 0}});
 
-    expect(within(screen.getByRole('region', {name: 'Data extraction'})).getByText('No included reports yet')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'Data extraction'})).getByText('No included articles yet')).toBeInTheDocument();
   });
 
   it('each card title links to its section, and no card has a button', () => {
@@ -431,7 +437,7 @@ describe('OverviewCards singular and plural counts', () => {
     ['references', (n) => ({references: {total: n, identified: n, removed_duplicates: 0, unique: n, duplicate_groups: 0}}), '1 reference', '2 references'],
     ['conflicts', (n) => screeningWith({to_screen: 0, conflicts_for_you: n}), '1 to resolve', '2 to resolve'],
     ['missing PDFs', (n) => ({full_text: {enabled: true, missing_pdfs: n, progress: phaseFixture()}}), '1 full text still needs a PDF', '2 full texts still need a PDF'],
-    ['included reports', (n) => ({extraction: {active_templates: 0, in_scope: n, published: 0}, quality: {active_templates: 1, in_scope: n, published: 0}}), '1 included report', '2 included reports'],
+    ['included articles', (n) => ({extraction: {active_templates: 0, in_scope: n, published: 0}, quality: {active_templates: 1, in_scope: n, published: 0}}), '1 included article', '2 included articles'],
   ];
 
   it.each(cases)('uses the singular form for one and the plural for two: %s', (_name, build, one, two) => {

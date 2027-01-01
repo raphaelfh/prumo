@@ -303,6 +303,14 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText(/awaiting/i)).toBeNull();
   });
 
+  it('says nothing of reasons when nobody gave one', async () => {
+    const none = {...COUNTS, excluded_by_reason: [], excluded_reasons_differ: 0, excluded_without_reason: 2};
+    server.use(http.get(PRISMA_URL, () => ok(none)));
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'Records excluded 2'})).toBeInTheDocument();
+    expect(screen.queryByText('No reason given')).toBeNull();
+  });
+
   it('shows the unique-studies line in the counts and in the empty state', async () => {
     const verified = {
       studies_included: 4,
@@ -313,17 +321,17 @@ describe('PrismaCountsPanel', () => {
     server.use(http.get(PRISMA_URL, () => ok({...COUNTS, ...verified})));
     const {unmount} = renderPanel();
     expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
-    expect(screen.getByText('Links verified on Mar 12, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Answered on Mar 12, 2026')).toBeInTheDocument();
     unmount();
     server.use(http.get(PRISMA_URL, () => ok({...EMPTY, ...verified})));
     renderPanel();
     expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
   });
 
-  it('shows not verified when nothing is screened yet', async () => {
+  it('shows that studies are not counted when nothing is screened yet', async () => {
     server.use(http.get(PRISMA_URL, () => ok(EMPTY)));
     renderPanel();
-    expect(await screen.findByRole('row', {name: 'Unique studies Not verified'})).toBeInTheDocument();
+    expect(await screen.findByRole('row', {name: 'Unique studies Not counted yet'})).toBeInTheDocument();
   });
 
   it('full text off: records included at title/abstract, no maybe line, no reports box', async () => {

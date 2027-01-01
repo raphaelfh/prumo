@@ -8,7 +8,7 @@
  * - group ("Add repeating group…"): Label + Entry label + Description;
  *   cardinality 'many' is fixed (the server
  *   422s anything else — the form never offers the impossible);
- * - perGroup ("New per-{noun} section"): parent preset from the invoking
+ * - perGroup ("New section for each {noun}"): parent preset from the invoking
  *   REPEATING section — at any depth since 0069, so a nested group's
  *   children are created the same way a root group's are; cardinality
  *   select stays, worded per-{noun}. Choosing 'many' here is how a
@@ -30,7 +30,7 @@
  * @component
  */
 
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {z} from 'zod';
@@ -47,14 +47,13 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {Switch} from '@/components/ui/switch';
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from '@/components/ui/select';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,} from '@/components/ui/form';
 import {Info, Loader2, Plus} from 'lucide-react';
 import {createSection} from '@/services/templateService';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
-import {generateSnakeCaseName} from '@/lib/extraction/slug';
+import {uniqueKey} from '@/lib/extraction/slug';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 
 // =================== MODES ===================
@@ -73,12 +72,8 @@ export type AddSectionMode =
  * default value and is_required false, and the server 422s any contract
  * breach anyway. */
 const getAddSectionSchema = () => z.object({
-  name: z.string()
-      .min(1, t('extraction', 'nameRequired'))
-      .min(2, t('extraction', 'nameMin2'))
-      .max(50, t('extraction', 'nameMax50'))
-      .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, t('extraction', 'nameFormat')),
   label: z.string()
+      .trim()
       .min(1, t('extraction', 'labelRequired'))
       .min(2, t('extraction', 'labelMin2'))
       .max(100, t('extraction', 'labelMax100')),
@@ -121,6 +116,8 @@ interface AddSectionDialogProps {
   open: boolean;
   mode: AddSectionMode;
   onOpenChange: (open: boolean) => void;
+  /** Technical names in use: the new one is made from the label, apart from these. */
+  takenNames: readonly string[];
   onSectionAdded: () => void;
 }
 
@@ -132,16 +129,15 @@ export function AddSectionDialog({
   open,
   mode,
   onOpenChange,
+  takenNames,
   onSectionAdded,
 }: AddSectionDialogProps) {
   const [loading, setLoading] = useState(false);
-  const [autoGenerateName, setAutoGenerateName] = useState(true);
   const noun = mode.kind === 'perGroup' ? mode.entryNoun : DEFAULT_ENTRY_NOUN;
 
   const form = useForm<AddSectionInput, unknown, AddSectionOutput>({
       resolver: zodResolver(getAddSectionSchema()),
     defaultValues: {
-      name: '',
       label: '',
       description: '',
       entry_label: '',
@@ -153,17 +149,8 @@ export function AddSectionDialog({
 
   // useWatch instead of form.watch — the latter is incompatible with the
   // React Compiler (react-hooks/incompatible-library).
-  const label = useWatch({control: form.control, name: 'label'});
   const cardinality = useWatch({control: form.control, name: 'cardinality'});
   const repeats = cardinality === 'many';
-
-    // Auto-generate name when label changes
-  useEffect(() => {
-    if (autoGenerateName && label) {
-      const generatedName = generateSnakeCaseName(label);
-      form.setValue('name', generatedName);
-    }
-  }, [label, autoGenerateName, form]);
 
   const handleSubmit = async (data: AddSectionOutput) => {
     setLoading(true);
@@ -171,7 +158,7 @@ export function AddSectionDialog({
     const result = await createSection({
       projectId,
       templateId,
-      name: data.name,
+      name: uniqueKey(data.label, new Set(takenNames), 'section'),
       label: data.label,
       description: data.description?.trim() || null,
       cardinality: data.cardinality,
@@ -249,46 +236,6 @@ export function AddSectionDialog({
                   </FormControl>
                   <FormDescription>
                       {t('extraction', 'sectionLabelHint')}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-              {/* Technical name */}
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex items-center gap-2">
-                      {t('extraction', 'sectionNameLabel')}
-                    <div className="flex items-center gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Switch
-                            aria-label={t('extraction', 'autoNameAriaLabel')}
-                            checked={autoGenerateName}
-                            onCheckedChange={setAutoGenerateName}
-                          />
-                        </TooltipTrigger>
-                        <TooltipContent>{t('extraction', 'autoNameTooltip')}</TooltipContent>
-                      </Tooltip>
-                      <span className="text-xs text-muted-foreground">
-                        {t('extraction', 'autoNameLabel')}
-                      </span>
-                    </div>
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                        placeholder={t('extraction', 'placeholderSectionNameExample')}
-                      {...field}
-                      disabled={autoGenerateName}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                      {t('extraction', 'sectionNameHint')}{' '}
-                      {autoGenerateName && t('extraction', 'sectionNameAutoGenerated')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

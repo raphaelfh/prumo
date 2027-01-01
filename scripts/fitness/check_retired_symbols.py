@@ -128,7 +128,7 @@ RETIRED: tuple[Retired, ...] = (
         "entry-group trees B2",
         "replaced by EntryHierarchyService, which creates an entry of ANY group",
     ),
-    # Borderless density pass (docs/superpowers/specs/2026-09-13-borderless-density-pass-design.md § 6).
+    # Borderless density pass (docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-13-borderless-density-pass-design.md § 6).
     Retired(
         "SettingsCard",
         "borderless density pass PR 1",

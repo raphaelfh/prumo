@@ -5,7 +5,7 @@ owner: '@raphaelfh'
 ---
 
 > **SUPERSEDED** by the 2026-07-03 compare-table spec
-> (`docs/superpowers/specs/2026-07-03-consensus-compare-view-design.md`): the
+> (`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-03-consensus-compare-view-design.md`): the
 > consensus surface is the resolve-mode compare table; `ConsensusPanel` was
 > deleted in #483.
 

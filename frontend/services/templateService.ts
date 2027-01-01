@@ -100,6 +100,7 @@ export class TemplatePublishRefusal extends Error {
      * layer composes what the manager reads. */
     public readonly code: TemplatePublishRefusalCode,
     public readonly sectionLabels: readonly string[] = [],
+    public readonly questionLabels: readonly string[] = [],
   ) {
     super(message);
     this.name = 'TemplatePublishRefusal';
@@ -107,16 +108,19 @@ export class TemplatePublishRefusal extends Error {
 }
 
 /**
- * Runtime-validate `error.details.section_labels`.
+ * Runtime-validate a label list of `error.details`.
  *
  * The generated type says what the server *should* send; this guard is what
  * makes rendering safe. A missing or non-array payload yields `[]` (the copy
  * layer then falls back to the nameless sentence) and non-string entries are
  * dropped rather than interpolated as `undefined`.
  */
-function parsePublishSectionLabels(details: unknown): string[] {
+function parsePublishLabels(
+  details: unknown,
+  key: 'section_labels' | 'question_labels',
+): string[] {
   if (!details || typeof details !== 'object') return [];
-  const raw = (details as {section_labels?: unknown}).section_labels;
+  const raw = (details as Partial<Record<typeof key, unknown>>)[key];
   if (!Array.isArray(raw)) return [];
   return raw.filter((label): label is string => typeof label === 'string');
 }
@@ -128,8 +132,9 @@ function parsePublishSectionLabels(details: unknown): string[] {
  * draft edits (the DB stamps `config_draft_since`) and only this
  * publish moves snapshots, prompts and editable-stage run pins.
  *
- * A 409 is the publish-time many→one cardinality re-check (B-8 review),
- * typed since B-9b0: the code and `section_labels` are the contract, so
+ * A 409 is a refusal of the form as it stands (a section that cannot be
+ * completed, a choice without options, a stale review), typed since B-9b0:
+ * the code and the labels are the contract, so
  * the refusal travels as data and `useTemplateRepublish` composes its own
  * sentence instead of echoing server prose. Only a 409 maps to it —
  * every other failure stays a plain error so a server fault can never be
@@ -155,7 +160,8 @@ export async function republishTemplateVersion(
         throw new TemplatePublishRefusal(
           error.message,
           error.code as TemplatePublishRefusalCode,
-          parsePublishSectionLabels(error.details),
+          parsePublishLabels(error.details, 'section_labels'),
+          parsePublishLabels(error.details, 'question_labels'),
         );
       }
       throw error;

@@ -2,7 +2,7 @@
  * Regression guard: the internal HITL "Run" entity term must NOT leak into
  * user-facing copy. The *verb* "to run" ("Run AI") is fine; only the entity
  * *noun* is banned. See:
- * docs/superpowers/specs/2026-05-30-run-user-facing-vocabulary-design.md
+ * docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-30-run-user-facing-vocabulary-design.md
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

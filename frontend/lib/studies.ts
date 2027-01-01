@@ -1,6 +1,6 @@
 /** Pure helpers over the studies read; no I/O. */
 import type {OverlapFlagRead, StudyRead, StudyReportRead} from '@/services/studiesService';
-import type {Article} from '@/types/article';
+import type {LibraryArticle} from '@/lib/libraryArticle';
 
 export const liveReports = (study: StudyRead): StudyReportRead[] =>
   study.reports.filter((report) => report.removed_at === null);
@@ -30,10 +30,10 @@ export const MAX_SEARCH_RESULTS = 50;
  * Client-side candidate search over the cached library: title, authors, DOI, PMID. The
  * caller excludes the current report and the removed duplicates; the cap applies after.
  */
-export function searchReports(articles: Article[], query: string, excludeIds: ReadonlySet<string>): Article[] {
+export function searchReports(articles: LibraryArticle[], query: string, excludeIds: ReadonlySet<string>): LibraryArticle[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') return [];
-  const matches = (article: Article) =>
+  const matches = (article: LibraryArticle) =>
     [article.title, article.doi, article.pmid, ...(article.authors ?? [])].some((field) =>
       field?.toLowerCase().includes(needle),
     );
@@ -61,7 +61,7 @@ export interface ReportIdentity {
   pmid: string | null;
 }
 
-export const identityOfArticle = (article: Article): ReportIdentity => ({
+export const identityOfArticle = (article: LibraryArticle): ReportIdentity => ({
   id: article.id,
   title: article.title,
   authors: article.authors ?? [],

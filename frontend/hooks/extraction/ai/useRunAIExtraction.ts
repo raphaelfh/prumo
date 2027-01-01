@@ -9,6 +9,7 @@
  *   3. On ``completed`` → calls ``onSuccess`` + success toast, then clears
  *      the job id (stops polling).
  *   4. On ``failed`` / ``cancelled`` → error toast, then clears.
+ * A kickoff refused for its engine opens the explanation, not a toast.
  *
  * Public API is unchanged: ``{ extractForRun, loading, error }`` so
  * callers (ExtractionFullScreen, QA header) need no edits.
@@ -23,7 +24,9 @@ import {toast} from 'sonner';
 
 import {t} from '@/lib/copy';
 import {showExtractionErrorToast} from '@/hooks/extraction/helpers/showExtractionErrorToast';
+import {ApiError} from '@/integrations/api/client';
 import {extractionKeys} from '@/lib/query-keys';
+import {explainEngineProblem} from '@/stores/engineProblem';
 import {
   extractForRun as extractForRunService,
   type ExtractForRunRequest,
@@ -44,6 +47,7 @@ export function useRunAIExtraction(options?: {
 }): UseRunAIExtractionReturn {
   const queryClient = useQueryClient();
   const [jobId, setJobId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState('');
   const [kicking, setKicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,7 +100,7 @@ export function useRunAIExtraction(options?: {
       const msg = jobError ?? t('extraction', 'extractionJobFailedTitle');
       // A classified backend code gets specific copy; otherwise fall back to
       // the generic "AI extraction failed" toast.
-      if (!showExtractionErrorToast(jobErrorCode, msg)) {
+      if (!showExtractionErrorToast(jobErrorCode, msg, projectId)) {
         toast.error(t('extraction', 'extractionJobFailedTitle'), {
           description: msg,
           duration: 8000,
@@ -123,15 +127,17 @@ export function useRunAIExtraction(options?: {
 
   const extractForRun = async (params: ExtractForRunRequest): Promise<void> => {
     setKicking(true);
+    setProjectId(params.projectId);
     setError(null);
     const result = await extractForRunService(params);
     if (!result.ok) {
       const msg = result.error.message;
       setKicking(false);
       setError(msg);
-      toast.error(`${t('extraction', 'fullAIErrorPrefix')}: ${msg}`, {
-        duration: 8000,
-      });
+      const code = result.error instanceof ApiError ? result.error.code : null;
+      if (!explainEngineProblem(code, params.projectId) && !showExtractionErrorToast(code, msg, params.projectId)) {
+        toast.error(`${t('extraction', 'fullAIErrorPrefix')}: ${msg}`, {duration: 8000});
+      }
       return;
     }
     // Set jobId BEFORE clearing kicking so `loading` never momentarily

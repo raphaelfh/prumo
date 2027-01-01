@@ -477,7 +477,7 @@ gh pr merge --squash --delete-branch   # after green
 
 ## Execution Handoff
 
-Plan complete and saved to `docs/superpowers/plans/2026-06-06-197-frontend-typecheck-burndown.md`. Two execution options:
+Plan complete and saved to `docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-06-06-197-frontend-typecheck-burndown.md`. Two execution options:
 
 1. **Subagent-Driven (recommended)** — dispatch a fresh subagent per task (PR), review between tasks, fast iteration. REQUIRED SUB-SKILL: `superpowers:subagent-driven-development`.
 2. **Inline Execution** — execute tasks in this session with checkpoints. REQUIRED SUB-SKILL: `superpowers:executing-plans`.

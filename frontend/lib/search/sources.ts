@@ -9,6 +9,13 @@ import type {components} from '@/types/api/schema';
 export type ImportSearch = components['schemas']['ImportSearch'];
 export type SearchSource = NonNullable<ImportSearch['source']>;
 
+/** A search the file dialogs are opened for: what is sent, and what the line that names it shows. */
+export interface GivenSearch {
+  search: ImportSearch;
+  name: string;
+  searchedOn: string;
+}
+
 const SOURCE_NAME_KEY = {
   pubmed: 'sourcePubmed',
   embase: 'sourceEmbase',

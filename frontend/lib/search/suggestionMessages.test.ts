@@ -9,7 +9,7 @@ type Code = NonNullable<ReturnType<typeof suggestionRun>['error_code']>;
 
 /** A record, so that a new code of the server does not compile until it has a case here. */
 const BY_CODE: Record<Code, string> = {
-  MISSING_API_KEY: t('suggest', 'noKey'),
+  MISSING_API_KEY: t('aiKey', 'missing'),
   ENGINE_RETIRED: t('protocolStart', 'draftEngineRetired'),
   LLM_ENDPOINT_UNAVAILABLE: t('protocolStart', 'draftConnectionUnavailable'),
   INVALID_OUTPUT: t('suggest', 'unreadable'),
@@ -52,7 +52,7 @@ describe('startMessage', () => {
     ['too many requests', error(429, 'RATE_LIMITED'), t('protocolStart', 'draftTooMany')],
     ['no queue', error(503, 'SERVICE_UNAVAILABLE'), t('suggest', 'notStarted')],
     ['a lost answer', error(0, 'NETWORK_ERROR'), 'No answer came back. Try again: it will not start twice.'],
-    ['no key', error(409, 'MISSING_API_KEY'), t('suggest', 'noKey')],
+    ['no key', error(409, 'MISSING_API_KEY'), t('aiKey', 'missing')],
     ['a retired engine', error(409, 'LLM_ENGINE_RETIRED'), t('protocolStart', 'draftEngineRetired')],
     ['a connection gone', error(409, 'LLM_ENDPOINT_UNAVAILABLE'), t('protocolStart', 'draftConnectionUnavailable')],
     ['a role lost', error(403, 'FORBIDDEN', 'Reviewers only.'), 'Reviewers only.'],

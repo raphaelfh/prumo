@@ -68,8 +68,9 @@ vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -97,7 +98,7 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
 import {useInsertTemplateField} from '@/hooks/extraction/useInsertTemplateField';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {templateEntityTypesKeys} from '@/lib/query-keys/extraction';
 import {deleteField, insertField} from '@/services/extractionFieldService';
 
@@ -190,10 +191,12 @@ beforeEach(() => {
     isError: false,
     error: null,
   } as never);
-  vi.mocked(useUpdateTemplateField).mockReturnValue({
-    mutate: vi.fn(),
-    isPending: false,
-  } as never);
+  vi.mocked(useFieldSaves).mockReturnValue({
+    saves: [],
+    save: vi.fn(async () => true),
+    retry: vi.fn(),
+    undo: vi.fn(),
+  });
   vi.mocked(useInsertTemplateField).mockReturnValue({
     enqueueInsert: vi.fn(() => ({clientKey: 'pending-1', name: 'peso'})),
     enqueueUpdate: vi.fn(),

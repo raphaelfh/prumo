@@ -825,26 +825,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/articles/match-files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Match Article Files
-         * @description One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.
-         */
-        post: operations["match_article_files_api_v1_projects__project_id__articles_match_files_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{project_id}/articles/scope": {
         parameters: {
             query?: never;
@@ -2741,12 +2721,12 @@ export interface paths {
         put?: never;
         /**
          * Create Project Template
-         * @description Create a project template that starts with no sections.
+         * @description Create a project template that starts with one section and no question.
          *
          *     Manager-gated like clone and import below: it deactivates the project's
          *     current extraction template, which is project-wide configuration. Same
          *     response shape as those two — the manager lands in the configuration
-         *     editor on a published, empty v1.
+         *     editor, ready to write the first question.
          */
         post: operations["create_project_template_api_v1_projects__project_id__templates_post"];
         delete?: never;
@@ -3212,12 +3192,10 @@ export interface paths {
          *     version they were assessed under. Manager-gated like the sibling
          *     endpoints — section/field editing is project-wide configuration.
          *
-         *     The single 409 (B-9b0 D1) is the publish-time re-check of the many->one
-         *     cardinality rule: ``error.code`` is a ``TemplatePublishRefusalCode`` and
-         *     ``error.details.section_labels`` names EVERY offending section, ordered
-         *     by ``sort_order``, so the Publish button composes its own sentence
-         *     instead of echoing English prose — and the manager fixes all of them in
-         *     one pass rather than rediscovering the next on each retry.
+         *     A refusal is a 409 whose ``error.code`` is a ``TemplatePublishRefusalCode``.
+         *     ``error.details`` names EVERY offending section (``section_labels``) or
+         *     question (``question_labels``), in form order, so the client composes its own
+         *     sentence and the manager fixes all of them in one pass.
          */
         post: operations["republish_template_version_api_v1_projects__project_id__templates__template_id__republish_version_post"];
         delete?: never;
@@ -4945,23 +4923,6 @@ export interface components {
         ApiResponse_ManagerReviewVisibilityRead_: {
             /** @description Response data */
             data?: components["schemas"]["ManagerReviewVisibilityRead"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
-        /** ApiResponse[MatchFilesResult] */
-        ApiResponse_MatchFilesResult_: {
-            /** @description Response data */
-            data?: components["schemas"]["MatchFilesResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6855,8 +6816,18 @@ export interface components {
              * Format: uuid
              */
             article_id: string;
+            /**
+             * Finished By Caller
+             * @description The caller marked their own work on the current run as finished. Nothing here tells what another person did.
+             */
+            finished_by_caller: boolean;
             /** Instances */
             instances: components["schemas"]["ArticleProgressInstanceRead"][];
+            /**
+             * Stage
+             * @description Stage of the article's current run on this template; null when it has none.
+             */
+            stage: ("pending" | "extract" | "consensus" | "finalized") | null;
             /** Values */
             values: components["schemas"]["ArticleProgressValueRead"][];
         };
@@ -7277,7 +7248,7 @@ export interface components {
         };
         /**
          * CreateProjectTemplateRequest
-         * @description Name a template that starts with no sections; the tree is built after.
+         * @description Name a template that starts with one section; its questions come after.
          *
          *     ``extra="forbid"``: ``is_active``, ``project_id`` and ``created_by`` are
          *     the server's to set — the invariants in ``template_create_service`` are
@@ -7286,12 +7257,6 @@ export interface components {
         CreateProjectTemplateRequest: {
             /** Description */
             description?: string | null;
-            /**
-             * Framework
-             * @default CUSTOM
-             * @enum {string}
-             */
-            framework: "CHARMS" | "PICOS" | "CUSTOM";
             /** Name */
             name: string;
         };
@@ -8675,56 +8640,6 @@ export interface components {
             total_results?: number | null;
         };
         /**
-         * FileMatchCandidate
-         * @description A full-text report a file may belong to. Nothing about its screening state.
-         */
-        FileMatchCandidate: {
-            /**
-             * Article Id
-             * Format: uuid
-             */
-            article_id: string;
-            /**
-             * Has Main
-             * @description The report already has a MAIN file.
-             */
-            has_main: boolean;
-            /** Title */
-            title: string;
-        };
-        /**
-         * FileMatchItem
-         * @description One picked file: its name (echoed back) and the identifiers read from its metadata.
-         */
-        FileMatchItem: {
-            /** Doi */
-            doi?: string | null;
-            /** Filename */
-            filename: string;
-            /** Pmid */
-            pmid?: string | null;
-        };
-        /**
-         * FileMatchResult
-         * @description ``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.
-         */
-        FileMatchResult: {
-            /** Candidates */
-            candidates: components["schemas"]["FileMatchCandidate"][];
-            /** Filename */
-            filename: string;
-            /**
-             * Index
-             * @description Zero-based position of the file in the request.
-             */
-            index: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "matched" | "ambiguous" | "unmatched";
-        };
-        /**
          * FormRunsRequest
          * @description Request body for POST /api/v1/articles/form-runs.
          *
@@ -9460,19 +9375,6 @@ export interface components {
              */
             ready: boolean;
         };
-        /** MatchFilesRequest */
-        MatchFilesRequest: {
-            /** Files */
-            files: components["schemas"]["FileMatchItem"][];
-        };
-        /** MatchFilesResult */
-        MatchFilesResult: {
-            /**
-             * Results
-             * @description One entry per requested file, in request order.
-             */
-            results: components["schemas"]["FileMatchResult"][];
-        };
         /**
          * MeshHeadingHit
          * @description A MeSH heading and its descriptor.
@@ -9944,6 +9846,8 @@ export interface components {
             every_search_has_query?: boolean;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
+            /** @description Always sent; null only from an older API. */
+            forms?: components["schemas"]["MethodsForms"] | null;
             full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
@@ -9981,6 +9885,83 @@ export interface components {
              * @description Retired; always null.
              */
             title_abstract_reviewers?: null;
+        };
+        /**
+         * MethodsForm
+         * @description One active form, over the reports of the review whose answers are published.
+         */
+        MethodsForm: {
+            /** Ai Models */
+            ai_models: string[];
+            /**
+             * Ai Reports
+             * @description Of `published`, those in which an AI suggested answers.
+             */
+            ai_reports: number;
+            /**
+             * By One
+             * @description Of them, those in which one person gave answers.
+             */
+            by_one: number;
+            /**
+             * By Two
+             * @description Those in which two or more people did. In neither figure when nobody's own answer is stored.
+             */
+            by_two: number;
+            /**
+             * Differed
+             * @description Of them, those with differing answers.
+             */
+            differed: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "extraction" | "quality_assessment";
+            /** Name */
+            name: string;
+            /**
+             * Published
+             * @description Reports with published answers, as an export counts them.
+             */
+            published: number;
+            /**
+             * Questions By Two
+             * @description Questions that two or more people answered in the same report.
+             */
+            questions_by_two: number;
+            /**
+             * Settled By Answerer
+             * @description Of `differed`, those settled by one of the people who answered.
+             */
+            settled_by_answerer: number;
+            /**
+             * Settled By Other
+             * @description Those settled by somebody who had not answered.
+             */
+            settled_by_other: number;
+            /**
+             * Versions
+             * @description The form's versions behind the answers, ascending.
+             */
+            versions: number[];
+        };
+        /**
+         * MethodsForms
+         * @description Data extraction and quality assessment. Nothing in it is about a report whose answers are
+         *     not published, beyond how many reports the review has.
+         */
+        MethodsForms: {
+            /**
+             * Forms
+             * @description Active forms with a published report, extraction first.
+             */
+            forms: components["schemas"]["MethodsForm"][];
+            /**
+             * In Review
+             * @description Included reports and those selected outside prumo; every record while screening is not set up.
+             */
+            in_review: number;
         };
         /**
          * MethodsPhaseFacts
@@ -12929,6 +12910,12 @@ export interface components {
             global_key_available: boolean;
             /** Id */
             id: string;
+            /**
+             * Is Default
+             * @description A project runs on this provider until somebody chooses another engine.
+             * @default false
+             */
+            is_default: boolean;
             /** Key Optional */
             key_optional: boolean;
             /** Label */
@@ -13160,7 +13147,7 @@ export interface components {
             instrument: string | null;
             /**
              * Overall Labels
-             * @description Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.
+             * @description Column names of the overall judgments: the template's derived overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`.
              */
             overall_labels: string[];
             /** Rows */
@@ -15220,6 +15207,11 @@ export interface components {
              * @default false
              */
             settled_by_me: boolean;
+            /**
+             * Settled By Name
+             * @description Who recorded what was agreed, for a caller who sees the answers of the record. Null when nobody did, or their profile has no name.
+             */
+            settled_by_name?: string | null;
         };
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {
@@ -17460,13 +17452,11 @@ export interface components {
          *     endpoint's private outcome. Slice-local codes stay slice-local so the
          *     global contract does not grow a member per feature.
          *
-         *     One member today, and an enum rather than a bare literal so the
-         *     generated client already branches on a closed set — Publish has exactly
-         *     one refusal that can reach it (``PendingConfigDraftError`` fires only
-         *     under ``fail_if_pending_draft``, which only the clone service passes).
+         *     ``PendingConfigDraftError`` has no member: it fires only under
+         *     ``fail_if_pending_draft``, which only the clone service passes.
          * @enum {string}
          */
-        TemplatePublishRefusalCode: "PUBLISH_BLOCKED_BY_MULTI_ENTRY" | "PUBLISH_DIFF_DRIFTED" | "PUBLISH_MISSING_ACKNOWLEDGEMENT";
+        TemplatePublishRefusalCode: "PUBLISH_BLOCKED_BY_MULTI_ENTRY" | "PUBLISH_DIFF_DRIFTED" | "PUBLISH_MISSING_ACKNOWLEDGEMENT" | "PUBLISH_CHOICE_WITHOUT_OPTIONS";
         /**
          * TemplatePublishRefusalDetails
          * @description The ``error.details`` payload of a publish refusal (B-9b0 D2).
@@ -17476,13 +17466,15 @@ export interface components {
          *     heap row, so one name out of several was reported at random and the
          *     manager had to publish-read-fix-publish to find the rest.
          *
-         *     One model across all three codes rather than a discriminated union: the
+         *     One model across all the codes rather than a discriminated union: the
          *     generated client already branches on ``code``, and three near-empty
          *     payload models would buy nothing but three more names.
          */
         TemplatePublishRefusalDetails: {
             /** Fingerprint */
             fingerprint?: string | null;
+            /** Question Labels */
+            question_labels?: string[];
             /** Row Ids */
             row_ids?: string[];
             /** Section Labels */
@@ -17694,22 +17686,13 @@ export interface components {
         };
         /**
          * TestConnectionResponse
-         * @description Connection test response.
+         * @description Whether the saved credentials can read the saved library, and if not, why.
          */
         TestConnectionResponse: {
-            /**
-             * Access
-             * @default {}
-             */
-            access: {
-                [key: string]: unknown;
-            };
-            /** Error */
-            error?: string | null;
+            /** Problem */
+            problem?: ("not_configured" | "key_refused" | "other_user" | "no_library_access" | "no_answer") | null;
             /** Success */
             success: boolean;
-            /** User Id */
-            user_id?: string | null;
             /** User Name */
             user_name?: string | null;
         };
@@ -19578,53 +19561,6 @@ export interface operations {
                 content?: never;
             };
             /** @description The hash is not 64 lower-case hexadecimal digits */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    match_article_files_api_v1_projects__project_id__articles_match_files_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MatchFilesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_MatchFilesResult_"];
-                };
-            };
-            /** @description A member without a reviewer-capable role (a viewer) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not a member of the project, or no such project */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No files, more than 200, a blank file name, or an unknown or oversized field */
             422: {
                 headers: {
                     [name: string]: unknown;

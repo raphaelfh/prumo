@@ -85,6 +85,7 @@ async def test_providers_payload_has_exactly_the_spec_fields(
     client_as_reviewer: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", None)
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "google")
     rows = (await client_as_reviewer.get("/api/v1/me/providers")).json()["data"]
     assert [r["id"] for r in rows] == [s.id for s in REGISTRY]
     assert all(
@@ -99,9 +100,11 @@ async def test_providers_payload_has_exactly_the_spec_fields(
             "scopes",
             "global_key_available",
             "draft_key_available",
+            "is_default",
         }
         for r in rows
     )
+    assert [r["id"] for r in rows if r["is_default"]] == ["google"]
     by_id = {r["id"]: r for r in rows}
     assert by_id["openai_compatible"]["scopes"] == ["user"] and (
         by_id["openai_compatible"]["key_optional"] is True

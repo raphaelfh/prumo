@@ -3,15 +3,18 @@
  * DEFAULT (a catalogue pair), its mode and the lock as rows, then Shared keys —
  * the project's hosted-provider keys, every provider with "project" in its
  * scopes, llama_cloud included, each tagged by what it serves — then the AI
- * agents policy (`AiAgentsPolicyGroup`). Each group's read loads and fails
+ * agents policy (`AiAgentsPolicyGroup`).
+ * When the AI cannot run, the page opens with the reason and, for a manager,
+ * the form for the missing key. Each group's read loads and fails
  * independently of the others', inside its own group.
  */
-import {Plus, Trash2} from 'lucide-react';
-import {useState} from 'react';
+import {Trash2} from 'lucide-react';
 import {toast} from 'sonner';
 
+import {AddAiKey} from '@/components/ai/AddAiKey';
+import {EngineProblem} from '@/components/ai/EngineProblem';
 import {AiAgentsPolicyGroup} from '@/components/project/settings/AiAgentsPolicyGroup';
-import {SettingsActions, SettingsGroup, SettingsPage, SettingsRow} from '@/components/settings';
+import {SettingsGroup, SettingsPage, SettingsRow} from '@/components/settings';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,18 +29,15 @@ import {
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
-import {Input} from '@/components/ui/input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Skeleton} from '@/components/ui/skeleton';
 import {Switch} from '@/components/ui/switch';
 import {useLlmEngine, useSetLlmEngine} from '@/hooks/extraction/useLlmEngine';
-import {
-  useCreateProjectConnection,
-  useDeleteProjectConnection,
-  useProjectConnections,
-} from '@/hooks/project/useProjectConnections';
+import {useDeleteProjectConnection, useProjectConnections} from '@/hooks/project/useProjectConnections';
 import {useProviders} from '@/hooks/user/useLlmConnections';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
+import {useShowWayBack} from '@/hooks/useWayBack';
+import {engineProblemOf} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
 import type {ProviderRead} from '@/services/llmConnectionsService';
 import type {LlmEngineRead} from '@/services/llmEngineService';
@@ -152,34 +152,11 @@ function EngineCard({
   );
 }
 
-function SharedKeys({projectId, providers}: {projectId: string; providers: ProviderRead[]}) {
+function SharedKeys({projectId, providers, engine}: {projectId: string; providers: ProviderRead[]; engine: LlmEngineRead | undefined}) {
   const connections = useProjectConnections(projectId);
-  const create = useCreateProjectConnection(projectId);
   const remove = useDeleteProjectConnection(projectId);
   const options = providers.filter((p) => p.scopes.includes('project'));
-  const [adding, setAdding] = useState(false);
-  const [provider, setProvider] = useState(options[0]?.id ?? 'openai');
-  const [label, setLabel] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  const submit = () =>
-    create.mutate(
-      {provider, label, api_key: apiKey, base_url: null, allowed_models: []},
-      {
-        onSuccess: () => {
-          toast.success(t('llmConnections', 'sharedCreateSuccess'));
-          setAdding(false);
-          setLabel('');
-          setApiKey('');
-        },
-        onError: () => toast.error(t('llmConnections', 'sharedCreateError')),
-      },
-    );
-  const addButton = (
-    <Button size="sm" variant="ghost" className="-ml-2.5" onClick={() => setAdding(true)} disabled={adding}>
-      <Plus strokeWidth={1.5} />
-      {t('llmConnections', 'sharedAddButton')}
-    </Button>
-  );
+  const keyed = new Set((connections.data ?? []).map((row) => row.provider));
   return (
     <>
       {connections.isPending && (
@@ -196,20 +173,14 @@ function SharedKeys({projectId, providers}: {projectId: string; providers: Provi
           </Button>
         </p>
       )}
-      {connections.data && connections.data.length === 0 && !adding && (
-        <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
-          <span>{t('llmConnections', 'sharedEmpty')}</span>
-          {addButton}
-        </div>
-      )}
       {connections.data && connections.data.length > 0 && (
-        <ul role="list" aria-label={t('llmConnections', 'sharedTitle')}>
+        <ul role="list" aria-label={t('aiKey', 'projectTitle')}>
           {connections.data.map((row) => {
             const spec = providers.find((p) => p.id === row.provider);
             return (
               <li key={row.id} className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-muted/60">
                 <span className="truncate font-medium">{row.label}</span>
-                <span className="text-muted-foreground">{spec?.label ?? row.provider}</span>
+                {row.label !== spec?.label && <span className="text-muted-foreground">{spec?.label ?? row.provider}</span>}
                 <Badge variant="outline">{t('llmConnections', SERVES_COPY[servesOf(spec)])}</Badge>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
@@ -244,64 +215,15 @@ function SharedKeys({projectId, providers}: {projectId: string; providers: Provi
           })}
         </ul>
       )}
-      {adding ? (
-        <form
-          className="space-y-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <SettingsRow label={t('llmConnections', 'providerLabel')} htmlFor="shared-provider">
-            <Select value={provider} onValueChange={setProvider}>
-              <SelectTrigger id="shared-provider" size="sm">
-                <SelectValue placeholder={t('llmConnections', 'providerPlaceholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.label}{' '}
-                    <span className="text-[12px] text-muted-foreground">
-                      ({t('llmConnections', SERVES_COPY[servesOf(p)])})
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </SettingsRow>
-          <SettingsRow label={t('llmConnections', 'labelLabel')} htmlFor="shared-label">
-            <Input
-              id="shared-label"
-              size="sm"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder={t('llmConnections', 'labelPlaceholder')}
-              maxLength={80}
-            />
-          </SettingsRow>
-          <SettingsRow label={t('llmConnections', 'keyLabel')} htmlFor="shared-key">
-            <Input
-              id="shared-key"
-              size="sm"
-              type="password"
-              autoComplete="off"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={t('llmConnections', 'keyPlaceholder')}
-            />
-          </SettingsRow>
-          <SettingsActions>
-            <Button type="submit" size="sm" disabled={create.isPending || label === '' || apiKey === ''}>
-              {create.isPending ? t('llmConnections', 'saving') : t('llmConnections', 'saveButton')}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)}>
-              {t('llmConnections', 'cancelButton')}
-            </Button>
-          </SettingsActions>
-        </form>
-      ) : (connections.data?.length ?? 0) > 0 || connections.isError ? (
-        addButton
-      ) : null}
+      {/* Not before the engine is known: it says which company to take, and whether the form opens. */}
+      {connections.data && providers.length > 0 && engine && (
+        <AddAiKey
+          projectId={projectId}
+          providers={options.filter((p) => !keyed.has(p.id))}
+          projectUses={providers.find((p) => p.id === engine.default.provider) ?? null}
+          open={engineProblemOf(engine) === 'MISSING_API_KEY'}
+        />
+      )}
     </>
   );
 }
@@ -310,7 +232,9 @@ export function AiEngineSection({projectId}: {projectId: string}) {
   const {isManager} = useProjectMemberRole(projectId);
   const engine = useLlmEngine(projectId);
   const providers = useProviders();
+  const problem = engineProblemOf(engine.data);
   const providerRows = providers.data ?? [];
+  useShowWayBack();
   return (
     <SettingsPage>
       <SettingsGroup>
@@ -329,13 +253,18 @@ export function AiEngineSection({projectId}: {projectId: string}) {
             </Button>
           </p>
         )}
+        {problem && (
+          <div className="pb-3 text-[13px]">
+            <EngineProblem problem={problem} projectId={projectId} onProjectPage />
+          </div>
+        )}
         {engine.data && (
           <EngineCard projectId={projectId} read={engine.data} isManager={isManager} providers={providerRows} />
         )}
       </SettingsGroup>
       {isManager && (
-        <SettingsGroup title={t('llmConnections', 'sharedTitle')} hint={t('llmConnections', 'sharedDescription')}>
-          <SharedKeys projectId={projectId} providers={providerRows} />
+        <SettingsGroup title={t('aiKey', 'projectTitle')} hint={t('llmConnections', 'sharedDescription')}>
+          <SharedKeys projectId={projectId} providers={providerRows} engine={engine.data} />
         </SettingsGroup>
       )}
       <AiAgentsPolicyGroup projectId={projectId} isManager={isManager} />

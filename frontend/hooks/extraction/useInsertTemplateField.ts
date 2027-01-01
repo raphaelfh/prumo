@@ -32,14 +32,16 @@
 import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
+import {keepRefusedEdit} from '@/hooks/extraction/useFieldSaves';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
-import {uniqueFieldKey} from '@/lib/extraction/slug';
+import {uniqueKey} from '@/lib/extraction/slug';
 import {
   checkProjectPermissions,
   insertField,
   updateField,
 } from '@/services/extractionFieldService';
+import {trackTemplateWrite} from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
   type ExtractionField,
@@ -111,6 +113,8 @@ interface QueueSession {
   /** Which section each queued insert targets — a key EDIT on a
    * still-pending row must land in that section's takenNames (rule 4). */
   sectionByClientKey: Map<string, string>;
+  /** What each queued question was called: names it if an edit is refused. */
+  labelByClientKey: Map<string, string>;
   /** Committed max sort_order per section, frozen at first enqueue. */
   sortBase: Map<string, number>;
   /** Inserts committed this session, per section (rule 3). */
@@ -143,6 +147,7 @@ function ensureSession(deps: SessionDeps): QueueSession {
     taskErrorToastShown: false,
     takenNames: new Map(),
     sectionByClientKey: new Map(),
+    labelByClientKey: new Map(),
     sortBase: new Map(),
     committedCount: new Map(),
     serverIdByClientKey: new Map(),
@@ -177,10 +182,10 @@ function enqueueTask(
   task: () => Promise<void>,
 ): void {
   s.activeTasks += 1;
-  queueTail = queueTail
-    .then(task)
-    .catch((error: unknown) => failTask(s, clientKey, error))
-    .then(() => finishTask(s));
+  const done = queueTail.then(task).catch((error: unknown) => failTask(s, clientKey, error));
+  // Publish waits for a question on its way, like for any other change.
+  void trackTemplateWrite(s.deps.templateId ?? '', () => done);
+  queueTail = done.then(() => finishTask(s));
 }
 
 async function finishTask(s: QueueSession): Promise<void> {
@@ -258,7 +263,12 @@ async function runInsert(
   const result = await insertField(projectId, templateId, newField);
   if (!result.ok) {
     console.error('[useInsertTemplateField] insert failed:', result.error);
-    toast.error(`${t('extraction', 'errors_addField')}: ${result.error.message}`);
+    // The row goes, so the message carries what was typed.
+    toast.error(
+      t('templateConfig', 'questionNotAdded')
+        .replace('{{field}}', label)
+        .replace('{{reason}}', result.error.message),
+    );
     s.deps.onFailed(clientKey);
     return;
   }
@@ -281,7 +291,9 @@ async function runUpdate(
   const result = await updateField(projectId, templateId, serverId, updates);
   if (!result.ok) {
     console.error('[useInsertTemplateField] pending-row update failed:', result.error);
-    toast.error(`${t('extraction', 'errors_updateField')}: ${result.error.message}`);
+    // The row exists by now: its refused edit waits under its real id.
+    const label = updates.label ?? s.labelByClientKey.get(clientKey) ?? '';
+    keepRefusedEdit(templateId, {fieldId: serverId, label}, updates, result.error.message);
   }
 }
 
@@ -296,12 +308,13 @@ function enqueueInsertTask(args: EnqueueInsertArgs, deps: SessionDeps): Enqueued
     s.takenNames.set(args.entityTypeId, taken);
   }
   // Rule 4: the suffix must see IN-QUEUE names, not just committed ones.
-  const name = uniqueFieldKey(args.label, new Set([...args.existingNames, ...taken]));
+  const name = uniqueKey(args.label, new Set([...args.existingNames, ...taken]), 'field');
   taken.add(name);
   clientKeySeq += 1;
   const clientKey = `pending-field-${clientKeySeq}`;
   s.sectionByClientKey.set(clientKey, args.entityTypeId);
   const {entityTypeId, label} = args;
+  s.labelByClientKey.set(clientKey, label);
   enqueueTask(s, clientKey, () => runInsert(s, clientKey, entityTypeId, name, label));
   return {clientKey, name};
 }

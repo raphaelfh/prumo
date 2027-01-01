@@ -1,7 +1,7 @@
-import {QueryClientProvider, useQuery, type InvalidateQueryFilters} from '@tanstack/react-query';
+import {onlineManager, QueryClientProvider, useMutation, useQuery, type InvalidateQueryFilters} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
 import type {ReactNode} from 'react';
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {articleKeys} from '@/lib/query-keys';
@@ -89,5 +89,32 @@ describe('AppQueryClient', () => {
     expect(reads[0].signal.aborted).toBe(false);
     await answer(0, 'first');
     await waitFor(() => expect(result.current.data).toBe('first'));
+  });
+});
+
+describe('without a network', () => {
+  afterEach(() => onlineManager.setOnline(true));
+  const mount = <T,>(hook: () => T) => {
+    const client = new AppQueryClient({defaultOptions: {...queryDefaultOptions, queries: {...queryDefaultOptions.queries, retry: false}}});
+    return renderHook(hook, {
+      wrapper: ({children}: {children: ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    }).result;
+  };
+
+  it('a read fails instead of waiting in silence, and is read again when the network is back', async () => {
+    onlineManager.setOnline(false);
+    const queryFn = vi.fn().mockRejectedValueOnce(new Error('no network')).mockResolvedValue('rows');
+    const result = mount(() => useQuery({queryKey: KEY, queryFn}));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(result.current.data).toBe('rows'));
+  });
+
+  it('a write fails and says so instead of being sent some time later', async () => {
+    onlineManager.setOnline(false);
+    const onError = vi.fn();
+    const result = mount(() => useMutation({mutationFn: () => Promise.reject(new Error('no network')), onError}));
+    act(() => result.current.mutate());
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
   });
 });

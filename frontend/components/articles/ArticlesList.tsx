@@ -14,9 +14,10 @@ import {invalidateScreening} from "@/lib/query-keys/screening";
 import {useProjectMemberRole} from "@/hooks/useProjectMemberRole";
 import {canEditArticles} from "@/types/project";
 import {t} from "@/lib/copy";
+import {focusableUntilBlur} from "@/lib/dialogOpener";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
 import {useListKeyboardShortcuts} from "@/hooks/useListKeyboardShortcuts";
-import type {FilterFieldConfig, FilterValues} from "@/components/shared/list";
+import type {FilterValues} from "@/components/shared/list";
 import {
     ActiveFilterChips,
     buildActiveFiltersList,
@@ -35,11 +36,20 @@ import {
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {ArticleFileUploadDialogNew} from "./ArticleFileUploadDialogNew";
 import {ArticlesListDialogs} from "./ArticlesListDialogs";
+import {ArticleExtrasNotice} from "./ArticleExtrasNotice";
 import {ArticlesExportDialog} from "./ArticlesExportDialog";
 import {ArticlesSelectionBar} from "./ArticlesSelectionBar";
 import {ExternalSelectionEntry} from "./ExternalSelectionEntry";
 import {ArticlesCardList} from "./ArticlesCardList";
 import {ARTICLE_COLUMN_CLASS} from './articleColumnClasses';
+import {
+    ARTICLES_FILTER_FIELDS,
+    DEFAULT_COLUMN_WIDTHS,
+    DEFAULT_SORT,
+    DEFAULT_VISIBLE_COLUMNS,
+    INITIAL_ARTICLES_FILTER_VALUES,
+    TABLE_COLUMNS,
+} from "./articlesListConfig";
 import {ArticlesTableRows} from "./ArticlesTableRow";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useImportSelect} from "@/hooks/articles/useImportSelect";
@@ -47,19 +57,23 @@ import {useSourcesQuery} from "@/hooks/protocol/useProtocolQuery";
 import {ProjectEntryActions} from "@/components/articles/ProjectEntryActions";
 import {Button} from "@/components/ui/button";
 import {EligibilityLink} from "@/components/protocol/EligibilityLink";
-import type {Article} from "@/types/article";
-import {ARTICLES_DATA_COLUMN_DEFS} from "@/lib/articlesListDisplay";
+import {useArticleExtras} from "@/hooks/shared/useArticleExtras";
+import type {LibraryArticle} from "@/lib/libraryArticle";
 import {
     articleFacets,
     articleSearchTexts,
     filterArticles,
+    SEARCH_EXTRAS,
     sortArticles,
     type SortDirection,
     type SortField,
 } from "@/lib/articlesListFilter";
 
+const VISIBLE_COLUMNS_KEY = "articles-list-visible-columns-v3";
+const COLUMN_WIDTHS_KEY = "articles-list-column-widths-v3";
+
 interface ArticlesListProps {
-  articles: Article[];
+  articles: LibraryArticle[];
   onArticleClick: (articleId: string) => void;
   projectId: string;
   onArticlesChange: () => void;
@@ -69,160 +83,6 @@ interface ArticlesListProps {
     onOpenAddArticle: () => void;
     /** Opens Sources, from an empty list of a project that plans its databases. */
     onOpenSources?: () => void;
-}
-
-const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
-    {id: 'title', label: 'Title', type: 'text', placeholder: t('articles', 'listSearchTitlePlaceholder')},
-    {id: 'authors', label: 'Authors', type: 'text', placeholder: t('articles', 'listSearchAuthorPlaceholder')},
-    {id: 'journal_title', label: 'Journal', type: 'text', placeholder: t('articles', 'listSearchJournalPlaceholder')},
-    {
-        id: 'publication_year',
-        label: 'Year',
-        type: 'numericRange',
-        minBound: 1990,
-        maxBound: new Date().getFullYear(),
-        step: 1
-    },
-    {
-        id: 'keywords',
-        label: 'Keywords',
-        type: 'facetMultiSelect',
-        placeholder: t('articles', 'listFilterKeywordsSearchPlaceholder'),
-        facetNoDataMessage: t('articles', 'listFilterKeywordsNoData'),
-        facetNoMatchesMessage: t('articles', 'listFilterKeywordsNoMatches'),
-    },
-    {
-        id: 'has_main_file', label: 'PDF', type: 'categorical', options: [
-            {value: 'yes', label: t('articles', 'listHasPdf')},
-            {value: 'no', label: t('articles', 'listNoPdf')},
-        ]
-    },
-    {
-        id: 'ingestion_source', label: 'Source', type: 'categorical', options: [
-            {value: 'ZOTERO', label: 'Zotero'},
-            {value: 'MANUAL', label: 'Manual'},
-            {value: 'RIS', label: 'RIS'},
-            {value: 'PUBMED', label: t('articles', 'listSourcePubmed')},
-            {value: 'CLINICALTRIALS', label: t('articles', 'listSourceClinicaltrials')},
-        ]
-    },
-    {
-        id: 'sync_state', label: t('articles', 'listFilterSyncState'), type: 'categorical', options: [
-            {value: 'active', label: t('articles', 'listFilterSyncActive')},
-            {value: 'removed_at_source', label: t('articles', 'listFilterSyncRemoved')},
-            {value: 'conflict', label: t('articles', 'listFilterSyncConflict')},
-        ]
-    },
-];
-
-const INITIAL_ARTICLES_FILTER_VALUES: FilterValues = {
-    title: '',
-    authors: '',
-    journal_title: '',
-    publication_year: {},
-    keywords: '',
-    has_main_file: [],
-    ingestion_source: [],
-    sync_state: [],
-};
-
-const DEFAULT_SORT = {field: 'publication_year', direction: 'desc'} as const;
-
-const VISIBLE_COLUMNS_KEY = "articles-list-visible-columns-v3";
-const COLUMN_WIDTHS_KEY = "articles-list-column-widths-v3";
-
-/** Data column configuration for header (DRY). id = key in columnWidths. Its width class is in `ARTICLE_COLUMN_CLASS`. */
-const TABLE_COLUMNS: Array<{
-    id: string;
-    label: string;
-    sortField?: SortField;
-    filterKey?: string;
-    visibleKey?: string;
-    flexible?: boolean;
-}> = [
-    {id: 'title', label: 'Title', sortField: 'title', filterKey: 'title', flexible: true},
-    {
-        id: 'pdf',
-        label: 'PDF',
-        sortField: 'has_main_file',
-        filterKey: 'has_main_file',
-        visibleKey: 'pdf',
-    },
-    {
-        id: 'source',
-        label: 'Source',
-        visibleKey: 'source',
-    },
-    {
-        id: 'authors',
-        label: 'Authors',
-        sortField: 'authors',
-        filterKey: 'authors',
-        visibleKey: 'authors',
-    },
-    {
-        id: 'journal',
-        label: 'Journal',
-        sortField: 'journal_title',
-        filterKey: 'journal_title',
-        visibleKey: 'journal',
-    },
-    {
-        id: 'year',
-        label: 'Year',
-        sortField: 'publication_year',
-        filterKey: 'publication_year',
-        visibleKey: 'year',
-    },
-    {id: 'screening', label: t('screening', 'columnScreening'), visibleKey: 'screening'},
-    {id: 'keywords', label: 'Keywords', filterKey: 'keywords', visibleKey: 'keywords'},
-    {id: 'doi', label: 'DOI', visibleKey: 'doi'},
-    {id: 'abstract', label: 'Abstract', visibleKey: 'abstract'},
-    ...ARTICLES_DATA_COLUMN_DEFS.map((d) => ({
-        id: d.id,
-        label: d.label,
-        visibleKey: d.id,
-    })),
-];
-
-/** Default: only core bibliographic columns; extended metadata off unless user enables. */
-function buildDefaultVisibleColumns(): Record<string, boolean> {
-    const d: Record<string, boolean> = {
-        title: true,
-        pdf: true,
-        source: false,
-        authors: true,
-        journal: true,
-        year: true,
-        screening: true,
-        keywords: true,
-        doi: true,
-        abstract: false,
-    };
-    for (const {id} of ARTICLES_DATA_COLUMN_DEFS) {
-        d[id] = false;
-    }
-    return d;
-}
-
-const DEFAULT_VISIBLE_COLUMNS = buildDefaultVisibleColumns();
-
-const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
-    title: 320,
-    pdf: 100,
-    source: 120,
-    authors: 140,
-    journal: 160,
-    year: 100,
-    screening: 150,
-    keywords: 160,
-    doi: 200,
-    abstract: 220,
-};
-for (const {id} of ARTICLES_DATA_COLUMN_DEFS) {
-    if (DEFAULT_COLUMN_WIDTHS[id] == null) {
-        DEFAULT_COLUMN_WIDTHS[id] = id.includes('payload') || id.includes('conflict') ? 160 : 120;
-    }
 }
 
 /**
@@ -401,18 +261,7 @@ export function ArticlesList({
     // Suggestions of the filter panel (derived from articles)
     const facetedValues = articleFacets(articles);
 
-    const ARTICLES_FILTER_LABELS: Record<string, string> = {
-        title: 'Title',
-        authors: 'Authors',
-        journal_title: 'Journal',
-        publication_year: 'Year',
-        keywords: 'Keywords',
-        has_main_file: 'PDF',
-        ingestion_source: 'Source',
-        sync_state: 'Sync state',
-    };
-
-    const activeFiltersList = buildActiveFiltersList(ARTICLES_FILTER_FIELDS, filterValues, ARTICLES_FILTER_LABELS);
+    const activeFiltersList = buildActiveFiltersList(ARTICLES_FILTER_FIELDS, filterValues);
 
     // Visible columns toggle
     const toggleColumn = (column: string) => {
@@ -508,7 +357,19 @@ export function ArticlesList({
     [articles, sortField, sortDirection, mainFileIds],
   );
   const searching = searchTerm !== '';
-  const searchTexts = useMemo(() => (searching ? articleSearchTexts(articles) : null), [searching, articles]);
+  // The first search reads the abstracts; they stay for the next one.
+  const [hasSearched, setHasSearched] = useState(false);
+  if (searching && !hasSearched) setHasSearched(true);
+  const shownColumns = TABLE_COLUMNS.filter((col) => col.visibleKey == null || visibleColumns[col.visibleKey] === true);
+  const extraColumns = [
+    ...new Set([...(hasSearched ? SEARCH_EXTRAS : []), ...shownColumns.map((col) => col.extra).filter((column) => column !== undefined)]),
+  ].sort();
+  const extras = useArticleExtras(projectId, extraColumns);
+  const isReadingExtras = extraColumns.length > 0 && (extras.isPending || extras.isPlaceholderData);
+  const searchTexts = useMemo(
+    () => (searching ? articleSearchTexts(articles, extras.data) : null),
+    [searching, articles, extras.data],
+  );
   const filteredArticles = filterArticles(sortedArticles, {searchTerm, searchTexts, values: filterValues, mainFileIds});
 
     const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
@@ -573,13 +434,9 @@ export function ArticlesList({
                                       checked={selectedArticles.size === filteredArticles.length && filteredArticles.length > 0}
                                       onCheckedChange={handleSelectAll}
                                       aria-label={t('articles', 'listSelectAll')}
-                                      className="h-3.5 w-3.5 rounded-sm"
                                   />
                               </TableHead>
-                              {TABLE_COLUMNS.filter(
-                                  (col) =>
-                                      col.visibleKey == null || visibleColumns[col.visibleKey] === true
-                              ).map((col) => (
+                              {shownColumns.map((col) => (
                                   <TableHead
                                       key={col.id}
                                       className={`relative h-8 text-xs font-medium text-muted-foreground group/head ${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS[col.id] ?? ''}`}
@@ -619,6 +476,7 @@ export function ArticlesList({
                           getColumnStyle={getColumnStyle}
                           selectedIds={selectedArticles}
                           mainFileIds={mainFileIds}
+                          extras={extras.data}
                           actions={rowActions}
                       />
                   </Table>
@@ -659,12 +517,12 @@ export function ArticlesList({
                         </FilterButtonWithPopover>
                         <ListDisplaySortPopover
                             sortOptions={[
-                                {value: 'title', label: 'Title'},
-                                {value: 'authors', label: 'Authors'},
-                                {value: 'journal_title', label: 'Journal'},
-                                {value: 'publication_year', label: 'Year'},
-                                {value: 'has_main_file', label: 'PDF', disabled: pdfSortUnavailable},
-                                {value: 'created_at', label: 'Created'},
+                                {value: 'title', label: t('articles', 'listColTitle')},
+                                {value: 'authors', label: t('articles', 'listColAuthors')},
+                                {value: 'journal_title', label: t('articles', 'listColJournal')},
+                                {value: 'publication_year', label: t('articles', 'listColYear')},
+                                {value: 'has_main_file', label: t('articles', 'listColPdf'), disabled: pdfSortUnavailable},
+                                {value: 'created_at', label: t('articles', 'listColCreatedAt')},
                             ]}
                             sortField={sortField}
                             sortDirection={sortDirection}
@@ -672,7 +530,7 @@ export function ArticlesList({
                             onSortDirectionChange={toggleSortDirection}
                             orderLabel={t('articles', 'listOrdering')}
                             columns={[
-                                {key: 'title', label: 'Title', disabled: true},
+                                {key: 'title', label: t('articles', 'listColTitle'), disabled: true},
                                 ...TABLE_COLUMNS.filter((c) => c.visibleKey != null).map((c) => ({
                                     key: c.visibleKey as string,
                                     label: c.label,
@@ -733,11 +591,23 @@ export function ArticlesList({
                 <p role="alert" className="shrink-0 text-[13px] text-destructive">{t('articles', 'listPdfStatusFailed')}</p>
             )}
 
-            <div ref={setScroller} className="flex min-h-0 flex-1 flex-col overflow-auto rounded-md border border-border/40">
+            <ArticleExtrasNotice
+                searching={searching}
+                reading={isReadingExtras}
+                failed={extras.isError}
+                onRetry={() => void extras.refetch()}
+            />
+
+            <div
+                ref={setScroller}
+                role="region"
+                aria-label={t('articles', 'listRegion')}
+                className="flex min-h-0 flex-1 flex-col overflow-auto rounded-md border border-border/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
             {bodyContent}
 
             {/* Empty state after filters */}
-            {filteredArticles.length === 0 && articles.length > 0 && (
+            {filteredArticles.length === 0 && articles.length > 0 && !(searching && isReadingExtras) && (
                 <EmptyListState
                     icon={Search}
                     title={t('articles', 'listNoMatchSearch')}
@@ -767,6 +637,7 @@ export function ArticlesList({
         onConfirmBulkDelete={handleBulkDelete}
         bulkCount={selectedListedIds.length}
         deleting={deleting}
+        afterDelete={() => focusableUntilBlur(scroller)}
       />
 
       {/* File Upload Dialog */}

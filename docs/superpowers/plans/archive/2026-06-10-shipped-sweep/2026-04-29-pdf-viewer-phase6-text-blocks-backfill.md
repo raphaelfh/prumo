@@ -30,7 +30,7 @@ either degrade gracefully or stay broken:
 
 The blocker is choosing the upstream extractor. The requirements spec
 (§1) recommends OpenDataLoader-PDF; the existing service
-[`backend/app/services/pdf_processor.py`](../../../backend/app/services/pdf_processor.py)
+`backend/app/services/pdf_processor.py`
 uses a different library (text-only, no bboxes). One of three paths:
 
 1. Add OpenDataLoader-PDF as a Python dependency, run it in a Celery

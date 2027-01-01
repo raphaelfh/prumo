@@ -8,7 +8,7 @@
 # minutes ahead of the wall clock and set phase=3 twenty-seven minutes before
 # the first code commit; none of that is reachable from here.
 #
-# Design: docs/superpowers/specs/2026-09-08-ship-spec-v3-evidence-design.md
+# Design: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-08-ship-spec-v3-evidence-design.md
 # Tests:  scripts/tests/test-ship.sh (sandboxed in $TMPDIR — a test that read
 #         real run state would turn a live run's own gate red, see #847)
 set -uo pipefail

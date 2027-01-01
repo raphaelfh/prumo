@@ -17,7 +17,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({role: 'manager', isManager: true, loading: false}),
 }));
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: true})}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({data: {id: 'z1'}})}));
 
 import {OverviewTab} from '@/components/overview/OverviewTab';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
@@ -227,19 +227,19 @@ describe('OverviewTab next step reason', () => {
     ['screen_title_abstract', 9, '9 records to screen', 'Title and abstract'],
     ['screen_full_text', 1, '1 full text to screen', 'Full text'],
     ['screen_full_text', 3, '3 full texts to screen', 'Full text'],
-    ['attach_missing_pdfs', 1, '1 full text still needs a PDF', 'Add the files, or answer Not retrieved for a report nobody can get.'],
-    ['attach_missing_pdfs', 2, '2 full texts still need a PDF', 'Add the files, or answer Not retrieved for a report nobody can get.'],
+    ['attach_missing_pdfs', 1, '1 full text still needs a PDF', 'Add the files, or answer Not retrieved for an article nobody can get.'],
+    ['attach_missing_pdfs', 2, '2 full texts still need a PDF', 'Add the files, or answer Not retrieved for an article nobody can get.'],
     ['plan_eligibility', null, 'No eligibility criteria yet', 'Next step'],
     ['set_up_screening', null, 'Screening has not started', 'Next step'],
     ['import_references', null, 'No references yet', 'Next step'],
-    ['set_up_extraction', 1, '1 included report', 'Choose what data to extract from them.'],
-    ['extract_reports', 1, '1 report for you to extract', 'Data extraction'],
-    ['extract_reports', 4, '4 reports for you to extract', 'Data extraction'],
-    ['open_included_reports', 5, '5 included reports are not published yet', 'Data extraction'],
-    ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every included report is published.'],
-    ['assess_reports', 2, '2 reports for you to assess', 'Quality assessment'],
-    ['open_quality_reports', 1, '1 included report is not published yet', 'Quality assessment'],
-    ['open_reporting', null, 'Every included report is published', 'The flow diagram and the methods are in Reporting.'],
+    ['set_up_extraction', 1, '1 included article', 'Choose what data to extract from them.'],
+    ['extract_reports', 1, '1 article for you to extract', 'Data extraction'],
+    ['extract_reports', 4, '4 articles for you to extract', 'Data extraction'],
+    ['open_included_reports', 5, '5 included articles are not published yet', 'Data extraction'],
+    ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every included article is published.'],
+    ['assess_reports', 2, '2 articles for you to assess', 'Quality assessment'],
+    ['open_quality_reports', 1, '1 included article is not published yet', 'Quality assessment'],
+    ['open_reporting', null, 'Every included article is published', 'The flow diagram and the methods are in Reporting.'],
   ])('says why for %s with %s', async (labelKey, n, reason, context) => {
     const panel = await serveReason(labelKey, n);
 
@@ -286,7 +286,7 @@ describe('OverviewTab new project', () => {
     const {onOpenImport} = renderTab();
 
     await userEvent.click(await screen.findByRole('button', {name: 'Import references'}));
-    await userEvent.click(await screen.findByRole('menuitem', {name: 'RIS file'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'File from a reference manager'}));
 
     expect(onOpenImport).toHaveBeenCalledWith('ris');
   });

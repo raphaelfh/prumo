@@ -25,8 +25,13 @@ vi.mock("@/hooks/useCurrentUser", () => ({
 }));
 
 // The page's AI kickoff gate reads the project role: a reviewer may run AI.
+const member = vi.hoisted(() => ({ role: "reviewer" }));
 vi.mock("@/hooks/useProjectMemberRole", () => ({
-  useProjectMemberRole: () => ({ role: "reviewer", isManager: false, loading: false }),
+  useProjectMemberRole: () => ({
+    role: member.role,
+    isManager: member.role === "manager",
+    loading: false,
+  }),
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
@@ -97,11 +102,11 @@ const RUN_VIEW = makeRunView({
   instances: FORM.instances.map((i) => ({ ...i, template_id: "tpl-new" })),
 });
 
-function mockApi(templates: unknown[]) {
+function mockApi(templates: unknown[], runView = RUN_VIEW) {
   vi.mocked(apiClient).mockImplementation(
     extractionApi({
       templates,
-      view: () => RUN_VIEW,
+      view: () => runView,
       routes: (url) =>
         url === "/api/v1/hitl/sessions"
           ? {
@@ -109,7 +114,7 @@ function mockApi(templates: unknown[]) {
               kind: "extraction",
               project_template_id: "tpl-new",
               instances_by_entity_type: { "et-1": "i1" },
-              run_view: RUN_VIEW,
+              run_view: runView,
             }
           : undefined,
     }),
@@ -132,6 +137,7 @@ const breadcrumb = () => within(screen.getByRole("navigation", { name: "breadcru
 
 describe("ExtractionFullScreen — bootstrap through the API", () => {
   beforeEach(() => {
+    member.role = "reviewer";
     // `vi.restoreAllMocks` leaves a `vi.fn()`'s call log alone: clear it so one
     // test's opens and toasts never count for the next.
     vi.mocked(apiClient).mockClear();
@@ -185,6 +191,27 @@ describe("ExtractionFullScreen — bootstrap through the API", () => {
     expect(toast.error).toHaveBeenCalledWith(common.errors_templateNotFound);
     // Nothing to open a session with.
     expect(sessionOpens()).toEqual([]);
+  });
+
+  it.each([
+    ["manager", "/projects/p1?tab=extraction&extractionTab=configuration"],
+    ["reviewer", null],
+  ])("on a form without questions, a %s is told what to do next", async (role, target) => {
+    member.role = role;
+    const empty = {
+      ...RUN_VIEW,
+      entity_types: FORM.entity_types.map((section) => ({ ...section, fields: [] })),
+    };
+    mockApi(TEMPLATES, empty);
+    renderExtractionPage();
+
+    expect(
+      await screen.findByText(
+        target ? pages.extractionScreenNoFieldsManager : pages.extractionScreenNoFieldsMember,
+      ),
+    ).toBeInTheDocument();
+    if (target) expect(screen.getByRole("link")).toHaveAttribute("href", target);
+    else expect(screen.queryByRole("link")).toBeNull();
   });
 
   // The bootstrap reads are TanStack queries now, so they refetch in the

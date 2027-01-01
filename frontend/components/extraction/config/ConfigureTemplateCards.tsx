@@ -1,114 +1,90 @@
 /**
- * The Configuration panel with no active template: the two ways to get one,
- * plus the manager note.
- *
- * The catalogue used to be a table here AND a pane inside the import dialog.
- * It now lives only in the dialog, so this screen offers two symmetrical
- * choices instead of one button and one table (spec 2026-08-27, slice A).
+ * Extraction before the project has a form, on every tab, for a manager: make
+ * one, or start from one that is ready. For a review of prediction models the
+ * ready one leads, because CHARMS is made for it; for any other review it is
+ * not, so making one leads and CHARMS is not named.
  */
 
-import {AlertCircle, Import, PlusCircle} from 'lucide-react';
+import type {ReactNode} from 'react';
+import {Import, PlusCircle} from 'lucide-react';
 
+import {ListSkeleton} from '@/components/hitl/ListSkeleton';
 import {Button} from '@/components/ui/button';
-import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '@/components/ui/card';
+import {useReviewType} from '@/hooks/protocol/useReviewType';
 import {t} from '@/lib/copy';
 
 interface ConfigureTemplateCardsProps {
+  projectId: string;
   onCreateTemplate: () => void;
   onImportTemplate: () => void;
 }
 
-export function ConfigureTemplateCards({
-  onCreateTemplate,
-  onImportTemplate,
-}: ConfigureTemplateCardsProps) {
+export function ConfigureTemplateCards({projectId, onCreateTemplate, onImportTemplate}: ConfigureTemplateCardsProps) {
+  const reviewType = useReviewType(projectId);
+  if (reviewType === undefined) return <ListSkeleton />;
+  const prediction = reviewType === 'predictive_model';
+
+  const create = (
+    <Choice
+      key="create"
+      icon={<PlusCircle aria-hidden="true" />}
+      title={t('extraction', 'formCreateTitle')}
+      description={t('extraction', 'formCreateBody')}
+      actionLabel={t('extraction', 'formCreateAction')}
+      first={!prediction}
+      testId="extraction-open-create"
+      onAction={onCreateTemplate}
+    />
+  );
+  const ready = (
+    <Choice
+      key="ready"
+      icon={<Import aria-hidden="true" />}
+      title={t('extraction', 'formReadyTitle')}
+      description={t('extraction', prediction ? 'formReadyBodyPrediction' : 'formReadyBody')}
+      actionLabel={t('extraction', 'formReadyAction')}
+      first={prediction}
+      testId="extraction-open-import"
+      onAction={onImportTemplate}
+    />
+  );
   return (
-    <Card className="border-border/40 shadow-elev-popover rounded-md w-full">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-[13px] font-medium text-foreground">
-          {t('extraction', 'configPanelTitle')}
-        </CardTitle>
-        <CardDescription className="text-[13px] text-muted-foreground">
-          {t('extraction', 'configPanelDesc')}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <ChoiceCard
-          icon={<PlusCircle className="h-4 w-4 text-primary" strokeWidth={1.5} />}
-          title={t('extraction', 'configCreateCustomTitle')}
-          description={t('extraction', 'configCreateCustomFullDesc')}
-          actionLabel={t('extraction', 'configCreateTemplateButton')}
-          actionIcon={<PlusCircle className="h-4 w-4 mr-2" strokeWidth={1.5} />}
-          testId="extraction-open-create"
-          onAction={onCreateTemplate}
-        />
-
-        <ChoiceCard
-          icon={<Import className="h-4 w-4 text-primary" strokeWidth={1.5} />}
-          title={t('extraction', 'configImportCardTitle')}
-          description={t('extraction', 'configImportCardDesc')}
-          actionLabel={t('extraction', 'configImportCardButton')}
-          actionIcon={<Import className="h-4 w-4 mr-2" strokeWidth={1.5} />}
-          testId="extraction-open-import"
-          onAction={onImportTemplate}
-        />
-
-        <div className="bg-info/5 border border-info/30 rounded-lg p-4">
-          <div className="flex items-start space-x-3">
-            <AlertCircle className="h-4 w-4 text-info mt-0.5 shrink-0" strokeWidth={1.5} />
-            <div className="text-[13px] text-foreground">
-              <p className="font-medium mb-1">{t('extraction', 'configManagersNote')}</p>
-              <p className="text-muted-foreground">{t('extraction', 'configManagersNoteDesc')}</p>
-            </div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <section className="mx-auto w-full max-w-2xl space-y-4 py-6">
+      <header className="space-y-1">
+        <h2 className="text-base font-medium">{t('extraction', 'formSetupTitle')}</h2>
+        <p className="text-[13px] text-muted-foreground">{t('extraction', 'formSetupBody')}</p>
+      </header>
+      <ul className="divide-y divide-border/40 rounded-md border border-border/40">
+        {prediction ? [ready, create] : [create, ready]}
+      </ul>
+    </section>
   );
 }
 
-interface ChoiceCardProps {
-  icon: React.ReactNode;
+function Choice({icon, title, description, actionLabel, first, testId, onAction}: {
+  icon: ReactNode;
   title: string;
   description: string;
   actionLabel: string;
-  actionIcon: React.ReactNode;
+  first: boolean;
   testId: string;
   onAction: () => void;
-}
-
-/** The two choices are siblings, so they render through one shape. */
-function ChoiceCard({
-  icon,
-  title,
-  description,
-  actionLabel,
-  actionIcon,
-  testId,
-  onAction,
-}: ChoiceCardProps) {
+}) {
   return (
-    <div className="border border-border/40 rounded-lg p-4 hover:bg-muted/50 transition-colors duration-75">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-2 flex-1 min-w-0">
-          <div className="flex items-center space-x-2">
-            {icon}
-            <h3 className="text-[13px] font-semibold">{title}</h3>
-          </div>
-          <p className="text-[13px] text-muted-foreground">{description}</p>
-        </div>
-        {/* Height comes from the size scale — never a className override
-            (scripts/fitness/check_button_scale.py). */}
-        <Button
-          variant="outline"
-          className="w-full sm:w-auto sm:ml-4"
-          data-testid={testId}
-          onClick={onAction}
-        >
-          {actionIcon}
-          {actionLabel}
-        </Button>
+    <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0 space-y-1">
+        <h3 className="text-[13px] font-medium">{title}</h3>
+        <p className="text-[13px] text-muted-foreground">{description}</p>
       </div>
-    </div>
+      <Button
+        variant={first ? 'default' : 'outline'}
+        className="w-full shrink-0 sm:w-auto"
+        data-testid={testId}
+        onClick={onAction}
+      >
+        {icon}
+        {actionLabel}
+      </Button>
+    </li>
   );
 }

@@ -4,6 +4,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {delay, http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {t} from '@/lib/copy';
@@ -38,7 +39,7 @@ const SHARED = {id: 's1', scope: 'project', provider: 'llama_cloud', label: 'par
 const POLICY = {agent_runs: 'off', max_articles_per_run: 25, daily_agent_article_cap: 100, updated_at: null, updated_by: null};
 function renderSection() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
-  return render(<QueryClientProvider client={client}><TooltipProvider><AiEngineSection projectId="p1" /></TooltipProvider></QueryClientProvider>);
+  return render(<MemoryRouter initialEntries={['/projects/p1?tab=settings&section=ai-engine']}><QueryClientProvider client={client}><TooltipProvider><AiEngineSection projectId="p1" /></TooltipProvider></QueryClientProvider></MemoryRouter>);
 }
 
 beforeEach(() => {
@@ -92,7 +93,7 @@ describe('AiEngineSection', () => {
 
   it('a manager sees the Shared keys list with serves tags and a remove control per row', async () => {
     renderSection();
-    const list = await screen.findByRole('list', {name: t('llmConnections', 'sharedTitle')});
+    const list = await screen.findByRole('list', {name: t('aiKey', 'projectTitle')});
     const row = within(list).getByRole('listitem');
     expect(within(row).getByText('parsing key')).toBeInTheDocument();
     expect(within(row).getByText(t('llmConnections', 'servesParsing'))).toBeInTheDocument();
@@ -110,12 +111,6 @@ describe('AiEngineSection', () => {
     expect(projectListHits).toBe(0);
   });
 
-  it('renders the empty shared-keys state', async () => {
-    server.use(http.get('*/api/v1/projects/p1/connections', () => ok([])));
-    renderSection();
-    expect(await screen.findByText(t('llmConnections', 'sharedEmpty'))).toBeInTheDocument();
-  });
-
   it('each block renders its own load error without blanking the other', async () => {
     server.use(http.get('*/api/v1/projects/p1/connections', () => HttpResponse.json({ok: false, error: {code: 'X', message: 'boom'}}, {status: 500})));
     renderSection();
@@ -123,24 +118,67 @@ describe('AiEngineSection', () => {
     expect(await screen.findByRole('switch', {name: t('llmConnections', 'lockLabel')})).toBeInTheDocument();
   });
 
-  it('adding a shared key posts and the table refreshes; removing deletes', async () => {
-    const posted: unknown[] = [];
-    let rows: unknown[] = [];
+  describe('without a key', () => {
+    const noKey = {...READ, availability: {openai: null}};
+    beforeEach(() => {
+      server.use(
+        http.get('*/api/v1/projects/p1/llm-engine', () => ok(noKey)),
+        http.get('*/api/v1/projects/p1/connections', () => ok([])),
+      );
+    });
+
+    it('a manager finds the reason and the open form, with the company of the project', async () => {
+      const posted: unknown[] = [];
+      let rows: unknown[] = [];
+      server.use(
+        http.get('*/api/v1/projects/p1/llm-engine', () => ok(rows.length ? READ : noKey)),
+        http.get('*/api/v1/projects/p1/connections', () => ok(rows)),
+        http.post('*/api/v1/projects/p1/connections', async ({request}) => {
+          posted.push(await request.json());
+          rows = [{...SHARED, provider: 'openai', label: 'OpenAI'}];
+          return ok(rows[0]);
+        }),
+        http.post('*/api/v1/projects/p1/connections/s1/verify', () => ok({validation_status: 'ok', error: null, output_mode: null, models_seen: []})),
+      );
+      renderSection();
+      expect(await screen.findByText(t('aiKey', 'missing'))).toBeInTheDocument();
+      expect(screen.getByText(t('aiKey', 'whoHere'))).toBeInTheDocument();
+      expect(screen.getByRole('link', {name: 'Add one for myself'})).toHaveAttribute('href', '/settings?tab=integrations');
+      const company = await screen.findByRole('combobox', {name: 'AI company'});
+      expect(company).toHaveTextContent('OpenAI');
+      expect(screen.getByText(t('aiKey', 'whoUsesProject'))).toBeInTheDocument();
+      await userEvent.type(screen.getByLabelText('Key'), 'sk-1');
+      await userEvent.click(screen.getByRole('button', {name: 'Save key'}));
+      expect(await screen.findByText('The OpenAI key is saved, and OpenAI accepted it.')).toBeInTheDocument();
+      expect(posted).toEqual([{provider: 'openai', label: 'OpenAI', api_key: 'sk-1', base_url: null, allowed_models: []}]);
+      await waitFor(() => expect(screen.queryByText(t('aiKey', 'missing'))).toBeNull());
+      expect(await screen.findByRole('list', {name: t('aiKey', 'projectTitle')})).toHaveTextContent('OpenAI');
+    });
+
+    it('a reviewer learns that they can add one or ask a manager', async () => {
+      role.isManager = false;
+      renderSection();
+      expect(await screen.findByText(t('aiKey', 'whoAnyone'))).toBeInTheDocument();
+      expect(screen.getByRole('link', {name: 'Add an AI key'})).toBeInTheDocument();
+      expect(screen.queryByLabelText('Key')).toBeNull();
+    });
+  });
+
+  it('with a key that works the form waits for a click, and a key can be removed', async () => {
+    let deleted = false;
     server.use(
-      http.get('*/api/v1/projects/p1/connections', () => ok(rows)),
-      http.post('*/api/v1/projects/p1/connections', async ({request}) => { posted.push(await request.json()); rows = [SHARED]; return ok(SHARED); }),
-      http.delete('*/api/v1/projects/p1/connections/s1', () => { rows = []; return ok({deleted: true, id: 's1'}); }),
+      http.get('*/api/v1/projects/p1/connections', () => ok(deleted ? [] : [SHARED])),
+      http.delete('*/api/v1/projects/p1/connections/s1', () => { deleted = true; return ok({deleted: true, id: 's1'}); }),
     );
     renderSection();
-    await userEvent.click(await screen.findByRole('button', {name: t('llmConnections', 'sharedAddButton')}));
-    await userEvent.type(screen.getByLabelText(t('llmConnections', 'labelLabel')), 'parsing key');
-    await userEvent.type(screen.getByLabelText(t('llmConnections', 'keyLabel')), 'lc-1');
-    await userEvent.click(screen.getByRole('button', {name: t('llmConnections', 'saveButton')}));
-    await waitFor(() => expect(posted).toEqual([{provider: 'openai', label: 'parsing key', api_key: 'lc-1', base_url: null, allowed_models: []}]));
-    expect(await screen.findByText('parsing key')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', {name: 'Add an AI key'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'AI company'}));
+    // Of LlamaCloud there is a key already; a custom host is nobody's but one's own.
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', {name: t('llmConnections', 'sharedRemoveAria')}));
     await userEvent.click(screen.getByRole('button', {name: t('llmConnections', 'removeConfirm')}));
-    await waitFor(() => expect(screen.getByText(t('llmConnections', 'sharedEmpty'))).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('parsing key')).toBeNull());
   });
 
   it('a non-manager sees the Locked badge next to the default when members are locked', async () => {
@@ -168,17 +206,14 @@ describe('AiEngineSection', () => {
     await screen.findByRole('switch', {name: t('llmConnections', 'lockLabel')});
   });
 
-  it('shared keys skeleton, error and empty states render inside the Shared keys group', async () => {
+  it('shared keys skeleton, error and empty states render inside their group', async () => {
     const sharedGroup = () =>
-      screen.getByRole('heading', {name: t('llmConnections', 'sharedTitle')}).closest('.border-t') as HTMLElement;
+      screen.getByRole('heading', {name: t('aiKey', 'projectTitle')}).closest('.border-t') as HTMLElement;
 
     server.use(http.get('*/api/v1/projects/p1/connections', async () => { await delay(50); return ok([]); }));
     const first = renderSection();
     expect(sharedGroup().querySelector('.animate-pulse')).not.toBeNull();
-    const empty = await screen.findByText(t('llmConnections', 'sharedEmpty'));
-    expect(sharedGroup().contains(empty)).toBe(true);
-    const add = within(sharedGroup()).getByRole('button', {name: t('llmConnections', 'sharedAddButton')});
-    expect(add).not.toHaveClass('border');
+    expect(await within(sharedGroup()).findByRole('button', {name: 'Add an AI key'})).toBeInTheDocument();
     first.unmount();
 
     server.use(http.get('*/api/v1/projects/p1/connections', () => HttpResponse.json({ok: false, error: {code: 'X', message: 'boom'}}, {status: 500})));
@@ -186,31 +221,6 @@ describe('AiEngineSection', () => {
     const error = await screen.findByText(t('llmConnections', 'sharedLoadError'));
     expect(sharedGroup().contains(error)).toBe(true);
     expect(within(sharedGroup()).getByRole('button', {name: t('llmConnections', 'retry')})).toBeInTheDocument();
-  });
-
-  it('the add form is labelled rows with a primary Save and a ghost Cancel, in no bordered box', async () => {
-    renderSection();
-    await userEvent.click(await screen.findByRole('button', {name: t('llmConnections', 'sharedAddButton')}));
-    const fields = [
-      screen.getByRole('combobox', {name: t('llmConnections', 'providerLabel')}),
-      screen.getByLabelText(t('llmConnections', 'labelLabel')),
-      screen.getByLabelText(t('llmConnections', 'keyLabel')),
-    ];
-    for (const field of fields) {
-      // SETTINGS_ROW_GRID (Task 2b): each control sits in its own SettingsRow.
-      expect(field.closest('.grid')).toHaveClass('@[36rem]/settings:grid-cols-[10rem_minmax(0,1fr)]');
-      for (let el = field.parentElement; el && el !== document.body; el = el.parentElement) {
-        const classes = Array.from(el.classList);
-        expect(classes.includes('border') && classes.some((c) => c.startsWith('rounded'))).toBe(false);
-      }
-    }
-    // ui/button.tsx: variant "default" renders bg-primary; "ghost" renders hover:bg-accent.
-    const save = screen.getByRole('button', {name: t('llmConnections', 'saveButton')});
-    expect(save).toHaveClass('bg-primary');
-    expect(save).not.toHaveClass('hover:bg-foreground/[0.06]');
-    const cancel = screen.getByRole('button', {name: t('llmConnections', 'cancelButton')});
-    expect(cancel).toHaveClass('hover:bg-foreground/[0.06]');
-    expect(cancel).not.toHaveClass('bg-primary');
   });
 
   describe('AI agents policy group', () => {

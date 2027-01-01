@@ -6,14 +6,15 @@ import {describe, expect, it, vi} from 'vitest';
 vi.mock('@/services/llmConnectionsService', () => ({
   fetchMyConnections: vi.fn(),
   fetchProjectConnections: vi.fn(),
-  createMyConnection: vi.fn(),
-  createProjectConnection: vi.fn(),
+  addConnection: vi.fn(),
 }));
 
 import {meKeys, projectKeys} from '@/lib/query-keys';
-import {createMyConnection, createProjectConnection, fetchMyConnections, fetchProjectConnections} from '@/services/llmConnectionsService';
-import {useCreateMyConnection, useMyConnections} from '@/hooks/user/useLlmConnections';
-import {useCreateProjectConnection, useProjectConnections} from '@/hooks/project/useProjectConnections';
+import {protocolKeys} from '@/lib/query-keys/protocol';
+import {screeningKeys} from '@/lib/query-keys/screening';
+import {addConnection, fetchMyConnections, fetchProjectConnections} from '@/services/llmConnectionsService';
+import {useAddConnection, useMyConnections} from '@/hooks/user/useLlmConnections';
+import {useProjectConnections} from '@/hooks/project/useProjectConnections';
 
 function wrapper() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -40,35 +41,18 @@ describe('connection hooks', () => {
     expect(fetchProjectConnections).not.toHaveBeenCalled();
   });
 
-  it('a user-connection mutation invalidates the list and every engine read', async () => {
-    vi.mocked(createMyConnection).mockResolvedValue({ok: true, data: {id: 'c1'} as never});
+  it.each([null, 'p1'])('a new key has every part that uses the AI ask again whether it can run (project %s)', async (projectId) => {
+    vi.mocked(addConnection).mockResolvedValue({ok: true, data: 'works'});
     const client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
-    client.setQueryData(meKeys.connections(), []);
-    client.setQueryData(projectKeys.llmEngine('p1'), {source: 'project'});
+    const reads = [meKeys.connections(), projectKeys.connections('p1'), projectKeys.llmEngine('p1'), protocolKeys.draft('p1'), screeningKeys.project('p1')];
+    reads.forEach((key) => client.setQueryData(key, {}));
     const w = ({children}: {children: ReactNode}) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    const {result} = renderHook(() => useCreateMyConnection(), {wrapper: w});
-    await act(async () => {
-      await result.current.mutateAsync({provider: 'openai', label: 'x', api_key: 'k', base_url: null, allowed_models: []});
-    });
-    expect(client.getQueryState(meKeys.connections())?.isInvalidated).toBe(true);
-    expect(client.getQueryState(projectKeys.llmEngine('p1'))?.isInvalidated).toBe(true);
-  });
-
-  it('a shared-key mutation invalidates the project list and the project engine read', async () => {
-    vi.mocked(createProjectConnection).mockResolvedValue({ok: true, data: {id: 's1'} as never});
-    const client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
-    client.setQueryData(projectKeys.connections('p1'), []);
-    client.setQueryData(projectKeys.llmEngine('p1'), {source: 'project'});
-    const w = ({children}: {children: ReactNode}) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
-    const {result} = renderHook(() => useCreateProjectConnection('p1'), {wrapper: w});
-    await act(async () => {
-      await result.current.mutateAsync({provider: 'openai', label: 'x', api_key: 'k', base_url: null, allowed_models: []});
-    });
-    expect(client.getQueryState(projectKeys.connections('p1'))?.isInvalidated).toBe(true);
-    expect(client.getQueryState(projectKeys.llmEngine('p1'))?.isInvalidated).toBe(true);
+    const {result} = renderHook(() => useAddConnection(projectId), {wrapper: w});
+    const body = {provider: 'openai', label: 'x', api_key: 'k', base_url: null, allowed_models: []};
+    await act(() => result.current.mutateAsync(body));
+    expect(addConnection).toHaveBeenCalledWith(projectId, body);
+    reads.forEach((key) => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
   });
 });

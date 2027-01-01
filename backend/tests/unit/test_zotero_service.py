@@ -10,6 +10,7 @@ Tests Zotero integration functionality:
 import base64
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -167,64 +168,94 @@ class TestZoteroServiceCredentials:
 class TestZoteroServiceAPI:
     """Zotero API communication tests."""
 
-    @pytest.mark.asyncio
-    async def test_test_connection_success(self, zotero_service, mock_repo):
-        """Test successful connection."""
-        encrypted_key = zotero_service._encrypt("valid-api-key")
+    @staticmethod
+    def _answers(mock_client, *answers):
+        """Zotero answers the key check, then the library read. An exception is raised."""
+        replies = []
+        for answer in answers:
+            if isinstance(answer, Exception):
+                replies.append(answer)
+                continue
+            status, body = answer
+            reply = MagicMock()
+            reply.status_code = status
+            reply.is_success = status < 400
+            reply.json.return_value = body
+            replies.append(reply)
+        get = AsyncMock(side_effect=replies)
+        mock_client.return_value.__aenter__.return_value.get = get
+        mock_client.return_value.__aexit__ = AsyncMock(return_value=False)
+        return get
 
-        # Mock _get_credentials
-        mock_integration = MagicMock()
-        mock_integration.zotero_user_id = "12345"
-        mock_integration.encrypted_api_key = encrypted_key
-        mock_integration.library_type = "user"
-        mock_repo.get_by_user = AsyncMock(return_value=mock_integration)
-
-        # Mock update
-        mock_repo.update_last_sync = AsyncMock()
-
-        with patch("httpx.AsyncClient") as mock_client:
-            mock_response = MagicMock()
-            mock_response.status_code = 200
-            mock_response.is_success = True
-            mock_response.json.return_value = {
-                "userID": 12345,
-                "username": "testuser",
-                "access": {"user": {"library": True}},
-            }
-
-            mock_client.return_value.__aenter__.return_value.get = AsyncMock(
-                return_value=mock_response
-            )
-
-            result = await zotero_service.test_connection()
-
-        assert result["success"] is True
-        assert result["user_name"] == "testuser"
+    @staticmethod
+    def _save(zotero_service, mock_repo, library_type="user"):
+        integration = MagicMock()
+        integration.zotero_user_id = "12345"
+        integration.encrypted_api_key = zotero_service._encrypt("api-key")
+        integration.library_type = library_type
+        mock_repo.get_by_user = AsyncMock(return_value=integration)
 
     @pytest.mark.asyncio
-    async def test_test_connection_invalid_key(self, zotero_service, mock_repo):
-        """Test connection with an invalid API key."""
-        encrypted_key = zotero_service._encrypt("invalid-key")
-
-        mock_integration = MagicMock()
-        mock_integration.zotero_user_id = "12345"
-        mock_integration.encrypted_api_key = encrypted_key
-        mock_integration.library_type = "user"
-        mock_repo.get_by_user = AsyncMock(return_value=mock_integration)
-
+    @pytest.mark.parametrize(
+        ("library_type", "path"),
+        [("user", "/users/12345/collections"), ("group", "/groups/12345/collections")],
+    )
+    async def test_connection_reads_the_library_not_only_the_key(
+        self, zotero_service, mock_repo, library_type, path
+    ):
+        self._save(zotero_service, mock_repo, library_type)
         with patch("httpx.AsyncClient") as mock_client:
-            mock_response = MagicMock()
-            mock_response.status_code = 403
-            mock_response.is_success = False
-
-            mock_client.return_value.__aenter__.return_value.get = AsyncMock(
-                return_value=mock_response
-            )
-
+            get = self._answers(mock_client, (200, {"userID": 12345, "username": "ana"}), (200, []))
             result = await zotero_service.test_connection()
 
-        assert result["success"] is False
-        assert "Invalid API key" in result["error"]
+        assert result == {"success": True, "user_name": "ana"}
+        assert [
+            call.args[0].removeprefix("https://api.zotero.org") for call in get.call_args_list
+        ] == [
+            "/keys/current",
+            path,
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("library_type", "answers", "problem"),
+        [
+            pytest.param("user", [(403, None)], "key_refused", id="wrong-key"),
+            pytest.param("user", [(404, None)], "key_refused", id="unknown-key"),
+            pytest.param("user", [(503, None)], "no_answer", id="zotero-down"),
+            pytest.param("user", [httpx.ConnectTimeout("slow")], "no_answer", id="no-network"),
+            pytest.param(
+                "user", [(200, {"userID": 9}), (403, None)], "other_user", id="other-user"
+            ),
+            pytest.param(
+                "user", [(200, {"userID": 12345}), (403, None)], "no_library_access", id="no-access"
+            ),
+            pytest.param(
+                "group", [(200, {"userID": 9}), (404, None)], "no_library_access", id="no-group"
+            ),
+            pytest.param(
+                "user", [(200, {"userID": 12345}), (500, None)], "no_answer", id="down-later"
+            ),
+        ],
+    )
+    async def test_connection_names_the_problem(
+        self, zotero_service, mock_repo, library_type, answers, problem
+    ):
+        self._save(zotero_service, mock_repo, library_type)
+        with patch("httpx.AsyncClient") as mock_client:
+            self._answers(mock_client, *answers)
+            result = await zotero_service.test_connection()
+
+        assert result == {"success": False, "problem": problem}
+
+    @pytest.mark.asyncio
+    async def test_connection_without_credentials(self, zotero_service, mock_repo):
+        mock_repo.get_by_user = AsyncMock(return_value=None)
+
+        assert await zotero_service.test_connection() == {
+            "success": False,
+            "problem": "not_configured",
+        }
 
     @pytest.mark.asyncio
     async def test_list_collections(self, zotero_service, mock_repo):
@@ -253,6 +284,31 @@ class TestZoteroServiceAPI:
 
         assert len(result["collections"]) == 1
         assert result["collections"][0]["key"] == "ABC123"
+
+    @pytest.mark.asyncio
+    async def test_list_collections_reads_every_page(self, zotero_service, mock_repo):
+        """Zotero gives at most 100 collections a page; a large library has more."""
+        mock_integration = MagicMock()
+        mock_integration.zotero_user_id = "12345"
+        mock_integration.encrypted_api_key = zotero_service._encrypt("api-key")
+        mock_integration.library_type = "user"
+        mock_repo.get_by_user = AsyncMock(return_value=mock_integration)
+        library = [{"key": f"K{n}", "data": {"name": f"C{n}"}} for n in range(130)]
+
+        async def page(url, *, params, **_kwargs):  # noqa: ARG001
+            start = int(params.get("start", 0))
+            limit = int(params.get("limit", 25))
+            response = MagicMock(is_success=True)
+            response.json.return_value = library[start : start + limit]
+            more = start + limit < len(library)
+            response.headers = {"Link": '<https://next>; rel="next"' if more else ""}
+            return response
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_client.return_value.__aenter__.return_value.get = AsyncMock(side_effect=page)
+            result = await zotero_service.list_collections()
+
+        assert [c["key"] for c in result["collections"]] == [c["key"] for c in library]
 
     @pytest.mark.asyncio
     async def test_fetch_items(self, zotero_service, mock_repo):

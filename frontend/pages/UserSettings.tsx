@@ -1,8 +1,9 @@
 /**
  * User settings.
  *
- * Renders inside AppShell, so it owns neither chrome nor a back affordance —
- * the breadcrumb names the page and the sidebar is the way back. The 224px
+ * Renders inside AppShell, so it owns no chrome: the breadcrumb names the page
+ * and the sidebar leads away. Only a person sent here from a project, for a key
+ * or an account, gets a way back in the top bar (`useShowWayBack`). The 224px
  * rail is page sub-navigation, not a second sidebar: no panel background, no
  * panel border, and below 42rem of room it becomes a horizontal scrolling tab
  * strip (`SectionLayout`, shared with Protocol and Configuration). Each section
@@ -10,13 +11,14 @@
  */
 
 import {useState} from 'react';
-import {useSearchParams} from 'react-router';
+import {useLocation, useSearchParams} from 'react-router';
 import {Info, Plug, Shield, User, type LucideIcon} from 'lucide-react';
 import {SectionLayout} from '@/components/settings/SectionLayout';
 import {ProfileSection} from '@/components/user/ProfileSection';
 import {SecuritySection} from '@/components/user/SecuritySection';
 import {IntegrationsSection} from '@/components/user/IntegrationsSection';
 import {AboutSection} from '@/components/user/AboutSection';
+import {useShowWayBack} from '@/hooks/useWayBack';
 import {t} from '@/lib/copy';
 
 type TabId = 'profile' | 'security' | 'integrations' | 'about';
@@ -38,6 +40,8 @@ const VALID_TAB_IDS: TabId[] = ['profile', 'security', 'integrations', 'about'];
 
 export default function UserSettings() {
     const [searchParams, setSearchParams] = useSearchParams();
+    const {state} = useLocation();
+    useShowWayBack();
     const tabFromUrl = searchParams.get('tab');
     const initialTab: TabId =
         tabFromUrl && VALID_TAB_IDS.includes(tabFromUrl as TabId)
@@ -58,7 +62,8 @@ export default function UserSettings() {
 
     const handleTabChange = (tabId: TabId) => {
         setActiveTab(tabId);
-        setSearchParams({tab: tabId}, {replace: true});
+        // The state holds the way back.
+        setSearchParams({tab: tabId}, {replace: true, state});
     };
 
   const renderTabContent = () => {

@@ -8,7 +8,7 @@ adr_number: '0025'
 # Fields show their boundary at rest
 
 > **Status:** Accepted · Date: 2026-12-21 · Deciders: @raphaelfh
-> **Supersedes:** the borderless-controls part of `docs/superpowers/specs/2026-09-13-borderless-density-pass-design.md` · **Superseded by:** N/A
+> **Supersedes:** the borderless-controls part of `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-13-borderless-density-pass-design.md` · **Superseded by:** N/A
 
 ## Context and Problem Statement
 
