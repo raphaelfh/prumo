@@ -17479,6 +17479,35 @@ export interface components {
             trace_id?: string | null;
         };
         /**
+         * TemplateStructureRefusalCode
+         * @description Why a write to a question or a section was refused (409).
+         * @enum {string}
+         */
+        TemplateStructureRefusalCode: "DUPLICATE_FIELD_NAME" | "DUPLICATE_ENTITY_KEY" | "FIELD_IN_USE" | "SECTION_IN_USE" | "SECTION_CARDINALITY_IN_USE";
+        /** TemplateStructureRefusalError */
+        TemplateStructureRefusalError: {
+            /** Code */
+            code: components["schemas"]["TemplateStructureRefusalCode"] | components["schemas"]["TemplateDraftLockRefusalCode"];
+            details?: components["schemas"]["TemplateDraftLockRefusalDetails"] | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * TemplateStructureRefusalResponse
+         * @description A refusal a retry cannot change. A write that only lost a race is a
+         *     409 too, with the code ``HTTP_ERROR`` and a message that says to try again.
+         */
+        TemplateStructureRefusalResponse: {
+            error: components["schemas"]["TemplateStructureRefusalError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
+        /**
          * TemplateVersionHistoryEntry
          * @description One published version, as the History timeline renders it (B-9e).
          *
@@ -25406,6 +25435,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldRead_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25442,6 +25480,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldReorderResponse_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25473,6 +25520,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldDeleteResponse_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
@@ -25512,6 +25568,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldRead_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25547,6 +25612,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldRead_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
@@ -25707,6 +25781,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_SectionRead_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25738,6 +25821,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_SectionDeleteResponse_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
@@ -25775,6 +25867,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_SectionRead_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
