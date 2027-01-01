@@ -469,7 +469,7 @@ function Page({
         isChosen={asked === show}
         rows={shown}
         headings={headings ?? undefined}
-        checks={{ids: checkedIds, onChange: setCheckedIds}}
+        checks={{ids: checkedIds, onChange: setCheckedIds, canCompare: config.can_manage}}
         onOpen={open}
       />
     );

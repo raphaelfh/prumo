@@ -16,16 +16,22 @@ export type DuplicateGroupRead = Schemas['DuplicateGroupRead'];
 export type DuplicateCopyRead = Schemas['DuplicateCopyRead'];
 export type DuplicateRemovedRead = Schemas['DuplicateRemovedRead'];
 export type DuplicateRemovedIdsRead = Schemas['DuplicateRemovedIdsRead'];
-/** `confirmed` is sent only after `DUPLICATE_CONFIRM_NEEDED`. */
-export type DuplicateAnswerCreate = Omit<Schemas['DuplicateAnswerCreate'], 'confirmed'> & {confirmed?: string[]};
+/** `confirmed` is sent only after `DUPLICATE_CONFIRM_NEEDED`, `chosen` only for articles a person selected. */
+export type DuplicateAnswerCreate = Omit<Schemas['DuplicateAnswerCreate'], 'confirmed' | 'chosen'> & {
+  confirmed?: string[];
+  chosen?: string[];
+};
 export type DuplicateAnswerResult = Schemas['DuplicateAnswerResult'];
 /** The `details` of a `DUPLICATE_CONFIRM_NEEDED`. */
 export type DuplicateConfirmNeeded = Schemas['DuplicateConfirmNeeded'];
 export type DuplicateUndoResult = Schemas['DuplicateUndoResult'];
 export type DuplicateRestoreResult = Schemas['DuplicateRestoreResult'];
 
-/** Which page of groups: by position, or the one that starts at the group holding a record. */
-export type DuplicateGroupsRequest = {offset: number} | {article: string};
+/**
+ * Which page of groups: by position, or the one that starts at the group holding a record. `chosen` are articles a
+ * person selected: they are read as one group, and nothing of it is stored before the answer.
+ */
+export type DuplicateGroupsRequest = {offset: number} | {article: string} | {chosen: readonly string[]};
 
 export const GROUPS_PAGE = 20;
 export const REMOVED_PAGE = 50;
@@ -53,8 +59,10 @@ export function postDuplicateCheck(projectId: string): Promise<ErrorResult<Dupli
 }
 
 export function fetchDuplicateGroups(projectId: string, request: DuplicateGroupsRequest) {
-  const at = 'article' in request ? `article=${encodeURIComponent(request.article)}` : `offset=${request.offset}`;
-  return call<DuplicateGroupsRead>(projectId, `/groups?limit=${GROUPS_PAGE}&${at}`, 'fetchDuplicateGroups');
+  const at = new URLSearchParams({limit: String(GROUPS_PAGE)});
+  if ('chosen' in request) request.chosen.forEach((id) => at.append('chosen', id));
+  else Object.entries(request).forEach(([name, value]) => at.set(name, String(value)));
+  return call<DuplicateGroupsRead>(projectId, `/groups?${at}`, 'fetchDuplicateGroups');
 }
 
 export const fetchDuplicateRemoved = (projectId: string, offset: number) =>

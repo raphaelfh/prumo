@@ -70,6 +70,8 @@ The pairs that wait are read as groups: records joined by waiting pairs, with on
 
 Removing a copy that has work is not refused; it asks first. The answer comes back with the list of records it would affect (`DUPLICATE_CONFIRM_NEEDED`), and is saved only when the person confirms that exact list. It lists a removed copy with extraction data or a full-text answer, one that is selected outside prumo or in a study while the kept one is not, and a kept record whose extraction data may leave the included set.
 
+A manager can also select two to five articles in a list and mark them as the same article, for copies the check did not pair. They are read as one group, each compared with the kept one, and answered by the same rules, with the same confirmation and the same Undo. The selection is in the address of the screen and is stored nowhere before the answer, so it waits for nobody and holds no copy out of a queue. An article that was already removed is refused (`ARTICLE_REMOVED_DUPLICATE`).
+
 ### How to undo and restore
 
 - **Undo**, right after an answer or a Restore, puts back the ruling that stood before, and where there was none writes `cleared`, so the pair waits again. A removal by a rule comes back as the rule's. The new row carries the date and the name of whoever pressed Undo.

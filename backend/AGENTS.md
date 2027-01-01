@@ -415,7 +415,9 @@ guard that drifted or was never made.
   service wrapper (`assert_instance_in_coordinate`), not the repo.
 - **The groups of copies that wait** → `duplicate_read_service.waiting_groups`, the one
   reader: what is shown, counted and answered is grouped by it. Never read the stored pairs
-  as groups.
+  as groups. Articles a person selected (`chosen`, two to five) are one group through
+  `duplicate_read_service.chosen_group`: stored nowhere before the answer, so nothing waits for it
+  or is held, and answered by the same `answer` with its locks, confirmation and Undo.
 - **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
   (Undo; missing, foreign, another person's or itself an Undo: one 404).
 - **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with

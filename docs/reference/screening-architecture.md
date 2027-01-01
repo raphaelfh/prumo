@@ -22,7 +22,7 @@ The frontend is under `frontend/components/screening/`; the design is
 
 | Tab | Address (`screeningTab`) | What it is |
 | --- | --- | --- |
-| Duplicates | `duplicates` | groups of copies to compare; managers only |
+| Duplicates | `duplicates` | groups of copies to compare, or with `compare` the articles selected in a list; managers only |
 | Title & abstract | `title_abstract` | the records of the phase, with Start |
 | Full text | `full_text` | the same for full text |
 | To resolve | `second_look` | what needs one more decision, of both phases |

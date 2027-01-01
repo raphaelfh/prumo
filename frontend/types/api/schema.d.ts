@@ -7797,6 +7797,12 @@ export interface components {
          */
         DuplicateAnswerCreate: {
             /**
+             * Chosen
+             * @description All the records of the group when a person chose them, as they were read; empty for a group that the check found.
+             * @default []
+             */
+            chosen: string[];
+            /**
              * Confirmed
              * @description Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.
              * @default []
@@ -7829,7 +7835,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED";
+            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED" | "ARTICLE_REMOVED_DUPLICATE";
             /** @description Of `DUPLICATE_CONFIRM_NEEDED` only. */
             details?: components["schemas"]["DuplicateConfirmNeeded"] | null;
             /** Message */
@@ -7938,7 +7944,7 @@ export interface components {
             authors: string[];
             /**
              * Direct
-             * @description It matches the kept copy itself; true of the kept one.
+             * @description It matches the kept copy itself, or a person chose to compare the two; true of the kept one.
              */
             direct: boolean;
             /** Doi */
@@ -7958,7 +7964,7 @@ export interface components {
             journal_title: string | null;
             /**
              * Match Label
-             * @description Of a direct copy: the MatchLabel of its pair with the kept one. A page must take one it does not know.
+             * @description Of a direct copy: the MatchLabel of its pair with the kept one, none when only a person paired them. A page must take one it does not know.
              */
             match_label: string | null;
             /** Pmid */
@@ -20716,7 +20722,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data */
+            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data. ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20819,6 +20825,8 @@ export interface operations {
                 limit?: number;
                 /** @description Start at the group that holds this record, or at the first one. */
                 article?: string | null;
+                /** @description Records to compare as one group instead, whether or not a check paired them. */
+                chosen?: string[] | null;
             };
             header?: never;
             path: {
@@ -20839,6 +20847,20 @@ export interface operations {
             };
             /** @description Only project managers review duplicates */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A record of `chosen` is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
