@@ -1,9 +1,8 @@
 /**
  * The leave guard's state: the pages that hold unsaved edits, and the exit that waits for an answer.
  *
- * `BrowserRouter` has no `useBlocker`, so the shell asks itself: every exit it offers goes through
- * `useGuardedNavigate` or `useGuardedAction` (hooks/useLeaveGuard.ts) and lands here when something
- * would be lost. Two more things outlive their page and are lost only when the session ends:
+ * Every exit goes through `useGuardedNavigate`, `useGuardedAction` or `useGuardedHistory`
+ * (hooks/useLeaveGuard.ts) and lands here when something would be lost. Two more things outlive their page and are lost only when the session ends:
  * start-box text (stores/protocolStartText.ts) and unsaved screening answers
  * (lib/screening/answerQueue.ts).
  */
@@ -24,9 +23,11 @@ export interface GuardedPage {
   /** Can what it holds be saved as it is now? */
   canSave: () => boolean;
   save: () => Promise<SaveOutcome>;
+  /** Is it about to save what it holds without being asked? */
+  savesItself: () => boolean;
 }
 
-interface WaitingExit {
+export interface WaitingExit {
   run: () => void;
   /** Where it goes; null for sign-out and for a move inside the page. */
   to: string | null;
@@ -36,6 +37,8 @@ interface WaitingExit {
   canSave: boolean;
   /** *Save and leave* was chosen, and the save is on its way. */
   saving: boolean;
+  /** The pages save themselves, and the exit waits for it: nothing is asked yet. */
+  quiet: boolean;
   /** Whether it ends what is kept in memory too (sign-out): start-box text and unsaved screening answers. */
   endsSession: boolean;
   /** What was refused since it was asked, for a sign-out: said before the person leaves. */

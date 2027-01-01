@@ -36,20 +36,6 @@ export function equalRows(copies: DuplicateCopyRead[]): GroupField[] {
   return FIELDS.filter((field) => !differing.includes(field));
 }
 
-const SOURCE_LABEL = {
-  pubmed: 'prismaSourcePubmed',
-  clinicaltrials: 'prismaSourceClinicaltrials',
-  zotero: 'prismaSourceZotero',
-  ris: 'prismaSourceRis',
-  manual: 'prismaSourceManual',
-} as const;
-
-/** A copy's ingestion source as the PRISMA panel words it; unknown → Manual. */
-export function sourceLabel(source: string | null): string {
-  const key = (source ?? 'manual').toLowerCase();
-  return t('screening', key in SOURCE_LABEL ? SOURCE_LABEL[key as keyof typeof SOURCE_LABEL] : 'prismaSourceManual');
-}
-
 const startsTicked = (copy: DuplicateCopyRead) => copy.direct && !copy.told_apart;
 
 export const isTicked = (copy: DuplicateCopyRead, ticks: Ticks) => ticks.get(copy.article_id) ?? startsTicked(copy);

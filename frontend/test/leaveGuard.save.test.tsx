@@ -27,7 +27,11 @@ const save = () => {
   });
 };
 const signOut = vi.fn();
-const page = {edit: (_dirty: boolean): void => undefined, editAside: (_dirty: boolean): void => undefined};
+const page = {
+  edit: (_dirty: boolean): void => undefined,
+  editAside: (_dirty: boolean): void => undefined,
+  savesItself: (_itself: boolean): void => undefined,
+};
 
 /** Two parts of one page, each with a guard of its own, and a list whose rows are moves inside it. */
 function Page() {
@@ -35,9 +39,10 @@ function Page() {
   const [dirty, setDirty] = useState(false);
   const [dirtyAside, setDirtyAside] = useState(false);
   const [row, setRow] = useState(1);
+  const [savesItself, setSavesItself] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  Object.assign(page, {edit: setDirty, editAside: setDirtyAside});
-  const move = useLeaveGuard(dirty, () => false, {save});
+  Object.assign(page, {edit: setDirty, editAside: setDirtyAside, savesItself: setSavesItself});
+  const move = useLeaveGuard(dirty, () => false, {save, savesItself});
   useLeaveGuard(dirtyAside, () => false, {save});
   const go = useGuardedNavigate();
   const guarded = useGuardedAction();
@@ -173,5 +178,63 @@ describe('leave guard: a page that can save', () => {
     await press('row 2');
     expect(question()).toBeNull();
     expect(screen.getByRole('button', {name: 'row 3'})).toBeInTheDocument();
+  });
+});
+
+describe('leave guard: a page that saves itself in a moment', () => {
+  beforeEach(() => act(() => page.savesItself(true)));
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  it.each([
+    ['leave', '/elsewhere', 0],
+    ['sign out', '/page', 1],
+  ])('%s waits for the save, and asks nothing', async (exit, lands, signOuts) => {
+    await press(exit);
+    expect(server.saves).toBe(1);
+    expect(where()).toBe('/page');
+    expect(signOut).not.toHaveBeenCalled();
+    await saved(page.edit);
+    expect(question()).toBeNull();
+    expect(where()).toBe(lands);
+    expect(signOut).toHaveBeenCalledTimes(signOuts);
+  });
+
+  it('a save that fails asks, and the person may leave without it', async () => {
+    await press('leave');
+    await act(async () => server.answer('failed'));
+    expect(button(layout.leaveSave)).toBeEnabled();
+    expect(where()).toBe('/page');
+    await press(layout.leaveConfirm);
+    expect(where()).toBe('/elsewhere');
+  });
+
+  it('a save that takes long says so, and the person may stay', async () => {
+    await press('leave');
+    await wait(200);
+    expect(question()).toBeNull();
+    await wait(600);
+    expect(button(layout.leaveSaving)).toBeDisabled();
+    await press(layout.leaveStay);
+    await saved(page.edit);
+    await gone();
+    expect(where()).toBe('/page');
+  });
+
+  it('with a part beside it that does not, it asks at once', async () => {
+    act(() => page.editAside(true));
+    await press('leave');
+    expect(button(layout.leaveSave)).toBeEnabled();
+    expect(server.saves).toBe(0);
+  });
+
+  it('closing the tab asks nothing: what it holds is sent then', async () => {
+    const closing = () => {
+      const event = new Event('beforeunload', {cancelable: true});
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(closing()).toBe(false);
+    act(() => page.savesItself(false));
+    expect(closing()).toBe(true);
   });
 });

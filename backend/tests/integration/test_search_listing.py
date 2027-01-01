@@ -37,7 +37,7 @@ from tests.integration.helpers.ris_import import (
     ris_record,
     send_batch,
 )
-from tests.integration.helpers.screening_fixtures import add_member
+from tests.integration.helpers.screening_fixtures import add_member, make_screening_article
 from tests.integration.helpers.search_events import (
     add_event,
     add_run,
@@ -144,6 +144,49 @@ async def test_more_than_the_site_showed(session_factory: Factory) -> None:
         row = await only_search(session_factory, pid)
 
         assert (row.reported_count, row.imported) == (800, 812)
+
+
+async def test_a_file_without_a_source_is_listed_until_it_is_named(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, _records(3))
+        await import_file(session_factory, pid, _records(2, "M"), sha=OTHER_SHA, search=_embase())
+
+        read = await list_of(session_factory, pid)
+
+        assert [(f.file_name, f.imported) for f in read.unnamed_files] == [("search.ris", 3)]
+        assert read.unnamed_records == 0
+
+        await import_file(session_factory, pid, _records(3), search=_embase())
+
+        assert (await list_of(session_factory, pid)).unnamed_files == []
+
+
+async def test_records_that_came_without_a_file_or_a_source_are_counted(
+    session_factory: Factory,
+) -> None:
+    """Of a Zotero import: importing it again with its source names them."""
+    async with throwaway_project(session_factory) as pid:
+        async with writing(session_factory) as session:
+            unnamed = await add_run(session, pid, "zotero")
+            articles = [
+                await make_screening_article(session, pid, ingestion_source="Zotero")
+                for _ in range(2)
+            ]
+            for n, article in enumerate(articles):
+                await add_event(session, unnamed, article, "success", f"zotero:K{n}")
+
+        read = await list_of(session_factory, pid)
+        assert (read.unnamed_records, read.unnamed_files) == (2, [])
+
+        async with writing(session_factory) as session:
+            search = await add_search(session, pid, "embase")
+            named = await add_run(session, pid, "zotero", search=search)
+            for n, article in enumerate(articles):
+                await add_event(session, named, article, "updated", f"zotero:K{n}")
+
+        assert (await list_of(session_factory, pid)).unnamed_records == 0
 
 
 # ---- records without a file

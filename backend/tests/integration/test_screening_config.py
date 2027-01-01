@@ -18,6 +18,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    move_article,
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
@@ -118,10 +119,7 @@ async def test_a_moved_article_leaves_the_count(db_session: AsyncSession) -> Non
     project_id, articles = await _project_with_articles(db_session, 2)
     other_project = await make_project(db_session)
     await enroll_articles(db_session, project_id, articles, by=MANAGER)
-    await db_session.execute(
-        text("UPDATE public.articles SET project_id = :other WHERE id = :aid"),
-        {"other": str(other_project), "aid": str(articles[0])},
-    )
+    await move_article(db_session, articles[0], other_project)
 
     read = await _get_as(db_session, MANAGER, _config_path(project_id))
 

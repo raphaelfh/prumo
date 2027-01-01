@@ -200,11 +200,16 @@ async def withdraw_decision(
 
 
 async def move_article(db: AsyncSession, article_id: UUID, to_project: UUID) -> None:
-    """What a member's PostgREST update does: the article changes project, its assignment stays."""
-    await db.execute(
-        text("UPDATE public.articles SET project_id = :to WHERE id = :aid"),
-        {"to": str(to_project), "aid": str(article_id)},
-    )
+    """An article that changed project, its assignment left behind: rows from before 0127 stand so.
+
+    The rule of 0127 is set aside for the change; the save after it enters the article.
+    """
+    to = {"to": str(to_project), "aid": str(article_id)}
+    change = text("UPDATE public.articles SET project_id = :to WHERE id = :aid")
+    await db.execute(text("SET LOCAL session_replication_role = replica"))
+    await db.execute(change, to)
+    await db.execute(text("SET LOCAL session_replication_role = origin"))
+    await db.execute(change, to)
 
 
 async def set_policy(

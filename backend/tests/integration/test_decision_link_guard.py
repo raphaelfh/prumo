@@ -147,7 +147,7 @@ async def test_edit_decision_link_must_match_coord(
         json=_edit_body(other_field, proposal_id),
     )
     assert res.status_code == 400, res.text
-    assert "proposal" in res.json()["error"]["message"].lower()
+    assert "AI suggestion" in res.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -185,7 +185,7 @@ async def test_edit_decision_link_rejects_human_proposal(
         json=_edit_body(SEED.primary_field, human_proposal),
     )
     assert res.status_code == 400, res.text
-    assert "ai proposal" in res.json()["error"]["message"].lower()
+    assert "AI suggestion" in res.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -259,7 +259,7 @@ async def test_link_guard_service_direct(
     service = ExtractionReviewService(db_session)
 
     # Wrong coord → rejected by the guard.
-    with pytest.raises(InvalidDecisionError, match="AI proposal"):
+    with pytest.raises(InvalidDecisionError, match="AI suggestion"):
         await service.record_decision(
             run_id=run_id,
             instance_id=SEED.primary_instance,
@@ -271,7 +271,7 @@ async def test_link_guard_service_direct(
         )
 
     # Nonexistent proposal id → rejected (proposal is None branch).
-    with pytest.raises(InvalidDecisionError, match="AI proposal"):
+    with pytest.raises(InvalidDecisionError, match="AI suggestion"):
         await service.record_decision(
             run_id=run_id,
             instance_id=SEED.primary_instance,
@@ -339,9 +339,7 @@ async def test_viewer_cannot_advance_run(
     db_session: AsyncSession,
     auth_as_manager: UUID,  # noqa: ARG001
 ) -> None:
-    """/advance is reviewer-role-gated (D8-c: advancing a QA run now WRITES
-    decision rows via materialization — a read-only viewer must not trigger
-    that, or any stage transition)."""
+    """A viewer moves no run: /advance writes, and materializes decision rows."""
     if not await _seeded(db_session):
         pytest.skip("Missing fixtures.")
     run_id = await _create_run_in_extract(db_client)

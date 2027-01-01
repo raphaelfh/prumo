@@ -14,7 +14,6 @@ import {
   equalRows,
   isPair,
   isTicked,
-  sourceLabel,
   whyAlike,
   whyUnticked,
   type GroupField,
@@ -50,8 +49,6 @@ function fieldText(copy: DuplicateCopyRead, field: GroupField): string {
   switch (field) {
     case 'authors':
       return copy.authors.join('; ');
-    case 'ingestion_source':
-      return sourceLabel(copy.ingestion_source);
     case 'has_pdf':
       return copy.has_pdf ? t('duplicates', 'yes') : t('duplicates', 'no');
     default:
@@ -75,6 +72,7 @@ export function showCopy(articleId: string) {
 }
 
 interface Props {
+  /** Each copy's `ingestion_source` is the source as a person reads it. */
   group: DuplicateGroupRead;
   ticks: Ticks;
   onTick: (articleId: string, ticked: boolean) => void;
@@ -166,7 +164,7 @@ function Copy({
   tick: ReactNode;
 }) {
   const kept = number === 1;
-  const source = sourceLabel(copy.ingestion_source);
+  const source = copy.ingestion_source ?? '';
   const notes = [
     copy.work && t('duplicates', WORK_LABEL[copy.work]),
     copy.selected && t('duplicates', 'selectedOutside'),

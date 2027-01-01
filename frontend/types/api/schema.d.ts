@@ -394,7 +394,7 @@ export interface paths {
         put?: never;
         /**
          * Create one entry of a repeating section
-         * @description Creates the entry and its singleton children in one transaction. A nested group requires parentInstanceId; a root group refuses one. A duplicate entry key answers a typed 409 ENTRY_KEY_DUPLICATE.
+         * @description Creates the entry and its singleton children in one transaction. A nested group requires parentInstanceId; a root group refuses one. A duplicate entry key answers a typed 409 ENTRY_KEY_DUPLICATE; an article that takes no answers now, a 409 ENTRIES_CLOSED.
          */
         post: operations["create_entry_api_v1_extraction_instances_post"];
         /**
@@ -422,7 +422,7 @@ export interface paths {
         head?: never;
         /**
          * Rename or re-key one extraction instance
-         * @description Rewrites the entry's label and/or its identity key; a re-key appends {who, when, from, to} to the instance's entity_key_history. A re-key onto an identity a sibling already holds answers a typed 409 ENTRY_KEY_DUPLICATE and changes nothing.
+         * @description Rewrites the entry's label and/or its identity key; a re-key appends {who, when, from, to} to the instance's entity_key_history. A re-key onto an identity a sibling already holds answers a typed 409 ENTRY_KEY_DUPLICATE and changes nothing; so does an article that takes no answers now, with ENTRIES_CLOSED.
          */
         patch: operations["update_instance_api_v1_extraction_instances__instance_id__patch"];
         trace?: never;
@@ -520,6 +520,9 @@ export interface paths {
          *     Re-calling reuses the existing in-flight Run instead of forking a new
          *     one. A finalized Run is returned read-only — the client should call the
          *     reopen endpoint to start a revision.
+         *
+         *     A member who can only read gets what is there and creates nothing: 200 with
+         *     the run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.
          */
         post: operations["open_hitl_session_api_v1_hitl_sessions_post"];
         delete?: never;
@@ -1858,6 +1861,26 @@ export interface paths {
         };
         /** Get Quality Summary */
         get: operations["get_quality_summary_api_v1_projects__project_id__quality_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/record-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Record Sources
+         * @description Which named source each article counts under, as the PRISMA counts have it.
+         */
+        get: operations["get_record_sources_api_v1_projects__project_id__record_sources_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5727,6 +5750,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[RecordSourcesRead] */
+        ApiResponse_RecordSourcesRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["RecordSourcesRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[RegisterCheck] */
         ApiResponse_RegisterCheck_: {
             /** @description Response data */
@@ -8701,6 +8741,14 @@ export interface components {
          *       coordinate already holds (``EntryKeyDuplicateError``), refused as a 409
          *       rather than silently renaming the entry the way the retired model path
          *       did ("Cox Model (2)").
+         *     - ``ENTRIES_CLOSED``   — an entry was to be added or renamed while the
+         *       article takes no answers: published, being compared or cancelled
+         *       (``EntriesClosedError``, 409). Reopen the article first.
+         *     - ``ENTRY_REMOVED``    — an answer was sent for an entry that is no longer
+         *       in the article (``EntryRemovedError``, 409). It was not saved, and
+         *       sending it again cannot save it.
+         *     - ``RUN_NOT_STARTED``  — somebody who can only read opened an article that
+         *       has no run yet (``RunNotStartedError``, 404). Nothing was created.
          *     - ``RUN_BUSY``         — the coordinate's live run is in consensus, which
          *       accepts no new AI proposals (``RunWriteError.run_busy``; enqueue-time
          *       refusal is a 409 ``RunBusyError``), e.g. the run reached consensus
@@ -8712,7 +8760,7 @@ export interface components {
          *     - ``EXTRACTION_FAILED``— generic catch-all for everything else.
          * @enum {string}
          */
-        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
+        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "ENTRY_REMOVED" | "RUN_NOT_STARTED" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
         /**
          * ExtractionExportCancelResponse
          * @description Cancel endpoint payload.
@@ -13768,6 +13816,32 @@ export interface components {
             reconciled: boolean;
         };
         /**
+         * RecordSource
+         * @description One named source and the articles that count under it.
+         */
+        RecordSource: {
+            /** Article Ids */
+            article_ids: string[];
+            /**
+             * Label
+             * @description The name the source was given; only with `other`.
+             */
+            label: string | null;
+            /** Source */
+            source: string;
+        };
+        /**
+         * RecordSourcesRead
+         * @description The source of each article whose way in does not tell it.
+         *
+         *     An article in none of them counts under its `ingestion_source`; for a file or a Zotero
+         *     import that means that nobody named the source.
+         */
+        RecordSourcesRead: {
+            /** Sources */
+            sources: components["schemas"]["RecordSource"][];
+        };
+        /**
          * RegisterCheck
          * @description What would be sent and how many studies it finds; nothing is saved.
          */
@@ -16226,6 +16300,16 @@ export interface components {
             compared_with?: ("protocol" | "working") | null;
             /** Searches */
             searches: components["schemas"]["SearchRow"][];
+            /**
+             * Unnamed Files
+             * @description Files imported with no source named. Each one leaves the list once the same file is imported again with its source.
+             */
+            unnamed_files?: components["schemas"]["SearchFileRead"][];
+            /**
+             * Unnamed Records
+             * @description Records that came without a file, from Zotero or a list of PubMed IDs, with no source named.
+             */
+            unnamed_records?: number;
         };
         /**
          * SearchLog
@@ -19196,7 +19280,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_RunViewInstance_"];
                 };
             };
-            /** @description ENTRY_KEY_DUPLICATE: a sibling entry already holds the requested key. */
+            /** @description ENTRY_KEY_DUPLICATE: a sibling entry already holds the requested key. ENTRIES_CLOSED: the article is published, being compared or cancelled. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22682,6 +22766,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_record_sources_api_v1_projects__project_id__record_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RecordSourcesRead_"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -80,7 +80,11 @@ export class ApiError extends Error {
   }
 }
 
-const lostConnection = () => new ApiError("NETWORK_ERROR", t("common", "errors_connectionError"), 0);
+const NETWORK_ERROR = "NETWORK_ERROR";
+const lostConnection = () => new ApiError(NETWORK_ERROR, t("common", "errors_connectionError"), 0);
+
+/** The request never got an answer. */
+export const isNoConnection = (error: unknown): boolean => error instanceof ApiError && error.code === NETWORK_ERROR;
 
 /** Signs the request and sends it: what both clients share. */
 async function send(

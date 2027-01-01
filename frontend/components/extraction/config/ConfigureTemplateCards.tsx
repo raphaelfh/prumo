@@ -1,8 +1,8 @@
 /**
  * Extraction before the project has a form, on every tab, for a manager: make
  * one, or start from one that is ready. For a review of prediction models the
- * ready one leads, because CHARMS is made for it; for any other review it is
- * not, so making one leads and CHARMS is not named.
+ * ready one leads, because CHARMS is made for it; for any other review making one
+ * leads, and a line says that the ready ones are not made for it.
  */
 
 import type {ReactNode} from 'react';
@@ -53,6 +53,7 @@ export function ConfigureTemplateCards({projectId, onCreateTemplate, onImportTem
       <div className="space-y-1">
         <h2 className="text-base font-medium">{t('extraction', 'formSetupTitle')}</h2>
         <p className="text-[13px] text-muted-foreground">{t('extraction', 'formSetupBody')}</p>
+        {reviewType !== null && !prediction && <p className="text-[13px] text-foreground">{t('extraction', 'formNoneFits')}</p>}
       </div>
       <ul className="divide-y divide-border/40 rounded-md border border-border/40">
         {prediction ? [ready, create] : [create, ready]}

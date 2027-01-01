@@ -10,10 +10,11 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useDuplicateRemoved, type useDuplicateRestore, type useDuplicateUndo} from '@/hooks/screening/useDuplicateGroups';
+import {useRecordSource} from '@/hooks/screening/useRecordSource';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {duplicatesErrorMessage} from '@/lib/duplicates/errors';
-import {shortDay, sourceLabel} from '@/lib/duplicates/groups';
+import {shortDay} from '@/lib/duplicates/groups';
 import type {DuplicateRemovedRead} from '@/services/duplicateGroupsService';
 
 type Removed = DuplicateRemovedRead['items'][number];
@@ -42,6 +43,7 @@ interface RemovedViewProps {
 
 export function RemovedView({projectId, shown, restore, undo, busy, start, done, onNews}: RemovedViewProps) {
   const removed = useDuplicateRemoved(projectId, shown);
+  const sourceOf = useRecordSource(projectId);
   // A record removed meanwhile pushes one already read onto the next page.
   const items = [
     ...new Map(removed.data?.pages.flatMap((page) => page.items).map((item) => [item.article_id, item])).values(),
@@ -144,7 +146,7 @@ export function RemovedView({projectId, shown, restore, undo, busy, start, done,
                     {item.title}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {[sourceLabel(item.ingestion_source), why(item), shortDay(item.removed_at)].join(' · ')}
+                    {[sourceOf(item.article_id, item.ingestion_source), why(item), shortDay(item.removed_at)].join(' · ')}
                   </p>
                 </div>
                 <Button

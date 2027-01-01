@@ -24,6 +24,7 @@ export type ScreeningArbitrationCreate = components['schemas']['ScreeningArbitra
 export type ScreeningUndo = components['schemas']['ScreeningUndo'];
 export type ScreeningUndoResult = components['schemas']['ScreeningUndoResult'];
 export type PrismaCountsRead = components['schemas']['PrismaCountsRead'];
+type RecordSourcesRead = components['schemas']['RecordSourcesRead'];
 export type ScreeningRecordsRead = components['schemas']['ScreeningRecordsRead'];
 export type ScreeningOrderRead = components['schemas']['ScreeningOrderRead'];
 export type ScreeningRecordRow = components['schemas']['ScreeningRecordRow'];
@@ -171,5 +172,13 @@ export function fetchPrismaCounts(projectId: string): Promise<ErrorResult<Prisma
   return toResult(
     () => apiClient<PrismaCountsRead>(`/api/v1/projects/${projectId}/prisma`),
     'screeningService.fetchPrismaCounts',
+  );
+}
+
+/** The articles whose source their way in does not tell, by that source. 403 for a non-member. */
+export function fetchRecordSources(projectId: string): Promise<ErrorResult<RecordSourcesRead>> {
+  return toResult(
+    () => apiClient<RecordSourcesRead>(`/api/v1/projects/${projectId}/record-sources`),
+    'screeningService.fetchRecordSources',
   );
 }

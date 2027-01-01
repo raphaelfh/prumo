@@ -22,7 +22,7 @@ pytestmark = pytest.mark.asyncio
 
 _FORM = frozenset(
     [
-        "project_id",
+        "project_id",  # sent with every save; only the unchanged value is taken (0127)
         "title",
         "abstract",
         "authors",

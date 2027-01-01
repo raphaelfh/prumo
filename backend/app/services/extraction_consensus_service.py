@@ -24,6 +24,7 @@ from app.repositories.extraction_published_state_repository import (
 from app.repositories.extraction_reviewer_decision_repository import (
     ExtractionReviewerDecisionRepository,
 )
+from app.services.article_read_service import hold_run_for_work
 from app.services.extraction_run_write import open_run_for_write
 from app.services.extraction_snapshot import pinned_field
 from app.services.value_contract import canonicalize_value
@@ -72,6 +73,9 @@ class ExtractionConsensusService:
         off-contract one (``ValueContractError``, 422). Only a system publish
         of values already agreed turns it off.
         """
+        if enforce_contract:
+            # A carry-over copies a stored value, so the article has work already.
+            await hold_run_for_work(self.db, run_id)
         run = await open_run_for_write(
             self.db,
             run_id,
@@ -96,20 +100,18 @@ class ExtractionConsensusService:
             selected = next((d for d in decisions if d.id == selected_decision_id), None)
             if selected is None:
                 raise InvalidConsensusError(
-                    f"selected_decision_id {selected_decision_id} not in run {run_id}"
+                    "The chosen answer is not in this article. Reload the page."
                 )
             # Coordinate guard: selected decision must target the same (instance, field).
             if selected.instance_id != instance_id or selected.field_id != field_id:
                 raise InvalidConsensusError(
-                    f"selected_decision_id {selected_decision_id} belongs to "
-                    f"(instance={selected.instance_id}, field={selected.field_id}), "
-                    f"not (instance={instance_id}, field={field_id})"
+                    "The chosen answer belongs to another question. Reload the page."
                 )
             # Reject decisions carry no publishable value; require manual_override instead.
             if selected.decision == ExtractionReviewerDecisionType.REJECT.value:
                 raise InvalidConsensusError(
-                    f"selected_decision_id {selected_decision_id} is a 'reject' decision "
-                    "and carries no publishable value; use mode='manual_override' instead."
+                    "The chosen answer is a rejection and has no value to publish. "
+                    "Write the final answer instead."
                 )
             published_value = selected.value or {}
             # accept_proposal decisions don't carry a value column directly; in that
@@ -120,8 +122,8 @@ class ExtractionConsensusService:
                 )
                 if proposal is None or proposal.run_id != run_id:
                     raise InvalidConsensusError(
-                        f"Proposal {selected.proposal_record_id} referenced by "
-                        f"decision {selected_decision_id} not found in run {run_id}"
+                        "The value behind the chosen answer is not in this article. "
+                        "Write the final answer instead."
                     )
                 published_value = proposal.proposed_value
             # The Verified-mode ``verification`` ANNOTATION belongs to the

@@ -290,7 +290,13 @@ must:
    the same migration — never a follow-up.
 3. Reference `is_project_member` / `is_project_reviewer` /
    `is_project_manager` (defined in earlier migrations as `SECURITY
-   DEFINER` functions). Mirror the existing policy shape.
+   DEFINER` functions). Mirror the existing policy shape, and pass
+   `auth.uid()`: under a signed-in person the helpers answer about that
+   person only and say no for anybody else (0127). The API has no signed-in
+   person at the database and may ask about anybody.
+
+An article stays in its project: a trigger refuses a changed
+`articles.project_id` for every role (0127); an unchanged value saves.
 
 See `0012_consensus_decision_run_fk.py` and `0025_reviewer_scoped_select_rls.py` for
 the canonical patterns.

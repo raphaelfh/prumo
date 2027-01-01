@@ -8,6 +8,7 @@
  */
 import {useState} from 'react';
 
+import {useRecordSource} from '@/hooks/screening/useRecordSource';
 import {useAiResults} from '@/hooks/screening/useScreeningAi';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -15,7 +16,6 @@ import {criterionOfAi} from '@/lib/screening/aiDecides';
 import {resultState} from '@/lib/screening/aiView';
 import {isAiMatchOn} from '@/lib/screening/home';
 import type {Show} from '@/lib/screening/place';
-import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import {recordName} from '@/lib/screening/recordMeta';
 import {isReadOnly} from '@/lib/screening/records';
 import {cn} from '@/lib/utils';
@@ -66,9 +66,6 @@ function Answered({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
   return why ? <span className="text-muted-foreground">{t('screening', why)}</span> : null;
 }
 
-const sourceOf = (row: ScreeningRecordRow) =>
-  row.ingestion_source ? prismaSourceLabel(row.ingestion_source) : null;
-
 interface RecordsTableProps {
   /** What Back returns to. */
   memory: string;
@@ -89,6 +86,7 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
   const viewer = isReadOnly(config);
   const isFullText = phase === 'full_text';
   const hasAnswers = show !== 'to_screen';
+  const sourceOf = useRecordSource(projectId);
   // Of what only the AI decided the criterion stands here; the match waits on the record.
   const hasMatch = isChosen && (show === 'answered' || show === 'all') && !isFullText && isAiMatchOn(config) && config.can_review;
   const [seenIds, setSeenIds] = useState<readonly string[]>([]);
@@ -128,7 +126,7 @@ export function RecordsTable({memory, phase, projectId, config, show, isChosen, 
     columns.push({
       header: t('screeningLists', 'columnSource'),
       className: cn('hidden w-[120px] truncate text-muted-foreground', isFullText ? '@4xl:table-cell' : '@2xl:table-cell'),
-      cell: sourceOf,
+      cell: (row) => sourceOf(row.article_id, row.ingestion_source),
     });
   }
   if (isFullText) {

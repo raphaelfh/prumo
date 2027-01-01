@@ -19,8 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
+from app.models.extraction import ExtractionRun
 from tests.integration.conftest import SEED, get_config_draft_marker
 from tests.integration.helpers.batch_fixtures import make_article, remove_as_duplicate
+from tests.integration.helpers.form_answers import answer_form
 
 _SESSION_URL = "/api/v1/hitl/sessions"
 
@@ -1478,6 +1480,11 @@ async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
 
     opened = await db_client.post(_SESSION_URL, json=session(worked))
     assert opened.status_code == 201, opened.text
+    run = await db_session.get(ExtractionRun, UUID(opened.json()["data"]["run_id"]))
+    assert run is not None
+    await answer_form(db_session, run)
+    only_opened = await db_client.post(_SESSION_URL, json=session(untouched))
+    assert only_opened.status_code == 201, only_opened.text
     for article_id in (worked, untouched):
         await remove_as_duplicate(db_session, SEED.primary_project, article_id)
     await db_session.commit()

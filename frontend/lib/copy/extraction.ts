@@ -50,6 +50,7 @@ export const extraction = {
     // Before the project has a form (ConfigureTemplateCards, ExtractionInterface)
     formSetupTitle: 'Set up the extraction form',
     formSetupBody: 'The form holds the questions your team answers for each article. Everybody uses the same form.',
+    formNoneFits: 'The ready forms are only for prediction models. Making your own form is the normal way here.',
     formReadyTitle: 'Start from a form that is ready',
     formReadyBody: 'Pick a form from the list, or open a file that you or an AI tool prepared.',
     formReadyBodyPrediction: 'CHARMS is made for reviews of prediction models, like yours. You can also open a file that you or an AI tool prepared.',
@@ -116,6 +117,8 @@ export const extraction = {
     fullAIErrorPrefix: 'Error in full AI extraction',
     noModelsFoundTitle: 'No models found',
     errors_loadExtractionData: 'Error loading data',
+    notStartedTitle: 'Nobody has started this article yet',
+    notStartedDesc: 'The answers appear here once someone on the team begins.',
     labelUpdatedSuccess: 'Label updated successfully',
     instanceRemoveAction: 'Remove "{{label}}"',
     instanceRenameAction: 'Rename "{{label}}"',

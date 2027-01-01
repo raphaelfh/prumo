@@ -1,7 +1,7 @@
 """Service: validate reviewer decisions, write append-only, upsert ReviewerState."""
 
 from collections.abc import Collection
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import select
@@ -25,10 +25,15 @@ from app.repositories.extraction_reviewer_state_repository import (
     ExtractionReviewerStateRepository,
 )
 from app.schemas.extraction_run import RunViewField
+from app.services.article_read_service import hold_run_for_work
 from app.services.extraction_run_write import assert_on_coordinates, open_run_for_write
 from app.services.extraction_snapshot import entity_types_for_version, pinned_field
 from app.services.value_contract import canonicalize_value
 from app.services.value_semantics import disposition_to_marker, resolve_reviewer_value
+
+# The start of a stored rationale, followed by the proposal's id: the value a person
+# saved and never decided on, carried over when the comparison starts.
+CARRIED_OVER_RATIONALE: Final[str] = "Materialized from human proposal"
 
 
 class InvalidDecisionError(Exception):
@@ -105,6 +110,9 @@ class ExtractionReviewService:
         returned whatever was expected, so a retry whose reply got lost is none
         the wiser.
         """
+        if enforce_contract:
+            # A carry-over copies a stored value, so the article has work already.
+            await hold_run_for_work(self.db, run_id)
         run = await open_run_for_write(
             self.db,
             run_id,
@@ -129,8 +137,7 @@ class ExtractionReviewService:
                 or proposal.field_id != field_id
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} does not belong to "
-                    f"(run={run_id}, instance={instance_id}, field={field_id})"
+                    "This suggestion does not belong to this question. Reload the page."
                 )
         elif proposal_record_id is not None:
             # D0 (consensus AI trace): any other decision kind may carry the AI
@@ -148,8 +155,7 @@ class ExtractionReviewService:
                 or proposal.source == "human"
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} must reference an "
-                    f"AI proposal on (instance={instance_id}, field={field_id})"
+                    "This AI suggestion does not belong to this question. Reload the page."
                 )
         if decision_value == "edit" and value is None:
             raise InvalidDecisionError("decision='edit' requires value")
@@ -349,7 +355,7 @@ class ExtractionReviewService:
                 decision=ExtractionReviewerDecisionType.EDIT,
                 value=proposal.proposed_value,
                 proposal_record_id=None,
-                rationale=f"Materialized from human proposal {proposal.id} at consensus entry",
+                rationale=f"{CARRIED_OVER_RATIONALE} {proposal.id} at consensus entry",
                 # A system carry-over of human proposals, not a client write:
                 # the value was stored under the template as it stood then.
                 # The read-only value-envelope audit covers it; a refusal here

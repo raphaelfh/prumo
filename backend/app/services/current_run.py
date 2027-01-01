@@ -33,7 +33,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.repositories.current_run_repository import current_runs, resolved_runs
 from app.services.advisory_locks import take_advisory_xact_lock
-from app.services.extraction_run_write import RunWriteError
+from app.services.extraction_run_write import (
+    RUN_BUSY_MESSAGE,
+    RUN_FINALIZED_MESSAGE,
+    RunWriteError,
+)
 from app.services.run_lifecycle_service import RunLifecycleService
 
 
@@ -152,7 +156,7 @@ class CurrentRunResolver:
         )
         if run is not None and run.stage == ExtractionRunStage.FINALIZED.value:
             raise RunWriteError(
-                "The answers of this article are published. Reopen it to run AI again.",
+                RUN_FINALIZED_MESSAGE,
                 reason="stage",
                 run_id=run.id,
                 stage=run.stage,
@@ -163,8 +167,7 @@ class CurrentRunResolver:
             ), True
         if run.stage == ExtractionRunStage.CONSENSUS.value:
             raise RunWriteError(
-                f"Run {run.id} is in consensus; AI extraction can only "
-                "target a run in the extract stage",
+                RUN_BUSY_MESSAGE,
                 reason="stage",
                 run_id=run.id,
                 stage=run.stage,

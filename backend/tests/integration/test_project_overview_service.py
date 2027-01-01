@@ -47,6 +47,7 @@ from tests.integration.fixtures.review_scope import (
 )
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.export_fixtures import make_run
+from tests.integration.helpers.form_answers import answer_form
 from tests.integration.helpers.qa_fixtures import GLOBAL_PROBAST_ID
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -285,11 +286,16 @@ async def test_before_anyone_chose_who_decides_a_reviewer_is_sent_to_their_recor
     assert (view.next_action.label_key, view.next_action.count) == ("screen_title_abstract", 3)
     assert (await _overview(db, viewer, project_id)).screening.title_abstract is None
 
-    # Where somebody extracts already, a first answer is refused: a manager starts screening.
+    # A form that was only opened changes nothing.
     template = (await clone_charms(db, project_id, MANAGER)).project_template_id
-    await make_run(
+    run = await make_run(
         db, project_id=project_id, article_id=articles[0], template_id=template, profile_id=MANAGER
     )
+    action = (await _overview(db, me, project_id)).next_action
+    assert action is not None and action.label_key == "screen_title_abstract"
+
+    # Where somebody extracts already, a first answer is refused: a manager starts screening.
+    await answer_form(db, run)
     view = await _overview(db, me, project_id)
     assert view.screening.title_abstract is None
     assert view.next_action is None

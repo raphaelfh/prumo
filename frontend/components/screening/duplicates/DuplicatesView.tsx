@@ -21,6 +21,7 @@ import {Skeleton} from '@/components/ui/skeleton';
 import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
 import {useDuplicateGroups, useDuplicateRestore, useDuplicateUndo} from '@/hooks/screening/useDuplicateGroups';
 import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
+import {useRecordSource} from '@/hooks/screening/useRecordSource';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
@@ -104,6 +105,7 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
   const members = useProjectMembers(projectId);
   const myName = members.data?.find((member) => member.user_id === userId)?.user_full_name ?? undefined;
   const counts = useScreeningCounts(projectId, true);
+  const sourceOf = useRecordSource(projectId);
   const narrow = useIsPanelCover();
   const panel = useSidePanel('duplicates');
 
@@ -256,7 +258,10 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
         </p>
         <DuplicateGroupTable
           key={group.version}
-          group={group}
+          group={{
+            ...group,
+            copies: group.copies.map((copy) => ({...copy, ingestion_source: sourceOf(copy.article_id, copy.ingestion_source)})),
+          }}
           ticks={ticks}
           onTick={setTick}
           busy={busy}

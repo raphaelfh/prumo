@@ -69,6 +69,8 @@ guard that drifted or was never made.
   those helpers are what the RLS policies call, so a copy lets the API
   and the database disagree. Services cannot import `api.deps`, so a
   service calls the DB function directly (`SELECT public.is_project_member(...)`).
+  They answer a signed-in person (`auth.uid()`) about themselves only (0127); the API has none
+  at the database and asks about anybody.
   A dependency that reads a PATH parameter delegates to the imperative
   helper; the CI gate exempts no module, `security.py` included.
 - **The team** is written only by `project_member_service` (role, removal, leaving; a manager
@@ -146,7 +148,13 @@ guard that drifted or was never made.
   `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
   one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
-- **Extraction work starts** through `article_read_service.hold_for_extraction`, before
+- **An article stays in its project**: the database refuses a changed `articles.project_id` for
+  every role (0127). Rows from before it may still have moved, so a read keeps binding an
+  assignment to the article's current project.
+- **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
+  a value, or one was published. A form only opened, or an entry without an answer, is none; never
+  ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,
+  and whatever writes the first answer, proposal or final answer through `hold_run_for_work`, before
   any other lock (ADR 0029).
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
@@ -336,6 +344,14 @@ guard that drifted or was never made.
   `ExtractionReviewerReadyService.others_on_runs`, per run; finish-and-publish refuses by it. It tells
   that somebody answered, so only whoever may start consensus is told (the run view, and
   `article_progress_service.others_told` for a list and the Overview).
+- **Who may move an article on** (`POST /runs/{id}/advance`): to `extract`, whoever can review;
+  to any later step, whoever may settle differences (`ensure_project_arbitrator`).
+- **Opening an article** (`POST /hitl/sessions`): whoever can review opens or resumes its run;
+  a viewer reads the run that stands (`HITLSessionService.read_existing`, 404 `RUN_NOT_STARTED`
+  when there is none) and creates nothing.
+- **Whether an article takes entry changes now** → `extraction_run_write.hold_open_for_entries`:
+  adding and renaming an entry answer one 409 `ENTRIES_CLOSED` while its run is being compared,
+  published or cancelled, for everybody, under the run lock.
 - **Who may remove an entry of a repeating section** →
   `entry_bulk_delete_service.delete_entries`, the only delete of an entry: a manager any;
   anybody else who can review, one they added and nobody else has answered in

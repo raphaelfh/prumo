@@ -288,7 +288,7 @@ describe('the form', () => {
     await waitFor(() => expect(inPanel().getByRole('textbox', {name: 'Name of the source'})).toHaveFocus());
   });
 
-  it('the button is disabled while the request runs', async () => {
+  it('the form takes nothing more while the request runs: its panel closes with the answer', async () => {
     let answer = () => {};
     const gate = new Promise<void>((resolve) => (answer = resolve));
     postLog(async () => {
@@ -299,6 +299,8 @@ describe('the form', () => {
     await nothingFound();
     await userEvent.click(save());
     await waitFor(() => expect(save()).toBeDisabled());
+    expect(query()).toBeDisabled();
+    expect(source()).toBeDisabled();
     await act(async () => answer());
     await waitFor(() => expect(noPanel()).toBeNull());
   });
@@ -561,7 +563,6 @@ describe('the files of a logged search', () => {
     await screen.findByRole('region', {name: OPEN});
     await toFiles();
     const release = reads.hold();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await importFile();
     await screen.findByText(/Broke\./);
     await closeDialog();
@@ -605,7 +606,6 @@ describe('the files of a logged search', () => {
     await screen.findByRole('region', {name: OPEN});
     await toFiles();
     const release = reads.hold();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await importFile();
     await screen.findByText(/Broke\./);
     // Another file in the same dialog would make a second search.
@@ -616,6 +616,7 @@ describe('the files of a logged search', () => {
     expect(await screen.findByRole('button', {name: /^Import \d/})).toBeDisabled();
     await closeDialog();
     // Escape asks of a picked file that was not imported.
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Close'}));
     await waitFor(noDialog);
     expect(inPanel().getByText(/^No answer came back/)).toBeInTheDocument();
     expect(button('Add file')).toBeDisabled();
@@ -646,7 +647,6 @@ describe('the files of a logged search', () => {
     const bodies = serveImport({failures: {1: 504}});
     await open();
     await toFiles();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await importFile();
     await screen.findByText(/Broke\./);
     await closeDialog();

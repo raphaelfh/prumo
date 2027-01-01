@@ -122,9 +122,8 @@ async def test_keep_published_maps_refusals(refusal: Exception, status: int) -> 
 
 
 @pytest.mark.asyncio
-async def test_advance_run_awaits_reviewer_role_gate() -> None:
-    """/advance is reviewer-role-gated (viewers 403) — D8-c materialization
-    writes decision rows on QA advances, so membership alone is not enough."""
+async def test_advance_to_consensus_awaits_the_settling_role_gate() -> None:
+    """The gate reads the project of the run, never one the client sends."""
     from types import SimpleNamespace as NS
 
     from app.api.v1.endpoints.extraction_runs import advance_run
@@ -151,7 +150,7 @@ async def test_advance_run_awaits_reviewer_role_gate() -> None:
 
     with (
         patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=_run(project_id))),
-        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()) as gate,
+        patch(f"{_EP}.ensure_project_arbitrator", AsyncMock()) as gate,
         patch(f"{_EP}.RunLifecycleService", return_value=service),
         patch(f"{_EP}._trace", return_value=None),
     ):

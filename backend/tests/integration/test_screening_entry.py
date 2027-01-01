@@ -22,7 +22,6 @@ from app.schemas.screening import (
 )
 from app.services import external_selection_service as selection
 from app.services.article_scope_service import resolve_scope
-from app.services.hitl_session_service import HITLSessionService
 from app.services.prisma_service import prisma_counts
 from app.services.project_overview_service import build_overview
 from app.services.protocol_page_service import read_protocol
@@ -37,6 +36,7 @@ from app.services.template_versioning import clone_template
 from tests.integration.conftest import SEED, clone_charms
 from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
 from tests.integration.helpers.export_fixtures import make_run
+from tests.integration.helpers.form_answers import answer_form
 from tests.integration.helpers.qa_fixtures import GLOBAL_PROBAST_ID
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -97,13 +97,14 @@ async def test_a_project_that_never_screened_reads_the_same_with_and_without_ass
     template = await clone_charms(db, project_id, MANAGER)
     extracted = [await make_screening_article(db, project_id, title=f"E{n}") for n in range(3)]
     for article in extracted:
-        await make_run(
+        run = await make_run(
             db,
             project_id=project_id,
             article_id=article,
             template_id=template.project_template_id,
             profile_id=MANAGER,
         )
+        await answer_form(db, run)
     selected = await make_screening_article(db, project_id, title="Selected")
     removed = await make_screening_article(db, project_id, title="Removed")
     await _select(db, project_id, selected)
@@ -460,13 +461,14 @@ async def _with_data(db: AsyncSession) -> tuple[UUID, dict[str, UUID]]:
     }
     template = (await clone_charms(db, project_id, MANAGER)).project_template_id
     for title in ("Extracted", "Selected", "Removed"):
-        await make_run(
+        run = await make_run(
             db,
             project_id=project_id,
             article_id=article[title],
             template_id=template,
             profile_id=MANAGER,
         )
+        await answer_form(db, run)
     quality = await clone_template(
         db,
         project_id=project_id,
@@ -474,13 +476,15 @@ async def _with_data(db: AsyncSession) -> tuple[UUID, dict[str, UUID]]:
         user_id=MANAGER,
         kind=TemplateKind.QUALITY_ASSESSMENT,
     )
-    await HITLSessionService(db).open_or_resume(
-        kind=TemplateKind.QUALITY_ASSESSMENT,
+    appraised = await make_run(
+        db,
         project_id=project_id,
         article_id=article["Appraised"],
-        user_id=MANAGER,
-        project_template_id=quality.project_template_id,
+        template_id=quality.project_template_id,
+        profile_id=MANAGER,
+        kind=TemplateKind.QUALITY_ASSESSMENT,
     )
+    await answer_form(db, appraised)
     await _select(db, project_id, article["Selected"])
     await remove_duplicate(db, project_id, article["Removed"], article["Plain"])
     return project_id, article

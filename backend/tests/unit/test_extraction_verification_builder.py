@@ -135,7 +135,7 @@ def test_columns_and_consensus_facts() -> None:
         5, "all_equal", 2, 2
     )  # fmt: skip
     assert (row["consensus_method"], row["consensus_by"], row["consensus_rationale"]) == (
-        "no_conflict", "Member A", APPROVE_ALL_RATIONALE
+        "no_conflict", "Member A", "Published as answered: nobody answered differently."
     )  # fmt: skip
 
 

@@ -70,10 +70,14 @@ export function useCancelInvitation(projectId: string) {
 
 function useTeamMutation<Variables>(projectId: string, mutationFn: (variables: Variables) => Promise<unknown>) {
   const queryClient = useQueryClient();
+  const {user} = useAuth();
+  const userId = user?.id ?? '';
   return useMutation<unknown, Error, Variables>({
     mutationFn,
     onSettled: () => {
+      // The caller's own role stands under this key, and in their list of projects: the change may be of it.
       void queryClient.invalidateQueries({queryKey: projectKeys.members(projectId)});
+      void queryClient.invalidateQueries({queryKey: projectsListKey(userId)});
       // An invitation ends with the manager who sent it.
       void queryClient.invalidateQueries({queryKey: projectKeys.invitations(projectId)});
       void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)});

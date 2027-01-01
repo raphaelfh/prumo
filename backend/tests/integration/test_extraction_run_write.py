@@ -66,10 +66,11 @@ async def _run_in_stage(db: AsyncSession, stage: str) -> ExtractionRun:
 @pytest.mark.parametrize(
     "expect",
     [
-        pytest.param(ExtractionRunStage.EXTRACT.only(), id="extract"),
-        pytest.param(ExtractionRunStage.CONSENSUS.only(), id="consensus"),
-        pytest.param(ExtractionRunStage.live(), id="live"),
+        ExtractionRunStage.EXTRACT.only(),
+        ExtractionRunStage.CONSENSUS.only(),
+        ExtractionRunStage.live(),
     ],
+    ids=["extract", "consensus", "live"],
 )
 async def test_stage_gate(db_session: AsyncSession, stage: str, expect: frozenset[str]) -> None:
     run = await _run_in_stage(db_session, stage)
@@ -156,7 +157,7 @@ async def _other_entity_field(db: AsyncSession) -> UUID | None:
     ).scalar()
 
 
-async def test_unknown_instance_is_a_coordinate_refusal(db_session: AsyncSession) -> None:
+async def test_an_unknown_entry_is_refused(db_session: AsyncSession) -> None:
     run = await _run_in_stage(db_session, ExtractionRunStage.EXTRACT.value)
     with pytest.raises(RunWriteError) as raised:
         await open_run_for_write(
@@ -166,7 +167,7 @@ async def test_unknown_instance_is_a_coordinate_refusal(db_session: AsyncSession
             instance_id=uuid4(),
             field_id=SEED.primary_field,
         )
-    assert raised.value.reason == "coordinate"
+    assert raised.value.reason == "entry"
 
 
 async def test_field_from_another_entity_type_is_a_coordinate_refusal(
@@ -186,7 +187,7 @@ async def test_field_from_another_entity_type_is_a_coordinate_refusal(
     assert raised.value.reason == "coordinate"
 
 
-async def test_instance_from_another_article_is_a_coordinate_refusal(
+async def test_an_entry_of_another_article_is_refused_as_an_unknown_one(
     db_session: AsyncSession,
 ) -> None:
     """#79: same project + template, only ``article_id`` differs — still refused."""
@@ -212,7 +213,7 @@ async def test_instance_from_another_article_is_a_coordinate_refusal(
             instance_id=SEED.primary_instance,
             field_id=SEED.primary_field,
         )
-    assert raised.value.reason == "coordinate"
+    assert raised.value.reason == "entry"
 
 
 async def test_stage_is_gated_before_the_coordinate(db_session: AsyncSession) -> None:
@@ -261,7 +262,7 @@ async def test_instance_in_coordinate(db_session: AsyncSession) -> None:
             article_id=SEED.primary_article,
             template_id=SEED.primary_template,
         )
-    assert raised.value.reason == "coordinate"
+    assert raised.value.reason == "entry"
     assert raised.value.run_id is None
 
 
