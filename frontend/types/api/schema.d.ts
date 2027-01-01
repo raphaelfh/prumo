@@ -6855,8 +6855,18 @@ export interface components {
              * Format: uuid
              */
             article_id: string;
+            /**
+             * Finished By Caller
+             * @description The caller marked their own work on the current run as finished. Nothing here tells what another person did.
+             */
+            finished_by_caller: boolean;
             /** Instances */
             instances: components["schemas"]["ArticleProgressInstanceRead"][];
+            /**
+             * Stage
+             * @description Stage of the article's current run on this template; null when it has none.
+             */
+            stage: ("pending" | "extract" | "consensus" | "finalized") | null;
             /** Values */
             values: components["schemas"]["ArticleProgressValueRead"][];
         };
@@ -13132,7 +13142,7 @@ export interface components {
             instrument: string | null;
             /**
              * Overall Labels
-             * @description Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.
+             * @description Column names of the overall judgments: the template's derived overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`.
              */
             overall_labels: string[];
             /** Rows */
