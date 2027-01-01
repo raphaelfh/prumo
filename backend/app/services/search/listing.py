@@ -49,7 +49,7 @@ from app.schemas.search_strategy import StrategyDocument
 from app.services.profile_names import profile_names
 from app.services.protocol_page_service import live_state
 from app.services.queued_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
-from app.services.search.identified import PROOF_STATUSES, identified_by_source
+from app.services.search.identified import PROOF_STATUSES, unsearched_imports
 from app.services.search.protocol_query import (
     document_of_source,
     find_query,
@@ -131,8 +131,8 @@ def _outstanding_statement() -> Select[tuple[UUID, int, int, int, list[str] | No
 _OUTSTANDING = _outstanding_statement()
 
 
-async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID | None, list[SearchFileRead]]:
-    """Each search's distinct files in the order they came; under ``None`` those of no search.
+async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFileRead]]:
+    """Each search's distinct files in the order they came.
 
     A file is read from its run with the most rows read, the newest on a tie.
     """
@@ -150,6 +150,7 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID | None, list[S
         )
         .where(
             ArticleSyncRun.project_id == project_id,
+            ArticleSyncRun.search_run_id.is_not(None),
             ArticleSyncRun.file_sha256.is_not(None),
         )
         .distinct(*file)
@@ -160,7 +161,7 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID | None, list[S
             ArticleSyncRun.id,
         )
     )
-    files: defaultdict[UUID | None, list[SearchFileRead]] = defaultdict(list)
+    files: defaultdict[UUID, list[SearchFileRead]] = defaultdict(list)
     # A file keeps its place when it is imported again.
     rows = sorted(await db.execute(query), key=lambda row: row[6])
     for search_id, name, count, refused, status, last_import, _first in rows:
@@ -190,23 +191,6 @@ async def _records_without_a_file(db: AsyncSession, project_id: UUID) -> dict[UU
         .group_by(ArticleSyncRun.search_run_id)
     )
     return dict((await db.execute(query)).tuples().all())
-
-
-async def _unnamed_records(db: AsyncSession, project_id: UUID) -> int:
-    """The records without a source that came without a file, as the PRISMA counts have them.
-
-    Counted only when an import left some: the count reads every event of the project, and the
-    list is asked for again and again while an import runs.
-    """
-    without_source = exists().where(
-        ArticleSyncRun.project_id == project_id,
-        ArticleSyncRun.search_run_id.is_(None),
-        ArticleSyncRun.file_sha256.is_(None),
-    )
-    if not await db.scalar(select(without_source)):
-        return 0
-    counts = await identified_by_source(db, project_id)
-    return sum(row.unsearched_count for row in counts if row.source in ("zotero", "pubmed"))
 
 
 async def _not_found(db: AsyncSession, project_id: UUID) -> dict[UUID, tuple[int, list[str]]]:
@@ -430,12 +414,13 @@ async def list_searches(
                 }
             )
         )
+    unnamed_files, unnamed_records = await unsearched_imports(db, project_id)
     return SearchListRead(
         searches=rows,
         can_review=can_review,
         compared_with=compared_with,
-        unnamed_files=[file for file in files.get(None, []) if file.imported],
-        unnamed_records=await _unnamed_records(db, project_id),
+        unnamed_files=unnamed_files,
+        unnamed_records=unnamed_records,
     )
 
 

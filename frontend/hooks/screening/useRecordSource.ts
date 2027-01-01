@@ -32,6 +32,8 @@ export function useRecordSource(projectId: string): RecordSourceOf {
     enabled: Boolean(projectId),
     queryFn: () => readNames(projectId),
     select: byArticle,
+    // Read with the list it labels: an import made elsewhere never reaches this cache.
+    refetchOnMount: 'always',
   });
   return (articleId, ingestionSource) => {
     const name = named?.get(articleId);

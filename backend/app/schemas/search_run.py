@@ -216,6 +216,14 @@ class SearchFileRead(BaseModel):
     last_import: datetime
 
 
+class UnnamedFileRead(BaseModel):
+    """A file with records that no search stands for."""
+
+    file_name: str | None
+    records: int = Field(description="Of its records, those with no search recorded.")
+    last_import: datetime
+
+
 class SearchImportRead(BaseModel):
     """The last import of a search run in prumo."""
 
@@ -294,15 +302,17 @@ class SearchListRead(BaseModel):
             "the working strategy; null when neither can be told."
         ),
     )
-    unnamed_files: list[SearchFileRead] = Field(
+    unnamed_files: list[UnnamedFileRead] = Field(
         default_factory=list,
-        description="Files imported with no source named. Each one leaves the list once the same "
-        "file is imported again with its source.",
+        description="Files with records that no search stands for: imported with no source named, "
+        "or under a search since withdrawn. Each one leaves the list once the same file is "
+        "imported again with its source. A record is counted in one file only.",
     )
     unnamed_records: int = Field(
         default_factory=lambda: 0,
-        description="Records that came without a file, from Zotero or a list of PubMed IDs, with "
-        "no source named.",
+        description="The other records with no search recorded: from Zotero or a list of PubMed "
+        "IDs, or from a file imported before prumo kept what tells a file again. With those of "
+        "the files they are all the records the counts have with no search recorded.",
     )
 
 

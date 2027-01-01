@@ -28681,15 +28681,15 @@
             "type": "array"
           },
           "unnamed_files": {
-            "description": "Files imported with no source named. Each one leaves the list once the same file is imported again with its source.",
+            "description": "Files with records that no search stands for: imported with no source named, or under a search since withdrawn. Each one leaves the list once the same file is imported again with its source. A record is counted in one file only.",
             "items": {
-              "$ref": "#/components/schemas/SearchFileRead"
+              "$ref": "#/components/schemas/UnnamedFileRead"
             },
             "title": "Unnamed Files",
             "type": "array"
           },
           "unnamed_records": {
-            "description": "Records that came without a file, from Zotero or a list of PubMed IDs, with no source named.",
+            "description": "The other records with no search recorded: from Zotero or a list of PubMed IDs, or from a file imported before prumo kept what tells a file again. With those of the files they are all the records the counts have with no search recorded.",
             "title": "Unnamed Records",
             "type": "integer"
           }
@@ -33698,6 +33698,39 @@
           "reason"
         ],
         "title": "TypeLimit",
+        "type": "object"
+      },
+      "UnnamedFileRead": {
+        "description": "A file with records that no search stands for.",
+        "properties": {
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "last_import": {
+            "format": "date-time",
+            "title": "Last Import",
+            "type": "string"
+          },
+          "records": {
+            "description": "Of its records, those with no search recorded.",
+            "title": "Records",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "records",
+          "last_import"
+        ],
+        "title": "UnnamedFileRead",
         "type": "object"
       },
       "UpdateTemplateActiveRequest": {
