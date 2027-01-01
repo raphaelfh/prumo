@@ -295,7 +295,6 @@ function Page({
     selectedCount: checkedIds.size,
     deselectAll: uncheck,
     selectAll: selectShown,
-    selectFiltered: selectShown,
   });
   useKeyboardShortcuts({
     enabled: true,

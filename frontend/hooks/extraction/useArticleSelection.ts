@@ -46,14 +46,10 @@ interface UseArticleSelectionReturn {
   toggleArticle: (articleId: string) => void;
   
   /**
-   * Select all visible articles
+   * Add every visible article to the selection, or take them out of it. What was
+   * selected under another filter stays selected.
    */
-  selectAll: () => void;
-  
-  /**
-   * Select only visible (filtered) articles
-   */
-  selectFiltered: () => void;
+  selectVisible: (selected: boolean) => void;
   
   /**
    * Clear selection of all articles
@@ -105,12 +101,15 @@ export function useArticleSelection({
     });
   };
 
-  const selectAll = () => {
-    setSelectedIds(new Set(visibleArticleIds));
-  };
-
-  const selectFiltered = () => {
-    setSelectedIds(new Set(visibleArticleIds));
+  const selectVisible = (selected: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      for (const id of visibleArticleIds) {
+        if (selected) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
   };
 
   const deselectAll = () => {
@@ -127,8 +126,7 @@ export function useArticleSelection({
     isIndeterminate,
     selectedCount,
     toggleArticle,
-    selectAll,
-    selectFiltered,
+    selectVisible,
     deselectAll,
     isSelected,
     hasActiveFilters,

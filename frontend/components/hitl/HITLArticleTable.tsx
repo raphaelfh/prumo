@@ -129,8 +129,7 @@ export function HITLArticleTable({
     isIndeterminate,
     selectedCount,
     toggleArticle,
-    selectAll,
-    selectFiltered,
+    selectVisible,
     deselectAll,
     isSelected,
     hasActiveFilters: rowsAreFiltered,
@@ -154,9 +153,7 @@ export function HITLArticleTable({
     filterPopoverOpen,
     deselectAll,
     selectedCount,
-    hasActiveFilters: activeFiltersCount > 0,
-    selectAll,
-    selectFiltered,
+    selectAll: () => selectVisible(true),
   });
 
   const handleSort = (field: SortField) => {
@@ -302,11 +299,7 @@ export function HITLArticleTable({
                             <HITLHeaderCheckbox
                               checked={isAllSelected}
                               indeterminate={isIndeterminate}
-                              onCheckedChange={(checked) => {
-                                if (!checked) deselectAll();
-                                else if (rowsAreFiltered) selectFiltered();
-                                else selectAll();
-                              }}
+                              onCheckedChange={selectVisible}
                               aria-label={selectAllLabel}
                             />
                           </div>

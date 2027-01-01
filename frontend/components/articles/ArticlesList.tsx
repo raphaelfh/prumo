@@ -402,16 +402,13 @@ export function ArticlesList({
     setSelectedArticles(next);
   };
 
-    const hasActiveListFilters = activeFiltersList.length > 0 || !!searchTerm.trim();
     useListKeyboardShortcuts({
         searchInputRef,
         setFilterPopoverOpen,
         filterPopoverOpen,
         deselectAll: () => setSelectedArticles(new Set()),
         selectedCount: selectedListedIds.length,
-        hasActiveFilters: hasActiveListFilters,
         selectAll: () => handleSelectAll(true),
-        selectFiltered: () => handleSelectAll(true),
     });
 
     const showEmpty = filteredArticles.length === 0 && articles.length === 0;

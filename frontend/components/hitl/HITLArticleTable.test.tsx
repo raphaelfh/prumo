@@ -488,6 +488,26 @@ describe('HITLArticleTable selection', () => {
     expect(await screen.findByText('3 selected')).toBeInTheDocument();
   });
 
+  it('the header checkbox leaves what was selected under another search selected', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await openControl('Half done');
+    const search = screen.getByPlaceholderText(t('extraction', 'tableSearchPlaceholder'));
+
+    await user.type(search, 'Half');
+    await user.click(screen.getByRole('checkbox', { name: 'Select filtered articles' }));
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, 'Fresh');
+
+    const header = screen.getByRole('checkbox', { name: 'Select filtered articles' });
+    expect(header).not.toBeChecked();
+    await user.click(header);
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    await user.click(header);
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+  });
+
   it('Escape clears the selection', async () => {
     const user = userEvent.setup();
     renderTable();
