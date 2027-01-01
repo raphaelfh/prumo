@@ -435,12 +435,10 @@ async def republish_template_version(
     version they were assessed under. Manager-gated like the sibling
     endpoints — section/field editing is project-wide configuration.
 
-    The single 409 (B-9b0 D1) is the publish-time re-check of the many->one
-    cardinality rule: ``error.code`` is a ``TemplatePublishRefusalCode`` and
-    ``error.details.section_labels`` names EVERY offending section, ordered
-    by ``sort_order``, so the Publish button composes its own sentence
-    instead of echoing English prose — and the manager fixes all of them in
-    one pass rather than rediscovering the next on each retry.
+    A refusal is a 409 whose ``error.code`` is a ``TemplatePublishRefusalCode``.
+    ``error.details`` names EVERY offending section (``section_labels``) or
+    question (``question_labels``), in form order, so the client composes its own
+    sentence and the manager fixes all of them in one pass.
     """
     service = TemplateVersionService(db)
     try:

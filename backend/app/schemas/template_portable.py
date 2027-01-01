@@ -28,7 +28,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.llm.claim_value import normalize_options
+from app.llm.claim_value import choice_without_options, normalize_options
 from app.schemas.analysis_roles import AnalysisRole
 from app.schemas.extraction import Framework, InstrumentCode
 from app.schemas.template_structure import (
@@ -98,6 +98,12 @@ class PortableField(BaseModel):
         if raw is None:
             return None
         return normalize_options(raw)
+
+    @model_validator(mode="after")
+    def _choice_has_options(self) -> PortableField:
+        if choice_without_options(self.field_type, self.allowed_values):
+            raise ValueError("a choice question needs at least one option")
+        return self
 
 
 class PortableSection(BaseModel):

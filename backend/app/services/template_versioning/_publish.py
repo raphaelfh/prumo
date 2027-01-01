@@ -29,8 +29,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
 from app.domain.template_change import DiffStatus
+from app.llm.claim_value import choice_without_options
 from app.models.extraction import (
     ExtractionEntityType,
+    ExtractionField,
     ExtractionRun,
     ExtractionRunStage,
     ProjectExtractionTemplate,
@@ -51,6 +53,7 @@ from app.services.template_versioning._read import get_template_config_diff
 __all__ = [
     "PendingConfigDraftError",
     "PublishBlockedByMultiEntryError",
+    "PublishChoiceWithoutOptionsError",
     "PublishDiffDriftedError",
     "PublishMissingAcknowledgementError",
     "RepublishResult",
@@ -106,6 +109,22 @@ class PublishBlockedByMultiEntryError(AppError):
             message=message,
             status_code=status.HTTP_409_CONFLICT,
             details=details,
+        )
+
+
+class PublishChoiceWithoutOptionsError(AppError):
+    """Publish refused: a choice question offers nothing to choose from."""
+
+    def __init__(self, question_labels: list[str]) -> None:
+        super().__init__(
+            code=TemplatePublishRefusalCode.PUBLISH_CHOICE_WITHOUT_OPTIONS,
+            message="Cannot publish: these choice questions have no options: "
+            + "; ".join(f'"{label}"' for label in question_labels)
+            + ". Add at least one option to each and publish again.",
+            status_code=status.HTTP_409_CONFLICT,
+            details=TemplatePublishRefusalDetails(question_labels=question_labels).model_dump(
+                mode="json", exclude_defaults=True
+            ),
         )
 
 
@@ -222,6 +241,7 @@ class TemplateVersionService:
         # endpoint passes True; the clone/restore callers keep the default,
         # exactly like fail_if_pending_draft above.
         if enforce_publish_contract:
+            await self._refuse_if_a_choice_has_no_options(project_template_id)
             await self._refuse_if_publish_contract_unmet(
                 project_id=project_id,
                 project_template_id=project_template_id,
@@ -318,6 +338,34 @@ class TemplateVersionService:
             changed=True,
             repinned_run_count=repinned,
         )
+
+    async def _refuse_if_a_choice_has_no_options(self, project_template_id: UUID) -> None:
+        """Only a person's Publish is refused. Clone, import, restore and the session
+        heal publish what exists, so an old form never locks its reviewers out."""
+        fields = (
+            await self.db.execute(
+                select(
+                    ExtractionField.label,
+                    ExtractionField.field_type,
+                    ExtractionField.allowed_values,
+                )
+                .join(
+                    ExtractionEntityType, ExtractionEntityType.id == ExtractionField.entity_type_id
+                )
+                .where(ExtractionEntityType.project_template_id == project_template_id)
+                .order_by(
+                    ExtractionEntityType.sort_order,
+                    ExtractionEntityType.id,
+                    ExtractionField.sort_order,
+                    ExtractionField.id,
+                )
+            )
+        ).all()
+        unanswerable = [
+            label for label, kind, options in fields if choice_without_options(kind, options)
+        ]
+        if unanswerable:
+            raise PublishChoiceWithoutOptionsError(unanswerable)
 
     async def _refuse_if_publish_contract_unmet(
         self,

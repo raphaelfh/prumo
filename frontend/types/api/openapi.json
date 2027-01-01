@@ -32078,17 +32078,18 @@
         "type": "object"
       },
       "TemplatePublishRefusalCode": {
-        "description": "Why ``POST .../republish-version`` returned 409 (B-9b0 D1).\n\nDeliberately NOT part of :class:`app.schemas.common.ApiErrorCode`, for\nthe same reason as :class:`TemplateDiscardRefusalCode`: that enum is the\ncross-cutting vocabulary every client branches on, and this is one\nendpoint's private outcome. Slice-local codes stay slice-local so the\nglobal contract does not grow a member per feature.\n\nOne member today, and an enum rather than a bare literal so the\ngenerated client already branches on a closed set \u2014 Publish has exactly\none refusal that can reach it (``PendingConfigDraftError`` fires only\nunder ``fail_if_pending_draft``, which only the clone service passes).",
+        "description": "Why ``POST .../republish-version`` returned 409 (B-9b0 D1).\n\nDeliberately NOT part of :class:`app.schemas.common.ApiErrorCode`, for\nthe same reason as :class:`TemplateDiscardRefusalCode`: that enum is the\ncross-cutting vocabulary every client branches on, and this is one\nendpoint's private outcome. Slice-local codes stay slice-local so the\nglobal contract does not grow a member per feature.\n\n``PendingConfigDraftError`` has no member: it fires only under\n``fail_if_pending_draft``, which only the clone service passes.",
         "enum": [
           "PUBLISH_BLOCKED_BY_MULTI_ENTRY",
           "PUBLISH_DIFF_DRIFTED",
-          "PUBLISH_MISSING_ACKNOWLEDGEMENT"
+          "PUBLISH_MISSING_ACKNOWLEDGEMENT",
+          "PUBLISH_CHOICE_WITHOUT_OPTIONS"
         ],
         "title": "TemplatePublishRefusalCode",
         "type": "string"
       },
       "TemplatePublishRefusalDetails": {
-        "description": "The ``error.details`` payload of a publish refusal (B-9b0 D2).\n\nEVERY offending section, ordered by ``sort_order`` \u2014 never a single\n``section_label``: the un-ordered select behind it raised on the first\nheap row, so one name out of several was reported at random and the\nmanager had to publish-read-fix-publish to find the rest.\n\nOne model across all three codes rather than a discriminated union: the\ngenerated client already branches on ``code``, and three near-empty\npayload models would buy nothing but three more names.",
+        "description": "The ``error.details`` payload of a publish refusal (B-9b0 D2).\n\nEVERY offending section, ordered by ``sort_order`` \u2014 never a single\n``section_label``: the un-ordered select behind it raised on the first\nheap row, so one name out of several was reported at random and the\nmanager had to publish-read-fix-publish to find the rest.\n\nOne model across all the codes rather than a discriminated union: the\ngenerated client already branches on ``code``, and three near-empty\npayload models would buy nothing but three more names.",
         "properties": {
           "fingerprint": {
             "anyOf": [
@@ -32100,6 +32101,13 @@
               }
             ],
             "title": "Fingerprint"
+          },
+          "question_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Question Labels",
+            "type": "array"
           },
           "row_ids": {
             "items": {
@@ -44031,7 +44039,7 @@
     },
     "/api/v1/projects/{project_id}/templates/{template_id}/republish-version": {
       "post": {
-        "description": "Publish the live template structure as a new active version.\n\nIdempotent when nothing changed (returns the current active version\nwithout spawning rows). Runs still in an editable stage\n(``pending``/``extract``) are re-pinned to the new version so open\narticle forms render the edit; runs from ``consensus`` on keep the\nversion they were assessed under. Manager-gated like the sibling\nendpoints \u2014 section/field editing is project-wide configuration.\n\nThe single 409 (B-9b0 D1) is the publish-time re-check of the many->one\ncardinality rule: ``error.code`` is a ``TemplatePublishRefusalCode`` and\n``error.details.section_labels`` names EVERY offending section, ordered\nby ``sort_order``, so the Publish button composes its own sentence\ninstead of echoing English prose \u2014 and the manager fixes all of them in\none pass rather than rediscovering the next on each retry.",
+        "description": "Publish the live template structure as a new active version.\n\nIdempotent when nothing changed (returns the current active version\nwithout spawning rows). Runs still in an editable stage\n(``pending``/``extract``) are re-pinned to the new version so open\narticle forms render the edit; runs from ``consensus`` on keep the\nversion they were assessed under. Manager-gated like the sibling\nendpoints \u2014 section/field editing is project-wide configuration.\n\nA refusal is a 409 whose ``error.code`` is a ``TemplatePublishRefusalCode``.\n``error.details`` names EVERY offending section (``section_labels``) or\nquestion (``question_labels``), in form order, so the client composes its own\nsentence and the manager fixes all of them in one pass.",
         "operationId": "republish_template_version_api_v1_projects__project_id__templates__template_id__republish_version_post",
         "parameters": [
           {

@@ -3212,12 +3212,10 @@ export interface paths {
          *     version they were assessed under. Manager-gated like the sibling
          *     endpoints — section/field editing is project-wide configuration.
          *
-         *     The single 409 (B-9b0 D1) is the publish-time re-check of the many->one
-         *     cardinality rule: ``error.code`` is a ``TemplatePublishRefusalCode`` and
-         *     ``error.details.section_labels`` names EVERY offending section, ordered
-         *     by ``sort_order``, so the Publish button composes its own sentence
-         *     instead of echoing English prose — and the manager fixes all of them in
-         *     one pass rather than rediscovering the next on each retry.
+         *     A refusal is a 409 whose ``error.code`` is a ``TemplatePublishRefusalCode``.
+         *     ``error.details`` names EVERY offending section (``section_labels``) or
+         *     question (``question_labels``), in form order, so the client composes its own
+         *     sentence and the manager fixes all of them in one pass.
          */
         post: operations["republish_template_version_api_v1_projects__project_id__templates__template_id__republish_version_post"];
         delete?: never;
@@ -17432,13 +17430,11 @@ export interface components {
          *     endpoint's private outcome. Slice-local codes stay slice-local so the
          *     global contract does not grow a member per feature.
          *
-         *     One member today, and an enum rather than a bare literal so the
-         *     generated client already branches on a closed set — Publish has exactly
-         *     one refusal that can reach it (``PendingConfigDraftError`` fires only
-         *     under ``fail_if_pending_draft``, which only the clone service passes).
+         *     ``PendingConfigDraftError`` has no member: it fires only under
+         *     ``fail_if_pending_draft``, which only the clone service passes.
          * @enum {string}
          */
-        TemplatePublishRefusalCode: "PUBLISH_BLOCKED_BY_MULTI_ENTRY" | "PUBLISH_DIFF_DRIFTED" | "PUBLISH_MISSING_ACKNOWLEDGEMENT";
+        TemplatePublishRefusalCode: "PUBLISH_BLOCKED_BY_MULTI_ENTRY" | "PUBLISH_DIFF_DRIFTED" | "PUBLISH_MISSING_ACKNOWLEDGEMENT" | "PUBLISH_CHOICE_WITHOUT_OPTIONS";
         /**
          * TemplatePublishRefusalDetails
          * @description The ``error.details`` payload of a publish refusal (B-9b0 D2).
@@ -17448,13 +17444,15 @@ export interface components {
          *     heap row, so one name out of several was reported at random and the
          *     manager had to publish-read-fix-publish to find the rest.
          *
-         *     One model across all three codes rather than a discriminated union: the
+         *     One model across all the codes rather than a discriminated union: the
          *     generated client already branches on ``code``, and three near-empty
          *     payload models would buy nothing but three more names.
          */
         TemplatePublishRefusalDetails: {
             /** Fingerprint */
             fingerprint?: string | null;
+            /** Question Labels */
+            question_labels?: string[];
             /** Row Ids */
             row_ids?: string[];
             /** Section Labels */

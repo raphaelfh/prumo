@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from typing import Any
 
+CHOICE_TYPES = frozenset({"select", "multiselect"})
+
 
 def _option_item(item: Any) -> dict[str, str] | None:
     if isinstance(item, str):
@@ -55,6 +57,13 @@ def normalize_options(allowed_values: Any) -> list[dict[str, str]]:
     if not isinstance(options, list):
         return []
     return [opt for opt in map(_option_item, options) if opt is not None]
+
+
+def choice_without_options(field_type: str, allowed_values: Any) -> bool:
+    """A choice question nobody can answer by choosing. The questionnaire lint, the
+    publish check and the template file format all ask this one predicate; an "Other"
+    answer does not replace the options."""
+    return field_type in CHOICE_TYPES and not normalize_options(allowed_values)
 
 
 def option_label_map(allowed_values: Any) -> dict[str, str]:
