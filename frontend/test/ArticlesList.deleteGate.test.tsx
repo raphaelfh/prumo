@@ -248,4 +248,47 @@ describe("ArticlesList delete gate", () => {
         await vi.waitFor(() => expect(deleteArticles).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a2"]});
     });
+
+    it("says what goes with the articles, and how many they are", async () => {
+        asRole(true);
+        const user = userEvent.setup();
+        renderList();
+
+        await user.click(screen.getByRole("checkbox", {name: /First/}));
+        await user.click(screen.getByRole("checkbox", {name: /Second/}));
+        await user.click(screen.getByRole("button", {name: "Delete"}));
+        const dialog = await screen.findByRole("alertdialog", {name: "Delete 2 articles?"});
+        for (const lost of [/PDF files/, /screening answers/, /extracted data/, /quality assessments/, /cannot be undone/]) {
+            expect(dialog).toHaveAccessibleDescription(lost);
+        }
+    });
+
+    it("gives the focus back to what opened the dialog when nothing is deleted", async () => {
+        asRole(true);
+        const user = userEvent.setup();
+        renderList();
+
+        await user.click(screen.getByRole("checkbox", {name: /First/}));
+        await user.click(screen.getByRole("button", {name: "Delete"}));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", {name: "Cancel"}));
+        await vi.waitFor(() => expect(screen.getByRole("button", {name: "Delete"})).toHaveFocus());
+
+        await openRowMenu(user);
+        await user.click(await screen.findByRole("menuitem", {name: "Delete"}));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", {name: "Cancel"}));
+        await vi.waitFor(() => expect(screen.getAllByRole("button", {name: "Article actions"})[0]).toHaveFocus());
+    });
+
+    it("moves the focus to the list once the articles are deleted", async () => {
+        asRole(true);
+        vi.mocked(deleteArticles).mockResolvedValue({ok: true, data: {deleted: 1, storage_failures: 0}});
+        const user = userEvent.setup();
+        const {onArticlesChange} = renderList();
+
+        await user.click(screen.getByRole("checkbox", {name: /First/}));
+        await user.click(screen.getByRole("button", {name: "Delete"}));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", {name: "Delete 1 article"}));
+        await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalled());
+        expect(screen.getByRole("region", {name: "Article list"})).toHaveFocus();
+    });
 });
