@@ -505,6 +505,11 @@ now does first, drops every decision of the AI alone, and One person decides ins
 people stay; the records only the AI had decided wait again, and a report it had kept stays enrolled
 at full text. A worker that does not know the task yet drops it; a manager presses Continue.
 
+**After invitations** (migration 0125), roll forward: an older web image exits at boot, and going
+back past 0125, which every step above now does first, drops every invitation. Everybody who
+accepted one stays in the project. A browser tab opened before the deploy cannot add, change or
+remove members until it is reloaded.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service
