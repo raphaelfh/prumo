@@ -10,15 +10,16 @@ import {cn} from "@/lib/utils";
 // fill when disabled. `size` only trades height and type: `sm` is the compact
 // 13px field for settings and protocol forms. `md:text-[13px]` is load-bearing:
 // the default size's `md:text-sm` would otherwise win from 768px up.
-// On touch `sm` is 44px high and 16px: an iPhone zooms the page to a smaller box.
+// On touch every size is 44px high and 16px, whatever the caller's own classes say:
+// an iPhone zooms the page to a smaller box.
 // Guard: field-affordance.test.tsx.
 const inputVariants = cva(
-  "flex w-full min-w-0 rounded-lg border border-input bg-background ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-placeholder hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input",
+  "flex w-full min-w-0 rounded-lg border border-input bg-background ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-placeholder hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-base",
   {
     variants: {
       size: {
         default: "h-10 px-3 py-2 text-base md:text-sm",
-        sm: "h-8 px-2.5 py-1 text-[13px] md:text-[13px] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-base",
+        sm: "h-8 px-2.5 py-1 text-[13px] md:text-[13px]",
       },
     },
     defaultVariants: {size: "default"},
