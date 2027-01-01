@@ -36,7 +36,7 @@ Lock contract (``SELECT … FOR UPDATE``):
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from typing import Literal
 from uuid import UUID
 
@@ -133,6 +133,29 @@ async def load_run_for_update(db: AsyncSession, run_id: UUID) -> ExtractionRun |
         .execution_options(populate_existing=True)
     )
     return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def lock_runs_at(
+    db: AsyncSession, *, project_id: UUID, article_id: UUID, template_id: UUID
+) -> Sequence[str]:
+    """Lock every run of one article and template; return their stages.
+
+    For a write on the entries themselves, which belong to the coordinate and not to one
+    run: adding an entry and removing the one above it wait for each other, and for every
+    answer. Call it after ``hold_for_extraction`` where that applies. Ordered, so two
+    callers cannot deadlock.
+    """
+    stmt = (
+        select(ExtractionRun.stage)
+        .where(
+            ExtractionRun.project_id == project_id,
+            ExtractionRun.article_id == article_id,
+            ExtractionRun.template_id == template_id,
+        )
+        .order_by(ExtractionRun.id)
+        .with_for_update()
+    )
+    return (await db.execute(stmt)).scalars().all()
 
 
 async def open_run_for_write(

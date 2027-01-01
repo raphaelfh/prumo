@@ -172,6 +172,7 @@ parameterised
 pathlib
 pdfium
 pdfminer
+pdfs
 penalise
 PGRST
 PHI
