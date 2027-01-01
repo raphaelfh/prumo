@@ -41,6 +41,7 @@ export const extraction = {
     reviewHistoricalInputRecorded: 'Historical input was recorded; its text is not available in this view.',
 
     reviewDecisionConflict: 'Not saved: you changed this answer in another tab or window. Try again to keep the answer on this page, or reload the page to see the other one.',
+    reviewAnswerNewer: 'You answered this question again in another tab or window. That newer answer stays.',
     reviewDecisionTooLate: 'Your last change was not saved: this article no longer takes answers.',
     reviewDecisionSaveFailed: 'Could not save this decision. Try again.',
     // HeaderPDFControls

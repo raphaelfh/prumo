@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.extraction_run import OTHERS_DESCRIPTION, OthersOnRun
+
 ArticleProgressKind = Literal["extraction", "quality_assessment"]
 
 
@@ -33,6 +35,9 @@ class ArticleProgressItemRead(BaseModel):
     ready_to_compare: bool | None = Field(
         description="Everybody this article waits for has finished, and consensus has not "
         "started. Told only to whoever may start it; null for everybody else."
+    )
+    others: OthersOnRun | None = Field(
+        description=f"{OTHERS_DESCRIPTION} Null too while the article has no run."
     )
     instances: list[ArticleProgressInstanceRead]
     values: list[ArticleProgressValueRead]

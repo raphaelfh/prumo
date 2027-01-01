@@ -200,7 +200,7 @@ async def test_the_stage_door_meets_the_same_rule(
 
 
 @pytest.mark.asyncio
-async def test_kept_changed_cleared_and_removed_questions_are_not_dropped(
+async def test_what_has_an_answer_or_left_the_form_is_not_dropped_and_a_blank_is(
     db_client: AsyncClient, db_session: AsyncSession, manager: UUID
 ) -> None:
     fields = await _fields(db_session, 5)
@@ -210,8 +210,10 @@ async def test_kept_changed_cleared_and_removed_questions_are_not_dropped(
         run_id=run_id, reviewer_id=manager, coordinates=[(SEED.primary_instance, kept)]
     )
     await _answer(db_session, run_id, changed, "corrected", manager)
-    # One person's blank is a choice, whoever it is.
+    # Cleared by everybody who answered it: as missing as one that nobody touched.
     await _answer(db_session, run_id, cleared, "", SEED.reviewer_profile)
+    # One person's blank beside another's answer: the answer is published.
+    await _answer(db_session, run_id, changed, "", SEED.reviewer_profile)
     # A question that left the form, and one that was published without an answer.
     run = await db_session.get(ExtractionRun, run_id)
     assert run is not None
@@ -234,7 +236,8 @@ async def test_kept_changed_cleared_and_removed_questions_are_not_dropped(
     db_session.expire_all()
     await _to_consensus(db_client, run_id)
 
-    approved = await _post(db_client, run_id, "approve-finalize")
+    _told(await _post(db_client, run_id, "approve-finalize"), 1)
+    approved = await _post(db_client, run_id, "approve-finalize", {"drop_published": 1})
     assert approved.status_code == 200, approved.text
     assert await _published(db_session, run_id) == 2
 
@@ -337,20 +340,48 @@ async def test_one_step_publishing_needs_the_right_to_publish(
     assert refused.status_code == 403, refused.text
 
 
+async def _others(client: AsyncClient, run_id: UUID) -> str | None:
+    view = await client.get(f"/api/v1/runs/{run_id}/view")
+    assert view.status_code == 200, view.text
+    return view.json()["data"]["others"]
+
+
 @pytest.mark.asyncio
+@pytest.mark.parametrize("now", ["viewer", "gone"])
+@pytest.mark.parametrize("value", ["another answer", ""])
 async def test_answers_of_somebody_who_left_are_compared_first(
-    db_client: AsyncClient, db_session: AsyncSession, manager: UUID
+    db_client: AsyncClient, db_session: AsyncSession, manager: UUID, now: str, value: str
 ) -> None:
-    fields = await _fields(db_session, 1)
-    run_id = await _run(db_session, fields)
-    await _answer(db_session, run_id, fields[0], "another answer", SEED.reviewer_profile)
+    """Their answer to a question the manager left empty would be published unseen."""
+    mine, theirs = await _fields(db_session, 2)
+    run_id = await _run(db_session, [mine])
+    await _answer(db_session, run_id, theirs, value, SEED.reviewer_profile)
+    assert await _others(db_client, run_id) == "team"
     await _alone(db_session)
+    if now == "gone":
+        await db_session.execute(
+            text("DELETE FROM public.project_members WHERE project_id = :p AND user_id = :u"),
+            {"p": str(SEED.primary_project), "u": str(SEED.reviewer_profile)},
+        )
+    assert await _others(db_client, run_id) == "left"
     refused = await _post(db_client, run_id, "finish-and-publish")
-    assert refused.status_code == 400, refused.text
-    assert refused.json()["error"]["code"] == "ANSWERS_DIFFER"
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "NOT_ALONE"
     db_session.expire_all()
     assert await _stage(db_session, run_id) == "extract"
     assert manager
+
+
+@pytest.mark.asyncio
+async def test_who_else_works_on_an_article_is_told_to_whoever_may_compare(
+    db_client: AsyncClient, db_session: AsyncSession, manager: UUID
+) -> None:
+    run_id = await _run(db_session, await _fields(db_session, 1))
+    _sign_in(SEED.reviewer_profile)
+    assert await _others(db_client, run_id) is None
+    _sign_in(manager)
+    await _alone(db_session)
+    assert await _others(db_client, run_id) == "none"
 
 
 ENGINE_WORDS = ("transition", "finalize", "approve_and", "stage", "run ", "'")

@@ -32,6 +32,15 @@ describe('decisionMatchesVersion', () => {
     expect(decisionMatchesVersion({value: 5, unit: 'g'}, 5)).toBe(false);
   });
 
+  it('reads a typed number as the number the server keeps, and text as text', () => {
+    expect(decisionMatchesVersion({value: 5}, '5')).toBe(true);
+    expect(decisionMatchesVersion({value: 5}, '5.0')).toBe(true);
+    expect(decisionMatchesVersion({value: 5, unit: 'g'}, {value: '5', unit: 'g'})).toBe(true);
+    expect(decisionMatchesVersion({value: 5, unit: 'g'}, {value: '5', unit: 'mg'})).toBe(false);
+    expect(decisionMatchesVersion({value: 0}, '')).toBe(false);
+    expect(decisionMatchesVersion({value: '5'}, '5.0')).toBe(false);
+  });
+
   it('matches an absent_reason marker on both sides', () => {
     const marker = {value: null, absent_reason: 'no_information'};
     expect(decisionMatchesVersion(marker, marker)).toBe(true);

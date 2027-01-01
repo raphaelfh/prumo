@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1226,6 +1226,22 @@ async def test_create_decision_condition_forwarding_and_conflict(
         db=db_session,
         current_user_sub=auth_as_profile,
     )
+
+    async def answer(value: int, **condition: str | None) -> Response:
+        return await db_client.post(
+            f"{API_PREFIX}/{run_id}/decisions",
+            json={
+                "instance_id": str(instance_id),
+                "field_id": str(field_id),
+                "decision": "edit",
+                "value": {"value": value},
+                **condition,
+            },
+        )
+
+    # The very answer that is stored is no conflict, whatever was expected.
+    same = await answer(1, expected_current_decision_id=None)
+    assert same.json()["data"]["id"] == str(first.data.id), same.text
     second = await create_decision(
         run_id=run_id,
         body=CreateDecisionRequest(
@@ -1236,16 +1252,12 @@ async def test_create_decision_condition_forwarding_and_conflict(
         current_user_sub=auth_as_profile,
     )
     assert second.data.id != first.data.id
-    response = await db_client.post(
-        f"{API_PREFIX}/{run_id}/decisions",
-        json={
-            "instance_id": str(instance_id),
-            "field_id": str(field_id),
-            "decision": "edit",
-            "value": {"value": 2},
-            "expected_current_decision_id": str(uuid4()),
-        },
-    )
-    assert response.status_code == 409, response.text
-    assert response.json()["ok"] is False
-    assert response.json()["error"]["code"] == "DECISION_CONFLICT"
+
+    # An answer there although none was expected, and another one than expected.
+    for expected in (None, str(uuid4())):
+        response = await answer(3, expected_current_decision_id=expected)
+        assert response.status_code == 409, response.text
+        assert response.json()["ok"] is False
+        assert response.json()["error"]["code"] == "DECISION_CONFLICT"
+    # A client that does not say what it expects is not asked.
+    assert (await answer(3)).status_code == 201

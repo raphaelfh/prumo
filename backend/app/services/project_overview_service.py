@@ -43,7 +43,7 @@ from app.schemas.project_overview import (
     ProjectOverviewRead,
 )
 from app.schemas.screening import ScreeningPhase
-from app.services.article_progress_service import articles_ready_to_compare
+from app.services.article_progress_service import articles_ready_to_compare, others_told
 from app.services.current_run import CurrentRunResolver
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies, waiting_group_count
@@ -150,7 +150,7 @@ async def _stage(
     """The card of a stage, what can be published, and for who can review how many reports are left
     for them: those whose current run still takes answers, or that have none, and that they have
     not marked as finished. Of a colleague's mark only ``articles_ready_to_compare`` tells
-    anything. A form that was published with no question asks nobody anything: no report is left
+    anything; what somebody finished alone is theirs to publish. A form that was published with no question asks nobody anything: no report is left
     for it."""
     template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
     questions = await ExtractionTemplateVersionRepository(db).questions_of(template_ids)
@@ -180,14 +180,16 @@ async def _stage(
         ).intersection(in_scope)
         article_of |= {run.id: a for a, run in runs.items()}
     asking = sum(published for published, _ in questions)
-    yours = 0
+    finished = await ExtractionReviewerReadyRepository(db).ready_run_ids(
+        reviewer_id=user_id, run_ids=article_of.keys()
+    )
+    others = await others_told(db, project_id=project_id, user_id=user_id, run_ids=finished)
+    to_publish |= {article_of[run_id] for run_id, who in others.items() if who == "none"}
     to_publish -= published
+    yours = 0
     if can_review and asking:
-        ready = await ExtractionReviewerReadyRepository(db).ready_run_ids(
-            reviewer_id=user_id, run_ids=article_of.keys()
-        )
         yours = len(
-            set(in_scope) - published - to_publish - {article_of[run_id] for run_id in ready}
+            set(in_scope) - published - to_publish - {article_of[run_id] for run_id in finished}
         )
     card = OverviewStage(
         active_templates=len(template_ids), in_scope=len(in_scope), published=len(published)

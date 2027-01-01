@@ -13,7 +13,7 @@ import pytest
 import pytest_asyncio
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event, text
+from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
@@ -488,9 +488,27 @@ async def test_a_manager_is_told_what_is_ready_to_compare_and_a_reviewer_is_not(
     assert await _to_compare(db_session, w, OTHER) is None
 
 
-async def test_somebody_who_works_alone_has_nothing_to_compare(db_session: AsyncSession) -> None:
-    w = await _world(db_session)
-    await _ready(db_session, await _run(db_session, w, w.aids[0], "extract", 0), ME)
+async def test_somebody_who_works_alone_compares_only_with_somebody_who_left(
+    db_session: AsyncSession,
+) -> None:
+    w = await _world(db_session, articles=3)
+    alone, shared, _ = w.aids
+    for aid in (alone, shared):
+        await _ready(db_session, await _run(db_session, w, aid, "extract", 0), ME)
+    run = await db_session.scalar(
+        select(ExtractionRun.id).where(ExtractionRun.article_id == shared)
+    )
+    assert run is not None
+    await _state(
+        db_session, run, w.inst[shared][0], w.fid, "edit", {"value": "theirs"}, reviewer=OTHER
+    )
+
+    async def others(user: UUID) -> list[str | None]:
+        told = {a.article_id: a.others for a in (await _read(db_session, w, user)).articles}
+        return [told.get(aid) for aid in w.aids]
+
+    assert await others(ME) == ["team", "team", None]
+    assert await others(OTHER) == [None, None, None]
     await db_session.execute(
         text(
             "UPDATE public.project_members SET role = 'viewer' "
@@ -498,7 +516,8 @@ async def test_somebody_who_works_alone_has_nothing_to_compare(db_session: Async
         ),
         {"project": PID, "other": OTHER},
     )
-    assert await _to_compare(db_session, w, ME) == set()
+    assert await others(ME) == ["none", "left", None]
+    assert await _to_compare(db_session, w, ME) == {shared}
 
 
 @pytest.mark.parametrize("kind", ["extraction", "quality_assessment"])
@@ -661,6 +680,7 @@ async def test_member_reads_own_progress_per_article(db_session, progress_member
         "stage",
         "finished_by_caller",
         "ready_to_compare",
+        "others",
         "instances",
         "values",
     }

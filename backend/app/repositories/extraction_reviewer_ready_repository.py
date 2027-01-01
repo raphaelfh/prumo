@@ -4,12 +4,17 @@ from collections.abc import Collection
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Select, and_, any_, func, literal, select, union
+from sqlalchemy.dialects.postgresql import ARRAY, insert
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.extraction import ExtractionRun, ExtractionRunStage
-from app.models.extraction_workflow import ExtractionReviewerReady, ExtractionReviewerState
+from app.models.extraction_workflow import (
+    ExtractionProposalRecord,
+    ExtractionReviewerReady,
+    ExtractionReviewerState,
+)
 from app.models.project import ProjectMember
 from app.repositories.current_run_repository import resolved_run_ids
 
@@ -17,6 +22,7 @@ from app.repositories.current_run_repository import resolved_run_ids
 class MemberOnRun(NamedTuple):
     """A member of the project next to one of its runs: their role and what they did there."""
 
+    run_id: UUID
     article_id: UUID
     user_id: UUID
     role: str
@@ -34,6 +40,7 @@ def _members_beside_runs() -> Select[Any]:
     )
     return (
         select(
+            run.id,
             run.article_id,
             member.user_id,
             member.role,
@@ -114,6 +121,23 @@ class ExtractionReviewerReadyRepository:
             )
         )
         return [MemberOnRun(*row) for row in await self.db.execute(stmt)]
+
+    async def worked_on_by_others(self, *, user_id: UUID, run_ids: Collection[UUID]) -> set[UUID]:
+        """Of the given runs, those somebody other than ``user_id`` answered in, member or not.
+
+        A proposal by a person counts too: an older quality assessment kept its answers there, and
+        starting consensus turns them into answers.
+        """
+        state, proposal = ExtractionReviewerState, ExtractionProposalRecord
+        # One array bind: a project has more runs than a statement has room for.
+        asked = any_(literal(list(run_ids), ARRAY(PG_UUID(as_uuid=True))))
+        stmt = union(
+            select(state.run_id).where(state.run_id == asked, state.reviewer_id != user_id),
+            select(proposal.run_id).where(
+                proposal.run_id == asked, proposal.source_user_id != user_id
+            ),
+        )
+        return set((await self.db.execute(stmt)).scalars().all())
 
     async def ready_run_ids(self, *, reviewer_id: UUID, run_ids: Collection[UUID]) -> set[UUID]:
         """Of the given runs, those ``reviewer_id`` marked ready."""

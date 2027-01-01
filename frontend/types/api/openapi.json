@@ -8822,6 +8822,23 @@
             "title": "Instances",
             "type": "array"
           },
+          "others": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "left",
+                  "team"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who else has to do with the article. `none`: nobody else can answer, and nobody else did, so the caller finishes and publishes in one step. `left`: nobody else can answer any more, and somebody did, so the answers are compared first. `team`: somebody else can answer. Told only to whoever may start consensus; null for everybody else. Null too while the article has no run.",
+            "title": "Others"
+          },
           "ready_to_compare": {
             "anyOf": [
               {
@@ -8865,6 +8882,7 @@
           "stage",
           "finished_by_caller",
           "ready_to_compare",
+          "others",
           "instances",
           "values"
         ],
@@ -9721,6 +9739,7 @@
                 "type": "null"
               }
             ],
+            "description": "The caller's latest decision on this question as they know it, null when they know of none. Another one refuses with `DECISION_CONFLICT`, unless it holds this same answer. Leave the field out to write whatever is there.",
             "title": "Expected Current Decision Id"
           },
           "field_id": {
@@ -24806,6 +24825,23 @@
             },
             "title": "Instances",
             "type": "array"
+          },
+          "others": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "left",
+                  "team"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who else has to do with the article. `none`: nobody else can answer, and nobody else did, so the caller finishes and publishes in one step. `left`: nobody else can answer any more, and somebody did, so the answers are compared first. `team`: somebody else can answer. Told only to whoever may start consensus; null for everybody else.",
+            "title": "Others"
           },
           "peers_revealed": {
             "default": false,
@@ -46187,7 +46223,7 @@
     },
     "/api/v1/runs/{run_id}/finish-and-publish": {
       "post": {
-        "description": "Finish and publish in one step, for the only person in the project who can answer.\n\nThe three steps of a team (ready, consensus, approve) in one transaction, with the same\ngates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can\nanswer; any refusal leaves the article as it was.",
+        "description": "Finish and publish in one step, for somebody who has the article to themselves.\n\nThe three steps of a team (ready, consensus, approve) in one transaction, with the same\ngates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can\nanswer, or did before they left (the run view's ``others``); any refusal leaves the article as it was.",
         "operationId": "finish_and_publish_run_api_v1_runs__run_id__finish_and_publish_post",
         "parameters": [
           {

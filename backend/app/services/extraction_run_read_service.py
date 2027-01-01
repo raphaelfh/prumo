@@ -439,6 +439,13 @@ async def build_run_view(
         if detail.run.stage in ExtractionRunStage.with_current_values()
         else RunReadyStateResponse(ready_count=0, reviewer_count=0, reviewers_ready=[])
     )
+    others = (
+        await ExtractionReviewerReadyService(db).others_on_runs(
+            project_id=detail.run.project_id, user_id=caller_id, run_ids=[run_id]
+        )
+        if caller_is_arbitrator
+        else {}
+    )
 
     return RunViewResponse(
         run=detail.run,
@@ -452,6 +459,7 @@ async def build_run_view(
         ready_count=ready.ready_count,
         reviewer_count=ready.reviewer_count,
         reviewers_ready=ready.reviewers_ready,
+        others=others.get(run_id),
         derived_judgments=derived_judgments,
         scope_rules=scope_rules,
         general_instructions=general_instructions,

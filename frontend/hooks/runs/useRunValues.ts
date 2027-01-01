@@ -21,14 +21,16 @@
  *
  * Writes are per-reviewer `edit` decisions on `/runs/{id}/decisions`, only in
  * `extract`, each guarded on the decision the answer started from
- * (`expected_current_decision_id`). Typing autosaves through the debounced
+ * (`expected_current_decision_id`, null where there was none). Typing autosaves through the debounced
  * queue (`useAutoSaveProposals`); accepting an AI proposal is an explicit
  * decision carrying `proposal_record_id`, shared by both kinds, with local
  * undo/redo. A typed edit keeps the head's AI link: it carries the head
  * decision's `proposal_record_id` when the draft is not empty (`isValueEmpty`)
  * and that id is a `source=ai` proposal of this run view (spec 2026-10-30 §11
- * row 2). A 409 — or a 400 after the run left `extract` — freezes the
- * session's writes until `resumeDraftAfterConflict` re-reads authority. The
+ * row 2). A 409 on what was typed — or a 400 after the run left `extract` — freezes the
+ * session's writes, which reads as a failed save, until `resumeDraftAfterConflict` re-reads
+ * authority. A 409 on a step (accept, undo, redo) loses nothing typed: the newer answer is
+ * shown, and the person goes on. The
  * AI link of a coordinate is never inferred from suggestion status: it is the
  * caller's latest decision on it, when that decision still matches the value.
  */
@@ -72,9 +74,9 @@ export interface UseRunValuesArgs {
   debounceMs?: number;
 }
 
-/** `conflict`: the review authority disagrees (409, moved head, run left extract); `removed`: the entry is
- * gone, which a toast has told; `failed`: anything else. */
-type Outcome = 'saved' | 'conflict' | 'removed' | 'failed';
+/** `conflict`: the review authority disagrees (409, moved head, run left extract); `told`: refused, and a
+ * toast has said why; `failed`: anything else. */
+type Outcome = 'saved' | 'conflict' | 'told' | 'failed';
 /** `value`/`proposalRecordId` are the action itself, so an undone action can be redone verbatim;
  * `predecessor`/`predecessorLink` are what undo restores. */
 interface LocalDecision extends Coord { id: string; expectedId: string; predecessorId: string | null; predecessor: Record<string, unknown>; predecessorLink: string | null; value: Record<string, unknown>; proposalRecordId: string | null }
@@ -87,6 +89,9 @@ interface PendingDecision extends Coord { proposalId: string | null }
 
 const EMPTY_VALUES: Record<string, unknown> = {};
 const NO_DECISIONS: readonly ReviewerDecisionResponse[] = [];
+
+const isConflict = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 409 && error.code === 'DECISION_CONFLICT';
 
 export function useRunValues(args: UseRunValuesArgs) {
   const {runDetail, currentUserId, enabled} = args;
@@ -104,8 +109,7 @@ export function useRunValues(args: UseRunValuesArgs) {
   const values = form.values;
   const publishedBefore = useMemo(
     () => (runDetail?.run.stage === 'extract' ? publishedBeforeMap(runDetail) : EMPTY_VALUES), [runDetail]);
-  // A stored blank was cleared on purpose; what was typed and erased before it was stored was not.
-  const unkept = unkeptPublished(publishedBefore, key => !isValueEmpty(values[key]) || !!form.known[key]?.head);
+  const unkept = unkeptPublished(publishedBefore, key => !isValueEmpty(values[key]));
 
   // The coordinates a read changed flash in the form (useJustUpdatedValue).
   useEffect(() => {
@@ -130,6 +134,8 @@ export function useRunValues(args: UseRunValuesArgs) {
   /** What is stored, as each session last knew it. Written with every confirmation too, so a save queued
    * behind it starts from it, also when its article was left meanwhile. */
   const knownRef = useRef(new WeakMap<object, Record<string, Known>>());
+  /** The answers each session sent and got no word about: any of them may be the stored one. */
+  const unsureRef = useRef(new WeakMap<object, Map<string, unknown[]>>());
   const reviewerRef = useRef(currentUserId);
   const stackRef = useRef<LocalDecision[]>([]);
   const redoRef = useRef<LocalDecision[]>([]);
@@ -201,12 +207,6 @@ export function useRunValues(args: UseRunValuesArgs) {
     knownRef.current.set(session, {...knownRef.current.get(session), [key]: entry});
     setForm(prev => (prev.scope === scope ? {...prev, known: {...prev.known, [key]: entry}} : prev));
   };
-  /** Guard on the local head; with no head the append stays unconditional. */
-  const expectedHead = (history: readonly ReviewerDecisionResponse[]) => {
-    const id = history.at(-1)?.id;
-    return id ? {expected_current_decision_id: id} : {};
-  };
-
   // Confirmed rows are merged locally: a write never invalidates the run view.
   const record = (decision: ReviewerDecisionResponse, prior: Prior, undoable: boolean, redone = false) => {
     if (!isCurrent()) return;
@@ -245,9 +245,9 @@ export function useRunValues(args: UseRunValuesArgs) {
     if (isEntryRemoved(error)) {
       notice.tellRefused(coordinate.instanceId);
       if (runId) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
-      return 'removed';
+      return 'told';
     }
-    if (error.status === 409 && error.code === 'DECISION_CONFLICT') {
+    if (isConflict(error)) {
       freezeConflict(t('extraction', 'reviewDecisionConflict'));
       await readHistory(coordinate);
       return 'conflict';
@@ -257,34 +257,54 @@ export function useRunValues(args: UseRunValuesArgs) {
     return 'conflict';
   };
 
+  /** The same for a step the person took (accept, undo, redo). Changed elsewhere, the newer answer
+   * stays and is shown; no step on that question can be taken back any more. */
+  const settleStep = async (error: unknown, coordinate: Coord): Promise<Exclude<Outcome, 'saved'>> => {
+    if (!isConflict(error)) return settleFailure(error, coordinate);
+    if (!isCurrent()) return 'told';
+    const elsewhere = (entry: LocalDecision) => entry.instanceId !== coordinate.instanceId || entry.fieldId !== coordinate.fieldId;
+    stackRef.current = stackRef.current.filter(elsewhere);
+    redoRef.current = redoRef.current.filter(elsewhere);
+    setState(prev => ({...prev, session, stack: [...stackRef.current], redo: [...redoRef.current]}));
+    toast.error(t('extraction', 'reviewAnswerNewer'));
+    return 'told';
+  };
+
   const writeValue = async (params: WriteProposalParams): Promise<string | null> => {
     // A lifecycle flush belongs to its captured run, even after navigation.
     const blocked = blockedSessionsRef.current.get(session);
     if (blocked !== undefined || !currentUserId || reviewerRef.current !== currentUserId) return Promise.reject(new SaveRefused(blocked ?? t('extraction', 'reviewDecisionConflict')));
     const coordinate = {instanceId: params.instanceId, fieldId: params.fieldId};
     // A newer answer came in under this one: nobody here has seen it, so it is not overwritten.
-    const known = knownRef.current.get(session)?.[coordKey(params.instanceId, params.fieldId)];
-    if (overtaken(known)) return Promise.reject(freezeConflict(t('extraction', 'reviewDecisionConflict')));
+    const key = coordKey(params.instanceId, params.fieldId);
+    const known = knownRef.current.get(session)?.[key];
+    const allUnsure = unsureRef.current.get(session) ?? new Map<string, unknown[]>();
+    unsureRef.current.set(session, allUnsure);
+    const unsure = allUnsure.get(key) ?? [];
+    // Unless this page wrote it itself, and the reply got lost.
+    const maybeOwn = (stored: unknown) => unsure.some(sent => decisionMatchesVersion(stored, sent));
+    const foreign = overtaken(known) && !maybeOwn(known?.value);
+    if (foreign) return Promise.reject(freezeConflict(t('extraction', 'reviewDecisionConflict')));
     const history = latestHistory(coordinate, params.runId);
     const head = history.at(-1);
     const link = !isValueEmpty(params.draft) && head?.proposal_record_id && aiIdsRef.current.has(head.proposal_record_id) ? head.proposal_record_id : null;
     const value = params.absentReason ? {value: params.normalizedValue, absent_reason: params.absentReason} : {value: params.normalizedValue};
-    const result = await appendReviewerDecision(params.runId, {
+    const send = (expected: string | null) => appendReviewerDecision(params.runId, {
       instance_id: params.instanceId, field_id: params.fieldId, decision: 'edit', proposal_record_id: link, value,
-      ...(known?.startedFrom ? {expected_current_decision_id: known.startedFrom} : {}),
+      expected_current_decision_id: expected,
     });
-    if (!result.ok) {
-      // An earlier try was stored and its answer got lost: the head is this very answer.
-      const now = result.error instanceof ApiError && result.error.status === 409 ? await readHistory(coordinate) : 'failed';
+    let result = await send((overtaken(known) ? known?.head : known?.startedFrom) ?? null);
+    if (!result.ok && isConflict(result.error) && unsure.length > 0) {
+      const now = await readHistory(coordinate);
       const stored = Array.isArray(now) ? now.at(-1) : undefined;
-      if (stored && sameValue(stored.value, value)) {
-        const kept = acceptedProposal([stored], params.draft);
-        hold(coordinate, stored, params.draft, kept);
-        return kept;
-      }
+      if (stored && maybeOwn(stored.value)) result = await send(stored.id);
+    }
+    if (!result.ok) {
+      if (!isConflict(result.error)) allUnsure.set(key, [...unsure, value]);
       const outcome = await settleFailure(result.error, coordinate);
       return Promise.reject(outcome === 'conflict' ? new SaveRefused(blockedSessionsRef.current.get(session)!) : result.error);
     }
+    allUnsure.delete(key);
     record(result.data, priorOf(history), true);
     const kept = acceptedProposal([result.data], params.draft);
     hold(coordinate, result.data, params.draft, kept);
@@ -322,13 +342,16 @@ export function useRunValues(args: UseRunValuesArgs) {
     if (blockedSessionsRef.current.has(session) || lockRef.current || !runId || !currentUserId || !enabled || stage !== 'extract') return Promise.resolve(false);
     lockRef.current = true;
     setState(prev => ({...prev, session, saving: true, pending: target, error: null}));
-    return operation().catch((): Outcome => 'failed').then(async outcome => {
+    // What rejects is the flush of what was typed, which tells its own failure.
+    return operation().catch((): Outcome => 'told').then(async outcome => {
       const ok = outcome === 'saved';
       if (!ok && isCurrent()) await queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
       if (isCurrent()) {
         lockRef.current = false;
-        const error = blockedSessionsRef.current.get(session) ?? t('extraction', 'reviewDecisionSaveFailed');
-        setState(prev => ({...prev, session, saving: false, pending: null, error: ok || outcome === 'removed' ? null : error}));
+        const blocked = blockedSessionsRef.current.get(session);
+        const error = blocked ?? (ok || outcome === 'told' ? null : t('extraction', 'reviewDecisionSaveFailed'));
+        if (error !== null && outcome !== 'told') toast.error(error);
+        setState(prev => ({...prev, session, saving: false, pending: null, error}));
       }
       return ok;
     });
@@ -348,9 +371,9 @@ export function useRunValues(args: UseRunValuesArgs) {
       const result = await appendReviewerDecision(runId!, {
         instance_id: proposal.instanceId, field_id: proposal.fieldId, decision: 'edit',
         ...(reverse ? reversalPayload(history) : {value: toConsensusValueEnvelope(proposal.value), proposal_record_id: proposal.id}),
-        ...expectedHead(history),
+        expected_current_decision_id: history.at(-1)?.id ?? null,
       });
-      if (!result.ok) { outcome = await settleFailure(result.error, proposal); return; }
+      if (!result.ok) { outcome = await settleStep(result.error, proposal); return; }
       record(result.data, priorOf(history), true);
       reconcile(proposal, result.data, draft);
       outcome = 'saved';
@@ -377,6 +400,8 @@ export function useRunValues(args: UseRunValuesArgs) {
         record(decision, priors.get(key) ?? priorOf([]), true);
         reconcile(coordinate, decision, drafts[key]);
       }
+      // One left out was answered in another tab: show that answer.
+      if (result.data.decisions.length < coordinates.length) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId!)});
       outcome = 'saved';
     });
     return outcome;
@@ -399,13 +424,12 @@ export function useRunValues(args: UseRunValuesArgs) {
         const entry = stack.current.at(-1);
         if (!entry || !isCurrent()) return;
         const draft = valuesRef.current[coordKey(entry.instanceId, entry.fieldId)];
-        // No pre-read: the server's expected-head guard is the check. A conflict
-        // freezes queued writes and refreshes history without discarding the draft.
+        // No pre-read: the server's expected-head guard is the check.
         const result = await appendReviewerDecision(runId!, {
           instance_id: entry.instanceId, field_id: entry.fieldId, decision: 'edit',
           ...payload(entry), expected_current_decision_id: entry.expectedId,
         });
-        if (!result.ok) { outcome = await settleFailure(result.error, entry); return; }
+        if (!result.ok) { outcome = await settleStep(result.error, entry); return; }
         if (!isCurrent()) return;
         stack.current.pop();
         onSaved(entry, result.data);
@@ -469,14 +493,15 @@ export function useRunValues(args: UseRunValuesArgs) {
     values,
     updateValue,
     publishedBefore,
-    /** Published before, and neither kept, changed nor cleared by this person. */
+    /** Published before, and with no answer on this person's form. */
     unkept,
     keepPublished,
     acceptProposal,
     rejectProposal,
     isAccepted,
     acceptedProposalIdFor,
-    saveState: autosave.saveState,
+    /** Saving that a conflict stopped is not saved either: the header offers to try again. */
+    saveState: activeState.conflicted ? 'error' as const : autosave.saveState,
     lastSavedAt: autosave.lastSavedAt,
     saveNow,
     undoLatestLocalDecision,

@@ -7,11 +7,11 @@ import pytest
 from app.repositories.extraction_reviewer_ready_repository import MemberOnRun
 from app.services.extraction_reviewer_ready_service import expected_on_run
 
-ARTICLE = uuid4()
+RUN, ARTICLE = uuid4(), uuid4()
 
 
 def _member(role: str, *, ready: bool = False, answered: bool = False) -> MemberOnRun:
-    return MemberOnRun(ARTICLE, uuid4(), role, ready, answered)
+    return MemberOnRun(RUN, ARTICLE, uuid4(), role, ready, answered)
 
 
 def _ids(

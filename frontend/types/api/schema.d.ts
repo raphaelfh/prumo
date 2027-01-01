@@ -3619,11 +3619,11 @@ export interface paths {
         put?: never;
         /**
          * Finish And Publish Run
-         * @description Finish and publish in one step, for the only person in the project who can answer.
+         * @description Finish and publish in one step, for somebody who has the article to themselves.
          *
          *     The three steps of a team (ready, consensus, approve) in one transaction, with the same
          *     gates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can
-         *     answer; any refusal leaves the article as it was.
+         *     answer, or did before they left (the run view's ``others``); any refusal leaves the article as it was.
          */
         post: operations["finish_and_publish_run_api_v1_runs__run_id__finish_and_publish_post"];
         delete?: never;
@@ -7176,6 +7176,11 @@ export interface components {
             /** Instances */
             instances: components["schemas"]["ArticleProgressInstanceRead"][];
             /**
+             * Others
+             * @description Who else has to do with the article. `none`: nobody else can answer, and nobody else did, so the caller finishes and publishes in one step. `left`: nobody else can answer any more, and somebody did, so the answers are compared first. `team`: somebody else can answer. Told only to whoever may start consensus; null for everybody else. Null too while the article has no run.
+             */
+            others: ("none" | "left" | "team") | null;
+            /**
              * Ready To Compare
              * @description Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.
              */
@@ -7560,7 +7565,10 @@ export interface components {
         CreateDecisionRequest: {
             /** Decision */
             decision: string;
-            /** Expected Current Decision Id */
+            /**
+             * Expected Current Decision Id
+             * @description The caller's latest decision on this question as they know it, null when they know of none. Another one refuses with `DECISION_CONFLICT`, unless it holds this same answer. Leave the field out to write whatever is there.
+             */
             expected_current_decision_id?: string | null;
             /**
              * Field Id
@@ -14637,6 +14645,11 @@ export interface components {
             general_instructions?: string | null;
             /** Instances */
             instances: components["schemas"]["RunViewInstance"][];
+            /**
+             * Others
+             * @description Who else has to do with the article. `none`: nobody else can answer, and nobody else did, so the caller finishes and publishes in one step. `left`: nobody else can answer any more, and somebody did, so the answers are compared first. `team`: somebody else can answer. Told only to whoever may start consensus; null for everybody else.
+             */
+            others?: ("none" | "left" | "team") | null;
             /**
              * Peers Revealed
              * @default false
