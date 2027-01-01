@@ -15,9 +15,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.extraction import ExtractionRun, ExtractionRunStage, TemplateKind
+from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.extraction_instance import ExtractionInstance
-from app.models.extraction_versioning import ExtractionTemplateVersion
+from app.models.extraction_versioning import ExtractionTemplateVersion, TemplateKind
 from app.models.extraction_workflow import ExtractionPublishedState
 from app.services.derived_judgment_service import out_of_scope_sections
 from app.services.value_semantics import is_value_filled

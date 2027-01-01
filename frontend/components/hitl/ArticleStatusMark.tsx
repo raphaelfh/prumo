@@ -62,8 +62,9 @@ const NEXT_COPY = {
 /** The line under the status. What is missing goes before who acts next: it is the next thing to do. */
 function lineUnder({status, next, unanswered}: ArticleStanding): string | null {
   if (unanswered > 0) {
-    const whose = status === 'published' ? 'unanswered' : 'yourUnanswered';
-    return t('hitl', `${whose}${unanswered === 1 ? 'One' : 'Many'}`).replace('{{n}}', String(unanswered));
+    const one = unanswered === 1;
+    const key = status === 'published' ? (one ? 'unansweredOne' : 'unansweredMany') : one ? 'yourUnansweredOne' : 'yourUnansweredMany';
+    return t('hitl', key).replace('{{n}}', String(unanswered));
   }
   return next && t('hitl', NEXT_COPY[next]);
 }
