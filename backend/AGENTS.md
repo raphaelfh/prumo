@@ -37,6 +37,8 @@ before writing code. This file is the always-true core.
   also regenerates `app/infrastructure/privileges/manifest.json`
   (`uv run python -m app.infrastructure.privileges regenerate`); deploy
   runs `... apply` after Alembic (`... check` previews it read-only), and `test_privilege_manifest.py` gates it.
+- The browser's write rights are the short list in `tests/integration/test_browser_rights.py`
+  (0126). A new `public` table revokes them in its migration.
 - Migration touching `extraction_*`? Update the migration-head line
   and `last_reviewed` in `docs/reference/extraction-hitl-architecture.md`.
 

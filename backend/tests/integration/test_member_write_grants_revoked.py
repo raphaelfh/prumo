@@ -1,10 +1,11 @@
 """API-only writes and append-only history (migration 0081).
 
 The article-text and extraction-history tables are written by the backend
-only. ``authenticated`` keeps SELECT on all of them (and DELETE on
+only. ``authenticated`` keeps SELECT on the article text (and DELETE on
 ``article_files``) while INSERT/UPDATE/DELETE are revoked, so a member JWT is
 refused by the missing privilege before any RLS policy is consulted. The
-policies stay as the floor under any future grant.
+policies stay as the floor under any future grant. The whole list of what the
+browser may do is ``test_browser_rights.py``.
 
 Three history tables are append-only for every role except the table owner:
 a trigger refuses UPDATE and DELETE from any other role. FK cascades and the
@@ -170,7 +171,7 @@ async def test_viewer_article_file_update_refused_by_privilege(db_session: Async
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("table", ("article_files", *_ALL_WRITES))
+@pytest.mark.parametrize("table", ("article_files", "article_text_blocks"))
 async def test_member_can_still_read(db_session: AsyncSession, table: str) -> None:
     outcome = await _attempt(
         db_session,
@@ -251,7 +252,7 @@ async def test_manager_instance_delete_cascades_history(db_session_real: AsyncSe
 
 
 @pytest.mark.asyncio
-async def test_manager_article_delete_cascades_text(db_session_real: AsyncSession) -> None:
+async def test_article_delete_cascades_text(db_session_real: AsyncSession) -> None:
     db = db_session_real
     article_id = uuid.uuid4()
     await db.execute(
@@ -261,12 +262,10 @@ async def test_manager_article_delete_cascades_text(db_session_real: AsyncSessio
     file_id, _ = await _insert_article_file(db, article_id=article_id)
     await db.commit()
     try:
-        await _commit_as(
-            db,
-            user_id=SEED.primary_profile,
-            sql="DELETE FROM public.articles WHERE id = :id",
-            params={"id": str(article_id)},
+        await db.execute(
+            text("DELETE FROM public.articles WHERE id = :id"), {"id": str(article_id)}
         )
+        await db.commit()
         assert await _count(db, "articles", "id", article_id) == 0
         assert await _count(db, "article_files", "article_id", article_id) == 0
         assert await _count(db, "article_text_blocks", "article_file_id", file_id) == 0

@@ -399,7 +399,7 @@ async def _count_for(db: AsyncSession, table: str, column: str, value: UUID) -> 
     )
 
 
-async def test_manager_deleting_an_enrolled_article_cascades_screening_rows(
+async def test_deleting_an_enrolled_article_cascades_screening_rows(
     db_session: AsyncSession,
 ) -> None:
     assignment = await _assignment(db_session)
@@ -408,17 +408,11 @@ async def test_manager_deleting_an_enrolled_article_cascades_screening_rows(
     await _arbitration(db_session, assignment.id, selected_decision_id=first.id)
     await db_session.commit()
     try:
-        await db_session.execute(
-            text("SELECT set_config('request.jwt.claims', :claims, true)"),
-            {"claims": json.dumps({"sub": str(SEED.primary_profile), "role": "authenticated"})},
-        )
-        await db_session.execute(text("SET LOCAL ROLE authenticated"))
         deleted = await db_session.execute(
             text("DELETE FROM public.articles WHERE id = :aid"),
             {"aid": str(assignment.article_id)},
         )
         assert deleted.rowcount == 1
-        await db_session.execute(text("RESET ROLE"))
         assert await _count_for(db_session, "screening_assignments", "id", assignment.id) == 0
         for table in ("screening_decisions", "screening_arbitrations"):
             assert await _count_for(db_session, table, "assignment_id", assignment.id) == 0
@@ -568,7 +562,12 @@ _UPSERT_ARTICLE = (
 
 
 async def _as_user(db: AsyncSession, user_id: UUID, *writes: str, **params: Any) -> None:
-    """Run ``writes`` as PostgREST does: under ``authenticated``, with the user's JWT claims."""
+    """Run ``writes`` as PostgREST does: under ``authenticated``, with the user's JWT claims.
+
+    The browser holds the form's columns only (0126); the whole table is granted inside the
+    rolled-back transaction, so the policies and the triggers are what answers.
+    """
+    await db.execute(text("GRANT INSERT, UPDATE ON public.articles TO authenticated"))
     await db.execute(
         text("SELECT set_config('request.jwt.claims', :claims, true)"),
         {"claims": json.dumps({"sub": str(user_id), "role": "authenticated"})},

@@ -141,7 +141,7 @@ and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 ## 3. Database — final schema
 
 All tables live in the `public` schema with RLS enabled. Last
-migration that touched `extraction_*`: `0104_article_write_reviewer_rls`
+migration that touched `extraction_*`: `0126_browser_rights`
 (post-squash numbering; the head of the whole schema is the last file of
 `backend/alembic/versions/`). Update this line in any PR that adds an
 `extraction_*` migration.
@@ -169,11 +169,13 @@ rows; usage behind a section that failed after answered calls, a degraded
 verify, or a flow that rolled back is in the ledger only — the ledger is
 authoritative for failed paths.
 
-**API-only writes (0081).** `authenticated` holds SELECT but no
-INSERT/UPDATE/DELETE on `article_text_blocks` and the extraction history
-tables (evidence, reviewer decisions and states, consensus decisions,
-published states, proposal records), and no INSERT/UPDATE on
-`article_files` (DELETE stays); the backend is the one writer and the RLS
+**API-only work (0081, 0126).** `authenticated` holds nothing on
+`extraction_runs`, the ready marks and the extraction history tables
+(evidence, reviewer decisions and states, consensus decisions, published
+states, proposal records), and no write right on any other `extraction_*`
+table but DELETE on `extraction_instances`, for pages opened before 0126 and
+managers only by policy. The whole list of what a browser may write, with its
+reasons, is `backend/tests/integration/test_browser_rights.py`. The RLS
 policies remain the floor. The `refuse_append_only_change` trigger refuses
 UPDATE/DELETE on reviewer decisions, consensus decisions and proposal
 records for every role but the table owner, so FK cascades and backend
@@ -575,10 +577,13 @@ DEFINER helper), or (c) the run is `finalized`. AI/system proposals
 stay visible to all members. Non-attributable workflow tables keep
 broad `is_project_member` SELECT.
 
-Two read paths MUST encode the identical predicate: this RLS layer
-(PostgREST/devtools path) and the service-layer filter in
-`extraction_run_read_service` (API path, reached as `service_role`
-which bypasses RLS). Before 0025, SELECT gated only on
+Since `0126_browser_rights` the API is the only door: `authenticated` holds
+no right at all on the workflow tables and on `extraction_runs`, and these
+policies are the floor under any future grant.
+
+The policy and the service-layer filter in `extraction_run_read_service`
+(the API connects as the owner, which bypasses RLS) MUST still encode the
+identical predicate. Before 0025, SELECT gated only on
 `is_project_member` and blinding lived in frontend JavaScript — the
 exact posture that produced the blind-review leak. Do not reintroduce
 it.
