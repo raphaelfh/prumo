@@ -87,7 +87,7 @@ export const ProjectRow: React.FC<ProjectRowProps> = ({project, userId, onArchiv
             <DropdownMenuTrigger asChild>
               <IconButton
                 label={t('pages', 'dashboardRowActionsAria')}
-                className="opacity-0 transition-opacity duration-75 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 motion-reduce:transition-none"
+                className="opacity-0 transition-opacity duration-75 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100 motion-reduce:transition-none"
                 icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
               />
             </DropdownMenuTrigger>

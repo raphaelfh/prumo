@@ -25,6 +25,7 @@ export const qa = {
   toolForQuadas2: 'For studies of how well a test finds a condition (2011).',
   toolFits: 'Fits your review type',
   useTool: 'Use this tool',
+  toolReady: '“{{name}}” is ready. Choose an article to assess, in Assessment.',
   useToolNamed: 'Use this tool: {{name}}',
   untitledArticle: 'Untitled article',
   tableOpenRowAria: 'Open assessment for {{title}}',

@@ -47,7 +47,7 @@ describe('articleTypeChipLabel', () => {
   });
 
   it('formats a Zotero item type key', () => {
-    expect(articleTypeChipLabel('conferencePaper')).toBe('Conference Paper');
+    expect(articleTypeChipLabel('conferencePaper')).toBe('Conference paper');
   });
 });
 

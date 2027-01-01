@@ -400,7 +400,7 @@ function NotificationItem({ job, onRemove, onClick, onDownload, onCancelBatch }:
             <IconButton
               label={t('navigation', 'notificationDismiss')}
               size="icon-xs"
-              className="relative z-10 opacity-0 group-hover:opacity-100 transition-opacity"
+              className="relative z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
               onClick={(e) => onRemove(job.id, e)}
               icon={<X />}
             />

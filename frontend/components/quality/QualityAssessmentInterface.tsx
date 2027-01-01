@@ -208,6 +208,7 @@ export function QualityAssessmentInterface({ projectId }: Props) {
           currentListIds={exportIds}
           scope={listScope}
           isManager={isManager}
+          canAnswer={role !== "viewer"}
           kind="quality_assessment"
         />
       )}

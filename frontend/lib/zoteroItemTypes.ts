@@ -50,20 +50,68 @@ const LABEL_BY_VALUE: Record<string, string> = Object.fromEntries(
     ZOTERO_ITEM_TYPES.map(({value, label}) => [value, label])
 );
 
-const ZOTERO_ITEM_TYPE_VALUES = new Set(ZOTERO_ITEM_TYPES.map(({value}) => value));
+/** The `TY` codes of a RIS file. One without a kind of its own here keeps its code. */
+const ITEM_TYPE_OF_RIS: ReadonlyMap<string, string> = new Map(Object.entries({
+    ART: 'artwork',
+    BILL: 'bill',
+    BLOG: 'blogPost',
+    BOOK: 'book',
+    CASE: 'case',
+    CHAP: 'bookSection',
+    COMP: 'computerProgram',
+    CONF: 'conferencePaper',
+    CPAPER: 'conferencePaper',
+    DATA: 'dataset',
+    DICT: 'dictionaryEntry',
+    EBOOK: 'book',
+    ECHAP: 'bookSection',
+    EDBOOK: 'book',
+    EJOUR: 'journalArticle',
+    ELEC: 'webpage',
+    ENCYC: 'encyclopediaArticle',
+    GEN: 'document',
+    HEAR: 'hearing',
+    INPR: 'journalArticle',
+    JFULL: 'journalArticle',
+    JOUR: 'journalArticle',
+    MANSCPT: 'manuscript',
+    MAP: 'map',
+    MGZN: 'magazineArticle',
+    MPCT: 'film',
+    NEWS: 'newspaperArticle',
+    PAT: 'patent',
+    RPRT: 'report',
+    SLIDE: 'presentation',
+    SOUND: 'audioRecording',
+    STAND: 'standard',
+    STAT: 'statute',
+    THES: 'thesis',
+    UNPB: 'manuscript',
+    VIDEO: 'videoRecording',
+    WEB: 'webpage',
+}));
 
-/** Sentinel for Select when value is not a known Zotero key (e.g. RIS TY code). */
+const lettersOf = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '');
+const VALUE_BY_LETTERS = new Map(ZOTERO_ITEM_TYPES.map(({value}) => [lettersOf(value), value]));
+
+/**
+ * The kind of publication a stored type names, whichever source gave it: Zotero's own value, the code of a
+ * RIS file, or words such as "Journal Article". Null for any other text. What is stored stays as the source gave it.
+ */
+export function itemTypeOf(stored: string | null | undefined): string | null {
+    const text = stored?.trim() ?? '';
+    return ITEM_TYPE_OF_RIS.get(text) ?? VALUE_BY_LETTERS.get(lettersOf(text)) ?? null;
+}
+
+/** Sentinel for Select when value is not a known Zotero key (a text of the person's own). */
 export const ITEM_TYPE_CUSTOM_SELECT_VALUE = '__custom_item_type__';
 
 /** Sentinel for empty / not set in Select. */
 export const ITEM_TYPE_NONE_SELECT_VALUE = '__no_item_type__';
 
-export function isKnownZoteroItemType(value: string | null | undefined): boolean {
-    return !!value && ZOTERO_ITEM_TYPE_VALUES.has(value);
-}
-
 /** Human label for table UI; falls back to stored string. */
 export function formatZoteroItemTypeForDisplay(value: string | null | undefined): string {
     if (value == null || value === '') return '\u2013';
-    return LABEL_BY_VALUE[value] ?? value;
+    const type = itemTypeOf(value);
+    return type === null ? value : LABEL_BY_VALUE[type];
 }

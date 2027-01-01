@@ -2,7 +2,7 @@
  * Display rules for the screened record's meta line: which language and
  * article-type values earn a chip, the PubMed link for a PMID, and a record's short name.
  */
-import {formatZoteroItemTypeForDisplay} from '@/lib/zoteroItemTypes';
+import {formatZoteroItemTypeForDisplay, itemTypeOf} from '@/lib/zoteroItemTypes';
 
 const ENGLISH = new Set(['eng', 'en', 'english']);
 const ENGLISH_TAG = /^en[-_]/;
@@ -20,8 +20,6 @@ const LANGUAGE_NAMES: Record<string, string> = {
   kor: 'Korean',
 };
 
-const GENERIC_JOURNAL_ARTICLE = new Set(['journal article', 'journalarticle', 'jour']);
-
 const PMID = /^\d+$/;
 
 /** null for English or an empty value; else a language name or the raw value. */
@@ -36,7 +34,7 @@ export function languageChipLabel(raw: string | null | undefined): string | null
 /** null for an empty value or a generic journal article; else a display label. */
 export function articleTypeChipLabel(raw: string | null | undefined): string | null {
   const value = raw?.trim() ?? '';
-  if (value === '' || GENERIC_JOURNAL_ARTICLE.has(value.toLowerCase())) return null;
+  if (value === '' || itemTypeOf(value) === 'journalArticle') return null;
   return formatZoteroItemTypeForDisplay(value);
 }
 

@@ -23,7 +23,7 @@ import {useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
 it('reads the progress once on a first visit, and again when it comes back', async () => {
   const client = new AppQueryClient({defaultOptions: queryDefaultOptions});
   const mount = () =>
-    renderHook(() => useArticleStatuses({kind: 'extraction', projectId: 'p1', templateId: 't1', scope: 'all'}), {
+    renderHook(() => useArticleStatuses({kind: 'extraction', projectId: 'p1', templateId: 't1', scope: 'all', canAnswer: true}), {
       wrapper: ({children}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
 

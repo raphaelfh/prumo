@@ -12,6 +12,7 @@ import type {ArticleStatus} from '@/lib/hitl/articleStatus';
 import type {NextStep} from '@/lib/runs/nextStep';
 
 const STATUS_COPY = {
+  open: {label: 'statusOpen', hint: 'statusOpenHint'},
   todo: {label: 'statusTodo', hint: 'statusTodoHint'},
   in_progress: {label: 'statusInProgress', hint: 'statusInProgressHint'},
   finished: {label: 'statusFinished', hint: 'statusFinishedHint'},
@@ -23,6 +24,7 @@ const STATUS_COPY = {
 export const statusLabel = (status: ArticleStatus): string => t('hitl', STATUS_COPY[status].label);
 
 const MARK: Record<Exclude<ArticleStatus, 'in_progress'>, {icon: LucideIcon; className: string}> = {
+  open: {icon: Circle, className: 'text-muted-foreground/60'},
   todo: {icon: Circle, className: 'text-muted-foreground/60'},
   finished: {icon: CircleCheck, className: 'text-info'},
   ready: {icon: GitCompareArrows, className: 'text-warning'},
@@ -57,7 +59,19 @@ const NEXT_COPY = {
   manager: 'nextManager',
 } as const satisfies Record<NextStep, string>;
 
-export function ArticleStatusMark({status, percent, next}: ArticleStanding) {
+/** The line under the status. What is missing goes before who acts next: it is the next thing to do. */
+function lineUnder({status, next, unanswered}: ArticleStanding): string | null {
+  if (unanswered > 0) {
+    const one = unanswered === 1;
+    const key = status === 'published' ? (one ? 'unansweredOne' : 'unansweredMany') : one ? 'yourUnansweredOne' : 'yourUnansweredMany';
+    return t('hitl', key).replace('{{n}}', String(unanswered));
+  }
+  return next && t('hitl', NEXT_COPY[next]);
+}
+
+export function ArticleStatusMark(standing: ArticleStanding) {
+  const {status, percent} = standing;
+  const line = lineUnder(standing);
   const mark = (
     <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-foreground">
       <Mark status={status} percent={percent} />
@@ -66,11 +80,13 @@ export function ArticleStatusMark({status, percent, next}: ArticleStanding) {
       </span>
     </span>
   );
-  if (!next) return mark;
+  if (!line) return mark;
   return (
     <span className="flex min-w-0 flex-col">
       {mark}
-      <span className="pl-5 text-[11px] leading-tight text-muted-foreground">{t('hitl', NEXT_COPY[next])}</span>
+      <span className={`pl-5 text-[11px] leading-tight ${standing.unanswered > 0 ? 'text-warning' : 'text-muted-foreground'}`}>
+        {line}
+      </span>
     </span>
   );
 }

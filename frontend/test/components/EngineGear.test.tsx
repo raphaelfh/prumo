@@ -98,6 +98,12 @@ beforeEach(() => {
 });
 
 describe('EngineGear', () => {
+  it.each(['viewer', null])('offers no engine to somebody who starts no run (%s)', (role) => {
+    hooks.role.mockReturnValue({role, isManager: false});
+    renderGear();
+    expect(screen.queryByTestId('engine-gear')).toBeNull();
+  });
+
   it('names the effective engine in its tooltip and shows the project default line', async () => {
     renderGear();
     const gear = screen.getByRole('button', {name: t('llmConnections', 'gearAria')});

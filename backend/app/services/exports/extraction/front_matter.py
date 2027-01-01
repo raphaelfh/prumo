@@ -50,11 +50,7 @@ _LEGEND: tuple[tuple[str, str], ...] = (
     *((ABSENT_REASON_LABELS[c.value], _ABSENT_REASON_DESCRIPTIONS[c.value]) for c in AbsentReason),
     ("Yes / No", "The answer to a yes/no question."),
     ("; ", "Stands between the options when several were chosen."),
-    (
-        "Other: …",
-        "What the person wrote under Other, as written. "
-        "The Data sheet has each text on its own line in other_text.",
-    ),
+    ("Other: …", "What the person wrote under Other, as written."),
 )
 
 _NOTES: tuple[str, ...] = (
@@ -100,8 +96,9 @@ def _block(title: str) -> list[tuple[Cell, ...]]:
     return [(), (Cell(title, _TITLE),)]
 
 
-def _value_rows(layout: ExportLayout) -> list[tuple[Cell, ...]]:
-    """Counts by status and the out-of-sheet count, primary slot only (R1, R17)."""
+def _value_rows(layout: ExportLayout, *, has_data: bool) -> list[tuple[Cell, ...]]:
+    """Counts by status and, beside a Data sheet, the count of what only it holds; primary slot
+    only (R1, R17)."""
     rater = primary_rater(layout.mode, layout.reviewer_id)
     primary = [(k[2], v) for k, v in layout.value_map.items() if k[3] == rater]
     by_status = Counter(v.status for _, v in primary)
@@ -109,8 +106,9 @@ def _value_rows(layout: ExportLayout) -> list[tuple[Cell, ...]]:
     outside = sum(1 for fid, _ in primary if fid in unplaced)
     rows = _block("Values by status")
     rows.extend((Cell(s), Cell(by_status[s])) for s in get_args(ExportStatus))
-    rows.append(())
-    rows.append(_kv("Values only in Data", outside))
+    if has_data:
+        rows.append(())
+        rows.append(_kv("Values only in Data", outside))
     rows.extend(_block("Values by origin"))
     counts = origin_counts(layout)
     rows.extend((Cell(o), Cell(counts.get(o, 0))) for o in get_args(Origin))
@@ -180,8 +178,11 @@ def build_front_matter(layout: ExportLayout, titles: SheetTitles) -> SheetSpec:
 
     rows.extend(_block("Legend"))
     rows.extend((Cell(glyph, _TITLE), Cell(meaning)) for glyph, meaning in _LEGEND)
+    has_data = "data" in titles.fixed
+    if has_data:
+        rows.append((Cell(""), Cell("The Data sheet has each text on its own line in other_text.")))
 
-    rows.extend(_value_rows(layout))
+    rows.extend(_value_rows(layout, has_data=has_data))
     rows.extend(_codebook_rows(layout))
     rows.extend(_ai_tool_rows(layout))
     if "verification" in titles.fixed:
@@ -189,8 +190,9 @@ def build_front_matter(layout: ExportLayout, titles: SheetTitles) -> SheetSpec:
         rows.append(_agreement_row(layout))
         rows.append((Cell(""), Cell("all_equal rows divided by rows with n_raters ≥ 2.", _WRAP)))
 
-    rows.extend(_block("Reading this file"))
-    rows.extend((Cell(""), Cell(line, _WRAP)) for line in _reading_lines())
+    if has_data:
+        rows.extend(_block("Reading this file"))
+        rows.extend((Cell(""), Cell(line, _WRAP)) for line in _reading_lines())
 
     rows.extend(_block("Where the answers came from"))
     rows.extend((Cell(""), Cell(line, _WRAP)) for line in _LINEAGE)

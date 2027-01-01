@@ -413,9 +413,9 @@ describe('ArticleForm and what a colleague saved meanwhile', () => {
         expect(updateArticle).toHaveBeenLastCalledWith('art-1', {license: 'CC-BY'}, expect.objectContaining({title: 'Their title'}));
     });
 
-    it('a new try after no answer names what the first one sent', async () => {
+    it('a new try names what every one without an answer sent', async () => {
         const lost = Object.assign(new Error('no answer'), {code: 'NETWORK_ERROR'});
-        vi.mocked(insertArticle).mockReset().mockResolvedValueOnce({ok: false, error: lost});
+        vi.mocked(insertArticle).mockReset().mockResolvedValue({ok: false, error: lost});
         render(
             <MemoryRouter>
                 <ArticleForm mode="add" projectId="proj-1" onDismiss={vi.fn()}/>
@@ -429,13 +429,34 @@ describe('ArticleForm and what a colleague saved meanwhile', () => {
         };
         await typeTitle('New');
         await userEvent.click(screen.getByRole('button', {name: 'createArticle'}));
-        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('no answer'));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+        await typeTitle(' study');
+        await userEvent.click(screen.getByRole('button', {name: 'createArticle'}));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
         await typeTitle(' one');
-        const first = vi.mocked(insertArticle).mock.calls[0][1];
-        vi.mocked(insertArticle).mockResolvedValueOnce({ok: true, data: {id: 'new-1', stored: first}});
+        const [first, second] = vi.mocked(insertArticle).mock.calls.map(([, sent]) => sent);
+        vi.mocked(insertArticle).mockResolvedValueOnce({ok: true, data: {id: 'new-1', stored: second}});
         vi.mocked(updateArticle).mockReset().mockImplementation(articleSaved);
         await userEvent.click(screen.getByRole('button', {name: 'createArticle'}));
-        await waitFor(() => expect(updateArticle).toHaveBeenCalledExactlyOnceWith('new-1', {title: 'New one'}, first));
-        expect(insertArticle).toHaveBeenLastCalledWith('proj-1', expect.objectContaining({title: 'New one'}), first);
+        await waitFor(() => expect(updateArticle).toHaveBeenCalledExactlyOnceWith('new-1', {title: 'New study one'}, second));
+        expect(insertArticle).toHaveBeenLastCalledWith('proj-1', expect.objectContaining({title: 'New study one'}), [first, second]);
+    });
+
+    it('an article that could not be read has no form to save, and is read again', async () => {
+        vi.mocked(insertArticle).mockReset();
+        vi.mocked(fetchArticle).mockResolvedValueOnce({ok: false, error: new Error('no rows')} as never);
+        render(
+            <MemoryRouter>
+                <ArticleForm mode="edit" projectId="proj-1" articleId="art-1" onDismiss={vi.fn()}/>
+            </MemoryRouter>,
+            {wrapper: createQueryWrapper().wrapper},
+        );
+        const again = await screen.findByRole('button', {name: 'errorTryAgain'});
+        expect(screen.getByText('errorLoadArticle')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'save'})).toBeNull();
+        expect(screen.queryByLabelText(/titleRequired/)).toBeNull();
+        await userEvent.click(again);
+        expect(await screen.findByText('A stored-markdown study')).toBeInTheDocument();
+        expect(insertArticle).not.toHaveBeenCalled();
     });
 });

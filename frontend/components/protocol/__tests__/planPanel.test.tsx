@@ -379,6 +379,18 @@ describe('the fields of the protocol', () => {
     scrolled.mockRestore();
   });
 
+  it('a text typed in More is an edit of the page: closing asks nothing, and the document has it', async () => {
+    open();
+    const dialog = await openPanel();
+    await userEvent.click(dialog.getByRole('button', {name: 'More'}));
+    await userEvent.type(dialog.getByLabelText('Unpublished studies'), 'We write to authors');
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    await press('Document view');
+    for (const more of await screen.findAllByRole('button', {name: /^More details/})) await userEvent.click(more);
+    expect(screen.getByLabelText('Unpublished studies')).toHaveValue('We write to authors');
+  });
+
   it('no id is twice in the page', async () => {
     open();
     const dialog = await openPanel();
@@ -427,21 +439,16 @@ describe('opening, closing and coming back', () => {
     }
   });
 
-  it('Back with the panel open leaves no dialog over the document, and half a date is there on return', async () => {
+  it('Back with the panel open closes it and says what was not kept; the next one shows the document', async () => {
     open({path: DOCUMENT_PATH});
     await screen.findByLabelText('Title');
     await press('Strategy view');
     await userEvent.type(await box(await openPanel(), DATES), '2010-01-01');
     await act(async () => window.history.back());
-    expect(await screen.findByLabelText('Title')).toBeVisible();
     await closed();
-    await act(async () => window.history.forward());
-    expect(await box(await panel(), DATES)).toHaveValue('2010-01-01');
+    expect(await screen.findByText(DATES_NOT_KEPT)).toBeVisible();
     await act(async () => window.history.back());
-    await closed();
-    // It is still half a limit: leaving the page asks.
-    await press('Go to PRISMA');
-    expect(await screen.findByRole('alertdialog', {name: 'Leave without saving?'})).toBeInTheDocument();
+    expect(await screen.findByLabelText('Title')).toBeVisible();
   });
 
   it('databases typed in the panel outlive a draft started from the start box', async () => {

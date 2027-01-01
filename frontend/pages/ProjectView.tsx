@@ -16,7 +16,7 @@ import {QualityAssessmentInterface} from "@/components/quality/QualityAssessment
 import {ScreeningTab} from "@/components/screening/ScreeningTab";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
-import {useRemovedDuplicateIds} from "@/hooks/screening/useDuplicateGroups";
+import {useListedDuplicates} from "@/hooks/articles/useListedDuplicates";
 import {useImportRunTracker, useSearchImportTracker} from "@/hooks/articles/usePubmedImport";
 import {ReportingTab} from "@/components/reporting/ReportingTab";
 import {SearchSection} from "@/components/search/SearchSection";
@@ -55,7 +55,7 @@ export default function ProjectView() {
   // successful read, so a slow or failed read never looks like an empty project.
   const articlesQuery = useLibraryArticlesQuery(projectId || '');
   // Read beside the list, which leaves the removed duplicates out.
-  const removedDuplicates = useRemovedDuplicateIds(projectId || '');
+  const removedDuplicates = useListedDuplicates(projectId || '', activeTab === 'articles');
   const refreshArticles = () => void invalidateProjectArticles(queryClient, projectId || '');
   // Generation counter: a project navigation bumps it so an in-flight load for
   // the previous projectId resolves into a no-op instead of overwriting the
@@ -315,7 +315,7 @@ export default function ProjectView() {
                             return (
                                 <ArticlesList
                                     articles={articlesQuery.data}
-                                    removedDuplicateIds={removedDuplicates.data?.article_ids ?? null}
+                                    removedDuplicateIds={removedDuplicates.ids}
                                     onArticleClick={onArticleClick}
                                     projectId={projectId || ''}
                                     onArticlesChange={refreshArticles}

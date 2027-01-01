@@ -53,9 +53,6 @@ export const layout = {
     leaveSave: 'Save and leave',
     leaveSaving: 'Saving…',
 
-    // Coming soon placeholder
-    comingSoonTitle: 'Coming soon',
-
     // Theme toggle
     themeToggleAriaLabel: 'Toggle theme',
 

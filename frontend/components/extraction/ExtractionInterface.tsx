@@ -252,6 +252,7 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
           currentListIds={exportIds}
           scope={listScope}
           isManager={isManager}
+          canAnswer={role !== 'viewer'}
           kind="extraction"
         />
       )}

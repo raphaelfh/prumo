@@ -7,6 +7,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const m = vi.hoisted(() => ({
   scopeIds: {current: [] as string[]},
+  role: {current: 'reviewer'},
   auth: vi.fn(), rows: vi.fn(), values: vi.fn(), structure: vi.fn(),
 }));
 // Envless CI has no VITE_SUPABASE_* — the real client module throws at import.
@@ -14,6 +15,7 @@ vi.mock('@/integrations/supabase/client', () => ({supabase: {auth: {getUser: vi.
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => m.auth()}));
 vi.mock('@/hooks/extraction/useArticleExtractionValues', () => ({useArticleExtractionValues: () => m.values()}));
 vi.mock('@/hooks/extraction/useActiveTemplateStructure', () => ({useActiveTemplateStructure: () => m.structure()}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => ({role: m.role.current, loading: false})}));
 vi.mock('@/services/articlesService', () => ({fetchProjectArticles: () => m.rows()}));
 vi.mock('@/services/articleScopeService', () => ({
   fetchArticleScope: async (_p: string, scope: string) => ({
@@ -28,7 +30,7 @@ import type {ListScope} from '@/lib/scope';
 
 const IDS = ['todo', 'opened', 'wip', 'mine', 'consensus', 'pub1', 'pub2', 'pub3'];
 const facts = (stage: string | null, values: unknown[] = [], finished = false, ready: boolean | null = null) =>
-  ({stage, finished_by_caller: finished, ready_to_compare: ready, others: null, instances: [{id: 'i'}], values});
+  ({stage, finished_by_caller: finished, ready_to_compare: ready, others: null, published_unanswered: 0, instances: [{id: 'i'}], values});
 const read = (over: object = {}) => ({
   valuesByArticle: new Map([
     ['opened', facts('extract')],
@@ -58,6 +60,7 @@ const noFigures = () => expect(screen.queryByText('Published')).toBeNull();
 
 beforeEach(() => {
   m.scopeIds.current = IDS;
+  m.role.current = 'reviewer';
   m.auth.mockReturnValue({user: {id: 'u1'}, loading: false});
   m.rows.mockReset().mockResolvedValue({ok: true, data: [...IDS, 'elsewhere'].map((id) => ({id}))});
   m.values.mockReturnValue(read());
@@ -91,6 +94,17 @@ describe('ArticleProgressDashboard', () => {
       'To do6', 'In progress0', 'You finished1', 'Ready to compare1', 'In consensus0', 'Published0',
     ]);
     expect(screen.getByText(t('hitl', 'dashboardReadyNote'))).toBeInTheDocument();
+  });
+
+  it('gives a viewer nothing to do: what is not in consensus is not finished yet', async () => {
+    m.role.current = 'viewer';
+    view();
+    const list = await screen.findByRole('list');
+    expect(within(list).getAllByRole('listitem').map((el) => el.textContent)).toEqual([
+      'Not finished yet4', 'In consensus1', 'Published3',
+    ]);
+    expect(await tile('Not finished yet')).toHaveTextContent(/^4/);
+    expect(screen.queryByText(t('hitl', 'dashboardOwnNote'))).toBeNull();
   });
 
   it.each([

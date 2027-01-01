@@ -43,6 +43,7 @@ function renderDialog(overrides: Partial<Props> = {}) {
                 currentListIds={["a1", "a2"]}
                 scope="included"
                 isManager
+                canAnswer
                 kind="extraction"
                 {...overrides}
             />

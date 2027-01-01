@@ -375,7 +375,7 @@ function ArticlesTableRow({
                         <IconButton
                             label={t('articles', 'listRowActions')}
                             size="icon-xs"
-                            className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 transition-opacity"
+                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
                             onClick={(e) => e.stopPropagation()}
                             icon={<MoreHorizontal />}
                         />

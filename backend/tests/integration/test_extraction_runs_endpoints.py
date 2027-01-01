@@ -675,6 +675,36 @@ async def test_a_settled_question_changes_only_for_somebody_who_saw_how_it_was_s
 
 
 @pytest.mark.asyncio
+async def test_a_choice_over_an_answer_that_a_reopen_discarded_says_that_the_question_is_open_again(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_profile: UUID,  # noqa: ARG001
+) -> None:
+    run_id, instance_id, field_id, decision_id = await _setup_consensus_run(db_client, db_session)
+    body = {
+        "instance_id": str(instance_id),
+        "field_id": str(field_id),
+        "mode": "select_existing",
+        "selected_decision_id": str(decision_id),
+    }
+    url = f"{API_PREFIX}/{run_id}"
+    first = await db_client.post(f"{url}/consensus", json={**body, "seen_consensus_id": None})
+    assert first.status_code == 201, first.text
+    settled = first.json()["data"]["consensus"]["id"]
+    reopened = await db_client.post(f"{url}/reopen-extraction", json={})
+    assert reopened.status_code == 200, reopened.text
+    again = await db_client.post(f"{url}/advance", json={"target_stage": "consensus"})
+    assert again.status_code == 200, again.text
+
+    stale = await db_client.post(f"{url}/consensus", json={**body, "seen_consensus_id": settled})
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "CONSENSUS_SETTLED_MEANWHILE"
+    assert stale.json()["error"]["message"] == (
+        "This question was opened again meanwhile. Your answer was not saved."
+    )
+
+
+@pytest.mark.asyncio
 async def test_the_same_choice_sent_twice_is_stored_once(
     db_client: AsyncClient,
     db_session: AsyncSession,

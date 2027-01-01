@@ -7223,6 +7223,11 @@ export interface components {
              */
             others: ("none" | "left" | "team") | null;
             /**
+             * Published Unanswered
+             * @description Required questions that a published quality assessment has no answer for; 0 while it is not published, and for extraction, which is not published with one.
+             */
+            published_unanswered?: number;
+            /**
              * Ready To Compare
              * @description Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.
              */
@@ -9128,6 +9133,11 @@ export interface components {
              * @enum {string}
              */
             kind: "extraction" | "quality_assessment";
+            /**
+             * Made For
+             * @description The types of review a quality tool is made for; empty for a form. Another type may use it too.
+             */
+            made_for?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping")[];
             /** Name */
             name: string;
             /** Version */
@@ -10482,6 +10492,11 @@ export interface components {
              */
             differed: number;
             /**
+             * Incomplete
+             * @description Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
+             */
+            incomplete?: number;
+            /**
              * Kind
              * @enum {string}
              */
@@ -10527,14 +10542,9 @@ export interface components {
             forms: components["schemas"]["MethodsForm"][];
             /**
              * In Review
-             * @description Included reports and those selected outside prumo; every record while screening is not set up.
+             * @description Included reports and those selected outside prumo; every record while screening is not set up. `counts.selected_outside` of them only the selection brought.
              */
             in_review: number;
-            /**
-             * Selected Outside
-             * @description Of `in_review`, those selected outside prumo that screening did not include.
-             */
-            selected_outside?: number;
         };
         /**
          * MethodsPhaseFacts
@@ -11074,6 +11084,11 @@ export interface components {
              */
             question_written?: boolean;
             /**
+             * Review Type
+             * @description Null until somebody chose one.
+             */
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
+            /**
              * To Register
              * @description Fields needed only to register the review and still short.
              */
@@ -11081,6 +11096,11 @@ export interface components {
         };
         /** OverviewReferences */
         OverviewReferences: {
+            /**
+             * Checking Duplicates
+             * @description A duplicate check is on its way, so the figures may still change and nobody is sent to screening yet.
+             */
+            checking_duplicates?: boolean;
             /**
              * Duplicate Groups
              * @description Groups of possible copies that wait for an answer; null for who may not answer them.
@@ -11133,6 +11153,11 @@ export interface components {
              * @description Included reports (the Included reports scope).
              */
             in_scope: number;
+            /**
+             * Incomplete
+             * @description Of `published` and `external_published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
+             */
+            incomplete?: number;
             /**
              * Published
              * @description Included reports with a finalized run on an active template.
@@ -11575,11 +11600,14 @@ export interface components {
             excluded_without_reason: number;
             /**
              * Externally Selected
-             * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened.
+             * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone: their part of identified_total, not in other_removed or not_yet_screened. What the review has from outside is `selected_outside`.
              */
             externally_selected: number;
-            /** Externally Selected Groups */
-            externally_selected_groups: components["schemas"]["PrismaExternalGroup"][];
+            /**
+             * Externally Selected Groups
+             * @description Retired; always empty.
+             */
+            externally_selected_groups?: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /** Identified */
@@ -11629,6 +11657,16 @@ export interface components {
              * @default true
              */
             screening_began: boolean;
+            /**
+             * Selected Outside
+             * @description Reports in the review only because they were selected outside prumo: not excluded, and not included by screening, whatever was answered so far.
+             */
+            selected_outside?: number;
+            /**
+             * Selected Outside Groups
+             * @description The reports of `selected_outside`.
+             */
+            selected_outside_groups?: components["schemas"]["PrismaExternalGroup"][];
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**
@@ -11947,6 +11985,11 @@ export interface components {
             next_action: components["schemas"]["OverviewNextAction"] | null;
             protocol: components["schemas"]["OverviewProtocol"];
             quality: components["schemas"]["OverviewStage"];
+            /**
+             * Quality Tool Fits
+             * @description Whether prumo offers a quality tool made for the type of review; null until somebody chose a type. Without one, no quality tool is asked for.
+             */
+            quality_tool_fits?: boolean | null;
             references: components["schemas"]["OverviewReferences"];
             screening: components["schemas"]["OverviewScreening"];
         };

@@ -113,7 +113,7 @@ export const ARTICLE_FIELD_LABELS: Record<ArticleField, string> = {
   journal_eissn: t('articles', 'formJournalEissn'),
   journal_publisher: t('articles', 'formJournalPublisher'),
   volume: t('articles', 'volume'),
-  issue: t('articles', 'edition'),
+  issue: t('articles', 'issue'),
   pages: t('articles', 'pages'),
   doi: t('articles', 'doi'),
   pmid: t('articles', 'pmid'),

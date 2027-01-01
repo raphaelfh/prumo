@@ -90,6 +90,8 @@ interface HITLExportDialogProps {
     scope: ListScope;
     /** Whether the current user has the project manager role. */
     isManager: boolean;
+    /** False for somebody who may only look: nothing is theirs to do. */
+    canAnswer: boolean;
     /** The questions of a form can be chosen for the analysis, those of a quality tool cannot. */
     kind: ReviewKind;
 }
@@ -139,6 +141,7 @@ export function HITLExportDialog({
     currentListIds,
     scope,
     isManager,
+    canAnswer,
     kind,
 }: HITLExportDialogProps) {
     const {addJob} = useBackgroundJobs();
@@ -298,7 +301,7 @@ export function HITLExportDialog({
         const counts = new Map<string, number>();
         for (const {article_id: articleId, reason} of scopePreview.data?.omitted ?? []) {
             const label = progressRead && NOT_PUBLISHED.has(reason)
-                ? statusLabel(articleStatus(progress.valuesByArticle.get(articleId)))
+                ? statusLabel(articleStatus(progress.valuesByArticle.get(articleId), canAnswer))
                 : t("scope", OMIT_REASON_COPY[reason]);
             counts.set(label, (counts.get(label) ?? 0) + 1);
         }

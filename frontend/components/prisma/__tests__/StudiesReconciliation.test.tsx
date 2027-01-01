@@ -32,7 +32,7 @@ const UNVERIFIED = {
   studies_reconciled_at: null,
   studies_reconciled_reports: null,
   studies_current_reports: null,
-  externally_selected: 0,
+  selected_outside: 0,
   ...INCLUDED,
 };
 const VERIFIED = {
@@ -40,7 +40,7 @@ const VERIFIED = {
   studies_reconciled_at: '2026-03-12T10:00:00Z',
   studies_reconciled_reports: 9,
   studies_current_reports: 9,
-  externally_selected: 0,
+  selected_outside: 0,
   ...INCLUDED,
 };
 
@@ -105,7 +105,7 @@ describe('StudiesReconciliation', () => {
   });
 
   it('says the number counts the screening-included reports only when reports were selected outside', () => {
-    setup({...VERIFIED, externally_selected: 2});
+    setup({...VERIFIED, selected_outside: 2});
     expect(screen.getByText(/reports selected outside prumo are not counted/)).toBeInTheDocument();
   });
 

@@ -218,7 +218,7 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         full_text=full_text,
         full_text_in_progress=counts.full_text_in_progress,
         reports_not_retrieved=counts.reports_not_retrieved,
-        external_groups=counts.externally_selected_groups,
+        external_groups=counts.selected_outside_groups,
         eligibility_changes_after_screening=await _eligibility_changes(db, project_id),
         counts=counts,
         searches_without_records=await searches_without_records(db, project_id),

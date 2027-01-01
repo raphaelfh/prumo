@@ -238,7 +238,7 @@ describe('QualityAssessmentInterface', () => {
 
     const toolbar = screen.getByTestId('hitl-quality_assessment-toolbar');
     const bar = within(toolbar).getByTestId('hitl-quality_assessment-active-template-bar');
-    const search = within(toolbar).getByPlaceholderText(t('extraction', 'tableSearchPlaceholderShortcut'));
+    const search = within(toolbar).getByPlaceholderText(t('extraction', 'tableSearchPlaceholder'));
     expect(bar.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Exactly one control: the old card row above the table is gone.
     expect(screen.getAllByTestId('hitl-quality_assessment-active-template-bar')).toHaveLength(1);

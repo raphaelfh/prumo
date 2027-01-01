@@ -23,7 +23,7 @@ import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
 import type {PrismaCountsRead} from '@/services/screeningService';
 
-type Counts = StudyCounts & Pick<PrismaCountsRead, 'externally_selected'>;
+type Counts = StudyCounts & Pick<PrismaCountsRead, 'selected_outside'>;
 
 export function StudiesReconciliation({projectId, counts}: {projectId: string; counts: Counts}) {
   const headingId = useId();
@@ -57,7 +57,7 @@ export function StudiesReconciliation({projectId, counts}: {projectId: string; c
             : t('studies', 'notCountedHint')}
         </p>
       )}
-      {counts.externally_selected > 0 && (
+      {Boolean(counts.selected_outside) && (
         <p className="text-xs text-muted-foreground">{t('studies', 'includedOnlyHint')}</p>
       )}
       {asked && <SameStudyQuestion projectId={projectId} counts={counts} />}

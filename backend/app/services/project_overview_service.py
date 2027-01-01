@@ -45,18 +45,21 @@ from app.schemas.project_overview import (
 from app.schemas.screening import ScreeningPhase
 from app.services.article_progress_service import articles_ready_to_compare, others_told
 from app.services.current_run import CurrentRunResolver
+from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies, waiting_group_count
-from app.services.external_selection_service import external_scope_ids
+from app.services.external_selection_service import selected_outside
 from app.services.prisma_service import identification
 from app.services.project_overview_actions import OverviewFacts, StageFacts, choose_next_action
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
+from app.services.required_answers import incomplete_assessments
 from app.services.screening_assignment_states import assignment_states, selected_without_outcome
 from app.services.screening_outcome import caller_status
 from app.services.screening_policy import ProjectPolicy, load_policy
 from app.services.screening_review_service import included_article_ids
 from app.services.screening_settings import ScreeningRoles, screening_roles
+from app.services.template_catalogue_service import offers_tool_for
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +161,7 @@ async def _stage(
     not marked as finished. Of a colleague's mark only ``articles_ready_to_compare`` tells
     anything; what somebody finished alone is theirs to publish. A form that was published with no question asks nobody anything: no report is left
     for it. ``external`` are the reports selected outside prumo that screening did not include: the
-    card counts them apart."""
+    card counts them apart, but for the assessments that lack an answer: Methods tells one number."""
     template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
     questions = await ExtractionTemplateVersionRepository(db).questions_of(template_ids)
     resolver = CurrentRunResolver(db)
@@ -166,10 +169,13 @@ async def _stage(
     external_published: set[UUID] = set()
     to_publish: set[UUID] = set()
     article_of: dict[UUID, UUID] = {}
+    article_by_run: dict[UUID, UUID] = {}
+    """As ``article_of``, with the reports selected outside prumo."""
     for template_id in template_ids:
         runs = await resolver.current_by_article(
             project_id=project_id, template_id=template_id, article_ids=[*in_scope, *external]
         )
+        article_by_run |= {run.id: a for a, run in runs.items()}
         external_published |= _finalized({a: runs.pop(a) for a in external if a in runs})
         published |= _finalized(runs)
         to_publish |= {
@@ -186,6 +192,9 @@ async def _stage(
             or set()
         ).intersection(in_scope)
         article_of |= {run.id: a for a, run in runs.items()}
+    incomplete = await incomplete_assessments(
+        db, project_id=project_id, run_ids=article_by_run.keys()
+    )
     asking = sum(published for published, _ in questions)
     finished = await ExtractionReviewerReadyRepository(db).ready_run_ids(
         reviewer_id=user_id, run_ids=article_of.keys()
@@ -204,6 +213,7 @@ async def _stage(
         published=len(published),
         external_in_scope=len(external),
         external_published=len(external_published),
+        incomplete=len({article_by_run[run_id] for run_id in incomplete}),
     )
     return card, StageFacts(
         templates=asking,
@@ -255,7 +265,7 @@ async def build_overview(
         project_id,
         templates,
         in_scope=included.ids,
-        external=set(await external_scope_ids(db, project_id)).difference(included.ids),
+        external=(await selected_outside(db, project_id, included=included.ids)).ids,
         user_id=user_id,
         can_review=roles.can_review,
     )
@@ -263,6 +273,8 @@ async def build_overview(
     quality, quality_facts = await stage(kind=TemplateKind.QUALITY_ASSESSMENT)
 
     protocol = await protocol_counts(db, project_id)
+    quality_tool_fits = await offers_tool_for(db, protocol.review_type)
+    checking_duplicates = await DuplicateCheckService(db).on_its_way(project_id)
 
     action = choose_next_action(
         OverviewFacts(
@@ -283,6 +295,8 @@ async def build_overview(
             in_scope=len(included.ids),
             extraction=extraction_facts,
             quality=quality_facts,
+            checking_duplicates=checking_duplicates,
+            quality_tool_fits=quality_tool_fits,
         )
     )
     return ProjectOverviewRead(
@@ -296,6 +310,7 @@ async def build_overview(
             removed_duplicates=found.duplicates_removed,
             unique=found.total - found.removed,
             duplicate_groups=duplicate_groups,
+            checking_duplicates=checking_duplicates,
         ),
         screening=OverviewScreening(configured=policy.configured, title_abstract=ta.card),
         full_text=OverviewFullText(
@@ -305,5 +320,6 @@ async def build_overview(
         ),
         extraction=extraction,
         quality=quality,
+        quality_tool_fits=quality_tool_fits,
         next_action=action,
     )

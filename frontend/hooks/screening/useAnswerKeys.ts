@@ -7,11 +7,12 @@
  * record, a refusal, another panel view or an Exclude that is offered no more closes the question.
  *
  * All keys but `?`, `W` and `L` wait while a panel view other than Criteria, a menu or a dialog is open. The
- * buttons still work then, and `waits` is the sentence that says why the keys do not.
+ * buttons still work then, and `waits` is the sentence that says why the keys do not; on a touch screen nobody is told.
  */
 import {useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject} from 'react';
 
 import type {Answer} from '@/components/screening/title/AnswerMark';
+import {useIsCoarsePointer} from '@/hooks/use-mobile';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
 import {useHeldWhile} from '@/hooks/useHeldWhile';
 import {isDialogOpen, useKeyboardShortcuts, type Binding} from '@/hooks/useKeyboardShortcuts';
@@ -114,6 +115,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
   const allow = useAnswerGuard(subject, {sameKeyMs: 0, burstMs: 250});
   const overlay = useSyncExternalStore(watchOverlays, () => isDialogOpen());
   const singleKeys = useSingleKeys();
+  const touch = useIsCoarsePointer();
 
   const [question, setQuestion] = useState<'closed' | 'open' | 'cancelled'>('closed');
   const [seen, setSeen] = useState({subject, openView, refusal});
@@ -205,8 +207,9 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     ],
   });
 
+  const tellKeys = singleKeys && !touch;
   let waits: string | null = null;
-  if (singleKeys && openView !== null) waits = t('screeningRead', 'keysWait').replace('{{view}}', () => openView);
-  else if (singleKeys && overlay) waits = t('screeningRead', 'keysWaitOverlay');
+  if (tellKeys && openView !== null) waits = t('screeningRead', 'keysWait').replace('{{view}}', () => openView);
+  else if (tellKeys && overlay) waits = t('screeningRead', 'keysWaitOverlay');
   return {give, waits, asked, ask, pick, cancel, askRef};
 }

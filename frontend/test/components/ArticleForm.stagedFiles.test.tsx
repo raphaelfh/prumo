@@ -246,8 +246,8 @@ describe('ArticleForm — staged files', () => {
         await user.click(screen.getByRole('button', {name: /attachToArticle/}));
 
         expect(await screen.findByText('main.pdf')).toBeInTheDocument();
-        expect(screen.getByText('MAIN')).toBeInTheDocument();
-        expect(screen.getByText('SUPPLEMENT')).toBeInTheDocument();
+        expect(screen.getByText('Main file')).toBeInTheDocument();
+        expect(screen.getByText('Supplemental material')).toBeInTheDocument();
     });
 
     it('assigns MAIN to only the first of two files picked separately', async () => {
@@ -271,7 +271,7 @@ describe('ArticleForm — staged files', () => {
             expect(await screen.findByText(name)).toBeInTheDocument();
         }
 
-        expect(screen.getByText('MAIN')).toBeInTheDocument();
-        expect(screen.getByText('SUPPLEMENT')).toBeInTheDocument();
+        expect(screen.getByText('Main file')).toBeInTheDocument();
+        expect(screen.getByText('Supplemental material')).toBeInTheDocument();
     });
 });

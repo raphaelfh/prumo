@@ -191,6 +191,26 @@ describe('useEntryGroup', () => {
     });
   });
 
+  it('a required section outside the group does not count in an entry', () => {
+    const models = {...GROUP, fields: [{id: 'f-auc', is_required: false}]} as unknown as ExtractionEntityTypeWithFields;
+    const outside = (id: string, is_required: boolean) =>
+      ({...GROUP, id, cardinality: 'one', is_required: true, fields: [{id: `${id}-f`, is_required}]}) as unknown as ExtractionEntityTypeWithFields;
+    const {result} = renderHook(() =>
+      useEntryGroup({
+        articleId: 'a-1',
+        group: models,
+        parentInstanceId: null,
+        instances: ALL,
+        values: {'m-a_f-auc': 'x'},
+        entityTypes: [outside('et-info', false), models, {...NESTED, is_required: true, fields: [{id: 'f-name'}]} as unknown as ExtractionEntityTypeWithFields, outside('et-owed', true)],
+        activeEntries: {},
+        setActiveEntry: () => {},
+      }),
+    );
+    // Its own question and the one of the required section inside it.
+    expect(result.current.entryCards[0]!.progress).toMatchObject({completed: 1, total: 2});
+  });
+
   it('survives a localStorage that throws', () => {
     const original = window.localStorage.getItem;
     // A private window / blocked site data throws on access; the hook runs

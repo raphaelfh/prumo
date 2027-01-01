@@ -320,7 +320,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
 
     it("publishing asks about an answer that is written and not used, and then lets it go", async () => {
       const { result } = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
-      act(() => result.current.consensus.drafts.start("i1_f1", "AUC", { id: "f1", label: "AUC" }, { value: "", rationale: "" }));
+      act(() => result.current.consensus.drafts.start("i1_f1", "AUC", { id: "f1", label: "AUC" }, { value: "", rationale: "", seen: null }));
       act(() => result.current.consensus.drafts.change("i1_f1", { rationale: "Table 2" }));
       await act(async () => result.current.transition!.onAdvance());
       expect(result.current.question?.lines).toEqual(["finalizeUnusedOne"]);

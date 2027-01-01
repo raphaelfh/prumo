@@ -7,21 +7,26 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.extraction import ExtractionRun, ExtractionRunStage
+from app.models.extraction import ExtractionRun, ExtractionRunStage, TemplateKind
+from app.models.extraction_versioning import ExtractionTemplateVersion
 from app.models.extraction_workflow import (
     ExtractionProposalRecord,
     ExtractionPublishedState,
     ExtractionReviewerDecisionType,
 )
+from app.seed_probast_ai import _PROBAST_AI_TEMPLATE_ID
+from app.seed_probast_ai_data import _PAI_SCOPE_RULES
 from app.services.extraction_export_service import ExportMode
 from app.services.run_lifecycle_service import RunLifecycleService
+from app.services.template_versioning import clone_template
 from tests.integration.conftest import SEED, clone_charms, make_ai_proposal
 from tests.integration.fixtures.review_scope import ReviewScope, build_review_scope
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.export_fixtures import export_service, make_run, record_decision
+from tests.integration.helpers.qa_fixtures import GLOBAL_PROBAST_ID
 from tests.integration.helpers.screening_fixtures import add_member, make_screening_article
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -123,6 +128,7 @@ async def test_who_answered_and_who_settled_each_difference(world: _World) -> No
         "name": form["name"],
         "versions": [1],
         "published": 2,
+        "incomplete": 0,
         "by_one": 1,
         "by_two": 1,
         "questions_by_two": 3,
@@ -221,6 +227,89 @@ async def test_the_ai_is_named_with_the_reports_it_suggested_answers_in(world: _
     assert form["ai_models"] == ["model-a", "model-b"]
 
 
+async def _assess(world: _World, global_tool: UUID) -> tuple[ExtractionRun, dict[str, Any]]:
+    """An assessment of the first included report, and its questions by section and name."""
+    tool = await clone_template(
+        world.db,
+        project_id=world.scope.project_id,
+        global_template_id=global_tool,
+        user_id=MANAGER,
+        kind=TemplateKind.QUALITY_ASSESSMENT,
+    )
+    run = await make_run(
+        world.db,
+        project_id=world.scope.project_id,
+        article_id=world.scope.inclusion_a,
+        template_id=tool.project_template_id,
+        profile_id=MANAGER,
+        kind=TemplateKind.QUALITY_ASSESSMENT,
+    )
+    schema = await world.db.scalar(
+        select(ExtractionTemplateVersion.schema_).where(
+            ExtractionTemplateVersion.id == run.version_id
+        )
+    )
+    entries = dict(
+        (
+            await world.db.execute(
+                text(
+                    "SELECT entity_type_id, id FROM public.extraction_instances "
+                    "WHERE article_id = :a AND template_id = :t"
+                ),
+                {"a": str(run.article_id), "t": str(run.template_id)},
+            )
+        )
+        .tuples()
+        .all()
+    )
+    return run, {
+        (section["name"], field["name"]): (
+            field["is_required"],
+            (entries[UUID(section["id"])], UUID(field["id"])),
+        )
+        for section in schema["entity_types"]
+        for field in section["fields"]
+    }
+
+
+async def _incomplete(world: _World) -> list[tuple[int, int]]:
+    forms = (await _forms(world.db, world.scope.project_id))["forms"]
+    return [(form["published"], form["incomplete"]) for form in forms]
+
+
+async def test_an_assessment_published_with_a_required_question_left_is_counted(
+    world: _World,
+) -> None:
+    run, questions = await _assess(world, GLOBAL_PROBAST_ID)
+    required = [question for needed, question in questions.values() if needed]
+    left, answered = required[0], required[1:]
+    await world.publish(run, dict.fromkeys(answered, MANAGER))
+    assert await _incomplete(world) == [(1, 1)]
+    # A question that is not required asks for nothing.
+    await world.publish(run, {left: MANAGER})
+    assert await _incomplete(world) == [(1, 0)]
+
+
+async def test_what_the_study_type_leaves_out_is_not_missing(world: _World) -> None:
+    run, questions = await _assess(world, _PROBAST_AI_TEMPLATE_ID)
+    left_out = _PAI_SCOPE_RULES["excludes"]["development_only"]
+    classifier = _PAI_SCOPE_RULES["classifier"]
+    for (section, _), (needed, question) in questions.items():
+        if needed and section not in left_out:
+            await world.publish(run, {question: MANAGER})
+    assert await _incomplete(world) == [(1, 1)]
+    _, (entry, field) = questions[(classifier["section"], classifier["field"])]
+    await world.db.execute(
+        text(
+            "UPDATE public.extraction_published_states "
+            "SET value = jsonb_build_object('value', 'development_only') "
+            "WHERE run_id = :r AND instance_id = :i AND field_id = :f"
+        ),
+        {"r": str(run.id), "i": str(entry), "f": str(field)},
+    )
+    assert await _incomplete(world) == [(1, 0)]
+
+
 async def test_an_inactive_form_is_not_described(world: _World) -> None:
     await world.publish(await world.run(world.scope.inclusion_a), {})
     await world.db.execute(
@@ -228,7 +317,7 @@ async def test_an_inactive_form_is_not_described(world: _World) -> None:
         {"id": str(world.template)},
     )
     facts = await _forms(world.db, world.scope.project_id)
-    assert facts == {"in_review": 2, "selected_outside": 0, "forms": []}
+    assert facts == {"in_review": 2, "forms": []}
 
 
 async def test_without_screening_every_record_is_in_the_review(db_session: AsyncSession) -> None:
@@ -236,4 +325,4 @@ async def test_without_screening_every_record_is_in_the_review(db_session: Async
     await add_member(db_session, project, "reviewer")
     for title in ("One", "Two", "Three"):
         await make_screening_article(db_session, project, title=title)
-    assert await _forms(db_session, project) == {"in_review": 3, "selected_outside": 0, "forms": []}
+    assert await _forms(db_session, project) == {"in_review": 3, "forms": []}

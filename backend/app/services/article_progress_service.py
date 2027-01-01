@@ -22,6 +22,7 @@ from app.schemas.extraction_run import OthersOnRun
 from app.services.extraction_reviewer_ready_service import ExtractionReviewerReadyService
 from app.services.extraction_run_read_service import caller_can_see_peers, is_run_arbitrator
 from app.services.project_template_active_service import owned_template
+from app.services.required_answers import incomplete_assessments
 from app.services.value_semantics import is_value_empty, resolve_reviewer_value
 
 
@@ -78,6 +79,11 @@ async def get_article_progress(
     others = await others_told(
         db, project_id=project_id, user_id=user_id, run_ids=[run.run_id for run in runs.values()]
     )
+    incomplete = await incomplete_assessments(
+        db,
+        project_id=project_id,
+        run_ids=[run.run_id for run in runs.values()] if kind == "quality_assessment" else (),
+    )
     items: dict[UUID, ArticleProgressItemRead] = {}
     for article_id in sorted({inst.article_id for inst in instances} | runs.keys()):
         run = runs.get(article_id)
@@ -87,6 +93,7 @@ async def get_article_progress(
             finished_by_caller=run is not None and run.finished_by_caller,
             ready_to_compare=None if to_compare is None else article_id in to_compare,
             others=None if run is None else others.get(run.run_id),
+            published_unanswered=0 if run is None else incomplete.get(run.run_id, 0),
             instances=[],
             values=[],
         )

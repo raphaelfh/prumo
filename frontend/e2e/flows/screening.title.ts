@@ -498,7 +498,8 @@ export function titleTests() {
         expect(open.content).toBeGreaterThanOrEqual(480);
         await barStays(open);
         await openSetup(page);
-        await expect(page.getByText("Answer keys wait while Setup is open. Esc closes it.")).toBeVisible();
+        // A touch screen has no keys to speak of.
+        await expect(page.getByText("Answer keys wait while Setup is open. Esc closes it.")).toBeVisible({ visible: !touch });
         const waiting = await layout("the line with a message");
         expect({ bar: waiting.bar, boxes: waiting.answers }).toEqual({ bar: open.bar, boxes: open.answers });
         await page.keyboard.press("Escape");

@@ -37,9 +37,12 @@ viewer gets none.
 | `set_up_extraction` | manager | articles are included and there is no form, or one without a question |
 | `publish_extraction` | manager, consensus | the answers of an article are being compared, or everybody has finished it (`articles_ready_to_compare`), or the caller finished one they have to themselves (`others` is `none`) |
 | `extract_reports` | manager, reviewer | an included article is not finished by the caller |
-| `choose_quality_tool` | manager | every included article has a published extraction and there is no quality tool |
+| `choose_quality_tool` | manager | every included article has a published extraction, there is no quality tool, and prumo offers one for the type of review or nobody chose the type (`quality_tool_fits`) |
 | `publish_quality`, `assess_reports` | as for the extraction | the same, for the assessments |
-| `open_reporting` | manager, reviewer | every record has an outcome and every included article is published in both stages |
+| `open_reporting` | manager, reviewer | every record has an outcome and every included article is published in both stages, or in extraction alone where prumo has no quality tool for the type of review and nobody chose another. It says how many published assessments have required questions without an answer |
+
+While a duplicate check is on its way (`references.checking_duplicates`), nobody is sent to screening or to
+compare duplicates: the page says that duplicates are looked for and reads itself again until the check ends.
 
 Until somebody chose who decides, a manager gets the steps of the set-up and not the records to screen.
 Only somebody who may compare the answers is told that everybody finished an article. What waits for a
@@ -59,6 +62,7 @@ many needed fields the protocol has left. A viewer is offered none of them and r
   team's decided count, so it tells nobody of a colleague's answer or of a conflict.
 - **Full texts that need a PDF**: no main file and no outcome. One that is excluded or Not retrieved waits for
   none. The full-text list uses the same rule (`lib/screening/pdfFilter.ts`, `needsPdf`).
-- **Data extraction, Quality assessment**: published of included.
+- **Data extraction, Quality assessment**: published of included, and of the published assessments those with a
+  required question without an answer (`services/required_answers.incomplete_assessments`, as in Methods).
 
 The guards behind these figures are in [`backend/AGENTS.md`](../../backend/AGENTS.md).

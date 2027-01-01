@@ -146,7 +146,7 @@ function identifiedLines(identified: Identified): Line[] {
  * manager answered whether two reports are one study: before that the figure would be a guess.
  */
 function includedBox(c: PrismaCountsRead, inProgress: boolean): Pick<Spec, 'title' | 'lines'> {
-  const {studies_included: studies, externally_selected: outside} = c;
+  const {studies_included: studies, selected_outside: outside = 0} = c;
   const screened = (c.reports_assessed === null ? c.ta_included : c.reports_included) ?? 0;
   const reports = fill(t('reporting', 'lineReports'), {
     n: inProgress ? t('screening', 'prismaInProgress') : screened + outside,
@@ -243,12 +243,12 @@ function specs(c: PrismaCountsRead): Spec[] {
 
   out.push({id: 'included', col: 'left', row: includedRow, ...includedBox(c, ftOn && inProgress)});
 
-  if (c.externally_selected > 0) {
+  if (c.selected_outside) {
     out.push({
       id: 'external', title: t('reporting', 'boxExternal'), col: 'right', row: includedRow,
       lines: [
-        fill(t('reporting', 'lineReports'), {n: c.externally_selected}),
-        ...c.externally_selected_groups.map((g) => sourceLine(g.source, g.count)),
+        fill(t('reporting', 'lineReports'), {n: c.selected_outside}),
+        ...(c.selected_outside_groups ?? []).map((g) => sourceLine(g.source, g.count)),
         t('reporting', 'lineBeforeSelection'),
       ],
     });

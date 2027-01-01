@@ -5,6 +5,8 @@ Membership is the endpoint's job (``require_project_scope``); these reads take
 the already-authorised scope and keep it in the WHERE clause.
 """
 
+from collections.abc import Mapping
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -15,11 +17,20 @@ from app.models.extraction import (
     ExtractionTemplateGlobal,
     ProjectExtractionTemplate,
 )
+from app.schemas.extraction import InstrumentCode
+from app.schemas.project_details import ReviewTypeValue
 from app.schemas.template_catalogue import (
     GlobalTemplateSummaryRead,
     ProjectTemplateRead,
     TemplateKindLiteral,
 )
+
+#: The types of review each quality tool is made for: the one place that says it.
+_MADE_FOR: Final[Mapping[InstrumentCode, tuple[ReviewTypeValue, ...]]] = {
+    "probast": ("predictive_model",),
+    "probast_ai": ("predictive_model",),
+    "quadas2": ("diagnostic",),
+}
 
 
 async def list_global_templates(
@@ -54,7 +65,20 @@ async def list_global_templates(
         .order_by(ExtractionTemplateGlobal.name)
     )
     rows = (await db.execute(stmt)).all()
-    return [GlobalTemplateSummaryRead.model_validate(row, from_attributes=True) for row in rows]
+    return [
+        GlobalTemplateSummaryRead.model_validate(
+            {**row._mapping, "made_for": _MADE_FOR.get(row.instrument, ())}
+        )
+        for row in rows
+    ]
+
+
+async def offers_tool_for(db: AsyncSession, review_type: ReviewTypeValue | None) -> bool | None:
+    """Whether a quality tool on offer is made for this type of review; None without a type."""
+    if review_type is None:
+        return None
+    tools = await list_global_templates(db, kind="quality_assessment")
+    return any(review_type in tool.made_for for tool in tools)
 
 
 async def list_catalogue_for_project(

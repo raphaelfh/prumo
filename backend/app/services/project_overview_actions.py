@@ -6,7 +6,9 @@ own figures do not. Order: a conflict the caller may settle; the caller's own qu
 abstract while it has any, then the full texts they can read, then the PDFs those still lack.
 After that a manager gets the next open step of the project, from the references to Reporting,
 and a reviewer the included reports that are left for them. While nobody chose who decides a
-manager's own queue waits: starting is their step. A viewer gets none.
+manager's own queue waits: starting is their step. While duplicates are looked for, nobody is sent
+to screening or to a comparison: the check may still remove a record or find a group. A viewer gets
+none.
 
 ``count`` is the figure the action is about; the client never derives it.
 """
@@ -42,6 +44,11 @@ HREFS: dict[OverviewActionKey, str] = {
     "open_reporting": "?tab=prisma",
 }
 
+#: What a duplicate check that has not ended may still change.
+_AFTER_THE_CHECK: frozenset[OverviewActionKey] = frozenset(
+    {"compare_duplicates", "set_up_screening", "screen_title_abstract", "screen_full_text"}
+)
+
 
 @dataclass(frozen=True, slots=True)
 class StageFacts:
@@ -69,6 +76,8 @@ class OverviewFacts:
     eligibility_planned: bool
     """A criterion of either side is written, or an element of the question."""
     duplicate_groups: int
+    checking_duplicates: bool
+    """A duplicate check is on its way."""
     screening_configured: bool
     missing_pdfs: int
     to_screen_title_abstract: int
@@ -82,6 +91,13 @@ class OverviewFacts:
     in_scope: int
     extraction: StageFacts
     quality: StageFacts
+    quality_tool_fits: bool | None
+    """Whether prumo offers a tool made for the type of review; None until somebody chose one."""
+
+    @property
+    def no_quality_step(self) -> bool:
+        """prumo has no tool for this type of review, and nobody chose another one."""
+        return self.quality.templates == 0 and self.quality_tool_fits is False
 
 
 def _action(key: OverviewActionKey, count: int | None = None) -> OverviewNextAction:
@@ -122,7 +138,7 @@ def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
     if step := _open_reports(f.extraction, "extract_reports", "publish_extraction"):
         return step
     if f.quality.templates == 0:
-        done = f.extraction.published >= f.in_scope
+        done = f.extraction.published >= f.in_scope and not f.no_quality_step
         return _action("choose_quality_tool", f.in_scope) if done else None
     return _open_reports(f.quality, "assess_reports", "publish_quality")
 
@@ -148,14 +164,12 @@ def _member_step(f: OverviewFacts) -> OverviewNextAction | None:
 
 def _all_published(f: OverviewFacts) -> bool:
     """Nothing of the project is open any more: every record has an outcome and every included
-    report is published in both stages."""
+    report is published in both stages, or in extraction where there is no quality step."""
+    stages = (f.extraction,) if f.no_quality_step else (f.extraction, f.quality)
     return (
         f.undecided == 0
         and f.in_scope > 0
-        and all(
-            stage.templates > 0 and stage.published >= f.in_scope
-            for stage in (f.extraction, f.quality)
-        )
+        and all(stage.templates > 0 and stage.published >= f.in_scope for stage in stages)
     )
 
 
@@ -170,4 +184,6 @@ def choose_next_action(f: OverviewFacts) -> OverviewNextAction | None:
         action = _member_step(f)
     if action is None and _all_published(f):
         return _action("open_reporting", f.in_scope)
+    if f.checking_duplicates and action is not None and action.label_key in _AFTER_THE_CHECK:
+        return None
     return action
