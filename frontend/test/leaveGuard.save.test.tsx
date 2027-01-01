@@ -9,8 +9,10 @@ import {MemoryRouter, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({supabase: {}}));
+vi.mock('@/components/layout/SidebarFooter', () => ({SidebarFooter: () => null}));
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
+import {MobileSidebar} from '@/components/layout/MobileSidebar';
 import {useGuardedAction, useGuardedNavigate, useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {layout} from '@/lib/copy/layout';
 import {useLeaveGuardStore, type SaveOutcome} from '@/stores/leaveGuard';
@@ -33,6 +35,7 @@ function Page() {
   const [dirty, setDirty] = useState(false);
   const [dirtyAside, setDirtyAside] = useState(false);
   const [row, setRow] = useState(1);
+  const [drawer, setDrawer] = useState(false);
   Object.assign(page, {edit: setDirty, editAside: setDirtyAside});
   const move = useLeaveGuard(dirty, () => false, {save});
   useLeaveGuard(dirtyAside, () => false, {save});
@@ -44,6 +47,8 @@ function Page() {
       <button onClick={() => guarded(signOut)}>sign out</button>
       <button onClick={() => move(() => setRow(row + 1))}>{`row ${row}`}</button>
       <button>the reason</button>
+      <button onClick={() => setDrawer(true)}>menu</button>
+      <MobileSidebar open={drawer} onOpenChange={setDrawer} projectId="p1" activeTab="protocol" />
       <output data-testid="where">{useLocation().pathname}</output>
     </>
   );
@@ -52,6 +57,7 @@ function Page() {
 const question = () => screen.queryByRole('alertdialog');
 const button = (name: string) => within(screen.getByRole('alertdialog')).getByRole('button', {name});
 const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
+const goTo = () => screen.getByRole('button', {name: 'the reason', hidden: true}).focus();
 const where = () => screen.getByTestId('where').textContent;
 const gone = () => waitFor(() => expect(question()).toBeNull());
 /** What a page does on a save that went through: it holds nothing any more, and says so. */
@@ -99,7 +105,6 @@ describe('leave guard: a page that can save', () => {
   it('a save that does not go through keeps the person here, at the reason, with the edits still guarded', async () => {
     await press('leave');
     await press(layout.leaveSave);
-    const goTo = () => screen.getByRole('button', {name: 'the reason', hidden: true}).focus();
     await act(async () => server.answer({goTo}));
 
     await gone();
@@ -110,6 +115,19 @@ describe('leave guard: a page that can save', () => {
     await press('leave');
     await press(layout.leaveConfirm);
     expect(where()).toBe('/elsewhere');
+  });
+
+  it('asked from the phone drawer, a refused save closes it: the reason is behind it', async () => {
+    await press('menu');
+    await press('Articles');
+    await press(layout.leaveSave);
+    await act(async () => server.answer({goTo}));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await gone();
+    // The drawer gives focus back a moment after it is gone; it may not take it from the reason.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole('button', {name: 'the reason'})).toHaveFocus();
   });
 
   it('Keep editing while it saves: the save lands, and nobody is moved', async () => {
