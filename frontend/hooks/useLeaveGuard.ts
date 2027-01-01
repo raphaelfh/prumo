@@ -19,7 +19,7 @@ import {useLocation, useNavigate, type NavigateOptions} from 'react-router';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {noteEntry, trapHistory} from '@/lib/historyTrap';
 import {anyUnsavedAnswer, anyUnsavedNote} from '@/lib/screening/answerQueues';
-import {useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
+import {anyTypedText, useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 import {anyUnsavedStrategy} from '@/stores/strategyDrafts';
 
@@ -91,7 +91,7 @@ export function useLeaveGuard(
 const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedNote() || anyUnsavedStrategy();
 
 /** Whether the end of the session would lose something that the person typed or chose. */
-export const holdsUnsavedWork = (): boolean => useLeaveGuardStore.getState().pages.length > 0 || sessionHoldsWork();
+export const holdsUnsavedWork = (): boolean => useLeaveGuardStore.getState().pages.length > 0 || anyTypedText() || sessionHoldsWork();
 
 /** The page holds no edits any more: the exit that asked about them runs, unless it would still lose something else. */
 function release(page: GuardedPage): void {
@@ -190,7 +190,8 @@ export function useGuardedHistory(): void {
   useEffect(
     () =>
       trapHistory((to, go) => {
-        if (closeWhatCovers()) return false;
+        // Another Back over the question is no answer to it.
+        if (useLeaveGuardStore.getState().waiting === null && closeWhatCovers()) return false;
         const losing = lostBy(to);
         if (losing.length > 0) ask({run: go, to, pages: losing, endsSession: false});
         return losing.length === 0;

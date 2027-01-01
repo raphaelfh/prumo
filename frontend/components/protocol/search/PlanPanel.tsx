@@ -74,6 +74,8 @@ export function PlanPanel({open, onCloseAutoFocus, ...panel}: PlanPanelProps) {
     >
       <DialogContent
         size="md"
+        // It saves as the person goes, and says by itself which limit it did not keep.
+        keepsText
         onCloseAutoFocus={onCloseAutoFocus}
         // Only a strategy with concepts has something to explain.
         {...(!panel.concepts && {'aria-describedby': undefined})}

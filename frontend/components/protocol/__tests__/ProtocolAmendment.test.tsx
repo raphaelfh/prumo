@@ -274,7 +274,13 @@ describe('recording an amendment', () => {
 
   it.each([
     ['Cancel', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}))],
-    ['Escape', () => userEvent.keyboard('{Escape}')],
+    [
+      'Escape, which asks',
+      async () => {
+        await userEvent.keyboard('{Escape}');
+        await userEvent.click(await screen.findByRole('button', {name: 'Close without saving'}));
+      },
+    ],
     ['the X', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Close'}))],
   ])('closed by %s, it starts empty the next time', async (_how, leave) => {
     await mountAmendable();

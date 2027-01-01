@@ -72,18 +72,18 @@ async function addedBefore(projectId: string, columns: ArticleColumns): Promise<
 /**
  * Adds an article and returns its id, which is what lets the form attach its files right after.
  *
- * `unanswered` is what an earlier try sent without hearing back: that article is looked for first, so
+ * `unanswered` is what each earlier try sent without hearing back: those articles are looked for first, so
  * that trying again never makes a second one. The caller then saves what was changed since.
  */
 export function insertArticle(
   projectId: string,
   columns: ArticleColumns,
-  unanswered: ArticleColumns | null,
+  unanswered: readonly ArticleColumns[],
 ): Promise<ErrorResult<{id: string; stored: ArticleColumns}>> {
   return toResult(async () => {
-    if (unanswered) {
-      const id = await addedBefore(projectId, unanswered);
-      if (id) return {id, stored: unanswered};
+    for (const stored of unanswered) {
+      const id = await addedBefore(projectId, stored);
+      if (id) return {id, stored};
     }
     try {
       const {data, error} = await supabase

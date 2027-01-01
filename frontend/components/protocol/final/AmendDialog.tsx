@@ -158,7 +158,7 @@ interface AmendDialogProps extends AmendFormProps {
 export function AmendDialog({open, onCloseAutoFocus, ...form}: AmendDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && form.onClose()}>
-      <DialogContent size="md" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent size="md" keepsText={form.doc.saving} onCloseAutoFocus={onCloseAutoFocus}>
         {open && <AmendForm {...form} />}
       </DialogContent>
     </Dialog>

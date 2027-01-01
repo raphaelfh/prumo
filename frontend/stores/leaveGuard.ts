@@ -55,4 +55,16 @@ interface LeaveGuardState {
   goTo: (() => void) | null;
 }
 
+/**
+ * Asks each open dialog whether it holds typed text (components/ui/typed-text-question.tsx). The dialog asks
+ * by itself before it closes; the end of the session asks here.
+ */
+const openDialogs = new Set<() => boolean>();
+export const anyTypedText = (): boolean => [...openDialogs].some((holdsText) => holdsText());
+/** Returns what ends it. */
+export function noteDialog(holdsText: () => boolean): () => void {
+  openDialogs.add(holdsText);
+  return () => void openDialogs.delete(holdsText);
+}
+
 export const useLeaveGuardStore = create<LeaveGuardState>(() => ({pages: [], waiting: null, asker: null, goTo: null}));

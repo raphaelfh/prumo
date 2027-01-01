@@ -5,22 +5,40 @@
  */
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {useSyncExternalStore} from 'react';
 import {MemoryRouter, Route, Routes, useLocation, type InitialEntry} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const auth = vi.hoisted(() => ({user: null as {id: string} | null}));
+/** As the real context does, it tells the page when somebody is signed in: that is what leaves the form. */
+const auth = vi.hoisted(() => ({
+    user: null as {id: string} | null,
+    heard: new Set<() => void>(),
+    signIn() {
+        this.user = {id: 'u1'};
+        this.heard.forEach((tell) => tell());
+    },
+}));
 
 vi.mock('@/contexts/AuthContext', () => ({
-    useAuth: () => ({user: auth.user, session: null, loading: false, signOut: vi.fn()}),
+    useAuth: () => {
+        const user = useSyncExternalStore(
+            (tell) => {
+                auth.heard.add(tell);
+                return () => void auth.heard.delete(tell);
+            },
+            () => auth.user,
+        );
+        return {user, session: null, loading: false, signOut: vi.fn()};
+    },
 }));
 
 vi.mock('@/services/authService', () => ({
     signInWithPassword: vi.fn(async () => {
-        auth.user = {id: 'u1'};
+        auth.signIn();
         return {ok: true, data: undefined};
     }),
     signUp: vi.fn(async () => {
-        auth.user = {id: 'u1'};
+        auth.signIn();
         return {ok: true, data: {sessionReady: true}};
     }),
     resetPasswordForEmail: vi.fn(),
