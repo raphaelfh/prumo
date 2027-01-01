@@ -85,7 +85,7 @@ export const reporting = {
   methodsLoading: 'Loading the methods facts',
   methodsError: 'Could not load the methods facts',
   methodsDraftNote:
-    'This is a draft built only from what prumo stored for this project. A fact with no stored row reads "not recorded". Review and edit it before you use it in a manuscript.',
+    'This is a draft built only from what prumo stored for this project. What prumo did not store reads "not recorded", or stands in [square brackets] for you to complete. Review and edit it before you use it in a manuscript.',
   methodsCopy: 'Copy methods text',
   methodsCopied: 'Copied',
   mIdentified: 'Records identified: {{n}}.',
@@ -144,8 +144,8 @@ export const reporting = {
     "Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, and again after every 25 answers, prumo sorted the rest of that person's list, likely relevant first, with a word-based classifier (naive Bayes, {{versions}}) that learned only from that person's own answers. Each person could turn this sorting off. {{brought}} Sorting excluded no record.",
   mOrderCouldBeSorted:
     "Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, and again after every 25 answers, that person's list could be sorted, likely relevant first, with a word-based classifier (naive Bayes) that learned only from that person's own answers. Sorting excluded no record.",
-  mOrderVersion: 'version {{v}}',
-  mOrderVersions: 'versions {{list}} and {{last}}',
+  mVersion: 'version {{v}}',
+  mVersions: 'versions {{list}} and {{last}}',
   mOrderBrought: '{{n}} of {{answers}} were on records that a sorted list brought.',
   mOrderBroughtOne: '1 of {{answers}} was on a record that a sorted list brought.',
   mTerms: 'The AI suggested {{n}} key terms to underline in the text;',
@@ -176,6 +176,35 @@ export const reporting = {
   mReports: '{{n}} reports',
   mReportsOne: '1 report',
   mSelectedOn: ', selected {{date}}',
+  mFormExtraction:
+    'Data extraction: {{n}} of {{total}} have published answers, with the form "{{form}}" ({{versions}}).',
+  mFormQuality:
+    'Quality assessment: {{n}} of {{total}} have published answers, with the form "{{form}}" ({{versions}}).',
+  mFormExtractionGap: '[To complete: how data were extracted. No report has published answers in prumo yet.]',
+  mFormQualityGap:
+    '[To complete: how the quality of the reports was assessed. No report has published answers in prumo yet.]',
+  mFormPeopleBoth: 'One person answered for {{one}} and two or more people for {{two}}.',
+  mFormPeopleOne: 'One person answered for {{reports}}.',
+  mFormPeopleTwo: 'Two or more people answered for {{reports}}.',
+  mFormPeopleGap: '[To complete: who gave the answers for {{reports}}.]',
+  mFormQuestions:
+    'In the same report, two or more people answered {{questions}} questions; {{differed}} had different answers.',
+  mFormQuestionsOne:
+    'In the same report, two or more people answered 1 question; {{differed}} had different answers.',
+  mFormNone: 'none',
+  mFormSettledBoth:
+    'Of these, {{answerer}} were settled by a person who had answered and {{other}} by another team member.',
+  mFormSettledAll: 'All were settled by {{who}}.',
+  mFormSettledIt: 'It was settled by {{who}}.',
+  mFormByAnswerer: 'a person who had answered',
+  mFormByOther: 'another team member',
+  mFormSettledGap: '[To complete: how the differences were settled.]',
+  mFormSeenGap: "[To complete: whether these people worked without seeing each other's answers.]",
+  mFormAiExtraction:
+    'For data extraction, AI ({{models}}) suggested answers in {{reports}}; a person gave or accepted each published answer.',
+  mFormAiQuality:
+    'For quality assessment, AI ({{models}}) suggested answers in {{reports}}; a person gave or accepted each published answer.',
+  mFormAiUnnamed: 'model not recorded',
   mAi: 'AI use: {{text}}',
   mSearchTerms: 'For the search, AI offered terms ({{model}}): {{accepted}} of {{offered}} were accepted.',
   mSearchTermsOne: 'For the search, AI offered terms ({{model}}): 1 of {{offered}} was accepted.',

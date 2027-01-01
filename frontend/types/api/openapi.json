@@ -15226,6 +15226,17 @@
             "title": "External Groups",
             "type": "array"
           },
+          "forms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsForms"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Always sent; null only from an older API."
+          },
           "full_text": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
           },
@@ -15338,6 +15349,118 @@
           "searches_without_records"
         ],
         "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsForm": {
+        "description": "One active form, over the reports of the review whose answers are published.",
+        "properties": {
+          "ai_models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Models",
+            "type": "array"
+          },
+          "ai_reports": {
+            "description": "Of `published`, those in which an AI suggested answers.",
+            "title": "Ai Reports",
+            "type": "integer"
+          },
+          "by_one": {
+            "description": "Of them, those in which one person gave answers.",
+            "title": "By One",
+            "type": "integer"
+          },
+          "by_two": {
+            "description": "Those in which two or more people did. In neither figure when nobody's own answer is stored.",
+            "title": "By Two",
+            "type": "integer"
+          },
+          "differed": {
+            "description": "Of them, those with differing answers.",
+            "title": "Differed",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "extraction",
+              "quality_assessment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "published": {
+            "description": "Reports with published answers, as an export counts them.",
+            "title": "Published",
+            "type": "integer"
+          },
+          "questions_by_two": {
+            "description": "Questions that two or more people answered in the same report.",
+            "title": "Questions By Two",
+            "type": "integer"
+          },
+          "settled_by_answerer": {
+            "description": "Of `differed`, those settled by one of the people who answered.",
+            "title": "Settled By Answerer",
+            "type": "integer"
+          },
+          "settled_by_other": {
+            "description": "Those settled by somebody who had not answered.",
+            "title": "Settled By Other",
+            "type": "integer"
+          },
+          "versions": {
+            "description": "The form's versions behind the answers, ascending.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "versions",
+          "published",
+          "by_one",
+          "by_two",
+          "questions_by_two",
+          "differed",
+          "settled_by_answerer",
+          "settled_by_other",
+          "ai_reports",
+          "ai_models"
+        ],
+        "title": "MethodsForm",
+        "type": "object"
+      },
+      "MethodsForms": {
+        "description": "Data extraction and quality assessment. Nothing in it is about a report whose answers are\nnot published, beyond how many reports the review has.",
+        "properties": {
+          "forms": {
+            "description": "Active forms with a published report, extraction first.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsForm"
+            },
+            "title": "Forms",
+            "type": "array"
+          },
+          "in_review": {
+            "description": "Included reports and those selected outside prumo; every record while screening is not set up.",
+            "title": "In Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "in_review",
+          "forms"
+        ],
+        "title": "MethodsForms",
         "type": "object"
       },
       "MethodsPhaseFacts": {
