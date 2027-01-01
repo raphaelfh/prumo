@@ -27,7 +27,7 @@ from app.seed import _PROBAST_JUDGMENT
 from app.seed_answers import PROBAST_AI_SIGNALING, PROBAST_SIGNALING
 from app.seed_probast_ai import _PROBAST_AI_TEMPLATE_ID, seed_probast_ai
 from app.services.derived_judgment_service import is_recommendation, spec_coordinates
-from app.services.value_semantics import ABSENT_REASON_LABELS
+from app.services.exports.extraction.appraisal_summary import _DISPOSITION_LABELS_CF
 from tests.unit.conftest import CapturingSession, ConvergingSession, seeded
 
 
@@ -160,13 +160,11 @@ async def test_signaling_selects_carry_the_instruments_five_answer_scale() -> No
         "NI",
     ]
     assert PROBAST_AI_SIGNALING[:-1] == PROBAST_SIGNALING
-    # The label is display only — the export rules read an option's VALUE,
-    # and maps to a marker label only for a coded absent_reason — so both the
-    # screen and the workbook reach Unclear through ``_SIGNALING_MAP["ni"]``.
-    # It coincides with the marker's label on purpose (one concept reads the
-    # same wherever it appears), which is only safe because the marker is off
-    # on these fields; a field offering both would be ambiguous downstream.
-    assert PROBAST_AI_SIGNALING[-1]["label"] in ABSENT_REASON_LABELS.values()
+    # The label is display only: screen and workbook reach Unclear through the option's
+    # VALUE (``_SIGNALING_MAP["ni"]``). It is the instrument's own wording, which the
+    # appraisal summary leaves out of the worst-case rank like a "Not reported" marker.
+    assert PROBAST_AI_SIGNALING[-1]["label"] == "No information"
+    assert PROBAST_AI_SIGNALING[-1]["label"].casefold() in _DISPOSITION_LABELS_CF
     assert all(not f.allows_no_information for _, f in rows)
 
 

@@ -20,6 +20,7 @@ vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), error
 
 import {
   assignmentFor,
+  config,
   DECIDE_URL,
   fail,
   ok,
@@ -28,6 +29,7 @@ import {
   row,
 } from '@/components/screening/__tests__/screening.fixtures';
 import {useAnswerQueue, useQueueRecord} from '@/hooks/screening/useAnswerQueue';
+import {useArticleScreeningStages} from '@/hooks/screening/useArticleScreeningStages';
 import {useAiDifferences} from '@/hooks/screening/useScreeningAi';
 import type {AnswerQueue} from '@/lib/screening/answerQueueTypes';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
@@ -214,6 +216,24 @@ describe('useAnswerQueue', () => {
     expect(await screen.findByText('title: Title 2')).toBeInTheDocument();
     await waitFor(() => expect(state.stored).toEqual(['a1:include']));
     await waitFor(() => expect([...state.reads].sort()).toEqual(['a1', 'a2', 'a3', 'a4', 'a5']));
+  });
+
+  it('saves after the Articles list read every record of the project, and tells that list too', async () => {
+    const {state} = backend();
+    server.use(http.get('*/api/v1/projects/:projectId/screening/config', () => ok(config({reviewer_count: 1}))));
+    function Articles() {
+      return <p>article 1: {useArticleScreeningStages('p1').stageOf('art1')?.tone ?? 'blank'}</p>;
+    }
+    mount(<><Articles /><Shell /></>);
+    await screen.findByText('title: Title 1');
+    await waitFor(() => expect(client.getQueryData(screeningKeys.records('p1'))).toBeDefined());
+    const before = screen.getByText(/^article 1:/).textContent;
+
+    press('include');
+    expect(await screen.findByText('title: Title 2')).toBeInTheDocument();
+    await waitFor(() => expect(state.stored).toEqual(['a1:include']));
+    expect(screen.getByText('all well')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/^article 1:/).textContent).not.toBe(before));
   });
 
   it('puts what the save returned in the list and the record, without reading them', async () => {
