@@ -1,6 +1,6 @@
 /**
  * The questions the run screen asks before a step that other people feel:
- * reopening a published article, starting consensus early, publishing with
+ * reopening a published article, finishing or starting consensus early, publishing with
  * something missing, and sending consensus work back. None is a gate — the
  * arbitrator may always go on (ADR-0015, ADR-0018) — they say the effect first.
  *
@@ -26,6 +26,16 @@ export function reopenRevisionQuestion(): QuestionText {
     title: t('runs', 'reopenRevisionTitle'),
     lines: [t('runs', 'reopenRevisionEffect'), t('runs', 'reopenRevisionKeep')],
     confirmLabel: t('runs', 'reopenRevisionConfirm'),
+  };
+}
+
+/** Null when the caller's own form has no required question left. */
+export function finishQuestion(p: { left: number }): QuestionText | null {
+  if (p.left === 0) return null;
+  return {
+    title: t('runs', 'finishTitle'),
+    lines: [t('runs', 'finishLeft').replace('{{count}}', String(p.left)), t('runs', 'finishEffect')],
+    confirmLabel: t('runs', 'finishConfirm'),
   };
 }
 

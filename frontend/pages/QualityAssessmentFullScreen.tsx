@@ -206,6 +206,9 @@ export default function QualityAssessmentFullScreen() {
     values,
   );
 
+  // The rendered domains and the section rail over them, shared with extraction.
+  const sectionNav = useQASectionNav(domains, session?.instancesByEntityType, values, outOfScope);
+
   // What nobody answered, for the question before publishing: the run's answers,
   // not the caller's, decide both the scope and what is missing.
   const answers = runAnswers(runDetail);
@@ -225,6 +228,7 @@ export default function QualityAssessmentFullScreen() {
 
   const lifecycle = useRunLifecycleScreen({
     kind: "qa",
+    ownLeft: sectionNav.questions.filter((question) => question.pending).length,
     unanswered: unansweredRequired,
     projectId,
     runId: session?.runId ?? null,
@@ -239,9 +243,6 @@ export default function QualityAssessmentFullScreen() {
     requiredCoords: rationaleGapCoords(runDetail?.derived_judgments, session?.instancesByEntityType),
     refetchSession,
   });
-
-  // The rendered domains and the section rail over them, shared with extraction.
-  const sectionNav = useQASectionNav(domains, session?.instancesByEntityType, values, outOfScope);
 
   // Compare/consensus inputs derived from the QA template tree: one instance
   // per domain (session.instancesByEntityType), shaped for the shared

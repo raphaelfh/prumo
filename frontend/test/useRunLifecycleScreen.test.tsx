@@ -89,10 +89,11 @@ function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   const view = "view" in opts ? opts.view : makeRunView();
   const kindTerms =
     kind === "extraction"
-      ? { kind, ownLeft: opts.ownLeft ?? 0 }
+      ? { kind }
       : { kind, unanswered: opts.unanswered ?? 0 };
   const args = {
     ...kindTerms,
+    ownLeft: opts.ownLeft ?? 0,
     projectId: "p1",
     runId: view ? view.run.id : null,
     runDetail: view,
@@ -468,6 +469,16 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
     });
     expect(result.current.transition?.gate).toEqual({ ok: false, reason: "approveRequiredGaps" });
     expect(result.current.reviewers.header).toMatchObject({ unresolved: 0, toResolve: 1 });
+  });
+
+  it("qa: finishing with own questions left asks once, and never refuses", async () => {
+    const { result } = renderLifecycle("qa", { ownLeft: 27 });
+    expect(result.current.transition?.gate.ok).toBe(true);
+    await act(() => result.current.transition!.onAdvance());
+    expect(posted("ready")).toBeUndefined();
+    expect(result.current.question).toMatchObject({ title: "finishTitle", lines: ["finishLeft", "finishEffect"] });
+    await act(() => result.current.question!.onConfirm());
+    expect(posted("ready")).toBeDefined();
   });
 
   it("qa: unanswered required questions are asked about, never refused (ADR-0018)", async () => {

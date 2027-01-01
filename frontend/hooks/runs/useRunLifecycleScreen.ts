@@ -41,6 +41,7 @@ import {
   finalizeQuestion,
   reopenRevisionQuestion,
   reopenToExtractQuestion,
+  finishQuestion,
   startConsensusQuestion,
   type RunQuestion,
 } from '@/lib/runs/runQuestions';
@@ -142,11 +143,7 @@ interface CommandVariables {
 
 /** The term only one kind has. */
 type KindTerms =
-  | {
-      kind: 'extraction';
-      /** Required fields still empty on the caller's form: Finish waits for them. */
-      ownLeft: number;
-    }
+  | { kind: 'extraction' }
   | {
       kind: 'qa';
       /** Required questions in scope that nobody answered: publishing asks first, and never refuses (ADR-0018). */
@@ -154,6 +151,11 @@ type KindTerms =
     };
 
 export type UseRunLifecycleScreenArgs = KindTerms & {
+  /**
+   * Required questions still empty on the caller's form. Finish waits for them
+   * in extraction, whose publish does too; in quality assessment it asks.
+   */
+  ownLeft: number;
   projectId: string | undefined;
   runId: string | null;
   runDetail: RunViewResponse | undefined;
@@ -284,7 +286,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   // "Finish" (reviewer): the advisory ready flag — the run stays in EXTRACT and
   // re-editing stays possible; then the next article opens.
-  const onMarkReady = async () => {
+  const markReady = async () => {
     if (!runId || !(await flushed())) return;
     const ok = await run('ready', () => runLifecycleService.markReady(runId, { ready: true }))
       .then(() => true)
@@ -293,6 +295,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     await reread();
     moveOn(spec.markReadySuccess);
   };
+  const onMarkReady = () => ask(isReady ? null : finishQuestion({ left: args.ownLeft }), markReady);
 
   // "Start consensus" (arbitrator): EXTRACT → CONSENSUS, at will (ADR-0015);
   // asks when someone has not finished. The backend
@@ -348,12 +351,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     await queryClient.invalidateQueries({ queryKey: runsKeys.detail(runId), exact: true });
   };
 
-  const ownLeft = args.kind === 'extraction' ? args.ownLeft : 0;
   const onFinishBlocked = () => {
     // The compare view covers the form: close it first, so the field is there to go to.
     flushSync(() => setCompareChosen(false));
     const gap = args.goToNextGap?.();
-    const left = t('runs', 'finishBlocked').replace('{{count}}', String(ownLeft));
+    const left = t('runs', 'finishBlocked').replace('{{count}}', String(args.ownLeft));
     toast.info(left, gap ? { description: t('runs', 'nextGap').replace('{{field}}', gap.label).replace('{{place}}', gap.place) } : undefined);
   };
 
@@ -368,7 +370,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     stage,
     canResolveConflicts: permissions.canResolveConflicts,
     canReview,
-    own: { isReady, hasAnswers: Object.values(args.values).some((v) => !isValueEmpty(v)), left: ownLeft },
+    own: { isReady, hasAnswers: Object.values(args.values).some((v) => !isValueEmpty(v)), left: args.kind === 'extraction' ? args.ownLeft : 0 },
     readyCount,
     consensus: {
       // Nothing filled and nothing resolved: approve-finalize would 400.

@@ -18,6 +18,7 @@ export function landOnQuestion(question: Coord, focus: 'row' | 'control'): boole
   scrollIntoPane(row, 'center');
   // The scroll above owns the movement: focus that scrolls too lands the row against the edge.
   const target = focus === 'control' ? (row.querySelector<HTMLElement>(FOCUSABLE) ?? row) : row;
-  target.focus({ preventScroll: true });
+  // focusVisible: after a mouse click the browser would hide where the focus went.
+  target.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   return true;
 }
