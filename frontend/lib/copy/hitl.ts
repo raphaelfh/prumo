@@ -12,6 +12,8 @@ export const hitl = {
   statusInProgressHint: 'You have started. The number is the share of the required questions you have answered.',
   statusFinished: 'You finished',
   statusFinishedHint: 'You have finished your part. Next comes consensus.',
+  statusReady: 'Ready to compare',
+  statusReadyHint: 'Everybody has finished. Open the article and start consensus to compare the answers.',
   statusConsensus: 'In consensus',
   statusConsensusHint: 'The answers are being compared, and the final ones are being chosen.',
   statusPublished: 'Published',
@@ -26,6 +28,7 @@ export const hitl = {
   dashboardShare: '{{n}}% of the articles',
   dashboardWhere: 'Where the articles are',
   dashboardOwnNote: 'For articles that are not in consensus yet, this shows only your own work.',
+  dashboardReadyNote: 'For articles that are not in consensus yet, this shows your own work, and which articles everybody has finished.',
 
   // Nothing to show, and why
   loading: 'Loading',

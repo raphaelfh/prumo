@@ -37,18 +37,11 @@ vi.mock("@/hooks/shared/useComparisonPermissions", () => ({
   useComparisonPermissions: vi.fn(),
 }));
 
-// Mutable roster consumed by the supabase.rpc("get_project_members") stub.
-// Hoisted state has to be created here, not in the helper. Default [] keeps the
-// role-derived denominator at the participant count.
-const membersFixture = vi.hoisted(() => ({
-  rows: [] as Array<Record<string, unknown>>,
-}));
-
 const tablesFixture = vi.hoisted(() => ({}) as Record<string, unknown>);
 
 vi.mock("@/integrations/supabase/client", async () => {
   const { makeSupabaseClientMock } = await import("./helpers/runScreenFixtures");
-  return { supabase: makeSupabaseClientMock({ members: membersFixture, tables: tablesFixture, userId: "qa-test-reviewer-id" }) };
+  return { supabase: makeSupabaseClientMock({ tables: tablesFixture, userId: "qa-test-reviewer-id" }) };
 });
 
 // The PDF viewer pulls in worker/canvas globals (pdfjs/DOMMatrix) not worth

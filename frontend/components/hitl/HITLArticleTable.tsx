@@ -43,7 +43,7 @@ import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {ArticleStatusLegend} from './ArticleStatusMark';
 import {COLUMN_CLASS, COLUMN_WIDTHS_KEY, DEFAULT_COLUMN_WIDTHS, storedColumnWidths} from './articleColumns';
 import {
-  FILTER_FIELDS,
+  filterFields,
   filterArticles,
   INITIAL_FILTERS,
   SORT_OPTIONS,
@@ -57,7 +57,6 @@ import {ListSkeleton} from './ListSkeleton';
 import {NoArticles} from './NoArticles';
 
 const HEAD_TEXT = 'text-[11px] font-medium text-muted-foreground uppercase tracking-wider';
-const FILTER_LABELS = Object.fromEntries(FILTER_FIELDS.map((f) => [f.id, f.label])) as Record<string, string>;
 
 interface Props {
   kind: ReviewKind;
@@ -101,6 +100,9 @@ export function HITLArticleTable({
   const articles = read.state === 'ready' ? read.articles : [];
   const standingOf = read.state === 'ready' ? read.standingOf : () => ({status: 'todo' as const, percent: 0});
 
+  const statuses = read.state === 'ready' ? read.statuses : [];
+  const fields = filterFields(statuses);
+
   const [batchIdForSheet, setBatchIdForSheet] = useState<string | null>(null);
   const {activeBatch, rowStatus} = useBatchRowStatus(projectId, templateId);
 
@@ -138,7 +140,7 @@ export function HITLArticleTable({
   });
 
   const activeFiltersCount =
-    (search.trim() ? 1 : 0) + FILTER_FIELDS.filter((f) => !isFilterValueEmpty(filterValues[f.id])).length;
+    (search.trim() ? 1 : 0) + fields.filter((f) => !isFilterValueEmpty(filterValues[f.id])).length;
   const clearAllFilters = () => {
     setSearch('');
     setFilterValues(INITIAL_FILTERS);
@@ -230,7 +232,7 @@ export function HITLArticleTable({
             activeCount={activeFiltersCount}
             label={t('shared', 'listFilter')}
           >
-            <ListFilterPanel fields={FILTER_FIELDS} values={filterValues} onChange={setFilterValues} />
+            <ListFilterPanel fields={fields} values={filterValues} onChange={setFilterValues} />
           </FilterButtonWithPopover>
           <ListDisplaySortPopover
             sortOptions={SORT_OPTIONS}
@@ -261,7 +263,7 @@ export function HITLArticleTable({
           </div>
         </div>
         <ActiveFilterChips
-          filters={buildActiveFiltersList(FILTER_FIELDS, filterValues, FILTER_LABELS)}
+          filters={buildActiveFiltersList(fields, filterValues, Object.fromEntries(fields.map((f) => [f.id, f.label])))}
           onClearField={clearFilterField}
           onClearAll={clearAllFilters}
           clearAllLabel={t('extraction', 'tableClearAll')}
@@ -338,7 +340,7 @@ export function HITLArticleTable({
                           direction={sortedBy('status')}
                           onSort={() => handleSort('status')}
                         />
-                        <ArticleStatusLegend />
+                        <ArticleStatusLegend statuses={statuses} />
                       </div>
                       <ColumnResizeHandle label={t('extraction', 'tableColumnStatus')} {...getHandleProps('status')} />
                     </TableHead>
