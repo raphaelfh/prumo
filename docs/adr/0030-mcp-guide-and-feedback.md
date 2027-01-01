@@ -12,7 +12,7 @@ adr_number: '0030'
 
 ## Context and Problem Statement
 
-People use prumo from AI tools. The AI is the first to see that a tool failed, that prumo cannot do what was asked or that a result is wrong. It had no way to tell the developers. The person had to leave the conversation and fill in the form in the app. There was also no guide on how to work in prumo that arrived with the connection. The [design](../superpowers/specs/2026-12-27-mcp-skill-feedback-design.md) covers both.
+People use prumo from AI tools. The AI is the first to see that a tool failed, that prumo cannot do what was asked or that a result is wrong. It had no way to tell the developers. The person had to leave the conversation and fill in the form in the app. There was also no guide on how to work in prumo that arrived with the connection. The [design](../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-12-27-mcp-skill-feedback-design.md) covers both.
 
 ## Decision Drivers
 

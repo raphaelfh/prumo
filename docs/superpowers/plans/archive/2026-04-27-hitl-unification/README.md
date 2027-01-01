@@ -8,7 +8,7 @@ For the **current architecture**, see
 [`docs/reference/extraction-hitl-architecture.md`](../../../../reference/extraction-hitl-architecture.md).
 
 For the **original design spec**, see
-[`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md`](../../../specs/2026-04-27-extraction-hitl-and-qa-design.md).
+[`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md`](../../../specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md).
 
 ## Phases (in execution order)
 

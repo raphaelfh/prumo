@@ -4,7 +4,7 @@ Surfaces ``article_text_blocks`` rows ordered by ``(page_number,
 block_index)`` so the frontend can render a typography-first view of
 the document without rasterizing pages. Population of the table is
 Phase 6's responsibility (see
-``docs/superpowers/plans/2026-04-29-pdf-viewer-phase6-text-blocks-backfill.md``);
+``docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-04-29-pdf-viewer-phase6-text-blocks-backfill.md``);
 this endpoint returns ``[]`` for unprocessed article files, which the
 viewer renders as an EmptyState.
 """

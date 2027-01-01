@@ -1,11 +1,13 @@
 ---
-status: approved
+status: in_progress
 last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
 # Search module: from the question to traceable records
 
+> **Delivery, 2027-01-01:** Every slice shipped but `translate` and `handover`.
+>
 > **Status:** Approved 2026-12-24 (owner), ceiling prod · every slice in production on 2026-12-28 but `translate`, which waits for testers with access to the paid databases, and `handover`, which waits for a read that screening owns · sections 5 and 7 to 12 detailed after the approval by the spec gate, no change of scope · sections 5, 7, 8.2, 8.4, 8.8, 10 and 11 corrected on 2026-12-24, after the counting rule was run as a model · sections 4.1, 7, 8.4, 10 and 11 completed on 2026-12-25, after
 > the review of the `builder` plan · sections 4.2, 5, 7, 8.5, 10 and 11 completed on 2026-12-26, after the review of the
 > `registers` plan · sections 4.1, 5, 7, 8.6, 8.7, 10 and 11 completed on 2026-12-26, after the review of the `suggest`
@@ -447,7 +449,7 @@ ledger rows), then deploy the old images
 
 ### 8.7 `report`: search report, PRISMA per source, Methods
 
-> **Changed 2026-12-28** ([plan](../plans/2026-12-28-search-report.md)): the report is a view of Reporting; P3 is met in Planning > Search; "not tested" and "not searched" (P2) became rules R9 and R14 of the plan.
+> **Changed 2026-12-28** ([plan](../plans/archive/2027-01-01-shipped-sweep/2026-12-28-search-report.md)): the report is a view of Reporting; P3 is met in Planning > Search; "not tested" and "not searched" (P2) became rules R9 and R14 of the plan.
 
 The report is the third view of the Search section.
 

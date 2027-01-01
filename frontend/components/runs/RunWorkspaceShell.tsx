@@ -59,7 +59,7 @@ function ShellInner({ projectId, activeTab, children }: RunWorkspaceShellProps) 
  * toggling it open here never overwrites that baseline (it restores on leave).
  * Without this, a saved `collapsed=false` baseline would defeat
  * `defaultCollapsed`. See
- * docs/superpowers/specs/2026-06-21-sidebar-sota-polish-design.md §3.
+ * docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-sidebar-sota-polish-design.md §3.
  */
 export function RunWorkspaceShell({ projectId, activeTab, children }: RunWorkspaceShellProps) {
   return (

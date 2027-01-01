@@ -12,7 +12,7 @@ owner: '@raphaelfh'
 > was still on Render. The architectural references (Render Blueprint,
 > render.yaml, review-hub-backend.onrender.com health URL) are kept as-is
 > for traceability. The current deployment is Railway — see
-> [`docs/reference/deployment.md`](../../reference/deployment.md).
+> [`docs/reference/deployment.md`](../../../../reference/deployment.md).
 > When re-running similar work today, substitute Railway equivalents.
 
 > **For executor:** Tasks below are self-contained. Run them in order; each
@@ -425,7 +425,7 @@ git add backend/alembic/versions/0018_*.py \
         frontend/components/project/settings/TeamMembersSection.tsx \
         frontend/integrations/supabase/types.ts \
         frontend/lib/copy/sections/project.ts \
-        docs/superpowers/plans/2026-05-21-security-hardening-wave.md
+        docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-05-21-security-hardening-wave.md
 git commit -m "$(cat <<'EOF'
 fix(security): lock article_authors INSERT + gate find_user_id_by_email + enable RLS on alembic_version
 

@@ -14,7 +14,7 @@ owner: '@raphaelfh'
 
 **Tech Stack:** TypeScript, Playwright, Supabase local (GoTrue admin API + PostgREST), the prumo FastAPI clone endpoint.
 
-**Spec:** [`docs/superpowers/specs/2026-05-30-e2e-fixture-self-provisioning-design.md`](../specs/2026-05-30-e2e-fixture-self-provisioning-design.md)
+**Spec:** [`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-30-e2e-fixture-self-provisioning-design.md`](../../../specs/archive/2026-06-20-governance-sweep/2026-05-30-e2e-fixture-self-provisioning-design.md)
 
 **Where to work:** the worktree `/Users/raphael/PycharmProjects/prumo/.claude/worktrees/keen-archimedes-e4e843`. Run all `npx`/`npm`/`git`/`docker` commands from the **repo root** (`/Users/raphael/PycharmProjects/prumo` for the *main* checkout, or the worktree root for git). The local stack (backend `:8000`, frontend `:8080`, Supabase `:54321/:54322`) must be running.
 

@@ -14,7 +14,7 @@ adr_number: '0032'
 
 An AI can read every title and abstract against the protocol's criteria. That can catch a wrong exclusion. It can also pull the person who answers, and a review must be able to say what the AI did.
 
-Two older designs held one short rule each: "An AI verdict that changes an outcome without a human decision" is an anti-goal ([screening v1](../superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md), section 2), and "No AI verdict counts as a human decision; no autonomous exclusion" ([roadmap design](../superpowers/specs/2026-12-20-puraite-roadmap-design.md), section 2). They say what an AI must not do. They do not say who lets it read, when its result may be seen, or how it is reported.
+Two older designs held one short rule each: "An AI verdict that changes an outcome without a human decision" is an anti-goal ([screening v1](../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-10-23-screening-v1-ai-prescreen-design.md), section 2), and "No AI verdict counts as a human decision; no autonomous exclusion" ([roadmap design](../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-12-20-puraite-roadmap-design.md), section 2). They say what an AI must not do. They do not say who lets it read, when its result may be seen, or how it is reported.
 
 This record gives the rule for all of it. The [screening design](../superpowers/specs/2026-12-24-screening-rethink-design.md) describes the whole; [Screening architecture](../reference/screening-architecture.md) describes what is built.
 

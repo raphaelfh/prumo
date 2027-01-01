@@ -1,4 +1,5 @@
 import {defineConfig} from "vite";
+import {welcomePage} from "./frontend/welcome/plugin";
 import {reactWithCompiler} from "./vite.shared-plugins";
 import path from "path";
 
@@ -48,7 +49,7 @@ export default defineConfig(({mode: _mode}) => ({
   // pipeline can never drift from the app pipeline. panicThreshold
   // 'all_errors' is permanent: a non-compiling component fails the build.
   // See scripts/enumerate_compiler_bailouts.mjs for a full-tree listing.
-  plugins: reactWithCompiler(),
+  plugins: [reactWithCompiler(), welcomePage()],
   resolve: {
     alias: {
         "@": path.resolve(__dirname, "./frontend"),

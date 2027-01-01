@@ -1,11 +1,13 @@
 ---
-status: approved
+status: in_progress
 last_reviewed: 2026-12-29
 owner: '@raphaelfh'
 ---
 
 # Screening, rethought: duplicates, a fast decision screen, and a team that may include AI — design
 
+> **Delivery, 2027-01-01:** Every slice shipped but `ai_fulltext`.
+>
 > **Status:** Approved by the owner on 2026-12-24 (version R, the match after the answer, AI only
 > last, the constitution clause), on the condition that every screen uses the full window and one
 > header and side-panel standard: `2026-12-24-layout-standard-design.md` · Owner: @raphaelfh · Ceiling: prod
@@ -18,7 +20,8 @@ owner: '@raphaelfh'
 > and a share is rounded up. What was settled while building stands in section 8 under `ai_only`; the
 > reasons are in [ADR 0033](../../adr/0033-ai-only-after-a-random-check.md).
 >
-> Our own design. Once approved it supersedes, for screening and deduplication,
+> Our own design. For screening and deduplication it supersedes, all in
+> `archive/2027-01-01-shipped-sweep/`,
 > `2026-05-03-screening-and-imports-design.md`,
 > `2026-10-23-screening-v1-ai-prescreen-design.md`,
 > `2026-10-30-screening-workspace-design.md`, and the screening parts of
