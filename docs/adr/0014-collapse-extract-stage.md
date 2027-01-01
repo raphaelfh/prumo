@@ -71,5 +71,5 @@ scope; the latter is a follow-up phase).
   write path (no per-reviewer blind contract).
 
 See the design spec
-`docs/superpowers/specs/2026-06-21-hitl-lifecycle-alignment-design.md` and the
-Phase-1 plan `docs/superpowers/plans/2026-06-21-hitl-phase1-stage-collapse.md`.
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-lifecycle-alignment-design.md` and the
+Phase-1 plan `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-phase1-stage-collapse.md`.

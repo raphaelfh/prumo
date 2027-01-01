@@ -188,7 +188,7 @@ Concretely, respecting the existing layering:
 > `app/services/extraction_prompt_input.py::build_prompt_input`); the 15k
 > `MAX_PDF_CHARS` truncation is retired at all three prompt sites and the no-blocks
 > `pypdf` fallback flows through the *same* budgeted assembler. Migration-free.
-> Plan: `docs/superpowers/plans/2026-06-23-extraction-a1-block-input.md`.
+> Plan: `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-23-extraction-a1-block-input.md`.
 > Updated 2026-06-24: the `pypdf` fallback has since been removed — `build_prompt_input` runs `PymupdfParser` once via `DocumentParsingService` and persists blocks + `content_markdown`.
 
 - Good — one persisted artifact serves both the LLM (structured text) and the
@@ -278,9 +278,9 @@ Concretely, respecting the existing layering:
 - Schema-landing prerequisite (already merged):
   `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-28-pdf-viewer-database-requirements.md`.
 - Implementation plans:
-  `docs/superpowers/plans/2026-06-19-structured-pdf-parsing-at-ingest.md`
+  `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-19-structured-pdf-parsing-at-ingest.md`
   (parse at ingest → persist blocks) and
-  `docs/superpowers/plans/2026-06-19-grounded-extraction-and-hitl-highlight.md`
+  `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-19-grounded-extraction-and-hitl-highlight.md`
   (consume blocks → anchor, verify, highlight).
 - Downstream artifact: the **markdown representation** of a paper (a projection
   of these blocks — free default + config-gated vision-enriched tier — used as an

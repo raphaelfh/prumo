@@ -1726,7 +1726,7 @@ When this sub-phase lands, the backend `instances` field added in step 0 becomes
 - [ ] **Step 1: Confirm docs-ci already ignores this doc.** `.github/workflows/docs-ci.yml`'s markdownlint step already lists `"!docs/superpowers/plans/2026-06-08-*.md"`, which matches this file. No change needed there. If `.markdownlintignore` is used by a local `make lint-docs` target and lacks a `2026-06-08` entry, add:
 
 ```text
-docs/superpowers/plans/2026-06-08-runopen-slowload-phase2-runview.md
+docs/superpowers/plans/archive/2026-06-20-governance-sweep/2026-06-08-runopen-slowload-phase2-runview.md
 ```
 
 - [ ] **Step 2: Backend full suite (touched areas).**
@@ -1751,7 +1751,7 @@ Expected: typecheck clean, vitest green for the touched suites, eslint clean.
 - [ ] **Step 7: Commit the doc registration (if `.markdownlintignore` changed).**
 
 ```bash
-git add .markdownlintignore docs/superpowers/plans/2026-06-08-runopen-slowload-phase2-runview.md
+git add .markdownlintignore docs/superpowers/plans/archive/2026-06-20-governance-sweep/2026-06-08-runopen-slowload-phase2-runview.md
 git commit -m "docs(plans): Phase 2 RunView server-collapse implementation plan"
 ```
 

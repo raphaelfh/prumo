@@ -53,4 +53,4 @@ development workflow:
 
 - [Quality runs index](../superpowers/quality-runs/README.md)
 - Skill: `.claude/skills/architectural-quality-loop`
-- [Original design spec](../superpowers/specs/2026-05-19-architectural-quality-autoloop-design.md)
+- [Original design spec](../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-05-19-architectural-quality-autoloop-design.md)

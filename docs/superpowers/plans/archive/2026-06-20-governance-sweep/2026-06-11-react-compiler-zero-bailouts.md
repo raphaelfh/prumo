@@ -24,7 +24,7 @@ straight-line handlers. Two stacked PRs: A (extraction + oddballs +
 Vite 8 + `@rolldown/plugin-babel`, vitest, Playwright, existing
 `frontend/lib/error-utils.ts` and `frontend/services/` layer.
 
-**Spec:** `docs/superpowers/specs/2026-06-11-react-compiler-zero-bailouts-design.md`
+**Spec:** `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-06-11-react-compiler-zero-bailouts-design.md`
 
 **Hard constraints (apply to every task):**
 

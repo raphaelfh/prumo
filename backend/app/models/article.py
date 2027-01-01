@@ -262,7 +262,7 @@ class ArticleTextBlock(BaseModel):
 
     The shape mirrors the runtime ``PDFRect`` and ``PDFTextRange`` types
     in ``frontend/pdf-viewer/core/`` field-for-field. See
-    ``docs/superpowers/specs/2026-04-28-pdf-viewer-database-requirements.md``.
+    ``docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-28-pdf-viewer-database-requirements.md``.
     """
 
     __tablename__ = "article_text_blocks"

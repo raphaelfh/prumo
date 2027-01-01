@@ -6,6 +6,8 @@ owner: '@raphaelfh'
 
 # Phase 3 kickoff — parallelism + per-worker DB + factory expansion
 
+> **Delivery, 2027-01-01:** Not started: the backend suite is serial and runs on the shared local database.
+
 **Date:** 2026-05-24
 **Status:** Kickoff brief (not yet a full spec)
 **Predecessor:** `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-24-test-infra-hardening-design.md`

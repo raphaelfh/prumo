@@ -1,11 +1,13 @@
 ---
-status: draft
+status: in_progress
 last_reviewed: 2026-07-01
 owner: '@raphaelfh'
 ---
 
 # Supabase advisor backlog — remediation triage
 
+> **Delivery, 2027-01-01:** Open. Migration 0061 cleared part of it; the baseline still lists 201 advisors.
+>
 > **Scope split.** This doc is the *separate tracked effort* to burn down
 > the 199-item Supabase advisor backlog. The PR that created it only
 > **ratchets the `/preflight` gate** (a checked-in baseline so new advisors
@@ -14,7 +16,7 @@ owner: '@raphaelfh'
 
 **Baseline snapshot:** 2026-07-01, 199 advisors — 15 security, 184
 performance. The canonical fingerprint list is checked in at
-[`.claude/commands/preflight/supabase-advisors.baseline`](../../../.claude/commands/preflight/supabase-advisors.baseline).
+[`.agents/skills/preflight/supabase-advisors.baseline`](../../../.agents/skills/preflight/supabase-advisors.baseline).
 Regenerate after any remediation with `/preflight --update-advisors-baseline`
 so the gate tightens as items are fixed.
 

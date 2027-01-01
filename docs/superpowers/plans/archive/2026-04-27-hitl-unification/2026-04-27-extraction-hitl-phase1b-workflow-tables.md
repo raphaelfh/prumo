@@ -25,7 +25,7 @@
 
 ## Spec reference
 
-`docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` sections 4.4–4.10 (workflow tables + evidence evolution + run lifecycle) and §5 migrations 3–5.
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` sections 4.4–4.10 (workflow tables + evidence evolution + run lifecycle) and §5 migrations 3–5.
 
 ---
 

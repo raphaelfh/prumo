@@ -1,11 +1,13 @@
 ---
-status: draft
+status: in_progress
 last_reviewed: 2026-08-10
 owner: '@raphaelfh'
 ---
 
 # Template configuration UX redesign + extraction engine — design
 
+> **Delivery, 2027-01-01:** Shipped but for §5.1 (reviewer surfaces and engine choice at trigger time) and §7 (probe with another model).
+>
 > **Status:** Draft · Date: 2026-08-05 · Deciders: @raphaelfh
 > **Scope:** replace the dialog-per-edit template configuration screen with a
 > draft/publish grid editor; introduce a template-level general AI
@@ -276,7 +278,7 @@ need is visual grouping, ship a cosmetic field-group divider instead).
 > for that spec, not as a description of what C1 delivered.
 >
 > **Scope call, 2026-08-17.** The surface shipped as **C1b**
-> (`docs/superpowers/plans/2026-08-17-c1b-engine-surface.md`): the curated
+> (`docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-08-17-c1b-engine-surface.md`): the curated
 > catalogue, the model picker, the per-project `llm_engine` setting, and the
 > Fast/Verified selector (Verified visible, disabled; mode enum + provenance
 > keys recorded). Still deferred: the Verified execution pass, alternates and
@@ -284,7 +286,7 @@ need is visual grouping, ship a cosmetic field-group divider instead).
 > preview.
 >
 > **Scope call, 2026-08-17 (Verified execution).** The Verified pass shipped
-> (`docs/superpowers/plans/2026-08-17-verified-mode.md`): the selector is live,
+> (`docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-08-17-verified-mode.md`): the selector is live,
 > extract → independent verify runs on the same frozen engine, verdicts
 > annotate each AI value, and per-section provenance records
 > `mode_requested`/`mode_executed`/`passes`. Still deferred: alternates and
@@ -406,7 +408,7 @@ feature bought nothing that did not already exist, at the price of an
 irreversible delete path.
 
 Full evidence:
-[`../plans/2026-08-10-template-config-b9g-reopen-findings.md`](../plans/2026-08-10-template-config-b9g-reopen-findings.md).
+[`../plans/archive/2027-01-01-shipped-sweep/2026-08-10-template-config-b9g-reopen-findings.md`](../plans/archive/2027-01-01-shipped-sweep/2026-08-10-template-config-b9g-reopen-findings.md).
 
 ## 7. Probe (phase C3)
 

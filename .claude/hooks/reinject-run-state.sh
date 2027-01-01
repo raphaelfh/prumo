@@ -3,7 +3,7 @@
 # /ship-spec run state and the ledger tail into the fresh context, so a
 # compacted or resumed session trusts the ledger, not its recollection.
 # Silent when no run is live — costs nothing on ordinary sessions.
-# Design: docs/superpowers/specs/2026-09-05-ship-spec-v2-orchestrator-design.md
+# Design: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-05-ship-spec-v2-orchestrator-design.md
 
 set -u
 

@@ -117,7 +117,7 @@ shared RunHeader maps `extract` to a single node labelled **Extraction**
 chip (`RunHeader.RunStatus`) whose popover holds the 3-node timeline —
 Extraction/Assessment → Consensus → Finalized — plus reviewer/divergence/role
 status (design:
-`docs/superpowers/specs/2026-07-02-run-header-declutter-design.md`).
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-02-run-header-declutter-design.md`).
 The primary action is one role/phase-aware control (ADR-0015; labels renamed
 2026-07-02, semantics unchanged):
 **"Finish extraction"** for a reviewer in Extract (sets the advisory
@@ -131,7 +131,7 @@ enabled only when complete and every divergence is resolved). The legacy header
 `instance.status` finalize path is gone — its `extraction_instances.status` column
 and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 `0030_drop_instance_status`); the run lifecycle lives solely on `extraction_runs`. Design:
-`docs/superpowers/specs/2026-06-21-hitl-lifecycle-alignment-design.md`.
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-lifecycle-alignment-design.md`.
 
 ## 3. Database — final schema
 
@@ -246,7 +246,7 @@ the `no_information` marker when allowed, else a bare null; `found` /
 
 Migration `0075_extraction_attempts` (down revision `0074_ollama_provider`)
 adds one table and two nullable proposal columns. Design:
-`docs/superpowers/specs/2026-09-14-extraction-review-table-workspace-design.md`
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-14-extraction-review-table-workspace-design.md`
 §12.
 
 **`extraction_attempts`** (`ExtractionAttempt`,
@@ -456,7 +456,7 @@ runner for the whole run.
 ### AI batch runs (0076, 0093)
 
 Migration `0076_extraction_batches` (down revision `0075_extraction_attempts`).
-Design: `docs/superpowers/specs/2026-09-15-ai-batch-runs-design.md`.
+Design: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-15-ai-batch-runs-design.md`.
 
 - **`extraction_batches`** (`ExtractionBatch`) — a reviewer's AI batch over
   articles of one project tool: `owner_id`, `project_id`, `template_id` (all
@@ -711,7 +711,7 @@ CASCADE FK to the template). `GET …/templates/{id}/export` serializes the
 template_portable.py`: nested, UUID-free, `role` derived from nesting + a
 `group` flag); `POST …/templates/import` creates a **new** active template
 from one and publishes v1 through `republish`. Design:
-`docs/superpowers/specs/2026-08-23-template-portable-import-export-design.md`.
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-23-template-portable-import-export-design.md`.
 
 **Create from scratch (2026-08-23).** `POST …/templates` (manager-gated,
 `template_create_service.create_blank_template`) is the third creation path

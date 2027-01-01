@@ -14,7 +14,7 @@ owner: '@raphaelfh'
 
 **Tech Stack:** TypeScript (strict), React 18, Vitest 4 (jsdom), the in-house copy module at `frontend/lib/copy/`.
 
-**Spec:** [`docs/superpowers/specs/2026-05-30-run-user-facing-vocabulary-design.md`](../specs/2026-05-30-run-user-facing-vocabulary-design.md)
+**Spec:** [`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-30-run-user-facing-vocabulary-design.md`](../../../specs/archive/2026-06-20-governance-sweep/2026-05-30-run-user-facing-vocabulary-design.md)
 
 **Branch / worktree:** work happens in the current worktree (`claude/keen-archimedes-e4e843`). All commands run from the **repo root** (`vitest`/`eslint` config lives there, not in `frontend/`).
 
@@ -60,7 +60,7 @@ Create `frontend/test/copy-run-vocabulary.test.ts` with exactly this content:
  * Regression guard: the internal HITL "Run" entity term must NOT leak into
  * user-facing copy. The *verb* "to run" ("Run AI") is fine; only the entity
  * *noun* is banned. See:
- * docs/superpowers/specs/2026-05-30-run-user-facing-vocabulary-design.md
+ * docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-30-run-user-facing-vocabulary-design.md
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -336,7 +336,7 @@ entity *noun* is banned. A copy regression guard
 (`frontend/test/copy-run-vocabulary.test.ts`) fails if the plural noun
 "Runs" reappears in any copy value. Rationale and the full string-level
 change set live in
-`docs/superpowers/specs/2026-05-30-run-user-facing-vocabulary-design.md`.
+`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-30-run-user-facing-vocabulary-design.md`.
 ```
 
 - [ ] **Step 4: Commit the docs note**

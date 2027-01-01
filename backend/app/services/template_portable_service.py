@@ -13,7 +13,7 @@ one template-wide pre-order counter gives entity types the tie-free
 ``sort_order`` every other writer produces (SNAPSHOT_SQL sorts by it bare).
 Only the clone service's TAIL (sibling deactivation, republish) is shared.
 
-Design: docs/superpowers/specs/2026-08-23-template-portable-import-export-design.md §5.
+Design: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-23-template-portable-import-export-design.md §5.
 """
 
 from __future__ import annotations

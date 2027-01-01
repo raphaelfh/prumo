@@ -9,7 +9,7 @@ owner: '@raphaelfh'
 How the official PROBAST+AI instrument maps onto prumo's PROBAST+AI v2
 quality-assessment template (global id `00ba0000-0000-0000-0000-000000000002`,
 seeded by `backend/app/seed_probast_ai.py`). Companion design:
-[`docs/superpowers/specs/2026-08-22-probast-ai-derived-domain-judgments-design.md`](../../superpowers/specs/2026-08-22-probast-ai-derived-domain-judgments-design.md).
+[`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-22-probast-ai-derived-domain-judgments-design.md`](../../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-22-probast-ai-derived-domain-judgments-design.md).
 
 ## Sources
 

@@ -2089,7 +2089,7 @@ async def seed_charms_mm(session: AsyncSession) -> None:
     (modality vocabulary, fusion taxonomy, representation tiers) and a
     per-validation numeric performance block that feeds the meta-analysis.
 
-    Design: ``docs/superpowers/specs/2026-07-25-charms-multimodal-template-design.md``
+    Design: ``docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-07-25-charms-multimodal-template-design.md``
     """
     print("Seeding CHARMS + Multimodal template...")
 
