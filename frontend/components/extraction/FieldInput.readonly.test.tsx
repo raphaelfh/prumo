@@ -47,6 +47,7 @@ describe('FieldInput under a read-only run', () => {
   it.each([
     ['a choice by its words', { field_type: 'select', allowed_values: [{ value: 'rct', label: 'Trial' }] }, 'rct', 'Trial'],
     ['a number with its unit', { field_type: 'number', allowed_units: ['mg', 'g'] }, { value: 5, unit: 'g' }, '5 g'],
+    ['a number in the one unit of its question', { field_type: 'number', unit: 'days' }, '30', '30 days'],
     ['yes or no', { field_type: 'boolean' }, false, 'no'],
     ['that there is no answer', {}, '', 'fieldNotAnswered'],
   ])('reads %s', (_what, over, value, text) => {
