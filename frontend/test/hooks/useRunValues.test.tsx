@@ -180,6 +180,33 @@ describe('local edits win mid-save', () => {
   });
 });
 
+describe('an entry removed from the run', () => {
+  const viewOf = (...ids: string[]) => makeRunView({run: {id: 'run'}, instances: ids.map(id => ({id})) as unknown as RunViewResponse['instances']});
+
+  it('takes its answers and its undo steps along, so nothing is written to it any more', async () => {
+    const view = renderValues(viewOf('i', 'kept'));
+    act(() => view.result.current.updateValue('i', 'a', 'in the entry'));
+    act(() => view.result.current.updateValue('kept', 'a', 'elsewhere'));
+    await act(async () => {await view.result.current.saveNow();});
+    view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
+    expect(view.result.current.values).toEqual({kept_a: 'elsewhere'});
+    expect(view.result.current.undoTarget?.instanceId).toBe('kept');
+    await act(async () => {await view.result.current.saveNow();});
+    expect(requests).toHaveLength(2);
+    await act(async () => {await view.result.current.undoLatestLocalDecision();});
+    expect(requests.at(-1)).toMatchObject({instance_id: 'kept', value: {value: null}});
+    expect(view.result.current.canUndo).toBe(false);
+  });
+
+  it('an entry the run view does not list yet keeps what was typed in it', () => {
+    const view = renderValues(viewOf('kept'));
+    act(() => view.result.current.updateValue('new', 'a', 'typed'));
+    view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
+    view.rerender({currentUserId: 'me', runDetail: viewOf('kept', 'new')});
+    expect(view.result.current.values).toEqual({new_a: 'typed'});
+  });
+});
+
 describe('another run or caller replaces the form', () => {
   it('a run switch replaces the form and flushes the pending edit against the run it was typed on', async () => {
     const view = renderValues(makeRunView({run: {id: 'run'}, current_values: [current('a', 'old')]}));

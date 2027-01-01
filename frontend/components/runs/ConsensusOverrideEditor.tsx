@@ -63,7 +63,7 @@ export function ConsensusOverrideEditor({
       <Label className="text-xs">{t('consensus', 'overrideValueLabel')}</Label>
       <FieldValueEditor
         field={field}
-        value={markerActive ? '' : value}
+        value={value}
         onChange={setValue}
         disabled={disabled || markerActive}
       />

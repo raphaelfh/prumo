@@ -7,7 +7,8 @@ import {ProposalPreview} from './ProposalPreview';
 import {ProposalDisclosure} from './ProposalDisclosure';
 import {sameReviewCoordinate} from '@/hooks/extraction/useReviewNavigation';
 import {isEmptyValue} from '@/lib/ai-extraction/valueParser';
-import {unwrapProposedValue, valueAbsentReason} from '@/lib/extraction/valueSemantics';
+import {questionHelp} from '@/lib/extraction/questionHelp';
+import {unwrapProposedValue} from '@/lib/extraction/valueSemantics';
 import {withPinnedTop} from '@/lib/extraction/scrollAnchor';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
@@ -26,6 +27,7 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
   const focused = !!review?.navigation.focused && sameReviewCoordinate(review.navigation.current, coordinate);
   const hidden = !!review?.navigation.focused && !focused;
   const history = review?.proposals.filter(proposal => proposal.source === 'ai' && proposal.instance_id === instanceId && proposal.field_id === field.id) ?? [];
+  const aiRan = !!review?.proposals.some(proposal => proposal.source === 'ai');
   const acceptedId = review?.decisions.acceptedProposalIdFor(instanceId, field.id);
   const pendingDecision = review?.decisions.pendingDecision ?? null;
   const pendingProposalId = sameReviewCoordinate(pendingDecision, coordinate) ? pendingDecision?.proposalId : null;
@@ -46,6 +48,7 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
     }));
   };
   const value = values[key];
+  const help = questionHelp(field.label, field.description);
   const pending = field.is_required && isEmptyValue(value);
   // Stacked (phone) cells share one compact rhythm: the label sits close above its input and the
   // disposition chips and the AI-versions line follow on 4px steps, not three 16px cell gaps.
@@ -54,15 +57,15 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
   return <>
     <tr ref={rowRef} role="row" id={`review-question-${key}`} tabIndex={-1} hidden={hidden} data-field-row data-pending-required={pending || undefined} onFocus={() => review?.navigation.activate(coordinate)} className={cn('border-b border-border/40 outline-none focus-visible:outline-2 focus-visible:outline-ring', stacked && 'block', hidden && 'hidden', focused && 'border-b-0')}>
       <th scope="row" role="rowheader" className={cn(cellClass, 'text-left font-medium')}>
-        <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="block whitespace-normal break-words rounded focus-visible:outline-2 focus-visible:outline-ring">{field.label}{field.is_required && <span className="ml-1 text-muted-foreground" aria-hidden="true">*</span>}</span></TooltipTrigger>{field.description && !focused && <TooltipContent className="max-h-[40vh] max-w-sm overflow-auto whitespace-pre-wrap">{field.description}</TooltipContent>}</Tooltip>
-        {focused && field.description && <p className="mt-1 text-xs font-normal text-muted-foreground">{field.description}</p>}
+        <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="block whitespace-normal break-words rounded focus-visible:outline-2 focus-visible:outline-ring">{field.label}{field.is_required && <span className="ml-1 text-muted-foreground" aria-hidden="true">*</span>}</span></TooltipTrigger>{help && !focused && <TooltipContent className="max-h-[40vh] max-w-sm overflow-auto whitespace-pre-wrap">{help}</TooltipContent>}</Tooltip>
+        {focused && help && <p className="mt-1 text-xs font-normal text-muted-foreground">{help}</p>}
       </th>
       <td role="cell" className={cellClass}>
-        <FieldValueEditor field={field} value={valueAbsentReason(value) ? '' : value} onChange={onValueChange.bind(null, field.id)} density="compact" disabled={review?.decisions.conflicted} inputClassName={pending ? 'border-warning/60' : undefined}/>
+        <FieldValueEditor field={field} value={value} onChange={onValueChange.bind(null, field.id)} density="compact" disabled={review?.decisions.conflicted} inputClassName={pending ? 'border-warning/60' : undefined}/>
         <DispositionRow field={field} value={value} onChange={onValueChange.bind(null, field.id)} disabled={review?.decisions.conflicted}/>
       </td>
       <td role="cell" className={cn(cellClass, stacked && '-mt-2 pt-0 pb-2')}>
-        {latest ? <ProposalPreview latest={latest} count={Math.max(history.length, 1)} expanded={expanded} onExpand={() => open()} fieldType={field.field_type} allowedValues={field.allowed_values} accepted={isAccepted(latest)} saving={busy} pending={!!pendingProposalId && pendingProposalId === latest.id} onToggle={() => toggle(latest)} acceptedOlder={!!acceptedOlder} onOpenAccepted={() => open(acceptedOlder?.id)} disclosureId={disclosureId}/> : <span className="text-xs text-muted-foreground">{t('extraction', 'reviewNoVersions')}</span>}
+        {latest ? <ProposalPreview latest={latest} count={Math.max(history.length, 1)} expanded={expanded} onExpand={() => open()} fieldType={field.field_type} allowedValues={field.allowed_values} accepted={isAccepted(latest)} saving={busy} pending={!!pendingProposalId && pendingProposalId === latest.id} onToggle={() => toggle(latest)} acceptedOlder={!!acceptedOlder} onOpenAccepted={() => open(acceptedOlder?.id)} disclosureId={disclosureId}/> : aiRan ? <span className={cn('block text-xs text-muted-foreground', stacked && 'px-1 pt-1')}>{t('extraction', 'aiNotRun')}</span> : null}
       </td>
     </tr>
     {(visited || expanded) && getSuggestionsHistory && <tr role="row" hidden={hidden || !expanded} className={cn(stacked && 'block', (hidden || !expanded) && 'hidden')}><td role="cell" colSpan={3} className={cn('min-w-0 px-2 pb-3', stacked && 'block')}>

@@ -7,12 +7,13 @@
  * panel promised next/prev on both run screens while only extraction bound them.
  */
 
-type RunShortcutId = 'palette' | 'nextPrev' | 'jumpNext' | 'togglePdf' | 'sectionNav' | 'sidebar' | 'esc';
+type RunShortcutId = 'palette' | 'nextPrev' | 'jumpNext' | 'aiFoundNothing' | 'togglePdf' | 'sectionNav' | 'sidebar' | 'esc';
 
 type RunShortcutCopyKey =
   | 'shortcutPalette'
   | 'shortcutNextPrev'
   | 'shortcutJumpNext'
+  | 'shortcutAiFoundNothing'
   | 'shortcutTogglePdf'
   | 'shortcutSectionNav'
   | 'shortcutSidebar'
@@ -39,6 +40,7 @@ export const RUN_SHORTCUTS: readonly RunShortcut[] = [
   { id: 'palette', combo: '⌘K', copyKey: 'shortcutPalette' },
   { id: 'nextPrev', combo: `${ARTICLE_PREV_KEY} / ${ARTICLE_NEXT_KEY}`, copyKey: 'shortcutNextPrev' },
   { id: 'jumpNext', combo: '⌘↵', copyKey: 'shortcutJumpNext' },
+  { id: 'aiFoundNothing', combo: '⌘⇧↵', copyKey: 'shortcutAiFoundNothing' },
   { id: 'togglePdf', combo: '⌘⇧B', copyKey: 'shortcutTogglePdf' },
   { id: 'sectionNav', combo: '⌘\\', copyKey: 'shortcutSectionNav' },
   { id: 'sidebar', combo: '⌘B', copyKey: 'shortcutSidebar' },

@@ -41,7 +41,6 @@ describe('MultiSelectWithOther', () => {
         options={OPTIONS}
         value={['dev']}
         onChange={vi.fn()}
-        showSelectedLabels
         ariaLabel="Stages"
       />,
     );
@@ -53,8 +52,7 @@ describe('MultiSelectWithOther', () => {
     const onChange = vi.fn();
     render(<MultiSelectWithOther options={OPTIONS} value={[]} onChange={onChange} ariaLabel="Stages" />);
     await user.click(screen.getByRole('button', {name: 'Stages'}));
-    await user.click(await screen.findByRole('checkbox'));
-    expect(screen.getByText('Development only')).toBeInTheDocument();
+    await user.click(await screen.findByRole('checkbox', {name: 'Development only'}));
     expect(onChange).toHaveBeenCalledWith(['dev']);
   });
 });

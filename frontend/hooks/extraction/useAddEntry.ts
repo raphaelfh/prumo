@@ -21,7 +21,6 @@ import {toast} from 'sonner';
 import type {AddEntryDialogProps} from '@/components/extraction/AddEntryDialog';
 import {t} from '@/lib/copy';
 import {DEFAULT_ENTRY_NOUN, entryKeyOf, keyFieldOf} from '@/lib/extraction/entryKey';
-import {extractionLogger} from '@/lib/extraction/observability';
 import {ApiError, createEntry} from '@/integrations/api/client';
 import type {ExtractionEntityTypeWithFields, ExtractionInstance} from '@/types/extraction';
 
@@ -92,7 +91,7 @@ export function useAddEntry(args: UseAddEntryArgs): UseAddEntryReturn {
   const open = (entityTypeId: string, parentInstanceId: string | null) => {
     const et = entityTypes.find((candidate) => candidate.id === entityTypeId);
     if (!et) {
-      extractionLogger.warn('useAddEntry', 'Entity type not found', {entityTypeId});
+      console.warn('[useAddEntry] entity type not found:', entityTypeId);
       return;
     }
     if (et.parent_entity_type_id && !parentInstanceId) {
@@ -134,7 +133,6 @@ export function useAddEntry(args: UseAddEntryArgs): UseAddEntryReturn {
     // append-only, so that lands as a duplicate audit row for one human
     // action (constitution §IX). The awaited refetch below hydrates the
     // field from the decision the server already wrote.
-    extractionLogger.info('useAddEntry', 'Entry created', {instanceId: result.instanceId});
     onEntryCreated?.(target, result.instanceId);
     setTarget(null);
     await onCreated();

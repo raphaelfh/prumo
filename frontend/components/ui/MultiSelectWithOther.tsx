@@ -22,8 +22,6 @@ interface MultiSelectWithOtherProps {
   placeholder?: string;
   className?: string;
   ariaLabel?: string;
-  /** Compact review controls show human labels while retaining code payloads. */
-  showSelectedLabels?: boolean;
   size?: ComponentProps<typeof Button>['size'];
 }
 
@@ -54,7 +52,6 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
         disabled,
         placeholder,
         className,
-        showSelectedLabels = false,
         size
     } = props;
     const resolvedOtherLabel = otherLabel ?? t('ui', 'multiSelectOtherLabel');
@@ -75,11 +72,9 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
     setInternalOthers(others);
   }
 
-  const summaryParts = internalSelected.map((code) => {
-    if (!showSelectedLabels) return code;
-    const option = options.find((item) => item.value === code);
-    return option?.label ?? code;
-  });
+  const summaryParts = internalSelected.map(
+    (code) => options.find((item) => item.value === code)?.label ?? code,
+  );
   if (allowOther && internalOthers.length > 0) {
     summaryParts.push(...internalOthers.map((txt) => `${resolvedOtherLabel}: ${txt}`));
   }

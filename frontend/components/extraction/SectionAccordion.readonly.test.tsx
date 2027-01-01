@@ -59,7 +59,7 @@ describe('SectionAccordion under a read-only run', () => {
       />,
     );
     expect(screen.queryByTestId('section-ai-extract-et1')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /sectionAddInstance/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /addInstanceLabel/ })).not.toBeInTheDocument();
   });
 
   it('hides InstanceCard remove and the below-cards add-instance button', () => {
@@ -95,6 +95,6 @@ describe('SectionAccordion under a read-only run', () => {
       { wrapper: Wrapper },
     );
     expect(screen.getByTestId('section-ai-extract-et1')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /sectionAddInstance/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /addInstanceLabel/ })).toBeInTheDocument();
   });
 });

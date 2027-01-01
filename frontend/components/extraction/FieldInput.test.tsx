@@ -119,3 +119,25 @@ describe('FieldInput disposition wiring', () => {
     expect(screen.queryByText('fieldRequired')).toBeNull();
   });
 });
+
+describe('FieldInput: the AI was not run on this question', () => {
+  const field = makeField({});
+  const input = (props: Partial<React.ComponentProps<typeof FieldInput>>) => (
+    <FieldInput field={field} instanceId="i1" value="" onChange={vi.fn()} projectId="p1" {...props} />
+  );
+
+  it('says so only where the AI answered other questions', () => {
+    render(input({ aiRan: true }));
+    expect(screen.getByText('aiNotRun')).toBeInTheDocument();
+  });
+
+  it('says nothing where no AI ran, or where it did answer', () => {
+    render(input({}));
+    render(input({
+      aiRan: true,
+      aiSuggestion: { id: 's', runId: 'r', value: null, status: 'pending', confidence: 0, reasoning: '', timestamp: new Date(0) },
+    }));
+    expect(screen.queryByText('aiNotRun')).not.toBeInTheDocument();
+    expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
+  });
+});

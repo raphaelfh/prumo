@@ -94,6 +94,7 @@ export const runs = {
   shortcutPalette: 'Command palette',
   shortcutNextPrev: 'Previous / next article',
   shortcutJumpNext: 'Next required field',
+  shortcutAiFoundNothing: 'Next question the AI found nothing for',
   shortcutTogglePdf: 'Toggle source panel',
   shortcutSectionNav: 'Collapse / expand sections',
   shortcutSidebar: 'Toggle navigation',

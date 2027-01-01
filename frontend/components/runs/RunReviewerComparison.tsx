@@ -41,6 +41,7 @@ import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { buildPeerAdoptionMap } from '@/lib/runs/adoption';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';
 import { t } from '@/lib/copy';
+import { answerText } from '@/lib/extraction/answerText';
 import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
 import { unwrapValueEnvelope } from '@/lib/extraction/valueSemantics';
 
@@ -209,9 +210,12 @@ function FieldLabelCell({
 }) {
   return (
     <th scope="row" className="py-2 pr-4 text-left font-normal text-muted-foreground">
-      <span className="block text-[11px] uppercase tracking-wide text-muted-foreground/70">
-        {entityLabel}
-      </span>
+      {/* A section named like its only question would print the same words twice. */}
+      {entityLabel.trim().toLowerCase() !== fieldLabel.trim().toLowerCase() && (
+        <span className="block text-[11px] uppercase tracking-wide text-muted-foreground/70">
+          {entityLabel}
+        </span>
+      )}
       {traceSlot ? (
         <span className="flex items-center gap-1">
           <span className="min-w-0 truncate">{fieldLabel}</span>
@@ -224,16 +228,17 @@ function FieldLabelCell({
   );
 }
 
-function displayValue(raw: unknown): string {
-  // A coded disposition marker renders as its human label ("No information"), so a
+function displayValue(raw: unknown, field: ComparisonField): string {
+  // A coded disposition marker renders as its human label ("Not reported"), so a
   // disposition divergence reads legibly instead of two identical-looking blanks
   // (ADR-0016 Phase 4). The sibling `absent_reason` is otherwise dropped by the peel.
   const label = absentReasonLabel(raw);
   if (label !== null) return label;
   const v = unwrapValueEnvelope(raw);
   if (v === null || v === undefined || v === '') return t('shared', 'compareNoValue');
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
+  // The peel drops a unit, and 5 mg is not 5 g.
+  const hasUnit = typeof raw === 'object' && raw !== null && !!(raw as { unit?: unknown }).unit;
+  return answerText(hasUnit ? raw : v, { fieldType: field.field_type, allowedValues: field.allowed_values });
 }
 
 function toEditorField(
@@ -367,7 +372,7 @@ export function RunReviewerComparison({
                       fieldLabel={fieldLabel}
                       traceSlot={fieldTraceSlot(aiTrace, inst.id, field, peers, reviewerLabelById)}
                     />
-                    <td className="px-3 py-2">{displayValue(ownValues[coordKey(inst.id, field.id)])}</td>
+                    <td className="px-3 py-2">{displayValue(ownValues[coordKey(inst.id, field.id)], field)}</td>
                     {reviewerIds.map((rid) => {
                       const decision = peers.find((d) => d.reviewer_id === rid);
                       return (
@@ -377,7 +382,7 @@ export function RunReviewerComparison({
                               {t('shared', 'compareRejected')}
                             </span>
                           ) : decision ? (
-                            displayValue(decision.value)
+                            displayValue(decision.value, field)
                           ) : (
                             t('shared', 'compareNoValue')
                           )}
@@ -623,7 +628,7 @@ function ResolveRow({
               ) : decision ? (
                 <span className="flex flex-col items-start gap-1">
                   <span className="flex items-center gap-1">
-                    <span>{displayValue(decision.value)}</span>
+                    <span>{displayValue(decision.value, row.field)}</span>
                     {aiTrace ? (
                       <ReviewerAITrace
                         decision={decision}
@@ -677,7 +682,7 @@ function ResolveRow({
                 <ShieldCheck className="mr-1 h-3 w-3" />
                 {t('consensus', 'panelResolved')}
               </Badge>
-              <div className="text-sm">{displayValue(resolved!.value)}</div>
+              <div className="text-sm">{displayValue(resolved!.value, row.field)}</div>
               <div className="text-[11px] text-muted-foreground">
                 {resolved!.mode === 'manual_override'
                   ? t('consensus', 'resolvedCustom')

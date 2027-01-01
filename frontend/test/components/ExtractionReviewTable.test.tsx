@@ -26,7 +26,7 @@ const resume = vi.fn(async () => true);
 function Harness({saving = false, pendingDecision = null, conflicted = false, error = null, canUndo = false, externalDecisions, externalValues, latest = newer}: {saving?: boolean; pendingDecision?: ReviewWorkspace['decisions']['pendingDecision']; conflicted?: boolean; error?: string | null; canUndo?: boolean; externalDecisions?: ReviewWorkspace['decisions']; externalValues?: Record<string, unknown>; latest?: AISuggestion}) {
   const [values, setValues] = useState<Record<string, unknown>>({});
   const displayedValues = externalValues ?? values;
-  const rows = fields.map(field => ({instanceId: 'i', fieldId: field.id, label: field.label, sectionId: 's', pending: !displayedValues[`i_${field.id}`]}));
+  const rows = fields.map(field => ({instanceId: 'i', fieldId: field.id, label: field.label, sectionId: 's', pending: !displayedValues[`i_${field.id}`], needsLook: false}));
   const navigation = useReviewNavigation({rows, scope: 'run'});
   const [widths, setWidths] = useState<Record<string, number>>({question: 270, value: 315});
   const columns = useResizableTableColumns({columnWidths: widths, setColumnWidths: setWidths, defaultColumnWidths: {question: 270, value: 315}, storageKey: 'test-columns', bounds: {question: {min: 160, max: 1600}, value: {min: 200, max: 1600}}});
@@ -191,10 +191,10 @@ describe('compact editor accessible names', () => {
     ['multiselect', false, 'button'],
     ['multiselect', true, 'button'],
     ['number', false, 'spinbutton'],
-    ['boolean', false, 'switch'],
+    ['boolean', false, 'radiogroup'],
   ])('names the %s editor with other=%s', (fieldType, allowOther, role) => {
     render(<FieldValueEditor field={{id: 'choice', label: 'Study design', field_type: String(fieldType), allow_other: Boolean(allowOther), allowed_values: [{value: 'code', label: 'Human label'}]}} value="" onChange={() => {}} density="compact"/>);
-    expect(screen.getByRole(String(role), {name: 'Study design'})).toBeEnabled();
+    expect(screen.getByRole(String(role), {name: 'Study design'})).toBeVisible();
   });
 });
 
@@ -219,7 +219,7 @@ function FormHarness({nested = false, sorted = false, twoSections = false}: {nes
     {id: 'p1', label: 'Predictor one', entity_type_id: 'predictors', parent_instance_id: 'm1'},
     {id: 'p2', label: 'Predictor two', entity_type_id: 'predictors', parent_instance_id: 'm2'},
   ] : [{id: 'i', entity_type_id: 's', parent_instance_id: null}, ...(twoSections ? [{id: 'j', entity_type_id: 't', parent_instance_id: null}] : [])];
-  return <ExtractionFormView presentation="review-table" reviewDecisions={inertDecisions} reviewerId="me" entityTypes={entityTypes as ExtractionEntityTypeWithFields[]} instances={instances as ExtractionInstance[]} activeEntries={activeEntries} setActiveEntry={(slot, id) => setActiveEntries(previous => ({...previous, [slot]: id}))} handleOpenRenameDialog={() => {}} values={{}} updateValue={() => {}} aiSuggestions={{i_a: newer, p1_nested: newer, p2_nested: newer}} acceptSuggestion={async () => {}} selectSuggestion={async () => {}} rejectSuggestion={async () => {}} getSuggestionsHistory={getHistory} onRefreshInstances={async () => {}} handleAddInstance={() => {}} projectId="p" articleId="article" templateId="template" runId="run" canRunAI/>;
+  return <ExtractionFormView presentation="review-table" reviewDecisions={inertDecisions} reviewerId="me" entityTypes={entityTypes as ExtractionEntityTypeWithFields[]} instances={instances as ExtractionInstance[]} activeEntries={activeEntries} setActiveEntry={(slot, id) => setActiveEntries(previous => ({...previous, [slot]: id}))} handleOpenRenameDialog={() => {}} handleRemoveEntry={() => {}} values={{}} updateValue={() => {}} aiSuggestions={{i_a: newer, p1_nested: newer, p2_nested: newer}} acceptSuggestion={async () => {}} selectSuggestion={async () => {}} rejectSuggestion={async () => {}} getSuggestionsHistory={getHistory} onRefreshInstances={async () => {}} handleAddInstance={() => {}} projectId="p" articleId="article" templateId="template" runId="run" canRunAI/>;
 }
 describe('production form presentation integration', () => {
   it('does not prefetch histories for the table and keeps section extraction available collapsed', async () => {

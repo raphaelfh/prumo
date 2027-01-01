@@ -49,7 +49,7 @@ const NO_INFO = { value: null, absent_reason: 'no_information' };
 describe('AISuggestionDisplay — no-information handling', () => {
   it('renders a quiet "No information found" for a marker value, not "(empty) · 0%"', () => {
     render(<AISuggestionDisplay suggestion={makeSuggestion({ value: NO_INFO, confidence: 0 })} />);
-    expect(screen.getByText('reviewNoInformation')).toBeInTheDocument();
+    expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
     expect(screen.queryByText('(empty)')).not.toBeInTheDocument();
     // No misleading 0% confidence badge on a no-info card.
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
@@ -65,14 +65,14 @@ describe('AISuggestionDisplay — no-information handling', () => {
       />,
     );
     expect(screen.getByText('dispositionNotApplicable')).toBeInTheDocument();
-    expect(screen.queryByText('reviewNoInformation')).not.toBeInTheDocument();
+    expect(screen.queryByText('aiFoundNothing')).not.toBeInTheDocument();
   });
 
   it('renders a real value with its confidence (regression)', () => {
     render(<AISuggestionDisplay suggestion={makeSuggestion({ value: 'Retrospective cohort', confidence: 0.9 })} />);
     expect(screen.getByText('Retrospective cohort')).toBeInTheDocument();
     expect(screen.getByText('90%')).toBeInTheDocument();
-    expect(screen.queryByText('reviewNoInformation')).not.toBeInTheDocument();
+    expect(screen.queryByText('aiFoundNothing')).not.toBeInTheDocument();
   });
 
   it('offers one-click accept/reject on the abstention strip (ADR-0016 decision #3)', async () => {
@@ -90,7 +90,7 @@ describe('AISuggestionDisplay — no-information handling', () => {
         onReject={onReject}
       />,
     );
-    expect(screen.getByText('reviewNoInformation')).toBeInTheDocument();
+    expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'acceptSuggestion' }));
     expect(onAccept).toHaveBeenCalledTimes(1);
@@ -110,19 +110,15 @@ describe('AISuggestionDisplay — no-information handling', () => {
 });
 
 describe('AISuggestionDisplay — markerless abstention (bare null, migration 0062)', () => {
-  it('renders the quiet "No value proposed" strip, not "(empty) · 0%"', () => {
+  it('renders the quiet strip, not "(empty) · 0%"', () => {
     // The backend drops the abstention confidence (null), which the read path
     // floors to 0 — so the loud branch printed "(empty)" beside a fabricated
     // "0%". PR #731 made this the routine outcome on every PROBAST+AI signaling
     // question, where the field opts out of the marker.
     render(<AISuggestionDisplay suggestion={makeSuggestion({ value: null, confidence: 0 })} />);
-    expect(screen.getByText('reviewNoValue')).toBeInTheDocument();
+    expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
     expect(screen.queryByText('(empty)')).not.toBeInTheDocument();
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
-    // And NOT the marker copy: "No information found" would read as the
-    // instrument's fifth answer rather than as the model's silence — the
-    // fabrication migration 0062 exists to prevent.
-    expect(screen.queryByText('reviewNoInformation')).not.toBeInTheDocument();
   });
 
   it('a genuine empty-string extraction stays on the LOUD branch, with its confidence', () => {
@@ -131,8 +127,7 @@ describe('AISuggestionDisplay — markerless abstention (bare null, migration 00
     render(<AISuggestionDisplay suggestion={makeSuggestion({ value: '', confidence: 0.9 })} />);
     expect(screen.getByText('(empty)')).toBeInTheDocument();
     expect(screen.getByText('90%')).toBeInTheDocument();
-    expect(screen.queryByText('reviewNoValue')).not.toBeInTheDocument();
-    expect(screen.queryByText('reviewNoInformation')).not.toBeInTheDocument();
+    expect(screen.queryByText('aiFoundNothing')).not.toBeInTheDocument();
   });
 
   it('keeps one-click accept/reject — accepting records WHY the field is blank', async () => {
@@ -225,7 +220,7 @@ describe('AISuggestionDisplay — review popover entry point', () => {
         review={{ instanceId: 'i', fieldId: 'f', getHistory, onSelect: vi.fn() }}
       />,
     );
-    expect(screen.getByText('reviewNoInformation')).toBeInTheDocument();
+    expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'reviewOpenFromValue' }));
     expect(getHistory).toHaveBeenCalledWith('i', 'f');
   });

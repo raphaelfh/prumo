@@ -22,6 +22,7 @@ import {ReviewQuickActions} from './review/ReviewQuickActions';
 import type {ReviewWorkspace} from './review/ExtractionReviewTable';
 import {useContainerNarrow} from '@/hooks/shared/useContainerNarrow';
 import {resolveEntryGroup} from '@/lib/extraction/entrySlots';
+import {needsLookAfterAI} from '@/lib/ai-extraction/suggestionUtils';
 import {isEmptyValue} from '@/lib/ai-extraction/valueParser';
 import {EntrySection} from './entries/EntrySection';
 import {EntryFormProvider, type EntryFormContextValue} from './entries/EntryFormContext';
@@ -36,6 +37,7 @@ import type {
 } from '@/types/extraction';
 import type {AISuggestion, AISuggestionHistoryItem} from '@/hooks/extraction/ai/useAISuggestions';
 import type {EntryIdentityChanges} from './AddEntryDialog';
+import {cn} from '@/lib/utils';
 import {coordKey} from '@/lib/runs/coord';
 
 export interface ExtractionFormViewProps {
@@ -48,8 +50,6 @@ export interface ExtractionFormViewProps {
   activeEntries: Record<string, string>;
   setActiveEntry: (slot: string, entryId: string) => void;
   handleOpenRenameDialog: (instanceId: string) => void;
-  /** Absent for non-managers — see `handleDeleteEntries`. */
-  handleOpenRemoveDialog?: (instanceId: string) => void;
   instances: ExtractionInstance[];
   values: Record<string, unknown>;
   updateValue: (instanceId: string, fieldId: string, value: ExtractionValue) => void;
@@ -60,12 +60,10 @@ export interface ExtractionFormViewProps {
   getSuggestionsHistory?: (instanceId: string, fieldId: string) => Promise<AISuggestionHistoryItem[]>;
   onRefreshInstances: () => Promise<void>;
   handleAddInstance: (entityTypeId: string, parentInstanceId: string | null) => void;
-  /** Absent for non-managers — see `handleDeleteEntries`. */
-  handleRemoveInstance?: (instanceId: string) => void;
-  /** Absent for non-managers: `extraction_instances_delete` is
-   * `USING is_project_manager(...)`, so every delete affordance is hidden
-   * rather than offered and refused. */
-  handleDeleteEntries?: (instanceIds: string[]) => void;
+  /** Asks before removing one entry, or says who can. */
+  handleRemoveEntry: (instanceId: string) => void;
+  /** Several at once; absent for anybody but a manager. */
+  handleRemoveEntries?: (instanceIds: string[]) => void;
   handleRenameInstance?: (instanceId: string, changes: EntryIdentityChanges) => Promise<void>;
   projectId: string;
   articleId: string;
@@ -117,7 +115,7 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
   });
   // Question coordinates follow the existing entry tree and registry order;
   // the section registry remains the owner of section progress and jumps.
-  const questions: ReviewQuestion[] = [];
+  const questions: (ReviewQuestion & {needsLook: boolean})[] = [];
   const visited = new Set<string>();
   const walk = (entity: ExtractionEntityTypeWithFields, parent: string | null) => {
     if (visited.has(entity.id)) return;
@@ -126,7 +124,15 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
     const children = props.entityTypes.filter(item => item.parent_entity_type_id === entity.id);
     const active = entries.find(item => item.id === activeEntryId);
     const rendered = entity.cardinality === 'many' && children.length ? (active ? [active] : []) : entries;
-    for (const instance of rendered) for (const field of entity.fields) questions.push({instanceId: instance.id, fieldId: field.id, sectionId: entity.id, label: field.label, allowsNoInformation: field.allows_no_information !== false, pending: field.is_required && isEmptyValue(props.values[coordKey(instance.id, field.id)])});
+    for (const instance of rendered) for (const field of entity.fields) {
+      const key = coordKey(instance.id, field.id);
+      const value = props.values[key];
+      const suggestion = props.aiSuggestions[key];
+      questions.push({instanceId: instance.id, fieldId: field.id, sectionId: entity.id, label: field.label,
+        allowsNoInformation: field.allows_no_information !== false, pending: field.is_required && isEmptyValue(value),
+        needsLook: needsLookAfterAI(suggestion, value)
+          && !props.reviewDecisions?.isAccepted({instanceId: instance.id, fieldId: field.id, id: suggestion.id, value: suggestion.value})});
+    }
     if (active) for (const child of children) walk(child, active.id);
   };
   for (const root of roots) walk(root, null);
@@ -174,11 +180,10 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
     onRefreshInstances: props.onRefreshInstances,
     registerSection,
     onAddEntry: props.handleAddInstance,
-    onRemoveInstance: props.handleRemoveInstance,
-    onDeleteEntries: props.handleDeleteEntries,
+    onRemoveEntry: props.handleRemoveEntry,
+    onRemoveEntries: props.handleRemoveEntries,
     onRenameInstance: props.handleRenameInstance ?? (async () => {}),
     onOpenRenameDialog: props.handleOpenRenameDialog,
-    onOpenRemoveDialog: props.handleOpenRemoveDialog,
     activeEntries: props.activeEntries,
     setActiveEntry: props.setActiveEntry,
   };
@@ -214,7 +219,7 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
                 key={entityType.id}
                 ref={(el) => registerSection(entityType.id, el)}
                 tabIndex={-1}
-                className="scroll-mt-4 outline-hidden"
+                className={cn('outline-hidden', review ? 'scroll-mt-12' : 'scroll-mt-4')}
               >
                 <SectionAccordion
                   presentation={props.presentation}
@@ -235,7 +240,6 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
                   selectSuggestion={props.selectSuggestion}
                   getSuggestionsHistory={props.getSuggestionsHistory}
                   onAddInstance={() => props.handleAddInstance(entityType.id, null)}
-                  onRemoveInstance={props.handleRemoveInstance}
                   onRenameInstance={props.handleRenameInstance}
                   onExtractionComplete={props.onExtractionComplete}
                 />

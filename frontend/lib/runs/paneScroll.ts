@@ -9,7 +9,7 @@
  * the rail to -616px. So we move the one element that is meant to move.
  */
 
-/** Matches the `scroll-mt-4` the section wrappers carry. */
+/** Space kept above a target that sets no `scroll-mt-*`, or is too tall to centre. */
 const TOP_GAP = 16;
 /** `nearest` leaves room for a focus ring. */
 const RING = 4;
@@ -60,6 +60,9 @@ export function scrollIntoPane(el: HTMLElement, block: 'start' | 'center' | 'nea
     else if (below > 0) pane.scrollTop += Math.min(above, below);
     return;
   }
-  const gap = block === 'center' ? Math.max((view.height - target.height) / 2, TOP_GAP) : TOP_GAP;
+  // `start` keeps the element's own `scroll-mt-*`: what is sticky above it, only its owner knows.
+  const gap = block === 'center'
+    ? Math.max((view.height - target.height) / 2, TOP_GAP)
+    : Number.parseFloat(getComputedStyle(el).scrollMarginTop) || TOP_GAP;
   pane.scrollTop += target.top - view.top - gap;
 }
