@@ -78,7 +78,7 @@ shipped_on: '2026-05-24'
 | `specs/006-zotero-articles-sync/` | `docs/superpowers/specs/archive/legacy-spec-kit/006-zotero-articles-sync/` | Single spec surface |
 | `specs/008-unified-evaluation-model/` | `docs/superpowers/specs/archive/legacy-spec-kit/008-unified-evaluation-model/` | Cancelled — stack dropped 2026-04-27 |
 | `specs/009-extraction-excel-export/` | `docs/superpowers/specs/archive/legacy-spec-kit/009-extraction-excel-export/` | Single spec surface |
-| `docs/superpowers/plans/2026-05-24-render-to-railway-migration.md` | `docs/superpowers/plans/archive/2026-05-24-render-to-railway/plan.md` | Already shipped |
+| `docs/superpowers/plans/archive/2026-05-24-render-to-railway/` | `docs/superpowers/plans/archive/2026-05-24-render-to-railway/plan.md` | Already shipped |
 
 ### To create
 
@@ -125,13 +125,13 @@ shipped_on: '2026-05-24'
 - `docs/reference/deployment.md` (verify render-free, add frontmatter)
 - `docs/reference/migrations.md` (add frontmatter)
 - `docs/reference/test-strategy.md` (add frontmatter)
-- `docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` (add frozen banner + frontmatter)
-- `docs/superpowers/specs/2026-04-27-sidebar-revitalization-design.md` (frontmatter)
-- `docs/superpowers/specs/2026-04-28-pdf-viewer-database-requirements.md` (frontmatter)
-- `docs/superpowers/specs/2026-05-03-screening-and-imports-design.md` (frontmatter)
-- `docs/superpowers/specs/2026-05-19-architectural-quality-autoloop-design.md` (frontmatter)
-- `docs/superpowers/specs/2026-05-22-dark-light-ux-tokenization-design.md` (frontmatter)
-- `docs/superpowers/specs/2026-05-22-preflight-slash-command-design.md` (frontmatter)
+- `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` (add frozen banner + frontmatter)
+- `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-sidebar-revitalization-design.md` (frontmatter)
+- `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-28-pdf-viewer-database-requirements.md` (frontmatter)
+- `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-05-03-screening-and-imports-design.md` (frontmatter)
+- `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-05-19-architectural-quality-autoloop-design.md` (frontmatter)
+- `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-22-dark-light-ux-tokenization-design.md` (frontmatter)
+- `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-22-preflight-slash-command-design.md` (frontmatter)
 - `docs/superpowers/plans/*.md` (active plans get frontmatter)
 - `docs/superpowers/quality-runs/README.md` (frontmatter)
 - `docs/superpowers/design-system/sidebar-and-panels.md` (frontmatter)
@@ -629,7 +629,7 @@ git commit -m "chore: stop tracking playwright-report and test-results artefacts
 ### Task 1.3 — Archive the Render→Railway plan (shipped)
 
 **Files:**
-- Move: `docs/superpowers/plans/2026-05-24-render-to-railway-migration.md` → `docs/superpowers/plans/archive/2026-05-24-render-to-railway/plan.md`
+- Move: `docs/superpowers/plans/archive/2026-05-24-render-to-railway/` → `docs/superpowers/plans/archive/2026-05-24-render-to-railway/plan.md`
 - Create: `docs/superpowers/plans/archive/2026-05-24-render-to-railway/README.md`
 
 - [ ] **Step 1: Create the archive folder and move the plan**
@@ -638,7 +638,7 @@ Run:
 
 ```bash
 mkdir -p docs/superpowers/plans/archive/2026-05-24-render-to-railway
-git mv docs/superpowers/plans/2026-05-24-render-to-railway-migration.md \
+git mv docs/superpowers/plans/archive/2026-05-24-render-to-railway/ \
        docs/superpowers/plans/archive/2026-05-24-render-to-railway/plan.md
 ```
 
@@ -970,7 +970,7 @@ quadrant that matches what you need.
 > Start here if you are new. Each tutorial takes you from zero to a
 > known-good outcome.
 
-_None yet — see the root [`README.md`](../README.md) for setup until a real
+_None yet — see the root [`README.md`](../../../../../README.md) for setup until a real
 tutorial lives here._
 
 ## How-to guides — *task recipes*
@@ -995,27 +995,27 @@ tutorial lives here._
 
 | Doc | What it explains |
 |---|---|
-| [ADR index](./adr/) | Architecture decisions (MADR 4.0) |
+| [ADR index](../../../../adr/) | Architecture decisions (MADR 4.0) |
 | [Roadmap pointer](./ROADMAP.md) | Active milestones and link to GitHub Projects |
 
 ## Internal tooling
 
 | Path | Purpose |
 |---|---|
-| [`docs/superpowers/specs/`](./superpowers/specs/) | Active design specs |
-| [`docs/superpowers/plans/`](./superpowers/plans/) | Active implementation plans |
-| [`docs/superpowers/quality-runs/`](./superpowers/quality-runs/) | Outputs of the architectural quality autoloop |
-| [`docs/superpowers/design-system/`](./superpowers/design-system/) | Component design briefs |
-| [`docs/design-references/`](./design-references/) | Visual references (Linear UX) |
+| [`docs/superpowers/specs/`](../../../specs/) | Active design specs |
+| [`docs/superpowers/plans/`](../../) | Active implementation plans |
+| [`docs/superpowers/quality-runs/`](../../../quality-runs/) | Outputs of the architectural quality autoloop |
+| [`docs/superpowers/design-system/`](../../../design-system/) | Component design briefs |
+| [`docs/design-references/`](../../../../design-references/) | Visual references (Linear UX) |
 
 ## Community files
 
 | File | Lives in |
 |---|---|
-| Contributing | [`.github/CONTRIBUTING.md`](../.github/CONTRIBUTING.md) |
-| Code of Conduct | [`.github/CODE_OF_CONDUCT.md`](../.github/CODE_OF_CONDUCT.md) |
-| Security policy | [`.github/SECURITY.md`](../.github/SECURITY.md) |
-| Support | [`.github/SUPPORT.md`](../.github/SUPPORT.md) |
+| Contributing | [`.github/CONTRIBUTING.md`](../../../../../.github/CONTRIBUTING.md) |
+| Code of Conduct | [`.github/CODE_OF_CONDUCT.md`](../../../../../.github/CODE_OF_CONDUCT.md) |
+| Security policy | [`.github/SECURITY.md`](../../../../../.github/SECURITY.md) |
+| Support | [`.github/SUPPORT.md`](../../../../../.github/SUPPORT.md) |
 
 ## Doc conventions
 
@@ -1052,18 +1052,18 @@ Hosting: Railway (backend + worker + Redis) + Vercel (frontend) + Supabase
 ## Read these first if you are an AI agent
 
 - [README.md](README.md) — project overview, quickstart, scripts
-- [CLAUDE.md](CLAUDE.md) — recent changes, active stack, current spec pointer
+- [CLAUDE.md](../../../../../CLAUDE.md) — recent changes, active stack, current spec pointer
 - [.claude/CLAUDE.md](.claude/CLAUDE.md) — project conventions for AI assistants
 - [.specify/memory/constitution.md](.specify/memory/constitution.md) — non-negotiable architectural principles
-- [docs/README.md](docs/README.md) — Diátaxis-organised doc index
+- [docs/README.md](../../../../README.md) — Diátaxis-organised doc index
 
 ## Then, depending on what you are touching
 
-- Database / migrations → [docs/reference/migrations.md](docs/reference/migrations.md)
-- Extraction or quality-assessment → [docs/reference/extraction-hitl-architecture.md](docs/reference/extraction-hitl-architecture.md)
-- Deployment → [docs/reference/deployment.md](docs/reference/deployment.md)
-- Tests → [docs/reference/test-strategy.md](docs/reference/test-strategy.md)
-- An architectural decision → [docs/adr/](docs/adr/)
+- Database / migrations → [docs/reference/migrations.md](../../../../reference/migrations.md)
+- Extraction or quality-assessment → [docs/reference/extraction-hitl-architecture.md](../../../../reference/extraction-hitl-architecture.md)
+- Deployment → [docs/reference/deployment.md](../../../../reference/deployment.md)
+- Tests → [docs/reference/test-strategy.md](../../../../reference/test-strategy.md)
+- An architectural decision → [docs/adr/](../../../../adr/)
 
 ## Do not read these (archived / generated)
 
@@ -1182,7 +1182,7 @@ owner: '@raphaelfh'
 spec_number: '001'
 ---
 
-> **Status:** Shipped · Archived 2026-05-24. Do not edit. See [`docs/reference/migrations.md`](../../../../../reference/migrations.md) for the current migration strategy.
+> **Status:** Shipped · Archived 2026-05-24. Do not edit. See [`docs/reference/migrations.md`](../../../../reference/migrations.md) for the current migration strategy.
 
 ```
 
@@ -1535,7 +1535,7 @@ make urls
 | <http://localhost:8000/api/v1/docs> | OpenAPI / Swagger UI |
 | <http://127.0.0.1:54323> | Supabase Studio |
 
-For manual setup (without `make`), see [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md).
+For manual setup (without `make`), see [`.github/CONTRIBUTING.md`](../../../../../.github/CONTRIBUTING.md).
 
 ## Common commands
 
@@ -1547,24 +1547,24 @@ For manual setup (without `make`), see [`.github/CONTRIBUTING.md`](.github/CONTR
 | `make db-fresh` | Reset + migrate + seed (idempotent) |
 | `npm test` / `npm run test:run` / `npm run test:coverage` | Frontend Vitest |
 | `npm run lint` / `npm run build` / `npm run dev` | Frontend ESLint / production build / dev server |
-| `npx playwright test` | E2E suite (see [`frontend/e2e/README.md`](frontend/e2e/README.md)) |
+| `npx playwright test` | E2E suite (see [`frontend/e2e/README.md`](../../../../../frontend/e2e/README.md)) |
 
 ## Documentation
 
-- 📖 [Documentation index](docs/README.md) — Diátaxis-organised site map.
-- 🚀 [Deployment reference](docs/reference/deployment.md) — Railway + Vercel topology, env vars, rollback.
-- 🧱 [Extraction + HITL architecture](docs/reference/extraction-hitl-architecture.md) — canonical schema, run lifecycle.
-- 🛢️ [Migration strategy](docs/reference/migrations.md) — Alembic vs Supabase split, squash recipe.
-- ✅ [Test strategy](docs/reference/test-strategy.md) — load-bearing tests.
-- 🧭 [ADRs](docs/adr/) — recorded architecture decisions.
-- 🗺️ [Roadmap](docs/ROADMAP.md) — milestones + link to GitHub Projects.
+- 📖 [Documentation index](../../../../README.md) — Diátaxis-organised site map.
+- 🚀 [Deployment reference](../../../../reference/deployment.md) — Railway + Vercel topology, env vars, rollback.
+- 🧱 [Extraction + HITL architecture](../../../../reference/extraction-hitl-architecture.md) — canonical schema, run lifecycle.
+- 🛢️ [Migration strategy](../../../../reference/migrations.md) — Alembic vs Supabase split, squash recipe.
+- ✅ [Test strategy](../../../../reference/test-strategy.md) — load-bearing tests.
+- 🧭 [ADRs](../../../../adr/) — recorded architecture decisions.
+- 🗺️ [Roadmap](../../../../ROADMAP.md) — milestones + link to GitHub Projects.
 
 ### Community
 
-- [Contributing](.github/CONTRIBUTING.md)
-- [Code of Conduct](.github/CODE_OF_CONDUCT.md)
-- [Security policy](.github/SECURITY.md)
-- [Support](.github/SUPPORT.md)
+- [Contributing](../../../../../.github/CONTRIBUTING.md)
+- [Code of Conduct](../../../../../.github/CODE_OF_CONDUCT.md)
+- [Security policy](../../../../../.github/SECURITY.md)
+- [Support](../../../../../.github/SUPPORT.md)
 
 ## Project layout
 
@@ -1608,14 +1608,14 @@ prumo/
 | Redis | Railway managed plugin |
 | Postgres + Auth + Storage | Supabase |
 
-See [`docs/reference/deployment.md`](docs/reference/deployment.md) for the
+See [`docs/reference/deployment.md`](../../../../reference/deployment.md) for the
 topology diagram, full environment-variable reference, deploy gates,
 rollback procedure, and the CI coverage constraint.
 
 ## License
 
 Prumo is released under the **GNU Affero General Public License v3.0 (AGPL-3.0-only)**.
-See [`LICENSE`](LICENSE) for the full text.
+See [`LICENSE`](../../../../../LICENSE) for the full text.
 
 ## Acknowledgements
 
@@ -1749,11 +1749,11 @@ fast path is `make db-fresh` from the repo root.
 
 ## Architecture references
 
-- [Migration strategy](../docs/reference/migrations.md) — Alembic owns `public`, Supabase CLI owns `auth`/`storage`. Hand-write migrations, one logical change each, RLS on every new table.
-- [Extraction + HITL architecture](../docs/reference/extraction-hitl-architecture.md) — schema, run lifecycle, RLS posture.
-- [Deployment](../docs/reference/deployment.md) — Railway topology, env vars, gunicorn timeouts, rollback.
+- [Migration strategy](../../../../reference/migrations.md) — Alembic owns `public`, Supabase CLI owns `auth`/`storage`. Hand-write migrations, one logical change each, RLS on every new table.
+- [Extraction + HITL architecture](../../../../reference/extraction-hitl-architecture.md) — schema, run lifecycle, RLS posture.
+- [Deployment](../../../../reference/deployment.md) — Railway topology, env vars, gunicorn timeouts, rollback.
 - [Extraction E2E observability](../docs/how-to/observability-extraction.md) — `trace_id`, `run_id`, `db_duration_ms`.
-- [ADRs](../docs/adr/) — recorded architecture decisions.
+- [ADRs](../../../../adr/) — recorded architecture decisions.
 - [Constitution](../.specify/memory/constitution.md) — non-negotiable architectural principles (layered architecture, DI first, split migration ownership, security by design, typed everything).
 
 ## Docker
@@ -1768,7 +1768,7 @@ Dockerfile and tags it internally.)
 
 ## License
 
-AGPL-3.0 — see [`LICENSE`](../LICENSE).
+AGPL-3.0 — see [`LICENSE`](../../../../../LICENSE).
 ```
 
 - [ ] **Step 2: Lint and link-check**
@@ -2055,7 +2055,7 @@ This guide explains how to load seed data after the schema migrations run.
 
 - **CHARMS v1.1** — global extraction template (`kind=extraction`) for
   prediction-model data. ~14 entity types, ~80 fields. Helper:
-  `seed_charms()` in [`backend/app/seed.py`](../../backend/app/seed.py).
+  `seed_charms()` in [`backend/app/seed.py`](../../../../../backend/app/seed.py).
   Split into study-level fields (entered once per article) and per-model
   fields (entered once per evaluated model) since 2026-05-17.
 - **PROBAST** — global quality-assessment template
@@ -2071,7 +2071,7 @@ This guide explains how to load seed data after the schema migrations run.
 > `extraction_templates_global`. When the frontend opens an assessment via
 > `POST /api/v1/hitl/sessions` with `kind=quality_assessment`, the backend
 > clones the template into `project_extraction_templates` (idempotent).
-> See [`docs/reference/extraction-hitl-architecture.md`](../reference/extraction-hitl-architecture.md)
+> See [`docs/reference/extraction-hitl-architecture.md`](../../../../reference/extraction-hitl-architecture.md)
 > for the full flow.
 
 ## Local development
@@ -2182,7 +2182,7 @@ psql "$DATABASE_URL" -c "SELECT name FROM extraction_templates_global;"
 
 ## References
 
-- Seed script: [`backend/app/seed.py`](../../backend/app/seed.py)
+- Seed script: [`backend/app/seed.py`](../../../../../backend/app/seed.py)
 - Makefile target: `seed` (search the Makefile for `seed:`)
 - PROBAST source: <https://www.probast.org/>
 - CHARMS source: <https://bmcmedresmethodol.biomedcentral.com/articles/10.1186/s12874-023-01849-0>
@@ -2247,7 +2247,7 @@ git commit -m "docs(how-to): move extraction-e2e-observability to Diátaxis how-
 ### Task 6.8 — Add frozen banner to the canonical HITL design spec
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md`
+- Modify: `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md`
 
 - [ ] **Step 1: Prepend frontmatter + frozen banner**
 
@@ -2261,14 +2261,14 @@ shipped_on: '2026-04-27'
 
 > **Status:** Frozen — do not edit. Shipped 2026-04-27.
 > For the current state of the extraction + HITL stack, see
-> [`docs/reference/extraction-hitl-architecture.md`](../../reference/extraction-hitl-architecture.md).
+> [`docs/reference/extraction-hitl-architecture.md`](../../../../reference/extraction-hitl-architecture.md).
 
 ```
 
 - [ ] **Step 2: Commit**
 
 ```bash
-git add docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md
+git add docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md
 git commit -m "docs(superpowers): freeze 2026-04-27 HITL design spec"
 ```
 
@@ -2554,7 +2554,7 @@ density, low chrome, ratio-driven type, ASCII-style information hierarchy.
 These are **references, not specifications**. Treat them as a vocabulary
 for design discussions — "we want this kind of density / contrast /
 spacing" — and pair them with the prumo design system docs under
-[`docs/superpowers/design-system/`](../superpowers/design-system/).
+[`docs/superpowers/design-system/`](../../../design-system/).
 
 For component-level rules, see the `frontend-ux` and `ui-styling` skills
 under `.claude/skills/`.
@@ -2860,7 +2860,7 @@ SQLAlchemy-autogenerate unusable (Supabase CLI).
 
 ## More Information
 
-- [Migration strategy](../reference/migrations.md)
+- [Migration strategy](../../../../reference/migrations.md)
 - [Constitution §III. Split Migration Ownership](../../.specify/memory/constitution.md)
 ```
 
@@ -2943,9 +2943,9 @@ Implemented across migrations `0010` → `0018` (2026-04-27 → 2026-04-28).
 
 ## More Information
 
-- [Extraction + HITL architecture](../reference/extraction-hitl-architecture.md)
-- [Original design spec (frozen)](../superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md)
-- [Cancelled spec/008 placeholder](../superpowers/specs/archive/legacy-spec-kit/008-unified-evaluation-model/spec.md)
+- [Extraction + HITL architecture](../../../../reference/extraction-hitl-architecture.md)
+- [Original design spec (frozen)](../../../specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md)
+- [Cancelled spec/008 placeholder](../../../specs/archive/legacy-spec-kit/008-unified-evaluation-model/spec.md)
 ```
 
 - [ ] **Step 2: Commit**
@@ -3014,8 +3014,8 @@ Redis plugin.
 
 ## More Information
 
-- [Deployment reference](../reference/deployment.md)
-- [Archived plan](../superpowers/plans/archive/2026-05-24-render-to-railway/plan.md)
+- [Deployment reference](../../../../reference/deployment.md)
+- [Archived plan](../2026-05-24-render-to-railway/plan.md)
 - [`railway.toml`](../../railway.toml)
 ```
 
@@ -3078,7 +3078,7 @@ release their modifications under the same licence.
 
 ## More Information
 
-- License text: [`LICENSE`](../../LICENSE)
+- License text: [`LICENSE`](../../../../../LICENSE)
 - AGPL FAQ: <https://www.gnu.org/licenses/agpl-3.0.html>
 ```
 
@@ -3152,7 +3152,7 @@ development workflow:
 
 ## More Information
 
-- [Quality runs index](../superpowers/quality-runs/README.md)
+- [Quality runs index](../../../quality-runs/README.md)
 - Skill: `.claude/skills/architectural-quality-loop`
 - [Original design spec](../superpowers/specs/2026-05-19-architectural-quality-autoloop-design.md)
 ```
@@ -3196,7 +3196,7 @@ Find-and-replace in `CLAUDE.md`:
 | `docs/architecture/migrations.md` | `docs/reference/migrations.md` |
 | `docs/architecture/deployment.md` | `docs/reference/deployment.md` |
 | `docs/architecture/test-strategy.md` | `docs/reference/test-strategy.md` |
-| `docs/superpowers/specs/2026-04-27-extraction-hitl-and-qa-design.md` | (unchanged — that path stays) |
+| `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-27-extraction-hitl-and-qa-design.md` | (unchanged — that path stays) |
 
 - [ ] **Step 3: Add a new "Documentation index" section**
 
@@ -3205,11 +3205,11 @@ Insert at the top after the introduction:
 ```markdown
 ## Documentation index
 
-- [`docs/README.md`](docs/README.md) — full Diátaxis-organised index.
-- [`docs/adr/`](docs/adr/) — recorded architecture decisions (MADR 4.0).
-- [`docs/reference/`](docs/reference/) — schema, deployment, migrations, tests.
-- [`docs/how-to/`](docs/how-to/) — seed database, observability.
-- [`llms.txt`](llms.txt) — agent entry point.
+- [`docs/README.md`](../../../../README.md) — full Diátaxis-organised index.
+- [`docs/adr/`](../../../../adr/) — recorded architecture decisions (MADR 4.0).
+- [`docs/reference/`](../../../../reference/) — schema, deployment, migrations, tests.
+- [`docs/how-to/`](../../../../how-to/) — seed database, observability.
+- [`llms.txt`](../../../../../llms.txt) — agent entry point.
 ```
 
 - [ ] **Step 4: Commit**
@@ -3473,7 +3473,7 @@ frontmatter, staleness) must pass.
 ### Task 11.5 — Update the plan's status to `shipped`
 
 **Files:**
-- Modify: this plan file (`docs/superpowers/plans/2026-05-24-documentation-overhaul-2026.md`)
+- Modify: this plan file (`docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-05-24-documentation-overhaul-2026.md`)
 
 - [ ] **Step 1: Update the frontmatter**
 
@@ -3489,7 +3489,7 @@ shipped_on: 'YYYY-MM-DD'
 - [ ] **Step 2: Commit**
 
 ```bash
-git add docs/superpowers/plans/2026-05-24-documentation-overhaul-2026.md
+git add docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-05-24-documentation-overhaul-2026.md
 git commit -m "docs(plan): mark documentation-overhaul-2026 as shipped"
 ```
 
@@ -3509,7 +3509,7 @@ gh pr create --title "docs: 2026 documentation overhaul" --body "$(cat <<'EOF'
 - ROADMAP migrated to a thin pointer + GitHub Project link.
 - Render references and `LICENSE.txt` removed.
 
-Implements plan: [`docs/superpowers/plans/2026-05-24-documentation-overhaul-2026.md`](docs/superpowers/plans/2026-05-24-documentation-overhaul-2026.md).
+Implements plan: [`docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-05-24-documentation-overhaul-2026.md`](2026-05-24-documentation-overhaul-2026.md).
 
 ## Test plan
 
@@ -3537,7 +3537,7 @@ Wait for `docs-ci` to finish; if any job fails, fix the underlying doc and push 
 
 ## Execution handoff
 
-Plan complete and saved to `docs/superpowers/plans/2026-05-24-documentation-overhaul-2026.md`.
+Plan complete and saved to `docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-05-24-documentation-overhaul-2026.md`.
 
 Two execution options:
 

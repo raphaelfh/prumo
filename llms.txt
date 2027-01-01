@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-06-20
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
 # prumo — entry point for AI agents
 
-Prumo is a systematic-review / meta-analysis platform. Backend: Python 3.11 +
+Prumo is a systematic-review / meta-analysis platform. Backend: Python 3.11+,
 FastAPI + Celery + Postgres (Supabase). Frontend: React 19 + TypeScript + Vite.
 Hosting: Coolify on a VPS (backend + worker + Redis) + Vercel (frontend) +
 Supabase `sa-east-1` (Postgres + Auth + Storage).
@@ -14,7 +14,7 @@ Supabase `sa-east-1` (Postgres + Auth + Storage).
 ## Read these first if you are an AI agent
 
 - [README.md](README.md) — project overview, quickstart, scripts
-- [AGENTS.md](AGENTS.md) — stack, commands, hard rules, current focus
+- [AGENTS.md](AGENTS.md) — stack, commands, hard rules
   (layer conventions in `backend/AGENTS.md` and `frontend/AGENTS.md`)
 - [docs/reference/constitution.md](docs/reference/constitution.md) — non-negotiable architectural principles
 - [docs/README.md](docs/README.md) — Diátaxis-organised doc index
@@ -25,6 +25,7 @@ Supabase `sa-east-1` (Postgres + Auth + Storage).
 - Extraction or quality-assessment → [docs/reference/extraction-hitl-architecture.md](docs/reference/extraction-hitl-architecture.md)
 - Deployment → [docs/reference/deployment.md](docs/reference/deployment.md)
 - Tests → [docs/reference/test-strategy.md](docs/reference/test-strategy.md)
+- What is open or left out on purpose → [docs/ROADMAP.md](docs/ROADMAP.md)
 - An architectural decision → [docs/adr/](docs/adr/)
 
 ## Do not read these (archived / generated)

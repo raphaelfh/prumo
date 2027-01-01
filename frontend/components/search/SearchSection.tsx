@@ -4,7 +4,7 @@ import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import {useForm, useFormState} from 'react-hook-form';
 import {useLocation, useNavigationType, useSearchParams} from 'react-router';
 
-import {RISImportDialog} from '@/components/articles/RISImportDialog';
+import {FileImportDialogs, type FileImportMethod} from '@/components/articles/FileImportDialogs';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {AddSearchMenu} from '@/components/search/AddSearchMenu';
@@ -47,7 +47,7 @@ import {
 } from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {sourceGroups} from '@/lib/search/sourceGroups';
-import {localToday, searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
+import {localToday, searchSourceLabel, type GivenSearch, type ImportSearch, type SearchSource} from '@/lib/search/sources';
 import {updateNotes} from '@/lib/search/updateNotes';
 import type {SearchStarted, SearchRow} from '@/services/searchService';
 import {usePubmedImportRuns, type RunFrom} from '@/stores/pubmedImportRuns';
@@ -88,11 +88,12 @@ type LoggedSearch = {id: string; source: NonNullable<ImportSearch['source']>; na
  * dialog only once the list has been read, so nothing stays locked in it.
  */
 interface Files {
-  open: boolean;
+  /** The dialog that is open: one for PubMed's own files, one for every RIS file. */
+  method: FileImportMethod | null;
   key: string;
   searchId: string | null;
   /** `null`: *Import files*, which asks for the source. */
-  forSearch: {search: ImportSearch; name: string; searchedOn: string} | null;
+  forSearch: GivenSearch | null;
   fromPanel: boolean;
   /** The button that opened it: the dialog has no trigger of its own to give the focus back to. */
   opener: HTMLElement | null;
@@ -422,7 +423,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     opener: HTMLElement | null,
   ) =>
     setFiles((current) => ({
-      open: true,
+      method: 'ris',
       key:
         current && current.searchId === searchId && searchId
           ? current.key
@@ -446,7 +447,7 @@ export function SearchSection({projectId}: {projectId: string}) {
 
   /** One key: a file that stopped goes on when the dialog is opened again. */
   const importFiles = (opener: HTMLElement) =>
-    setFiles({open: true, key: 'import', searchId: null, forSearch: null, fromPanel: false, opener});
+    setFiles({method: 'ris', key: 'import', searchId: null, forSearch: null, fromPanel: false, opener});
 
   const openChange = (row: SearchRow, dialog: Change['dialog']) =>
     setChange((current) => ({row, dialog, load: (current?.load ?? 0) + 1}));
@@ -540,18 +541,23 @@ export function SearchSection({projectId}: {projectId: string}) {
         />
       )}
       {files && canReview && (
-        <RISImportDialog
+        <FileImportDialogs
           key={files.key}
-          open={files.open}
-          onOpenChange={(open) => setFiles((current) => current && {...current, open})}
+          method={files.method}
+          onMethodChange={(method) => setFiles((current) => current && {...current, method})}
           projectId={projectId}
           forSearch={files.forSearch ?? undefined}
           onCloseAutoFocus={(event) => {
             const {opener, fromPanel, searchId} = files;
             // A saved search replaces the panel's Add file, a lost answer disables it, a withdrawal removes a row's.
             const row = searchId ? `[data-search-id="${searchId}"]` : '[data-add-search]';
-            const fallback = fromPanel ? '[data-log-heading]' : row;
-            returnFocus(event, opener, () => document.querySelector<HTMLElement>(fallback));
+            returnFocus(
+              event,
+              opener,
+              () =>
+                (fromPanel && document.querySelector<HTMLElement>('[data-log-heading]')) ||
+                document.querySelector<HTMLElement>(row),
+            );
           }}
           onSearch={(search) => {
             if (files.forSearch && !files.fromPanel) return;
@@ -575,6 +581,12 @@ export function SearchSection({projectId}: {projectId: string}) {
           }}
           onAnswerLost={() => {
             if (files.fromPanel) setLog((current) => ({...current, lostAt: Date.now()}));
+          }}
+          // One PubMed file holds the whole search, so the panel is done: its row shows the import.
+          onPubmedStarted={() => {
+            forgetEndedRuns();
+            ask();
+            if (files.fromPanel) guard.done();
           }}
         />
       )}
@@ -661,7 +673,7 @@ export function SearchSection({projectId}: {projectId: string}) {
             registers={groups.registers}
             comparedWith={data.compared_with}
             // A dialog gives the focus back to its row; a search just saved takes it.
-            focusId={change?.row.id ?? (files?.open ? files.searchId : null) ?? toFocus?.id ?? null}
+            focusId={change?.row.id ?? (files?.method ? files.searchId : null) ?? toFocus?.id ?? null}
             canReview={data.can_review}
             pubmed={{
               projectId,

@@ -78,9 +78,9 @@ _LINEAGE: tuple[str, ...] = (
 _NOT_RECORDED = "not recorded"
 
 _MODE_LABELS: dict[ExportMode, str] = {
-    ExportMode.CONSENSUS: "Consensus",
-    ExportMode.SINGLE_USER: "Single user",
-    ExportMode.ALL_USERS: "All users",
+    ExportMode.CONSENSUS: "Published answers",
+    ExportMode.SINGLE_USER: "The answers of one person",
+    ExportMode.ALL_USERS: "The answers of every person, side by side",
 }
 
 

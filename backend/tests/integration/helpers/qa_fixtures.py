@@ -67,6 +67,7 @@ async def seed_finalized_qa_run(
     domain2_consensus: dict | None = None,
     template_schema: dict | None = None,
     domain1_signalling: dict | None = None,
+    domain2_is_overall: bool = False,
 ) -> QAFixture | None:
     """Build a 2-domain QA template + drive a run to FINALIZED.
 
@@ -173,12 +174,13 @@ async def seed_finalized_qa_run(
             )
         )
         # Field 1: the risk-label SELECT verdict — the appraisal field.
+        is_overall = domain2_is_overall and et_id == domain2_et
         db.add(
             ExtractionField(
                 id=verdict_id,
                 entity_type_id=et_id,
-                name="risk_of_bias",
-                label="Risk of bias",
+                name="overall_risk_of_bias" if is_overall else "risk_of_bias",
+                label="Overall risk of bias" if is_overall else "Risk of bias",
                 field_type=ExtractionFieldType.SELECT.value,
                 allowed_values=RISK_LABELS,
                 sort_order=1,

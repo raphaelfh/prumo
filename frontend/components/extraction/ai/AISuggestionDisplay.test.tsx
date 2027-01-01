@@ -4,7 +4,7 @@
  * The backend records a "no information" outcome as a first-class proposal
  * carrying the coded marker ``{value:null, absent_reason:'no_information'}``
  * (ADR-0016). The service preserves that envelope as ``suggestion.value``, so the
- * inline strip renders a QUIET "No information found" indicator for it — never
+ * inline strip renders a QUIET "AI looked and found nothing" indicator for it — never
  * the loud "(empty) · 0%" a real low-confidence suggestion gets — while still
  * exposing the one-click accept/reject actions (decision #3: an abstention is an
  * acceptable proposal; accepting activates the field's disposition). A real value
@@ -47,7 +47,7 @@ function makeSuggestion(over: Partial<AISuggestion>): AISuggestion {
 const NO_INFO = { value: null, absent_reason: 'no_information' };
 
 describe('AISuggestionDisplay — no-information handling', () => {
-  it('renders a quiet "No information found" for a marker value, not "(empty) · 0%"', () => {
+  it('renders a quiet "AI looked and found nothing" for a marker value, not "(empty) · 0%"', () => {
     render(<AISuggestionDisplay suggestion={makeSuggestion({ value: NO_INFO, confidence: 0 })} />);
     expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
     expect(screen.queryByText('(empty)')).not.toBeInTheDocument();
@@ -77,7 +77,7 @@ describe('AISuggestionDisplay — no-information handling', () => {
 
   it('offers one-click accept/reject on the abstention strip (ADR-0016 decision #3)', async () => {
     // The abstention is a first-class acceptable proposal: accepting it writes
-    // the marker into the form and activates the field's "No information"
+    // the marker into the form and activates the field's "Not reported"
     // disposition. Rendering stays quiet (no confidence badge) — only the
     // actions are exposed, exactly like a normal suggestion.
     const onAccept = vi.fn();
@@ -174,7 +174,7 @@ describe('AISuggestionDisplay — markerless abstention (bare null, migration 00
 
   it('an ACCEPTED marker abstention keeps its own copy — the field reads as answered', () => {
     // The hint is specific to the markerless shape; the marker path activates
-    // the field's "No information" disposition, so the input is not blank.
+    // the field's "Not reported" disposition, so the input is not blank.
     render(
       <AISuggestionDisplay
         suggestion={makeSuggestion({ value: NO_INFO, confidence: 0, status: 'accepted' })}

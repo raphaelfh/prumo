@@ -23,6 +23,7 @@ import {t} from "@/lib/copy";
 import type {BatchSectionExtractionRequest} from "@/types/ai-extraction";
 import {getErrorCode, getErrorMessage} from "@/lib/ai-extraction/errors";
 import {showExtractionErrorToast} from "@/hooks/extraction/helpers/showExtractionErrorToast";
+import {explainEngineProblem} from "@/stores/engineProblem";
 import {getModelChildSections, type ModelChildSection} from "./helpers/getModelChildSections";
 import {processSectionsInChunks} from "./helpers/processSectionsInChunks";
 
@@ -210,7 +211,8 @@ export function useBatchSectionExtractionChunked(options?: {
           setError(message);
 
           // A classified failure gets its specific copy; anything else the generic toast.
-          if (!showExtractionErrorToast(code, message)) {
+          const {projectId} = request;
+          if (!explainEngineProblem(code, projectId) && !showExtractionErrorToast(code, message, projectId)) {
             toast.error(`${t('extraction', 'sectionExtractionErrorTitle')}: ${message}`, {duration: 8000});
           }
 

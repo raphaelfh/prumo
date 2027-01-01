@@ -13,18 +13,10 @@ import json
 from collections.abc import Sequence
 
 from app.schemas.audit import AuditEntryRead
+from app.services.exports.csv_cell import csv_cell
 
 AUDIT_EXPORT_CAP = 50_000
 _COLUMNS = list(AuditEntryRead.model_fields)
-_FORMULA_LEADS = ("=", "+", "-", "@", "\t", "\r")
-
-
-def _cell(value: object) -> object:
-    if value is None:
-        return ""
-    if isinstance(value, str) and value.startswith(_FORMULA_LEADS):
-        return "'" + value
-    return value
 
 
 def to_csv(entries: Sequence[AuditEntryRead]) -> str:
@@ -33,7 +25,7 @@ def to_csv(entries: Sequence[AuditEntryRead]) -> str:
     writer.writerow(_COLUMNS)
     for entry in entries:
         dumped = entry.model_dump(mode="json")
-        writer.writerow([_cell(dumped[c]) for c in _COLUMNS])
+        writer.writerow([csv_cell(dumped[c]) for c in _COLUMNS])
     return out.getvalue()
 
 

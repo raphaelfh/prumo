@@ -9,7 +9,7 @@ owner: '@raphaelfh'
 **Date:** 2026-05-24
 **Status:** Draft
 **Authors:** raphaelfh (+ Claude Opus 4.7)
-**Successor of:** `docs/superpowers/plans/2026-05-24-integration-test-pollution-cleanup.md`
+**Successor of:** `docs/superpowers/plans/archive/2026-06-20-governance-sweep/2026-05-24-integration-test-pollution-cleanup.md`
 **Predecessors landed:** PR #137 (self-healing seed), PR #141 (sentinel coherence — concurrency + hitl), PR #142 (sentinel coherence — runs_endpoint_lifecycle, run purge in seed)
 
 ## Context
@@ -230,6 +230,6 @@ Suggested spec name: `docs/superpowers/specs/YYYY-MM-DD-test-infra-phase3-parall
 
 ## References
 
-- Predecessor plan: `docs/superpowers/plans/2026-05-24-integration-test-pollution-cleanup.md`
+- Predecessor plan: `docs/superpowers/plans/archive/2026-06-20-governance-sweep/2026-05-24-integration-test-pollution-cleanup.md`
 - SQLAlchemy 2.0 "Joining a Session into an External Transaction (such as for test suites)" — canonical SAVEPOINT pattern.
 - Migration sources for DEFERRED triggers: `backend/alembic/versions/0004_*.py` (template active version) and `0017_*.py` (entity role parent).

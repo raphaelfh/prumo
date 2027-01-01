@@ -6,7 +6,7 @@
  * would pass a bare `min(3)` here and come back a 422 — and FastAPI's
  * validation 422 is NOT in the ApiResponse envelope (`{"detail": [...]}`, no
  * `error` key), so `apiClient` can only report a generic unknown error. The
- * user would see "Error creating template: <generic>" with no hint that the
+ * user would see "The form was not created: <generic>" with no hint that the
  * name was the problem. Trimming client-side keeps that path unreachable.
  *
  * The inline-message half was previously untestable: `<FormMessage />` never
@@ -42,9 +42,9 @@ function renderDialog() {
   );
 }
 
-const nameInput = () => screen.getByLabelText(/template name/i);
+const nameInput = () => screen.getByLabelText(/form name/i);
 const clickCreate = () =>
-  fireEvent.click(screen.getByRole('button', { name: /create template/i }));
+  fireEvent.click(screen.getByRole('button', { name: /create and add questions/i }));
 
 async function submitName(name: string) {
   renderDialog();
@@ -69,7 +69,7 @@ describe('CreateCustomTemplateDialog name validation', () => {
     createCustomTemplate.mockClear();
     createCustomTemplate.mockResolvedValue({
       ok: true,
-      data: { templateId: 't1', entityTypesAdded: 0, fieldsAdded: 0 },
+      data: { templateId: 't1', entityTypesAdded: 1, fieldsAdded: 0 },
     });
     await submitName('   Diabetes Grid   ');
 
@@ -114,7 +114,7 @@ describe('CreateCustomTemplateDialog validation feedback', () => {
     createCustomTemplate.mockClear();
     createCustomTemplate.mockResolvedValue({
       ok: true,
-      data: { templateId: 't1', entityTypesAdded: 0, fieldsAdded: 0 },
+      data: { templateId: 't1', entityTypesAdded: 1, fieldsAdded: 0 },
     });
     await submitName('ab');
     expect(await screen.findByText(copy.createValidationNameMin)).toBeInTheDocument();

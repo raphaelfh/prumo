@@ -27,7 +27,7 @@ function renderRow(
 }
 
 describe('DispositionRow', () => {
-  it('offers "No information" by default and writes the coded marker', async () => {
+  it('offers "Not reported" by default and writes the coded marker', async () => {
     const user = userEvent.setup();
     const onChange = renderRow({});
     await user.click(screen.getByRole('button', { name: 'dispositionNoInformation' }));
@@ -41,7 +41,7 @@ describe('DispositionRow', () => {
     expect(screen.queryByRole('button', { name: 'dispositionNotEvaluated' })).toBeNull();
   });
 
-  it('hides No information when the field opts OUT (migration 0062)', () => {
+  it('hides "Not reported" when the field opts OUT (migration 0062)', () => {
     // PROBAST+AI 2.1.0 carries "NI" as the fifth signaling ANSWER. Rendering
     // the marker too would give one answer two encodings on the same control,
     // which the full-envelope consensus compare reads as a divergence.
@@ -49,7 +49,7 @@ describe('DispositionRow', () => {
     expect(screen.queryByRole('button', { name: 'dispositionNoInformation' })).toBeNull();
   });
 
-  it('keeps No information when the flag is absent — it was universal pre-0062', () => {
+  it('keeps "Not reported" when the flag is absent — it was universal pre-0062', () => {
     renderRow({});
     expect(screen.getByRole('button', { name: 'dispositionNoInformation' })).toBeInTheDocument();
   });

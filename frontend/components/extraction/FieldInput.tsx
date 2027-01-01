@@ -115,7 +115,7 @@ export function FieldInput(props: FieldInputProps) {
     // A required field the reviewer has not answered yet. `isEmptyValue` is the
     // shared oracle `computeRequiredFieldProgress` counts with, so this accent and
     // the rail's "N required left" can never disagree — and a resolved ADR-0016
-    // marker reads as answered, so recording "No information" quiets the field.
+    // marker reads as answered, so recording "Not reported" quiets the field.
     // Suppressed on read-only runs: a fill-completion CTA is noise on a published
     // view (same rule the nav rail footer already applies).
   const pendingRequired = field.is_required && isEmptyValue(value) && !readOnly;

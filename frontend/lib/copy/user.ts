@@ -9,7 +9,7 @@ export const user = {
     tabIntegrations: 'Integrations',
     tabAbout: 'About',
     tabProfileDesc: 'Personal information and avatar',
-    tabIntegrationsDesc: 'External services and APIs',
+    tabIntegrationsDesc: 'Your keys and accounts at other services that prumo works with.',
 
     // Profile
     profilePicture: 'Profile picture',

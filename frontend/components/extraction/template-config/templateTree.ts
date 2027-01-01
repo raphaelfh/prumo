@@ -59,6 +59,14 @@ export const FIELD_TYPE_OPTIONS: ReadonlyArray<{
   {value: 'boolean', copyKey: 'fieldTypeBoolean'},
 ];
 
+/** A question answered by picking from its own options. */
+export const isChoiceType = (fieldType: string): boolean =>
+  fieldType === 'select' || fieldType === 'multiselect';
+
+/** A choice nobody can answer yet; the server refuses to publish it. */
+export const hasNoOptions = (field: Pick<GridField, 'fieldType' | 'optionCount'>): boolean =>
+  isChoiceType(field.fieldType) && field.optionCount === 0;
+
 export interface TemplateEntityTypeInput {
   id: string;
   name: string;
@@ -170,7 +178,7 @@ export interface GridSection {
   metaKeys: TemplateSectionMetaKey[];
   /** What ONE ENTRY OF THIS SECTION is called: `entry_label ??
    * DEFAULT_ENTRY_NOUN`. Meaningful only when `repeats` — it names the
-   * scope this section opens ("New per-{{noun}} section"). */
+   * scope this section opens ("New section for each {{noun}}"). */
   entryNoun: string;
   /** What one entry of the nearest REPEATING ANCESTOR is called — the
    * scope this section sits IN ("repeats per {{noun}}"). Null at article
@@ -504,6 +512,15 @@ function filterSection(section: GridSection, terms: string[]): GridSection | nul
   return null;
 }
 
+/** The number questions, and the sections that hold one. */
+function keepNumbers(sections: GridSection[]): GridSection[] {
+  return sections.flatMap((section) => {
+    const fields = section.fields.filter((field) => field.fieldType === 'number');
+    const children = keepNumbers(section.children);
+    return fields.length > 0 || children.length > 0 ? [{...section, fields, children}] : [];
+  });
+}
+
 /**
  * Filter-the-grid search (VS Code settings style): non-matching rows are
  * removed rather than merely dimmed, and whitespace-separated terms are
@@ -512,6 +529,7 @@ function filterSection(section: GridSection, terms: string[]): GridSection | nul
 export function filterTemplateTree(
   sections: GridSection[],
   query: string,
+  {onlyNumbers = false}: {onlyNumbers?: boolean} = {},
 ): FilteredTemplateTree {
   // The unfiltered total is already materialised per section; only the
   // filtered result needs a walk (filterSection carries the pre-filter
@@ -519,11 +537,12 @@ export function filterTemplateTree(
   const totalCount = sections.reduce((sum, s) => sum + s.totalFieldCount, 0);
   const terms = normalizeForSearch(query).split(/\s+/).filter(Boolean);
 
-  if (terms.length === 0) {
+  if (terms.length === 0 && !onlyNumbers) {
     return {sections, isFiltering: false, matchCount: totalCount, totalCount};
   }
 
-  const filtered = sections
+  const searched = onlyNumbers ? keepNumbers(sections) : sections;
+  const filtered = searched
     .map((section) => filterSection(section, terms))
     .filter((section): section is GridSection => section !== null);
 

@@ -71,12 +71,14 @@ export const outcome = (
   decision: Decision,
   settledByMe = false,
   reason: string | null = null,
+  settledByName: string | null = null,
 ): Outcome => ({
   kind,
   decision,
   exclusion_reason: reason,
   reasons_differ: false,
   settled_by_me: settledByMe,
+  settled_by_name: settledByName,
 });
 
 const NAMES = ['Barros', 'Costa', 'Dias'];

@@ -11,7 +11,7 @@ import {recoverFocus} from './gridCellModel';
 /** Which cells edit as free text: the label/key columns of FIELD rows,
  * plus every FIELD ghost row ('ghost' — the Enter-chain). Dialog-opening
  * ghosts — the template-level add row (empty sectionId) and the
- * per-group "New per-model section" row (`inlineEditor: false`, B-8 D9)
+ * per-group "New section for each model" row (`inlineEditor: false`, B-8 D9)
  * — keep native button activation; section rows keep native activation
  * (rename ownership is row-local). */
 export function cellKindAt(coord: CellCoord, rows: GridRowShape[]): CellKind {

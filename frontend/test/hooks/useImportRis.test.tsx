@@ -11,7 +11,7 @@ import {articleKeys} from '@/lib/query-keys/articles';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {RisFile} from '@/services/articleImportService';
 
-const FILE: RisFile = {name: 'refs.ris', sha256: 'a'.repeat(64), encoding: 'utf-8', records: [], unreadLines: []};
+const FILE: RisFile = {name: 'refs.ris', sha256: 'a'.repeat(64), encoding: 'utf-8', format: 'ris', records: [], unreadLines: []};
 const SENT = {source: 'embase', searched_on: '2026-12-20'} as const;
 const JOINED = {id: 's1', source: 'embase', source_label: null, searched_on: '2026-12-20'};
 

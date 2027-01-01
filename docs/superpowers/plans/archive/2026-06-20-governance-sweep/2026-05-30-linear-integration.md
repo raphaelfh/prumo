@@ -14,7 +14,7 @@ owner: '@raphaelfh'
 
 **Tech Stack:** Claude Code Routines (Anthropic cloud, Pro/Max plan), `RemoteTrigger` tool (claude.ai routines API), GitHub CLI (`gh`), Linear GitHub integration (native sync), Linear MCP (`mcp.linear.app`).
 
-**Spec:** `docs/superpowers/specs/2026-05-30-linear-integration-design.md`
+**Spec:** `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-30-linear-integration-design.md`
 
 **Reference (must coexist with):** `backend/app/services/linear/feedback_mapping.py` (PR #164, merged `25922fc`).
 

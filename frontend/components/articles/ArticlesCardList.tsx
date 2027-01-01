@@ -5,19 +5,19 @@
 import {Fragment} from "react";
 import {MoreHorizontal} from "lucide-react";
 import {ListRowCard, WindowSpacer} from "@/components/shared/list";
-import {Button} from "@/components/ui/button";
+import {IconButton} from "@/components/patterns/IconButton";
 import {Checkbox} from "@/components/ui/checkbox";
 import {useRecordWindow} from "@/hooks/useRecordWindow";
 import {sourceChip} from "@/lib/articlesListDisplay";
 import {t} from "@/lib/copy";
-import type {Article} from "@/types/article";
+import type {LibraryArticle} from "@/lib/libraryArticle";
 import {ArticleRowMenu, type ArticleRowActions} from "./ArticleRowMenu";
 
 // Pixel height the window estimates with; a card is measured once mounted.
 const CARD_HEIGHT = 82;
 
 interface ArticlesCardListProps {
-    articles: Article[];
+    articles: LibraryArticle[];
     /** The element that scrolls the cards: the window follows its viewport. */
     scroller: HTMLElement | null;
     selectedIds: ReadonlySet<string>;
@@ -48,7 +48,6 @@ export function ArticlesCardList({articles, scroller, selectedIds, actions}: Art
                                         checked={selectedIds.has(article.id)}
                                         onCheckedChange={(checked) => actions.onSelect(article.id, checked as boolean)}
                                         aria-label={t('articles', 'listSelectArticle').replace('{{title}}', article.title ?? t('articles', 'listArticle'))}
-                                        className="h-3.5 w-3.5 rounded-sm"
                                     />
                                 }
                                 title={article.title ?? t('articles', 'listUntitled')}
@@ -66,9 +65,11 @@ export function ArticlesCardList({articles, scroller, selectedIds, actions}: Art
                                         articleId={article.id}
                                         actions={actions}
                                         trigger={
-                                            <Button size="sm" variant="ghost" className="gap-1" onClick={(e) => e.stopPropagation()}>
-                                                <MoreHorizontal className="h-3.5 w-3.5"/>
-                                            </Button>
+                                            <IconButton
+                                                label={t('articles', 'listRowActions')}
+                                                onClick={(e) => e.stopPropagation()}
+                                                icon={<MoreHorizontal/>}
+                                            />
                                         }
                                     />
                                 }

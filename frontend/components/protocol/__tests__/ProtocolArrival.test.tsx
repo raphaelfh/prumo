@@ -110,7 +110,7 @@ describe('arriving to draft', () => {
   });
 
   it.each<[string, Partial<ProtocolDraftState>, PostAnswer, string | RegExp]>([
-    ['no engine', {engine_problem: 'MISSING_API_KEY'}, {status: 409, code: 'MISSING_API_KEY'}, 'Drafting needs an AI engine.'],
+    ['no engine', {engine_problem: 'MISSING_API_KEY'}, {status: 409, code: 'MISSING_API_KEY'}, 'The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.'],
     ['limit reached', LIMITED, {status: 429, code: 'PROTOCOL_DRAFT_LIMIT'}, /^You have used today's AI drafts\./],
     ['no worker', {}, {status: 503}, 'Could not start the draft. Your text is kept.'],
     ['offline', {}, 'offline', 'Could not start the draft. Your text is kept.'],

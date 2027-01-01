@@ -163,9 +163,12 @@ describe('WhoDecides', () => {
     await user.click(await radio(TA, TWO));
 
     expect(await radio(TA, TWO)).toHaveAccessibleDescription(
-      'What Cochrane asks for at full text. Settle differences together.',
+      'Finds more studies than one person. Settle differences together.',
     );
     expect(screen.queryByText(/finds fewer studies/)).toBeNull();
+
+    await user.click(await radio(FT, TWO));
+    expect(await radio(FT, TWO)).toHaveAccessibleDescription('What Cochrane asks for. Settle differences together.');
   });
 
   it('offers no AI choice with an API that has none', async () => {
@@ -355,7 +358,7 @@ describe('WhoDecides', () => {
 
     const dialog = await openStart(user);
     expect(dialog).toHaveTextContent(
-      '3 articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+      '3 articles already have extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
     );
     expect(dialog).not.toHaveTextContent('may enter or leave');
     expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
@@ -400,7 +403,7 @@ describe('WhoDecides', () => {
     const dialog = await openStart(user);
 
     expect(dialog).toHaveTextContent(
-      '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+      '1 article already has extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
     );
     expect(tick(dialog, 'Mark it as selected outside prumo. You find it under Externally selected.')).toBeChecked();
   });

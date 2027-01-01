@@ -79,7 +79,7 @@ test.describe("Extraction template import (global → project)", () => {
     expect(json.data?.entity_type_count).toBeGreaterThan(0);
     expect(json.data?.field_count).toBeGreaterThan(0);
 
-    await expect(page.getByText(/imported successfully/i).first()).toBeVisible({
+    await expect(page.getByText(/the form is added/i).first()).toBeVisible({
       timeout: 30_000,
     });
   });

@@ -1,5 +1,6 @@
 /** The sentences for how a draft was refused or ended: the start box and the notices say the same. */
 import {DraftRefused, REFUSED_AGAIN} from '@/hooks/protocol/useProtocolDraft';
+import {engineProblemOfCode, engineProblemSentence, type EngineProblemCode} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
 import {formatLocalFrom} from '@/lib/format-date';
 import {fieldLabel, isFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
@@ -12,14 +13,6 @@ export const DRAFT_LIMIT = 60_000;
 /** Why no draft can start now, as the state read says it. */
 type EngineBlock = Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'>;
 
-/** The problems a draft can also end with; the limit only ever stops a start. */
-const ENGINE = {
-  MISSING_API_KEY: 'draftNoEngine',
-  ENGINE_RETIRED: 'draftEngineRetired',
-  OWN_ENGINE_RETIRED: 'draftOwnEngineRetired',
-  LLM_ENDPOINT_UNAVAILABLE: 'draftConnectionUnavailable',
-} as const satisfies Record<Exclude<NonNullable<EngineBlock['engine_problem']>, 'PROTOCOL_DRAFT_LIMIT'>, string>;
-
 /** Why a redraw wrote nothing, or a suggestion offered nothing. */
 const AGAIN = {
   QUESTION_CHANGED: 'failedQuestionChanged',
@@ -30,17 +23,18 @@ const AGAIN = {
 } as const;
 
 const FAILURES = {
-  ...ENGINE,
   TIMEOUT: 'draftTimeout',
   STOPPED: 'draftStopped',
   ACCESS_LOST: 'draftAccessLost',
   INVALID_OUTPUT: 'draftFailed',
   DRAFT_FAILED: 'draftFailed',
-} as const satisfies Record<Exclude<NonNullable<ProtocolDraft['error_code']>, keyof typeof AGAIN>, string>;
+} as const satisfies Record<Exclude<NonNullable<ProtocolDraft['error_code']>, keyof typeof AGAIN | EngineProblemCode>, string>;
 
 /** A tab older than the server can be sent a code it does not know: null. */
 function knownFailure(code: NonNullable<ProtocolDraft['error_code']>): string | null {
   if (code in AGAIN) return t('protocolAgain', AGAIN[code as keyof typeof AGAIN]);
+  const engine = engineProblemOfCode(code);
+  if (engine) return engineProblemSentence(engine);
   return code in FAILURES ? t('protocolStart', FAILURES[code as keyof typeof FAILURES]) : null;
 }
 
@@ -74,7 +68,7 @@ export function skippedSentences(draft: ProtocolDraft, labels: ProtocolRead['lab
 /** Why a draft cannot start, in words; null when it can. */
 export function engineSentence({engine_problem: problem, limit_until: until}: EngineBlock): string | null {
   if (problem === null) return null;
-  if (problem !== 'PROTOCOL_DRAFT_LIMIT') return t('protocolStart', ENGINE[problem]);
+  if (problem !== 'PROTOCOL_DRAFT_LIMIT') return engineProblemSentence(problem);
   return fillCopy(t('protocolStart', 'draftLimitReached'), {time: until ? formatLocalFrom(until) : ''});
 }
 
@@ -83,7 +77,7 @@ export function runsOnSentence({model, daily_limit: n}: NonNullable<ProtocolDraf
   return fillCopy(t('protocolStart', n === null ? 'draftRunsOn' : 'draftRunsOnPrumo'), {model, n: String(n)});
 }
 
-export const isEngineCode = (code: string | null): boolean => code !== null && code in ENGINE;
+export const isEngineCode = (code: string | null): boolean => engineProblemOfCode(code) !== null;
 
 /** A link that is seen as one at rest, without weight of its own. */
 export const QUIET_LINK = 'text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground';

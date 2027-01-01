@@ -99,7 +99,7 @@ def test_readme_renders_the_identity_block():
     assert spec.title == "README"
     assert ("Project", "My SR Project") in rows
     assert ("Template", "CHARMS (v3)") in rows
-    assert ("Export mode", "Consensus") in rows
+    assert ("Export mode", "Published answers") in rows
     assert ("Generated at", "2026-06-14T09:30:00+00:00") in rows
     assert ("Articles", 1) in rows
     assert ("Records", 2) in rows

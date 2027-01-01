@@ -786,7 +786,7 @@ steps, see [`docs/architecture/deployment.md`](docs/architecture/deployment.md).
 
 Local development uses Docker Compose — see [`docker-compose.yml`](docker-compose.yml).
 The dev backend env template lives at
-[`backend/.env.example`](backend/.env.example) (the only `.env.*` file
+[`backend/.env.example`](../../../../../backend/.env.example) (the only `.env.*` file
 checked into git — production env vars are documented in
 [`docs/architecture/deployment.md`](docs/architecture/deployment.md)).
 ```

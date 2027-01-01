@@ -16,7 +16,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import {engineProblemOfCode} from "@/lib/ai/engineProblem";
+import {getErrorCode} from "@/lib/ai-extraction/errors";
 import {t} from "@/lib/copy";
+import {explainEngineProblem} from "@/stores/engineProblem";
 import type { Entry } from "@/components/extraction/entries/types";
 import { getModelChildSections, type ModelChildSection } from "./helpers/getModelChildSections";
 import { processSectionsInChunks } from "./helpers/processSectionsInChunks";
@@ -194,6 +197,8 @@ export function useBatchAllModelsSectionsExtraction(options?: {
             return result;
           })().catch((modelError: unknown) => {
               console.error(`[useBatchAllModelsSectionsExtraction] Error in model ${i + 1}:`, modelError);
+              // Every other model would be refused the same way.
+              if (successfulModels === 0 && engineProblemOfCode(getErrorCode(modelError))) throw modelError;
             return null; // null signals failure
           });
 
@@ -214,7 +219,7 @@ export function useBatchAllModelsSectionsExtraction(options?: {
             // successes showed the green toast and refreshed caches for a
             // run that created nothing (#333 on the single-model hook).
             if (modelResult.successfulSections > 0) {
-              successfulModels++;
+              successfulModels += 1;
                 console.warn(`[useBatchAllModelsSectionsExtraction] Model ${i + 1} completed`, {
                 entryName: model.entryName,
                 suggestionsCreated: modelResult.totalSuggestionsCreated,
@@ -291,9 +296,9 @@ export function useBatchAllModelsSectionsExtraction(options?: {
 
           const message = err instanceof Error ? err.message : String(err);
           setError(message);
-          toast.error(`${t('extraction', 'errors_sectionsExtraction')}: ${message}`, {
-            duration: 8000,
-          });
+          if (!explainEngineProblem(getErrorCode(err), params.projectId)) {
+            toast.error(`${t('extraction', 'errors_sectionsExtraction')}: ${message}`, {duration: 8000});
+          }
           setProgress(null);
           throw err;
         })

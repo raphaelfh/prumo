@@ -19,16 +19,9 @@ const STOP_CODE_COPY_KEY: Record<string, AiBatchKey> = {
   AGENT_ENGINE_CHANGED: 'bellStoppedEngineChanged',
 };
 
-const ENGINE_STOP_CODES = new Set(['MISSING_API_KEY', 'ENGINE_RETIRED', 'LLM_ENDPOINT_UNAVAILABLE']);
-
 export function stopCodeMessage(code: string | null): string {
   const key = code == null ? undefined : STOP_CODE_COPY_KEY[code];
   return t('aiBatch', key ?? 'bellStoppedUnknown');
-}
-
-/** A stop the user fixes in the engine settings (vs. an agent guard). */
-export function isEngineStop(code: string | null): boolean {
-  return code != null && ENGINE_STOP_CODES.has(code);
 }
 
 /**

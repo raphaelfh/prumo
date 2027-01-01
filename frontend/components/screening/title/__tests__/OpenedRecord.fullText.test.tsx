@@ -186,8 +186,9 @@ describe('Full text, look again: the reason of an Exclude', () => {
     const {state} = backend({}, {texts: {1: SETTLED}});
     mount(TWO, 'full_text&article=art1');
     await reading('Barros');
-    expect(answers()).toEqual(['Keep Exclude', 'Not retrieved', 'Include']);
-    expect(bar()).toHaveTextContent('Agreed: Exclude, Animal study');
+    expect(answers()).toEqual(['Keep Exclude', 'Change to Not retrieved', 'Change to Include']);
+    expect(bar()).toHaveTextContent('Settled as Exclude Reason: Animal study');
+    expect(bar()).toHaveTextContent('You: Exclude, Animal studyAna: Exclude, Wrong dose');
     await userEvent.click(button('Change reason'));
     await asked();
     expect(listed()).toEqual(['1 Not met: Adults', '2 Animal study You, Current reason', '3 Wrong dose Ana', '4 Other']);
@@ -637,7 +638,7 @@ describe('Full text: settling', () => {
     noQuestion();
     expect(state.rulings).toEqual([]);
     expect(address()).toBe('second_look&article=art1&phase=full_text');
-    expect(screen.getByRole('main')).toHaveTextContent('Agreed: Exclude, Wrong dose');
+    expect(screen.getByRole('main')).toHaveTextContent('Settled as Exclude Reason: Wrong dose');
 
     await userEvent.click(button('Change reason'));
     await asked();
@@ -744,7 +745,7 @@ describe('To resolve holds both phases', () => {
     const read = patch('a1', {status: 'decided', ruling_id: 'r9', outcome: outcome('arbitrated', 'include')});
     state.reads.set('f1', {...read, id: 'f1', status: 'awaiting_me', my_decision: null, peer_decisions: [], outcome: null, ruling_id: null, can_resolve: false});
     await act(() => client.invalidateQueries());
-    await waitFor(() => expect(answers()).toEqual(['Exclude', 'Maybe', 'Keep Include']));
+    await waitFor(() => expect(answers()).toEqual(['Change to Exclude', 'Change to Maybe', 'Keep Include']));
     expect(screen.queryByText('The PDF')).toBeNull();
     expect(address()).toBe('second_look&article=art1');
     quiet();

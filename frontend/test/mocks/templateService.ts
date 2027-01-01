@@ -56,6 +56,7 @@ class TemplatePublishRefusal extends Error {
     message: string,
     public readonly code: string,
     public readonly sectionLabels: readonly string[] = [],
+    public readonly questionLabels: readonly string[] = [],
   ) {
     super(message);
     this.name = 'TemplatePublishRefusal';

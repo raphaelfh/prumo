@@ -1213,7 +1213,7 @@ Final state: worker runs on per-call loops, every task is covered by an eager-mo
 
 ## Execution handoff
 
-Plan complete and saved to `docs/superpowers/plans/2026-05-24-worker-hardening.md`. Two execution options:
+Plan complete and saved to `docs/superpowers/plans/archive/2026-05-24-worker-hardening/plan.md`. Two execution options:
 
 1. **Subagent-Driven (recommended)** — dispatch a fresh subagent per task, review between tasks. Best because each PR has a clear scope and the loop-fix PR especially deserves a focused review.
 2. **Inline Execution** — execute tasks in this session with checkpoints. Faster but riskier for PR 1 (worker behavior change).

@@ -71,7 +71,7 @@ function AnswersGiven({answers, className}: {answers: GivenBy[]; className?: str
         <span key={index} className="flex min-w-0 max-w-full items-center gap-1 text-foreground">
           <AnswerMark answer={answer.decision} />
           <span className="flex min-w-0">
-            <span className="truncate">{nameOf(answer)}</span>
+            <span className={answer.mine ? 'shrink-0' : 'truncate'}>{nameOf(answer)}</span>
             <span className="shrink-0 whitespace-pre">
               : {decisionLabel(answer.decision)}
               {answer.exclusion_reason && ', '}
@@ -85,14 +85,51 @@ function AnswersGiven({answers, className}: {answers: GivenBy[]; className?: str
   );
 }
 
+/** "Settled as Exclude by Ana", with the reason of full text, which is cut first. */
+export function SettledAs({outcome}: {outcome: NonNullable<ScreeningAssignmentRead['outcome']>}) {
+  const {decision, exclusion_reason: reason, settled_by_me: isMine, settled_by_name: name} = outcome;
+  const words = isMine ? 'settledAsByYou' : name ? 'settledAsBy' : 'settledAs';
+  return (
+    <span className="flex max-w-full min-w-0 items-center gap-1 leading-5 text-foreground">
+      <AnswerMark answer={decision} />
+      <span className="truncate font-medium">
+        {t('screeningRead', words)
+          .replace('{{answer}}', decisionLabel(decision))
+          .replace('{{name}}', () => name ?? '')}
+      </span>
+      {reason && (
+        <>
+          {' '}
+          <span className="min-w-16 shrink-[99] truncate">
+            {t('screeningRead', 'settledReason').replace('{{reason}}', () => reason)}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** My answer first, then the others in the server's order. */
 const answersOf = ({my_decision: mine, peer_decisions: peers}: ScreeningAssignmentRead) => [
   ...(mine ? [{...mine, mine: true, reviewer_name: null}] : []),
   ...peers.map((peer) => ({...peer, mine: false})),
 ];
 
+/** What the person settles on: both answers, and over them what it is settled as now, if it is. */
 export function SettleAnswers({read}: {read: ScreeningAssignmentRead}) {
-  return <AnswersGiven answers={answersOf(read)} className="gap-y-0 leading-5" />;
+  const {outcome} = read;
+  const answers = answersOf(read);
+  if (outcome?.kind !== 'arbitrated') return <AnswersGiven answers={answers} className="gap-y-0 leading-5" />;
+  return (
+    <span className="flex min-w-0 max-w-full flex-col @[50rem]/answerbar:items-end">
+      <SettledAs outcome={outcome} />
+      {/* One line: the bar holds two. Reasons are with the text, and here only where they are the difference. */}
+      <AnswersGiven
+        answers={reasonsDiffer(answers) ? answers : answers.map((answer) => ({...answer, exclusion_reason: null}))}
+        className="max-w-full flex-nowrap gap-y-0 leading-5"
+      />
+    </span>
+  );
 }
 
 /** The sentence of a record whose answers differ in their reason alone; else null. */

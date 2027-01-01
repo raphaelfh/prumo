@@ -16,7 +16,7 @@ owner: '@raphaelfh'
 
 **Tech Stack:** Tailwind 3.4.17, shadcn/ui, CSS variables, Vitest + React Testing Library.
 
-**Spec:** `docs/superpowers/specs/2026-05-22-dark-light-ux-tokenization-design.md`
+**Spec:** `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-22-dark-light-ux-tokenization-design.md`
 
 ## Postmortem — utility-class rename after smoke test
 
@@ -704,8 +704,8 @@ Otherwise, no commit. Plan is complete.
 
 **Created:**
 - `frontend/test/ReviewerAvatarStack.test.tsx`
-- `docs/superpowers/specs/2026-05-22-dark-light-ux-tokenization-design.md` (already created in brainstorming step)
-- `docs/superpowers/plans/2026-05-22-dark-light-ux-tokenization.md` (this file)
+- `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-22-dark-light-ux-tokenization-design.md` (already created in brainstorming step)
+- `docs/superpowers/plans/archive/2026-06-10-shipped-sweep/2026-05-22-dark-light-ux-tokenization.md` (this file)
 
 **Modified:**
 - `frontend/index.css`

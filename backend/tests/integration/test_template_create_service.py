@@ -1,6 +1,6 @@
 # backend/tests/integration/test_template_create_service.py
 """Behavior of ``create_blank_template``: a project template that starts with
-no sections, created server-side so both DB invariants hold at COMMIT.
+one section and no question, created server-side so both DB invariants hold at COMMIT.
 
 A single PostgREST insert cannot satisfy either one — the deferred trigger
 ``project_extraction_templates_active_version`` (0004) demands an active
@@ -46,12 +46,11 @@ async def test_creates_an_active_template_with_a_published_v1(
         project_id=project_id,
         name="Blank template",
         description="starts empty",
-        framework="CUSTOM",
         user_id=SEED.primary_profile,
     )
 
     assert result.created is True
-    assert result.entity_type_count == 0
+    assert result.entity_type_count == 1
     assert result.field_count == 0
 
     # The invariant the deferred trigger enforces: exactly one ACTIVE version.
@@ -96,7 +95,6 @@ async def test_deactivates_the_incumbent_active_template(db_session: AsyncSessio
         project_id=project_id,
         name="Replaces the incumbent",
         description=None,
-        framework="CUSTOM",
         user_id=SEED.primary_profile,
     )
 
@@ -107,16 +105,17 @@ async def test_deactivates_the_incumbent_active_template(db_session: AsyncSessio
 
 
 @pytest.mark.asyncio
-async def test_published_snapshot_has_no_entity_types(db_session: AsyncSession) -> None:
+async def test_the_published_form_has_one_section_waiting_for_its_first_question(
+    db_session: AsyncSession,
+) -> None:
     project_id = SEED.secondary_project
     await clean_project_clones(db_session, project_id)
 
     result = await create_blank_template(
         db_session,
         project_id=project_id,
-        name="Empty snapshot",
+        name="First section",
         description=None,
-        framework="CUSTOM",
         user_id=SEED.primary_profile,
     )
 
@@ -124,7 +123,10 @@ async def test_published_snapshot_has_no_entity_types(db_session: AsyncSession) 
         text("SELECT schema FROM public.extraction_template_versions WHERE id = :vid"),
         {"vid": result.version_id},
     )
-    assert snapshot.scalar_one()["entity_types"] == []
+    (section,) = snapshot.scalar_one()["entity_types"]
+    assert section["label"] == "Study information"
+    assert section["cardinality"] == "one"
+    assert section["fields"] == []
 
 
 @pytest.mark.asyncio
@@ -142,7 +144,6 @@ async def test_foreign_project_id_does_not_reach_another_project(
             project_id=uuid4(),
             name="Nowhere",
             description=None,
-            framework="CUSTOM",
             user_id=SEED.primary_profile,
         )
     await db_session.rollback()

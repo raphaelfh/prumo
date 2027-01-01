@@ -13,7 +13,7 @@ import {apiClient} from '@/integrations/api/client';
 import {selectAllProjectArticles} from '@/services/articlesService';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import type {MemberRole, ProjectListItem, ReviewType} from '@/types/project';
-import type {Article} from '@/types/article';
+import {type ArticleExtraColumn, type ArticleExtras, LIBRARY_COLUMNS, type LibraryArticle} from '@/lib/libraryArticle';
 import type {components} from '@/types/api/schema';
 
 // ---------------------------------------------------------------------------
@@ -102,21 +102,9 @@ export function loadProjectById(
 // ProjectView: load articles list
 // ---------------------------------------------------------------------------
 
-const PROJECT_ARTICLES_SELECT = [
-  'id', 'title', 'abstract', 'authors', 'publication_year', 'publication_month',
-  'publication_day', 'journal_title', 'journal_issn', 'journal_eissn',
-  'journal_publisher', 'volume', 'issue', 'pages', 'doi', 'pmid', 'pmcid',
-  'arxiv_id', 'pii', 'keywords', 'mesh_terms', 'url_landing', 'url_pdf',
-  'language', 'article_type', 'publication_status', 'open_access', 'license',
-  'study_design', 'conflicts_of_interest', 'data_availability', 'registration',
-  'funding', 'source_payload', 'sync_conflict_log', 'hash_fingerprint',
-  'source_lineage', 'row_version', 'ingestion_source', 'sync_state',
-  'zotero_item_key', 'zotero_collection_key', 'zotero_version',
-  'removed_at_source_at', 'last_synced_at', 'created_at', 'updated_at',
-].join(', ');
-
 /**
- * Load all articles for a project (list projection — no large text blobs).
+ * Load all articles for a project, without what is long or seldom shown: abstracts and the columns
+ * off by default are `loadArticleExtras`.
  *
  * Delegates to the shared pager: one loop over `articles` for the worklist,
  * the QA/extraction dashboards and the HITL table keeps their ordering, cap
@@ -124,12 +112,21 @@ const PROJECT_ARTICLES_SELECT = [
  *
  * NOTE: errors are logged by the caller; no toast.
  */
-export function loadProjectArticles(
-  projectId: string,
-): Promise<ErrorResult<Article[]>> {
+export function loadProjectArticles(projectId: string): Promise<ErrorResult<LibraryArticle[]>> {
   return toResult(
-    () => selectAllProjectArticles<Article>(projectId, PROJECT_ARTICLES_SELECT),
+    () => selectAllProjectArticles<LibraryArticle>(projectId, LIBRARY_COLUMNS.join(', ')),
     'projectsService.loadProjectArticles',
+  );
+}
+
+/** The given columns of every article of the project. */
+export function loadArticleExtras(
+  projectId: string,
+  columns: readonly ArticleExtraColumn[],
+): Promise<ErrorResult<ArticleExtras[]>> {
+  return toResult(
+    () => selectAllProjectArticles<ArticleExtras>(projectId, ['id', ...columns].join(', ')),
+    'projectsService.loadArticleExtras',
   );
 }
 

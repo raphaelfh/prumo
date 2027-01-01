@@ -14,15 +14,11 @@ import {describe, expect, it, vi} from 'vitest';
 import {SectionInspectorForm} from './TemplateInspectorSectionPane';
 import type {GridField, GridSection} from './templateTree';
 
-const mutateAsync = vi.fn().mockResolvedValue({});
 /** The section PATCH the pane fires on blur/Enter (callbacks-style `mutate`). */
 const mutateSection = vi.fn();
 
 vi.mock('@/hooks/extraction/useUpdateTemplateSection', () => ({
-  useUpdateTemplateSection: () => ({mutate: mutateSection, mutateAsync, isPending: false}),
-}));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: () => ({mutateAsync, isPending: false}),
+  useUpdateTemplateSection: () => ({mutate: mutateSection, isPending: false}),
 }));
 
 function field(id: string, label: string, isEntityKey = false): GridField {
@@ -59,13 +55,14 @@ function section(overrides: Partial<GridSection> = {}): GridSection {
   } as GridSection;
 }
 
-function renderPane(s: GridSection) {
+function renderPane(s: GridSection, onChangeEntryKey = vi.fn()) {
   return render(
     <SectionInspectorForm
       projectId="p-1"
       templateId="t-1"
       section={s}
       parentGroupLabel="Prediction Models"
+      onChangeEntryKey={onChangeEntryKey}
     />,
   );
 }
@@ -73,29 +70,42 @@ function renderPane(s: GridSection) {
 describe('entry-key selector', () => {
   it('offers the section fields as the entry key when the section repeats', () => {
     renderPane(section());
-    const select = screen.getByLabelText('Entry key') as HTMLSelectElement;
+    const select = screen.getByLabelText('Question that tells entries apart') as HTMLSelectElement;
     const options = Array.from(select.options).map((o) => o.textContent);
     expect(options).toContain('Validation type');
     expect(options).toContain('AUC');
   });
 
-  it('warns that AI re-runs are blocked while no key is declared', () => {
+  it('says what the missing choice costs', () => {
     renderPane(section());
-    const select = screen.getByLabelText('Entry key') as HTMLSelectElement;
+    const select = screen.getByLabelText('Question that tells entries apart') as HTMLSelectElement;
     expect(select.value).toBe('');
-    expect(screen.getByText(/AI re-runs are blocked/i)).toBeInTheDocument();
+    expect(select.selectedOptions[0]).toHaveTextContent('the AI cannot read this section twice');
   });
 
   it('preselects the field that already holds the key', () => {
     renderPane(
       section({fields: [field('f-1', 'Validation type', true), field('f-2', 'AUC')]}),
     );
-    expect((screen.getByLabelText('Entry key') as HTMLSelectElement).value).toBe('f-1');
+    expect((screen.getByLabelText('Question that tells entries apart') as HTMLSelectElement).value).toBe('f-1');
+  });
+
+  it('hands over the question picked, and none when the choice is taken back', async () => {
+    const onChangeEntryKey = vi.fn();
+    const keyed = section({fields: [field('f-1', 'Validation type', true), field('f-2', 'AUC')]});
+    renderPane(keyed, onChangeEntryKey);
+    const select = screen.getByLabelText('Question that tells entries apart');
+    await userEvent.selectOptions(select, 'AUC');
+    await userEvent.selectOptions(select, '');
+    expect(onChangeEntryKey.mock.calls).toEqual([
+      [keyed, 'f-2'],
+      [keyed, null],
+    ]);
   });
 
   it('is absent on a section that does not repeat', () => {
     renderPane(section({cardinality: 'one'}));
-    expect(screen.queryByLabelText('Entry key')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Question that tells entries apart')).not.toBeInTheDocument();
   });
 });
 
@@ -105,27 +115,27 @@ describe('entry label on every repeating section (entry-group train)', () => {
   // say what one of its entries is called.
   it('shows the section OWN noun on a repeating groupChild, not the parent group noun', () => {
     renderPane(section({ownEntryLabel: 'validation', entryNoun: 'model'}));
-    const input = screen.getByLabelText('Entry label') as HTMLInputElement;
+    const input = screen.getByLabelText('Name of one entry') as HTMLInputElement;
     expect(input.value).toBe('validation');
   });
 
   it('shows an empty input with the fallback noun as placeholder while unset', () => {
     renderPane(section({ownEntryLabel: null, entryNoun: 'model'}));
-    const input = screen.getByLabelText('Entry label') as HTMLInputElement;
+    const input = screen.getByLabelText('Name of one entry') as HTMLInputElement;
     expect(input.value).toBe('');
     expect(input.placeholder).toBe('entry');
   });
 
   it('advertises the same fallback placeholder on a group — the "model" default is gone', () => {
     renderPane(section({ownsChildren: true, ownEntryLabel: null}));
-    const input = screen.getByLabelText('Entry label') as HTMLInputElement;
+    const input = screen.getByLabelText('Name of one entry') as HTMLInputElement;
     expect(input.placeholder).toBe('entry');
   });
 
   it('commits the noun through the section PATCH on blur', async () => {
     const user = userEvent.setup();
     renderPane(section({ownEntryLabel: null}));
-    const input = screen.getByLabelText('Entry label');
+    const input = screen.getByLabelText('Name of one entry');
     await user.type(input, 'validation');
     await user.tab();
     await waitFor(() =>
@@ -138,12 +148,12 @@ describe('entry label on every repeating section (entry-group train)', () => {
 
   it('is offered on a repeating root section too', () => {
     renderPane(section({depth: 0, scopeNoun: null, ownEntryLabel: 'arm', cardinality: 'many'}));
-    expect((screen.getByLabelText('Entry label') as HTMLInputElement).value).toBe('arm');
+    expect((screen.getByLabelText('Name of one entry') as HTMLInputElement).value).toBe('arm');
   });
 
   it('is absent on a section that does not repeat', () => {
     renderPane(section({cardinality: 'one'}));
-    expect(screen.queryByLabelText('Entry label')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Name of one entry')).not.toBeInTheDocument();
   });
 });
 
@@ -151,7 +161,7 @@ describe('section description — the AI instruction for the section', () => {
   // Before the entry-group follow-up the pane showed the description
   // read-only and the PATCH could not carry it, so a manager could not tune
   // what the identifier is told once a section existed.
-  const DESCRIPTION = 'Description — given to the AI';
+  const DESCRIPTION = 'Instruction for the AI';
 
   it('shows the current description in an editable textarea', () => {
     renderPane(section({description: 'One entry per validation set.'}));

@@ -8,7 +8,7 @@ own beyond "is this caller a manager of this project" was invisible to a
 direct PostgREST call.
 
 The portable-template slice
-(``docs/superpowers/specs/2026-08-23-template-portable-import-export-design.md``)
+(``docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-23-template-portable-import-export-design.md``)
 made that concrete. Its guards live only in the services:
 
 * **§5.6 activate** deactivates the kind-scoped sibling before flipping

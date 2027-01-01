@@ -21,12 +21,18 @@ from app.domain.template_change import ChangeTier, DiffStatus
 from app.models.extraction_versioning import ExtractionTemplateVersion
 from app.schemas.hitl_session import TemplateChangeAck
 from app.services.template_versioning import (
+    PublishChoiceWithoutOptionsError,
     PublishDiffDriftedError,
     PublishMissingAcknowledgementError,
     TemplateVersionService,
     get_template_config_diff,
 )
-from tests.integration.conftest import SEED, make_proposal, open_session
+from tests.integration.conftest import (
+    SEED,
+    get_config_draft_marker,
+    make_proposal,
+    open_session,
+)
 from tests.integration.helpers.template_fixtures import (
     ARTICLE_ID,
     delete_field,
@@ -324,3 +330,54 @@ async def test_an_undiffable_baseline_cannot_be_gated(db_session: AsyncSession) 
 
     healed = await _diff(db_session, project_id, template_id)
     assert healed.status is DiffStatus.AVAILABLE, "the next publish must be gated"
+
+
+async def _clear_options(db: AsyncSession, template_id: UUID, section: str, name: str) -> UUID:
+    target = await field_id(db, template_id, section, name)
+    await db.execute(
+        text("UPDATE public.extraction_fields SET allowed_values = NULL WHERE id = :fid"),
+        {"fid": str(target)},
+    )
+    return target
+
+
+@pytest.mark.asyncio
+async def test_a_choice_question_without_options_refuses_and_names_every_one(
+    db_session: AsyncSession,
+) -> None:
+    """A reviewer could type anything into such a question, so nothing is published
+    and the draft stays; with options back, the same draft publishes."""
+    project_id, template_id, _ = await fresh_charms(db_session)
+    await _clear_options(db_session, template_id, "model_performance", "c_statistic")
+    source = await _clear_options(db_session, template_id, "source_of_data", "data_source")
+    diff = await _diff(db_session, project_id, template_id)
+
+    with pytest.raises(PublishChoiceWithoutOptionsError) as excinfo:
+        await _publish(db_session, project_id, template_id, fingerprint=diff.fingerprint)
+
+    labels = excinfo.value.details["question_labels"]
+    assert len(labels) == 2
+    assert labels[1] == "C-Statistic", "form order: the study's own sections come first"
+    assert all(label in str(excinfo.value) for label in labels)
+    assert await get_config_draft_marker(db_session, template_id) is not None
+
+    await db_session.execute(
+        text(
+            "UPDATE public.extraction_fields SET allowed_values = "
+            '\'[{"value": "Yes", "label": "Yes"}]\'::jsonb '
+            "WHERE allowed_values IS NULL AND field_type IN ('select', 'multiselect') "
+            "AND entity_type_id IN (SELECT id FROM public.extraction_entity_types "
+            "WHERE project_template_id = :tid)"
+        ),
+        {"tid": str(template_id)},
+    )
+    assert source
+    diff = await _diff(db_session, project_id, template_id)
+    result = await _publish(
+        db_session,
+        project_id,
+        template_id,
+        fingerprint=diff.fingerprint,
+        acks=tuple(TemplateChangeAck(id=r.id, tier=r.tier) for r in diff.changes.destructive),
+    )
+    assert result.changed is True

@@ -503,7 +503,7 @@ class ExtractionJobStatusResponse(BaseModel):
 # field, including camelCase JSON keys, so the viewer can read citation
 # rows from the API and render them without translation.
 #
-# Spec: ``docs/superpowers/specs/2026-04-28-pdf-viewer-database-requirements.md``
+# Spec: ``docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-28-pdf-viewer-database-requirements.md``
 # (sections 2 + 3).
 
 

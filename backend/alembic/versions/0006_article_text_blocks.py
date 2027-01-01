@@ -6,7 +6,7 @@ Create Date: 2026-04-28
 
 Required by Phase 3 of the PDF viewer refactor (Citation API +
 ExtractionEvidence integration). Spec:
-``docs/superpowers/specs/2026-04-28-pdf-viewer-database-requirements.md``.
+``docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-28-pdf-viewer-database-requirements.md``.
 
 The viewer renders citations with `{page, charStart, charEnd, quote}` already
 attached. Producing those char ranges and quotes reliably needs pre-indexed

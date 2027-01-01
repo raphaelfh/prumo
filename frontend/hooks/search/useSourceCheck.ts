@@ -30,8 +30,6 @@ export function useSourceCheck(projectId: string, offer: QueryOnOffer | null, en
     enabled: ({state}) => enabled && offer !== null && state.status !== 'error',
     staleTime: Infinity,
     gcTime: Infinity,
-    // Offline too it is tried, and ends as a lost answer instead of waiting unsaid.
-    networkMode: 'always',
     retry: false,
   });
   return {

@@ -3,9 +3,12 @@
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 ArticleProgressKind = Literal["extraction", "quality_assessment"]
+
+
+ArticleRunStage = Literal["pending", "extract", "consensus", "finalized"]
 
 
 class ArticleProgressInstanceRead(BaseModel):
@@ -21,6 +24,13 @@ class ArticleProgressValueRead(BaseModel):
 
 class ArticleProgressItemRead(BaseModel):
     article_id: UUID
+    stage: ArticleRunStage | None = Field(
+        description="Stage of the article's current run on this template; null when it has none."
+    )
+    finished_by_caller: bool = Field(
+        description="The caller marked their own work on the current run as finished. "
+        "Nothing here tells what another person did."
+    )
     instances: list[ArticleProgressInstanceRead]
     values: list[ArticleProgressValueRead]
 

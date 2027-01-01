@@ -20,6 +20,7 @@ from app.infrastructure.storage.base import StorageAdapter
 from app.models.article import Article
 from app.repositories.article_repository import ArticleRepository
 from app.repositories.project_repository import ProjectMemberRepository
+from app.services.exports.csv_cell import csv_cell
 
 
 def _sanitize_folder_name(title: str | None, article_id: UUID) -> str:
@@ -61,17 +62,18 @@ def _build_csv(articles: list[Article]) -> bytes:
     for a in articles:
         writer.writerow(
             [
-                (a.title or ""),
-                "; ".join(a.authors or []),
+                csv_cell(a.title),
+                csv_cell("; ".join(a.authors or [])),
                 a.publication_year or "",
-                a.journal_title or "",
-                a.doi or "",
-                a.pmid or "",
-                "; ".join(a.keywords or []),
-                (a.abstract or "").replace("\n", " "),
+                csv_cell(a.journal_title),
+                csv_cell(a.doi),
+                csv_cell(a.pmid),
+                csv_cell("; ".join(a.keywords or [])),
+                csv_cell((a.abstract or "").replace("\n", " ")),
             ]
         )
-    return buf.getvalue().encode("utf-8")
+    # The byte order mark: without it Excel reads the accents as other letters.
+    return buf.getvalue().encode("utf-8-sig")
 
 
 def _build_ris(articles: list[Article]) -> bytes:

@@ -4,11 +4,14 @@ import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import {MemoryRouter} from 'react-router';
 import {toast} from 'sonner';
 
 import {triggerDownload} from '@/lib/download';
 import {rasterizePng} from '@/lib/reporting/exportFigure';
+import {ProjectContext} from '@/contexts/ProjectContext';
 import {server} from '@/test/mocks/server';
+import type {ProjectSummary} from '@/types/project';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn().mockResolvedValue({data: {session: {access_token: 't'}}})}},
@@ -16,6 +19,8 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 vi.mock('@/lib/download', () => ({triggerDownload: vi.fn()}));
 vi.mock('sonner', () => ({toast: {error: vi.fn()}}));
+const role = vi.hoisted(() => ({isManager: true}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => role}));
 vi.mock('@/lib/reporting/exportFigure', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/reporting/exportFigure')>()),
   rasterizePng: vi.fn(),
@@ -54,16 +59,24 @@ const COUNTS = {
   invariant_violations: [] as string[],
 };
 
-function view() {
+function view(name = 'Sepsis prediction / 2026') {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  const project = {id: 'p1', name} as ProjectSummary;
   return render(
-    <QueryClientProvider client={client}>
-      <PrismaDiagramView projectId="p1" />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <ProjectContext.Provider value={{project, setProject: vi.fn(), activeTab: 'prisma'}}>
+        <QueryClientProvider client={client}>
+          <PrismaDiagramView projectId="p1" />
+        </QueryClientProvider>
+      </ProjectContext.Provider>
+    </MemoryRouter>,
   );
 }
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  role.isManager = true;
+});
 
 describe('PrismaDiagramView', () => {
   it('renders an accessible figure with a title, a description and a text alternative', async () => {
@@ -134,8 +147,15 @@ describe('PrismaDiagramView export', () => {
     expect(triggerDownload).toHaveBeenCalledTimes(1);
     const [blob, filename] = vi.mocked(triggerDownload).mock.calls[0];
     expect(blob.type).toContain('image/svg+xml');
-    expect(filename).toBe('prisma-flow-p1.svg');
+    expect(filename).toBe('sepsis-prediction-2026-prisma-flow.svg');
     expect(await blob.text()).toContain('Records screened');
+  });
+
+  it('names the file without a project name when no Latin letter is in it', async () => {
+    ready();
+    view('系统评价');
+    await userEvent.click(await screen.findByRole('button', {name: 'Download SVG'}));
+    expect(vi.mocked(triggerDownload).mock.calls[0][1]).toBe('prisma-flow.svg');
   });
 
   it('downloads the figure as a PNG', async () => {
@@ -144,7 +164,7 @@ describe('PrismaDiagramView export', () => {
     vi.mocked(rasterizePng).mockResolvedValue(png);
     view();
     await userEvent.click(await screen.findByRole('button', {name: 'Download PNG'}));
-    await waitFor(() => expect(triggerDownload).toHaveBeenCalledWith(png, 'prisma-flow-p1.png'));
+    await waitFor(() => expect(triggerDownload).toHaveBeenCalledWith(png, 'sepsis-prediction-2026-prisma-flow.png'));
     expect(rasterizePng).toHaveBeenCalledWith(expect.stringContaining('<svg'), 760, expect.any(Number));
   });
 
@@ -157,11 +177,78 @@ describe('PrismaDiagramView export', () => {
     expect(triggerDownload).not.toHaveBeenCalled();
   });
 
+  it.each([[0], [2]])('with no record and %i reports selected elsewhere', async (external) => {
+    const none = {...COUNTS, identified: [], identified_total: 0, screened: 0, screened_decided: 0, excluded: 0,
+      excluded_by_reason: [], sought_for_retrieval: 0, ta_included: 0, externally_selected: external,
+      externally_selected_groups: external ? [{source: 'Registry', selected_on: null, count: external}] : []};
+    server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: none})));
+    view();
+    if (external) {
+      expect(await screen.findByRole('button', {name: 'Download SVG'})).toBeVisible();
+      return;
+    }
+    expect(await screen.findByText('There is nothing to draw yet')).toBeVisible();
+    expect(screen.getByRole('link', {name: 'Open Articles'})).toHaveAttribute('href', '/projects/p1?tab=articles');
+    expect(screen.queryByRole('button', {name: /Download/})).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
   it('offers no export while an invariant is broken', async () => {
     server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: {...COUNTS, invariant_violations: ['identified_total']}})));
     view();
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', {name: 'Download SVG'})).toBeNull();
     expect(screen.queryByRole('button', {name: 'Download PNG'})).toBeNull();
+  });
+});
+
+describe('PrismaDiagramView: do two reports describe one study?', () => {
+  const QUESTION = 'Do any of the 2 included reports describe the same study?';
+  const answer = (data: object) => server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data})));
+
+  it('asks above the figure, and the answer of a manager puts the studies in the figure', async () => {
+    let counts: object = COUNTS;
+    let sent: unknown = null;
+    const answered = {studies_included: 2, studies_reconciled_at: '2026-12-10T00:00:00Z', studies_reconciled_reports: 2, studies_current_reports: 2};
+    server.use(
+      http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: counts})),
+      http.put('*/api/v1/projects/:projectId/reporting/reconciliation', async ({request}) => {
+        sent = await request.json();
+        counts = {...COUNTS, ...answered};
+        return HttpResponse.json({ok: true, data: answered});
+      }),
+    );
+    view();
+    const question = await screen.findByRole('region', {name: QUESTION});
+    const figure = screen.getByRole('img', {name: /PRISMA 2020 flow diagram/i});
+    expect(question.compareDocumentPosition(figure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(figure).queryByText(/Not verified|Studies/)).toBeNull();
+    expect(within(question).getByRole('link', {name: 'Yes, link them in Articles'})).toHaveAttribute('href', '/projects/p1?tab=articles');
+    expect(sent).toBeNull();
+
+    await userEvent.click(within(question).getByRole('button', {name: 'No, or they are already linked'}));
+    expect(await within(screen.getByRole('img', {name: /PRISMA 2020/i})).findByText('Studies: 2')).toBeInTheDocument();
+    expect(sent).toEqual({reconciled: true});
+    expect(screen.queryByRole('region', {name: QUESTION})).toBeNull();
+  });
+
+  it('tells who is no manager who can answer, and offers no answer', async () => {
+    role.isManager = false;
+    answer(COUNTS);
+    view();
+    const question = await screen.findByRole('region', {name: QUESTION});
+    expect(question).toHaveTextContent('Ask a project manager to answer');
+    expect(within(question).queryByRole('button')).toBeNull();
+    expect(within(question).queryByRole('link')).toBeNull();
+  });
+
+  it.each([
+    ['nothing is included', {...COUNTS, ta_included: 0}],
+    ['full text is still screened', {...COUNTS, reports_assessed: 2, reports_included: 1, full_text_in_progress: true}],
+  ])('asks nothing while %s', async (_when, data) => {
+    answer(data);
+    view();
+    await screen.findByRole('img', {name: /PRISMA 2020/i});
+    expect(screen.queryByText(/describe the same study/)).toBeNull();
   });
 });

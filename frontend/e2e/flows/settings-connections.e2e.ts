@@ -5,14 +5,14 @@ import {loginViaUi, resolveAuthToken} from '../_fixtures/auth';
 import {createTraceId, loadE2EEnv, missingEnvKeys} from '../_fixtures/env';
 
 test.describe('Settings and AI connection flows', () => {
-  test('opens the Integrations tab with the AI connections section', async ({page}) => {
+  test('the Integrations tab leads with the AI keys', async ({page}) => {
     const required = missingEnvKeys(['E2E_USER_EMAIL', 'E2E_USER_PASSWORD']);
     test.skip(required.length > 0, `Missing required env: ${required.join(', ')}`);
 
     const env = loadE2EEnv();
     await loginViaUi(page);
     await page.goto(`${env.frontendUrl}/settings?tab=integrations`);
-    await expect(page.getByRole('heading', {name: 'AI connections'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: /^(Add an AI key|Your AI keys)$/})).toBeVisible();
   });
 
   test('lists providers and runs the connection lifecycle', async ({request, page}) => {

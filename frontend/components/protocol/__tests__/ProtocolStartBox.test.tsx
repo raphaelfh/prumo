@@ -10,14 +10,18 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('@/hooks/useProjectMemberRole', async () => (await import('@/test/helpers/memberRole')).memberRoleMock);
 
+import {t} from '@/lib/copy';
 import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
+import {role} from '@/test/helpers/memberRole';
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
 import {box, closingAsks, draftButton, fillButton, HOUR, mountDraft, onAMovableClock, typeIn} from './draftPage';
 
 beforeEach(() => {
+  role.isManager = false;
   clearAllStartText();
   useDismissedDrafts.setState({ownerId: null, ids: []});
 });
@@ -142,9 +146,10 @@ describe('the start box: asking for a draft', () => {
   });
 
   it.each([
-    ['MISSING_API_KEY', 'Drafting needs an AI engine.', 'Set one up', '/settings?tab=integrations'],
-    ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.', 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
-  ] as const)('%s: the button gives way to three ways on', async (problem, sentence, link, target) => {
+    ['MISSING_API_KEY', 'The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.', false, 'Add an AI key', '/settings?tab=integrations'],
+    ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.', true, 'Choose an AI engine', '/projects/p1?tab=settings&section=ai-engine'],
+  ] as const)('%s: the button gives way to three ways on', async (problem, sentence, isManager, link, target) => {
+    role.isManager = isManager;
     mountDraft({state: {engine_problem: problem}});
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
@@ -152,6 +157,13 @@ describe('the start box: asking for a draft', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', target);
     expect(screen.getByRole('button', {name: 'Connect AI agent'})).toBeInTheDocument();
     expect(screen.queryByText('or fill it in yourself.')).toBeNull();
+    expect(fillButton()).toBeEnabled();
+  });
+
+  it('who cannot choose the engine of the project is told who can, and can go on by hand', async () => {
+    mountDraft({state: {engine_problem: 'ENGINE_RETIRED'}});
+    expect(await screen.findByText(t('suggest', 'managerChooses'))).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
     expect(fillButton()).toBeEnabled();
   });
 
@@ -278,7 +290,7 @@ describe('the start box: today\'s drafts are used', () => {
     mountDraft({state: limited});
     expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
-    expect(screen.getByRole('link', {name: 'Add your AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(screen.getByRole('link', {name: 'Add an AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
     expect(screen.getByRole('button', {name: 'Connect AI agent'})).toBeInTheDocument();
     expect(fillButton()).toBeEnabled();
     expect(await box()).toHaveValue('Do statins help?');
@@ -363,7 +375,7 @@ describe('the start box: today\'s drafts are used', () => {
 
 describe('the start box: a draft that gave nothing', () => {
   const ERROR_SENTENCES = [
-    ['MISSING_API_KEY', 'Drafting needs an AI engine.'],
+    ['MISSING_API_KEY', 'The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.'],
     ['ENGINE_RETIRED', 'The AI engine of this project is no longer available.'],
     ['LLM_ENDPOINT_UNAVAILABLE', 'The AI connection you chose for this project cannot be used.'],
     ['TIMEOUT', 'The AI took too long.'],

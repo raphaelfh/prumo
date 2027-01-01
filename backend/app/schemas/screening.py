@@ -333,6 +333,11 @@ class ScreeningOutcomeRead(BaseModel):
         default=False,
         description="The caller recorded what was agreed; false when somebody else did, or nobody.",
     )
+    settled_by_name: str | None = Field(
+        default=None,
+        description="Who recorded what was agreed, for a caller who sees the answers of the record. "
+        "Null when nobody did, or their profile has no name.",
+    )
 
 
 class ScreeningAssignmentRead(BaseModel):

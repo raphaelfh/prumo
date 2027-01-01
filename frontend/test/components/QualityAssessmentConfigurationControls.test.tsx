@@ -83,8 +83,9 @@ function mockTemplates(templates: unknown[], enabledGlobals: string[]) {
     templates,
     globalTemplates: [PROBAST, QUADAS],
     loading: false,
-    error: null,
-    cloneTemplate: vi.fn(),
+    error: false,
+    retry: vi.fn(),
+    enableTemplate: vi.fn(),
     setTemplateActive: vi.fn(),
     isTemplateImported: (id: string) => enabledGlobals.includes(id),
   } as unknown as ReturnType<typeof useHITLProjectTemplates>);

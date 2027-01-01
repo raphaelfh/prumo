@@ -246,69 +246,6 @@ def retry_failed_zotero_sync_task(
         self.retry(exc=exc)
 
 
-@celery_app.task(
-    bind=True,
-    max_retries=1,
-    rate_limit="1/m",
-)
-def sync_zotero_library_task(
-    self: Task[Any, Any],
-    user_id: str,  # noqa: ARG001
-) -> dict[str, Any]:
-    """Sync the user's full Zotero library metadata.
-
-    Args:
-        user_id: User UUID whose Zotero library should be synced.
-
-    Returns:
-        Dict with the sync result summary.
-    """
-
-    async def run() -> dict[str, Any]:
-        from app.services.zotero_service import ZoteroService
-        from app.worker._session import worker_session
-
-        async with worker_session() as session:
-            try:
-                zotero = ZoteroService(
-                    db=session,
-                    user_id=user_id,
-                )
-
-                # Test the connection
-                connection_result = await zotero.test_connection()
-
-                if not connection_result.get("success"):
-                    return {
-                        "success": False,
-                        "error": connection_result.get("error"),
-                    }
-
-                # List collections
-                collections_result = await zotero.list_collections()
-
-                return {
-                    "success": True,
-                    "user_name": connection_result.get("user_name"),
-                    "collections_count": len(collections_result.get("collections", [])),
-                    "collections": [
-                        {
-                            "key": c.get("key"),
-                            "name": c.get("data", {}).get("name"),
-                        }
-                        for c in collections_result.get("collections", [])[:20]  # Cap response size
-                    ],
-                }
-            except Exception:
-                await session.rollback()
-                raise
-
-    try:
-        return run_task(run)
-    except Exception as exc:
-        self.retry(exc=exc)
-
-
 def _run_id_import(
     task: Task[Any, Any],
     *,

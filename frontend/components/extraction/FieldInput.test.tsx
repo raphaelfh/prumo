@@ -59,7 +59,7 @@ const NO_INFO = { value: null, absent_reason: 'no_information' };
 
 describe('FieldInput disposition wiring', () => {
   it.each(['text', 'number', 'date', 'select'] as const)(
-    'offers "No information" on a %s field and writes the marker',
+    'offers "Not reported" on a %s field and writes the marker',
     async (fieldType) => {
       const user = userEvent.setup();
       const onChange = renderField(

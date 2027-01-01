@@ -40,7 +40,7 @@ function v(over: Partial<AISuggestionHistoryItem>): AISuggestionHistoryItem {
 }
 
 describe('AISuggestionReviewPopover', () => {
-  it('lists versions; marks the selected; Use-this-version selects by id; marker → No information found', async () => {
+  it('lists versions; marks the selected; Use-this-version selects by id; marker → AI looked and found nothing', async () => {
     const history = [
       v({
         id: 'p2',
@@ -70,7 +70,7 @@ describe('AISuggestionReviewPopover', () => {
 
     // p1 is the selected version.
     await screen.findByText('reviewSelected');
-    // p2 has a null value → renders the No information found card.
+    // p2 has a null value → renders the AI looked and found nothing card.
     expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
 
     // The only non-selected version (p2) exposes Use this version.

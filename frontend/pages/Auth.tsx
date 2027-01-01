@@ -1,40 +1,31 @@
-import {useState} from "react";
-import {useLocation, useNavigate} from "react-router";
-import {signInWithPassword, signUp, resetPasswordForEmail} from "@/services/authService";
+import {useEffect, useRef, useState} from "react";
+import {useLocation, useNavigate, useSearchParams} from "react-router";
+import {AuthAlert} from "@/components/auth/AuthAlert";
+import {EmailSent} from "@/components/auth/EmailSent";
+import {NewPasswordFields} from "@/components/auth/NewPasswordFields";
+import {PasswordField} from "@/components/auth/PasswordField";
+import {authErrorMessage, isEmailNotConfirmed} from "@/lib/auth/authError";
+import type {SignInNotice, SignInState} from "@/lib/auth/signInState";
+import {newPasswordProblem} from "@/lib/auth/passwordRules";
+import type {ErrorResult} from "@/lib/error-utils";
+import {resendConfirmation, resetPasswordForEmail, signInWithPassword, signUp} from "@/services/authService";
 import {RESET_PASSWORD_PATH, safeReturnPath} from "@/lib/routes";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {toast} from "sonner";
-import {t, auth} from "@/lib/copy";
+import {t} from "@/lib/copy";
 import {
-    AlertCircle,
     BarChart3,
     BookOpen,
     CheckCircle2,
     ClipboardCheck,
-    Eye,
-    EyeOff,
     FileText,
+    Info,
     Loader2,
 } from "lucide-react";
 
-// ─── Error mapping ────────────────────────────────────────────────────────────
-
-const AUTH_ERROR_KEYS: Record<string, keyof typeof auth> = {
-    "Invalid login credentials": "errorInvalidCredentials",
-    "Email not confirmed": "errorEmailNotConfirmed",
-    "User already registered": "errorAlreadyRegistered",
-    "Password should be at least 6 characters": "errorPasswordMinLength",
-    "rate limited": "errorRateLimited",
-};
-
-const mapAuthError = (msg: string): string => {
-    const key = Object.keys(AUTH_ERROR_KEYS).find((k) =>
-        msg.toLowerCase().includes(k.toLowerCase())
-    );
-    return key ? t("auth", AUTH_ERROR_KEYS[key]) : msg;
-};
+// ─── E-mails ──────────────────────────────────────────────────────────────────
 
 const getAuthRedirectBaseUrl = (): string => {
     const configuredUrl = import.meta.env.VITE_SITE_URL?.trim();
@@ -49,31 +40,10 @@ const getAuthRedirectBaseUrl = (): string => {
     }
 };
 
-// ─── Password helpers ─────────────────────────────────────────────────────────
-
-function validatePassword(password: string): string | null {
-    if (password.length < 8) return t("auth", "passwordMinLength");
-    if (!/[A-Z]/.test(password)) return t("auth", "passwordUppercase");
-    if (!/[a-z]/.test(password)) return t("auth", "passwordLowercase");
-    if (!/[0-9]/.test(password)) return t("auth", "passwordNumber");
-    return null;
-}
-
-type StrengthKey = "strengthWeak" | "strengthMedium" | "strengthStrong";
-
-function getPasswordStrength(password: string): { strength: number; labelKey: StrengthKey; color: string } {
-    if (!password) return {strength: 0, labelKey: "strengthWeak", color: ""};
-    let strength = 0;
-    if (password.length >= 8) strength++;
-    if (password.length >= 12) strength++;
-    if (/[A-Z]/.test(password)) strength++;
-    if (/[a-z]/.test(password)) strength++;
-    if (/[0-9]/.test(password)) strength++;
-    if (/[^A-Za-z0-9]/.test(password)) strength++;
-    if (strength <= 2) return {strength, labelKey: "strengthWeak", color: "bg-destructive"};
-    if (strength <= 4) return {strength, labelKey: "strengthMedium", color: "bg-warning"};
-    return {strength, labelKey: "strengthStrong", color: "bg-success"};
-}
+const confirmationReturnUrl = () => `${getAuthRedirectBaseUrl()}/`;
+const sendConfirmation = (email: string) => resendConfirmation(email, confirmationReturnUrl());
+const sendRecovery = (email: string) =>
+    resetPasswordForEmail(email, `${getAuthRedirectBaseUrl()}${RESET_PASSWORD_PATH}`);
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -137,136 +107,147 @@ function LeftPanel() {
     );
 }
 
-function PasswordStrengthBar({password}: { password: string }) {
-    const {strength, labelKey, color} = getPasswordStrength(password);
-    if (!password) return null;
-    const label = t("auth", labelKey);
+function EmailField({id, value, onChange}: { id: string; value: string; onChange: (value: string) => void }) {
     return (
         <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">{t("auth", "passwordStrengthLabel")}</span>
-                <span className={`font-medium ${
-                    labelKey === "strengthWeak" ? "text-destructive" : labelKey === "strengthMedium" ? "text-warning" : "text-success"
-                }`}>{label}</span>
-            </div>
-            <div className="flex gap-1">
-                {[...Array(6)].map((_, i) => (
-                    <div
-                        key={i}
-                        className={`h-1 flex-1 rounded-full ${i < strength ? color : "bg-muted"}`}
-                    />
-                ))}
-            </div>
+            <Label htmlFor={id}>{t("auth", "email")}</Label>
+            <Input
+                id={id}
+                type="email"
+                placeholder={t("auth", "emailPlaceholder")}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                required
+                autoComplete="email"
+            />
         </div>
     );
 }
 
-function PasswordMatchIndicator({password, confirm}: { password: string; confirm: string }) {
-    if (!confirm) return null;
-    const match = password === confirm;
+const NOTICES = {
+    refused: {
+        title: t("auth", "linkExpiredTitle"), desc: t("auth", "linkExpiredDesc"),
+        icon: Info, box: "border-warning/30 bg-warning/10", mark: "text-warning",
+    },
+    accepted: {
+        title: t("auth", "linkConfirmedTitle"), desc: t("auth", "linkConfirmedDesc"),
+        icon: CheckCircle2, box: "border-success/30 bg-success/10", mark: "text-success",
+    },
+    sessionEnded: {
+        title: t("auth", "sessionEnded"), desc: null,
+        icon: Info, box: "border-warning/30 bg-warning/10", mark: "text-warning",
+    },
+} as const;
+
+function Notice({notice, onNewLink}: { notice: SignInNotice; onNewLink: () => void }) {
+    const {title, desc, icon: Icon, box, mark} = NOTICES[notice];
     return (
-        <div className="flex items-center gap-1.5 text-xs">
-            {match ? (
-                <>
-                    <CheckCircle2 className="h-3 w-3 text-success"/>
-                    <span className="text-success">{t("auth", "passwordsMatch")}</span>
-                </>
-            ) : (
-                <>
-                    <AlertCircle className="h-3 w-3 text-destructive"/>
-                    <span className="text-destructive">{t("auth", "passwordsDoNotMatch")}</span>
-                </>
-            )}
+        <div role="status" className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm ${box}`}>
+            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${mark}`}/>
+            <div className="min-w-0 space-y-2">
+                <div>
+                    <p className="font-medium">{title}</p>
+                    {desc && <p>{desc}</p>}
+                </div>
+                {notice === "refused" && (
+                    <Button type="button" variant="outline" onClick={onNewLink}>{t("auth", "sendNewLink")}</Button>
+                )}
+            </div>
         </div>
     );
 }
 
 // ─── LoginForm ────────────────────────────────────────────────────────────────
 
+interface EmailProps {
+    /** One address for every form: what was typed in one is there in the next. */
+    email: string;
+    onEmailChange: (email: string) => void;
+}
+
 function LoginForm({
-                       onForgotPassword,
-                       onSwitchToRegister,
-                   }: {
-    onForgotPassword: () => void;
-    onSwitchToRegister: () => void;
+    email,
+    onEmailChange,
+    notice,
+    goTo,
+}: EmailProps & {
+    notice: SignInNotice | null;
+    goTo: (view: ViewState) => void;
 }) {
-  const navigate = useNavigate();
+    const navigate = useNavigate();
     const location = useLocation();
-    const [form, setForm] = useState({email: "", password: ""});
-    const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [password, setPassword] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [resending, setResending] = useState(false);
+    const [error, setError] = useState<{ message: string; canResend: boolean } | null>(null);
 
     const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    const result = await signInWithPassword(form.email, form.password);
-    setLoading(false);
-    if (!result.ok) {
-      setError(mapAuthError(result.error.message || t("auth", "errorLogin")));
-      return;
-    }
-    toast.success(t("auth", "loginSuccess"));
-    navigate(safeReturnPath((location.state as {from?: unknown} | null)?.from));
-  };
+        e.preventDefault();
+        setError(null);
+        setLoading(true);
+        const result = await signInWithPassword(email, password);
+        setLoading(false);
+        if (!result.ok) {
+            setError({
+                message: authErrorMessage(result.error, "errorLogin"),
+                canResend: isEmailNotConfirmed(result.error),
+            });
+            return;
+        }
+        toast.success(t("auth", "loginSuccess"));
+        navigate(safeReturnPath((location.state as SignInState | null)?.from));
+    };
+
+    const handleResend = async () => {
+        setResending(true);
+        const result = await sendConfirmation(email);
+        setResending(false);
+        if (result.ok) goTo("confirmationSent");
+        else setError({message: authErrorMessage(result.error, "errorSendEmail"), canResend: true});
+    };
 
     return (
         <form onSubmit={handleSubmit} className="space-y-5">
-            {error && (
-                <div
-                    role="alert"
-                    data-testid="auth-error"
-                    className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true"/>
-                    {error}
-                </div>
+            {error ? (
+                <AuthAlert
+                    message={error.message}
+                    action={error.canResend && (
+                        <Button type="button" variant="outline" disabled={resending} onClick={handleResend}>
+                            {t("auth", resending ? "sending" : "sendNewLink")}
+                        </Button>
+                    )}
+                />
+            ) : notice && (
+                <Notice notice={notice} onNewLink={() => goTo("resendConfirmation")}/>
             )}
 
-            <div className="space-y-1.5">
-                <Label htmlFor="login-email">{t("auth", "email")}</Label>
-                <Input
-                    id="login-email"
-                    type="email"
-                    placeholder={t("auth", "emailPlaceholder")}
-                    value={form.email}
-                    onChange={(e) => setForm({...form, email: e.target.value})}
-                    required
-                    autoComplete="email"
-                />
-            </div>
+            <EmailField
+                id="login-email"
+                value={email}
+                onChange={(value) => {
+                    // The offer to send a link was for the address that was refused.
+                    setError(null);
+                    onEmailChange(value);
+                }}
+            />
 
-            <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                    <Label htmlFor="login-password">{t("auth", "password")}</Label>
+            <PasswordField
+                id="login-password"
+                label={t("auth", "password")}
+                value={password}
+                onChange={setPassword}
+                autoComplete="current-password"
+                placeholder={t("auth", "passwordPlaceholder")}
+                aside={
                     <button
                         type="button"
-                        onClick={onForgotPassword}
+                        onClick={() => goTo("forgotPassword")}
                         className="text-xs text-primary hover:underline"
                     >
                         {t("auth", "forgotPassword")}
                     </button>
-                </div>
-                <div className="relative">
-                    <Input
-                        id="login-password"
-                        type={showPassword ? "text" : "password"}
-                        value={form.password}
-                        onChange={(e) => setForm({...form, password: e.target.value})}
-                        required
-                        autoComplete="current-password"
-                        className="pr-10"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        tabIndex={-1}
-                    >
-                        {showPassword ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}
-                    </button>
-                </div>
-            </div>
+                }
+            />
 
             <Button type="submit" size="default" className="w-full" disabled={loading}>
                 {loading ? (
@@ -283,7 +264,7 @@ function LoginForm({
                 {t("auth", "noAccount")}{" "}
                 <button
                     type="button"
-                    onClick={onSwitchToRegister}
+                    onClick={() => goTo("register")}
                     className="font-medium text-primary hover:underline"
                 >
                     {t("auth", "createAccount")}
@@ -295,92 +276,42 @@ function LoginForm({
 
 // ─── RegisterForm ─────────────────────────────────────────────────────────────
 
-function RegisterForm({onSwitchToLogin}: { onSwitchToLogin: () => void }) {
+function RegisterForm({email, onEmailChange, goTo}: EmailProps & { goTo: (view: ViewState) => void }) {
     const navigate = useNavigate();
     const location = useLocation();
-    const [form, setForm] = useState({
-        fullName: "",
-        email: "",
-        password: "",
-        confirmPassword: "",
-    });
-    const [show, setShow] = useState({password: false, confirm: false});
+    const [form, setForm] = useState({fullName: "", password: "", confirmPassword: ""});
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [emailSent, setEmailSent] = useState(false);
-    const authRedirectBaseUrl = getAuthRedirectBaseUrl();
 
     const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
+        e.preventDefault();
+        const problem = newPasswordProblem(form.password, form.confirmPassword);
+        setError(problem);
+        if (problem) return;
 
-    const pwError = validatePassword(form.password);
-    if (pwError) {
-      setError(pwError);
-      return;
-    }
-    if (form.password !== form.confirmPassword) {
-      setError(t("auth", "passwordsDoNotMatch"));
-      return;
-    }
-
-    setLoading(true);
-    const result = await signUp(
-      form.email,
-      form.password,
-      form.fullName,
-      `${authRedirectBaseUrl}/`,
-    );
-    setLoading(false);
-    if (!result.ok) {
-      setError(mapAuthError(result.error.message || t("auth", "errorCreateAccount")));
-      return;
-    }
-    // Supabase returns a session when email confirmations are disabled
-    // (the local CLI default). In that case the user is already
-    // authenticated; navigate to the dashboard instead of parking
-    // them on a "check your email" screen for an email that will
-    // never arrive. When confirmations are required (production
-    // default), sessionReady is false and we keep the original UX.
-    if (result.data.sessionReady) {
-      toast.success(t("auth", "loginSuccess"));
-      navigate(safeReturnPath((location.state as {from?: unknown} | null)?.from));
-    } else {
-      setEmailSent(true);
-    }
-  };
-
-    if (emailSent) {
-        return (
-            <div className="space-y-4 text-center">
-                <div
-                    className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/15">
-                    <CheckCircle2 className="h-7 w-7 text-success"/>
-                </div>
-                <div>
-                    <p className="font-semibold">{t("auth", "checkEmailTitle")}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        {t("auth", "checkEmailDesc")} <strong>{form.email}</strong>. {t("auth", "checkEmailAction")}
-                    </p>
-                </div>
-                <Button variant="outline" size="default" className="w-full" onClick={onSwitchToLogin}>
-                    {t("auth", "backToLogin")}
-                </Button>
-            </div>
-        );
-    }
+        setLoading(true);
+        const result = await signUp(email, form.password, form.fullName, confirmationReturnUrl());
+        setLoading(false);
+        if (!result.ok) {
+            setError(authErrorMessage(result.error, "errorCreateAccount"));
+            return;
+        }
+        // Supabase returns a session when email confirmations are disabled
+        // (the local CLI default). In that case the user is already
+        // authenticated; navigate to the dashboard instead of parking
+        // them on a "check your email" screen for an email that will
+        // never arrive.
+        if (result.data.sessionReady) {
+            toast.success(t("auth", "loginSuccess"));
+            navigate(safeReturnPath((location.state as SignInState | null)?.from));
+        } else {
+            goTo("confirmationSent");
+        }
+    };
 
     return (
         <form onSubmit={handleSubmit} className="space-y-4">
-            {error && (
-                <div
-                    role="alert"
-                    data-testid="auth-error"
-                    className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true"/>
-                    {error}
-                </div>
-            )}
+            {error && <AuthAlert message={error}/>}
 
             <div className="space-y-1.5">
                 <Label htmlFor="reg-name">{t("auth", "fullName")}</Label>
@@ -395,68 +326,16 @@ function RegisterForm({onSwitchToLogin}: { onSwitchToLogin: () => void }) {
                 />
             </div>
 
-            <div className="space-y-1.5">
-                <Label htmlFor="reg-email">{t("auth", "email")}</Label>
-                <Input
-                    id="reg-email"
-                    type="email"
-                    placeholder={t("auth", "emailPlaceholder")}
-                    value={form.email}
-                    onChange={(e) => setForm({...form, email: e.target.value})}
-                    required
-                    autoComplete="email"
-                />
-            </div>
+            <EmailField id="reg-email" value={email} onChange={onEmailChange}/>
 
-            <div className="space-y-1.5">
-                <Label htmlFor="reg-password">{t("auth", "password")}</Label>
-                <div className="relative">
-                    <Input
-                        id="reg-password"
-                        type={show.password ? "text" : "password"}
-                        placeholder={t("auth", "passwordPlaceholder")}
-                        value={form.password}
-                        onChange={(e) => setForm({...form, password: e.target.value})}
-                        required
-                        autoComplete="new-password"
-                        className="pr-10"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShow((s) => ({...s, password: !s.password}))}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        tabIndex={-1}
-                    >
-                        {show.password ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}
-                    </button>
-                </div>
-                <PasswordStrengthBar password={form.password}/>
-            </div>
-
-            <div className="space-y-1.5">
-                <Label htmlFor="reg-confirm">{t("auth", "confirmPassword")}</Label>
-                <div className="relative">
-                    <Input
-                        id="reg-confirm"
-                        type={show.confirm ? "text" : "password"}
-                        placeholder={t("auth", "confirmPasswordPlaceholder")}
-                        value={form.confirmPassword}
-                        onChange={(e) => setForm({...form, confirmPassword: e.target.value})}
-                        required
-                        autoComplete="new-password"
-                        className="pr-10"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShow((s) => ({...s, confirm: !s.confirm}))}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        tabIndex={-1}
-                    >
-                        {show.confirm ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}
-                    </button>
-                </div>
-                <PasswordMatchIndicator password={form.password} confirm={form.confirmPassword}/>
-            </div>
+            <NewPasswordFields
+                idPrefix="reg"
+                label={t("auth", "password")}
+                password={form.password}
+                confirm={form.confirmPassword}
+                onPasswordChange={(password) => setForm({...form, password})}
+                onConfirmChange={(confirmPassword) => setForm({...form, confirmPassword})}
+            />
 
             <Button type="submit" size="default" className="w-full" disabled={loading}>
                 {loading ? (
@@ -473,7 +352,7 @@ function RegisterForm({onSwitchToLogin}: { onSwitchToLogin: () => void }) {
                 {t("auth", "alreadyHaveAccount")}{" "}
                 <button
                     type="button"
-                    onClick={onSwitchToLogin}
+                    onClick={() => goTo("login")}
                     className="font-medium text-primary hover:underline"
                 >
                     {t("auth", "signIn")}
@@ -483,76 +362,33 @@ function RegisterForm({onSwitchToLogin}: { onSwitchToLogin: () => void }) {
     );
 }
 
-// ─── ForgotPasswordForm ───────────────────────────────────────────────────────
+// ─── EmailRequestForm ─────────────────────────────────────────────────────────
 
-function ForgotPasswordForm({onBack}: { onBack: () => void }) {
-    const [email, setEmail] = useState("");
+/** Asks for the address an e-mail goes to: a new confirmation link, or a recovery link. */
+function EmailRequestForm({email, onEmailChange, submitLabel, send, onSent, onBack}: EmailProps & {
+    submitLabel: string;
+    send: (email: string) => Promise<ErrorResult<void>>;
+    onSent: () => void;
+    onBack: () => void;
+}) {
     const [loading, setLoading] = useState(false);
-    const [sent, setSent] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const authRedirectBaseUrl = getAuthRedirectBaseUrl();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError(null);
         setLoading(true);
-        const result = await resetPasswordForEmail(email, `${authRedirectBaseUrl}${RESET_PASSWORD_PATH}`);
+        const result = await send(email);
         setLoading(false);
-        if (!result.ok) {
-            setError(mapAuthError(result.error.message || t("auth", "errorSendEmail")));
-            return;
-        }
-        setSent(true);
+        if (result.ok) onSent();
+        else setError(authErrorMessage(result.error, "errorSendEmail"));
     };
-
-    if (sent) {
-        return (
-            <div className="space-y-4 text-center">
-                <div
-                    className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/15">
-                    <CheckCircle2 className="h-7 w-7 text-success"/>
-                </div>
-                <div>
-                    <p className="font-semibold">{t("auth", "emailSentTitle")}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        {t("auth", "emailSentDesc")} <strong>{email}</strong>. {t("auth", "emailSentAction")}
-                    </p>
-                </div>
-                <Button variant="outline" size="default" className="w-full" onClick={onBack}>
-                    {t("auth", "backToLogin")}
-                </Button>
-            </div>
-        );
-    }
 
     return (
         <form onSubmit={handleSubmit} className="space-y-5">
-            {error && (
-                <div
-                    role="alert"
-                    data-testid="auth-error"
-                    className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true"/>
-                    {error}
-                </div>
-            )}
+            {error && <AuthAlert message={error}/>}
 
-            <p className="text-sm text-muted-foreground">
-                {t("auth", "enterEmailDesc")}
-            </p>
-
-            <div className="space-y-1.5">
-                <Label htmlFor="forgot-email">{t("auth", "email")}</Label>
-                <Input
-                    id="forgot-email"
-                    type="email"
-                    placeholder={t("auth", "emailPlaceholder")}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    autoComplete="email"
-                />
-            </div>
+            <EmailField id="request-email" value={email} onChange={onEmailChange}/>
 
             <Button type="submit" size="default" className="w-full" disabled={loading}>
                 {loading ? (
@@ -561,7 +397,7 @@ function ForgotPasswordForm({onBack}: { onBack: () => void }) {
                         {t("auth", "sending")}
                     </>
                 ) : (
-                    t("auth", "sendRecoveryLink")
+                    submitLabel
                 )}
             </Button>
 
@@ -578,19 +414,49 @@ function ForgotPasswordForm({onBack}: { onBack: () => void }) {
 
 // ─── View state headings ──────────────────────────────────────────────────────
 
-const VIEW_HEADINGS: Record<ViewState, { title: string; subtitle: string }> = {
+type ViewState =
+    | "login"
+    | "register"
+    | "forgotPassword"
+    | "recoverySent"
+    | "resendConfirmation"
+    | "confirmationSent";
+
+const VIEW_HEADINGS: Record<ViewState, { title: string; subtitle?: string }> = {
     login: {title: t("auth", "welcomeBack"), subtitle: t("auth", "welcomeBackSubtitle")},
     register: {title: t("auth", "createAccountTitle"), subtitle: t("auth", "createAccountSubtitle")},
     forgotPassword: {title: t("auth", "resetPasswordTitle"), subtitle: t("auth", "resetPasswordSubtitle")},
+    recoverySent: {title: t("auth", "checkEmailTitle")},
+    resendConfirmation: {title: t("auth", "confirmEmailTitle"), subtitle: t("auth", "confirmEmailSubtitle")},
+    confirmationSent: {title: t("auth", "checkEmailTitle")},
 };
-
-type ViewState = "login" | "register" | "forgotPassword";
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function Auth() {
-    const [view, setView] = useState<ViewState>("login");
+    // The recovery page links here with ?view=forgotPassword.
+    const [params] = useSearchParams();
+    const [view, setView] = useState<ViewState>(params.get("view") === "forgotPassword" ? "forgotPassword" : "login");
+    const location = useLocation();
+    const [notice, setNotice] = useState<SignInNotice | null>((location.state as SignInState | null)?.notice ?? null);
+    const [email, setEmail] = useState("");
     const {title, subtitle} = VIEW_HEADINGS[view];
+
+    // The button that changed the view is gone with it: the focus goes to what replaced it.
+    const heading = useRef<HTMLHeadingElement>(null);
+    const focusedView = useRef(view);
+    useEffect(() => {
+        if (focusedView.current === view) return;
+        focusedView.current = view;
+        heading.current?.focus();
+    }, [view]);
+
+    const goTo = (next: ViewState) => {
+        setNotice(null);
+        setView(next);
+    };
+    const emailProps = {email, onEmailChange: setEmail};
+    const backToLogin = () => goTo("login");
 
     return (
         <div className="flex min-h-screen">
@@ -608,24 +474,52 @@ export default function Auth() {
 
                 <div className="w-full max-w-md">
                     <div className="mb-7">
-                        <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
-                        <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+                        <h2 ref={heading} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-hidden">
+                            {title}
+                        </h2>
+                        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
                     </div>
 
-                    {view === "login" && (
-                        <LoginForm
-                            onForgotPassword={() => setView("forgotPassword")}
-                            onSwitchToRegister={() => setView("register")}
+                    {view === "login" && <LoginForm {...emailProps} notice={notice} goTo={goTo}/>}
+                    {view === "register" && <RegisterForm {...emailProps} goTo={goTo}/>}
+                    {view === "forgotPassword" && (
+                        <EmailRequestForm
+                            {...emailProps}
+                            submitLabel={t("auth", "sendRecoveryLink")}
+                            send={sendRecovery}
+                            onSent={() => goTo("recoverySent")}
+                            onBack={backToLogin}
                         />
                     )}
-                    {view === "register" && (
-                        <RegisterForm onSwitchToLogin={() => setView("login")}/>
+                    {view === "recoverySent" && (
+                        <EmailSent
+                            email={email}
+                            next={t("auth", "recoverySentNext")}
+                            hint={t("auth", "recoverySentHint")}
+                            sendAgain={() => sendRecovery(email)}
+                            onBack={backToLogin}
+                        />
                     )}
-                    {view === "forgotPassword" && (
-                        <ForgotPasswordForm onBack={() => setView("login")}/>
+                    {view === "resendConfirmation" && (
+                        <EmailRequestForm
+                            {...emailProps}
+                            submitLabel={t("auth", "sendNewLink")}
+                            send={sendConfirmation}
+                            onSent={() => goTo("confirmationSent")}
+                            onBack={backToLogin}
+                        />
+                    )}
+                    {view === "confirmationSent" && (
+                        <EmailSent
+                            email={email}
+                            next={t("auth", "confirmationSentNext")}
+                            hint={t("auth", "confirmationSentHint")}
+                            sendAgain={() => sendConfirmation(email)}
+                            onBack={backToLogin}
+                        />
                     )}
                 </div>
             </div>
-    </div>
-  );
+        </div>
+    );
 }

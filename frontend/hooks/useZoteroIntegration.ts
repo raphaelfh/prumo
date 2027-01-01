@@ -1,115 +1,71 @@
-/**
- * Hook to manage user Zotero integration
- */
+/** The person's Zotero credentials, and whether Zotero accepts them. */
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {useEffect, useState} from 'react';
+import {meKeys} from '@/lib/query-keys';
 import {
+  disconnectZotero,
   loadZoteroIntegration,
   saveZoteroCredentials,
   testZoteroConnection,
-  disconnectZotero,
 } from '@/services/zoteroImportService';
-import type {ZoteroCredentialsInput, ZoteroIntegration, ZoteroTestConnectionResult} from '@/types/zotero';
-import {toast} from 'sonner';
-import {t} from '@/lib/copy';
+import type {ZoteroConnection, ZoteroCredentialsInput, ZoteroIntegration} from '@/types/zotero';
 
+/** The saved credentials; null when there are none. Saved does not mean accepted. */
 export function useZoteroIntegration() {
-  const [integration, setIntegration] = useState<ZoteroIntegration | null>(null);
-  const [isConfigured, setIsConfigured] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [testing, setTesting] = useState(false);
+  return useQuery({
+    queryKey: meKeys.zotero(),
+    queryFn: async (): Promise<ZoteroIntegration | null> => {
+      const result = await loadZoteroIntegration();
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+  });
+}
 
-  /**
-   * Loads Zotero integration for the current user.
-   * IO + try/catch/finally relocated to zoteroImportService.loadZoteroIntegration
-   */
-  const loadIntegration = async () => {
-    setLoading(true);
-    const result = await loadZoteroIntegration();
-    setLoading(false);
-    if (result.ok) {
-      setIntegration(result.data.integration);
-      setIsConfigured(result.data.isConfigured);
-    } else {
-      console.error('Error loading integration:', result.error);
-      setIntegration(null);
-      setIsConfigured(false);
-    }
-  };
+async function askZotero(): Promise<ZoteroConnection> {
+  const result = await testZoteroConnection();
+  if (!result.ok) throw result.error;
+  return result.data;
+}
 
-  /**
-   * Saves Zotero credentials.
-   * IO + try/catch/finally relocated to zoteroImportService.saveZoteroCredentials
-   */
-  const saveCredentials = async (credentials: ZoteroCredentialsInput) => {
-    setLoading(true);
-    const result = await saveZoteroCredentials(credentials);
-    setLoading(false);
-    if (result.ok) {
-      toast.success(t('extraction', 'zoteroCredentialsSavedSuccess'));
-      await loadIntegration();
-      return true;
-    }
-    console.error('Error saving credentials:', result.error);
-    toast.error(result.error.message || t('extraction', 'zoteroCredentialsSaveError'));
-    return false;
-  };
+/** Zotero's own answer about the saved credentials, asked each time the settings open. */
+export function useZoteroConnection(enabled: boolean) {
+  return useQuery({
+    queryKey: meKeys.zoteroConnection(),
+    queryFn: askZotero,
+    enabled,
+    retry: false,
+    // A save has just asked: what it brings on the page does not ask again.
+    staleTime: 30_000,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+  });
+}
 
-  /**
-   * Tests Zotero connection.
-   * IO + try/catch/finally relocated to zoteroImportService.testZoteroConnection
-   */
-  const testConnection = async (): Promise<ZoteroTestConnectionResult> => {
-    setTesting(true);
-    const result = await testZoteroConnection();
-    setTesting(false);
-    if (!result.ok) {
-      const errorMsg = result.error.message || t('extraction', 'zoteroTestConnectionError');
-      toast.error(errorMsg);
-      return {success: false, error: errorMsg};
-    }
-    const connectionResult = result.data;
-    if (connectionResult.success) {
-      toast.success(t('extraction', 'zoteroConnectionSuccess').replace('{{name}}', connectionResult.userName || ''));
-    } else {
-      toast.error(connectionResult.error || t('extraction', 'zoteroConnectionFailed'));
-    }
-    return connectionResult;
-  };
+/** Saves, then asks Zotero, so the page never shows the one without the other. */
+export function useSaveZoteroCredentials() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, ZoteroCredentialsInput>({
+    mutationFn: async (credentials) => {
+      const result = await saveZoteroCredentials(credentials);
+      if (!result.ok) throw result.error;
+      // A failed check is the query's state, told by the page.
+      await queryClient.prefetchQuery({queryKey: meKeys.zoteroConnection(), queryFn: askZotero, staleTime: 0, retry: false});
+      await queryClient.invalidateQueries({queryKey: meKeys.zotero(), exact: true});
+    },
+  });
+}
 
-  /**
-   * Removes Zotero integration.
-   * IO + try/catch/finally relocated to zoteroImportService.disconnectZotero
-   */
-  const disconnect = async () => {
-    setLoading(true);
-    const result = await disconnectZotero();
-    setLoading(false);
-    if (result.ok) {
-      toast.success(t('extraction', 'zoteroDisconnectSuccess'));
-      setIntegration(null);
-      setIsConfigured(false);
-      return true;
-    }
-    console.error('Error disconnecting Zotero:', result.error);
-    toast.error(result.error.message || t('extraction', 'zoteroDisconnectError'));
-    return false;
-  };
-
-  // Load integration on mount
-  useEffect(() => {
-    // Microtask so the loader's setState calls run in an async callback.
-    queueMicrotask(() => void loadIntegration());
-  }, [loadIntegration]);
-
-  return {
-    integration,
-    isConfigured,
-    loading,
-    testing,
-    loadIntegration,
-    saveCredentials,
-    testConnection,
-    disconnect,
-  };
+export function useDisconnectZotero() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, void>({
+    mutationFn: async () => {
+      const result = await disconnectZotero();
+      if (!result.ok) throw result.error;
+    },
+    onSuccess: () => {
+      queryClient.setQueryData(meKeys.zotero(), null);
+      queryClient.removeQueries({queryKey: meKeys.zoteroConnection()});
+    },
+  });
 }

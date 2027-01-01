@@ -13,7 +13,7 @@ one template-wide pre-order counter gives entity types the tie-free
 ``sort_order`` every other writer produces (SNAPSHOT_SQL sorts by it bare).
 Only the clone service's TAIL (sibling deactivation, republish) is shared.
 
-Design: docs/superpowers/specs/2026-08-23-template-portable-import-export-design.md §5.
+Design: docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-23-template-portable-import-export-design.md §5.
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ from app.schemas.hitl_session import (
     TemplatePortableRefusalDetails,
 )
 from app.schemas.template_portable import (
+    IMPORTING,
     PORTABLE_FORMAT_VERSION,
     PortableField,
     PortableSection,
@@ -141,7 +142,7 @@ def parse_portable_document(raw: dict[str, Any]) -> PortableTemplate:
     if kind != TemplateKind.EXTRACTION.value:
         raise TemplateImportWrongKindError(kind)
     try:
-        return PortableTemplate.model_validate(raw)
+        return PortableTemplate.model_validate(raw, context=IMPORTING)
     except ValidationError as exc:
         raise TemplateImportInvalidError(exc) from exc
 
