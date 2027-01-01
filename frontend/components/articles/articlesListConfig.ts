@@ -34,15 +34,8 @@ export const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
             {value: 'no', label: t('articles', 'listNoPdf')},
         ]
     },
-    {
-        id: 'ingestion_source', label: t('articles', 'listColSource'), type: 'categorical', options: [
-            {value: 'ZOTERO', label: t('articles', 'listSourceZotero')},
-            {value: 'MANUAL', label: t('articles', 'listSourceManual')},
-            {value: 'RIS', label: t('articles', 'listSourceRis')},
-            {value: 'PUBMED', label: t('articles', 'listSourcePubmed')},
-            {value: 'CLINICALTRIALS', label: t('articles', 'listSourceClinicaltrials')},
-        ]
-    },
+    // Its options are the sources the list holds (ArticlesList).
+    {id: 'ingestion_source', label: t('articles', 'listColSource'), type: 'categorical', options: []},
     {
         id: 'sync_state', label: t('articles', 'listFilterSyncState'), type: 'categorical', options: [
             {value: 'active', label: t('articles', 'listFilterSyncActive')},
@@ -138,14 +131,15 @@ function buildDefaultVisibleColumns(): Record<string, boolean> {
 
 export const DEFAULT_VISIBLE_COLUMNS = buildDefaultVisibleColumns();
 
+/** Up to Screening they fit beside the open sidebar at 1280. */
 export const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
-    title: 320,
+    title: 300,
     pdf: 100,
-    source: 120,
+    source: 150,
     authors: 140,
-    journal: 160,
-    year: 100,
-    screening: 150,
+    journal: 140,
+    year: 80,
+    screening: 160,
     keywords: 160,
     doi: 200,
     abstract: 220,

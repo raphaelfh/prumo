@@ -14,9 +14,10 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {TableBody, TableCell, TableRow} from "@/components/ui/table";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {useRecordWindow, type RecordWindow} from "@/hooks/useRecordWindow";
-import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell, sourceChip} from "@/lib/articlesListDisplay";
+import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell} from "@/lib/articlesListDisplay";
 import {t} from "@/lib/copy";
 import {doiUrl} from "@/lib/doi";
+import type {RecordSourceOf} from "@/hooks/screening/useRecordSource";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
 import {fetchArticlePdfSignedUrl} from "@/services/articlesService";
 import type {ArticleExtras, LibraryArticle} from "@/lib/libraryArticle";
@@ -40,10 +41,11 @@ interface ArticlesTableRowsProps {
     mainFileIds: ReadonlySet<string> | null;
     /** The columns beside the list's own, by article, as far as they are read. */
     extras: ReadonlyMap<string, ArticleExtras> | undefined;
+    sourceOf: RecordSourceOf;
     actions: ArticleRowActions;
 }
 
-export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds, extras, ...row}: ArticlesTableRowsProps) {
+export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds, extras, sourceOf, ...row}: ArticlesTableRowsProps) {
     const rowWindow = useRecordWindow({
         count: articles.length,
         scroller,
@@ -63,6 +65,7 @@ export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds,
                         <ArticlesTableRow
                             {...row}
                             article={article}
+                            source={sourceOf(article.id, article.ingestion_source)}
                             index={index}
                             measureElement={rowWindow.measureElement}
                             focusProps={rowWindow.rowFocusProps(index)}
@@ -80,6 +83,7 @@ export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds,
 
 interface ArticlesTableRowProps extends Pick<ArticlesTableRowsProps, 'projectId' | 'visibleColumns' | 'getColumnStyle' | 'actions'> {
     article: LibraryArticle;
+    source: string;
     index: number;
     measureElement: RecordWindow['measureElement'];
     focusProps: ReturnType<RecordWindow['rowFocusProps']>;
@@ -95,6 +99,7 @@ function UnreadCell() {
 
 function ArticlesTableRow({
     article,
+    source,
     index,
     measureElement,
     focusProps,
@@ -197,12 +202,12 @@ function ArticlesTableRow({
             {visibleColumns.source === true && (
                 <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.source}`}
                            style={getColumnStyle('source')}>
-                    <div className="flex items-center gap-1">
-                        <Badge variant="outline" className="h-4 px-1 text-[10px]">
-                            {sourceChip(article.ingestion_source)}
+                    <div className="flex items-center gap-1 contain-inline-size">
+                        <Badge variant="outline" className="h-4 min-w-0 px-1 text-[10px]">
+                            <span className="truncate" title={source}>{source}</span>
                         </Badge>
                         {article.sync_state && article.sync_state !== "active" && (
-                            <Badge variant="secondary" className="h-4 px-1 text-[10px]">
+                            <Badge variant="secondary" className="h-4 shrink-0 px-1 text-[10px]">
                                 {article.sync_state}
                             </Badge>
                         )}

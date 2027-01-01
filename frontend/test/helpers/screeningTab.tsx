@@ -10,6 +10,7 @@ import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
 import {ScreeningTab} from '@/components/screening/ScreeningTab';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
+import {ProjectProvider} from '@/contexts/ProjectContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
@@ -192,6 +193,7 @@ export function open(place = '') {
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
         <MemoryRouter initialEntries={['/projects/p1?tab=articles', `/projects/p1?tab=screening${place && `&${place}`}`]} initialIndex={1}>
+        <ProjectProvider>
           <Navigator />
           <SidebarProvider>
             <HeaderActionsProvider>
@@ -205,6 +207,7 @@ export function open(place = '') {
               <Address />
             </HeaderActionsProvider>
           </SidebarProvider>
+        </ProjectProvider>
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,

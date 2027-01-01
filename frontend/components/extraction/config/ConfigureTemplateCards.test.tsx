@@ -38,7 +38,17 @@ describe('ConfigureTemplateCards', () => {
     reviewType.current = type;
     view();
     expect(actions()).toEqual(['Create a form', 'Choose a form']);
-    expect(screen.queryByText(/CHARMS|prediction/i)).toBeNull();
+    expect(screen.queryByText(/CHARMS/i)).toBeNull();
+  });
+
+  it.each([
+    ['interventional', 1],
+    ['predictive_model', 0],
+    [null, 0],
+  ])('says that no ready form is made for another type of review (%s)', (type, lines) => {
+    reviewType.current = type;
+    view();
+    expect(screen.queryAllByText(/making your own form is the normal way/)).toHaveLength(lines);
   });
 
   it('leads with the ready form, CHARMS, in a review of prediction models', () => {

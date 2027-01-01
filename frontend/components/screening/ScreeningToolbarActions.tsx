@@ -5,9 +5,11 @@
 import {Link} from 'react-router';
 
 import {Button} from '@/components/ui/button';
+import {useProject} from '@/contexts/ProjectContext';
 import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {t} from '@/lib/copy';
 import {downloadCsv} from '@/lib/download';
+import {projectFileName} from '@/lib/projectSlug';
 import {excludedReportsCsv} from '@/lib/screening/records';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 
@@ -25,12 +27,13 @@ export function OpenIncludedReportsLink({projectId}: {projectId: string}) {
 
 /** Every excluded full-text report with its reason, whatever the view, search or selection. */
 export function ExportExcludedReportsButton({rows}: {rows: ScreeningRecordRow[]}) {
+  const {project} = useProject();
   return (
     <Button
       variant="outline"
       size="sm"
       className="shrink-0"
-      onClick={() => downloadCsv(excludedReportsCsv(rows), 'excluded-reports.csv')}
+      onClick={() => downloadCsv(excludedReportsCsv(rows), projectFileName(project?.name, 'excluded-reports.csv'))}
     >
       {t('screening', 'exportExcludedReports')}
     </Button>

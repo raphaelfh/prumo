@@ -19,7 +19,7 @@ import {config, MANAGER, records, row} from '@/components/screening/__tests__/sc
 import {invalidateScreening} from '@/lib/query-keys/screening';
 import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
 import {group, groupCopy} from '@/test/helpers/duplicateGroups';
-import {BASE, ok, fail, PAIR, THREE, LAST, check, press, place, onGroup, button, said, tick, cover, start, serve, show} from '@/test/helpers/duplicatesView';
+import {BASE, ok, fail, PAIR, THREE, LAST, check, press, place, onGroup, button, said, tick, cover, start, serve, serveSources, show} from '@/test/helpers/duplicatesView';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
@@ -191,13 +191,24 @@ describe('DuplicatesView: three or more', () => {
 describe('DuplicatesView: the copies', () => {
   it('names each value by its field, and folds an equal row into one line', async () => {
     await start([PAIR]);
-    const copy = within(screen.getByRole('group', {name: 'Copy 2, RIS'}));
+    const copy = within(await screen.findByRole('group', {name: 'Copy 2, Source not recorded'}));
     expect(copy.getAllByRole('term').map((node) => node.textContent)).toEqual(['Title', 'DOI', 'Source']);
-    expect(copy.getAllByRole('definition').map((node) => node.textContent)).toEqual(['Title a1', '10.1/x', 'RIS']);
+    expect(copy.getAllByRole('definition').map((node) => node.textContent)).toEqual(['Title a1', '10.1/x', 'Source not recorded']);
     const kept = within(screen.getByRole('group', {name: 'Kept, PubMed'}));
     expect(kept.getAllByRole('definition').map((node) => node.textContent)).toEqual(['Title k1', 'None', 'PubMed']);
     expect(within(screen.getByRole('list', {name: 'The same in all copies'})).getByText('Lancet')).toBeInTheDocument();
     expect(screen.getByRole('region', {name: 'Copies to compare'})).toHaveAttribute('tabindex', '0');
+  });
+
+  it('tells two files apart by the source each was named with', async () => {
+    const files = group('k4', [groupCopy('a4', {ingestion_source: 'RIS'})]);
+    files.copies[0].ingestion_source = 'RIS';
+    serve([files]);
+    serveSources([{source: 'embase', label: null, article_ids: ['k4']}]);
+    show();
+    expect(await screen.findByRole('group', {name: 'Kept, Embase'})).toBeInTheDocument();
+    const copy = within(screen.getByRole('group', {name: 'Copy 2, Source not recorded'}));
+    expect(copy.getAllByRole('term').map((node) => node.textContent)).toContain('Source');
   });
 
   it('under 800, a card shows only its own differing rows, and nothing scrolls sideways', async () => {

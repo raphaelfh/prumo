@@ -310,13 +310,13 @@ class ArticlesExportService(LoggerMixin):
         job_id: str,
     ) -> dict[str, Any]:
         """
-        Run the export and upload the ZIP to storage; returns download_url, expires_at, skipped_files.
+        Run the export and upload its file, under its own name, to storage; returns download_url, expires_at, skipped_files.
         """
-        content, _ct, _name, skipped = await self.run_export(
+        content, content_type, name, skipped = await self.run_export(
             project_id, article_ids, formats, file_scope, job_id=job_id
         )
-        path = f"exports/{self.user_id}/{job_id}.zip"
-        await self.storage.upload("articles", path, content, "application/zip")
+        path = f"exports/{self.user_id}/{job_id}/{name}"
+        await self.storage.upload("articles", path, content, content_type)
         expires_in = 3600
         download_url = await self.storage.get_signed_url("articles", path, expires_in=expires_in)
         from datetime import timedelta

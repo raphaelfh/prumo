@@ -160,7 +160,7 @@ describe('buildMethodsText', () => {
       external_groups: [{source: 'Registry', selected_on: null, count: 1}],
     } as unknown as MethodsFacts;
     const text = buildMethodsText(one, null);
-    expect(text).toContain('RIS (n = 1, imported Nov 1, 2026)');
+    expect(text).toContain('Source not recorded (n = 1, imported Nov 1, 2026)');
     expect(text).toContain('1 duplicate was removed (PMID: 1)');
     expect(text).toContain(
       'At title and abstract, two people, without seeing each other\'s answers, decided 1 record. 2 records still wait. ' +

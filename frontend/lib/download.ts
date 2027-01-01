@@ -17,11 +17,11 @@ export function downloadCsv(csv: string, filename: string): void {
 
 /**
  * Save a stored file from its signed link. `download` makes the storage send it as an attachment, so the page
- * stays; a new window would be blocked, as the link is read after the click. Without `filename` it keeps its own.
+ * stays; a new window would be blocked, as the link is read after the click. It keeps its own name.
  */
-export function downloadFromUrl(url: string, filename?: string): void {
+export function downloadFromUrl(url: string): void {
   const link = new URL(url);
-  link.searchParams.set('download', filename ?? '');
+  link.searchParams.set('download', '');
   const a = document.createElement('a');
   a.href = link.href;
   a.click();

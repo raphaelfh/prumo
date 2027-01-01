@@ -330,14 +330,14 @@ export function TemplateConfigEditor({
           "@container/configbar flex shrink-0 rounded-md border border-border/40 bg-card px-3",
           // Fixed 48px chrome at every width a manager configures a template
           // at. With every label folded, a phone's larger touch controls
-          // still outgrow 390px: there the form's name has a line of its own
-          // and the commands scroll under it, with Publish held at the right
-          // edge. Viewport, not container: an element cannot query the
-          // container IT declares, so `@max-*/configbar` here never matches.
-          "max-sm:flex-col max-sm:pt-2 sm:h-12 sm:items-center sm:gap-2",
+          // still outgrow 390px: there they stand in two lines, the name and
+          // the file commands, then the draft with Discard and Publish, and
+          // none is ever cut. Viewport, not container: an element cannot query
+          // the container IT declares, so `@max-*/configbar` here never matches.
+          "items-center max-sm:flex-wrap max-sm:gap-1 max-sm:py-1 sm:h-12 sm:gap-2",
         )}
       >
-        <div className="flex min-w-0 items-center gap-2 sm:flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2 className="truncate text-[13px] font-medium text-foreground" title={templateName}>
             {templateName}
           </h2>
@@ -351,7 +351,7 @@ export function TemplateConfigEditor({
               .replace("{{n}}", String(entityTypes.length))}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1 max-sm:h-12 max-sm:overflow-x-auto max-sm:*:shrink-0">
+        <div className="flex shrink-0 items-center gap-1 max-sm:contents">
           <TemplateInstructionControl
             projectId={projectId}
             templateId={templateId}
@@ -392,7 +392,10 @@ export function TemplateConfigEditor({
               {t("extraction", "configImportTemplateButton")}
             </TooltipContent>
           </Tooltip>
-          <BarDivider />
+          <span className="basis-full sm:hidden" aria-hidden />
+          <span className="contents max-sm:hidden">
+            <BarDivider />
+          </span>
           <TemplateConfigPublishControls
             projectId={projectId}
             templateId={templateId}

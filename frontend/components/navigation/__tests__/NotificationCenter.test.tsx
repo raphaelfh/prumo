@@ -228,11 +228,11 @@ describe("NotificationCenter", () => {
         expect(item).toHaveFocus();
         await user.keyboard("{Enter}");
 
-        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url, undefined));
+        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url));
         expect(getExtractionExportStatus).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "backend-job-1");
     });
 
-    it("gives the articles file a name, as it is stored under an id", async () => {
+    it("downloads the articles file under the name it is stored with", async () => {
         const user = userEvent.setup();
         vi.mocked(getArticlesExportStatus).mockResolvedValue(READY);
         await openExportBell(user, {
@@ -242,7 +242,7 @@ describe("NotificationCenter", () => {
             completedAt: Date.now(),
         });
         await user.click(await screen.findByRole("menuitem", {name: "Download Export articles"}));
-        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url, "articles_export.zip"));
+        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url));
     });
 
     it.each([
@@ -286,7 +286,7 @@ describe("NotificationCenter", () => {
         const {duration, action} = options as unknown as {duration: number; action: {label: string; onClick: () => void}};
         expect([message, duration, action.label]).toEqual(["Export ready", Infinity, "Download"]);
         act(() => action.onClick());
-        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url, undefined));
+        await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url));
     });
 
     it("goes on asking about a running export after one failed read", async () => {

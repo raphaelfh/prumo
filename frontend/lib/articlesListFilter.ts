@@ -3,7 +3,6 @@
  * list, so they act on every article and not only on the mounted rows.
  */
 import type {FilterValues} from '@/components/shared/list';
-import {matchesSourceFilter} from '@/lib/articlesListDisplay';
 import type {ArticleExtraColumn, ArticleExtras, LibraryArticle} from '@/lib/libraryArticle';
 
 export type SortField =
@@ -56,9 +55,11 @@ interface ArticleFilter {
     values: FilterValues;
     /** Articles with a main PDF; null while unknown, which leaves the PDF filter out. */
     mainFileIds: ReadonlySet<string> | null;
+    /** An article's source as the list shows it, which is what its filter offers. */
+    sourceOf: (articleId: string, ingestionSource: string | null | undefined) => string;
 }
 
-export function filterArticles(articles: LibraryArticle[], {searchTerm, searchTexts, values, mainFileIds}: ArticleFilter): LibraryArticle[] {
+export function filterArticles(articles: LibraryArticle[], {searchTerm, searchTexts, values, mainFileIds, sourceOf}: ArticleFilter): LibraryArticle[] {
     const search = searchTerm.toLowerCase();
     const title = ((values.title as string | undefined) ?? '').toLowerCase();
     const author = ((values.authors as string | undefined) ?? '').toLowerCase();
@@ -84,7 +85,7 @@ export function filterArticles(articles: LibraryArticle[], {searchTerm, searchTe
         if (keywords.length > 0 && !article.keywords?.some((keyword) => keywords.includes((keyword ?? '').trim()))) return false;
         // Both options selected, or none, is no filter.
         if (mainFileIds && mainFile.length === 1 && mainFileIds.has(article.id) !== (mainFile[0] === 'yes')) return false;
-        if (sources.length > 0 && !matchesSourceFilter(article.ingestion_source, sources)) return false;
+        if (sources.length > 0 && !sources.includes(sourceOf(article.id, article.ingestion_source))) return false;
         if (syncStates.length > 0 && !syncStates.includes(article.sync_state ?? 'active')) return false;
         return true;
     });

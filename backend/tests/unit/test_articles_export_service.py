@@ -498,7 +498,9 @@ class TestRunExportAsync:
                 job_id="my-job",
             )
 
-        call_args = storage.upload.call_args
-        path_arg = call_args[0][1]
-        assert "user-abc" in path_arg
-        assert "my-job" in path_arg
+        _bucket, path, _content, content_type = storage.upload.call_args[0]
+        assert path.startswith("exports/user-abc/my-job/")
+        # A lone CSV is stored as one, under the name the person gets.
+        assert path.endswith(".csv")
+        assert "_articles_" in path
+        assert content_type == "text/csv"

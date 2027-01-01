@@ -50,6 +50,7 @@ export const extraction = {
     // Before the project has a form (ConfigureTemplateCards, ExtractionInterface)
     formSetupTitle: 'Set up the extraction form',
     formSetupBody: 'The form holds the questions your team answers for each article. Everybody uses the same form.',
+    formNoneFits: 'The ready forms are made for reviews of prediction models. For your type of review, making your own form is the normal way.',
     formReadyTitle: 'Start from a form that is ready',
     formReadyBody: 'Pick a form from the list, or open a file that you or an AI tool prepared.',
     formReadyBodyPrediction: 'CHARMS is made for reviews of prediction models, like yours. You can also open a file that you or an AI tool prepared.',

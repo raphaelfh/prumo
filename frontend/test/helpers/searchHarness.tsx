@@ -23,7 +23,7 @@ import {createProtocolServer, protocolQueryRead} from '@/test/helpers/protocolFi
 import {server} from '@/test/mocks/server';
 import {articlesViewOf} from '@/lib/protocol/view';
 import type {ProtocolRead} from '@/lib/protocol/fields';
-import type {PubmedCheckRead, PubmedRecordsRead, SearchRow, SearchStarted} from '@/services/searchService';
+import type {PubmedCheckRead, PubmedRecordsRead, SearchListRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
 import type {ConceptCounts, StrategyPageRead, StrategyRead} from '@/services/strategyService';
 import type {components} from '@/types/api/schema';
@@ -77,7 +77,7 @@ export const searchRow = (over: Partial<SearchRow> = {}): SearchRow => ({
 });
 
 /** Serves the list; counts its reads. `hold` keeps the next answers back until it is called. */
-export function serveSearches(searches: () => SearchRow[], canReview = true) {
+export function serveSearches(searches: () => SearchRow[], canReview = true, unnamed: Partial<SearchListRead> = {}) {
   let gate: Promise<void> | null = null;
   const reads = {
     count: 0,
@@ -96,7 +96,7 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
     http.get(SEARCHES_URL, async () => {
       reads.count += 1;
       await gate;
-      return reads.fail?.() ?? HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview}});
+      return reads.fail?.() ?? HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview, ...unnamed}});
     }),
   );
   return reads;
