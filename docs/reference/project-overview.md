@@ -35,7 +35,7 @@ viewer gets none.
 | `attach_missing_pdfs` | manager | a full text needs a PDF |
 | `publish_form` | manager | articles are included and the form has questions, but none that is published |
 | `set_up_extraction` | manager | articles are included and there is no form, or one without a question |
-| `publish_extraction` | manager | the answers of an article are being compared, or everybody has finished it (`articles_ready_to_compare`) |
+| `publish_extraction` | manager, consensus | the answers of an article are being compared, or everybody has finished it (`articles_ready_to_compare`) |
 | `extract_reports` | manager, reviewer | an included article is not finished by the caller |
 | `choose_quality_tool` | manager | every included article has a published extraction and there is no quality tool |
 | `publish_quality`, `assess_reports` | as for the extraction | the same, for the assessments |

@@ -127,20 +127,22 @@ def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
 
 
 def _open_reports(
-    stage: StageFacts, answer: OverviewActionKey, publish: OverviewActionKey
+    stage: StageFacts,
+    answer: OverviewActionKey,
+    publish: OverviewActionKey,
+    *,
+    publishes: bool = True,
 ) -> OverviewNextAction | None:
-    """A manager publishes what is ready, then answers what they have not finished."""
-    if stage.to_publish > 0:
+    """Who may compare the answers publishes what is ready, then answers what they have not finished."""
+    if publishes and stage.to_publish > 0:
         return _action(publish, stage.to_publish)
     return _action(answer, stage.yours) if stage.yours > 0 else None
 
 
-def _reviewer_step(f: OverviewFacts) -> OverviewNextAction | None:
-    if f.extraction.yours > 0:
-        return _action("extract_reports", f.extraction.yours)
-    if f.quality.yours > 0:
-        return _action("assess_reports", f.quality.yours)
-    return None
+def _member_step(f: OverviewFacts) -> OverviewNextAction | None:
+    return _open_reports(
+        f.extraction, "extract_reports", "publish_extraction", publishes=f.can_arbitrate
+    ) or _open_reports(f.quality, "assess_reports", "publish_quality", publishes=f.can_arbitrate)
 
 
 def _all_published(f: OverviewFacts) -> bool:
@@ -163,8 +165,8 @@ def choose_next_action(f: OverviewFacts) -> OverviewNextAction | None:
     action = _personal_work(f)
     if action is None and f.can_manage:
         action = _manager_step(f)
-    elif action is None and f.can_review:
-        action = _reviewer_step(f)
+    elif action is None:
+        action = _member_step(f)
     if action is None and _all_published(f):
         return _action("open_reporting", f.in_scope)
     return action

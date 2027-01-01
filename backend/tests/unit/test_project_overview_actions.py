@@ -207,6 +207,21 @@ def test_a_reviewer_who_is_not_a_manager_never_gets_a_manager_step() -> None:
     assert pick(reviewer) is None
 
 
+def test_who_may_compare_the_answers_publishes_without_being_a_manager() -> None:
+    consensus = facts(
+        can_manage=False,
+        in_scope=5,
+        extraction=stage(to_publish=3, yours=1),
+        quality=stage(yours=2),
+    )
+    assert pick(consensus) == ("publish_extraction", _EXTRACTION, 3)
+    assert pick(replace(consensus, extraction=stage())) == ("assess_reports", _QUALITY, 2)
+    # A reviewer is told of the articles being compared, and cannot publish them.
+    reviewer = replace(consensus, can_arbitrate=False)
+    assert pick(reviewer) == ("extract_reports", _EXTRACTION, 1)
+    assert pick(replace(reviewer, extraction=stage(to_publish=3), quality=stage())) is None
+
+
 def test_conflicts_come_before_the_callers_own_queue() -> None:
     consensus = facts(can_manage=False, can_review=False, conflicts=3, to_screen_title_abstract=5)
     assert pick(consensus) == ("resolve_conflicts", _SECOND_LOOK, 3)

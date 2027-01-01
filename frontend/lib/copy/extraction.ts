@@ -220,6 +220,7 @@ export const extraction = {
     // FieldInput
     fieldRequired: 'This question needs an answer',
     fieldMustBeNumber: 'Enter a number. This text is not saved.',
+    fieldUnitRetired: 'The form no longer has the unit "{{unit}}". Choose another one to save a change.',
     fieldNoOptions: 'This question has no answer options yet. Ask a manager to add them.',
     // The answer words: yes/no questions, and the signaling scales stored as bare letters
     yes: 'Yes',

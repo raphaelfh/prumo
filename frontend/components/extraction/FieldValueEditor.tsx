@@ -124,6 +124,8 @@ function NumberEditor({field, value, onChange, disabled, compact, className, ans
   const unit = storedUnit ?? units[0];
   const choosesUnit = units.length > 1;
   const showMessage = notANumber && !answered;
+  // The server refuses a changed number with such a unit, so the reader is asked for another one.
+  const retiredUnit = !disabled && choosesUnit && !offered.includes(unit) ? unit : null;
 
   return (
     <div className="space-y-1">
@@ -167,6 +169,9 @@ function NumberEditor({field, value, onChange, disabled, compact, className, ans
       </div>
       {showMessage && (
         <p id={messageId} role="alert" className="text-xs text-destructive">{t('extraction', 'fieldMustBeNumber')}</p>
+      )}
+      {retiredUnit && (
+        <p role="status" className="text-xs text-warning">{t('extraction', 'fieldUnitRetired').replace('{{unit}}', retiredUnit)}</p>
       )}
     </div>
   );

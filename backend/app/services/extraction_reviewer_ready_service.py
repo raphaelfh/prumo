@@ -10,7 +10,7 @@ reviewer the managers are the ones expected. Somebody who left is not waited for
 
 Blind review (ADR-0012): that a manager answered or finished is told only to the caller
 themselves and to whoever the run reveals peers to. Everybody else gets both figures without
-them. WHO finished follows the same line: ``reviewers_ready`` holds the caller's own entry only.
+them, except in a project with no reviewer, where the managers are the ones expected. WHO finished follows the same line: ``reviewers_ready`` holds the caller's own entry only.
 """
 
 from collections.abc import Iterable
