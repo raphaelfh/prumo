@@ -432,6 +432,13 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     assert await step(reviewer) == ("extract_reports", 2)
     await ready.upsert(run_id=extraction[0].id, reviewer_id=reviewer, is_ready=True)
     assert await step(reviewer) == ("extract_reports", 1)
+    # Once answers are compared, nobody adds one: the report waits for no reviewer.
+    extraction[1].stage = ExtractionRunStage.CONSENSUS.value
+    await db.flush()
+    assert await step(reviewer) is None
+    extraction[1].stage = ExtractionRunStage.EXTRACT.value
+    await db.flush()
+    assert await step(reviewer) == ("extract_reports", 1)
     await ready.upsert(run_id=extraction[1].id, reviewer_id=reviewer, is_ready=True)
     assert await step(reviewer) is None
 
