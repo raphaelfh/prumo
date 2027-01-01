@@ -10,18 +10,18 @@ describe('resolveProjectSection', () => {
   });
 
   it('Search is no section any more', () => {
-    expect(resolveProjectSection(params('tab=search'))).toBe('articles');
+    expect(resolveProjectSection(params('tab=search'))).toBe('overview');
   });
 
-  it('falls back to articles when there is no tab', () => {
-    expect(resolveProjectSection(params(''))).toBe('articles');
-    expect(resolveProjectSection(params('section=eligibility'))).toBe('articles');
+  it('falls back to the Overview when there is no tab', () => {
+    expect(resolveProjectSection(params(''))).toBe('overview');
+    expect(resolveProjectSection(params('section=eligibility'))).toBe('overview');
   });
 
   it.each(['bogus', '', 'Protocol', 'constructor', '__proto__', 'toString'])(
     'rejects unknown, empty, cased and prototype keys: %j',
     (tab) => {
-      expect(resolveProjectSection(params(`tab=${encodeURIComponent(tab)}`))).toBe('articles');
+      expect(resolveProjectSection(params(`tab=${encodeURIComponent(tab)}`))).toBe('overview');
     },
   );
 

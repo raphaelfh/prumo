@@ -42,7 +42,7 @@ export async function createProject(page: Page, name: string): Promise<string> {
   await page.getByRole("button", { name: "I already have records" }).click();
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("button", { name: "Create project" }).click();
-  return landed(page, /\/projects\/([0-9a-f-]{36})$/);
+  return landed(page, /\/projects\/([0-9a-f-]{36})\?tab=articles$/);
 }
 
 /** The project an idea just made: waits for `/projects/<id>?tab=protocol`, notes the id for removal and returns it. */

@@ -55,6 +55,8 @@ import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useImportSelect} from "@/hooks/articles/useImportSelect";
 import {useSourcesQuery} from "@/hooks/protocol/useProtocolQuery";
 import {ProjectEntryActions} from "@/components/articles/ProjectEntryActions";
+import {Button} from "@/components/ui/button";
+import {EligibilityLink} from "@/components/protocol/EligibilityLink";
 import {useArticleExtras} from "@/hooks/shared/useArticleExtras";
 import type {LibraryArticle} from "@/lib/libraryArticle";
 import {
@@ -399,10 +401,18 @@ export function ArticlesList({
             <FileText className="h-10 w-10 text-muted-foreground/30 mb-4" strokeWidth={1.2}/>
             <h3 className="text-base font-medium text-foreground mb-1.5 text-center">{t('articles', 'listNoArticlesYet')}</h3>
             <p className="text-[13px] text-muted-foreground text-center mb-8 max-w-xs mx-auto">
-                {t('articles', 'listStartByImporting')}
+                {t('articles', role === 'viewer' ? 'viewerCannotAdd' : 'listStartByImporting')}
             </p>
-            <ProjectEntryActions projectId={projectId} onSelectImport={selectImport} onOpenAddArticle={onOpenAddArticle}
-                                 onRunPlanned={hasPlanned ? onOpenSources : undefined}/>
+            {role !== 'viewer' && (
+                <div className="flex flex-col items-center gap-3">
+                    <ProjectEntryActions projectId={projectId} onSelectImport={selectImport}
+                                         onOpenAddArticle={onOpenAddArticle}
+                                         onRunPlanned={hasPlanned ? onOpenSources : undefined}/>
+                    <Button asChild variant="link" size="sm" className="text-muted-foreground hover:text-foreground">
+                        <EligibilityLink>{t('articles', 'emptyEligibility')}</EligibilityLink>
+                    </Button>
+                </div>
+            )}
         </div>
     ) : null;
 

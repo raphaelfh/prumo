@@ -1,16 +1,16 @@
 /**
- * The ways to start a project with no references: Import references (the one
- * import menu), Run planned searches where the caller offers it, Add manually,
- * and a plain link to plan eligibility first.
- * Rendered by the Articles empty state and by the Overview's new-project state.
+ * The ways to get the first references, for who may add them: Import references (the one import
+ * menu), a PubMed search, and Add manually. Where the caller has planned searches, running them
+ * takes the place of a new one. Rendered by the Articles empty state and by the Overview's.
  */
-import {Import} from 'lucide-react';
+import {Import, Search} from 'lucide-react';
 
 import {ImportMenu, type ImportMethod} from '@/components/articles/ImportMenu';
 import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Button} from '@/components/ui/button';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
+import {searchViewLink} from '@/lib/protocol/view';
 import {canEditArticles} from '@/types/project';
 
 interface ProjectEntryActionsProps {
@@ -24,30 +24,27 @@ interface ProjectEntryActionsProps {
 export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle, onRunPlanned}: ProjectEntryActionsProps) {
   const {role} = useProjectMemberRole(projectId);
   return (
-    <div className="flex flex-col items-center gap-3">
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <ImportMenu projectId={projectId} onSelect={onSelectImport}>
-          <Button size="default">
-            <Import className="mr-2 h-4 w-4"/>
-            {t('articles', 'importReferences')}
-          </Button>
-        </ImportMenu>
-        {onRunPlanned && (
-          <Button size="default" variant="outline" onClick={onRunPlanned}>
-            {t('articles', 'runPlanned')}
-          </Button>
-        )}
-        <Button
-          size="default"
-          variant="outline"
-          onClick={onOpenAddArticle}
-          disabled={!canEditArticles(role)}
-        >
-          {t('articles', 'emptyAddManually')}
+    <div className="flex flex-wrap items-center justify-center gap-3">
+      <ImportMenu projectId={projectId} onSelect={onSelectImport}>
+        <Button size="default">
+          <Import className="mr-2 h-4 w-4"/>
+          {t('articles', 'importReferences')}
         </Button>
-      </div>
-      <Button asChild variant="link" size="sm" className="text-muted-foreground hover:text-foreground">
-        <GuardedLink to={{search: '?tab=protocol&section=eligibility'}}>{t('articles', 'emptyPlanEligibility')}</GuardedLink>
+      </ImportMenu>
+      {onRunPlanned ? (
+        <Button size="default" variant="outline" onClick={onRunPlanned}>
+          {t('articles', 'runPlanned')}
+        </Button>
+      ) : (
+        <Button asChild size="default" variant="outline">
+          <GuardedLink to={searchViewLink(projectId)}>
+            <Search className="mr-2 h-4 w-4"/>
+            {t('articles', 'emptySearchPubmed')}
+          </GuardedLink>
+        </Button>
+      )}
+      <Button size="default" variant="outline" onClick={onOpenAddArticle} disabled={!canEditArticles(role)}>
+        {t('articles', 'emptyAddManually')}
       </Button>
     </div>
   );

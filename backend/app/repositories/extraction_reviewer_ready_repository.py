@@ -1,5 +1,6 @@
 """Repository for ExtractionReviewerReady — upsert keyed on (run, reviewer)."""
 
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -64,3 +65,14 @@ class ExtractionReviewerReadyRepository:
         )
         rows = (await self.db.execute(stmt)).scalars().all()
         return list(rows)
+
+    async def ready_run_ids(self, *, reviewer_id: UUID, run_ids: Collection[UUID]) -> set[UUID]:
+        """Of the given runs, those ``reviewer_id`` marked ready."""
+        if not run_ids:
+            return set()
+        stmt = select(ExtractionReviewerReady.run_id).where(
+            ExtractionReviewerReady.run_id.in_(run_ids),
+            ExtractionReviewerReady.reviewer_id == reviewer_id,
+            ExtractionReviewerReady.is_ready.is_(True),
+        )
+        return set((await self.db.execute(stmt)).scalars().all())

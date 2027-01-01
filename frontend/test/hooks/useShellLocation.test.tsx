@@ -28,7 +28,7 @@ describe('useShellLocation', () => {
   });
 
   it('matches a bare project route', () => {
-    expect(at('/projects/p1')).toEqual({projectId: 'p1', activeSection: 'articles'});
+    expect(at('/projects/p1')).toEqual({projectId: 'p1', activeSection: 'overview'});
   });
 
   it('reads the section from ?tab=', () => {
@@ -36,11 +36,11 @@ describe('useShellLocation', () => {
   });
 
   it('falls back to the default section for an unknown ?tab=', () => {
-    expect(at('/projects/p1?tab=bogus')).toEqual({projectId: 'p1', activeSection: 'articles'});
+    expect(at('/projects/p1?tab=bogus')).toEqual({projectId: 'p1', activeSection: 'overview'});
   });
 
   it('matches nested run routes at any depth', () => {
-    expect(at('/projects/p1/extraction/a9')).toEqual({projectId: 'p1', activeSection: 'articles'});
+    expect(at('/projects/p1/extraction/a9')).toEqual({projectId: 'p1', activeSection: 'overview'});
     expect(at('/projects/p1/articles/a9/quality-assessment/t3')).toMatchObject({projectId: 'p1'});
   });
 

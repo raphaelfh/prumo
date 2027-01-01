@@ -10,10 +10,11 @@
 import {useQuery} from '@tanstack/react-query';
 import {Search} from 'lucide-react';
 import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
-import {Link, useSearchParams} from 'react-router';
+import {useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {IconButton} from '@/components/patterns/IconButton';
+import {EligibilityLink} from '@/components/protocol/EligibilityLink';
 import {EmptyListState, ListToolbarSearch} from '@/components/shared/list';
 import {Button} from '@/components/ui/button';
 import {PILL} from '@/components/ui/pill';
@@ -398,12 +399,9 @@ function Page({
       {!hasCriteria && config.can_manage && (
         <p>
           {t('screeningHome', 'noCriteria')}{' '}
-          <Link
-            to={{search: '?tab=protocol&section=eligibility'}}
-            className={`relative inline-block text-foreground underline ${COARSE_HIT}`}
-          >
+          <EligibilityLink className={`relative inline-block text-foreground underline ${COARSE_HIT}`}>
             {t('screeningHome', 'addCriteria')}
-          </Link>
+          </EligibilityLink>
         </p>
       )}
       {isChecking && <CheckLine projectId={projectId} config={config} />}

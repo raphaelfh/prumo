@@ -3,7 +3,8 @@
 Every screening figure goes through ``assignment_states``, ``caller_status`` and
 ``held_copies``, the rules the records list uses, so no figure tells a caller more than
 ``GET .../screening/records`` tells the same role: a conflict shows only to an arbitrator or a
-reviewer who answered it, only as ``conflicts_for_you``. Team and personal figures are separate
+reviewer who answered it, only as ``conflicts_for_you``. The references are the PRISMA
+identification figures (``prisma_service.identification``). Team and personal figures are separate
 fields, never summed. The read succeeds or fails whole: nothing is returned partially.
 """
 
@@ -11,6 +12,8 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import partial
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +22,11 @@ from app.core.error_handler import NotFoundError
 from app.models.extraction import ExtractionRunStage
 from app.models.extraction_versioning import TemplateKind
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.repositories.extraction_reviewer_ready_repository import (
+    ExtractionReviewerReadyRepository,
+)
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.mcp_projects import McpTemplateSummary
 from app.schemas.project_overview import (
@@ -35,8 +42,9 @@ from app.schemas.project_overview import (
 from app.schemas.screening import ScreeningPhase
 from app.services.current_run import CurrentRunResolver
 from app.services.duplicate_groups import held_in_phase
-from app.services.duplicate_read_service import held_copies
-from app.services.project_overview_actions import OverviewFacts, choose_next_action
+from app.services.duplicate_read_service import held_copies, waiting_group_count
+from app.services.prisma_service import identification
+from app.services.project_overview_actions import OverviewFacts, StageFacts, choose_next_action
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
 from app.services.screening_assignment_states import assignment_states, selected_without_outcome
@@ -46,7 +54,22 @@ from app.services.screening_review_service import included_article_ids
 from app.services.screening_settings import ScreeningRoles, screening_roles
 
 
-async def _phase_card(
+@dataclass(frozen=True, slots=True)
+class _Phase:
+    """One phase for the caller. ``card`` is None while the phase is off for them."""
+
+    card: OverviewPhase | None = None
+    to_screen: frozenset[UUID] = frozenset()
+    """The assignments that wait for the caller's answer."""
+    undecided: frozenset[UUID] = frozenset()
+    """The assignments somebody is asked about that have no outcome, whoever they wait for."""
+
+    @property
+    def conflicts(self) -> int:
+        return self.card.personal.conflicts_for_you if self.card and self.card.personal else 0
+
+
+async def _phase(
     db: AsyncSession,
     *,
     project_id: UUID,
@@ -55,13 +78,10 @@ async def _phase_card(
     phase: ScreeningPhase,
     policy: ProjectPolicy,
     held: dict[UUID, UUID],
-) -> tuple[OverviewPhase | None, list[UUID]]:
-    """One phase's team progress and the caller's own work, with the listed assignment ids;
-    ``(None, [])`` while the phase is off. A copy that waits for a record of the same phase
-    (``held_in_phase``) is nobody's to screen, nor is one selected outside prumo, which the team
-    figure leaves out too (``selected_without_outcome``)."""
-    if policy.phase(phase).required is None:
-        return None, []
+) -> _Phase:
+    """One phase's team progress and the caller's own work. A copy that waits for a record of the
+    same phase (``held_in_phase``) is nobody's to screen, nor is one selected outside prumo, which
+    the team figure leaves out too (``selected_without_outcome``)."""
     snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
     selected = await selected_without_outcome(
         db, project_id=project_id, phase=phase, snapshots=snapshots
@@ -69,8 +89,8 @@ async def _phase_card(
     asked_about = {snapshot.article_id for snapshot in snapshots.values()} - selected
     in_queue = asked_about - held_in_phase(held, asked_about)
     status = Counter[str]()
-    to_screen = 0
-    for snapshot in snapshots.values():
+    to_screen: set[UUID] = set()
+    for assignment_id, snapshot in snapshots.items():
         asked = caller_status(
             snapshot.state,
             seated=snapshot.seats(user_id),
@@ -78,11 +98,13 @@ async def _phase_card(
             can_review=roles.can_review,
         )
         status[asked] += 1
-        to_screen += asked == "awaiting_me" and snapshot.article_id in in_queue
+        if asked == "awaiting_me" and snapshot.article_id in in_queue:
+            to_screen.add(assignment_id)
     personal = (
         OverviewPersonalWork(
-            to_screen=to_screen,
+            to_screen=len(to_screen),
             conflicts_for_you=status["conflict"],
+            answered_by_you=sum(snapshot.seats(user_id) for snapshot in snapshots.values()),
         )
         if roles.can_review or roles.can_arbitrate
         else None
@@ -95,25 +117,20 @@ async def _phase_card(
         ),
         personal=personal,
     )
-    return card, list(snapshots)
+    undecided = {
+        assignment_id
+        for assignment_id, snapshot in snapshots.items()
+        if snapshot.state.outcome is None and snapshot.article_id in asked_about
+    }
+    return _Phase(card, frozenset(to_screen), frozenset(undecided))
 
 
-async def _published(
-    db: AsyncSession, project_id: UUID, template_ids: Sequence[UUID], article_ids: Sequence[UUID]
-) -> int:
-    """Reports in ``article_ids`` with a finalized current run on at least one of the templates."""
-    if not template_ids or not article_ids:
-        return 0
-    resolver = CurrentRunResolver(db)
-    finalized: set[UUID] = set()
-    for template_id in template_ids:
-        runs = await resolver.current_by_article(
-            project_id=project_id, template_id=template_id, article_ids=article_ids
-        )
-        finalized |= {
-            a for a, run in runs.items() if run.stage == ExtractionRunStage.FINALIZED.value
-        }
-    return len(finalized)
+async def _may_answer_first(db: AsyncSession, project_id: UUID, roles: ScreeningRoles) -> bool:
+    """While nobody chose who decides, a reviewer's first answer chooses it, but where articles
+    already have extraction or quality data: a manager starts screening there."""
+    return roles.can_review and not await ScreeningPolicyRepository(db).leaving_at_start(
+        project_id=project_id
+    )
 
 
 async def _stage(
@@ -122,21 +139,34 @@ async def _stage(
     templates: Sequence[McpTemplateSummary],
     kind: TemplateKind,
     in_scope: Sequence[UUID],
-) -> OverviewStage:
-    ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
-    return OverviewStage(
-        active_templates=len(ids),
-        in_scope=len(in_scope),
-        published=await _published(db, project_id, ids, in_scope),
+    *,
+    reviewer_id: UUID | None,
+) -> tuple[OverviewStage, StageFacts]:
+    """The card of a stage, and with ``reviewer_id`` how many reports are left for them: those
+    with no finalized current run that they have not marked as finished. It reads only their own
+    mark, so it says nothing of a colleague."""
+    template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
+    resolver = CurrentRunResolver(db)
+    published: set[UUID] = set()
+    article_of: dict[UUID, UUID] = {}
+    for template_id in template_ids:
+        runs = await resolver.current_by_article(
+            project_id=project_id, template_id=template_id, article_ids=in_scope
+        )
+        published |= {
+            a for a, run in runs.items() if run.stage == ExtractionRunStage.FINALIZED.value
+        }
+        article_of |= {run.id: a for a, run in runs.items()}
+    yours = 0
+    if reviewer_id is not None and template_ids:
+        ready = await ExtractionReviewerReadyRepository(db).ready_run_ids(
+            reviewer_id=reviewer_id, run_ids=article_of.keys()
+        )
+        yours = len(set(in_scope) - published - {article_of[run_id] for run_id in ready})
+    card = OverviewStage(
+        active_templates=len(template_ids), in_scope=len(in_scope), published=len(published)
     )
-
-
-def _to_screen(card: OverviewPhase | None) -> int:
-    return card.personal.to_screen if card is not None and card.personal is not None else 0
-
-
-def _conflicts(card: OverviewPhase | None) -> int:
-    return card.personal.conflicts_for_you if card and card.personal else 0
+    return card, StageFacts(templates=len(template_ids), published=len(published), yours=yours)
 
 
 async def build_overview(
@@ -150,36 +180,40 @@ async def build_overview(
     roles = await screening_roles(db, project_id, user_id)
     repo = ScreeningRepository(db)
 
-    total = await repo.count_project_articles(project_id=project_id)
-    removed = await repo.count_removed(project_id=project_id)
+    found = await identification(db, project_id)
+    # Only a manager answers them, and only a manager is told of them.
+    duplicate_groups = await waiting_group_count(db, project_id) if roles.can_manage else None
     held = await held_copies(db, project_id) if roles.can_review else {}
-    ta, _ = await _phase_card(
+    phase = partial(
+        _phase,
         db,
         project_id=project_id,
         user_id=user_id,
         roles=roles,
-        phase=TITLE_ABSTRACT,
         policy=policy,
         held=held,
     )
-    ft, full_text_ids = await _phase_card(
-        db,
-        project_id=project_id,
-        user_id=user_id,
-        roles=roles,
-        phase=FULL_TEXT,
-        policy=policy,
-        held=held,
-    )
-    included = await included_article_ids(db, project_id, policy=policy)
-    missing_pdfs = None
+    ta = ft = _Phase()
+    if policy.configured or await _may_answer_first(db, project_id, roles):
+        ta = await phase(phase=TITLE_ABSTRACT)
+    missing_pdfs: frozenset[UUID] = frozenset()
     if policy.has_full_text:
-        missing_pdfs = await repo.count_full_text_without_main(
-            project_id=project_id, assignment_ids=full_text_ids
+        ft = await phase(phase=FULL_TEXT)
+        missing_pdfs = await repo.full_text_without_main(
+            project_id=project_id, assignment_ids=list(ft.undecided)
         )
+    included = await included_article_ids(db, project_id, policy=policy)
     templates = await template_summaries(db, project_id=project_id)
-    extraction = await _stage(db, project_id, templates, TemplateKind.EXTRACTION, included.ids)
-    quality = await _stage(db, project_id, templates, TemplateKind.QUALITY_ASSESSMENT, included.ids)
+    stage = partial(
+        _stage,
+        db,
+        project_id,
+        templates,
+        in_scope=included.ids,
+        reviewer_id=user_id if roles.can_review else None,
+    )
+    extraction, extraction_facts = await stage(kind=TemplateKind.EXTRACTION)
+    quality, quality_facts = await stage(kind=TemplateKind.QUALITY_ASSESSMENT)
 
     protocol = await protocol_counts(db, project_id)
 
@@ -188,17 +222,19 @@ async def build_overview(
             can_manage=roles.can_manage,
             can_review=roles.can_review,
             can_arbitrate=roles.can_arbitrate,
-            total_references=total,
+            total_references=found.total,
             inclusion_criteria=protocol.inclusion_criteria,
+            duplicate_groups=duplicate_groups or 0,
             screening_configured=policy.configured,
-            full_text_enabled=policy.has_full_text,
-            missing_pdfs=missing_pdfs or 0,
-            to_screen_title_abstract=_to_screen(ta),
-            to_screen_full_text=_to_screen(ft),
-            conflicts_title_abstract=_conflicts(ta),
-            conflicts_full_text=_conflicts(ft),
+            missing_pdfs=len(missing_pdfs),
+            to_screen_title_abstract=len(ta.to_screen),
+            to_screen_full_text=len(ft.to_screen - missing_pdfs),
+            full_texts_without_pdf=len(ft.to_screen & missing_pdfs),
+            conflicts=ta.conflicts + ft.conflicts,
+            undecided=len(ta.undecided) + len(ft.undecided),
             in_scope=len(included.ids),
-            extraction_templates=extraction.active_templates,
+            extraction=extraction_facts,
+            quality=quality_facts,
         )
     )
     return ProjectOverviewRead(
@@ -206,12 +242,18 @@ async def build_overview(
         can_review=roles.can_review,
         can_arbitrate=roles.can_arbitrate,
         protocol=protocol,
-        references=OverviewReferences(total=total, removed_duplicates=removed),
-        screening=OverviewScreening(configured=policy.configured, title_abstract=ta),
+        references=OverviewReferences(
+            total=found.total,
+            identified=found.identified_total,
+            removed_duplicates=found.duplicates_removed,
+            unique=found.total - found.removed,
+            duplicate_groups=duplicate_groups,
+        ),
+        screening=OverviewScreening(configured=policy.configured, title_abstract=ta.card),
         full_text=OverviewFullText(
             enabled=policy.has_full_text,
-            missing_pdfs=missing_pdfs,
-            progress=ft,
+            missing_pdfs=len(missing_pdfs) if policy.has_full_text else None,
+            progress=ft.card,
         ),
         extraction=extraction,
         quality=quality,

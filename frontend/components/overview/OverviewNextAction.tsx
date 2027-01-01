@@ -1,68 +1,98 @@
 /**
- * The single primary next action of the Overview: the server's `label_key` and `href`, under
- * the reason for it, read from figures of the same response.
+ * The single primary next action of the Overview. The server chooses it and sends its link and the
+ * figure it is about: nothing is counted here.
  */
 import {Link} from 'react-router';
 
+import {EligibilityLink} from '@/components/protocol/EligibilityLink';
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 
-import {count} from './OverviewPhaseGroups';
+import {count, type OverviewKey} from './OverviewPhaseGroups';
 
 type NextAction = NonNullable<ProjectOverviewRead['next_action']>;
 
-const LABEL = {
-  import_references: 'actionImportReferences',
-  plan_eligibility: 'actionPlanEligibility',
-  set_up_screening: 'actionSetUpScreening',
-  screen_title_abstract: 'actionScreenTitleAbstract',
-  screen_full_text: 'actionScreenFullText',
-  resolve_conflicts: 'actionResolveConflicts',
-  attach_missing_pdfs: 'actionAttachMissingPdfs',
-  set_up_extraction: 'actionSetUpExtraction',
-  open_included_reports: 'actionOpenIncluded',
-} as const satisfies Record<NextAction['label_key'], string>;
+interface ActionCopy {
+  label: OverviewKey;
+  /** Why this action; with `{{n}}` it is said only when the server sent the figure. */
+  reason: OverviewKey;
+  reasonOne?: OverviewKey;
+  /** Muted, under the reason: the stage it belongs to, or what to know before it. "Next step" without one. */
+  line?: OverviewKey;
+}
 
-/**
- * Why this action: the reason, then the muted line under it (its phase, or "Next step").
- * Without the figure it counts (null or 0) there is no reason to give, only "Next step".
- */
-function reasonOf(data: ProjectOverviewRead, key: NextAction['label_key']): [string, string?] {
-  const titleAbstract = data.screening.title_abstract?.personal;
-  const fullText = data.full_text.progress?.personal;
-  const next = t('overview', 'nextStepTitle');
-  const taPhase = t('overview', 'phaseTitleAbstract');
-  const ftPhase = t('overview', 'cardFullText');
-  const counted = (
-    n: number | null | undefined,
-    many: Parameters<typeof count>[0],
-    one: Parameters<typeof count>[0],
-    line: string,
-  ): [string, string?] => (n ? [count(many, n, one), line] : [next]);
-  switch (key) {
-    case 'resolve_conflicts': {
-      // The server opens full text first, so that phase alone is counted when it has any.
-      const inFullText = (fullText?.conflicts_for_you ?? 0) > 0;
-      const conflicts = (inFullText ? fullText : titleAbstract)?.conflicts_for_you;
-      return counted(conflicts, 'reasonConflicts', 'reasonConflictsOne', inFullText ? ftPhase : taPhase);
-    }
-    case 'screen_title_abstract':
-      return counted(titleAbstract?.to_screen, 'reasonRecords', 'reasonRecordsOne', taPhase);
-    case 'screen_full_text':
-      return counted(fullText?.to_screen, 'reasonFullTexts', 'reasonFullTextsOne', ftPhase);
-    case 'attach_missing_pdfs':
-      return counted(data.full_text.missing_pdfs, 'reasonNoPdf', 'reasonNoPdfOne', ftPhase);
-    case 'plan_eligibility':
-      return [t('overview', 'noEligibility'), next];
-    case 'set_up_screening':
-      return [t('overview', 'reasonScreeningOff'), next];
-    case 'set_up_extraction':
-    case 'open_included_reports':
-      return counted(data.extraction.in_scope, 'includedReports', 'includedReportsOne', next);
-    case 'import_references':
-      return [t('overview', 'newProjectTitle'), next];
-  }
+const ACTIONS: Record<NextAction['label_key'], ActionCopy> = {
+  import_references: {label: 'actionImportReferences', reason: 'newProjectTitle'},
+  plan_eligibility: {label: 'actionPlanEligibility', reason: 'noEligibility'},
+  compare_duplicates: {
+    label: 'actionCompareDuplicates',
+    reason: 'reasonDuplicates',
+    reasonOne: 'reasonDuplicatesOne',
+    line: 'lineDuplicates',
+  },
+  set_up_screening: {label: 'actionSetUpScreening', reason: 'reasonScreeningOff'},
+  screen_title_abstract: {
+    label: 'actionScreenTitleAbstract',
+    reason: 'reasonRecords',
+    reasonOne: 'reasonRecordsOne',
+    line: 'phaseTitleAbstract',
+  },
+  screen_full_text: {
+    label: 'actionScreenFullText',
+    reason: 'reasonFullTexts',
+    reasonOne: 'reasonFullTextsOne',
+    line: 'cardFullText',
+  },
+  resolve_conflicts: {
+    label: 'actionResolveConflicts',
+    reason: 'reasonConflicts',
+    reasonOne: 'reasonConflictsOne',
+    line: 'cardScreening',
+  },
+  attach_missing_pdfs: {
+    label: 'actionAttachMissingPdfs',
+    reason: 'missingPdfs',
+    reasonOne: 'missingPdfsOne',
+    line: 'lineMissingPdfs',
+  },
+  set_up_extraction: {
+    label: 'actionSetUpExtraction',
+    reason: 'includedReports',
+    reasonOne: 'includedReportsOne',
+    line: 'lineSetUpExtraction',
+  },
+  extract_reports: {
+    label: 'actionOpenExtraction',
+    reason: 'reasonToExtract',
+    reasonOne: 'reasonToExtractOne',
+    line: 'cardExtraction',
+  },
+  open_included_reports: {
+    label: 'actionOpenExtraction',
+    reason: 'reasonNotPublished',
+    reasonOne: 'reasonNotPublishedOne',
+    line: 'cardExtraction',
+  },
+  choose_quality_tool: {label: 'actionChooseQualityTool', reason: 'reasonNoQualityTool', line: 'lineNoQualityTool'},
+  assess_reports: {
+    label: 'actionOpenQuality',
+    reason: 'reasonToAssess',
+    reasonOne: 'reasonToAssessOne',
+    line: 'cardQuality',
+  },
+  open_quality_reports: {
+    label: 'actionOpenQuality',
+    reason: 'reasonNotPublished',
+    reasonOne: 'reasonNotPublishedOne',
+    line: 'cardQuality',
+  },
+  open_reporting: {label: 'actionOpenReporting', reason: 'reasonAllPublished', line: 'lineAllPublished'},
+};
+
+/** Records that somebody else, and not the caller, still has to answer. */
+function waitsForOthers({screening, full_text: fullText}: ProjectOverviewRead): boolean {
+  return [screening.title_abstract, fullText.progress].some((phase) => phase && phase.team.decided < phase.team.enrolled);
 }
 
 export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {
@@ -71,22 +101,31 @@ export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {
   if (action === null) {
     return (
       <section aria-label={title}>
-        <p className="text-[13px] text-foreground">{t('overview', 'nothingToDo')}</p>
+        <p className="text-[13px] text-foreground">
+          {t('overview', waitsForOthers(data) ? 'waitingForOthers' : 'nothingToDo')}
+        </p>
       </section>
     );
   }
-  const [reason, line] = reasonOf(data, action.label_key);
+  const {label, reason, reasonOne, line} = ACTIONS[action.label_key];
+  const isCounted = t('overview', reason).includes('{{n}}');
+  // An older API sends no figure: then only "Next step" is known.
+  const said = !isCounted || action.count ? count(reason, action.count ?? 0, reasonOne) : null;
   return (
     <section
       aria-label={title}
       className="flex flex-col gap-3 rounded-lg bg-info/10 p-4 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="min-w-0">
-        <h3 className="text-base font-semibold text-foreground">{reason}</h3>
-        {line !== undefined && <p className="text-[13px] text-muted-foreground">{line}</p>}
+        <h3 className="text-base font-semibold text-foreground">{said ?? title}</h3>
+        {said !== null && <p className="text-[13px] text-muted-foreground">{line ? t('overview', line) : title}</p>}
       </div>
       <Button asChild className="w-fit shrink-0">
-        <Link to={{search: action.href}}>{t('overview', LABEL[action.label_key])}</Link>
+        {action.label_key === 'plan_eligibility' ? (
+          <EligibilityLink>{t('overview', label)}</EligibilityLink>
+        ) : (
+          <Link to={{search: action.href}}>{t('overview', label)}</Link>
+        )}
       </Button>
     </section>
   );

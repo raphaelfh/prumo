@@ -13,19 +13,28 @@ from pydantic import BaseModel, Field
 OverviewActionKey = Literal[
     "import_references",
     "plan_eligibility",
+    "compare_duplicates",
     "set_up_screening",
     "screen_title_abstract",
     "screen_full_text",
     "resolve_conflicts",
     "attach_missing_pdfs",
     "set_up_extraction",
+    "extract_reports",
     "open_included_reports",
+    "choose_quality_tool",
+    "assess_reports",
+    "open_quality_reports",
+    "open_reporting",
 ]
 
 
 class OverviewNextAction(BaseModel):
     label_key: OverviewActionKey = Field(description="Copy key the client maps to a label.")
     href: str = Field(description="App-relative query string, e.g. ``?tab=articles``.")
+    count: int | None = Field(
+        default=None, description="What the action is about, as a number; null when it has none."
+    )
 
 
 class OverviewProtocol(BaseModel):
@@ -44,7 +53,24 @@ class OverviewProtocol(BaseModel):
 
 class OverviewReferences(BaseModel):
     total: int = Field(description="Every article of the project, removed duplicates included.")
-    removed_duplicates: int
+    # Always sent; the defaults only make them optional in the generated type, for an older API.
+    identified: int = Field(
+        default_factory=lambda: 0,
+        description="What every search and import found: the PRISMA identification figure.",
+    )
+    removed_duplicates: int = Field(
+        description="Of `identified`, the copies: merged on import or removed later. The PRISMA "
+        "figure."
+    )
+    unique: int = Field(
+        default_factory=lambda: 0,
+        description="`identified` without the copies: the records to review.",
+    )
+    duplicate_groups: int | None = Field(
+        default=None,
+        description="Groups of possible copies that wait for an answer; null for who may not "
+        "answer them.",
+    )
 
 
 class OverviewTeamProgress(BaseModel):
@@ -68,6 +94,12 @@ class OverviewPersonalWork(BaseModel):
         description="Conflicts the caller may settle: all for a manager or consensus member, "
         "else those the caller answered."
     )
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    answered_by_you: int = Field(
+        default_factory=lambda: 0,
+        description="Records the caller answered: their own count, which says nothing of a "
+        "colleague's answer.",
+    )
 
 
 class OverviewPhase(BaseModel):
@@ -79,13 +111,16 @@ class OverviewPhase(BaseModel):
 
 class OverviewScreening(BaseModel):
     configured: bool
-    title_abstract: OverviewPhase | None = Field(description="Null while screening is not set up.")
+    title_abstract: OverviewPhase | None = Field(
+        description="Null while nobody chose who decides, but for a reviewer whose first answer "
+        "may start it."
+    )
 
 
 class OverviewFullText(BaseModel):
     enabled: bool
     missing_pdfs: int | None = Field(
-        description="Full-text reports without a MAIN file; null when off."
+        description="Full-text reports with no outcome yet and no MAIN file; null when off."
     )
     progress: OverviewPhase | None = Field(description="Null when full text is off.")
 

@@ -8,11 +8,11 @@
  * a rail entry makes it routable here with no second list to update.
  *
  * Pure and read-only: it never writes the URL. A bare `/projects/:id` and an
- * unknown `?tab=` both resolve to Articles and leave the address bar alone.
+ * unknown `?tab=` both resolve to the Overview, which says what to do next, and leave the address bar alone.
  */
 import {sidebarItems, type SidebarTabId} from '@/components/layout/sidebarConfig';
 
-const DEFAULT_SECTION: SidebarTabId = 'articles';
+const DEFAULT_SECTION: SidebarTabId = 'overview';
 
 const SECTION_IDS: ReadonlySet<string> = new Set(sidebarItems.map((item) => item.id));
 
