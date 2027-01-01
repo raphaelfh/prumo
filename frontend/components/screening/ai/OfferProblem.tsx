@@ -1,5 +1,4 @@
 /** Why there is no offer to agree to, and the way on. */
-import {Link} from 'react-router';
 
 import {EngineWayOn} from '@/components/ai/EngineProblem';
 import {EligibilityLink} from '@/components/protocol/EligibilityLink';
