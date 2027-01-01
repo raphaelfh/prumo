@@ -39,6 +39,8 @@ test.describe("Extraction reopen UI flow", () => {
     page,
     request,
   }) => {
+    // Publish, reopen, keep and reload in one flow.
+    test.setTimeout(60_000);
     const required = missingEnvKeys([
       "E2E_USER_EMAIL",
       "E2E_USER_PASSWORD",
