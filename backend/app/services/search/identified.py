@@ -66,7 +66,8 @@ WITH searches AS (
 runs AS (
     SELECT r.id, r.source AS chan, s.id IS NOT NULL AS logged, coalesce(s.live, true) AS live,
            coalesce(s.src, r.source) AS src,
-           CASE WHEN s.id IS NULL AND r.source = 'ris' THEN coalesce(r.file_sha256, r.id::text)
+           CASE WHEN s.id IS NULL AND r.source = 'ris'
+                THEN dense_rank() OVER (ORDER BY coalesce(r.file_sha256, r.id::text))::text
                 ELSE coalesce(s.lbl, '') END AS lbl
     FROM public.article_sync_runs r
     LEFT JOIN searches s ON s.id = r.search_run_id
