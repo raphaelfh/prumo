@@ -3,8 +3,8 @@
  *
  * B-4 invariant: a delete is a DRAFT edit — nothing here republishes
  * (the Publish button owns versioning); on success only the grid +
- * Draft chip caches refresh. A RESTRICT-FK refusal (SQLSTATE 23503,
- * mapped to friendly copy in the service) toasts VERBATIM.
+ * Draft chip caches refresh. A refusal is a whole sentence already, and
+ * shows as it is.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
@@ -25,9 +25,9 @@ vi.mock('sonner', () => ({
 import {toast} from 'sonner';
 
 import {useDeleteTemplateField} from '@/hooks/extraction/useDeleteTemplateField';
-import {PgError} from '@/lib/error-utils';
 import {templateEntityTypesKeys} from '@/lib/query-keys/extraction';
 import {deleteField} from '@/services/extractionFieldService';
+import {TemplateWriteRefusal} from '@/services/templateRefusals';
 import {republishTemplateVersion} from '@/services/templateService';
 
 const deleteMock = deleteField as unknown as ReturnType<typeof vi.fn>;
@@ -74,10 +74,10 @@ describe('useDeleteTemplateField', () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
-  it('toasts the friendly 23503 message VERBATIM — the service already mapped it', async () => {
+  it('shows a refusal as it is: the service already said it in full', async () => {
     deleteMock.mockResolvedValue({
       ok: false,
-      error: new PgError('This field still holds extracted data', '23503'),
+      error: new TemplateWriteRefusal('This field still holds extracted data'),
     });
     const {result} = setup();
 

@@ -165,13 +165,13 @@ describe('The form for the data: the AI instruction', () => {
   });
 
   it('a refused instruction says why, and the person stays with it', async () => {
-    put(409, {ok: false, error: {code: 'DRAFT_LOCK_HELD', message: 'Being edited by Ana'}});
+    put(409, {ok: false, error: {code: 'DRAFT_LOCK_HELD', message: 'Draft lock held', details: {holder_name: 'Ana'}}});
     mount(<Instruction />, CONFIG);
     await screen.findByRole('button', {name: /instruction/i});
     await leave();
     await press('Save and leave');
     await waitFor(() => expect(question()).toBeNull());
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Being edited by Ana'));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Ana is editing this form/));
     expect(where()).toBe(CONFIG);
   });
 });

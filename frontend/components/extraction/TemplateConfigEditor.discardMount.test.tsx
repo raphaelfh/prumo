@@ -65,6 +65,7 @@ vi.mock('@/hooks/extraction/useTemplateConfigStatus', () => ({
 }));
 vi.mock('@/hooks/extraction/useTemplateInstruction', () => ({
   useTemplateInstruction: vi.fn(() => ({data: undefined})),
+  useSaveInstructionDraft: () => ({save: vi.fn(), saving: false}),
 }));
 vi.mock('@/hooks/extraction/useDeleteTemplateField', () => ({
   useDeleteTemplateField: vi.fn(() => ({mutate: vi.fn(), isPending: false})),
@@ -133,6 +134,7 @@ beforeEach(() => {
     },
   } as never);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
+    confirmStructure: async () => undefined,
     invalidateStructure: vi.fn(async () => {}),
     invalidateAll: vi.fn(async () => {}),
     invalidateAfterImport: vi.fn(async () => {}),

@@ -15,10 +15,10 @@
  * @module services/extractionFieldService
  */
 
-import {ApiError, apiClient} from '@/integrations/api/client';
+import {apiClient} from '@/integrations/api/client';
 import {supabase} from '@/integrations/supabase/client';
-import {t} from '@/lib/copy';
-import {PgError, toResult, type ErrorResult} from '@/lib/error-utils';
+import {toResult, type ErrorResult} from '@/lib/error-utils';
+import {rethrowTemplateRefusal} from '@/services/templateRefusals';
 import type {components} from '@/types/api/schema';
 import type {
   ExtractionField,
@@ -42,20 +42,6 @@ type TemplateFieldReorderResponse =
  */
 function toExtractionField(row: TemplateFieldRead): ExtractionField {
   return row as ExtractionField;
-}
-
-/**
- * The typed endpoints refuse a duplicate per-section field name with a
- * 409 (uniqueness is server-enforced since B-7). Re-wrap as a typed
- * PgError carrying the friendly copy — 23505 mirrors the unique
- * violation the DB raises for the same conflict. Everything else
- * (404 family, 422 cross-template, network) passes through untouched.
- */
-function rethrowFieldWriteRefusal(error: unknown): never {
-  if (error instanceof ApiError && error.status === 409) {
-    throw new PgError(t('templateConfig', 'errors_duplicateFieldName'), '23505');
-  }
-  throw error;
 }
 
 // ---------------------------------------------------------------------------
@@ -99,7 +85,7 @@ export function checkProjectPermissions(
 
 /**
  * Create a field in a section of the template and return the created
- * row. A duplicate per-section name is a 409 → friendly PgError.
+ * row. A name taken in the section is refused (`templateRefusals`).
  */
 export function insertField(
   projectId: string,
@@ -107,15 +93,11 @@ export function insertField(
   newField: ExtractionFieldInsert,
 ): Promise<ErrorResult<ExtractionField>> {
   return toResult(async () => {
-    try {
-      const row = await apiClient<TemplateFieldRead>(
-        `/api/v1/projects/${projectId}/templates/${templateId}/fields`,
-        {method: 'POST', body: newField},
-      );
-      return toExtractionField(row);
-    } catch (error) {
-      rethrowFieldWriteRefusal(error);
-    }
+    const row = await apiClient<TemplateFieldRead>(
+      `/api/v1/projects/${projectId}/templates/${templateId}/fields`,
+      {method: 'POST', body: newField},
+    ).catch(rethrowTemplateRefusal);
+    return toExtractionField(row);
   }, 'insertField');
 }
 
@@ -131,28 +113,17 @@ export function updateField(
   updates: ExtractionFieldUpdate,
 ): Promise<ErrorResult<ExtractionField>> {
   return toResult(async () => {
-    try {
-      const row = await apiClient<TemplateFieldRead>(
-        `/api/v1/projects/${projectId}/templates/${templateId}/fields/${fieldId}`,
-        {method: 'PATCH', body: updates},
-      );
-      return toExtractionField(row);
-    } catch (error) {
-      rethrowFieldWriteRefusal(error);
-    }
+    const row = await apiClient<TemplateFieldRead>(
+      `/api/v1/projects/${projectId}/templates/${templateId}/fields/${fieldId}`,
+      {method: 'PATCH', body: updates},
+    ).catch(rethrowTemplateRefusal);
+    return toExtractionField(row);
   }, 'updateField');
 }
 
 /**
- * Delete a field by id.
- *
- * Recorded extraction work (proposal records, reviewer decisions/
- * states, consensus decisions, published states — RESTRICT FKs) refuses
- * the delete with a 409. The advisory probe above can miss those rows,
- * so THIS translation is the real invariant: re-wrap as a typed PgError
- * ('23503', the SQLSTATE the DB raised behind the endpoint) carrying
- * the friendly copy — useDeleteTemplateField branches on exactly that
- * pair, and the raw backend message must never reach a toast.
+ * Delete a field by id. Recorded extraction work refuses the delete: no probe
+ * runs before it, so that refusal is the real rule.
  */
 export function deleteField(
   projectId: string,
@@ -160,17 +131,10 @@ export function deleteField(
   fieldId: string,
 ): Promise<ErrorResult<void>> {
   return toResult(async () => {
-    try {
-      await apiClient<TemplateFieldDeleteResponse>(
-        `/api/v1/projects/${projectId}/templates/${templateId}/fields/${fieldId}`,
-        {method: 'DELETE'},
-      );
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        throw new PgError(t('extraction', 'errors_deleteFieldInUse'), '23503');
-      }
-      throw error;
-    }
+    await apiClient<TemplateFieldDeleteResponse>(
+      `/api/v1/projects/${projectId}/templates/${templateId}/fields/${fieldId}`,
+      {method: 'DELETE'},
+    ).catch(rethrowTemplateRefusal);
   }, 'deleteField');
 }
 
@@ -201,7 +165,7 @@ export function reorderFields(
     await apiClient<TemplateFieldReorderResponse>(
       `/api/v1/projects/${projectId}/templates/${templateId}/fields/reorder`,
       {method: 'POST', body: {updates}},
-    );
+    ).catch(rethrowTemplateRefusal);
   }, 'reorderFields');
 }
 
@@ -213,8 +177,7 @@ export function reorderFields(
  * inspector form schema must not learn entity_type_id, and the update
  * endpoint rejects it anyway. The server refuses a destination outside
  * the template (422 — the cross-template hole B-6 documented, closed
- * here) and a duplicate name in the destination (409 → friendly
- * PgError).
+ * here) and a name taken in the destination (`templateRefusals`).
  */
 export function moveField(
   projectId: string,
@@ -224,14 +187,10 @@ export function moveField(
   sortOrder: number,
 ): Promise<ErrorResult<ExtractionField>> {
   return toResult(async () => {
-    try {
-      const row = await apiClient<TemplateFieldRead>(
-        `/api/v1/projects/${projectId}/templates/${templateId}/fields/${fieldId}/move`,
-        {method: 'POST', body: {entity_type_id: entityTypeId, sort_order: sortOrder}},
-      );
-      return toExtractionField(row);
-    } catch (error) {
-      rethrowFieldWriteRefusal(error);
-    }
+    const row = await apiClient<TemplateFieldRead>(
+      `/api/v1/projects/${projectId}/templates/${templateId}/fields/${fieldId}/move`,
+      {method: 'POST', body: {entity_type_id: entityTypeId, sort_order: sortOrder}},
+    ).catch(rethrowTemplateRefusal);
+    return toExtractionField(row);
   }, 'moveField');
 }

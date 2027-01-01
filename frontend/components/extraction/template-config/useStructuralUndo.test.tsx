@@ -295,6 +295,7 @@ beforeEach(() => {
     mutateAsync: reorderMutateAsync,
   } as unknown as ReturnType<typeof useReorderTemplateFields>);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
+    confirmStructure: async () => undefined,
     invalidateStructure: vi.fn(async () => undefined),
     invalidateAll: vi.fn(async () => undefined),
     invalidateAfterDiscard: vi.fn(async () => undefined),

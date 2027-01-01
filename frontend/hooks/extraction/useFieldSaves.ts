@@ -3,19 +3,26 @@
  * control of the details pane saves through here the moment it is left.
  *
  * Saves run one at a time, in the order they were made. An edit shows at once
- * (`withFieldSaves`) and stays until the server holds it AND the list was read
- * again, so a value never jumps back. A refused edit stays too, named in a
- * message, until the person tries again, undoes it or writes over it.
+ * (`withFieldSaves`) and stays until the list holds it: what the server took is
+ * written into the list, so a read that fails afterwards takes nothing away. A
+ * refused edit stays too, named in a message, until the person tries again,
+ * undoes it or writes over it.
  *
  * Edits are draft edits: nothing here publishes.
  */
+import {useState} from 'react';
 import {toast} from 'sonner';
 
-import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
+import {
+  useTemplateConfigCaches,
+  type TemplateConfigCaches,
+} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
+import {withFieldChange} from '@/lib/extraction/structureRows';
 import {updateField} from '@/services/extractionFieldService';
 import {
   fieldSaves,
+  savesAccount,
   setFieldSaves,
   trackTemplateWrite,
   useFieldSaveList,
@@ -23,10 +30,11 @@ import {
 } from '@/stores/templateSaves';
 import type {ExtractionFieldUpdate} from '@/types/extraction';
 
-interface SaveContext {
+interface SaveContext extends Pick<TemplateConfigCaches, 'confirmStructure' | 'invalidateStructure'> {
   projectId: string;
   templateId: string;
-  invalidateStructure: () => Promise<void>;
+  /** Whose form this is (`savesAccount`): nothing typed in it is sent or kept for another person. */
+  account: number;
 }
 
 /** The question an edit belongs to. */
@@ -43,15 +51,27 @@ function withoutRewritten(save: FieldSave, updates: ExtractionFieldUpdate): Fiel
   return left.length === 0 ? null : {...save, updates: Object.fromEntries(left)};
 }
 
+/** A newer edit of the question takes the place of what was refused before it. */
+export function dropRewritten(
+  templateId: string,
+  fieldId: string,
+  updates: ExtractionFieldUpdate,
+): void {
+  setFieldSaves(
+    templateId,
+    fieldSaves(templateId).flatMap((other) =>
+      other.fieldId === fieldId && other.status === 'failed'
+        ? (withoutRewritten(other, updates) ?? [])
+        : other,
+    ),
+  );
+}
+
 function addSave(templateId: string, field: EditedField, updates: ExtractionFieldUpdate): FieldSave {
   lastId += 1;
   const save: FieldSave = {id: lastId, ...field, updates, status: 'saving', reason: null};
-  const earlier = fieldSaves(templateId).flatMap((other) =>
-    other.fieldId === field.fieldId && other.status === 'failed'
-      ? (withoutRewritten(other, updates) ?? [])
-      : other,
-  );
-  setFieldSaves(templateId, [...earlier, save]);
+  dropRewritten(templateId, field.fieldId, updates);
+  setFieldSaves(templateId, [...fieldSaves(templateId), save]);
   return save;
 }
 
@@ -61,8 +81,9 @@ const mark = (templateId: string, id: number, change: Partial<FieldSave>): void 
     fieldSaves(templateId).map((save) => (save.id === id ? {...save, ...change} : save)),
   );
 
-/** Reads the list again after the last save of a run, then lets go of what it now shows. */
-async function settle({templateId, invalidateStructure}: SaveContext): Promise<void> {
+/** Reads the list again after the last save of a run, then lets go of what the list holds. */
+async function settle({templateId, account, invalidateStructure}: SaveContext): Promise<void> {
+  if (account !== savesAccount()) return;
   if (fieldSaves(templateId).some((save) => save.status === 'saving')) return;
   const held = new Set(
     fieldSaves(templateId).filter((save) => save.status === 'saved').map((save) => save.id),
@@ -73,11 +94,13 @@ async function settle({templateId, invalidateStructure}: SaveContext): Promise<v
 
 /** Resolves true once the server holds the edit. */
 function send(context: SaveContext, save: FieldSave): Promise<boolean> {
-  const {projectId, templateId} = context;
+  const {projectId, templateId, account, confirmStructure} = context;
   const sent = trackTemplateWrite(templateId, async () => {
     await queue;
+    if (account !== savesAccount()) return false;
     const result = await updateField(projectId, templateId, save.fieldId, save.updates);
     if (result.ok) {
+      await confirmStructure((rows) => withFieldChange(rows, save.fieldId, save.updates));
       mark(templateId, save.id, {status: 'saved'});
       return true;
     }
@@ -89,8 +112,21 @@ function send(context: SaveContext, save: FieldSave): Promise<boolean> {
   return sent;
 }
 
-function refuse(templateId: string, save: FieldSave, reason: string): void {
-  mark(templateId, save.id, {status: 'failed', reason});
+function refuse(templateId: string, {id}: FieldSave, reason: string): void {
+  const saves = fieldSaves(templateId);
+  const at = saves.findIndex((save) => save.id === id);
+  // Forgotten meanwhile: its question was deleted, or its account left.
+  if (at < 0) return;
+  // What a newer edit already on its way writes over is not worth keeping, nor saying.
+  const save = saves
+    .slice(at + 1)
+    .filter((newer) => newer.fieldId === saves[at].fieldId)
+    .reduce<FieldSave | null>((left, newer) => left && withoutRewritten(left, newer.updates), saves[at]);
+  setFieldSaves(
+    templateId,
+    saves.flatMap((other) => (other.id === id ? (save ? {...save, status: 'failed', reason} : []) : other)),
+  );
+  if (save === null) return;
   toast.error(
     t('templateConfig', 'changeNotSaved')
       .replace('{{field}}', save.label)
@@ -100,12 +136,12 @@ function refuse(templateId: string, save: FieldSave, reason: string): void {
 
 /** Keeps an edit another path could not save (a new question's, by the insert queue). */
 export function keepRefusedEdit(
-  templateId: string,
+  {templateId, account}: Pick<SaveContext, 'templateId' | 'account'>,
   field: EditedField,
   updates: ExtractionFieldUpdate,
   reason: string,
 ): void {
-  refuse(templateId, addSave(templateId, field, updates), reason);
+  if (account === savesAccount()) refuse(templateId, addSave(templateId, field, updates), reason);
 }
 
 export interface FieldSaves {
@@ -117,14 +153,18 @@ export interface FieldSaves {
 }
 
 export function useFieldSaves(projectId: string, templateId: string): FieldSaves {
-  const {invalidateStructure} = useTemplateConfigCaches(projectId, templateId);
+  const {confirmStructure, invalidateStructure} = useTemplateConfigCaches(projectId, templateId);
   const saves = useFieldSaveList(templateId);
-  const context = {projectId, templateId, invalidateStructure};
+  const [account] = useState(savesAccount);
+  const context = {projectId, templateId, account, confirmStructure, invalidateStructure};
   return {
     saves,
-    save: (field, updates) => send(context, addSave(templateId, field, updates)),
+    save: async (field, updates) =>
+      account === savesAccount() && send(context, addSave(templateId, field, updates)),
     retry: (save) => {
-      mark(templateId, save.id, {status: 'saving', reason: null});
+      // The newest again: it goes behind what was typed since.
+      const others = fieldSaves(templateId).filter((other) => other.id !== save.id);
+      setFieldSaves(templateId, [...others, {...save, status: 'saving', reason: null}]);
       void send(context, save);
     },
     undo: (save) =>
