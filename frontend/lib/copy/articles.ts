@@ -346,6 +346,7 @@ export const articles = {
     listReadingColumns: 'Reading the columns you added…',
     listColumnsFailed: 'The columns you added could not be read.',
     listPdfStatusFailed: 'PDF status could not be loaded',
+    listRemovedUnread: 'The removed duplicates could not be read, so they are in this list too',
     listDisplayOptions: 'Display options',
     listDisplayAndSort: 'Display & sort',
     listOrdering: 'Ordering',
@@ -459,6 +460,9 @@ export const articles = {
     listFilterSyncActive: 'Active',
     listFilterSyncRemoved: 'Removed at source',
     listFilterSyncConflict: 'Conflict',
+    listFilterRemoved: 'Removed duplicates',
+    listFilterRemovedLeftOut: 'Left out',
+    listFilterRemovedShown: 'Show in the list',
     // file-validation
     fileErrorTooLarge: 'File too large. Maximum size: {{max}}MB',
     fileErrorInvalidType: 'File type not allowed',

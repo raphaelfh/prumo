@@ -43,6 +43,13 @@ export const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
             {value: 'conflict', label: t('articles', 'listFilterSyncConflict')},
         ]
     },
+    // Offered only when the project has some (ArticlesList).
+    {
+        id: 'removed_duplicates', label: t('articles', 'listFilterRemoved'), type: 'categorical',
+        emptyLabel: t('articles', 'listFilterRemovedLeftOut'), options: [
+            {value: 'shown', label: t('articles', 'listFilterRemovedShown')},
+        ]
+    },
 ];
 
 export const INITIAL_ARTICLES_FILTER_VALUES: FilterValues = {
@@ -54,6 +61,7 @@ export const INITIAL_ARTICLES_FILTER_VALUES: FilterValues = {
     has_main_file: [],
     ingestion_source: [],
     sync_state: [],
+    removed_duplicates: [],
 };
 
 export const DEFAULT_SORT = {field: 'publication_year', direction: 'desc'} as const;

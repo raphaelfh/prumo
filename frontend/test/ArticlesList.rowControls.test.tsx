@@ -47,7 +47,7 @@ const article = (id: string, title: string): Article =>
 function renderList(articles: Article[], onArticleClick = vi.fn()) {
     render(
         <MemoryRouter>
-            <ArticlesList
+            <ArticlesList removedDuplicateIds={[]}
                 articles={articles}
                 onArticleClick={onArticleClick}
                 projectId="p1"
