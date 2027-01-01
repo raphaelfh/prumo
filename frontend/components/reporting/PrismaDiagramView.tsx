@@ -5,6 +5,7 @@
  */
 import {useRef} from 'react';
 import {Download} from 'lucide-react';
+import {Link} from 'react-router';
 import {toast} from 'sonner';
 
 import {PrismaFlowDiagram} from '@/components/reporting/PrismaFlowDiagram';
@@ -45,6 +46,19 @@ export function PrismaDiagramView({projectId}: {projectId: string}) {
         <p className="text-[13px] text-muted-foreground">
           {t('reporting', 'diagramBrokenBody').replace('{{names}}', counts.invariant_violations.join(', '))}
         </p>
+      </div>
+    );
+  }
+
+  // A figure of zeros is nothing to publish. Any other figure of it comes from one of these two.
+  if (counts.identified_total === 0 && counts.externally_selected === 0) {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col items-center gap-3 px-4 py-12 text-center">
+        <h2 className="text-sm font-semibold text-foreground">{t('reporting', 'diagramEmptyTitle')}</h2>
+        <p className="text-[13px] text-muted-foreground">{t('reporting', 'diagramEmptyBody')}</p>
+        <Button asChild size="sm">
+          <Link to={`/projects/${projectId}?tab=articles`}>{t('reporting', 'diagramEmptyAction')}</Link>
+        </Button>
       </div>
     );
   }

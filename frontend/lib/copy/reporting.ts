@@ -15,6 +15,9 @@ export const reporting = {
   downloadSvg: 'Download SVG',
   downloadPng: 'Download PNG',
   downloadError: 'Could not export the diagram',
+  diagramEmptyTitle: 'There is nothing to draw yet',
+  diagramEmptyBody: 'The diagram counts the records of your review. Import the results of your search first.',
+  diagramEmptyAction: 'Open Articles',
   diagramBrokenTitle: 'The diagram cannot be drawn',
   diagramBrokenBody:
     'These counts do not add up, so no figure is shown: {{names}}. The Counts view lists the numbers.',

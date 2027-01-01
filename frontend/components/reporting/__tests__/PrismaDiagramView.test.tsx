@@ -177,6 +177,22 @@ describe('PrismaDiagramView export', () => {
     expect(triggerDownload).not.toHaveBeenCalled();
   });
 
+  it.each([[0], [2]])('with no record and %i reports selected elsewhere', async (external) => {
+    const none = {...COUNTS, identified: [], identified_total: 0, screened: 0, screened_decided: 0, excluded: 0,
+      excluded_by_reason: [], sought_for_retrieval: 0, ta_included: 0, externally_selected: external,
+      externally_selected_groups: external ? [{source: 'Registry', selected_on: null, count: external}] : []};
+    server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: none})));
+    view();
+    if (external) {
+      expect(await screen.findByRole('button', {name: 'Download SVG'})).toBeVisible();
+      return;
+    }
+    expect(await screen.findByText('There is nothing to draw yet')).toBeVisible();
+    expect(screen.getByRole('link', {name: 'Open Articles'})).toHaveAttribute('href', '/projects/p1?tab=articles');
+    expect(screen.queryByRole('button', {name: /Download/})).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
   it('offers no export while an invariant is broken', async () => {
     server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: {...COUNTS, invariant_violations: ['identified_total']}})));
     view();
