@@ -422,9 +422,10 @@ const VIEW_HEADINGS: Record<ViewState, { title: string; subtitle?: string }> = {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function Auth() {
-    // The recovery page links here with ?view=forgotPassword.
+    // The recovery page links here with ?view=forgotPassword, the welcome page with ?view=register.
     const [params] = useSearchParams();
-    const [view, setView] = useState<ViewState>(params.get("view") === "forgotPassword" ? "forgotPassword" : "login");
+    const asked = params.get("view");
+    const [view, setView] = useState<ViewState>(asked === "forgotPassword" || asked === "register" ? asked : "login");
     const location = useLocation();
     const [notice, setNotice] = useState<SignInNotice | null>((location.state as SignInState | null)?.notice ?? null);
     const [email, setEmail] = useState("");

@@ -14,7 +14,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Callable, Container, Hashable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations, product
@@ -590,6 +590,28 @@ def _next_removals(
     return removals
 
 
+def standing_pairs(
+    known: Container[UUID],
+    pairs: Iterable[FoundPair],
+    *,
+    removed_into: dict[UUID, UUID],
+    closed: set[frozenset[UUID]],
+) -> Iterator[tuple[FoundPair, UUID, UUID]]:
+    """Each pair that waits for a person, and the records that stand for its two today.
+
+    A pair is left out when it, or the one it stands for, is in ``closed``, or when its records
+    became one. Several may come to the same two records.
+    """
+    for pair in pairs:
+        if _ends(pair) in closed:
+            continue
+        a, b = (live_record(end, removed_into) for end in (pair.article_id, pair.kept_article_id))
+        if a is None or b is None or a == b or a not in known or b not in known:
+            continue
+        if frozenset({a, b}) not in closed:
+            yield pair, a, b
+
+
 def waiting_pairs(
     by_id: dict[UUID, CandidateSource],
     pairs: Iterable[FoundPair],
@@ -597,26 +619,16 @@ def waiting_pairs(
     removed_into: dict[UUID, UUID],
     closed: set[frozenset[UUID]],
 ) -> list[WaitingPair]:
-    """The pairs that wait for a person, each between the records that stand for its two today.
+    """The :func:`standing_pairs`, each between the records that stand for its two today.
 
-    A pair is left out when it, or the one it stands for, is in ``closed``, or when its records
-    became one. Two that come to the same records are one, with the best finding, and moved
-    only when both are.
+    Two that come to the same records are one, with the best finding, and moved only when both are.
     """
     waiting: dict[frozenset[UUID], WaitingPair] = {}
-    for pair in pairs:
-        if _ends(pair) in closed:
-            continue
-        origin = {
-            live_record(end, removed_into): end for end in (pair.article_id, pair.kept_article_id)
-        }
-        a, b = (live_record(end, removed_into) for end in (pair.article_id, pair.kept_article_id))
-        if a is None or b is None or a == b or a not in by_id or b not in by_id:
-            continue
+    standing = standing_pairs(by_id, pairs, removed_into=removed_into, closed=closed)
+    for pair, a, b in standing:
+        origin = {a: pair.article_id, b: pair.kept_article_id}
         found = _found(by_id[a], by_id[b], pair.finding)
         ends = _ends(found)
-        if ends in closed:
-            continue
         # The kept side first: what moved there is the record the copy looked like.
         moved = [origin[e] for e in (found.kept_article_id, found.article_id) if origin[e] != e]
         new = WaitingPair(found, moved[0] if moved else None, None if moved else pair.finding.label)

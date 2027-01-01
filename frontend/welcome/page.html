@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<!-- One template for every language. frontend/welcome/plugin.ts fills it from copy.ts. -->
+<html lang="{{language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="canonical" href="https://prumoai.vercel.app{{path}}">
+<link rel="alternate" hreflang="en" href="https://prumoai.vercel.app/welcome/">
+<link rel="alternate" hreflang="pt-BR" href="https://prumoai.vercel.app/welcome/pt/">
+<link rel="alternate" hreflang="x-default" href="https://prumoai.vercel.app/welcome/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="{{ogLocale}}">
+<meta property="og:url" content="https://prumoai.vercel.app{{path}}">
+<meta property="og:title" content="{{headline}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:image" content="https://prumoai.vercel.app{{poster}}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="font" type="font/woff2" href="{{font}}" crossorigin>
+<script>document.documentElement.classList.add('js')</script>
+<style>
+@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url({{font}}) format("woff2")}
+:root{color-scheme:light dark;--ring:var(--act);--indigo:#4338ca;--lilac:#b79cff;--green:#0f3d2e;--mint:#8fe3b4;
+--bg:#fff;--ink:#0b0b14;--soft:#5a5968;--tint:#efeefd;--line:#dcdbe8;--card:#fff;--act:#4f46e5;--warn:#9a4a00;--warn-bg:#fff3e4;}
+@media(prefers-color-scheme:dark){:root{--bg:#0c0b16;--ink:#f3f2fb;--soft:#aeacc2;--tint:#1b1938;--line:#322f52;--card:#16142a;--act:#a9a3ff;--warn:#ffc27a;--warn-bg:#2b1c0c;}}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:88px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{letter-spacing:-.04em;line-height:1.05;margin:0;text-wrap:balance;font-weight:700}
+h2{font-size:clamp(34px,5vw,58px)}h3{font-size:22px;letter-spacing:-.025em;line-height:1.2}
+p{margin:0;text-wrap:pretty}a{color:inherit;text-underline-offset:4px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+summary{cursor:pointer}
+[hidden],html:not(.js) .live{display:none!important}
+:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+.dark{--ring:var(--lilac)}
+.w{width:min(1240px,100% - clamp(32px,8vw,112px));margin-inline:auto}
+.band{padding-block:clamp(72px,10vw,136px)}
+.lead{font-size:clamp(17px,1.6vw,20px);max-width:58ch;margin-top:20px}
+.soft{color:var(--soft)}.note{font-size:14px;margin-top:20px}
+.quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.skip{position:absolute;left:16px;top:-80px;z-index:20;background:#fff;color:#1e1b4b;padding:12px 20px;border-radius:12px}.skip:focus{top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:25px;font-weight:650;letter-spacing:-.015em;text-decoration:none;transition:transform .2s}
+.btn:hover{transform:translateY(-2px)}
+.white{background:#fff;color:#312e81}.ghost{box-shadow:inset 0 0 0 1.5px #ffffff80}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+
+/* navigation */
+nav{position:sticky;top:0;z-index:9;background:var(--indigo);color:#fff}
+nav .w{display:flex;align-items:center;gap:20px;height:68px}
+nav a,nav summary{text-decoration:none;font-size:15px;font-weight:550;display:inline-flex;align-items:center;min-height:44px}
+nav a:not(.btn,.logo):hover,nav summary:hover{text-decoration:underline;text-underline-offset:5px}
+nav .links{display:flex;gap:26px;margin-inline:auto}
+nav .btn{min-height:44px;padding:0 18px;white-space:nowrap}
+.logo{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:750;letter-spacing:-.05em;min-height:44px;text-decoration:none}
+.logo svg{width:32px;height:32px}
+.menu{display:none}.menu summary{list-style:none}.menu summary::-webkit-details-marker{display:none}
+.menu div{position:absolute;inset:68px 0 auto;background:var(--indigo);padding:8px clamp(16px,4vw,56px) 24px;display:grid;max-height:calc(100vh - 68px);overflow-y:auto;box-shadow:0 30px 40px -20px #14104f}
+.menu div a{font-size:20px;min-height:52px}
+
+/* opening and film */
+.hero{background:var(--indigo);color:#fff;overflow-x:clip}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:24px;position:relative}
+.say{padding:clamp(40px,5.4vw,76px) 0 clamp(36px,4vw,56px)}
+h1{font-size:clamp(44px,7.4vw,96px);line-height:.98;letter-spacing:-.055em;max-width:11ch}
+.hero .lead,.fit{color:#e4e2ff}.fit{margin-top:24px;font-size:16px;max-width:62ch}.fit b{color:#fff}
+#plumb{position:absolute;right:0;top:0;width:260px;height:calc(100% + 34px);z-index:2;pointer-events:none;overflow:visible}
+#pendulum{transform-box:view-box;transform-origin:130px 0}
+#bob{transform-box:view-box;transform:translateY(calc(100% - 114px))}
+.film{position:relative}
+.film::before{content:"";position:absolute;inset:50% 0 0;background:var(--bg)}
+.film .w{position:relative}
+.screen{position:relative;background:#000;border-radius:clamp(14px,2vw,28px);overflow:hidden;aspect-ratio:16/9;box-shadow:0 40px 90px -30px #14104fb0}
+.screen img,.screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#play{position:absolute;inset:0;text-decoration:none;display:flex;align-items:flex-end;padding:clamp(14px,2.6vw,34px);color:#fff}
+#play:focus-visible{outline-offset:-6px;border-radius:clamp(14px,2vw,28px)}
+#play span{position:relative;display:flex;align-items:center;gap:12px;background:#fff;color:#1e1b4b;font-weight:650;border-radius:40px;padding:10px 22px 10px 10px;transition:transform .2s}
+#play:hover span{transform:scale(1.04)}
+#play svg{width:40px;height:40px}#play small{font-size:15px;font-weight:450;color:#5a5968}
+.words{color:var(--ink);--ring:var(--act);padding-top:14px;font-size:15px}
+.words summary{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
+.words p{max-width:68ch;padding-block:8px 16px}
+
+/* a suggestion and its passage */
+.demo{display:grid;grid-template:"fields stage" 1fr "decision stage" auto/minmax(0,5fr) minmax(0,7fr);gap:16px clamp(24px,4vw,64px);margin-top:clamp(32px,5vw,64px)}
+.fields{grid-area:fields;display:grid;gap:10px}
+.field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;text-align:left;padding:16px 20px;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);transition:background .25s}
+.field b{font-size:28px;letter-spacing:-.04em;line-height:1.1}.field span{font-size:15px;color:var(--soft)}
+.field em{grid-row:1/3;grid-column:2;font:600 14px Inter,sans-serif;color:var(--act)}
+.field.check em{color:var(--warn)}
+.field[aria-pressed=true]{background:var(--tint);box-shadow:inset 0 0 0 2px var(--act)}
+.decision{grid-area:decision;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.decision .accept{background:var(--act);color:var(--bg)}.decision .reject{box-shadow:inset 0 0 0 1.5px var(--line)}
+.stage{grid-area:stage;margin:0;background:var(--tint);border-radius:28px;padding:118px clamp(16px,4vw,56px) 0;position:relative;overflow:hidden}
+.paper{background:#fff;color:#23232e;border-radius:8px 8px 0 0;padding:clamp(20px,3.4vw,44px);height:100%;font:17px/1.65 Georgia,"Times New Roman",serif;box-shadow:0 14px 50px #1e1b4b26}
+.paper .t{font-size:22px;line-height:1.25;font-weight:600}.paper .s{font:650 15px Inter,sans-serif;margin:18px 0 4px}
+.paper small{font:14px Inter,sans-serif;color:#6b6b7a}
+mark{background:transparent;color:inherit;padding:2px 0;transition:background .35s;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+mark.on{background:#cfc6ff}
+#m3{display:block;margin-top:20px;padding:12px 16px;border-radius:10px;font:600 15px/1.4 Inter,sans-serif;visibility:hidden}
+#m3.on{visibility:visible;background:#ffe3c2;color:#6b3300}
+#chip,#thread{position:absolute;top:0;left:0;transition:transform .55s cubic-bezier(.3,1.3,.5,1),height .4s}
+#chip{top:28px;height:58px;padding:0 22px;border-radius:29px;background:#4f46e5;color:#fff;font-size:32px;font-weight:750;letter-spacing:-.045em;line-height:58px;white-space:nowrap}
+#thread{top:86px;border-left:2px solid #4f46e5}
+.unfound #chip{background:#6b3300}.unfound #thread{border-left:2px dashed #b45f06}
+
+/* what the AI may decide */
+.limits{list-style:none;margin:clamp(32px,5vw,64px) 0 0;padding:0;border-top:1px solid var(--line)}
+.limits li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr) minmax(0,5fr);gap:8px 32px;align-items:baseline;padding:28px 0;border-bottom:1px solid var(--line)}
+.limits b{font-size:clamp(26px,3vw,38px);letter-spacing:-.04em;line-height:1.1}
+.limits h3{font-size:18px}.limits p{color:var(--soft)}
+.limits .exception{background:var(--warn-bg);border-radius:22px;border:0;padding:28px clamp(18px,2.4vw,32px);margin-top:16px}
+.limits .exception b{color:var(--warn)}.limits .exception p{color:inherit}
+
+/* blind review */
+.green{background:var(--green);color:#fff}
+.duo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,6vw,96px);align-items:center}
+.green .lead{color:#cfe9dc}
+.reviews{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.reviews div{background:#fff;color:#0b0b14;border-radius:22px;padding:clamp(18px,2.4vw,30px)}
+.reviews span{font-size:15px;font-weight:600}.reviews b{display:block;font-size:clamp(46px,7vw,92px);letter-spacing:-.06em;height:1.15em;line-height:1.15;font-variant-numeric:tabular-nums}
+.reviews b.covered{font-size:clamp(26px,3.6vw,48px);height:calc(1.15em*46/26);line-height:calc(1.15*46/26);letter-spacing:-.03em;color:#5a5968}
+.reviews .differs{color:#c8421f}.reviews .agreed{grid-column:1/-1;background:var(--mint)}
+#next{background:var(--mint);color:#0b2c21;width:100%;margin-top:14px}
+
+/* workflow */
+.cards{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;margin-top:clamp(28px,4vw,48px)}
+.cards article{border-radius:26px;padding:clamp(22px,2.6vw,36px);background:var(--tint);display:flex;flex-direction:column;gap:10px}
+.cards p{color:var(--soft);font-size:16px}
+.a{grid-column:span 7}.b{grid-column:span 5}.c{grid-column:span 4}
+.cards .brand{background:var(--indigo);color:#fff}.cards .brand p{color:#dedcff}
+.fig{margin-top:auto;padding-top:22px}
+.funnel{list-style:none;padding-left:0;margin-bottom:0}
+.funnel li{display:flex;justify-content:space-between;gap:10px;white-space:nowrap;font-size:15px;padding:9px 14px;border-radius:10px;background:var(--act);color:var(--bg);margin-top:6px;font-weight:600}
+.bias{width:100%;font-size:14px;border-spacing:0}
+.bias th{font-weight:450;padding:4px 2px}.bias tbody th{text-align:left}.bias td{padding:4px 2px}
+.bias i{width:32px;height:32px;margin:auto;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:750;font-size:18px;color:#fff;background:#13804f}
+.bias .q{background:#f0c044;color:#2a2000}.bias .m{background:#c8421f}
+.tags{display:flex;flex-wrap:wrap;gap:8px}.tags span{background:var(--card);border-radius:20px;padding:7px 15px;font-size:15px;font-weight:600}
+.brand .tags span{background:#ffffff24}
+
+/* questions */
+.ask details{border-top:1px solid var(--line)}.ask details:last-child{border-bottom:1px solid var(--line)}
+.ask summary{list-style:none;display:flex;justify-content:space-between;gap:20px;align-items:center;min-height:72px;font-size:20px;font-weight:650;letter-spacing:-.02em}
+.ask summary::-webkit-details-marker{display:none}
+.ask summary::after{content:"+";font-size:30px;font-weight:400;color:var(--act)}.ask [open] summary::after{content:"−"}
+.ask p{color:var(--soft);max-width:62ch;padding-bottom:26px}
+.duo.start{align-items:start}
+
+/* open source */
+.night{background:#08080f;color:#fff}.night .lead{color:#b9b7cc}
+.term{background:#17152b;border-radius:22px;overflow:hidden}
+.term header{display:flex;justify-content:space-between;align-items:center;min-height:60px;padding:8px 10px 8px 22px;font-size:15px;color:#b9b7cc;border-bottom:1px solid #2d2a4c}
+.term button{min-height:44px;padding:0 16px;border-radius:14px;color:#fff;font-weight:600}.term button:hover{background:#2d2a4c}
+.term pre{margin:0;padding:22px;overflow-x:auto;font:15px/1.9 ui-monospace,SFMono-Regular,Menlo,monospace}
+.term pre:focus-visible{outline-offset:-4px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,4vw,56px);margin-top:clamp(48px,6vw,88px);border-top:1px solid #2d2a4c;padding-top:32px}
+.facts p{color:#b9b7cc;font-size:16px;margin-top:8px}.facts a{color:var(--lilac)}
+
+/* closing */
+.closing{background:var(--indigo);color:#fff;text-align:center}.closing h2{font-size:clamp(40px,7vw,92px);letter-spacing:-.055em}
+.closing .row{justify-content:center}.closing .lead{margin-inline:auto;color:#e4e2ff}
+footer{background:#312e81;color:#dedcff;padding:36px 0;font-size:15px}
+footer .w{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center}footer .logo{color:#fff;margin-right:auto}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+footer p{flex-basis:100%;font-size:14px}
+
+@media(max-width:1000px){nav .links{display:none}nav .logo{margin-right:auto}.menu{display:block}
+.demo,.duo,.facts{grid-template-columns:minmax(0,1fr)}.a,.b,.c{grid-column:1/-1}
+.demo{grid-template-areas:"fields" "stage" "decision";grid-template-rows:auto;gap:12px}
+.fields{grid-template-columns:1fr 1fr;gap:8px}.field{grid-template-columns:1fr;padding:10px 14px;gap:0}.field b{font-size:21px}.field em{grid-area:auto}
+.stage{padding-top:84px;border-radius:22px}#chip{top:16px;height:46px;font-size:25px;line-height:46px}#thread{top:62px}
+.limits li{grid-template-columns:minmax(0,1fr)}
+.top{grid-template-columns:minmax(0,1fr) 90px;gap:8px}#plumb{right:-85px}}
+@media(max-width:560px){nav .w{gap:14px}.top{grid-template-columns:minmax(0,1fr)}.say{padding:32px 40px 48px 0}.say .lead,.fit{font-size:16px}
+#plumb{right:-62px;height:calc((100% + 24px)/.6);transform:scale(.6);transform-origin:100% 0}#play b,#play small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#play span{padding:6px}
+.stage{padding-inline:12px}.paper{font-size:15px;line-height:1.45;padding:14px 16px}.paper .t{font-size:18px}.paper .s{margin-top:10px}#m3{margin-top:10px;padding:8px 12px;font-size:14px}}
+@media(max-width:400px){nav .btn{display:none}.funnel li{font-size:14px;padding-inline:10px}}
+@media(forced-colors:active){.btn,.field{border:1px solid}.field[aria-pressed=true]{outline:3px solid Highlight}}
+@media(prefers-reduced-motion:no-preference){@supports(animation-timeline:view()){
+.cards article{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 90%}
+@keyframes rise{from{transform:translateY(36px)}}}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="book" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1e1b4b"/><g transform="translate(4 4)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></g></symbol></svg>
+<a class="skip" href="#content">{{skip}}</a>
+
+<nav class="dark" aria-label="{{navLabel}}"><div class="w">
+<a class="logo" href="#start"><svg aria-hidden="true"><use href="#book"/></svg>prumo</a>
+<div class="links"><a href="#source">{{navSource}}</a><a href="#ai">{{navAi}}</a><a href="#workflow">{{navWorkflow}}</a><a href="#questions">{{navQuestions}}</a><a href="#code">{{navCode}}</a></div>
+<a class="other" href="{{otherPath}}" hreflang="{{otherLanguage}}" lang="{{otherLanguage}}">{{otherLabel}}</a>
+<a class="btn white" href="/auth">{{signIn}}</a>
+<details class="menu"><summary>{{menu}}</summary><div><a href="#source">{{navSource}}</a><a href="#ai">{{navAi}}</a><a href="#workflow">{{navWorkflow}}</a><a href="#questions">{{navQuestions}}</a><a href="#code">{{navCode}}</a><a href="/auth">{{signIn}}</a></div></details>
+</div></nav>
+
+<main id="content">
+<section class="hero dark" id="start">
+<div class="w top">
+<div class="say">
+<h1>{{headline}}</h1>
+<p class="lead">{{lead}}</p>
+<div class="row"><a class="btn white" href="/auth?view=register">{{register}}</a><a class="btn ghost" href="https://github.com/raphaelfh/prumo">{{github}}</a></div>
+<p class="fit">{{fit}}</p>
+</div>
+<svg id="plumb" aria-hidden="true"><defs>
+<linearGradient id="steel"><stop stop-color="#6f6a9c"/><stop offset=".24" stop-color="#fff"/><stop offset=".42" stop-color="#d5d2ee"/><stop offset=".74" stop-color="#77719f"/><stop offset="1" stop-color="#2c2755"/></linearGradient>
+<linearGradient id="brass"><stop stop-color="#4a4478"/><stop offset=".28" stop-color="#d9d0ff"/><stop offset=".6" stop-color="#8f7fd6"/><stop offset="1" stop-color="#231e4d"/></linearGradient></defs>
+<g id="pendulum"><line x1="130" x2="130" y1="0" y2="100%" stroke="#fff" stroke-width="2"/>
+<g id="bob"><rect x="123" y="-12" width="14" height="16" rx="4" fill="url(#brass)"/><path d="M106 6q0-4 4-4h40q4 0 4 4v10h-48z" fill="url(#brass)"/><path d="M100 16h60q4 0 4 5v44q0 8-5 15L133 122q-3 5-6 0L101 80q-5-7-5-15V21q0-5 4-5z" fill="url(#steel)"/><path d="M96 34h68v7H96z" fill="#2c2755" opacity=".35"/></g></g></svg>
+</div>
+<div class="film"><div class="w">
+<div class="screen" id="screen"><a id="play" href="https://www.youtube.com/watch?v={{film}}"><img src="{{poster}}" alt="" width="1920" height="1080" fetchpriority="high"><span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#4f46e5"/><path d="M16 12.5v15l12-7.5z" fill="#fff"/></svg><b>{{play}}</b> <small>{{playTime}}</small></span></a></div>
+<details class="words"><summary>{{filmTextTitle}}</summary><p>{{filmText}}</p></details>
+</div></div>
+</section>
+
+<section class="band" id="source"><div class="w">
+<h2>{{sourceTitle}}</h2>
+<p class="lead soft">{{sourceLead}}</p>
+<div class="demo">
+<div class="fields" role="group" aria-label="{{fieldsLabel}}">
+<button type="button" class="field" aria-pressed="false"><span>{{participants}}</span><b>{{participantsValue}}</b><em>{{suggested}}</em></button>
+<button type="button" class="field" aria-pressed="false"><span>{{predictors}}</span><b>{{predictorsValue}}</b><em>{{suggested}}</em></button>
+<button type="button" class="field" aria-pressed="true"><span>{{auc}}</span><b>{{aucValue}}</b><em>{{suggested}}</em></button>
+<button type="button" class="field check" aria-pressed="false"><span>{{brier}}</span><b>{{brierValue}}</b><em>{{verify}}</em></button>
+</div>
+<figure class="stage" id="stage" aria-label="{{paperPage}}"><div class="live" id="thread"></div><div class="live" id="chip" aria-hidden="true">{{aucValue}}</div>
+<div class="paper"><p class="t">{{paperTitle}}</p><small>{{paperPage}}</small>
+<p class="s">{{methods}}</p><p>{{methodsText}}</p>
+<p class="s">{{results}}</p><p>{{resultsText}}</p>
+<mark id="m3">{{missing}}</mark></div></figure>
+<div class="decision live"><button type="button" class="btn accept" data-done="{{accepted}}">{{accept}}</button><button type="button" class="btn reject" data-done="{{rejected}}">{{reject}}</button></div>
+</div>
+<p class="note soft">{{demoNote}}</p><p class="quiet" id="status" role="status"></p>
+</div></section>
+
+<section class="band" id="ai" style="padding-top:0"><div class="w">
+<h2>{{aiTitle}}</h2>
+<p class="lead soft">{{aiLead}}</p>
+<ul class="limits">
+<li><h3>{{aiExtraction}}</h3><b>{{aiExtractionWho}}</b><p>{{aiExtractionText}}</p></li>
+<li><h3>{{aiScreening}}</h3><b>{{aiScreeningWho}}</b><p>{{aiScreeningText}}</p></li>
+<li class="exception"><h3>{{aiAlone}}</h3><b>{{aiAloneWho}}</b><p>{{aiAloneText}}</p></li>
+</ul>
+</div></section>
+
+<section class="band green dark"><div class="w duo">
+<div><h2>{{blindTitle}}</h2><p class="lead">{{blindLead}}</p></div>
+<div><div class="reviews" aria-live="polite">
+<div><span>{{reviewerA}}</span><b>{{aucValue}}</b></div>
+<div><span>{{reviewerB}}</span><b class="covered" id="covered">{{hidden}}</b><b class="differs" id="other" hidden>{{reviewerBValue}}</b></div>
+<div class="agreed" id="agreed" hidden><span>{{consensus}}</span><b>{{aucValue}}</b></div>
+</div>
+<button type="button" class="btn live" id="next"><span>{{reveal}}</span><span hidden>{{resolve}}</span><span hidden>{{restart}}</span></button></div>
+</div></section>
+
+<section class="band" id="workflow"><div class="w">
+<h2>{{workflowTitle}}</h2>
+<p class="note soft">{{workflowNote}}</p>
+<div class="cards">
+<article class="a"><h3>{{screening}}</h3><p>{{screeningText}}</p><ul class="fig funnel"><li><span>{{identified}}</span><span>{{identifiedCount}}</span></li><li><span>{{deduplicated}}</span><span>{{deduplicatedCount}}</span></li><li><span>{{fullText}}</span><span>96</span></li><li><span>{{included}}</span><span>24</span></li></ul></article>
+<article class="b"><h3>{{bias}}</h3><p>{{biasText}}</p><div class="fig"><table class="bias"><caption class="quiet">{{biasCaption}}</caption><thead><tr><td></td><th scope="col">{{biasParticipants}}</th><th scope="col">{{biasPredictors}}</th><th scope="col">{{biasOutcome}}</th><th scope="col">{{biasAnalysis}}</th></tr></thead><tbody>
+<tr><th scope="row">{{study}} A</th><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{unclear}}" class="q">?</i></td><td><i role="img" aria-label="{{low}}">+</i></td></tr>
+<tr><th scope="row">{{study}} B</th><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{unclear}}" class="q">?</i></td><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{low}}">+</i></td></tr>
+<tr><th scope="row">{{study}} C</th><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{high}}" class="m">−</i></td></tr>
+<tr><th scope="row">{{study}} D</th><td><i role="img" aria-label="{{unclear}}" class="q">?</i></td><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{low}}">+</i></td><td><i role="img" aria-label="{{low}}">+</i></td></tr>
+</tbody></table></div></article>
+<article class="c"><h3>{{protocol}}</h3><p>{{protocolText}}</p><div class="fig tags"><span>PubMed</span><span>ClinicalTrials.gov</span></div></article>
+<article class="c brand dark"><h3>{{forms}}</h3><p>{{formsText}}</p><div class="fig tags"><span>CHARMS</span><span>PROBAST+AI</span><span>{{formsOwn}}</span></div></article>
+<article class="c"><h3>{{exportTitle}}</h3><p>{{exportText}}</p><div class="fig tags"><span>Excel</span><span>R</span><span>Python</span></div></article>
+</div>
+</div></section>
+
+<section class="band" id="questions" style="padding-top:0"><div class="w duo start">
+<h2>{{questionsTitle}}</h2>
+<div class="ask">
+<details><summary>{{costQuestion}}</summary><p>{{costAnswer}}</p></details>
+<details><summary>{{dataQuestion}}</summary><p>{{dataAnswer}}</p></details>
+<details><summary>{{sentQuestion}}</summary><p>{{sentAnswer}}</p></details>
+<details><summary>{{maturityQuestion}}</summary><p>{{maturityAnswer}}</p></details>
+</div>
+</div></section>
+
+<section class="band night dark" id="code"><div class="w">
+<div class="duo"><div><h2>{{codeTitle}}</h2><p class="lead">{{codeLead}}</p>
+<div class="row"><a class="btn white" href="https://github.com/raphaelfh/prumo">{{codeRepo}}</a><a class="btn ghost" href="https://github.com/raphaelfh/prumo/blob/dev/docs/reference/deployment.md">{{codeDeploy}}</a></div></div>
+<div class="term"><header><span>{{terminal}}</span><button type="button" class="live" id="copy" data-done="{{copied}}" data-selected="{{selected}}">{{copy}}</button></header><pre id="commands" tabindex="0" role="region" aria-label="{{terminal}}">git clone https://github.com/raphaelfh/prumo.git
+cd prumo
+make setup
+# next: .github/CONTRIBUTING.md</pre></div></div>
+<div class="facts"><div><h3>{{licenseTitle}}</h3><p>{{licenseText}}</p></div>
+<div><h3>{{needsTitle}}</h3><p>{{needsText}}</p></div>
+<div><h3>{{helpTitle}}</h3><p>{{helpText}}</p></div></div>
+</div></section>
+
+<section class="band closing dark"><div class="w"><h2>{{closingTitle}}</h2><p class="lead">{{closingLead}}</p><div class="row"><a class="btn white" href="/auth?view=register">{{register}}</a><a class="btn ghost" href="https://github.com/raphaelfh/prumo">{{github}}</a></div></div></section>
+</main>
+<footer class="dark"><div class="w"><a class="logo" href="#start"><svg aria-hidden="true"><use href="#book"/></svg>prumo</a>
+<a href="https://github.com/raphaelfh/prumo">GitHub</a><a href="https://github.com/raphaelfh/prumo/blob/dev/docs/README.md">{{docs}}</a><a href="https://github.com/raphaelfh/prumo/blob/dev/.github/SECURITY.md">{{security}}</a><a href="https://github.com/raphaelfh/prumo/blob/dev/LICENSE">{{license}}</a>
+<p>{{cite}}</p></div></footer>
+
+<script>
+{
+const $ = (selector) => document.querySelector(selector), all = (selector) => [...document.querySelectorAll(selector)];
+
+/* index.html reads this choice when the visitor comes back to "/" */
+$('.other').onclick = (event) => { try { localStorage.setItem('prumo:welcome-language', event.currentTarget.hreflang); } catch { /* storage is blocked: the link still works */ } };
+$('.menu').onclick = (event) => { if (event.target.closest('a')) $('.menu').open = false; };
+$('.menu').addEventListener('focusout', (event) => { if (event.relatedTarget && !$('.menu').contains(event.relatedTarget)) $('.menu').open = false; });
+$('.menu').onkeydown = (event) => { if (event.key === 'Escape') { $('.menu').open = false; $('.menu summary').focus(); } };
+
+/* the sign-in page asks again even when a session is open: take that visitor to the app */
+try { if (Object.keys(localStorage).some((key) => /^sb-.+-auth-token$/.test(key))) all('a[href="/auth"]').forEach((link) => { link.href = '/'; }); } catch { /* storage is blocked */ }
+
+/* film: a link to YouTube, which plays here instead. Nothing loads from YouTube before the click */
+$('#play').onclick = (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  const player = document.createElement('iframe');
+  player.src = 'https://www.youtube-nocookie.com/embed/{{film}}?autoplay=1&rel=0&playsinline=1';
+  player.title = '{{filmLabel}}';
+  player.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  player.referrerPolicy = 'strict-origin-when-cross-origin';
+  $('#screen').replaceChildren(player);
+  $('#plumb').style.zIndex = 0;
+  player.focus();
+};
+
+/* plumb bob: a damped spring that the pointer pushes */
+const calm = matchMedia('(prefers-reduced-motion:reduce)'), pendulum = $('#pendulum');
+let angle = 7, speed = 0, swinging = false, lastX = null;
+const swing = () => {
+  speed += -angle * .0022 - speed * .012; angle += speed;
+  swinging = Math.abs(angle) + Math.abs(speed) * 20 > .03;
+  pendulum.style.transform = swinging ? `rotate(${angle}deg)` : '';
+  if (swinging) requestAnimationFrame(swing);
+};
+const release = () => { if (!swinging && !calm.matches) { swinging = true; requestAnimationFrame(swing); } };
+$('#start').addEventListener('pointermove', (event) => {
+  if (lastX !== null) { speed = Math.max(-.6, Math.min(.6, speed - (event.clientX - lastX) * .0012)); release(); }
+  lastX = event.clientX;
+});
+release();
+
+/* a suggestion and its passage */
+const fields = all('.field'), stage = $('#stage'), chip = $('#chip'), thread = $('#thread');
+let active = 2;
+const drawThread = () => {
+  const box = stage.getBoundingClientRect(), passage = $('#m' + active).getClientRects()[0];
+  const x = passage.left - box.left + Math.min(passage.width / 2, 110);
+  chip.style.transform = `translateX(${Math.max(12, Math.min(box.width - chip.offsetWidth - 12, x - chip.offsetWidth / 2))}px)`;
+  thread.style.transform = `translateX(${x - 1}px)`;
+  thread.style.height = `${passage.top - box.top - thread.offsetTop}px`;
+};
+const choose = (next, before = '') => {
+  active = next;
+  fields.forEach((field, i) => { field.setAttribute('aria-pressed', i === active); $('#m' + i).classList.toggle('on', i === active); });
+  stage.classList.toggle('unfound', fields[active].classList.contains('check'));
+  const [name, value] = fields[active].children;
+  chip.textContent = value.textContent;
+  $('#status').textContent = `${before}${name.textContent}, ${value.textContent}: ${$('#m' + active).textContent}`;
+  drawThread();
+};
+fields.forEach((field, i) => { field.onclick = () => choose(i); });
+all('.decision button').forEach((button) => {
+  button.onclick = () => {
+    const [name, , state] = fields[active].children;
+    state.textContent = button.dataset.done;
+    fields[active].dataset.answered = '';
+    const next = fields.findIndex((field) => !('answered' in field.dataset));
+    choose(next < 0 ? active : next, `${name.textContent}: ${button.dataset.done}. `);
+  };
+});
+new ResizeObserver(drawThread).observe(stage);
+document.fonts.ready.then(drawThread);
+
+/* blind review: hidden, revealed, agreed */
+let phase = 0;
+$('#next').onclick = () => {
+  phase = (phase + 1) % 3;
+  $('#covered').hidden = phase > 0; $('#other').hidden = phase === 0; $('#agreed').hidden = phase < 2;
+  all('#next span').forEach((label, i) => { label.hidden = i !== phase; });
+};
+
+const copy = $('#copy'), copyLabel = copy.textContent;
+copy.onclick = async () => {
+  try { await navigator.clipboard.writeText($('#commands').textContent); copy.textContent = copy.dataset.done; }
+  catch { getSelection().selectAllChildren($('#commands')); copy.textContent = copy.dataset.selected; }
+  setTimeout(() => { copy.textContent = copyLabel; }, 1800);
+};
+}
+</script>
+</body>
+</html>
