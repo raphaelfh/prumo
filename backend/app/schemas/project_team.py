@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 MemberRole = Literal["manager", "reviewer", "viewer", "consensus"]
 
+#: The characters a browser takes in an email field, so no "<a@b.org>" from a mail program.
 #: ASCII only, as Supabase Auth stores it: Python and Postgres lowercase it alike.
 InvitationEmail = Annotated[
     str,
@@ -17,7 +18,7 @@ InvitationEmail = Annotated[
         strip_whitespace=True,
         to_lower=True,
         max_length=254,
-        pattern=r"^[!-?A-~]+@[!-?A-~]+\.[!-?A-~]+$",
+        pattern=r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$",
     ),
 ]
 
