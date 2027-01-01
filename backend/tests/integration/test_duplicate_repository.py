@@ -12,11 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.external_selection import ExternalSelection
+from app.models.extraction import ExtractionRun
+from app.models.extraction_workflow import ExtractionProposalRecord, ExtractionPublishedState
 from app.models.study import Study, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository, extraction_work
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import run_in_extract_at
+from tests.integration.helpers.form_answers import answer_form, extract_article, form_cell
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -27,13 +30,62 @@ from tests.integration.helpers.screening_fixtures import (
 from tests.integration.helpers.shared_fixtures import make_project
 
 JAN_3 = datetime(2026, 1, 3, tzinfo=UTC)
+LONG_AGO, LATER = datetime(2020, 1, 1, tzinfo=UTC), datetime(2100, 1, 1, tzinfo=UTC)
 
 
-async def _start_extraction(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
-    template_id = await TemplateFactory(db, project_id, SEED.primary_profile).create()
-    await run_in_extract_at(
+async def _open_form(db: AsyncSession, project_id: UUID, article_id: UUID) -> ExtractionRun:
+    factory = TemplateFactory(db, project_id, SEED.primary_profile)
+    template_id = await factory.create()
+    await factory.add_study_section(template_id, name="study")
+    return await run_in_extract_at(
         db, project_id=project_id, article_id=article_id, template_id=template_id
     )
+
+
+@pytest.mark.parametrize(
+    ("written", "is_work"),
+    [
+        ("nothing", False),
+        ("entry", False),
+        ("system", False),
+        ("ai", True),
+        ("answer", True),
+        ("published", True),
+    ],
+)
+async def test_a_form_is_work_once_somebody_answers_the_ai_proposes_or_it_is_published(
+    db_session: AsyncSession, written: str, is_work: bool
+) -> None:
+    """Opening a form, or an entry without an answer, is nobody's work, before and since."""
+    db = db_session
+    project_id = await make_project(db)
+    article = await make_screening_article(db, project_id)
+    run = await _open_form(db, project_id, article)
+    if written != "nothing":
+        entry, field = await form_cell(db, run)
+        at = {"run_id": run.id, "instance_id": entry, "field_id": field}
+        if written in ("ai", "system"):
+            db.add(ExtractionProposalRecord(**at, source=written, proposed_value={"value": "x"}))
+        elif written == "published":
+            db.add(
+                ExtractionPublishedState(
+                    **at, value={"value": "x"}, published_by=SEED.primary_profile, version=1
+                )
+            )
+        elif written == "answer":
+            await answer_form(db, run)
+        await db.flush()
+
+    found = await db.scalar(
+        select(Article.id).where(Article.id == article, extraction_work(Article))
+    )
+    assert (found == article) is is_work
+    repo = DuplicateRepository(db)
+    since = {
+        at: await repo.gained_work_since(project_id=project_id, article_id=article, since=at)
+        for at in (LONG_AGO, LATER)
+    }
+    assert since == {LONG_AGO: is_work, LATER: False}
 
 
 async def test_extraction_work_is_bound_to_the_project(
@@ -44,8 +96,8 @@ async def test_extraction_work_is_bound_to_the_project(
     worked, screened, moved = [await make_screening_article(db, project_id) for _ in range(3)]
     (assignment,) = await enroll_articles(db, project_id, [screened], by=SEED.primary_profile)
     await add_decision(db, assignment, SEED.primary_profile, "include")
-    await _start_extraction(db, project_id, worked)
-    await _start_extraction(db, project_id, moved)
+    await extract_article(db, project_id, worked)
+    await extract_article(db, project_id, moved)
     await move_article(db, moved, other)
 
     stmt = select(Article.id).where(

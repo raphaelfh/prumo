@@ -4,7 +4,8 @@ Model calls happen outside any run lock (the worker commits before each
 one); what they produce is written here, in ONE result transaction per
 call:
 
-1. ``open_run_for_write`` locks the run and gates its stage — once;
+1. ``hold_run_for_work`` holds the article against a duplicate check, then
+   ``open_run_for_write`` locks the run and gates its stage — once;
 2. authorization (an attempt's owner is still a project member) and the
    assessor-owned exclusions frozen in the run's pinned version are re-read
    AFTER the external work, under the lock — a republish that re-pinned the
@@ -50,6 +51,7 @@ from app.models.extraction_workflow import ExtractionProposalRecord, ExtractionP
 from app.repositories import ExtractionInstanceRepository, ExtractionRunRepository
 from app.repositories.extraction_proposal_repository import ExtractionProposalRepository
 from app.schemas.llm_target import LlmTarget
+from app.services.article_read_service import hold_run_for_work
 from app.services.entity_key import resolve_instance
 from app.services.extraction_run_write import assert_on_coordinate, open_run_for_write
 from app.services.extraction_snapshot import pinned_template_rules
@@ -312,6 +314,7 @@ class ProposalLanding:
     ) -> tuple[ExtractionRun, LlmFieldFilter]:
         """Lock + stage gate, then the post-external-work authorization and
         the exclusions of the LOCKED run's pinned version."""
+        await hold_run_for_work(self._db, run_id)
         run = await open_run_for_write(self._db, run_id, expect=ExtractionRunStage.EXTRACT.only())
         if attempt_id is not None:
             member = await self._db.scalar(

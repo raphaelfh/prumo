@@ -13,17 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.security import get_current_user
 from app.main import app
-from app.models.extraction import TemplateKind
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningDecision, ScreeningPolicy
 from app.schemas.screening import ScreeningPolicyWrite
 from app.services import screening_policy_service
 from app.services.external_selection_service import active_ids
-from app.services.hitl_session_service import HITLSessionService
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy, screening_began_at
 from app.services.screening_policy_service import ScreeningPolicyService
-from tests.integration.conftest import SEED, clone_charms
+from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.form_answers import extract_article
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -342,15 +341,8 @@ async def test_a_mark_that_fails_stores_no_choice(
     monkeypatch.setattr(screening_policy_service, "select_articles", fail_on_the_second)
     async with throwaway_project(session_factory) as project_id:
         async with session_factory() as s:
-            template = (await clone_charms(s, project_id, MANAGER)).project_template_id
             for _ in range(3):
-                await HITLSessionService(s).open_or_resume(
-                    kind=TemplateKind.EXTRACTION,
-                    project_id=project_id,
-                    article_id=await make_screening_article(s, project_id),
-                    user_id=MANAGER,
-                    project_template_id=template,
-                )
+                await extract_article(s, project_id, await make_screening_article(s, project_id))
             await s.commit()
         body = _body() | {"confirmed_affected": 3, "mark_selected": True}
         async with session_factory() as s:

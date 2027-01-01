@@ -519,7 +519,9 @@ async def test_a_section_lands_with_one_read_of_its_prior_rows(
         )
     assert written == 3
     reads = [s for s in sent if s.lstrip().startswith("SELECT")]
-    assert len([s for s in reads if "FROM public.extraction_proposal_records" in s]) == 1
+    # The hold of the article asks whether it has work; it is not a read of prior rows.
+    prior = [s for s in reads if "EXISTS" not in s]
+    assert len([s for s in prior if "FROM public.extraction_proposal_records" in s]) == 1
     assert len([s for s in reads if "extraction_fields.allowed_values" in s]) == 1
     # One transaction: rows tie on created_at, so compare as a multiset.
     rows = sorted(

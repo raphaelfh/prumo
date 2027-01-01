@@ -24,6 +24,7 @@ from app.repositories.extraction_published_state_repository import (
 from app.repositories.extraction_reviewer_decision_repository import (
     ExtractionReviewerDecisionRepository,
 )
+from app.services.article_read_service import hold_run_for_work
 from app.services.extraction_run_write import open_run_for_write
 from app.services.extraction_snapshot import pinned_field
 from app.services.value_contract import canonicalize_value
@@ -67,6 +68,9 @@ class ExtractionConsensusService:
         off-contract one (``ValueContractError``, 422). Only a system publish
         of values already agreed turns it off.
         """
+        if enforce_contract:
+            # A carry-over copies a stored value, so the article has work already.
+            await hold_run_for_work(self.db, run_id)
         run = await open_run_for_write(
             self.db,
             run_id,

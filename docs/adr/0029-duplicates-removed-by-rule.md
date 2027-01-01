@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-28
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 adr_number: '0029'
 ---
@@ -51,7 +51,7 @@ A removal writes a verdict. It deletes nothing and merges no fields: the record,
 
 ### What a rule may never touch
 
-- A record with a title and abstract answer that counts, a full-text answer or ruling, an extraction run (quality assessment included) or an extraction instance.
+- A record with a title and abstract answer that counts, a full-text answer or ruling, or extraction work: an answer somebody gave in a form (quality assessment included), a value the AI proposed there, or a published value. A form that was only opened, or that holds entries without an answer, is no work.
 - A record in an active external selection, with a live link to a study, or in a suspected-overlap flag of any status.
 - A pair a person has called different, or has reopened with Undo or Restore. Nothing is removed from the whole group of certain copies that holds such a pair.
 - A pair whose latest verdict is already duplicate or different.
@@ -93,7 +93,7 @@ Each removal stores the rule that matched, the rule version and the title simila
 - Bad: what only the removed copy had, a PDF for one, is not moved to the kept record.
 - Bad: PubMed import stores only the first publication type, so a congress abstract typed otherwise first is not seen as one.
 - Bad: a record typed by hand is compared at the next check, not when it is saved.
-- Good: extraction work, an answer, an external selection, a study link and an overlap flag are safe both ways. Work started before a check keeps its record; work started after it is refused on a record the check just removed. A removed record that already has a run or an instance still opens.
+- Good: extraction work, an answer, an external selection, a study link and an overlap flag are safe both ways. Work written before a check keeps its record; on a record the check just removed, opening a form and the first answer, proposal or final answer in one that was open are refused. A removed record that already has work still opens.
 - Bad: the protection of a restored record ends when the other record of that ruling is deleted, since the ruling is deleted with it.
 - Bad: a copy imported later can reopen a record on which the person who answers again already saw what the AI found. The answer given then counts as given after seeing the AI ([ADR 0032](0032-ai-takes-part-in-screening.md)).
 - Bad: a translated title is known only for a RIS import, and is compared as the file wrote it: an HTML character reference in it matches nothing, nor does an accent stored as a separate character in only one of the two files. Making the two forms equal would also change which pairs the title rule calls certain, so it is a separate decision.

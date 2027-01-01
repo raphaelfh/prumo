@@ -15,6 +15,8 @@ Mocking strategy:
   calls them through that path. The oracle's own refusals (missing run, wrong
   stage, incoherent coordinate) are covered for real in
   ``tests/integration/test_extraction_run_write.py``.
+- ``hold_run_for_work`` is patched for every test; its lock is covered for real in
+  ``tests/integration/test_screening_concurrency.py``.
 - Replace ``service._consensus`` / ``service._published`` /
   ``service._decisions`` directly on the instance after construction so the
   repository constructors are not invoked at all.
@@ -22,7 +24,7 @@ Mocking strategy:
   publish branches, not the value contract, which needs the run's pinned
   field (``tests/integration/test_value_contract_services.py`` covers it).
 - ``db`` is a sentinel ``AsyncMock`` — the service never queries it directly;
-  every DB op flows through one of the four mocked collaborators.
+  every DB op flows through one of the mocked collaborators.
 """
 
 from types import SimpleNamespace
@@ -44,6 +46,11 @@ from app.services.extraction_consensus_service import (
 from app.services.extraction_run_write import RunWriteError
 
 # =================== HELPERS ===================
+
+
+@pytest.fixture(autouse=True)
+def _article_is_held(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.services.extraction_consensus_service.hold_run_for_work", AsyncMock())
 
 
 def _make_service() -> ExtractionConsensusService:

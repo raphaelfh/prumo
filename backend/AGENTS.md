@@ -146,7 +146,10 @@ guard that drifted or was never made.
   `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
   one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
-- **Extraction work starts** through `article_read_service.hold_for_extraction`, before
+- **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
+  a value, or one was published. A form only opened, or an entry without an answer, is none; never
+  ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,
+  and whatever writes the first answer, proposal or final answer through `hold_run_for_work`, before
   any other lock (ADR 0029).
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
