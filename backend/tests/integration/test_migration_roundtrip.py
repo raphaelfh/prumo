@@ -171,6 +171,7 @@ async def migration_session(migration_db_url: str) -> AsyncGenerator[AsyncSessio
 
     Fresh NullPool engine per test, disposed before teardown, so no pooled
     connection outlives the test and blocks the session-end DROP DATABASE.
+    The tests run in random order on one database: each leaves the revision it found.
     """
     url = make_url(migration_db_url).set(drivername="postgresql+asyncpg")
     # Same sslmode -> ssl rename Settings.async_database_url applies: the
@@ -180,9 +181,14 @@ async def migration_session(migration_db_url: str) -> AsyncGenerator[AsyncSessio
         query["ssl"] = query.pop("sslmode")
     engine = create_async_engine(url.set(query=query), echo=False, poolclass=NullPool)
     sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    revision = text("SELECT version_num FROM public.alembic_version")
     try:
         async with sessionmaker() as session:
+            found = await session.scalar(revision)
+            await session.rollback()
             yield session
+        async with sessionmaker() as session:
+            assert await session.scalar(revision) == found, "the test left another revision"
     finally:
         await engine.dispose()
 
@@ -5531,7 +5537,7 @@ async def test_0125_gives_the_team_one_door_and_takes_it_back(
     assert await state() == new
     _run_alembic("downgrade", "0124_ai_only", database_url=migration_db_url)
     assert await state() == old
-    _run_alembic("upgrade", "0125_project_invitations", database_url=migration_db_url)
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await state() == new
 
 
@@ -5569,7 +5575,7 @@ async def test_0126_narrows_the_rights_of_the_browser_and_gives_them_back(
     assert not [r for r in after if r[0] in {"extraction_runs", "calculate_model_progress"}]
     _run_alembic("downgrade", "0125_project_invitations", database_url=migration_db_url)
     assert await rights() == before
-    _run_alembic("upgrade", "0126_browser_rights", database_url=migration_db_url)
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await rights() == after
 
 
@@ -5614,5 +5620,5 @@ async def test_0127_adds_two_rules_and_takes_them_back(
     _run_alembic("downgrade", "0126_browser_rights", database_url=migration_db_url)
     assert set(await rules()) == set(before)
     assert grants(await rules()) == grants(before)
-    _run_alembic("upgrade", "0127_two_rules", database_url=migration_db_url)
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await rules() == after
