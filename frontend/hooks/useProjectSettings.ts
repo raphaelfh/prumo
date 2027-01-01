@@ -15,6 +15,7 @@ import {useEffect, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
+import {failureText} from '@/lib/error-utils';
 import {useAuth} from '@/contexts/AuthContext';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
 import type {Project} from '@/types/project';
@@ -91,7 +92,7 @@ export function useProjectSettings(projectId: string) {
 
     const persist = async (edited: Project, snapshot: Project): Promise<DetailsSaveOutcome> => {
         const keys = changedKeys(edited, snapshot);
-        if (keys.length === 0) return 'saved';
+        if (keys.length === 0) return stored(edited, snapshot);
         const fields = pick(edited, keys);
         const expected = pick(snapshot, keys) as ProjectDetailsExpected;
 
@@ -101,15 +102,25 @@ export function useProjectSettings(projectId: string) {
         if (!result.ok) {
             const current = staleValuesOf(result.error);
             if (current) {
+                const known = {...snapshot, ...current} as Project;
+                // An earlier save arrived though its answer did not: that field is stored.
+                if (Object.keys(current).every((key) => !changedKeys(edited, known).includes(key as DetailKey))) {
+                    return persist(edited, known);
+                }
                 setStaleFields(Object.keys(current));
                 setStaleCurrent(current as Partial<Project>);
                 return 'stale';
             }
             console.error('Error updating project:', result.error);
-            toast.error(t('project', 'settingsSaveError'));
+            toast.error(failureText(t('project', 'settingsSaveError'), result.error));
             return 'failed';
         }
-        setLoadedProject({...snapshot, ...fields});
+        return stored(edited, {...snapshot, ...fields});
+    };
+
+    /** The server holds what `edited` has: say so, and read what it holds now. */
+    const stored = async (edited: Project, now: Project): Promise<DetailsSaveOutcome> => {
+        setLoadedProject(now);
         toast.success(t('project', 'settingsSaveSuccess'));
         if (user?.id) void queryClient.invalidateQueries({queryKey: projectsListKey(user.id)});
         const fresh = await fetchProject();
@@ -119,7 +130,7 @@ export function useProjectSettings(projectId: string) {
     };
 
     const saveProject = async (): Promise<DetailsSaveOutcome> =>
-        project && loadedProject ? persist(project, loadedProject) : 'failed';
+        !project || !loadedProject ? 'failed' : hasUnsavedChanges ? persist(project, loadedProject) : 'saved';
 
     /** Overwrite the contested fields with this page's values. */
     const keepMine = async () => {
