@@ -291,6 +291,7 @@ describe('RunReviewerComparison — resolve mode', () => {
         ] }]}
         instances={instances}
         formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
