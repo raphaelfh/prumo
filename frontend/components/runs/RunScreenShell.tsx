@@ -218,7 +218,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
           <RunHeader.PrimaryAction />
           <Utility
             onGoToArticle={pageable && !paged ? () => openPalette('more') : undefined}
-            onTogglePanel={reader.pdf.toggle}
+            // A phone has the switch at the bottom (RunSplitShell).
+            onTogglePanel={reader.pdf.compact ? undefined : reader.pdf.toggle}
             moreRef={moreRef}
           >
             {lifecycle.startConsensus && (
@@ -325,7 +326,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           projectId={props.projectId}
           store={reader.viewerStore}
           expanded={reader.pdf.isExpanded}
-          onToggleExpand={reader.pdf.toggleExpanded}
+          onToggleExpand={reader.pdf.compact ? undefined : reader.pdf.toggleExpanded}
         />
       }
     />

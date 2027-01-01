@@ -8,7 +8,7 @@ import {ProposalDisclosure} from './ProposalDisclosure';
 import {sameReviewCoordinate} from '@/hooks/extraction/useReviewNavigation';
 import {isEmptyValue} from '@/lib/ai-extraction/valueParser';
 import {questionHelp} from '@/lib/extraction/questionHelp';
-import {unwrapProposedValue} from '@/lib/extraction/valueSemantics';
+import {toFormValue} from '@/lib/extraction/valueSemantics';
 import {withPinnedTop} from '@/lib/extraction/scrollAnchor';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
@@ -35,7 +35,7 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
   const pendingProposalId = sameReviewCoordinate(pendingDecision, coordinate) ? pendingDecision?.proposalId : null;
   const busy = !!review?.decisions.saving || !!review?.decisions.conflicted;
   const isAccepted = (proposal: AISuggestion) => review?.decisions.isAccepted({...coordinate, id: proposal.id, value: proposal.value}) ?? false;
-  const acceptedOlder = history.find(item => item.id === acceptedId && item.id !== latest?.id && review?.decisions.isAccepted({...coordinate, id: item.id, value: unwrapProposedValue(item.proposed_value)}));
+  const acceptedOlder = history.find(item => item.id === acceptedId && item.id !== latest?.id && review?.decisions.isAccepted({...coordinate, id: item.id, value: toFormValue(item.proposed_value)}));
   const toggle = (proposal: AISuggestion) => {void review?.decisions.acceptProposal({...coordinate, id: proposal.id, value: proposal.value, allowsNoInformation: field.allows_no_information !== false});};
   const rowRef = useRef<HTMLTableRowElement>(null);
   // The panel always opens directly below this row; what used to move was the

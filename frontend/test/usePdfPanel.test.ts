@@ -97,6 +97,7 @@ describe("usePdfPanel", () => {
     it("reports an open panel as expanded, without a separate expand step", () => {
       const { result } = renderHook(() => usePdfPanel({ compact: true }));
       expect(result.current.isExpanded).toBe(false);
+      expect(result.current.compact).toBe(true);
       act(() => result.current.toggle());
       expect(result.current.isOpen).toBe(true);
       expect(result.current.isExpanded).toBe(true);

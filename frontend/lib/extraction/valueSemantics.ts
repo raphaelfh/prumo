@@ -37,24 +37,34 @@ export function unwrapValueEnvelope(raw: unknown): unknown {
 }
 
 /**
- * Decode a stored `proposed_value` into the typed presentation value, PRESERVING
- * which of the three shapes it was — the discrimination `valuelessProposalKind`
- * reads. Siblings such as `verification` never reach the typed value.
+ * THE reader of a stored value envelope: what the form holds for it. Every
+ * stored row goes through here (the caller's answers, published values, AI
+ * proposals, consensus overrides), so nothing beside `value` is lost by one
+ * reader and kept by another.
  *
- * ADR-0016 Phase 3: a resolved disposition keeps its full marker envelope so
- * accept/select propagates the marker into the form value, consistent with how
- * FieldInput writes it. A markerless `{value: null}` stays NULL rather than
- * collapsing to '': that collapse made an abstention byte-identical to a
- * genuine empty-string extraction, so the UI could not render one quietly
- * without swallowing the other. Both emptiness tokens still write
- * `{value: null}` on the wire (autosave normalizes '' → null), so this is a
- * rendering distinction, not a persistence one. A real value collapses to its
- * scalar as before; a missing envelope reads as "no value".
+ * - A number keeps its unit, `{value, unit}`. The server stores it flat, beside
+ *   the value (`value_contract.py`); older rows hold it one envelope deeper.
+ * - A disposition (ADR-0016) keeps its marker envelope, so accepting it puts the
+ *   marker in the form.
+ * - Anything else is the bare value, an "Other" answer with its text included.
+ *   A markerless `{value: null}` stays NULL, never '': `valuelessProposalKind`
+ *   tells an abstention from an empty text by it. Both write `{value: null}`.
+ *
+ * Siblings such as `verification` never reach the form. Reading a form value
+ * again returns it unchanged.
  */
-export function unwrapProposedValue(raw: unknown): unknown {
-  const reason = valueAbsentReason(raw);
+export function toFormValue(stored: unknown): unknown {
+  const reason = valueAbsentReason(stored);
   if (reason !== null) return { value: null, absent_reason: reason };
-  return unwrapValueEnvelope(raw) ?? null;
+  const outer = unwrapValueEnvelope(stored) ?? null;
+  const value = unwrapValueEnvelope(outer) ?? null;
+  const unit = unitOf(stored) ?? unitOf(outer);
+  return unit === null ? value : { value, unit };
+}
+
+function unitOf(raw: unknown): string | null {
+  const unit = raw && typeof raw === 'object' ? (raw as { unit?: unknown }).unit : null;
+  return typeof unit === 'string' && unit !== '' ? unit : null;
 }
 
 /**

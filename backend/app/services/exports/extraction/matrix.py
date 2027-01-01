@@ -20,6 +20,8 @@ from uuid import UUID
 from app.services.exports.descriptors import (
     EntryColumn,
     build_columns,
+    entry_heading,
+    entry_names,
     instance_for,
     primary_rater,
     value_key,
@@ -176,6 +178,23 @@ def build_matrix(layout: ExportLayout, titles: SheetTitles) -> SheetSpec | None:
             for c in range(2, last_col + 1):
                 grid.setdefault((row_cursor, c), (None, _BAND_STYLE))
         row_cursor += 1
+
+        # Which entry each column holds: nothing else on the sheet says it
+        # unless the form has a question for the name.
+        heading = entry_heading(section)
+        if heading is not None:
+            grid[(row_cursor, 2)] = (heading, _LABEL_STYLE)
+            for article, first_col, _last_col in article_spans:
+                names = entry_names(section, article)
+                for i, column in enumerate(_article_columns(article=article, layout=layout)):
+                    entry_id = instance_for(section, article, column, layout.sections)
+                    if entry_id is not None:
+                        cell_col = first_col + i * len(reviewer_axis)
+                        grid[(row_cursor, cell_col)] = (names[entry_id], _HEADER_STYLE)
+                        if is_all_users:
+                            last = cell_col + len(reviewer_axis) - 1
+                            merges.append(MergeSpan(row_cursor, cell_col, row_cursor, last))
+            row_cursor += 1
 
         for field_number, field_desc in enumerate(section.fields, start=1):
             grid[(row_cursor, 2)] = (

@@ -13,6 +13,7 @@ import {
   isValueEmpty,
   isValueFilled,
   toConsensusValueEnvelope,
+  toFormValue,
   unwrapValueEnvelope,
   valueAbsentReason,
 } from './valueSemantics';
@@ -113,5 +114,31 @@ describe('unwrapValueEnvelope — peels exactly one {value} level', () => {
     });
     // an array is not an envelope even though `'value' in []` is false
     expect(unwrapValueEnvelope(['a'])).toEqual(['a']);
+  });
+});
+
+describe('toFormValue — the one reader of a stored envelope', () => {
+  const marker = { value: null, absent_reason: 'not_applicable' };
+  const other = { selected: 'other', other_text: 'Registry' };
+  const others = { selected: ['a'], other_texts: ['Registry'] };
+  const cases: Array<[string, unknown, unknown]> = [
+    // The shape the server stores: canonicalize_value merges the unit up (test_value_contract.py).
+    ['a number with its unit, flat', { value: 15.48, unit: 'thousands' }, { value: 15.48, unit: 'thousands' }],
+    ['a number with its unit, enveloped twice (older rows)', { value: { value: 5, unit: 'g' } }, { value: 5, unit: 'g' }],
+    ['zero with a unit', { value: 0, unit: 'g' }, { value: 0, unit: 'g' }],
+    ['a number without a unit', { value: 5, unit: null }, 5],
+    ['a bare envelope', { value: 'x' }, 'x'],
+    ['an Other answer with its text', { value: other }, other],
+    ['Other answers among several', { value: others }, others],
+    ['a list', { value: ['a', 'b'] }, ['a', 'b']],
+    ['a disposition', marker, marker],
+    ['a disposition with a verification beside it', { ...marker, verification: { verdict: 'x' } }, marker],
+    ['a verified AI number', { value: 5, unit: 'g', verification: { verdict: 'x' } }, { value: 5, unit: 'g' }],
+    ['no value', { value: null }, null],
+    ['nothing', null, null],
+  ];
+  it.each(cases)('%s', (_name, stored, form) => {
+    expect(toFormValue(stored)).toEqual(form);
+    expect(toFormValue(toFormValue(stored))).toEqual(form);
   });
 });
