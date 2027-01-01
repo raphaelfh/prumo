@@ -26,10 +26,10 @@ describe.each(["extraction", "qa"] as const)("Finish on a reopened article (%s)"
     act(() => screen.result.current.question!.others!.find((other) => other.label === label)!.onSelect());
 
   it("asks once about published answers left out and empty questions, and keeps them before finishing", async () => {
-    const screen = renderLifecycle(kind, { unkept: [coord("f1"), coord("f2")], empty: [gap("f1", "optional"), gap("f9", "optional")] });
+    const screen = renderLifecycle(kind, { unkept: [coord("f1"), coord("f2")], questions: [gap("f1", "optional"), gap("f2", "optional"), gap("f8", "optional"), gap("f9")] });
     await act(() => screen.result.current.transition!.onAdvance());
     expect(posted("ready")).toBeUndefined();
-    expect(screen.result.current.question).toMatchObject({ lines: ["finishUnkept", "finishEmptyTooOne", "finishUnkeptTeamEffect"] });
+    expect(screen.result.current.question).toMatchObject({ lines: [{ text: "finishUnkept" }, { text: kind === "qa" ? "finishEmptyTooOne" : "finishEmptyToo" }, "finishUnkeptTeamEffect"] });
     expect(labels(screen.result.current.question)).toEqual(["finishKeep", "finishWithout", "showFirstEmpty"]);
     await act(() => screen.result.current.question!.onConfirm());
     expect(screen.keepPublished).toHaveBeenCalledExactlyOnceWith([coord("f1"), coord("f2")]);
@@ -55,25 +55,33 @@ describe.each(["extraction", "qa"] as const)("Finish on a reopened article (%s)"
     expect(posted("ready")).toBeUndefined();
   });
 
-  it("goes to the first of the empty questions it counted, and sends nothing", async () => {
+  it("goes to the first question it leaves out, a published one too, and sends nothing", async () => {
     const goToFirst = vi.fn();
-    const screen = renderLifecycle(kind, {
-      unkept: [coord("f1")], empty: [gap("f1", "optional"), gap("f8", "optional"), gap("f9", "optional")], goToFirst,
-    });
+    const left = [gap("f8"), gap("f1", "optional"), gap("f9")];
+    const screen = renderLifecycle(kind, { unkept: [coord("f1")], questions: left, goToFirst });
     await act(() => screen.result.current.transition!.onAdvance());
-    expect(screen.result.current.question?.lines[1]).toBe("finishEmptyToo");
     await pressOther(screen, "showFirstEmpty");
-    expect(goToFirst).toHaveBeenCalledExactlyOnceWith([gap("f8", "optional"), gap("f9", "optional")]);
+    expect(goToFirst).toHaveBeenCalledExactlyOnceWith(left);
     expect(posted("ready")).toBeUndefined();
   });
 });
 
-it("extraction: a required question published before is filled by keeping it, never by leaving it out", async () => {
-  const { result } = renderLifecycle("extraction", { ownLeft: 1, unkept: [coord("f1")], empty: [gap("f1")] });
-  expect(result.current.transition?.gate.ok).toBe(true);
-  await act(() => result.current.transition!.onAdvance());
-  expect(result.current.question?.others).toEqual([]);
-});
+it.each([["none", "publishRequiredOne"], ["team", "finishRequiredOne"]] as const)(
+  "extraction: a required question published before is filled by keeping it, never by leaving it out, and the question says so (others: %s)",
+  async (others, why) => {
+    const goToFirst = vi.fn();
+    const { result } = renderLifecycle("extraction", {
+      ownLeft: 1, unkept: [coord("f0"), coord("f1")], questions: [gap("f0", "optional"), gap("f1")], goToFirst,
+      values: { i1_f5: "x" }, permissions: ARBITRATOR, view: makeRunView({ others }),
+    });
+    expect(result.current.transition?.gate.ok).toBe(true);
+    await act(() => result.current.transition!.onAdvance());
+    expect(result.current.question?.lines.at(-1)).toMatchObject({ text: why });
+    expect(result.current.question?.others?.map((other) => other.label)).toEqual(["showFirstEmpty"]);
+    await act(() => result.current.question!.others![0].onSelect());
+    expect(goToFirst).toHaveBeenCalledExactlyOnceWith([gap("f1")]);
+  },
+);
 
 describe.each(["extraction", "qa"] as const)("publishing a revision (%s)", (kind) => {
   const system = (field_id: string) => ({
@@ -132,7 +140,7 @@ describe.each(["extraction", "qa"] as const)("a person who works alone (%s)", (k
     renderLifecycle(kind, { permissions: ARBITRATOR, values: { i1_f1: "x" }, view: makeRunView({ others: "none", ...run }), ...options });
 
   it("finishes and publishes in one step, and never reads about consensus or the others", async () => {
-    const { result, goToNextArticle } = alone();
+    const { result, worklist } = alone();
     expect(result.current.alone).toBe(true);
     expect(result.current.transition).toMatchObject({ label: "finishAndPublish", gate: { ok: true } });
     expect(result.current.startConsensus).toBeUndefined();
@@ -141,7 +149,7 @@ describe.each(["extraction", "qa"] as const)("a person who works alone (%s)", (k
     expect(posted("finish-and-publish")?.[1]).toEqual({ method: "POST", body: { drop_published: 0 } });
     expect(posted("ready")).toBeUndefined();
     expect(posted("advance")).toBeUndefined();
-    expect(goToNextArticle).toHaveBeenCalledOnce();
+    expect(worklist.goToArticle).toHaveBeenCalledWith("art-2");
   });
 
   it("keeps the same step after an earlier Finish", () => {
@@ -163,10 +171,26 @@ describe.each(["extraction", "qa"] as const)("a person who works alone (%s)", (k
     const { result } = alone({ unkept: [coord("f1"), coord("f2")] });
     await act(() => result.current.transition!.onAdvance());
     expect(result.current.question).toMatchObject({
-      title: "finishPublishTitle", lines: ["finishUnkept", "finishUnkeptEffect"], confirmLabel: "publishKeep",
+      title: "finishPublishTitle", lines: [{ text: "finishUnkept" }, "finishUnkeptEffect"], confirmLabel: "publishKeep",
     });
     await act(() => result.current.question!.others![0].onSelect());
     expect(posted("finish-and-publish")?.[1]).toMatchObject({ body: { drop_published: 2 } });
+  });
+
+  it("with no answer at all, publishing waits for one and sends nothing", async () => {
+    const { result } = alone({ values: { i1_f1: "" }, questions: [gap("f1", "optional")] });
+    expect(result.current.transition?.gate).toEqual({ ok: false, reason: "publishNothing" });
+    await act(() => result.current.transition!.onAdvance());
+    expect(toast.info).toHaveBeenCalledWith("publishNothing", undefined);
+    expect(result.current.question).toBeNull();
+    expect(posted("finish-and-publish")).toBeUndefined();
+  });
+
+  it("with no answer after a reopen, offers what was published and not to leave all of it out", async () => {
+    const { result } = alone({ values: {}, unkept: [coord("f1")], questions: [gap("f1", "optional")] });
+    await act(() => result.current.transition!.onAdvance());
+    expect(result.current.question).toMatchObject({ lines: [{ text: "finishUnkeptOne" }, "publishNothing"], confirmLabel: "publishKeep" });
+    expect(result.current.question?.others?.map((other) => other.label)).toEqual(["showFirstEmpty"]);
   });
 
   it("compares first where somebody who can no longer answer had worked, and is asked before", async () => {

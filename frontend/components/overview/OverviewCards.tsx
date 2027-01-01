@@ -76,7 +76,8 @@ function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) 
 
 /** `none` says that the stage has nothing set up: no form, no tool. */
 function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; none: 'noForm' | 'noTool'}) {
-  const {in_scope: included, published} = stage;
+  // The previous API sends no figures of what was selected outside prumo.
+  const {in_scope: included, published, external_in_scope: outside = 0, external_published: outsidePublished = 0} = stage;
   const articles =
     included === 0 ? t('overview', 'noIncludedReports') : count('includedReports', included, 'includedReportsOne');
   if (stage.active_templates === 0) {
@@ -87,7 +88,19 @@ function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; no
       </>
     );
   }
-  if (included === 0) return <State>{articles}</State>;
+  const outsideLine = outside > 0 && (
+    <Muted>
+      {t('overview', 'publishedOutside').replace('{{published}}', String(outsidePublished)).replace('{{n}}', String(outside))}
+    </Muted>
+  );
+  if (included === 0) {
+    return (
+      <>
+        <State>{articles}</State>
+        {outsideLine}
+      </>
+    );
+  }
   return (
     <>
       <Lead>
@@ -96,6 +109,7 @@ function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; no
           .replace('{{included}}', String(included))}
       </Lead>
       <Bar part={published} whole={included}/>
+      {outsideLine}
     </>
   );
 }

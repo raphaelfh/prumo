@@ -5,11 +5,24 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
 
-import { ConsensusOverrideEditor } from './ConsensusOverrideEditor';
+import { ConsensusOverrideEditor as Editor, type ConsensusOverrideEditorProps } from './ConsensusOverrideEditor';
+
+/** The editor over a holder of what is written, as `useConsensusDrafts` is on the page. */
+function ConsensusOverrideEditor({ initialValue = '', initialRationale = '', onPublish, ...props }:
+  Pick<ConsensusOverrideEditorProps, 'coordKey' | 'field' | 'disabled' | 'onCancel'> & {
+    initialValue?: unknown; initialRationale?: string; onPublish: (value: unknown, rationale: string) => void;
+  }) {
+  const [written, setWritten] = useState<{ value: unknown; rationale: string }>({ value: initialValue, rationale: initialRationale });
+  return (
+    <Editor {...props} {...written} onChange={(next) => setWritten((prev) => ({ ...prev, ...next }))}
+      onPublish={() => onPublish(written.value, written.rationale)} />
+  );
+}
 
 const field = { id: 'f1', label: 'Outcome', field_type: 'text' };
 
@@ -31,33 +44,6 @@ describe('ConsensusOverrideEditor', () => {
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
     expect(onPublish).toHaveBeenCalledWith('Low', '');
-  });
-
-  it('a rejected publish does not escape the click handler', async () => {
-    const unhandled: unknown[] = [];
-    const record = (reason: unknown) => unhandled.push(reason);
-    process.on('unhandledRejection', record);
-    // A plain async function: a vi.fn promise carries vitest's own handler.
-    const published: unknown[][] = [];
-    const onPublish = async (...args: unknown[]) => {
-      published.push(args);
-      throw new Error('Refused by contract');
-    };
-    render(
-      <ConsensusOverrideEditor
-        coordKey="i1_f1"
-        field={field}
-        disabled={false}
-        onCancel={() => {}}
-        onPublish={onPublish}
-      />,
-    );
-    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Low' } });
-    fireEvent.click(screen.getByTestId('consensus-override-submit-i1_f1'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    process.off('unhandledRejection', record);
-    expect(published).toEqual([['Low', '']]);
-    expect(unhandled).toEqual([]);
   });
 
   it('rationale is optional and passed through when provided', () => {
@@ -98,7 +84,7 @@ describe('ConsensusOverrideEditor', () => {
     );
   });
 
-  it('seeds initialValue + initialRationale (Change on a resolved override)', () => {
+  it('shows the value and the rationale it is given', () => {
     render(
       <ConsensusOverrideEditor
         coordKey="i1_f1"

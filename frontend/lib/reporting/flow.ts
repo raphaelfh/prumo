@@ -2,7 +2,7 @@
  * PRISMA 2020 flow model: a pure layout over the server's counts. It prints the
  * numbers it is given; whether they add up is the server's `invariant_violations`,
  * checked before this runs. Of its own it only takes the exclusions by AI from the
- * total for those by a person.
+ * total for those by a person, and adds the reports selected outside prumo to those included.
  */
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -140,6 +140,40 @@ function identifiedLines(identified: Identified): Line[] {
   return [...lines(identified.filter(isUnnamed)), ...grouped];
 }
 
+/**
+ * What the review includes: all of it, as in PRISMA 2020, so the reports that an arrow brings from
+ * outside prumo are in the total. Studies are counted among the reports by screening alone, and only once a
+ * manager answered whether two reports are one study: before that the figure would be a guess.
+ */
+function includedBox(c: PrismaCountsRead, inProgress: boolean): Pick<Spec, 'title' | 'lines'> {
+  const {studies_included: studies, externally_selected: outside} = c;
+  const screened = (c.reports_assessed === null ? c.ta_included : c.reports_included) ?? 0;
+  const reports = fill(t('reporting', 'lineReports'), {
+    n: inProgress ? t('screening', 'prismaInProgress') : screened + outside,
+  });
+  if (outside === 0) {
+    return studies === null
+      ? {title: t('reporting', 'boxReportsIncluded'), lines: [reports]}
+      : {title: t('reporting', 'boxIncluded'), lines: [fill(t('reporting', 'lineStudies'), {n: studies}), reports]};
+  }
+  const byScreening =
+    studies === null
+      ? fill(t('reporting', 'lineIncludedByScreening'), {n: screened})
+      : fill(t('reporting', 'lineIncludedOfStudies'), {
+          n: screened,
+          studies: studies === 1 ? t('reporting', 'lineOfStudiesOne') : fill(t('reporting', 'lineOfStudies'), {n: studies}),
+        });
+  const part = (full: string): Line => ({wrap: full, full, indented: true});
+  return {
+    title: t('reporting', 'boxReportsIncluded'),
+    lines: [
+      reports,
+      ...(inProgress ? [] : [part(byScreening)]),
+      part(fill(t('reporting', 'lineIncludedOutside'), {n: outside})),
+    ],
+  };
+}
+
 function specs(c: PrismaCountsRead): Spec[] {
   const ftOn = c.reports_assessed !== null;
   const inProgress = c.full_text_in_progress === true;
@@ -207,15 +241,7 @@ function specs(c: PrismaCountsRead): Spec[] {
     includedRow = 4;
   }
 
-  out.push({
-    // Until a manager answers whether two reports are one study, a figure of studies would be a guess.
-    id: 'included', title: t('reporting', c.studies_included === null ? 'boxReportsIncluded' : 'boxIncluded'),
-    col: 'left', row: includedRow,
-    lines: [
-      ...(c.studies_included === null ? [] : [fill(t('reporting', 'lineStudies'), {n: c.studies_included})]),
-      fill(t('reporting', 'lineReports'), {n: ftOn ? ftNum(c.reports_included) : c.ta_included}),
-    ],
-  });
+  out.push({id: 'included', col: 'left', row: includedRow, ...includedBox(c, ftOn && inProgress)});
 
   if (c.externally_selected > 0) {
     out.push({

@@ -9,7 +9,7 @@
  * picks one there, everybody else learns who does.
  */
 
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router';
 import {ClipboardList, FileUp} from 'lucide-react';
 
@@ -43,7 +43,7 @@ interface ExtractionInterfaceProps {
 }
 
 export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const member = useProjectMemberRole(projectId);
   const {isManager, role} = member;
@@ -90,6 +90,25 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
     void invalidateProjectTemplates();
     void invalidateAfterImport();
     setChosenTemplateId(templateId);
+  };
+
+  // Whether the person still waits in the create dialog when its answer arrives.
+  const waitsForForm = useRef(false);
+  useEffect(() => {
+    waitsForForm.current = showCreateDialog;
+    return () => {
+      waitsForForm.current = false;
+    };
+  }, [showCreateDialog]);
+
+  /** A new form has no question yet, so its first one comes next: the configuration opens on writing it. */
+  const handleFormCreated = (templateId: string) => {
+    handleActiveTemplateChanged(templateId);
+    if (!waitsForForm.current || activeTab === 'configuration') return;
+    setSearchParams((params) => {
+      params.set('extractionTab', 'configuration');
+      return params;
+    });
   };
 
   const toolbarActions = (
@@ -222,7 +241,7 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
         projectId={projectId}
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
-        onTemplateCreated={handleActiveTemplateChanged}
+        onTemplateCreated={handleFormCreated}
       />
       {activeTemplate && listScope && (
         <HITLExportDialog
@@ -233,7 +252,7 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
           currentListIds={exportIds}
           scope={listScope}
           isManager={isManager}
-          hasAnalysis
+          kind="extraction"
         />
       )}
     </div>

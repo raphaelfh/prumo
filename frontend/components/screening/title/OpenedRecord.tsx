@@ -51,6 +51,7 @@ import {LastSettled} from './LastSettled';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {RECORD_GONE} from './RecordGone';
 import {useOpenRecord} from './RecordRows';
+import {useLeavesIncluded} from './useLeavesIncluded';
 import {NotesGiven, ReasonsGiven, reasonsInUse, SettleAnswers, SettledAs, SettleNotes, whyReasonsDiffer} from './SettleAnswers';
 
 function backLabel(view: ScreeningView, phase: ScreeningPhase): string {
@@ -243,10 +244,16 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
     retry = () => go(phase, place);
   } else if (!failed && waited) retry = () => send(waited.decision, waited.exclusionReason, waited);
 
+  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded();
   const undo = () =>
-    void queue.undo().then((undone) => {
-      if (undone && mounted.current) go(phase, {read: '1'});
-    });
+    void askToLeave(
+      records.data?.rows.find((one) => one.article_id === lastShown?.articleId),
+      'undo',
+      () =>
+        void queue.undo().then((undone) => {
+          if (undone && mounted.current) go(phase, {read: '1'});
+        }),
+    );
   // The bar has no Look again at the record it closes.
   const lookAgain =
     lastShown && lastShown.articleId !== articleId
@@ -276,7 +283,9 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
       const reason = picked ?? null;
       // With a change that failed, Keep takes it back: it may have arrived.
       if (isKept(decision, reason) && onlyKeeps && !here && !keepIsStored) back();
-      else send(decision, reason);
+      // Asked first, the reason of an Exclude stays open behind the question.
+      else return askToLeave(row, decision, () => send(decision, reason));
+      return true;
     },
     // Another view that is open makes room for the question, as Esc does.
     onAsk: () => {
@@ -472,6 +481,7 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
         )}
       </RecordFrame>
       {dialog}
+      {leaveQuestion}
     </>
   );
 }

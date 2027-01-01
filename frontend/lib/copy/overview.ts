@@ -85,7 +85,7 @@ export const overview = {
   toScreen: '{{n}} to screen',
   nothingToScreen: 'Nothing to screen',
   youAnswered: 'You answered {{n}}',
-  waitingForSecond: 'Waiting for a second person',
+  waitingForSecond: 'Second answers pending',
   forSecondLook: '{{n}} to resolve',
   teamDecided: '{{decided}} of {{enrolled}} decided',
   teamDecidedAi: '{{decided}} of {{enrolled}} decided, {{ai}} by the AI',
@@ -98,6 +98,7 @@ export const overview = {
   includedReportsOne: '{{n}} included article',
   noIncludedReports: 'No included articles yet',
   publishedOfIncluded: '{{published}} of {{included}} published',
+  publishedOutside: 'Selected outside prumo, counted apart: {{published}} of {{n}} published',
   noForm: 'No form yet',
   noTool: 'No tool yet',
 } as const;

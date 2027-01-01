@@ -21,11 +21,11 @@ import {useResizableTableColumns} from '@/components/shared/list/useResizableTab
 import {ReviewQuickActions} from './review/ReviewQuickActions';
 import type {ReviewWorkspace} from './review/ExtractionReviewTable';
 import {useContainerNarrow} from '@/hooks/shared/useContainerNarrow';
-import {entrySlotsShowing, resolveEntryGroup} from '@/lib/extraction/entrySlots';
+import {entrySlotsShowing} from '@/lib/extraction/entrySlots';
+import {formQuestions} from '@/lib/extraction/formQuestions';
 import {needsLookAfterAI} from '@/lib/ai-extraction/suggestionUtils';
 import type {FormQuestion} from '@/lib/runs/nextGap';
 import {questionRowId} from '@/lib/runs/questionRow';
-import {isEmptyValue} from '@/lib/ai-extraction/valueParser';
 import {EntrySection} from './entries/EntrySection';
 import {EntryFormProvider, type EntryFormContextValue} from './entries/EntryFormContext';
 import {SectionAccordion} from './SectionAccordion';
@@ -115,35 +115,12 @@ function ExtractionFormViewComponent({sectionNavRef, ...props}: ExtractionFormVi
     storageKey: `prumo:extraction-review:${props.reviewerId ?? ''}:${props.templateId}:columns`,
     bounds: {question: {min: 160, max: 2400}, value: {min: 200, max: 2400}},
   });
-  // Every question of every entry, in the order of the tree the form renders:
-  // what is missing under another entry's tab is missing too.
-  const questions: ReviewQuestion[] = [];
-  const visited = new Set<string>();
-  const walk = (entity: ExtractionEntityTypeWithFields, parent: string | null, path: string[], shown: boolean) => {
-    const slot = `${entity.id}/${parent ?? ''}`;
-    if (visited.has(slot)) return;
-    visited.add(slot);
-    const {entries, activeEntryId} = resolveEntryGroup(props.articleId, entity.id, parent, props.instances, props.activeEntries);
-    const children = props.entityTypes.filter(item => item.parent_entity_type_id === entity.id);
-    for (const instance of entries) {
-      const entryPath = entity.cardinality === 'many' ? [...path, instance.label ?? ''] : path;
-      const place = entryPath.filter(Boolean).join(' · ') || entity.label;
-      // A section with children shows one entry; without, all its cards.
-      const instanceShown = shown && (children.length === 0 || instance.id === activeEntryId);
-      for (const field of entity.fields) {
-        const coordinate = {instanceId: instance.id, fieldId: field.id};
-        const key = coordKey(instance.id, field.id);
-        const value = props.values[key];
-        const suggestion = props.aiSuggestions[key];
-        questions.push({...coordinate, sectionId: entity.id, label: field.label, place, shown: instanceShown,
-          allowsNoInformation: field.allows_no_information !== false, gap: !isEmptyValue(value) ? null : field.is_required ? 'required' : 'optional',
-          needsLook: needsLookAfterAI(suggestion, value)
-            && !props.reviewDecisions?.isAccepted({...coordinate, id: suggestion.id, value: suggestion.value})});
-      }
-      for (const child of children) walk(child, instance.id, entryPath, instanceShown);
-    }
-  };
-  for (const root of roots) walk(root, null, [], true);
+  const questions: ReviewQuestion[] = formQuestions(props).map((question) => {
+    const key = coordKey(question.instanceId, question.fieldId);
+    const suggestion = props.aiSuggestions[key];
+    return {...question, needsLook: needsLookAfterAI(suggestion, props.values[key])
+      && !props.reviewDecisions?.isAccepted({instanceId: question.instanceId, fieldId: question.fieldId, id: suggestion.id, value: suggestion.value})};
+  });
   const localNavRef = useRef<SectionNavHandle>(null);
   const navigation = useReviewNavigation({rows: questions, scope: `${props.reviewerId}/${props.runId}/${props.articleId}/${props.templateId}/${reviewEnabled}`,
     onNavigate: row => localNavRef.current?.revealQuestion(row, 'row'),

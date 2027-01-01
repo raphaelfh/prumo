@@ -50,6 +50,11 @@ _LEGEND: tuple[tuple[str, str], ...] = (
     *((ABSENT_REASON_LABELS[c.value], _ABSENT_REASON_DESCRIPTIONS[c.value]) for c in AbsentReason),
     ("Yes / No", "The answer to a yes/no question."),
     ("; ", "Stands between the options when several were chosen."),
+    (
+        "Other: …",
+        "What the person wrote under Other, as written. "
+        "The Data sheet has each text on its own line in other_text.",
+    ),
 )
 
 _NOTES: tuple[str, ...] = (

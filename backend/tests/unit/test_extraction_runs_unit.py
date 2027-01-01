@@ -36,7 +36,6 @@ from app.schemas.extraction_run import (
 )
 from app.services.extraction_consensus_service import (
     InvalidConsensusError,
-    OptimisticConcurrencyError,
 )
 from app.services.extraction_run_write import RunWriteError
 from app.services.run_lifecycle_service import (
@@ -159,7 +158,6 @@ async def test_approve_finalize_endpoint_success_returns_count() -> None:
         (RunWriteError("x", reason="coordinate", run_id=None), 422),
         (RunWriteError("x", reason="stage", run_id=None, stage="extract"), 400),
         (InvalidConsensusError("x"), 400),
-        (OptimisticConcurrencyError("x"), 409),
         (InvalidStageTransitionError("x"), 400),
         (ValueError("missing"), 404),
     ],

@@ -36,6 +36,7 @@ from app.services.protocol_version_service import (
     latest_version_number,
     versioned_write,
 )
+from app.services.reporting_forms_methods import forms_facts
 from app.services.template_create_service import create_blank_template
 from app.services.template_versioning import TemplateVersionService, clone_template
 from tests.integration.conftest import CHARMS_GLOBAL_ID, clone_charms
@@ -57,7 +58,7 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
-from tests.integration.test_duplicate_answers import _articles, _wait
+from tests.integration.test_duplicate_answers import _articles, _select, _wait
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -389,6 +390,29 @@ async def test_published_counts_included_reports_with_a_finalized_run(
     assert (view.quality.active_templates, view.quality.published) == (0, 0)
 
 
+async def test_reports_selected_outside_prumo_are_counted_apart(db_session: AsyncSession) -> None:
+    """With Methods and the diagram they make one total: included by screening, and selected."""
+    scope = await build_review_scope(db_session)
+    template = (await clone_charms(db_session, scope.project_id, MANAGER)).project_template_id
+    await _run(db_session, scope, template, scope.inclusion_a, ExtractionRunStage.FINALIZED.value)
+    # One that screening included as well is counted once, as included.
+    await _select(db_session, scope.project_id, scope.inclusion_a)
+    for stage in (ExtractionRunStage.FINALIZED, ExtractionRunStage.EXTRACT):
+        article = await make_screening_article(db_session, scope.project_id, title=stage.value)
+        await _select(db_session, scope.project_id, article)
+        await _run(db_session, scope, template, article, stage.value)
+
+    card = (await _overview(db_session, MANAGER, scope.project_id)).extraction
+    assert (card.in_scope, card.published) == (2, 1)
+    assert (card.external_in_scope, card.external_published) == (2, 1)
+
+    counts = await prisma_counts(db_session, scope.project_id)
+    forms = await forms_facts(db_session, scope.project_id)
+    assert counts.reports_included == card.in_scope
+    assert counts.externally_selected == card.external_in_scope == forms.selected_outside
+    assert forms.in_review == card.in_scope + card.external_in_scope
+
+
 async def _runs_of(
     db: AsyncSession, project_id: UUID, articles: list[UUID], kind: TemplateKind
 ) -> list[ExtractionRun]:
@@ -703,13 +727,13 @@ async def test_an_unknown_project_is_not_found(db_session: AsyncSession) -> None
         await _overview(db_session, MANAGER, uuid4())
 
 
-#: Statements one Overview read may issue. Measured at 62 on a project with TA + full-text screening
+#: Statements one Overview read may issue. Measured at 65 on a project with TA + full-text screening
 #: and the seeded templates, for 2 and for 12 articles alike: ``assignment_states`` is five
 #: reads at title/abstract and six at full text, never one per article, and the protocol numbers
 #: are three (latest version, history, project row). ``by_index`` adds two around each read that
-#: asks for removals, for the answers or for the rulings.
-# 63, not the measured 62: headroom for a read added later; ``large == small`` is the real guard.
-OVERVIEW_STATEMENT_BOUND = 63
+#: asks for removals, for the answers, for the rulings or for what was selected outside prumo.
+# 66, not the measured 65: headroom for a read added later; ``large == small`` is the real guard.
+OVERVIEW_STATEMENT_BOUND = 66
 
 
 async def _statements(db: AsyncSession, user: UUID, project_id: UUID) -> int:

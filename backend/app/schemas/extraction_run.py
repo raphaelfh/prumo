@@ -79,6 +79,14 @@ class CreateConsensusRequest(BaseModel):
     selected_decision_id: UUID | None = None
     value: dict[str, Any] | None = None
     rationale: str | None = None
+    seen_consensus_id: UUID | None = Field(
+        None,
+        description=(
+            "The consensus decision the client showed for this question, null when it showed "
+            "none. Another one made since is not overridden: 409 (CONSENSUS_SETTLED_MEANWHILE). "
+            "Left out, nothing is checked."
+        ),
+    )
 
     @field_validator("value")
     @classmethod
@@ -427,6 +435,18 @@ class RunViewDerivedJudgment(BaseModel):
     summary_field_id: UUID | None = None
 
 
+class RunViewRemovedDuplicate(BaseModel):
+    """The article was removed as a duplicate: the review goes on in the article that stays.
+
+    `takes_answers` is false when nobody had worked on it: every write is then refused with 409
+    `ARTICLE_REMOVED_DUPLICATE`.
+    """
+
+    kept_article_id: UUID
+    kept_title: str | None
+    takes_answers: bool
+
+
 class RunViewResponse(RunDetailResponse):
     """``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three
     pieces the run-open form needs server-side: the frozen entity_types tree,
@@ -441,13 +461,7 @@ class RunViewResponse(RunDetailResponse):
     reviewer_count: int = 0
     reviewers_ready: list[UUID] = Field(default_factory=list)
     others: OthersOnRun | None = Field(default=None, description=OTHERS_DESCRIPTION)
-    article_removed: bool = Field(
-        default=False,
-        description=(
-            "The article was removed as a duplicate before anybody worked on it: every write is "
-            "refused with 409 `ARTICLE_REMOVED_DUPLICATE`."
-        ),
-    )
+    removed_duplicate: RunViewRemovedDuplicate | None = None
     # Computed overalls (worst-domain over the domain judgments). Empty for
     # templates that declare no derivation spec — i.e. everything except
     # PROBAST+AI today.

@@ -831,8 +831,8 @@ class TestResolveArticlesForSingleUser:
         assert omitted == []
 
     @pytest.mark.asyncio
-    async def test_no_runs_found_returns_no_run_omission(self):
-        """No runs in DB → all articles count as no_run."""
+    async def test_an_article_nobody_opened_has_no_answers_of_the_person(self):
+        """The file of one person gives one reason, whether or not the article was opened."""
         svc = _make_service()
         candidate_ids = [uuid4(), uuid4()]
 
@@ -848,7 +848,7 @@ class TestResolveArticlesForSingleUser:
         )
 
         assert articles == []
-        assert omitted == [(aid, "no_run") for aid in candidate_ids]
+        assert omitted == [(aid, "no_decisions_from_reviewer") for aid in candidate_ids]
 
     @pytest.mark.asyncio
     async def test_cancelled_run_omitted(self):

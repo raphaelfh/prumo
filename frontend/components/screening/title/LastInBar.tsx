@@ -54,6 +54,7 @@ export function LastInBar({projectId, config, isChecking, last, hasMatch, notice
     <LastRecord
       record={last.name}
       answer={last.answer}
+      settled={last.settled}
       reason={hasReason ? last.reason : undefined}
       ai={hasMatch ? {match, why} : undefined}
       beside={beside}

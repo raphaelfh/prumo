@@ -2,14 +2,15 @@
 
 One row per record (article, or article × model when a ``MODEL_CONTAINER``
 exists), with identity columns + per-record completeness, then each omitted article with
-its reason (§4.5). Completeness reads the primary slot of the typed ``value_map``:
-a coordinate counts as "filled" when it renders (``display_value``) to a value,
-so markers and out-of-scope stamps count and cleared values do not. Pure — no
-DB, no openpyxl.
+its reason (§4.5). Completeness reads the primary slot of the typed ``value_map``
+over the questions of the form version the article was answered on: a coordinate counts as
+"filled" when it renders (``display_value``) to a value, so markers and out-of-scope stamps
+count and cleared values do not. Pure — no DB, no openpyxl.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -26,6 +27,7 @@ from app.services.exports.values import display_value
 from app.services.extraction_export_service import (
     ArticleDescriptor,
     ExportLayout,
+    SectionDescriptor,
 )
 
 if TYPE_CHECKING:
@@ -34,6 +36,11 @@ if TYPE_CHECKING:
 _HEADER = CellStyle(bold=True, fill="EEEEEE")
 
 _HEADERS = ("Article", "Entry", "Questions answered", "Questions total", "Completeness")
+
+
+def _asked(layout: ExportLayout, article: ArticleDescriptor) -> Sequence[SectionDescriptor]:
+    """The sections of the form version the article was answered on."""
+    return layout.sections_by_version.get(article.version_id, layout.sections)
 
 
 def _completeness(
@@ -53,8 +60,9 @@ def _completeness(
     if article.run_id is None:
         return 0, 0
     rater = primary_rater(layout.mode, layout.reviewer_id)
-    for section in layout.sections:
-        for instance_id, _chain in iter_records(section, article, layout.sections):
+    sections = _asked(layout, article)
+    for section in sections:
+        for instance_id, _chain in iter_records(section, article, sections):
             if scope is not None and instance_id not in scope:
                 continue
             for field in section.fields:
@@ -74,12 +82,12 @@ def _row(article: ArticleDescriptor, label: str, filled: int, total: int) -> tup
 
 def _record_rows(layout: ExportLayout) -> list[tuple[Cell, ...]]:
     """One row per article, then one row per entry of each root group (§10)."""
-    groups = root_groups(layout.sections)
     rows: list[tuple[Cell, ...]] = []
     for article in layout.articles:
+        sections = _asked(layout, article)
         rows.append(_row(article, "", *_completeness(layout, article, None)))
-        for group in groups:
-            for instance_id, chain in iter_records(group, article, layout.sections):
+        for group in root_groups(sections):
+            for instance_id, chain in iter_records(group, article, sections):
                 scope = descendant_instances(article, instance_id)
                 rows.append(
                     _row(

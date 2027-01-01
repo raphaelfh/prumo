@@ -35,11 +35,25 @@ function renderReadOnly(ui: React.ReactElement) {
 }
 
 describe('FieldInput under a read-only run', () => {
-  it('disables the text input', () => {
+  it('reads a long answer whole, with its line breaks, and not in a box', () => {
     renderReadOnly(
-      <FieldInput field={makeField({})} instanceId="i1" value="v" onChange={vi.fn()} projectId="p1" />,
+      <FieldInput field={makeField({})} instanceId="i1" value={'First line\nSecond line'} onChange={vi.fn()} projectId="p1" />,
     );
-    expect(screen.getByRole('textbox')).toBeDisabled();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'X' }).textContent).toBe('First line\nSecond line');
+    expect(screen.getByRole('group', { name: 'X' })).toHaveClass('whitespace-pre-wrap');
+  });
+
+  it.each([
+    ['a choice by its words', { field_type: 'select', allowed_values: [{ value: 'rct', label: 'Trial' }] }, 'rct', 'Trial'],
+    ['a number with its unit', { field_type: 'number', allowed_units: ['mg', 'g'] }, { value: 5, unit: 'g' }, '5 g'],
+    ['yes or no', { field_type: 'boolean' }, false, 'no'],
+    ['that there is no answer', {}, '', 'fieldNotAnswered'],
+  ])('reads %s', (_what, over, value, text) => {
+    renderReadOnly(
+      <FieldInput field={makeField(over as Partial<ExtractionField>)} instanceId="i1" value={value} onChange={vi.fn()} projectId="p1" />,
+    );
+    expect(screen.getByRole('group', { name: 'X' })).toHaveTextContent(text);
   });
 
   it('offers no disposition to press', () => {

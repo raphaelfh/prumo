@@ -333,6 +333,11 @@ class ScreeningReviewService:
         checking = any(snap.ai is not None for snap in snapshots.values()) and await check_open(
             self.db, project_id
         )
+        gives_included = policy.configured and phase == policy.gives_included
+        worked = await DuplicateRepository(self.db).with_extraction_work(
+            project_id=project_id,
+            article_ids=list(included_among(snapshots)) if gives_included else [],
+        )
         places = mine.places(source.assignment_id for source in sources) if mine else {}
         return [
             record_row(
@@ -348,6 +353,7 @@ class ScreeningReviewService:
                 ta_outcomes.get(source.article_id),
                 places.get(source.assignment_id),
                 checking,
+                source.article_id in worked,
             )
             for rank, source in enumerate(sources)
         ]

@@ -1,25 +1,17 @@
-"""Unit tests for app.services.articles_export_service.
+"""What the reference files of the Articles export hold, and how its parts are named."""
 
-Pure-mock — no database or network calls. Covers the public API of
-ArticlesExportService plus the module-level pure helpers.
-"""
-
-import io
-import re
 import uuid
-import zipfile
-from unittest.mock import AsyncMock, MagicMock, patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
-from app.services.articles_export_service import (
-    ArticlesExportService,
-    _authors_ris,
-    _build_csv,
-    _build_rdf,
-    _build_ris,
-    _sanitize_folder_name,
-    _xml_esc,
+from app.services.articles_export_service import _sanitize_folder_name, _screening_status
+from app.services.exports.article_references import (
+    ExportedArticle,
+    build_csv,
+    build_rdf,
+    build_ris,
 )
 
 # ---------------------------------------------------------------------------
@@ -37,6 +29,11 @@ def make_article(
     pmid: str | None = "12345678",
     keywords: list[str] | None = None,
     abstract: str | None = "Test abstract",
+    volume: str | None = None,
+    issue: str | None = None,
+    pages: str | None = None,
+    article_type: str | None = None,
+    source_payload: dict | None = None,
     files: list | None = None,
 ) -> MagicMock:
     art = MagicMock()
@@ -47,23 +44,25 @@ def make_article(
     art.journal_title = journal_title
     art.doi = doi
     art.pmid = pmid
-    art.keywords = keywords or ["ml", "nlp"]
+    art.keywords = ["ml", "nlp"] if keywords is None else keywords
     art.abstract = abstract
+    art.volume, art.issue, art.pages = volume, issue, pages
+    art.article_type = article_type
+    art.source_payload = source_payload
     art.files = files or []
     return art
 
 
-def make_service(
-    storage: MagicMock | None = None,
-) -> ArticlesExportService:
-    db = AsyncMock()
-    found = MagicMock()
-    found.scalar_one_or_none.return_value = MagicMock()
-    found.scalar_one_or_none.return_value.name = "Ação em saúde"
-    db.execute.return_value = found
-    if storage is None:
-        storage = AsyncMock()
-    return ArticlesExportService(db=db, user_id="user-abc", storage=storage, trace_id="t-1")
+def _csv(*arts: MagicMock, **told: object) -> bytes:
+    return build_csv([ExportedArticle(a, **told) for a in arts], with_files=False)
+
+
+def _ris(*arts: MagicMock, **told: object) -> list[str]:
+    return build_ris([ExportedArticle(a, **told) for a in arts]).decode().split("\r\n")
+
+
+def _rdf(*arts: MagicMock, **told: object) -> bytes:
+    return build_rdf([ExportedArticle(a, **told) for a in arts])
 
 
 # ---------------------------------------------------------------------------
@@ -103,58 +102,23 @@ class TestSanitizeFolderName:
 
 
 # ---------------------------------------------------------------------------
-# _authors_ris
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "authors, expected",
-    [
-        (None, []),
-        ([], []),
-        (["Smith, J", "  ", "Doe, A"], ["Smith, J", "Doe, A"]),
-        ([""], []),
-    ],
-)
-def test_authors_ris(authors, expected) -> None:
-    assert _authors_ris(authors) == expected
-
-
-# ---------------------------------------------------------------------------
-# _xml_esc
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "s, expected_sub",
-    [
-        ("a & b", "a &amp; b"),
-        ("<tag>", "&lt;tag&gt;"),
-        ('"quoted"', "&quot;quoted&quot;"),
-    ],
-)
-def test_xml_esc(s, expected_sub) -> None:
-    assert _xml_esc(s) == expected_sub
-
-
-# ---------------------------------------------------------------------------
-# _build_csv
+# build_csv
 # ---------------------------------------------------------------------------
 
 
 class TestBuildCsv:
     def test_header_row_present(self) -> None:
-        content = _build_csv([])
+        content = _csv()
         assert content.decode("utf-8-sig").startswith("title,authors,")
 
     def test_excel_reads_the_accents(self) -> None:
-        content = _build_csv([make_article(title="Predição de risco")])
+        content = _csv(make_article(title="Predição de risco"))
         assert content.startswith(b"\xef\xbb\xbf")
         assert "Predição de risco" in content.decode("utf-8-sig")
 
     def test_article_row_included(self) -> None:
         art = make_article(title="My Title", authors=["Alice", "Bob"])
-        content = _build_csv([art])
+        content = _csv(art)
         assert b"My Title" in content
         assert b"Alice; Bob" in content
 
@@ -166,345 +130,157 @@ class TestBuildCsv:
             keywords=None,
             abstract=None,
         )
-        content = _build_csv([art])
+        content = _csv(art)
         # Should not raise and header still present
         assert b"title" in content
 
     def test_newlines_in_abstract_replaced(self) -> None:
         art = make_article(abstract="line1\nline2")
-        content = _build_csv([art])
+        content = _csv(art)
         assert b"line1 line2" in content
+
+    def test_text_that_looks_like_a_formula_stays_text(self) -> None:
+        art = make_article(title='=HYPERLINK("http://x","y")')
+        row = _csv(art).decode("utf-8-sig").splitlines()[1]
+        assert row.startswith("\"'=HYPERLINK(")
 
     def test_multiple_articles(self) -> None:
         arts = [make_article(title=f"Article {i}") for i in range(5)]
-        content = _build_csv(arts)
+        content = _csv(*arts)
         assert content.count(b"Article") == 5
 
 
 # ---------------------------------------------------------------------------
-# _build_ris
+# build_ris
 # ---------------------------------------------------------------------------
 
 
 class TestBuildRis:
-    def test_ty_and_er_markers(self) -> None:
-        art = make_article()
-        content = _build_ris([art])
-        assert b"TY  - JOUR" in content
-        assert b"ER  - " in content
+    def test_a_reference_comes_back_with_its_details(self) -> None:
+        art = make_article(
+            title="Telemonitoring and\nreadmission",
+            authors=["Alpha, A", "  ", "Beta, B"],
+            volume="22",
+            issue="3",
+            pages="220-228",
+            keywords=["heart failure", "telehealth"],
+        )
+        assert _ris(art) == [
+            "TY  - JOUR",
+            "TI  - Telemonitoring and readmission",
+            "AU  - Alpha, A",
+            "AU  - Beta, B",
+            "PY  - 2024",
+            "JO  - Nature",
+            "VL  - 22",
+            "IS  - 3",
+            "SP  - 220",
+            "EP  - 228",
+            "KW  - heart failure",
+            "KW  - telehealth",
+            "AB  - Test abstract",
+            "DO  - 10.1234/test",
+            "AN  - 12345678",
+            "ER  - ",
+        ]
 
-    def test_title_and_doi(self) -> None:
-        art = make_article(title="Foo", doi="10.999/foo")
-        content = _build_ris([art])
-        assert b"TI  - Foo" in content
-        assert b"DO  - 10.999/foo" in content
-
-    def test_missing_year_not_included(self) -> None:
-        art = make_article(publication_year=None)
-        content = _build_ris([art])
-        assert b"PY  -" not in content
-
-    def test_missing_doi_not_included(self) -> None:
-        art = make_article(doi=None)
-        content = _build_ris([art])
-        assert b"DO  -" not in content
+    def test_what_is_not_known_has_no_line(self) -> None:
+        art = make_article(publication_year=None, doi=None, pages=None, keywords=[])
+        tags = {line[:2] for line in _ris(art)}
+        assert not tags & {"PY", "DO", "VL", "IS", "SP", "EP", "KW", "N1", "L1"}
 
     def test_abstract_exported_in_full(self) -> None:
-        abstract = "X" * 3000
-        art = make_article(abstract=abstract)
-        content = _build_ris([art])
-        lines = content.decode().split("\r\n")
-        assert f"AB  - {abstract}" in lines
+        assert f"AB  - {'X' * 3000}" in _ris(make_article(abstract="X" * 3000))
 
-    def test_multiple_authors(self) -> None:
-        art = make_article(authors=["Alpha, A", "Beta, B"])
-        content = _build_ris([art])
-        assert b"AU  - Alpha, A" in content
-        assert b"AU  - Beta, B" in content
+    @pytest.mark.parametrize(
+        ("pages", "lines"),
+        [
+            ("1204-8", ["SP  - 1204", "EP  - 1208"]),
+            ("S12–S18", ["SP  - S12", "EP  - S18"]),
+            ("e1021", ["SP  - e1021"]),
+            ("100-5, 108", ["SP  - 100-5, 108"]),
+        ],
+    )
+    def test_pages(self, pages: str, lines: list[str]) -> None:
+        assert [x for x in _ris(make_article(pages=pages)) if x[:2] in ("SP", "EP")] == lines
+
+    @pytest.mark.parametrize(
+        ("stored", "payload", "ris"),
+        [
+            ("CONF", {}, "CONF"),
+            ("conferencePaper", {}, "CONF"),
+            ("bookSection", {}, "CHAP"),
+            ("Randomized Controlled Trial", {}, "JOUR"),
+            ("Journal Article", {}, "JOUR"),
+            (None, {"data": {"itemType": "thesis"}}, "THES"),
+            (None, {}, "JOUR"),
+        ],
+    )
+    def test_type(self, stored: str | None, payload: dict, ris: str) -> None:
+        art = make_article(article_type=stored, source_payload=payload)
+        assert _ris(art)[0] == f"TY  - {ris}"
+
+    def test_a_removed_duplicate_says_so(self) -> None:
+        assert "N1  - Removed in prumo as a duplicate." in _ris(
+            make_article(), removed_duplicate=True
+        )
+        assert b"duplicate" not in _rdf(make_article())
+        assert b"<dc:description>Removed in prumo as a duplicate." in _rdf(
+            make_article(), removed_duplicate=True
+        )
 
 
 # ---------------------------------------------------------------------------
-# _build_rdf
+# build_rdf
 # ---------------------------------------------------------------------------
 
 
 class TestBuildRdf:
     def test_valid_xml_structure(self) -> None:
         art = make_article()
-        content = _build_rdf([art])
+        content = _rdf(art)
         assert b"<?xml version" in content
         assert b"rdf:RDF" in content
         assert b"</rdf:RDF>" in content
 
     def test_article_id_in_rdf(self) -> None:
         art = make_article()
-        content = _build_rdf([art])
+        content = _rdf(art)
         assert art.id.hex.encode() in content
 
     def test_escapes_special_chars_in_title(self) -> None:
         art = make_article(title="A & B < C")
-        content = _build_rdf([art])
+        content = _rdf(art)
         assert b"&amp;" in content
         assert b"&lt;" in content
 
     def test_no_creator_for_empty_author(self) -> None:
         art = make_article(authors=["  "])
-        content = _build_rdf([art])
+        content = _rdf(art)
         assert b"dc:creator" not in content
 
 
 # ---------------------------------------------------------------------------
-# ArticlesExportService.get_articles_for_export
+# _screening_status
 # ---------------------------------------------------------------------------
 
 
-class TestGetArticlesForExport:
-    @pytest.mark.asyncio
-    async def test_delegates_to_article_repo(self) -> None:
-        svc = make_service()
-        project_id = uuid.uuid4()
-        article_ids = [uuid.uuid4()]
-        expected = [make_article()]
-
-        with patch("app.services.articles_export_service.ArticleRepository") as MockRepo:
-            MockRepo.return_value.get_by_ids = AsyncMock(return_value=expected)
-            result = await svc.get_articles_for_export(project_id, article_ids, include_files=False)
-
-        assert result == expected
-        MockRepo.return_value.get_by_ids.assert_awaited_once_with(
-            article_ids, project_id, include_files=False
-        )
-
-
-# ---------------------------------------------------------------------------
-# ArticlesExportService.run_export — file_scope="none"
-# ---------------------------------------------------------------------------
-
-
-class TestRunExportFileScope:
-    @pytest.mark.asyncio
-    async def test_empty_articles_returns_empty_bytes(self) -> None:
-        svc = make_service()
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=[])):
-            content, ct, fname, skipped = await svc.run_export(uuid.uuid4(), [], ["csv"], "none")
-        assert content == b""
-        assert ct == "application/octet-stream"
-
-    @pytest.mark.asyncio
-    async def test_single_csv_format_returns_csv(self) -> None:
-        svc = make_service()
-        arts = [make_article(title="T1")]
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=arts)):
-            content, ct, fname, skipped = await svc.run_export(
-                uuid.uuid4(), [arts[0].id], ["csv"], "none"
-            )
-        assert ct == "text/csv"
-        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.csv", fname)
-        assert b"T1" in content
-
-    def test_text_that_looks_like_a_formula_stays_text(self) -> None:
-        art = make_article(title='=HYPERLINK("http://x","y")')
-        row = _build_csv([art]).decode("utf-8-sig").splitlines()[1]
-        assert row.startswith("\"'=HYPERLINK(")
-
-    @pytest.mark.asyncio
-    async def test_single_ris_format_returns_ris(self) -> None:
-        svc = make_service()
-        arts = [make_article()]
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=arts)):
-            content, ct, fname, _ = await svc.run_export(
-                uuid.uuid4(), [arts[0].id], ["ris"], "none"
-            )
-        assert ct == "application/x-research-info-systems"
-        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.ris", fname)
-        assert b"TY  - JOUR" in content
-
-    @pytest.mark.asyncio
-    async def test_single_rdf_format_returns_rdf(self) -> None:
-        svc = make_service()
-        arts = [make_article()]
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=arts)):
-            content, ct, fname, _ = await svc.run_export(
-                uuid.uuid4(), [arts[0].id], ["rdf"], "none"
-            )
-        assert ct == "application/rdf+xml"
-        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.rdf", fname)
-
-    @pytest.mark.asyncio
-    async def test_multiple_formats_returns_zip(self) -> None:
-        svc = make_service()
-        arts = [make_article()]
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=arts)):
-            content, ct, fname, _ = await svc.run_export(
-                uuid.uuid4(), [arts[0].id], ["csv", "ris"], "none"
-            )
-        assert ct == "application/zip"
-        zf = zipfile.ZipFile(io.BytesIO(content))
-        assert fname.startswith("Acao_em_saude_articles_")
-        # Short: the folder that the zip is extracted to has the project's name.
-        assert zf.namelist() == ["articles.csv", "articles.ris"]
-
-
-# ---------------------------------------------------------------------------
-# ArticlesExportService.run_export — file_scope="main_only"
-# ---------------------------------------------------------------------------
-
-
-class TestRunExportMainOnly:
-    @pytest.mark.asyncio
-    async def test_zip_contains_metadata_and_main_pdf(self) -> None:
-        storage = AsyncMock()
-        storage.download = AsyncMock(return_value=b"%PDF-fake")
-        svc = make_service(storage)
-
-        main_file = MagicMock()
-        main_file.file_role = "MAIN"
-        main_file.storage_key = "files/main.pdf"
-        main_file.original_filename = "paper.pdf"
-
-        arts = [make_article(files=[main_file])]
-
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=arts)):
-            content, ct, fname, skipped = await svc.run_export(
-                uuid.uuid4(), [arts[0].id], ["csv"], "main_only"
-            )
-
-        assert ct == "application/zip"
-        zf = zipfile.ZipFile(io.BytesIO(content))
-        names = zf.namelist()
-        assert "articles.csv" in names
-        assert "paper.pdf" in names
-        assert skipped == []
-
-    @pytest.mark.asyncio
-    async def test_storage_failure_adds_to_skipped_and_readme(self) -> None:
-        storage = AsyncMock()
-        storage.download = AsyncMock(side_effect=RuntimeError("storage unavailable"))
-        svc = make_service(storage)
-
-        main_file = MagicMock()
-        main_file.file_role = "MAIN"
-        main_file.storage_key = "files/main.pdf"
-        main_file.original_filename = "bad.pdf"
-
-        art = make_article(files=[main_file])
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=[art])):
-            content, ct, fname, skipped = await svc.run_export(
-                uuid.uuid4(), [art.id], ["csv"], "main_only"
-            )
-
-        assert len(skipped) == 1
-        assert skipped[0]["storage_key"] == "files/main.pdf"
-        zf = zipfile.ZipFile(io.BytesIO(content))
-        assert "README_export.txt" in zf.namelist()
-
-    @pytest.mark.asyncio
-    async def test_article_without_main_file_skipped_silently(self) -> None:
-        storage = AsyncMock()
-        svc = make_service(storage)
-        # file_role != MAIN
-        supp = MagicMock()
-        supp.file_role = "SUPPLEMENT"
-        art = make_article(files=[supp])
-
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=[art])):
-            _, _, _, skipped = await svc.run_export(uuid.uuid4(), [art.id], ["csv"], "main_only")
-        assert skipped == []
-
-
-# ---------------------------------------------------------------------------
-# ArticlesExportService.run_export — file_scope="all"
-# ---------------------------------------------------------------------------
-
-
-class TestRunExportAll:
-    @pytest.mark.asyncio
-    async def test_each_article_gets_own_folder(self) -> None:
-        storage = AsyncMock()
-        storage.download = AsyncMock(return_value=b"%PDF")
-        svc = make_service(storage)
-
-        f = MagicMock()
-        f.storage_key = "files/doc.pdf"
-        f.original_filename = "doc.pdf"
-
-        art = make_article(title="Art One", files=[f])
-
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=[art])):
-            content, ct, _, skipped = await svc.run_export(uuid.uuid4(), [art.id], ["csv"], "all")
-
-        zf = zipfile.ZipFile(io.BytesIO(content))
-        names = zf.namelist()
-        # Should have folder/article.csv and folder/doc.pdf
-        assert any("article.csv" in n for n in names)
-        assert any("doc.pdf" in n for n in names)
-        assert skipped == []
-
-    @pytest.mark.asyncio
-    async def test_storage_failure_in_all_scope_adds_skipped(self) -> None:
-        storage = AsyncMock()
-        storage.download = AsyncMock(side_effect=OSError("fail"))
-        svc = make_service(storage)
-
-        f = MagicMock()
-        f.storage_key = "files/bad.pdf"
-        f.original_filename = "bad.pdf"
-
-        art = make_article(files=[f])
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=[art])):
-            content, _, _, skipped = await svc.run_export(uuid.uuid4(), [art.id], ["csv"], "all")
-
-        assert len(skipped) == 1
-
-
-# ---------------------------------------------------------------------------
-# ArticlesExportService.run_export_async
-# ---------------------------------------------------------------------------
-
-
-class TestRunExportAsync:
-    @pytest.mark.asyncio
-    async def test_uploads_and_returns_download_url(self) -> None:
-        storage = AsyncMock()
-        storage.upload = AsyncMock()
-        storage.get_signed_url = AsyncMock(return_value="https://example.com/export.zip")
-        svc = make_service(storage)
-
-        arts = [make_article()]
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=arts)):
-            result = await svc.run_export_async(
-                project_id=uuid.uuid4(),
-                article_ids=[arts[0].id],
-                formats=["csv"],
-                file_scope="none",
-                job_id="job-123",
-            )
-
-        assert result["download_url"] == "https://example.com/export.zip"
-        assert "expires_at" in result
-        assert "skipped_files" in result
-        storage.upload.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_path_uses_user_id_and_job_id(self) -> None:
-        storage = AsyncMock()
-        storage.upload = AsyncMock()
-        storage.get_signed_url = AsyncMock(return_value="https://x.com/file.zip")
-        svc = make_service(storage)
-
-        arts = [make_article()]
-        with patch.object(svc, "get_articles_for_export", AsyncMock(return_value=arts)):
-            await svc.run_export_async(
-                project_id=uuid.uuid4(),
-                article_ids=[arts[0].id],
-                formats=["csv"],
-                file_scope="none",
-                job_id="my-job",
-            )
-
-        _bucket, path, _content, content_type = storage.upload.call_args[0]
-        assert path.startswith("exports/user-abc/my-job/")
-        # A lone CSV is stored as one, under the name the person gets.
-        assert path.endswith(".csv")
-        assert "_articles_" in path
-        assert content_type == "text/csv"
+@pytest.mark.parametrize(
+    ("row", "told"),
+    [
+        ({"status": "conflict"}, "conflict"),
+        ({"status": "excluded", "outcome": "exclude", "outcome_kind": "ai"}, "excluded_by_ai"),
+        ({"status": "included", "outcome": "include", "outcome_kind": "ai"}, "kept_by_ai"),
+        ({"status": "to_screen", "held_as_duplicate": True}, "possible_duplicate"),
+        ({"status": "excluded", "held_as_duplicate": True}, "excluded"),
+        ({"status": "to_screen", "selected_elsewhere": True}, "selected_elsewhere"),
+    ],
+)
+def test_screening_status(row: dict, told: str) -> None:
+    base = {
+        "outcome": None,
+        "outcome_kind": None,
+        "held_as_duplicate": False,
+        "selected_elsewhere": False,
+    }
+    assert _screening_status(SimpleNamespace(**{**base, **row})) == told

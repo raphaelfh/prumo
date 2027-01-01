@@ -112,7 +112,8 @@ guard that drifted or was never made.
   `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
   and reads the included set through `included_article_ids`, so its figures never exceed what
-  the records list shows the same role; it adds no predicate. Its references are
+  the records list shows the same role; it adds no predicate. A stage card counts the external scope apart
+  (`external_in_scope`), and the diagram's included box and Methods add it to the included set: one total in the three. Its references are
   `prisma_service.identification`, the figures Reporting prints; a full text needs a PDF while it has no
   outcome and no MAIN file (`frontend/lib/screening/pdfFilter.ts` is the twin in the list). The one next
   action, and its order, is `project_overview_actions.choose_next_action`. Export
@@ -151,12 +152,17 @@ guard that drifted or was never made.
   `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
   one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
+- **Changing how a question was settled in consensus** → `ExtractionConsensusService.record_consensus`
+  alone compares the decision its author saw (`seen_consensus_id`) with the standing one, under the
+  run lock; the same choice sent twice stores one row.
 - **An article stays in its project**: the database refuses a changed `articles.project_id` for
   every role (0127). Rows from before it may still have moved, so a read keeps binding an
   assignment to the article's current project.
 - **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
   a value, or one was published. A form only opened, or an entry without an answer, is none; never
-  ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,
+  ask whether a run exists. `DuplicateRepository.with_extraction_work` asks it of many articles:
+  `form_answers` of an included record, told to everybody, says that there is some, never whose or
+  what. Opening a form goes through `article_read_service.hold_for_extraction`,
   and whatever writes the first answer, proposal or final answer, or finishes, through
   `hold_run_for_work`, before any other lock (ADR 0029). The AI asks the same before it reads the
   PDF and before each paid step (`Pipeline.before_external_work`): a removed duplicate ends the
@@ -276,7 +282,8 @@ guard that drifted or was never made.
   request path, query and validation errors go through `app/core/redaction.py`.
   A new free-text path parameter fails `test_request_trace_privacy.py`.
 - **What a protocol still needs** → `protocol_needs.protocol_needs`, by review type, asked
-  by the page and the Overview; never re-derive it.
+  by the page and the Overview; never re-derive it. A [blank] of a starting text still in a field
+  counts (`protocol_blanks.BLANKS`, the same ones as `frontend/lib/copy/protocolTexts.ts`).
 - **"May THIS person see an AI result of this record"** → `screening_ai_results.may_see`
   (title/abstract; the choice in force, their own answers, `caller_status`; no manager bypass).
   The result rows are read for people only by `screening_ai_results.readings_of`, and which row
@@ -418,7 +425,9 @@ guard that drifted or was never made.
   service wrapper (`assert_instance_in_coordinate`), not the repo.
 - **The groups of copies that wait** → `duplicate_read_service.waiting_groups`, the one
   reader: what is shown, counted and answered is grouped by it. Never read the stored pairs
-  as groups.
+  as groups. Articles a person selected (`chosen`, two to five) are one group through
+  `duplicate_read_service.chosen_group`: stored nowhere before the answer, so nothing waits for it
+  or is held, and answered by the same `answer` with its locks, confirmation and Undo.
 - **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
   (Undo; missing, foreign, another person's or itself an Undo: one 404).
 - **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with

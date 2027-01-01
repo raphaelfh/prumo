@@ -10,7 +10,17 @@ import type {ScreeningPhase} from '@/services/screeningService';
 const VIEW = 'screeningTab';
 
 /** What says where in a view. All who write another address clear these first; `list` and `status` are old ones. */
-export const PLACE_PARAMS = ['article', 'phase', 'read', 'show', 'pdf', 'list', 'status'] as const;
+export const PLACE_PARAMS = ['article', 'phase', 'read', 'show', 'pdf', 'list', 'status', 'compare'] as const;
+
+/** The articles that Duplicates compares because a person selected them; null for the groups that wait. */
+export function readCompared(params: URLSearchParams): string[] | null {
+  const ids = (params.get('compare') ?? '').split(',').filter(Boolean);
+  return ids.length > 0 ? ids : null;
+}
+
+/** The address, within the project, where `articleIds` are compared. */
+export const compareSearch = (articleIds: readonly string[]) =>
+  `?tab=screening&${VIEW}=duplicates&compare=${articleIds.join(',')}`;
 
 /** The history state with which a control outside a view leads to it: its heading takes the focus. */
 export const TO_HEADING = {toHeading: true} as const;

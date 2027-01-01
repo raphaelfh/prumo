@@ -15,9 +15,10 @@ import { useSectionOpen } from './SectionOpenContext';
 import { useContainerNarrow } from '@/hooks/shared/useContainerNarrow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { SectionNavItem } from '@/lib/extraction/sectionRegistry';
+import { progressOf } from '@/test/helpers/formProgress';
 
 const items: SectionNavItem[] = [
-  { id: 's1', label: 'Source of data', requiredTotal: 2, requiredFilled: 1, state: 'in_progress', level: 0 },
+  { id: 's1', label: 'Source of data', progress: progressOf(1, 2), state: 'in_progress', level: 0 },
 ];
 
 const question = (sectionId: string, fieldId: string, gap: FormQuestion['gap'] = 'required'): FormQuestion => ({
@@ -145,8 +146,8 @@ describe('SectionNavLayout', () => {
 
 describe('SectionNavLayout — section open state', () => {
   const sections: SectionNavItem[] = [
-    { id: 'done', label: 'Complete section', requiredTotal: 1, requiredFilled: 1, state: 'complete', level: 0 },
-    { id: 'todo', label: 'Pending section', requiredTotal: 2, requiredFilled: 0, state: 'empty', level: 0 },
+    { id: 'done', label: 'Complete section', progress: progressOf(1, 1), state: 'complete', level: 0 },
+    { id: 'todo', label: 'Pending section', progress: progressOf(0, 2), state: 'empty', level: 0 },
   ];
   const sectionQuestions = [question('done', 'done', null), question('todo', 'todo')];
 

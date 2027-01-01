@@ -39,7 +39,7 @@ const makeArticles = (count: number): Article[] =>
 
 const list = (articles: Article[]) => (
     <MemoryRouter>
-        <ArticlesList
+        <ArticlesList removedDuplicateIds={[]}
             articles={articles}
             onArticleClick={vi.fn()}
             projectId="p1"

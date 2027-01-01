@@ -78,6 +78,21 @@ export function isTypingTarget(e: KeyboardEvent): boolean {
   ));
 }
 
+/** The field whose last key was text, until the focus or the pointer goes somewhere else. */
+let typedIn: EventTarget | null = null;
+
+function noteTyping(e: KeyboardEvent): void {
+  if (isTypingTarget(e)) typedIn = e.key.length === 1 ? e.composedPath()[0] : null;
+}
+function endTyping(): void {
+  typedIn = null;
+}
+
+/** The field left the page under somebody who goes on typing: what they type is text, no shortcut. */
+function typesIntoNothing(): boolean {
+  return typedIn instanceof Node && !typedIn.isConnected;
+}
+
 function isControlTarget(e: KeyboardEvent): boolean {
   return e.composedPath().some((target) => target instanceof HTMLElement && target.matches('button, a[href]'));
 }
@@ -168,6 +183,7 @@ export function useKeyboardShortcuts({
     // defaultPrevented key, and a focused Select trigger opens on ⌘↵ otherwise
     // (its open keys ignore modifiers).
     function onKeyDownCapture(e: KeyboardEvent) {
+      noteTyping(e);
       runChord(e, true);
     }
 
@@ -176,7 +192,7 @@ export function useKeyboardShortcuts({
     // sequences match in the bubble phase, after it.
     function onKeyDown(e: KeyboardEvent) {
       const prefix = prefixBefore(e);
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || (typesIntoNothing() && e.key !== 'Escape')) return;
       const single = isSingleKey(e);
       if (single && !singleKeysOn()) return;
       // A single key after a prefix belongs to the sequence, bound or not.
@@ -195,12 +211,18 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', onKeyDownCapture, {capture: true});
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('focusin', endTyping);
+    window.addEventListener('pointerdown', endTyping, {capture: true});
     mountedHooks += 1;
     return () => {
       window.removeEventListener('keydown', onKeyDownCapture, {capture: true});
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('focusin', endTyping);
+      window.removeEventListener('pointerdown', endTyping, {capture: true});
       mountedHooks -= 1;
-      if (mountedHooks === 0) waiting = null;
+      if (mountedHooks > 0) return;
+      waiting = null;
+      typedIn = null;
     };
   }, [listening]);
 }

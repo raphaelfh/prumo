@@ -9,7 +9,7 @@
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {Accordion, AccordionContent, AccordionItem,} from '@/components/ui/accordion';
-import {isValueEmpty} from '@/lib/extraction/valueSemantics';
+import {computeProgress} from '@/lib/extraction/progress';
 import {useSectionOpen} from '@/components/runs/SectionOpenContext';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import {Tooltip, TooltipTrigger, TooltipContent} from '@/components/ui/tooltip';
@@ -95,25 +95,7 @@ export function SectionAccordion(props: SectionAccordionProps) {
   const keyField = keyFieldOf(fields);
   const entryLabel = entityType.entry_label ?? DEFAULT_ENTRY_NOUN;
 
-    // Calculate progress for this section
-  const requiredFields = fields.filter(f => f.is_required);
-  const totalRequired = requiredFields.length * (isMultiple ? instances.length : 1);
-  
-  // Emptiness by the shared predicate the field rows and the section rail count
-  // with, so a resolved "no information" marker reads as answered here too.
-  const completedRequired = requiredFields.reduce((count, field) => {
-    if (isMultiple) {
-        // For multiple sections, count per instance
-      return count + instances.filter(instance => !isValueEmpty(values[coordKey(instance.id, field.id)])).length;
-    } else {
-        // For single section
-      const instance = instances[0];
-      if (!instance) return count;
-      return count + (isValueEmpty(values[coordKey(instance.id, field.id)]) ? 0 : 1);
-    }
-  }, 0);
-
-  const progressPercentage = totalRequired > 0 ? Math.round((completedRequired / totalRequired) * 100) : 0;
+  const progress = computeProgress(values, [{id: entityType.id, fields}], new Map([[entityType.id, new Set(instances.map(i => i.id))]]));
 
     // Ref for accordion trigger so chevron can be clicked to open/close
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -143,11 +125,11 @@ export function SectionAccordion(props: SectionAccordionProps) {
                 )}
               >
                   {/* Title on the left */}
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3 pr-3">
                   {compact && <ChevronDown className={cn("h-3 w-3 shrink-0 transition-transform", !open && "-rotate-90")} strokeWidth={1.5}/>}
                   <span className={cn("font-medium", compact ? "text-[13px]" : "text-[14px]")}>{entityType.label}</span>
                   {isMultiple && (
-                    <Badge variant="outline" className="text-xs">
+                    <Badge variant="outline" className="shrink-0 text-xs">
                         {t('extraction', 'sectionMultipleBadge').replace(
                             '{{count}}',
                             String(props.totalInstanceCount ?? instances.length),
@@ -156,10 +138,10 @@ export function SectionAccordion(props: SectionAccordionProps) {
                   )}
                 </div>
                   {/* Progress on the right */}
-                <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                  <span className="font-medium">{completedRequired}/{totalRequired}</span>
-                  {!compact && <span>{progressPercentage}%</span>}
-                </div>
+                {progress.total > 0 && <div className="flex shrink-0 items-center gap-3 text-sm text-muted-foreground">
+                  <span className="font-medium">{progress.completed}/{progress.total}</span>
+                  {!compact && <span>{progress.percentage}%</span>}
+                </div>}
               </AccordionPrimitive.Trigger>
               </TooltipTrigger>{compact && entityType.description && <TooltipContent className="max-w-sm">{entityType.description}</TooltipContent>}</Tooltip>
             </AccordionPrimitive.Header>

@@ -7,9 +7,9 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { ShieldCheck } from 'lucide-react';
 
+import { ClampedText } from '@/components/patterns/ClampedText';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { DispositionRowField } from '@/components/extraction/DispositionRow';
 import type { FieldValueEditorField } from '@/components/extraction/FieldValueEditor';
 import { Answer, FieldLabelCell, ReviewerAnswer, ReviewerColumnHeader } from '@/components/runs/ComparisonCells';
@@ -31,7 +31,7 @@ import { buildPeerAdoptionMap } from '@/lib/runs/adoption';
 import { answerText } from '@/lib/runs/answerText';
 import { coordKey } from '@/lib/runs/coord';
 import { entryLabel } from '@/lib/runs/entryLabel';
-import type { CoordStatus, ResolvedConsensusLike } from '@/lib/runs/reconciliation';
+import type { CoordStatus, SettledAnswer } from '@/lib/runs/reconciliation';
 import { reviewerName } from '@/lib/runs/reviewerName';
 import { cn } from '@/lib/utils';
 
@@ -135,8 +135,10 @@ export function ConsensusResolveTable({
     }
   }
 
-  const { view } = resolution;
+  const { view, drafts } = resolution;
   const visible = rows.filter((r) => {
+    // What somebody is writing stays on screen, whatever the tab and however the question stands by now.
+    if (drafts.typed.includes(r.coordKey)) return true;
     if (filter === 'dropped') return droppedKeys.has(r.coordKey);
     const s = view.statusByCoord.get(r.coordKey);
     // What stands between the run and publishing. An answer by one person can
@@ -146,6 +148,8 @@ export function ConsensusResolveTable({
     if (filter === 'resolved') return s === 'resolved';
     return true;
   });
+
+  const firstDroppedKey = visible.find((r) => droppedKeys.has(r.coordKey))?.coordKey;
 
   const columnCount = reviewerIds.length + 2; // field + reviewers + consensus
   const chips: Array<{ id: ResolveFilter; label: string; count: number | null }> = [
@@ -198,17 +202,17 @@ export function ConsensusResolveTable({
                   {reviewerIds.map((rid) => (
                     <ReviewerColumnHeader key={rid} name={reviewerName(reviewerLabelById, rid)} avatar={reviewerAvatarById[rid]} />
                   ))}
-                  <th className="px-3 py-2 font-medium min-w-[13rem]">
+                  <th className="px-3 py-2 font-medium">
                     {t('consensus', 'consensusColumnLabel')}
                   </th>
                 </tr>
               </thead>
               <tbody className={STACKED.body}>
-                {visible.map((r, index) => (
+                {visible.map((r) => (
                   <ResolveRow
                     key={r.coordKey}
                     row={r}
-                    rowRef={filter === 'dropped' && index === 0 ? firstDropped : undefined}
+                    rowRef={filter === 'dropped' && r.coordKey === firstDroppedKey ? firstDropped : undefined}
                     publishedBefore={droppedKeys.has(r.coordKey) ? dropped?.before[r.coordKey] : undefined}
                     leftEmptyBy={resolution.peersRevealed && droppedKeys.has(r.coordKey) ? dropped?.leftEmptyBy.get(r.coordKey) ?? [] : []}
                     peers={decisionsByCoord.get(r.coordKey) ?? []}
@@ -216,11 +220,8 @@ export function ConsensusResolveTable({
                     reviewerLabelById={reviewerLabelById}
                     status={view.statusByCoord.get(r.coordKey)}
                     resolved={view.resolvedByCoord.get(r.coordKey)}
-                    peersRevealed={resolution.peersRevealed}
-                    disabled={resolution.disabled}
+                    resolution={resolution}
                     columnCount={columnCount}
-                    onSelectExisting={resolution.onSelectExisting}
-                    onManualOverride={resolution.onManualOverride}
                     aiTrace={aiTrace}
                   />
                 ))}
@@ -242,11 +243,8 @@ function ResolveRow({
   reviewerLabelById,
   status,
   resolved,
-  peersRevealed,
-  disabled,
+  resolution,
   columnCount,
-  onSelectExisting,
-  onManualOverride,
   aiTrace,
 }: {
   row: FlatRow;
@@ -261,26 +259,27 @@ function ResolveRow({
   // Undefined ⇒ an untouched, non-required coord (in no bucket): shown only
   // under the "All" filter, non-actionable, no status badge.
   status: CoordStatus | undefined;
-  resolved: ResolvedConsensusLike | undefined;
-  peersRevealed: boolean;
-  disabled: boolean;
+  resolved: SettledAnswer | undefined;
+  resolution: ComparisonResolution;
   columnCount: number;
-  onSelectExisting: ComparisonResolution['onSelectExisting'];
-  onManualOverride: ComparisonResolution['onManualOverride'];
   aiTrace?: ConsensusTraceContext;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [overrideOpen, setOverrideOpen] = useState(false);
-  const isResolved = !!resolved;
+  const { disabled, drafts, onSelectExisting, onManualOverride, peersRevealed } = resolution;
+  const coord = { instanceId: row.instanceId, fieldId: row.field.id };
+  const seen = resolved?.id ?? null;
+  // The answer being changed: another one in its place ends that.
+  const [changing, setChanging] = useState<string | null>(null);
+  const editing = !!resolved && changing === resolved.id;
+  const draft = drafts.open[row.coordKey];
   // Agreed rows (and untouched optional coords) are non-actionable — arbitrator
   // override on agreed rows is out of scope; every other state can be
   // adopted / overridden.
   const canAct = status !== 'agreed' && status !== undefined;
-  const showActions = canAct && (!isResolved || editing);
+  const showActions = canAct && (!resolved || editing);
 
   const close = () => {
-    setEditing(false);
-    setOverrideOpen(false);
+    setChanging(null);
+    drafts.close(row.coordKey);
   };
 
   const resolvedReviewerName =
@@ -294,10 +293,13 @@ function ResolveRow({
   // Seed for "Change" on a manual override: the stored envelope read back to
   // the form shape. A coded marker seeds empty (the editor's marker toggle can
   // re-select it) so a re-save can't materialize the label as an in-band string.
-  const overrideSeed =
-    resolved?.mode === 'manual_override' && absentReasonLabel(resolved.value) === null
-      ? toFormValue(resolved.value)
-      : undefined;
+  const write = () => {
+    const own = resolved?.mode === 'manual_override' ? resolved : null;
+    drafts.start(row.coordKey, row.fieldLabel, row.field, {
+      value: (own && absentReasonLabel(own.value) === null ? toFormValue(own.value) : null) ?? '',
+      rationale: own?.rationale ?? '',
+    });
+  };
 
   return (
     <>
@@ -350,13 +352,7 @@ function ResolveRow({
                       aria-label={t('consensus', 'adoptValueAria')
                         .replace('{{value}}', answerText(decision.value, row.field) ?? t('shared', 'compareNoValue'))
                         .replace('{{reviewer}}', reviewerName(reviewerLabelById, rid))}
-                      onClick={() =>
-                        void onSelectExisting({
-                          instanceId: row.instanceId,
-                          fieldId: row.field.id,
-                          decisionId: decision.id,
-                        })
-                      }
+                      onClick={() => void onSelectExisting(coord, seen, decision.id)}
                       data-testid={`consensus-accept-${decision.id}`}
                     >
                       {t('consensus', 'panelUseThisValue')}
@@ -370,7 +366,7 @@ function ResolveRow({
           );
         })}
         <td data-label={t('consensus', 'consensusColumnLabel')} className={STACKED.cell}>
-          {isResolved && !editing ? (
+          {resolved && !editing ? (
             <div className="space-y-1" data-testid={`consensus-resolved-${row.coordKey}`}>
               <Badge
                 variant="outline"
@@ -379,9 +375,9 @@ function ResolveRow({
                 <ShieldCheck className="mr-1 h-3 w-3" />
                 {t('consensus', 'panelResolved')}
               </Badge>
-              <div className="text-sm"><Answer value={resolved!.value} field={row.field} /></div>
+              <div className="text-sm"><Answer value={resolved.value} field={row.field} /></div>
               <div className="text-[11px] text-muted-foreground">
-                {resolved!.mode === 'manual_override'
+                {resolved.mode === 'manual_override'
                   ? t('consensus', 'resolvedCustom')
                   : peersRevealed && resolvedReviewerName
                     ? t('consensus', 'resolvedFromReviewer').replace(
@@ -390,17 +386,11 @@ function ResolveRow({
                       )
                     : t('consensus', 'resolvedCustom')}
               </div>
-              {resolved!.rationale ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="cursor-help text-[11px] underline decoration-dotted">
-                      {t('consensus', 'resolvedRationaleLabel')}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p className="max-w-xs">{resolved!.rationale}</p>
-                  </TooltipContent>
-                </Tooltip>
+              {resolved.rationale ? (
+                <ClampedText
+                  text={t('consensus', 'resolvedRationale').replace('{{text}}', () => resolved.rationale ?? '')}
+                  className="text-xs"
+                />
               ) : null}
               <div>
                 <Button
@@ -408,8 +398,8 @@ function ResolveRow({
                   size="sm"
                   disabled={disabled}
                   onClick={() => {
-                    setEditing(true);
-                    if (resolved!.mode === 'manual_override') setOverrideOpen(true);
+                    setChanging(resolved.id);
+                    if (resolved.mode === 'manual_override' && !draft) write();
                   }}
                   data-testid={`consensus-change-${row.coordKey}`}
                 >
@@ -441,9 +431,7 @@ function ResolveRow({
                     size="sm"
                     disabled={disabled}
                     aria-label={t('consensus', 'putBackAria').replace('{{question}}', row.fieldLabel)}
-                    onClick={() => void onManualOverride({
-                      instanceId: row.instanceId,
-                      fieldId: row.field.id,
+                    onClick={() => void onManualOverride(coord, seen, {
                       value: publishedBefore,
                       rationale: t('consensus', 'putBackRationale'),
                     })}
@@ -452,18 +440,18 @@ function ResolveRow({
                   </Button>
                 </>
               ) : null}
-              {showActions && !overrideOpen ? (
+              {showActions && !draft ? (
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={disabled}
-                  onClick={() => setOverrideOpen(true)}
+                  onClick={write}
                   data-testid={`consensus-override-toggle-${row.coordKey}`}
                 >
                   {t('consensus', 'overrideAction')}
                 </Button>
               ) : null}
-              {editing && !overrideOpen ? (
+              {editing && !draft ? (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -478,25 +466,19 @@ function ResolveRow({
           )}
         </td>
       </tr>
-      {overrideOpen ? (
+      {draft ? (
         <tr className="block @[40rem]/compare:table-row">
           <td colSpan={columnCount} className="block pb-3 @[40rem]/compare:table-cell @[40rem]/compare:px-3">
             <ConsensusOverrideEditor
               coordKey={row.coordKey}
               field={toEditorField(row.field)}
               disabled={disabled}
-              initialValue={overrideSeed}
-              initialRationale={resolved?.rationale ?? undefined}
+              value={draft.value}
+              rationale={draft.rationale}
+              onChange={(written) => drafts.change(row.coordKey, written)}
               onCancel={close}
-              onPublish={async (value, rationale) => {
-                await onManualOverride({
-                  instanceId: row.instanceId,
-                  fieldId: row.field.id,
-                  value,
-                  rationale,
-                });
-                close();
-              }}
+              onPublish={() =>
+                void onManualOverride(coord, seen, { value: draft.value, rationale: draft.rationale.trim() }, close)}
             />
           </td>
         </tr>

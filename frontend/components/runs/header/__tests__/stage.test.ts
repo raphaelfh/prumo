@@ -56,7 +56,7 @@ describe('chipFigure', () => {
   const figure = (overrides: Partial<RunHeaderValue>) =>
     chipFigure(
       makeRunHeaderValue({
-        progress: { completed: 21, total: 33, pct: 64 },
+        progress: { completed: 21, total: 33 },
         reviewers: REVIEWERS,
         ...overrides,
       }),
@@ -80,7 +80,7 @@ describe('chipFigure', () => {
   });
 
   it('counts not known yet give none', () => {
-    const noProgress = { completed: 0, total: 0, pct: 0 };
+    const noProgress = { completed: 0, total: 0 };
     expect(figure({ role: 'reviewer', progress: noProgress })).toBeNull();
     // A manager's own form is not the figure that stands in for the ready count.
     expect(figure({ role: 'manager', reviewers: { count: 2, required: 2, unresolved: 0, toResolve: 0 } })).toBeNull();
@@ -90,7 +90,7 @@ describe('chipFigure', () => {
   it('quality assessment in extract gives none', () => {
     const qa = {
       kind: 'qa' as const,
-      progress: { completed: 0, total: 0, pct: 0 },
+      progress: { completed: 0, total: 0 },
       reviewers: { count: 2, required: 2, unresolved: 1, toResolve: 1 },
     };
     expect(figure({ ...qa, role: 'reviewer' })).toBeNull();

@@ -138,15 +138,16 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFi
     """
     file = (ArticleSyncRun.search_run_id, ArticleSyncRun.file_sha256)
     imported = ArticleSyncRun.persisted + ArticleSyncRun.updated + ArticleSyncRun.skipped
-    query = (
+    fullest = (
         select(
+            ArticleSyncRun.id,
             ArticleSyncRun.search_run_id,
             ArticleSyncRun.file_name,
-            imported,
+            imported.label("imported"),
             ArticleSyncRun.failed,
             ArticleSyncRun.status,
-            func.max(ArticleSyncRun.started_at).over(partition_by=file),
-            func.min(ArticleSyncRun.started_at).over(partition_by=file),
+            func.max(ArticleSyncRun.started_at).over(partition_by=file).label("last_import"),
+            func.min(ArticleSyncRun.started_at).over(partition_by=file).label("first_import"),
         )
         .where(
             ArticleSyncRun.project_id == project_id,
@@ -160,18 +161,28 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFi
             ArticleSyncRun.started_at.desc(),
             ArticleSyncRun.id,
         )
+        .subquery()
+    )
+    repeated = (
+        select(func.count())
+        .where(
+            ArticleSyncEvent.sync_run_id == fullest.c.id,
+            ArticleSyncEvent.status == "duplicate_in_request",
+        )
+        .scalar_subquery()
     )
     files: defaultdict[UUID, list[SearchFileRead]] = defaultdict(list)
     # A file keeps its place when it is imported again.
-    rows = sorted(await db.execute(query), key=lambda row: row[6])
-    for search_id, name, count, refused, status, last_import, _first in rows:
-        files[search_id].append(
+    query = select(fullest, repeated.label("repeated")).order_by(fullest.c.first_import)
+    for row in await db.execute(query):
+        files[row.search_run_id].append(
             SearchFileRead(
-                file_name=name,
-                imported=count,
-                refused=refused,
-                complete=status == "completed",
-                last_import=last_import,
+                file_name=row.file_name,
+                imported=row.imported,
+                repeated=row.repeated,
+                refused=row.failed,
+                complete=row.status == "completed",
+                last_import=row.last_import,
             )
         )
     return dict(files)
@@ -395,6 +406,7 @@ async def list_searches(
                     "reading": detail.get("reading"),
                     "skipped": detail.get("skipped", []),
                     "imported": records.get(search.id, 0) + sum(f.imported for f in own_files),
+                    "repeated": sum(f.repeated for f in own_files),
                     "refused": sum(f.refused for f in own_files),
                     "files": own_files,
                     "import_run": import_run,

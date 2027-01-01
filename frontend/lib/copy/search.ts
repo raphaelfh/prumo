@@ -73,6 +73,8 @@ export const search = {
     statusMore: '{{imported}} imported, more than the {{count}} the site showed',
     statusZero: '0 results',
     statusNotImported: 'Not imported: {{reason}}',
+    statusRepeated: '{{n}} of them are further copies in the same file. Reporting counts each record once.',
+    statusRepeatedOne: '1 of them is a further copy in the same file. Reporting counts the record once.',
     statusRefused: '{{n}} records were refused',
     statusRefusedOne: '1 record was refused',
     statusFileOpen: '{{file}} is not complete',

@@ -31,6 +31,6 @@ export const screeningLists = {
   causeAi: 'the AI found no reason for an exclusion',
   causesLast: '{{first}}, or {{last}}',
   secondLookViewer: 'People who screen see here what needs one more decision.',
-  waitsForSecond: 'Waiting for a second person',
+  waitsForSecond: 'Second answer pending',
   outcomeIs: 'Outcome: {{outcome}}',
 } as const;

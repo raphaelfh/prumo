@@ -31,6 +31,7 @@ import {YourAnswer} from './LastRecord';
 import {OpenedRecord} from './OpenedRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {goneText, useRecordGone} from './RecordGone';
+import {useLeavesIncluded} from './useLeavesIncluded';
 
 type TitleRecordProps = RecordScreenProps & Pick<ScreeningPlace, 'view' | 'record' | 'show'>;
 
@@ -84,7 +85,13 @@ function QueueRecord(props: RecordScreenProps) {
   let refusal = notice?.kind === 'refused' || notice?.kind === 'gone' ? noticeText(notice) : null;
   if (gone && notice === arrived.notice && turn === arrived.turn) refusal = goneText(gone);
 
-  const undo = () => void queue.undo();
+  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded();
+  const undo = () =>
+    void askToLeave(
+      records.data?.rows.find((row) => row.article_id === lastShown?.articleId),
+      'undo',
+      () => void queue.undo(),
+    );
   const here = failed !== null && failed.kind === 'answer' && failed.record.id === open?.id;
   let retry: (() => void) | undefined;
   if (failed?.retry) retry = () => void queue.retry();
@@ -125,7 +132,8 @@ function QueueRecord(props: RecordScreenProps) {
       if (screen.openView !== null) screen.panel.close();
     },
     onRetry: retry,
-    onUndo: undo,
+    // What the line names is what Undo takes back, and a settlement is corrected by a new one.
+    onUndo: lastShown?.settled ? undefined : undo,
     onNext: () => (isFullText ? queue.skip() : queue.step(1)),
     onPrevious: () => queue.step(-1),
     onLookAgain: lastShown ? () => lookAgain(lastShown.articleId) : undefined,
@@ -204,6 +212,7 @@ function QueueRecord(props: RecordScreenProps) {
         }
       />
       {dialog}
+      {leaveQuestion}
     </>
   );
 }

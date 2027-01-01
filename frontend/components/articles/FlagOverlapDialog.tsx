@@ -6,7 +6,16 @@ import {useState} from 'react';
 
 import {ReportPicker} from '@/components/articles/ReportPicker';
 import {Button} from '@/components/ui/button';
-import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogError,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {useCreateFlag} from '@/hooks/screening/useStudies';
@@ -49,35 +58,37 @@ export function FlagOverlapDialog({projectId, articleId, flaggedIds, onOpenChang
           <DialogDescription>{t('studies', 'flagDialogDescription')}</DialogDescription>
         </DialogHeader>
 
-        <ReportPicker
-          projectId={projectId}
-          currentId={articleId}
-          linkedLabels={NO_STUDY_LABELS}
-          excludeIds={flaggedIds}
-          query={query}
-          onQueryChange={setQuery}
-          selectedId={selected?.id ?? null}
-          onSelect={setSelected}
-        />
+        <DialogBody className="space-y-3">
+          <ReportPicker
+            projectId={projectId}
+            currentId={articleId}
+            linkedLabels={NO_STUDY_LABELS}
+            excludeIds={flaggedIds}
+            query={query}
+            onQueryChange={setQuery}
+            selectedId={selected?.id ?? null}
+            onSelect={setSelected}
+          />
 
-        {selected && (
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="flag-reason">{t('studies', 'flagReasonLabel')}</Label>
-            <Textarea
-              id="flag-reason"
-              value={reason}
-              maxLength={1000}
-              disabled={pending}
-              onChange={(event) => setReason(event.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">{t('studies', 'flagsNote')}</p>
-          </div>
-        )}
+          {selected && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="flag-reason">{t('studies', 'flagReasonLabel')}</Label>
+              <Textarea
+                id="flag-reason"
+                value={reason}
+                maxLength={1000}
+                disabled={pending}
+                onChange={(event) => setReason(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">{t('studies', 'flagsNote')}</p>
+            </div>
+          )}
+        </DialogBody>
 
         {create.isError && (
-          <p role="alert" className="text-[13px] text-destructive">
-            {t('studies', exists ? 'errorFlagExists' : 'errorFlagGeneric')}
-          </p>
+          <DialogError>
+            <p>{t('studies', exists ? 'errorFlagExists' : 'errorFlagGeneric')}</p>
+          </DialogError>
         )}
 
         <DialogFooter>

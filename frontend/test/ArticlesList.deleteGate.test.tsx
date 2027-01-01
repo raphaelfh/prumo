@@ -63,7 +63,7 @@ function asRole(isManager: boolean, loading = false, role: "viewer" | "reviewer"
 function listElement(list: Article[], onArticlesChange: () => void) {
     return (
         <MemoryRouter>
-            <ArticlesList
+            <ArticlesList removedDuplicateIds={[]}
                 articles={list}
                 onArticleClick={vi.fn()}
                 projectId="p1"

@@ -57,6 +57,32 @@ describe('useKeyboardShortcuts', () => {
     document.body.innerHTML = '';
   });
 
+  describe('a field that leaves the page while somebody types in it', () => {
+    const typing = (last = 'a') => {
+      const handler = vi.fn();
+      renderHook(() => useKeyboardShortcuts({bindings: [{type: 'chord', key: 'f', handler}, {type: 'sequence', prefix: 'g', key: 'o', handler}], enabled: true}));
+      const input = focusedInput();
+      fireKeydown(last, {target: input});
+      input.remove();
+      return handler;
+    };
+
+    it('the keys that still come are text, until the focus or the pointer goes elsewhere', () => {
+      const handler = typing();
+      for (const key of ['f', 'g', 'o', 'f']) fireKeydown(key);
+      expect(handler).not.toHaveBeenCalled();
+      document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+      fireKeydown('f');
+      expect(handler).toHaveBeenCalledOnce();
+    });
+
+    it('a field that closed on Enter was finished: the next key is a shortcut', () => {
+      const handler = typing('Enter');
+      fireKeydown('f');
+      expect(handler).toHaveBeenCalledOnce();
+    });
+  });
+
   it('triggers chord handler with mod key', () => {
     const handler = vi.fn();
     const bindings: Binding[] = [{type: 'chord', key: 'b', mod: true, handler}];

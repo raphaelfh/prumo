@@ -17,7 +17,7 @@ import userEvent from "@testing-library/user-event";
 import {MemoryRouter} from "react-router";
 
 vi.mock("sonner", () => ({
-    toast: {success: vi.fn(), info: vi.fn(), error: vi.fn()},
+    toast: {success: vi.fn(), info: vi.fn(), error: vi.fn(), dismiss: vi.fn()},
 }));
 vi.mock("@/services/extractionExportService", () => ({
     getExportStatus: vi.fn().mockResolvedValue({job_id: "x", status: "completed"}),
@@ -144,6 +144,7 @@ async function openBellWith(job: AiBatchJob) {
 beforeEach(() => {
     vi.mocked(toast.error).mockClear();
     vi.mocked(toast.success).mockClear();
+        vi.mocked(toast.dismiss).mockClear();
     vi.mocked(downloadFromUrl).mockClear();
     vi.mocked(getExtractionExportStatus).mockClear();
     // The bell polls every in-flight export job on mount. Re-establish the
@@ -230,6 +231,8 @@ describe("NotificationCenter", () => {
 
         await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url));
         expect(getExtractionExportStatus).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", "backend-job-1");
+        // The message of this file goes too, as if it had been downloaded there.
+        expect(toast.dismiss).toHaveBeenCalledWith("job-1");
     });
 
     it("downloads the articles file under the name it is stored with", async () => {
@@ -269,9 +272,10 @@ describe("NotificationCenter", () => {
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not get the file. Check your connection and try again."));
         expect(useBackgroundJobs.getState().jobs[0].status).toBe("completed");
+        expect(toast.dismiss).not.toHaveBeenCalled();
     });
 
-    it("keeps the message of a finished export until it is closed, and its Download works", async () => {
+    it("keeps the message of a finished export until the file is downloaded, and its Download works", async () => {
         vi.mocked(getExtractionExportStatus).mockResolvedValue(READY);
         act(() => {
             useBackgroundJobs.setState({jobs: [runningExportJobWithoutTemplateName("job-1")], lastReadAt: Date.now()});
@@ -283,8 +287,8 @@ describe("NotificationCenter", () => {
         );
         await waitFor(() => expect(toast.success).toHaveBeenCalled());
         const [message, options] = vi.mocked(toast.success).mock.calls[0];
-        const {duration, action} = options as unknown as {duration: number; action: {label: string; onClick: () => void}};
-        expect([message, duration, action.label]).toEqual(["Export ready", Infinity, "Download"]);
+        const {id, duration, action} = options as unknown as {id: string; duration: number; action: {label: string; onClick: () => void}};
+        expect([message, id, duration, action.label]).toEqual(["Export ready", "job-1", Infinity, "Download"]);
         act(() => action.onClick());
         await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url));
     });

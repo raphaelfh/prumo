@@ -39,10 +39,14 @@ vi.mock("@prumo/pdf-viewer", async () => {
 import { apiClient } from "@/integrations/api";
 import { setManagerReviewVisibility } from "@/services/hitlConfigService";
 import { useRunEditability } from "@/components/runs/RunEditabilityContext";
+import { GuardedLink } from "@/components/layout/GuardedLink";
+import { LeaveGuardDialog } from "@/components/layout/LeaveGuardDialog";
 import { RunScreenShell } from "@/components/runs/RunScreenShell";
 import { SidebarProvider } from "@/contexts/SidebarContext";
 import { useRunLifecycleScreen, type RunWorklist } from "@/hooks/runs/useRunLifecycleScreen";
 import { useRunReader } from "@/hooks/runs/useRunReader";
+import { layout } from "@/lib/copy/layout";
+import { useLeaveGuardStore } from "@/stores/leaveGuard";
 import type { RunViewResponse } from "@/hooks/runs/types";
 import type { RunScreenKind } from "@/lib/runs/runScreenKind";
 import {
@@ -83,14 +87,15 @@ interface HarnessProps {
   view: RunViewResponse;
   permissions: typeof BLIND_PERMISSIONS;
   worklist: RunWorklist;
-  progress: { completed: number; total: number; pct: number };
+  progress: { completed: number; total: number };
+  consensus?: ComponentProps<typeof RunScreenShell>["consensus"];
 }
 
-function Harness({ kind, view, permissions, worklist, progress, values }: HarnessProps) {
+function Harness({ kind, view, permissions, worklist, progress, values, consensus = null }: HarnessProps) {
   const kindTerms = kind === "extraction" ? ({ kind, ownLeft: 0 } as const) : ({ kind, unanswered: 0 } as const);
   const lifecycle = useRunLifecycleScreen({
     ...kindTerms,
-    empty: [],
+    questions: [],
     unkept: [],
     keepPublished: async () => true,
     goToNextGap: () => null,
@@ -102,7 +107,7 @@ function Harness({ kind, view, permissions, worklist, progress, values }: Harnes
     currentUserId: "reviewer-1",
     values: {},
     saveNow: async () => undefined,
-    goToNextArticle: worklist.goToNextArticle,
+    worklist,
     requiredCoords: [],
     refetchSession: async () => undefined,
   });
@@ -123,7 +128,7 @@ function Harness({ kind, view, permissions, worklist, progress, values }: Harnes
       values={values}
       ai={{ pendingCount: 0, canExtract: false, extracting: false, onExtract: vi.fn(), onOpenSuggestions: vi.fn() }}
       formPanel={<FormProbe />}
-      consensus={null}
+      consensus={consensus}
     />
   );
 }
@@ -141,7 +146,8 @@ function makeWorklist(currentId = "art-2", articles = ARTICLES): RunWorklist {
     currentId,
     exitRoute: "/projects/p1",
     goToArticle: vi.fn(),
-    goToNextArticle: vi.fn(),
+    findNextToDo: vi.fn(async () => undefined),
+    goToOverview: vi.fn(),
     exit: vi.fn(),
   };
 }
@@ -152,21 +158,25 @@ function renderShell(
     view = makeRunView(),
     permissions = BLIND_PERMISSIONS,
     worklist = makeWorklist(),
-    progress = { completed: 0, total: 0, pct: 0 },
+    progress = { completed: 0, total: 0 },
     values = noValues,
+    consensus,
   }: Partial<HarnessProps> = {},
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const screenOf = (change: Partial<HarnessProps> = {}) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <SidebarProvider>
-          <Harness kind={kind} view={view} permissions={permissions} worklist={worklist} progress={progress} values={values} />
+          <Harness {...{ kind, view, permissions, worklist, progress, values, consensus, ...change }} />
+          <GuardedLink to="/elsewhere">elsewhere</GuardedLink>
+          <LeaveGuardDialog />
         </SidebarProvider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { worklist };
+  const { rerender } = render(screenOf());
+  return { worklist, change: (change: Partial<HarnessProps>) => rerender(screenOf(change)) };
 }
 
 beforeEach(() => {
@@ -263,12 +273,22 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
       expect(screen.getByTestId(`${kind}-locked-notice`)).toHaveTextContent(/^Consensus has started, so your answers are locked/);
     });
 
-    it("an article removed as a duplicate says why nothing can be typed, and offers no step", () => {
-      renderShell(kind, { view: makeRunView({ article_removed: true, others: "team" }), permissions: ARBITRATOR,
-        values: { ...noValues, saveState: "error" as const } });
+    it("an article removed as a duplicate says why nothing can be typed, and offers no step", async () => {
+      const { worklist } = renderShell(kind, { permissions: ARBITRATOR, values: { ...noValues, saveState: "error" as const },
+        view: makeRunView({ others: "team", removed_duplicate: { kept_article_id: "art-3", kept_title: "The one that stays", takes_answers: false } }) });
       expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/^This article was removed as a duplicate, so it takes no answers/);
       expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", "true");
       expect(screen.queryByRole("button", { name: /^(finish|start consensus|try again)/i })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "The one that stays" }));
+      expect(worklist.goToArticle).toHaveBeenCalledWith("art-3");
+    });
+
+    it.each(["extract", "consensus", "finalized"] as const)("a removed article with answers says in %s that the review does not use them, and offers no step", (stage) => {
+      renderShell(kind, { permissions: ARBITRATOR,
+        view: makeRunView({ run: { stage }, others: "none", removed_duplicate: { kept_article_id: "art-3", kept_title: null, takes_answers: true } }) });
+      expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/the review does not use it\. Go on in Untitled article/);
+      expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", String(stage !== "extract"));
+      expect(screen.queryByRole("button", { name: /^(finish|start consensus|publish$|reopen)/i })).toBeNull();
     });
 
     it("the published banner's Reopen asks first and says the article leaves the export", async () => {
@@ -379,7 +399,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
 });
 
 describe("RunScreenShell — the status chip", () => {
-  const progress = { completed: 21, total: 33, pct: 64 };
+  const progress = { completed: 21, total: 33 };
   const decisions = [
     makeDecision({ id: "dec-a", reviewer_id: "peer-a", value: { value: "Yes" } }),
     makeDecision({ id: "dec-b", reviewer_id: "peer-b", value: { value: "No" } }),
@@ -446,6 +466,27 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
   it("a failed permissions read leaves Finish: the server decides", () => {
     renderShell(kind, { permissions: FAILED_PERMISSIONS });
     expect(finish()).toBeInTheDocument();
+  });
+
+  it("a viewer reads that an unpublished article shows its answers later, and no empty form", async () => {
+    renderShell(kind, { permissions: VIEWER, progress: { completed: 0, total: 4 } });
+    expect(screen.getByTestId("not-published")).toHaveTextContent("The answers are shown here once the article is published.");
+    expect(screen.queryByTestId("form-panel")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("run-stage-current"));
+    expect(await screen.findByTestId("run-status-popover")).not.toHaveTextContent(/required/i);
+  });
+
+  it("a viewer who gave answers before their role changed still reads them", () => {
+    renderShell(kind, { view: makeRunView({ current_values: [{ instance_id: "i", field_id: "f", decision: "edit", value: { value: "Yes" } }] as never }), permissions: VIEWER });
+    expect(screen.queryByTestId("not-published")).not.toBeInTheDocument();
+    expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", "true");
+  });
+
+  it("nobody reads that answers are hidden once they are published", async () => {
+    renderShell(kind, { view: makeRunView({ run: { stage: "finalized" }, peers_revealed: true }) });
+    await userEvent.click(screen.getByTestId("run-stage-current"));
+    const popover = await screen.findByTestId("run-status-popover");
+    expect(popover).not.toHaveTextContent(/blind|answers of other reviewers/i);
   });
 
   it("a viewer reads a published run and is offered no Reopen, in banner, menu or palette", async () => {
@@ -522,5 +563,95 @@ describe("RunScreenShell — review question drift chip", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "This article keeps the review question of its first AI reading (version 1). Articles started now use version 3.",
     );
+  });
+});
+
+describe("RunScreenShell — an answer written in consensus and not used yet", () => {
+  const consensus: HarnessProps["consensus"] = {
+    entityTypes: [{ id: "s1", label: "Outcome", fields: [{ id: "f1", label: "AUC", field_type: "text" }] }],
+    instances: [{ id: "i1", entity_type_id: "s1" }],
+    aiTrace: { articleId: "art-2", getHistory: async () => [], aiSuggestions: {} },
+  };
+  const view = () =>
+    makeRunView({
+      run: { stage: "consensus" },
+      decisions: [
+        makeDecision({ id: "dec-a", reviewer_id: "peer-a", value: { value: "0.71" } }),
+        makeDecision({ id: "dec-b", reviewer_id: "peer-b", value: { value: "0.84" } }),
+      ],
+    });
+  const write = async (rationale = "Read from table 2") => {
+    const shell = renderShell("extraction", { view: view(), permissions: ARBITRATOR, consensus });
+    await userEvent.click(screen.getByRole("button", { name: /write another answer/i }));
+    const [value, why] = screen.getAllByRole("textbox");
+    await userEvent.type(value, "0.79");
+    await userEvent.type(why, rationale);
+    return shell;
+  };
+
+  afterEach(() => useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true));
+
+  it("is asked about before the page is left, and stays when the person does", async () => {
+    await write();
+    await userEvent.click(screen.getByRole("link", { name: "elsewhere" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: layout.leaveStay }));
+    expect(screen.getAllByRole("textbox").map((box) => (box as HTMLInputElement).value)).toEqual(["0.79", "Read from table 2"]);
+    // The browser asks about a reload and a closed tab.
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it("an editor nobody typed in holds nobody back", async () => {
+    renderShell("extraction", { view: view(), permissions: ARBITRATOR, consensus });
+    await userEvent.click(screen.getByRole("button", { name: /write another answer/i }));
+    expect(useLeaveGuardStore.getState().pages).toEqual([]);
+  });
+
+  it("can still be copied once the article is published, until the person discards it", async () => {
+    const { change } = await write();
+    expect(screen.queryByRole("region", { name: "Written here and not saved" })).not.toBeInTheDocument();
+    change({ view: makeRunView({ run: { stage: "finalized" } }) });
+    const left = screen.getByRole("region", { name: "Written here and not saved" });
+    expect(left).toHaveTextContent("AUC");
+    expect(left).toHaveTextContent("0.79");
+    expect(left).toHaveTextContent("Rationale: Read from table 2");
+    const user = userEvent.setup();
+    await user.click(within(left).getByRole("button", { name: "Copy the text" }));
+    expect(await navigator.clipboard.readText()).toBe("0.79\nRationale: Read from table 2");
+    await userEvent.click(within(left).getByRole("button", { name: "Discard" }));
+    expect(left).not.toBeInTheDocument();
+    expect(useLeaveGuardStore.getState().pages).toEqual([]);
+  });
+
+  it("also once the person may not settle differences any more", async () => {
+    const { change } = await write();
+    change({ permissions: BLIND_PERMISSIONS });
+    expect(screen.getByRole("region", { name: "Written here and not saved" })).toHaveTextContent("0.79");
+  });
+});
+
+describe("RunScreenShell — the locked table of somebody who may not settle differences", () => {
+  it("shows the stored answer, and a refused one beside it as not saved", () => {
+    renderShell("extraction", {
+      view: makeRunView({
+        run: { stage: "consensus" },
+        current_values: [
+          { instance_id: "i1", field_id: "f1", value: { value: "0.71" }, decision: "edit" },
+          { instance_id: "i1", field_id: "f2", value: { value: 210 }, decision: "edit" },
+        ] as RunViewResponse["current_values"],
+      }),
+      consensus: {
+        entityTypes: [{ id: "s1", label: "Outcome", fields: [
+          { id: "f1", label: "AUC", field_type: "text" },
+          { id: "f2", label: "Participants", field_type: "number" },
+        ] }],
+        instances: [{ id: "i1", entity_type_id: "s1" }],
+        aiTrace: { articleId: "art-2", getHistory: async () => [], aiSuggestions: {} },
+      },
+      // A number is typed as text and stored as a number: that one is saved.
+      values: { ...noValues, values: { i1_f1: "0.82", i1_f2: "210" } },
+    });
+    expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["0.71Not saved: 0.82", "210"]);
   });
 });

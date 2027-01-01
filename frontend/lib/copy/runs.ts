@@ -24,7 +24,7 @@ export const runs = {
   stageExplainExtract: 'Answer on your own. You do not see the other reviewers.',
   stageExplainExtractAlone: 'Answer the questions, then publish.',
   stageExplainExtractArbiter: 'Reviewers answer on their own. Start consensus when they have finished.',
-  stageExplainConsensus: 'A manager settles the differences and publishes the answers.',
+  stageExplainConsensus: 'A manager or a consensus member settles the differences and publishes the answers.',
   stageExplainConsensusArbiter: 'Settle the differences, then publish.',
   stageExplainFinalized: 'Published answers, read-only. Reopen to change them.',
   stageExplainFinalizedViewer: 'Published answers, read-only.',
@@ -43,12 +43,16 @@ export const runs = {
   finishAndPublish: 'Finish and publish',
   finishAndPublishTooltip: 'Publish your answers for this article, and open the next one.',
   finishedTooltip: 'You finished this article. You can still change your answers. Click to open the next article.',
+  finishShort: 'Finish',
+  finishedShort: 'Finished',
   finishBlocked: 'Required questions still empty: {{count}}.',
   nextGap: 'Next: {{field}}, in {{place}}',
   approveNothingRecorded: 'Nobody has answered yet, so there is nothing to publish. Use More options to reopen the form.',
   approveConflicts: 'Questions with different answers still to settle: {{count}}.',
   nextArticle: 'Next: {{title}}',
   untitledArticle: 'Untitled article',
+  nothingLeft: 'Nothing is left for you to do in this list.',
+  goToOverview: 'Go to the Overview',
   backToList: 'You are back at the list of articles.',
   // Questions before a step other people feel (lib/runs/runQuestions)
   reopenRevisionTitle: 'Reopen this article?',
@@ -57,12 +61,19 @@ export const runs = {
   reopenRevisionDrop: 'What nobody keeps or answers again leaves the article when it is published again.',
   finishTitle: 'Finish this article?',
   finishPublishTitle: 'Publish this article?',
-  finishUnkept: '{{count}} published answers are not in your revision.',
-  finishUnkeptOne: '1 published answer is not in your revision.',
-  finishEmpty: '{{count}} questions have no answer.',
-  finishEmptyOne: '1 question has no answer.',
-  finishEmptyToo: '{{count}} other questions have no answer.',
-  finishEmptyTooOne: '1 other question has no answer.',
+  finishUnkept: '{{count}} published answers are not in your revision:',
+  finishUnkeptOne: '1 published answer is not in your revision:',
+  finishEmpty: '{{count}} questions have no answer:',
+  finishEmptyOne: '1 question has no answer:',
+  finishEmptyToo: '{{count}} other questions have no answer:',
+  finishEmptyTooOne: '1 other question has no answer:',
+  questionAt: '{{field}} ({{place}})',
+  andMore: 'and {{count}} more',
+  finishRequired: 'You cannot finish without an answer to these required questions. Keep what was published, or answer them again:',
+  finishRequiredOne: 'You cannot finish without an answer to this required question. Keep what was published, or answer it again:',
+  publishRequired: 'You cannot publish without an answer to these required questions. Keep what was published, or answer them again:',
+  publishRequiredOne: 'You cannot publish without an answer to this required question. Keep what was published, or answer it again:',
+  publishNothing: 'Answer at least one question before you publish.',
   finishUnkeptEffect: 'What you leave out is no longer part of the article when it is published.',
   finishUnkeptTeamEffect: 'If nobody answers them, they leave the article when it is published.',
   finishEffect: 'You can still come back and answer until the answers are compared.',
@@ -77,7 +88,16 @@ export const runs = {
   goBack: 'Go back',
   // What comes after finishing, and who does it
   afterFinishYou: 'When everybody has finished, open this article again and start consensus.',
-  afterFinishManager: 'When everybody has finished, a manager compares the answers and publishes.',
+  afterFinishManager: 'When everybody has finished, a manager or a consensus member compares the answers and publishes.',
+  // Two people settle the same question
+  settledMeanwhileTitle: 'This question was settled meanwhile',
+  settledMeanwhileNow: 'Settled as: {{value}}',
+  settledMeanwhileReason: 'Rationale: {{reason}}',
+  settledMeanwhileYours: 'Your answer: {{value}}',
+  settledMeanwhileUseMine: 'Use my answer',
+  settledMeanwhileKeep: 'Keep it as settled',
+  // A step refused
+  stepRoleChanged: 'Your role in this project changed, or you are no longer in it. Ask a manager.',
   // A step refused when the person had already opened another article
   stepFailedElsewhere: 'The last step in the article you left did not go through. Open it again to go on.',
   // Nobody else can answer now, but somebody did
@@ -87,6 +107,8 @@ export const runs = {
   startConsensusReady: 'Finished: {{ready}} of {{total}} reviewers.',
   startConsensusEffect: 'Nobody can change their answers after this, unless you reopen the form.',
   finalizeTitle: 'Publish anyway?',
+  finalizeUnused: '{{count}} answers you wrote are not used yet, and are lost when you publish.',
+  finalizeUnusedOne: '1 answer you wrote is not used yet, and is lost when you publish.',
   finalizeDropped: '{{count}} published answers are not in this version. They leave the article when you publish.',
   finalizeDroppedOne: '1 published answer is not in this version. It leaves the article when you publish.',
   finalizeShowDropped: 'Show the first one',
@@ -99,7 +121,6 @@ export const runs = {
   reviewersOfExpected: '{{count}} of {{required}} reviewers',
   // Status popover (role / blind reveal)
   blindSuffix: 'blind',
-  revealedSuffix: 'revealed',
   reveal: 'Reveal reviewers',
   blindExplainer: 'You do not see the answers of other reviewers.',
   // PanelToggle
@@ -177,10 +198,12 @@ export const runs = {
   publishedKeepLabel: 'Keep the published answer: {{question}}',
   publishedKeepAll: 'Keep all published answers ({{count}})',
   // Consensus started: why a reviewer's form is locked
+  removedKeepsAnswers: 'This article was removed as a duplicate. What you enter here is kept, but the review does not use it.',
+  removedGoOn: 'Go on in',
   lockedByConsensusExtraction:
-    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the extraction.',
+    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager or a consensus member to reopen the extraction.',
   lockedByConsensusAssessment:
-    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager to reopen the assessment.',
+    'Consensus has started, so your answers are locked while they are compared. To change one, ask a manager or a consensus member to reopen the assessment.',
   // A reviewer whose name is not known (yet)
   reviewerUnnamed: 'Reviewer',
 } as const;

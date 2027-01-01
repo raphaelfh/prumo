@@ -5,7 +5,9 @@
  * panel has the removed records, Setup (the header's button) and, on `?`, the keys.
  *
  * With none left to compare, one button goes to what is left to screen; nothing goes there by itself.
- * `?article=` opens the group that holds that record. Nothing here toasts: what an answer
+ * `?article=` opens the group that holds that record. `?compare=` opens the articles a person selected in a list,
+ * as one group that is answered and taken back in the same way: it waits for nobody, so there is no other to move
+ * to, and a button leads back to the list. Nothing here toasts: what an answer
  * did stands in the bar and is read once by `DuplicateAnnouncer`, the only live region.
  * While a write is on its way buttons, ticks and keys are off. The keys also wait while
  * Setup or Keys is open, or any panel view covers the page.
@@ -19,25 +21,35 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
-import {useDuplicateGroups, useDuplicateRestore, useDuplicateUndo} from '@/hooks/screening/useDuplicateGroups';
+import {
+  useChosenGroup,
+  useDuplicateGroups,
+  useDuplicateRestore,
+  useDuplicateUndo,
+  type GroupOnScreen,
+} from '@/hooks/screening/useDuplicateGroups';
 import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useRecordSource} from '@/hooks/screening/useRecordSource';
+import {useScreeningGo} from '@/hooks/screening/useScreeningGo';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
 import {useCurrentUser} from '@/hooks/useCurrentUser';
 import {useKeyboardShortcuts, type Binding} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
+import {useShowWayBack, useWayBack} from '@/hooks/useWayBack';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {checkDue} from '@/lib/duplicates/check';
 import {confirmNeeded, duplicatesErrorMessage} from '@/lib/duplicates/errors';
 import {answerFor, answerNews, isPair, isTicked, sameLabel, sameParts, type Ticks} from '@/lib/duplicates/groups';
 import {nextStep} from '@/lib/screening/home';
+import {readCompared} from '@/lib/screening/place';
 import type {DuplicateAnswerCreate, DuplicateConfirmNeeded} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {SetupButton} from '../SetupButton';
+import {EnterButton} from '../title/EnterButton';
 import {NextStep} from '../title/NextStep';
 import {SetupView} from '../title/SetupView';
 import {useLedToHeading} from '../title/useLedToHeading';
@@ -97,9 +109,33 @@ interface DuplicatesViewProps {
   check: DuplicateCheck;
 }
 
-export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) {
+export function DuplicatesView(props: DuplicatesViewProps) {
   const [searchParams] = useSearchParams();
-  const groups = useDuplicateGroups(projectId, true, searchParams.get('article'));
+  const compared = readCompared(searchParams);
+  if (compared) return <ChosenGroup key={compared.join()} {...props} chosen={compared} />;
+  return <WaitingGroups {...props} article={searchParams.get('article')} />;
+}
+
+function WaitingGroups({article, ...props}: DuplicatesViewProps & {article: string | null}) {
+  return <GroupScreen {...props} groups={useDuplicateGroups(props.projectId, true, article)} />;
+}
+
+function ChosenGroup({chosen, ...props}: DuplicatesViewProps & {chosen: string[]}) {
+  const groups = useChosenGroup(props.projectId, chosen);
+  const way = useWayBack();
+  const go = useScreeningGo();
+  useShowWayBack();
+  return <GroupScreen {...props} groups={groups} onBack={way?.goBack ?? (() => go('duplicates'))} />;
+}
+
+interface GroupScreenProps extends DuplicatesViewProps {
+  groups: GroupOnScreen;
+  /** Of articles a person selected: where they were selected. */
+  onBack?: () => void;
+}
+
+function GroupScreen({projectId, config, check, groups, onBack}: GroupScreenProps) {
+  const isChosen = onBack !== undefined;
   const {group, index, total, answer, undo} = groups;
   const {userId} = useCurrentUser();
   const members = useProjectMembers(projectId);
@@ -271,12 +307,15 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
       </>
     );
   } else if (groups.isError) {
-    const forbidden = groups.error instanceof ApiError && groups.error.status === 403;
+    const status = groups.error instanceof ApiError ? groups.error.status : null;
+    const isGone = isChosen && status === 404;
+    // One of the selected articles was removed or deleted since.
+    const cannotCompare = isGone || (isChosen && status === 409);
     body = (
       <ErrorState
-        title={t('duplicates', 'loadError')}
-        message={duplicatesErrorMessage(groups.error)}
-        onRetry={forbidden ? undefined : () => void groups.refetch()}
+        title={t('duplicates', cannotCompare ? 'chosenCannotCompare' : 'loadError')}
+        message={isGone ? t('duplicates', 'errArticleGone') : duplicatesErrorMessage(groups.error)}
+        onRetry={cannotCompare || status === 403 ? undefined : () => void groups.refetch()}
       />
     );
   } else if (groups.isPending) {
@@ -286,6 +325,13 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
         <Skeleton className="h-48 w-full" />
       </section>
     );
+  } else if (onBack) {
+    body = (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-sm text-muted-foreground">{t('duplicates', 'chosenSaved')}</p>
+        <EnterButton label={t('duplicates', 'chosenBack')} onPress={onBack} />
+      </div>
+    );
   } else if (nothingToCompare) {
     const step = nextStep('duplicates', {...counts, duplicates: 0});
     body = (
@@ -294,6 +340,13 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
         {step && <NextStep view={step} toResolve={counts.second_look} />}
       </div>
     );
+  }
+
+  let heading = t('duplicates', isChosen ? 'chosenHeading' : 'tabDuplicates');
+  if (group && index !== null && total !== undefined) {
+    heading = t('duplicates', 'groupPlace')
+      .replace('{{n}}', (index + 1).toLocaleString('en-US'))
+      .replace('{{total}}', total.toLocaleString('en-US'));
   }
 
   return (
@@ -307,13 +360,9 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
             tabIndex={-1}
             className="mr-auto rounded-md text-sm font-semibold text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {group && index !== null && total !== undefined
-              ? t('duplicates', 'groupPlace')
-                  .replace('{{n}}', (index + 1).toLocaleString('en-US'))
-                  .replace('{{total}}', total.toLocaleString('en-US'))
-              : t('duplicates', 'tabDuplicates')}
+            {heading}
           </h2>
-          {group && (
+          {group && !isChosen && (
             <>
               <IconButton
                 label={t('duplicates', 'previousGroup')}
@@ -332,7 +381,7 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
             </>
           )}
         </div>
-        <DuplicateCheckLine check={read} request={check} />
+        {!isChosen && <DuplicateCheckLine check={read} request={check} />}
         {body}
       </div>
       {(group || result || problem) && (
@@ -340,8 +389,8 @@ export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) 
           answers={
             group && {
               differentLabel: t('duplicates', isPair(group) ? 'different' : 'noneIsTheSame'),
-              sameLabel: sameLabel(group, ticks),
-              sameParts: sameParts(group, ticks),
+              sameLabel: sameLabel(group, ticks, isChosen),
+              sameParts: sameParts(group, ticks, isChosen),
               canSame,
               onDifferent: () => give('different'),
               onSame: () => give('same'),

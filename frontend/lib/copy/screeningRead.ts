@@ -3,6 +3,9 @@ export const screeningRead = {
   lastRecord: 'Last article:',
   lastAnswer: 'You: {{answer}}.',
   lastSettled: 'Settled as {{answer}}.',
+  leavesTitle: 'Take {{record}} out of the included articles?',
+  leavesAbout:
+    'It has answers in data extraction or quality assessment. They are kept, but no longer count or go into exports of the included articles. They count again if you include it again.',
   lookAgain: 'Look again',
   undo: 'Undo',
   yourAnswer: 'Your answer',

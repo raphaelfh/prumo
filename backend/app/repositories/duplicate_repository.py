@@ -230,6 +230,15 @@ class StoredPair:
 
 
 @dataclass(frozen=True, slots=True)
+class Removal:
+    """Where a removed article goes on: the one that stays, past any that was removed in turn."""
+
+    kept_article_id: UUID
+    kept_title: str | None
+    worked: bool
+
+
+@dataclass(frozen=True, slots=True)
 class PairVerdict:
     article_id: UUID
     kept_article_id: UUID
@@ -412,8 +421,11 @@ class DuplicateRepository:
         row = (await self.db.execute(stmt)).first()
         return None if row is None else LatestVerdict(*row)
 
-    async def removed_into(self, *, project_id: UUID) -> dict[UUID, UUID]:
-        """Each removed project article and the one it was removed in favour of (the latest)."""
+    async def removed_into(
+        self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
+    ) -> dict[UUID, UUID]:
+        """Each removed project article (of ``article_ids`` when given) and the one it was
+        removed in favour of (the latest)."""
         verdict = ArticleDuplicateVerdict
         stmt = (
             select(verdict.article_id, verdict.kept_article_id)
@@ -424,6 +436,8 @@ class DuplicateRepository:
             )
             .order_by(verdict.created_at, verdict.id)
         )
+        if article_ids is not None:
+            stmt = stmt.where(any_of(verdict.article_id, article_ids))
         async with by_index(self.db):
             rows = (await self.db.execute(stmt)).all()
         return {row.article_id: row.kept_article_id for row in rows}
@@ -572,6 +586,42 @@ class DuplicateRepository:
         )
         async with by_index(self.db):
             return set((await self.db.execute(stmt)).scalars().all())
+
+    async def with_extraction_work(
+        self, *, project_id: UUID, article_ids: Sequence[UUID]
+    ) -> set[UUID]:
+        """The given project articles that have :func:`extraction_work`."""
+        if not article_ids:
+            return set()
+        stmt = select(Article.id).where(
+            Article.project_id == project_id,
+            any_of(Article.id, article_ids),
+            extraction_work(Article),
+        )
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars().all())
+
+    async def removal_of(self, *, project_id: UUID, article_id: UUID) -> Removal | None:
+        """Where a removed project article goes on, and whether :func:`extraction_work` stands
+        on it; None for an article that is not removed."""
+        passed = [article_id]
+        # The article that stays may have been removed in its turn.
+        while into := await self.removed_into(project_id=project_id, article_ids=passed[-1:]):
+            if into[passed[-1]] in passed:
+                break
+            passed.append(into[passed[-1]])
+        if len(passed) == 1:
+            return None
+        kept = passed[-1]
+        shown = await self.group_fields(project_id=project_id, article_ids=[kept])
+        untouched = await self.removed_without_extraction_work(
+            project_id=project_id, article_ids=[article_id]
+        )
+        return Removal(
+            kept_article_id=kept,
+            kept_title=shown[kept]["title"] if kept in shown else None,
+            worked=not untouched,
+        )
 
     async def add_verdict(
         self,

@@ -28,8 +28,13 @@ from app.schemas.duplicates import (
 )
 from app.services.article_read_service import owned_article, owned_articles
 from app.services.duplicate_check_service import wait_again
-from app.services.duplicate_groups import Group, stored_finding
-from app.services.duplicate_read_service import DuplicateReadService, waiting_groups
+from app.services.duplicate_groups import Group
+from app.services.duplicate_read_service import (
+    DuplicateReadService,
+    chosen_group,
+    stored_findings,
+    waiting_groups,
+)
 from app.services.duplicate_rules import BASIS, live_record
 from app.services.project_ai_context import ProjectNotFoundError
 from app.services.screening_errors import ScreeningStateError
@@ -89,16 +94,17 @@ class DuplicateAnswerService:
         await self._hold_project(project_id)
         kept, named = body.kept_article_id, [*body.same, *body.different]
         # Held, so none is deleted between here and the verdict that points at it.
-        await self.repo.lock_articles(project_id=project_id, article_ids=[kept, *named])
+        await self.repo.lock_articles(
+            project_id=project_id, article_ids=[kept, *named, *body.chosen]
+        )
         await owned_articles(self.db, project_id=project_id, article_ids=[kept, *named])
-        group = await self._group(project_id, body.version, kept)
+        group = await self._group(project_id, body)
         copies = {copy.article_id: copy for copy in group.copies[1:]}
         if not copies.keys() >= set(named):
             raise ValidationError("An article is not a copy of this group")
         await self._check_confirmed(project_id, body)
 
-        stored = await self.repo.stored_pairs(project_id=project_id)
-        found = {_ends(pair): stored_finding(pair) for pair in stored}
+        found = await stored_findings(self.db, project_id)
         rulings = [(copy, "duplicate") for copy in body.same]
         rulings += [(c, "distinct") for c in body.different if copies[c].told_apart is None]
         verdict_ids = []
@@ -117,14 +123,22 @@ class DuplicateAnswerService:
         return DuplicateAnswerResult(
             verdict_ids=verdict_ids,
             removed=len(body.same),
-            remaining=await DuplicateReadService(self.db).groups_among(
+            # Nothing waits of records a person chose: what the check found among them stays in
+            # its own group.
+            remaining=[]
+            if body.chosen
+            else await DuplicateReadService(self.db).groups_among(
                 project_id, {copy.article_id for copy in group.copies}
             ),
         )
 
-    async def _group(self, project_id: UUID, version: str, kept: UUID) -> Group:
-        for group in await waiting_groups(self.db, project_id):
-            if group.version == version and group.copies[0].article_id == kept:
+    async def _group(self, project_id: UUID, body: DuplicateAnswerCreate) -> Group:
+        if body.chosen:
+            asked = [await chosen_group(self.db, project_id, body.chosen)]
+        else:
+            asked = await waiting_groups(self.db, project_id)
+        for group in asked:
+            if group.version == body.version and group.copies[0].article_id == body.kept_article_id:
                 return group
         raise _group_changed()
 

@@ -2,9 +2,8 @@
  * Worklist completion % for one quality-assessment article, with the sections
  * its own study-type classification takes out of play removed first.
  *
- * `computeRequiredFieldProgress` is deliberately NOT changed: its numerator
- * maps value keys through the projections it is handed, so dropping an entity
- * type from the array removes it from BOTH sides of the metric. An excluded
+ * `computeProgress` measures the sections it is handed, so dropping one removes
+ * it from BOTH sides of the metric. An excluded
  * part is therefore not work owed, and a value left in it by a since-
  * reclassified assessment is not progress either — the row can neither stall
  * below 100% nor climb above what the instrument actually asks for.

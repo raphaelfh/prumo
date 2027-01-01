@@ -42,7 +42,7 @@ type Phase = NonNullable<ProjectOverviewRead['screening']['title_abstract']>;
 
 /**
  * What waits for the caller, and what they answered: with nothing decided yet their answers would look
- * lost. They wait for a second person when fewer records are decided, or theirs to settle, than they
+ * lost. A second answer does not count yet when fewer records are decided, or theirs to settle, than they
  * answered. Their own count: it is the same whether or not a colleague answered.
  */
 export function YourWork({phaseLabel, personal, team}: {phaseLabel: string} & Pick<Phase, 'team'> & {personal: NonNullable<Phase['personal']>}) {

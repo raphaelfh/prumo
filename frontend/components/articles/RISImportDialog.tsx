@@ -354,6 +354,12 @@ export function RISImportDialog({
         summary && joined && (forSearch
             ? isElsewhere(summary)
             : summary.searchExisted && started?.draft && (!isSameSearch(sentSearch, joined) || sentText));
+    // Copies add no article, but the search now stands for them: without a word it reads as if nothing was done.
+    const sourceRecorded =
+        finished && summary && joined && summary.skipped > 0 &&
+        (forSearch ? !isElsewhere(summary) : !summary.searchExisted)
+            ? searchSourceLabel(joined.source, joined.source_label)
+            : null;
     const failedRows = refused.map((f) =>
         fill(t('articles', 'risFailedRow'), {
             line: f.line,
@@ -486,6 +492,13 @@ export function RISImportDialog({
 
                     {summary && (
                         <div className="space-y-2 text-[13px] text-foreground">
+                            {sourceRecorded && (
+                                <p className="wrap-anywhere">
+                                    {fill(tn('articles', summary.created + summary.skipped, 'risResultSourceOne', 'risResultSource'), {
+                                        source: sourceRecorded,
+                                    })}
+                                </p>
+                            )}
                             {summary.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: count(summary.created)})}</p>}
                             {summary.leftOut.records > 0 && (
                                 <p>

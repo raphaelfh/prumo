@@ -27,7 +27,7 @@ describe('MarkNotReported', () => {
       question('name', {is_entity_key: true}),
       question('ai'), question('nothing'), question('refused'),
     ]} suggestions={{i_ai: suggestion('Cohort'), i_nothing: suggestion(MARKER), i_refused: suggestion('x', 'rejected')}}/>);
-    await user.click(screen.getByRole('button', {name: 'Mark the 4 empty questions as not reported'}));
+    await user.click(screen.getByRole('button', {name: 'Mark 4 empty questions as not reported'}));
     expect(onMark).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent))

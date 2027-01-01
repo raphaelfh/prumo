@@ -5,7 +5,7 @@
  * not fork it.
  */
 
-import { toFormValue } from '@/lib/extraction/valueSemantics';
+import { isValueEmpty, toFormValue } from '@/lib/extraction/valueSemantics';
 
 /**
  * Canonical JSON with object keys sorted recursively — matches the backend's
@@ -42,6 +42,10 @@ export function decisionMatchesVersion(
   const b = toFormValue(versionValue);
   return stableStringify(blankAsNull(likeOther(a, b))) === stableStringify(blankAsNull(likeOther(b, a)));
 }
+
+/** `decisionMatchesVersion`, where nothing stored and nothing typed are the same answer. */
+export const sameAnswer = (stored: unknown, shown: unknown): boolean =>
+  isValueEmpty(stored) ? isValueEmpty(shown) : decisionMatchesVersion(stored, shown);
 
 const blankAsNull = (value: unknown) => (value === '' ? null : value);
 

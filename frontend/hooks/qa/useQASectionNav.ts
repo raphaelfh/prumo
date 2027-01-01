@@ -20,7 +20,7 @@ function notOwed(domain: QADomain): QADomain {
  * `outOfScope` (`outOfScopeSectionsOnForm`) applies first, the way the worklist's
  * `scopedRowProgress` drops those sections before measuring: nothing in an
  * out-of-scope domain is owed, so its fields stop being required. The form renders
- * these same domains, so the rail entry (0/0, never pending), the questions and
+ * these same domains, so the rail entry (no figure, never pending), the questions and
  * the rows (no pending accent) cannot disagree. Input stays open.
  */
 export function useQASectionNav(
@@ -38,7 +38,8 @@ export function useQASectionNav(
     renderedDomains.map(({ domain, instanceId }) => ({
       id: domain.entityType.id,
       label: domain.entityType.label || domain.entityType.name,
-      fields: domain.fields,
+      // A part the study type takes out of play asks nothing, so nothing in it counts.
+      fields: outOfScope.has(domain.entityType.name) ? [] : domain.fields,
       isRequired: domain.entityType.is_required,
       instanceId,
     })),

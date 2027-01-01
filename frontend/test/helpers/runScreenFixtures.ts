@@ -321,6 +321,7 @@ export function extractionApi({
     if (url.includes("/reviewers")) return { reviewers: [] };
     if (url.includes("/suggestions")) return { suggestions: [], count: 0 };
     if (url.includes("/files") || url.includes("/text-blocks")) return [];
+    if (url.includes("/article-progress")) return { articles: [] };
     return {};
   };
 }
@@ -419,6 +420,7 @@ export function qaApi() {
     if (url.includes("/suggestions")) return { suggestions: [], count: 0 };
     // Document switcher data source + reader blocks (array-typed).
     if (url.includes("/files") || url.includes("/text-blocks")) return [];
+    if (url.includes("/article-progress")) return { articles: [] };
     // The route's :templateId resolves against these two lists: tpl-1 is the
     // project's own QA template, so it opens as a project template.
     if (url === "/api/v1/projects/p1/templates?kind=quality_assessment") return [PROBAST_TEMPLATE];

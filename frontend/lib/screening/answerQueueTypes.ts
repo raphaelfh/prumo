@@ -87,6 +87,8 @@ export interface GivenSettlement {
   decision: Decision;
   exclusionReason: string | null;
   at: number;
+  /** Nothing was answered, changed or taken back since. */
+  isNewest: boolean;
 }
 
 export interface AnswerQueueState {

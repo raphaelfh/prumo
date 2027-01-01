@@ -149,7 +149,13 @@ async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
         "answered_by_you",
     }
     assert set(data["full_text"]) == {"enabled", "missing_pdfs", "progress"}
-    assert set(data["extraction"]) == {"active_templates", "in_scope", "published"}
+    assert set(data["extraction"]) == {
+        "active_templates",
+        "in_scope",
+        "published",
+        "external_in_scope",
+        "external_published",
+    }
 
 
 async def test_a_viewer_reads_cards_without_personal_work(db_session: AsyncSession) -> None:

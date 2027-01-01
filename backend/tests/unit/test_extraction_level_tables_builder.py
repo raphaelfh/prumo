@@ -162,7 +162,7 @@ def test_unit_and_other_companions_hold_machine_values() -> None:
         articles=(art,),
         value_map={
             value_key(art.run_id, i, dose.field_id): export_value(value_num=5, unit="mg"),
-            value_key(art.run_id, i, route.field_id): export_value(other_text="intrathecal"),
+            value_key(art.run_id, i, route.field_id): export_value(other_texts=("intrathecal",)),
         },
     )
     sheet = _sheets(layout)[1]

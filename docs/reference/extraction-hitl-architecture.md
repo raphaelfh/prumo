@@ -267,7 +267,7 @@ the `no_information` marker when allowed, else a bare null; `found` /
 | `extraction_proposal_records` | **Yes** | One row per proposed value for a `(run, instance, field)` triplet. Source: `ai` / `human` / `system`. CHECK: `human` requires `source_user_id`. Append-only of *changes*: `ProposalLanding` (the one writer, `app/services/ai_extraction/landing.py`) re-uses the latest row when an AI value without an attempt is identical to it (an in-place verdict heal aside), so a replayed unchanged value doesn't grow a duplicate. **Attempt-owned AI proposals (0075) follow a different rule**: they carry `extraction_attempt_id` + `generation_snapshot`, a fresh attempt appends even when the value equals an earlier one, and a replay of the same attempt and coordinate returns the existing row without appending evidence (see [Extraction attempts](#extraction-attempts-and-per-call-generation-0075)). |
 | `extraction_reviewer_decisions` | **Yes** | One row per reviewer decision: `accept_proposal` / `reject` / `edit`. CHECKs enforce that `accept_proposal` carries a `proposal_record_id` and `edit` carries a `value`. Same idempotent-re-record rule as proposals: an unchanged decision replay (same decision+value+proposal) is a no-op. A reversal or undo appends a new row; earlier rows are never rewritten. `CreateDecisionRequest.expected_current_decision_id` (optional) makes a write conditional: under the run lock, `ExtractionReviewService` compares it with the coordinate's latest decision and refuses a mismatch with `DecisionConflictError` (409 `DECISION_CONFLICT`). `null` says that no answer is expected yet; omitted keeps the unconditional write. A write that equals the stored answer returns that one. |
 | `extraction_reviewer_states` | Materialized | Current `decision_id` per `(run, reviewer, instance, field)`. Upserted alongside each decision so reads are O(1). Unique `(run_id, reviewer_id, instance_id, field_id)`. |
-| `extraction_consensus_decisions` | **Yes** | Conflict resolution: `select_existing` (arbitrator picks a reviewer decision) or `manual_override` (writes a value directly; rationale optional since `0032_optional_rationale`). CHECK `manual_override_complete` requires only `value` for an override. |
+| `extraction_consensus_decisions` | **Yes** | Conflict resolution: `select_existing` (arbitrator picks a reviewer decision) or `manual_override` (writes a value directly; rationale optional since `0032_optional_rationale`). CHECK `manual_override_complete` requires only `value` for an override. The newest row per coordinate stands. A client sends the one it showed (`seen_consensus_id`, null for an open question); when another stands, the write answers 409 `CONSENSUS_SETTLED_MEANWHILE` and stores nothing. |
 | `extraction_published_states` | Mutable with version | Canonical value per `(run, instance, field)` with optimistic concurrency. Update uses `WHERE version = :expected` so 0 rows = 409 conflict. |
 | `extraction_reviewer_ready` | Upsert | Per-`(run, reviewer)` advisory "I'm done extracting" flag (`is_ready`, `marked_ready_at`). Unique `(run_id, reviewer_id)`. Does **not** gate any stage transition; surfaces the "N/M finished" hint. Added `0029` (HITL Phase 2). |
 
@@ -471,9 +471,11 @@ runner for the whole run.
   step is dropped and the newer answer shows; only typed text stops saving until
   the person tries again.
 - **Article removed as a duplicate** while its form is open, with no work stored: every write and
-  Finish answer 409 `ARTICLE_REMOVED_DUPLICATE` (`hold_run_for_work`), and the run view says
-  `article_removed`. The form turns read-only under a notice, autosave does not retry, and leaving
-  asks nothing (`refusedSave.ts` and `mayAnswer` under `lib/runs/`).
+  Finish answer 409 `ARTICLE_REMOVED_DUPLICATE` (`hold_run_for_work`). The form turns read-only,
+  autosave does not retry, and leaving asks nothing (`refusedSave.ts` and `mayAnswer` under
+  `lib/runs/`). With work stored it still takes answers (ADR 0029). Either way the run view says
+  `removed_duplicate` (`DuplicateRepository.removal_of`): the page names the article that stays and
+  offers no Finish, consensus, publish, reopen or AI.
 - **Focus mode** hides the other sections; the section rail follows the
   current navigation section.
 - **Column resize.** The question and value columns resize only when the review
@@ -805,6 +807,8 @@ Both flows open a session through the unified
 That is for whoever can review. A viewer opens the same address and creates
 nothing: 200 with the run that stands, or a typed 404 `RUN_NOT_STARTED` while
 nobody has started the article (`HITLSessionService.read_existing`).
+For everybody, an article that is not in the project answers 404
+`ARTICLE_NOT_IN_PROJECT`.
 
 Every field change becomes a per-user `edit` `ReviewerDecision`, as in
 extraction. As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage
