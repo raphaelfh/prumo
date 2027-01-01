@@ -106,6 +106,21 @@ describe("leave guard: the browser's Back and Forward", () => {
     expect(listenersAtImport).toBe(1);
   });
 
+  it('a question about something no page holds stays on Back, and so does the page', async () => {
+    await arrive();
+    act(() =>
+      useLeaveGuardStore.setState({
+        waiting: {run: vi.fn(), to: null, pages: [], canSave: false, saving: false, quiet: false, endsSession: true, refused: ['An answer was refused.']},
+      }),
+    );
+    await asksAt('/page');
+    await back();
+    await asksAt('/page');
+    await answer(layout.leaveStay);
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(url()).toBe('/page');
+  });
+
   it.each([
     ['one Back', () => window.history.back(), '/second', 'second page'],
     [

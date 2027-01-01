@@ -24,7 +24,7 @@
  *      no SIGNED_OUT, no unmount. `_recoverAndRefresh()` on visibilitychange
  *      does the same. Emptying the cache does NOT fix this one: an already
  *      mounted observer holds its own last result and is never notified that
- *      its query was removed, so it renders A's rows indefinitely.
+ *      its query was removed. The page is taken down and loaded again for B.
  *
  * The probe uses an identity-free key (`projectKeys.members`) — the shape of
  * nearly every key in the app, and the reason per-key scoping does not
@@ -43,6 +43,7 @@ const hoisted = vi.hoisted(() => ({
   storedSession: null as unknown,
 }));
 
+vi.mock('@/lib/auth/startOver', () => ({startOver: vi.fn()}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: {
@@ -58,6 +59,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 import {AuthProvider} from '@/contexts/AuthContext';
 import {ProtectedRoute} from '@/components/ProtectedRoute';
+import {startOver} from '@/lib/auth/startOver';
 import {projectKeys} from '@/lib/query-keys';
 
 /** What the project-members read returns for whoever is signed in right now. */
@@ -127,7 +129,7 @@ describe('the query cache is scoped to one identity', () => {
     vi.clearAllMocks();
   });
 
-  it('does not serve one account\'s cached rows to the next account in the tab', async () => {
+  it('serves nothing that was read before a sign-out', async () => {
     await bootSignedOut();
 
     await signInAs('u1');
@@ -140,25 +142,25 @@ describe('the query cache is scoped to one identity', () => {
     // so what leaks is the cache entry and not a live observer.
     expect(members()).toBeNull();
 
-    await signInAs('u2');
+    await signInAs('u1');
 
     expect(members()).not.toBe('A-members');
     await waitFor(() => expect(members()).toBe('B-members'));
   });
 
   it('does not keep showing one account\'s rows when another tab signs in', async () => {
-    await bootSignedOut();
+    const {queryClient} = await bootSignedOut();
 
     await signInAs('u1');
     await waitFor(() => expect(members()).toBe('A-members'));
 
     // Exactly what the BroadcastChannel relays: SIGNED_IN for a different user
     // with no SIGNED_OUT, while A's query is still mounted.
-    membersPayload = 'B-members';
     await emit('SIGNED_IN', sessionFor('u2'));
 
-    expect(members()).not.toBe('A-members');
-    await waitFor(() => expect(members()).toBe('B-members'));
+    expect(members()).toBeNull();
+    expect(queryClient.getQueryData(projectKeys.members('p1'))).toBeUndefined();
+    expect(startOver).toHaveBeenCalledOnce();
   });
 
   it('does not wipe what the account it booted into has already fetched', async () => {

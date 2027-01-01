@@ -10,6 +10,7 @@
 
 import {isAuthRetryableFetchError} from "@supabase/supabase-js";
 import {failureMessage} from "@/integrations/api/failureMessage";
+import {signedFetch} from "@/integrations/signedFetch";
 import {supabase} from "@/integrations/supabase/client";
 import {t} from "@/lib/copy";
 import {NO_CONNECTION} from "@/lib/error-utils";
@@ -106,7 +107,7 @@ async function send(
     }
   }
 
-  return fetch(`${getApiBaseUrl()}${endpoint}`, {...init, headers, body: body ? JSON.stringify(body) : undefined});
+  return signedFetch(`${getApiBaseUrl()}${endpoint}`, {...init, headers, body: body ? JSON.stringify(body) : undefined});
 }
 
 /** A browser reports a request that never got an answer as a TypeError, each in its own words. */

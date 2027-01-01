@@ -1,7 +1,6 @@
 /**
- * auth-js removes the local session before it asks the server to end it, and reports a failed server
- * call as `{error}`. When the local session is already gone the person is signed out: the page goes
- * to `/auth` and nothing says "could not sign out". With the session still there it is a real failure.
+ * auth-js reports a sign-out that failed as `{error}`. Whether the person is signed out here is told by what
+ * is stored, not by getSession(): without a connection that answers "none" for a stored session that expired.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render} from '@testing-library/react';
@@ -9,21 +8,23 @@ import {MemoryRouter, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
-  stored: null as unknown,
+  session: null as unknown,
   signOutError: null as null | Error,
 }));
 
+vi.mock('@/config/supabase-env', async (original) => ({...(await original<object>()), SUPABASE_STORAGE_KEY: 'sb-test'}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: {
       onAuthStateChange: () => ({data: {subscription: {unsubscribe: () => {}}}}),
-      getSession: () => Promise.resolve({data: {session: hoisted.stored}, error: null}),
+      getSession: () => Promise.resolve({data: {session: hoisted.session}, error: null}),
       signOut: () => Promise.resolve({error: hoisted.signOutError}),
     },
   },
 }));
 
 import {AuthProvider, useAuth} from '@/contexts/AuthContext';
+import {isSignOutChosen} from '@/lib/auth/signOutMark';
 
 async function mount() {
   const seen = {signOut: async (): Promise<void> => undefined, path: ''};
@@ -49,7 +50,8 @@ async function mount() {
 
 describe('AuthContext.signOut when the server call failed', () => {
   beforeEach(() => {
-    hoisted.stored = null;
+    localStorage.clear();
+    hoisted.session = {user: {id: 'u1'}};
     hoisted.signOutError = new Error('network');
   });
 
@@ -61,12 +63,18 @@ describe('AuthContext.signOut when the server call failed', () => {
     expect(seen.path).toBe('/auth');
   });
 
-  it('still fails, and stays, while the local session remains', async () => {
-    hoisted.stored = {user: {id: 'u1'}};
+  it.each([
+    ['is read', {user: {id: 'u1'}}],
+    ['has expired and cannot be renewed', null],
+  ])('fails, says so and stays while a session is stored here that %s', async (_what, session) => {
     const seen = await mount();
+    localStorage.setItem('sb-test', '{}');
+    hoisted.session = session;
     await act(async () => {
       await expect(seen.signOut()).rejects.toThrow('network');
     });
     expect(seen.path).toBe('/projects/p1');
+    // It was not done, so no tab may take a later end of the session for a chosen one.
+    expect(isSignOutChosen()).toBe(false);
   });
 });
