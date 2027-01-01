@@ -452,10 +452,14 @@ async def build_run_view(
     removal = await DuplicateRepository(db).removal_of(
         project_id=detail.run.project_id, article_id=detail.run.article_id
     )
-    removed_duplicate = removal and RunViewRemovedDuplicate(
-        kept_article_id=removal.kept_article_id,
-        kept_title=removal.kept_title,
-        takes_answers=removal.worked,
+    removed_duplicate = (
+        RunViewRemovedDuplicate(
+            kept_article_id=removal.kept_article_id,
+            kept_title=removal.kept_title,
+            takes_answers=removal.worked,
+        )
+        if removal is not None
+        else None
     )
 
     return RunViewResponse(

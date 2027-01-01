@@ -589,7 +589,7 @@ export const extraction = {
     dispositionNotEvaluatedHint: 'The item was not assessed.',
     dispositionActiveHint: 'Confirmed by a person',
     // MarkNotReported: the whole section at once
-    markNotReported: 'Mark the {{n}} empty questions as not reported',
+    markNotReported: 'Mark {{n}} empty questions as not reported',
     markNotReportedTitle: 'Mark {{n}} questions as not reported?',
     markNotReportedDesc: 'In “{{section}}”, your answer to each question below becomes “Not reported”. You can change any of them later.',
     markNotReportedLeftOut: 'Left out: {{n}} with an AI answer to check.',

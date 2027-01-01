@@ -421,8 +421,11 @@ class DuplicateRepository:
         row = (await self.db.execute(stmt)).first()
         return None if row is None else LatestVerdict(*row)
 
-    async def removed_into(self, *, project_id: UUID) -> dict[UUID, UUID]:
-        """Each removed project article and the one it was removed in favour of (the latest)."""
+    async def removed_into(
+        self, *, project_id: UUID, article_ids: Sequence[UUID] | None = None
+    ) -> dict[UUID, UUID]:
+        """Each removed project article (of ``article_ids`` when given) and the one it was
+        removed in favour of (the latest)."""
         verdict = ArticleDuplicateVerdict
         stmt = (
             select(verdict.article_id, verdict.kept_article_id)
@@ -433,6 +436,8 @@ class DuplicateRepository:
             )
             .order_by(verdict.created_at, verdict.id)
         )
+        if article_ids is not None:
+            stmt = stmt.where(any_of(verdict.article_id, article_ids))
         async with by_index(self.db):
             rows = (await self.db.execute(stmt)).all()
         return {row.article_id: row.kept_article_id for row in rows}
@@ -585,22 +590,24 @@ class DuplicateRepository:
     async def removal_of(self, *, project_id: UUID, article_id: UUID) -> Removal | None:
         """Where a removed project article goes on, and whether :func:`extraction_work` stands
         on it; None for an article that is not removed."""
-        stmt = select(extraction_work(Article)).where(
-            Article.project_id == project_id, Article.id == article_id, removed_duplicate(Article)
-        )
-        async with by_index(self.db):
-            worked = (await self.db.execute(stmt)).scalar_one_or_none()
-        if worked is None:
+        passed = [article_id]
+        # The article that stays may have been removed in its turn.
+        while into := await self.removed_into(project_id=project_id, article_ids=passed[-1:]):
+            if into[passed[-1]] in passed:
+                break
+            passed.append(into[passed[-1]])
+        if len(passed) == 1:
             return None
-        into = await self.removed_into(project_id=project_id)
-        kept, passed = into[article_id], {article_id}
-        while kept in into and kept not in passed:
-            passed.add(kept)
-            kept = into[kept]
-        title = await self.db.scalar(
-            select(Article.title).where(Article.project_id == project_id, Article.id == kept)
+        kept = passed[-1]
+        shown = await self.group_fields(project_id=project_id, article_ids=[kept])
+        untouched = await self.removed_without_extraction_work(
+            project_id=project_id, article_ids=[article_id]
         )
-        return Removal(kept_article_id=kept, kept_title=title, worked=worked)
+        return Removal(
+            kept_article_id=kept,
+            kept_title=shown[kept]["title"] if kept in shown else None,
+            worked=not untouched,
+        )
 
     async def add_verdict(
         self,

@@ -160,24 +160,16 @@ describe("QualityAssessmentFullScreen", () => {
     expect(screen.getByText(/Domain judgment/i)).toBeInTheDocument();
   });
 
-  it("says that nobody has started yet to somebody who can only read, and not as an error", async () => {
+  it.each([
+    ["RUN_NOT_STARTED", "not-started", "Nobody has started this article yet"],
+    ["ARTICLE_NOT_IN_PROJECT", "gone", "This article is no longer in the project"],
+  ])("says why there is no form (%s), and not as an error", async (code, reason, title) => {
     vi.mocked(apiClient).mockImplementation(async (url: string) => {
-      if (url === "/api/v1/hitl/sessions") throw new ApiError("RUN_NOT_STARTED", "Nobody has started.", 404);
+      if (url === "/api/v1/hitl/sessions") throw new ApiError(code, "From the server", 404);
       return answerByDefault(url);
     });
     renderQaPage();
-    expect(await screen.findByTestId("not-started")).toHaveTextContent("Nobody has started this article yet");
-    expect(screen.queryByTestId("qa-error")).not.toBeInTheDocument();
-    vi.mocked(apiClient).mockImplementation(answerByDefault as typeof apiClient);
-  });
-
-  it("says so when the article is not in the project any more, and not as an error", async () => {
-    vi.mocked(apiClient).mockImplementation(async (url: string) => {
-      if (url === "/api/v1/hitl/sessions") throw new ApiError("ARTICLE_NOT_IN_PROJECT", "From the server", 404);
-      return answerByDefault(url);
-    });
-    renderQaPage();
-    expect(await screen.findByTestId("gone")).toHaveTextContent("This article is no longer in the project");
+    expect(await screen.findByTestId(reason)).toHaveTextContent(title);
     expect(screen.queryByTestId("qa-error")).not.toBeInTheDocument();
     vi.mocked(apiClient).mockImplementation(answerByDefault as typeof apiClient);
   });

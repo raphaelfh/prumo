@@ -135,9 +135,13 @@ export function HITLPublishedBanner({
           <p className="min-w-0">
             {removed.takes_answers ? t("runs", "removedKeepsAnswers") : t("extraction", "errors_articleRemoved")}{" "}
             {t("runs", "removedGoOn")}{" "}
-            <Button variant="link" className="inline h-auto whitespace-normal p-0 text-left text-xs underline" onClick={() => onGoToArticle(removed.kept_article_id)}>
+            <button
+              type="button"
+              className="rounded text-left underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={() => onGoToArticle(removed.kept_article_id)}
+            >
               {removed.kept_title || t("runs", "untitledArticle")}
-            </Button>
+            </button>
           </p>
         </div>
       )}
