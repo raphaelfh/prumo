@@ -51,7 +51,8 @@ const COUNTS = {
   records_not_found: 1,
   other_removed: 2,
   externally_selected: 0,
-  externally_selected_groups: [],
+  selected_outside: 0,
+  selected_outside_groups: [],
   screened: 3,
   not_yet_screened: 0,
   screened_decided: 3,
@@ -94,7 +95,8 @@ const EMPTY = {
   records_not_found: 0,
   other_removed: 3,
   externally_selected: 0,
-  externally_selected_groups: [],
+  selected_outside: 0,
+  selected_outside_groups: [],
   screened: 0,
   not_yet_screened: 0,
   screened_decided: 0,
@@ -211,8 +213,9 @@ describe('PrismaCountsPanel', () => {
   const EXTERNAL = {
     ...COUNTS,
     other_removed: 1,
-    externally_selected: 3,
-    externally_selected_groups: [
+    externally_selected: 1,
+    selected_outside: 3,
+    selected_outside_groups: [
       {source: 'Hand search', selected_on: '2026-03-12', count: 2},
       {source: 'Registry', selected_on: null, count: 1},
     ],
@@ -235,7 +238,7 @@ describe('PrismaCountsPanel', () => {
   it('does not let a UTC calendar date drift with the local time zone', async () => {
     server.use(
       http.get(PRISMA_URL, () =>
-        ok({...EXTERNAL, externally_selected_groups: [{source: 'Hand search', selected_on: '2026-01-01', count: 3}]})),
+        ok({...EXTERNAL, selected_outside_groups: [{source: 'Hand search', selected_on: '2026-01-01', count: 3}]})),
     );
     renderPanel();
     expect(await screen.findByText('Selected outside prumo (Hand search, Jan 1, 2026)')).toBeInTheDocument();
@@ -255,8 +258,8 @@ describe('PrismaCountsPanel', () => {
         ok({
           ...EMPTY,
           other_removed: 0,
-          externally_selected: 3,
-          externally_selected_groups: [{source: 'Registry', selected_on: null, count: 3}],
+          selected_outside: 3,
+          selected_outside_groups: [{source: 'Registry', selected_on: null, count: 3}],
         }),
       ),
     );
@@ -267,7 +270,7 @@ describe('PrismaCountsPanel', () => {
   });
 
   it('renders no external section when nothing was selected outside', async () => {
-    server.use(http.get(PRISMA_URL, () => ok({...COUNTS, externally_selected: 0, externally_selected_groups: []})));
+    server.use(http.get(PRISMA_URL, () => ok(COUNTS)));
     renderPanel();
     await screen.findByText('Records screened');
     expect(screen.queryByText('Selected outside prumo')).not.toBeInTheDocument();
@@ -376,6 +379,14 @@ describe('PrismaCountsPanel', () => {
     ]) {
       expect(screen.getByRole('row', {name})).toBeInTheDocument();
     }
+  });
+
+  it('says that the included reports are those by screening once others came from outside', async () => {
+    server.use(http.get(PRISMA_URL, () => ok({...EXTERNAL, ...FT_ON})));
+    renderPanel();
+
+    expect(await screen.findByRole('row', {name: 'Reports included by screening 2'})).toBeInTheDocument();
+    expect(screen.queryByRole('row', {name: /^Reports included \d/})).toBeNull();
   });
 
   it('shows "In progress" for the reports box while full text is in progress', async () => {

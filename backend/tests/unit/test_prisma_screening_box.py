@@ -76,6 +76,8 @@ def test_prisma_payload_has_one_in_progress_flag_and_no_pending_or_conflict_coun
         "other_removed",
         "externally_selected",
         "externally_selected_groups",
+        "selected_outside",
+        "selected_outside_groups",
         "screening_began",
         "screened",
         "not_yet_screened",

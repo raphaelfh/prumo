@@ -306,11 +306,7 @@ class MethodsForms(BaseModel):
 
     in_review: int = Field(
         description="Included reports and those selected outside prumo; every record while "
-        "screening is not set up."
-    )
-    selected_outside: int = Field(
-        default_factory=lambda: 0,
-        description="Of `in_review`, those selected outside prumo that screening did not include.",
+        "screening is not set up. `counts.selected_outside` of them only the selection brought."
     )
     forms: list[MethodsForm] = Field(
         description="Active forms with a published report, extraction first."

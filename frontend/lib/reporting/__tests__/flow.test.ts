@@ -9,8 +9,9 @@ const BASE: PrismaCountsRead = {
   duplicates_removed: 1,
   records_not_found: 0,
   other_removed: 1,
-  externally_selected: 2,
-  externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
+  externally_selected: 1,
+  selected_outside: 2,
+  selected_outside_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
   screening_began: true,
   screened: 8,
   not_yet_screened: 0,
@@ -34,7 +35,7 @@ const BASE: PrismaCountsRead = {
   invariant_violations: [],
 };
 
-const NO_EXTERNAL: PrismaCountsRead = {...BASE, externally_selected: 0, externally_selected_groups: []};
+const NO_EXTERNAL: PrismaCountsRead = {...BASE, externally_selected: 0, selected_outside: 0, selected_outside_groups: []};
 
 const FT_OFF: PrismaCountsRead = {
   ...BASE,
@@ -256,7 +257,7 @@ describe('buildFlow', () => {
 
   it('wraps the source of an external selection too', () => {
     const name = 'x'.repeat(200);
-    const c = {...BASE, externally_selected_groups: [{source: name, selected_on: null, count: 2}]};
+    const c = {...BASE, selected_outside_groups: [{source: name, selected_on: null, count: 2}]};
     const lines = byId(c).external.lines;
     expect(lines.join('')).toContain(`${name}: 2`);
     expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(56);

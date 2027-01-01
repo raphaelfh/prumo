@@ -263,7 +263,8 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("study_reads", _STUDIES),
         ("external_ids", _PAIRS),
         ("external_count", _PAIRS),
-        ("external_groups", _PAIRS),
+        ("external_unanswered", _PAIRS),
+        ("external_scope", _PAIRS),
         ("external_read", _PAIRS),
         ("ai_selection", _PAIRS),
         ("ai_results", _AI_RUNS),
@@ -316,8 +317,10 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
         return len(await external.active_ids(db, project_id))
     if read == "external_count":
         return await external.active_count(db, project_id)
-    if read == "external_groups":
-        return sum(n for _, _, n in await external.unanswered_groups(db, project_id))
+    if read == "external_unanswered":
+        return await external.unanswered_count(db, project_id)
+    if read == "external_scope":
+        return len(await external._external_scope(db, project_id))
     if read == "external_read":
         return len((await external.read(db, project_id, include_overlap=False)).items)
     if read == "ai_selection":
@@ -428,7 +431,10 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "full_text_work": lambda: policies.has_full_text_work(**whole),
             "leaving_at_start": lambda: policies.leaving_at_start(**whole),
             "external_ids": lambda: external_selection_service.active_ids(db, project_id),
-            "external_groups": lambda: external_selection_service.unanswered_groups(db, project_id),
+            "external_unanswered": lambda: external_selection_service.unanswered_count(
+                db, project_id
+            ),
+            "external_scope": lambda: external_selection_service._external_scope(db, project_id),
             "external_count": lambda: external_selection_service.active_count(db, project_id),
             "external_read": lambda: external_selection_service.read(
                 db, project_id, include_overlap=False
@@ -473,7 +479,8 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "ai_place",
             "ai_next",
             "external_ids",
-            "external_groups",
+            "external_unanswered",
+            "external_scope",
             "external_count",
             "external_read",
             "study_reads",

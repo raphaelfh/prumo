@@ -214,6 +214,16 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(within(card('Quality assessment')).getByText('1 has required questions without an answer')).toBeInTheDocument();
     unmount();
 
+    // With or without included articles, those from outside are in the count.
+    for (const in_scope of [12, 0]) {
+      const {unmount: gone} = renderCards({
+        quality: {active_templates: 1, in_scope, published: 0, external_in_scope: 2, external_published: 2, incomplete: 2},
+      });
+      const text = card('Quality assessment').textContent ?? '';
+      expect(text).toMatch(/counted apart: 2 of 2 published.*2 have required questions without an answer/);
+      gone();
+    }
+
     renderCards({quality_tool_fits: false});
     expect(
       within(card('Quality assessment')).getByText('prumo has no tool for your type of review. This step is optional.'),

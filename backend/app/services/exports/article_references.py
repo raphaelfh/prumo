@@ -23,11 +23,21 @@ class ExportedArticle:
     """An article as the files of one export tell it."""
 
     article: Article
-    #: Where it stands in screening for the person who exports; None while nothing is known.
+    #: Where it stands in screening for the person who exports, and in which step; None while
+    #: nothing is known.
     screening_status: str | None = None
+    screening_phase: str | None = None
     removed_duplicate: bool = False
     #: Its main file, named as in the zip; None when the zip holds none.
     pdf_file: str | None = None
+
+
+_RANGE_HYPHEN: Final = re.compile(r"(?<=\d)(\s*)-(?=\s*\d)")
+
+
+def _range(text: str | None) -> str | None:
+    """With an en dash between two numbers: ``3-12`` is a date to Excel."""
+    return _RANGE_HYPHEN.sub(r"\1–", text) if text else None
 
 
 _CSV_COLUMNS: Final[Mapping[str, Callable[[Article], object]]] = {
@@ -36,11 +46,12 @@ _CSV_COLUMNS: Final[Mapping[str, Callable[[Article], object]]] = {
     "publication_year": lambda a: a.publication_year,
     "journal_title": lambda a: a.journal_title,
     "volume": lambda a: a.volume,
-    "issue": lambda a: a.issue,
-    "pages": lambda a: a.pages,
+    "issue": lambda a: _range(a.issue),
+    "pages": lambda a: _range(a.pages),
     "article_type": lambda a: article_type(a),
     "doi": lambda a: a.doi,
     "pmid": lambda a: a.pmid,
+    "url": lambda a: a.url_landing,
     "keywords": lambda a: "; ".join(a.keywords or []),
     "abstract": lambda a: (a.abstract or "").replace("\n", " "),
 }
@@ -50,12 +61,16 @@ def build_csv(rows: Sequence[ExportedArticle], *, with_files: bool) -> bytes:
     """One line per article; ``pdf_file`` only in a zip that carries the files."""
     buf = io.StringIO()
     writer = csv.writer(buf, quoting=csv.QUOTE_MINIMAL)
-    writer.writerow([*_CSV_COLUMNS, "screening_status", *(["pdf_file"] if with_files else [])])
+    screening = ["screening_phase", "screening_status"]
+    writer.writerow([*_CSV_COLUMNS, *screening, *(["pdf_file"] if with_files else [])])
     for row in rows:
-        status = REMOVED_DUPLICATE if row.removed_duplicate else row.screening_status
+        phase, status = row.screening_phase, row.screening_status
+        if row.removed_duplicate:
+            phase, status = None, REMOVED_DUPLICATE
         writer.writerow(
             [
                 *(csv_cell(read(row.article)) for read in _CSV_COLUMNS.values()),
+                csv_cell(phase),
                 csv_cell(status),
                 *([csv_cell(row.pdf_file)] if with_files else []),
             ]
@@ -173,8 +188,10 @@ def article_type(article: Article) -> str | None:
 
 def ris_type(article: Article) -> str:
     """The RIS type: a record of a RIS file keeps its own, and a study design that PubMed
-    names as the type is a journal article."""
+    names as the type is a journal article. A study of a register is a page of its site."""
     stored = (article_type(article) or "").strip()
+    if not stored and article.ingestion_source == "clinicaltrials":
+        return "ELEC"
     if stored.upper() in _RIS_TYPES and stored == stored.upper():
         return stored
     return _RIS_TYPE_OF.get(re.sub(r"[^a-z]", "", stored.lower()), "JOUR")
@@ -214,6 +231,7 @@ def build_ris(rows: Sequence[ExportedArticle]) -> bytes:
             ("AB", a.abstract),
             ("DO", a.doi),
             ("AN", a.pmid),
+            ("UR", a.url_landing),
             ("N1", _REMOVED_NOTE if row.removed_duplicate else None),
             ("L1", row.pdf_file),
         ]

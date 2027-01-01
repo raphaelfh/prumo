@@ -265,7 +265,7 @@ describe('what Methods says of the AI in screening', () => {
       ...facts({title_abstract: NOTHING, earlier_runs: [], checks: []}),
       search_term_suggestions: [{model: 'Claude Haiku 4.5', offered: 5, accepted: 2}],
       sources: [],
-      counts: {duplicates_removed: 0, identified_total: 0, screened: 0, externally_selected: 0},
+      counts: {duplicates_removed: 0, identified_total: 0, screened: 0, selected_outside: 0},
       eligibility_changes_after_screening: null,
       reports_not_retrieved: 0,
       external_groups: [],

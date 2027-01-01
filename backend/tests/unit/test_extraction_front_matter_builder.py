@@ -264,6 +264,16 @@ def test_legend_carries_three_disposition_rows_matching_display_value():
         assert label in legend, f"{code.value} label {label!r} missing from legend"
 
 
+def test_only_a_file_with_a_data_sheet_speaks_of_it():
+    layout = make_layout()
+    for shape in ExportShape:
+        titles = allocate_titles(layout, shape, include_matrix=True)
+        flat = "\n".join(str(v) for r in _rows(build_front_matter(layout, titles)) for v in r)
+        assert "What the person wrote under Other, as written." in flat
+        for words in ("The Data sheet has", "Values only in Data", "Reading this file"):
+            assert (words in flat) is ("data" in titles.fixed), (shape, words)
+
+
 def _flat(layout: ExportLayout) -> str:
     return "\n".join(str(v) for r in _readme(layout) for v in r)
 

@@ -13,8 +13,9 @@ const COUNTS = {
   duplicates_removed: 2,
   screened: 8,
   not_yet_screened: 0,
-  externally_selected: 2,
-  externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
+  externally_selected: 1,
+  selected_outside: 2,
+  selected_outside_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
 };
 
 const FACTS = {
@@ -155,8 +156,8 @@ describe('buildMethodsText', () => {
         choice_changes: []},
       full_text: {decided_by_one: 0, decided_by_two: 0, waiting: 3, settled_by_pair: 0, settled_by_other: 2,
         choice_changes: ['2026-12-02T09:00:00Z']},
-      counts: {...COUNTS, duplicates_removed: 1, externally_selected: 1,
-        externally_selected_groups: [{source: 'Registry', selected_on: null, count: 1}]},
+      counts: {...COUNTS, duplicates_removed: 1, selected_outside: 1,
+        selected_outside_groups: [{source: 'Registry', selected_on: null, count: 1}]},
       external_groups: [{source: 'Registry', selected_on: null, count: 1}],
     } as unknown as MethodsFacts;
     const text = buildMethodsText(one, null);
@@ -225,7 +226,7 @@ describe('buildMethodsText', () => {
 
   it('prints "not recorded" for every fact with no stored row', () => {
     const empty = {...FACTS, sources: [], dedup_bases: [], reports_not_retrieved: null,
-      external_groups: []} as unknown as MethodsFacts;
+      external_groups: [], counts: {...COUNTS, selected_outside: 0}} as unknown as MethodsFacts;
     const text = buildMethodsText(empty, null);
     expect(text).toContain('Sources and import dates: not recorded.');
     expect(text).toContain('Deduplication: not recorded.');

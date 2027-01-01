@@ -1,5 +1,7 @@
 """What the reference files of the Articles export hold, and how its parts are named."""
 
+import csv
+import io
 import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -34,6 +36,8 @@ def make_article(
     pages: str | None = None,
     article_type: str | None = None,
     source_payload: dict | None = None,
+    url_landing: str | None = None,
+    ingestion_source: str | None = None,
     files: list | None = None,
 ) -> MagicMock:
     art = MagicMock()
@@ -49,12 +53,17 @@ def make_article(
     art.volume, art.issue, art.pages = volume, issue, pages
     art.article_type = article_type
     art.source_payload = source_payload
+    art.url_landing, art.ingestion_source = url_landing, ingestion_source
     art.files = files or []
     return art
 
 
 def _csv(*arts: MagicMock, **told: object) -> bytes:
     return build_csv([ExportedArticle(a, **told) for a in arts], with_files=False)
+
+
+def _table(content: bytes) -> list[dict[str, str]]:
+    return list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
 
 
 def _ris(*arts: MagicMock, **told: object) -> list[str]:
@@ -144,6 +153,12 @@ class TestBuildCsv:
         row = _csv(art).decode("utf-8-sig").splitlines()[1]
         assert row.startswith("\"'=HYPERLINK(")
 
+    def test_a_range_is_no_date_to_excel(self) -> None:
+        [row] = _table(_csv(make_article(pages="3-12", issue="3-4")))
+        assert (row["pages"], row["issue"]) == ("3–12", "3–4")
+        [row] = _table(_csv(make_article(pages="e10-x", issue="Suppl-A")))
+        assert (row["pages"], row["issue"]) == ("e10-x", "Suppl-A")
+
     def test_multiple_articles(self) -> None:
         arts = [make_article(title=f"Article {i}") for i in range(5)]
         content = _csv(*arts)
@@ -219,6 +234,15 @@ class TestBuildRis:
     def test_type(self, stored: str | None, payload: dict, ris: str) -> None:
         art = make_article(article_type=stored, source_payload=payload)
         assert _ris(art)[0] == f"TY  - {ris}"
+
+    def test_a_study_of_a_register_keeps_its_link(self) -> None:
+        link = "https://clinicaltrials.gov/study/NCT01234567"
+        study = make_article(journal_title=None, doi=None, pmid=None, url_landing=link)
+        study.ingestion_source = "clinicaltrials"
+        lines = _ris(study)
+        assert lines[0] == "TY  - ELEC"
+        assert f"UR  - {link}" in lines
+        assert _table(_csv(study))[0]["url"] == link
 
     def test_a_removed_duplicate_says_so(self) -> None:
         assert "N1  - Removed in prumo as a duplicate." in _ris(

@@ -65,7 +65,7 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
  */
 function externalLines(counts: PrismaCountsRead): Line[] {
   return [
-    ...counts.externally_selected_groups.map(({source, selected_on, count}) => ({
+    ...(counts.selected_outside_groups ?? []).map(({source, selected_on, count}) => ({
       id: `external:${source}:${selected_on ?? ''}`,
       label: t('screening', 'prismaExternalLine')
         .replace('{{source}}', source)
@@ -142,7 +142,7 @@ function reportsLines(counts: PrismaCountsRead): Line[] {
       : byReason
           .filter(({count}) => count > 0)
           .map(({reason, count}) => ({id: `report-reason:${reason}`, label: reason, count, nested: true}))),
-    {id: 'reports-included', label: t('screening', 'prismaReportsIncluded'), count: num(counts.reports_included)},
+    {id: 'reports-included', label: t('screening', counts.selected_outside ? 'prismaReportsIncludedByScreening' : 'prismaReportsIncluded'), count: num(counts.reports_included)},
   ];
 }
 
@@ -170,7 +170,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
             <span className="font-medium tabular-nums text-foreground">{counts.other_removed}</span>
           </p>
         )}
-        {counts.externally_selected > 0 && (
+        {Boolean(counts.selected_outside) && (
           <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />
         )}
         <StudiesReconciliation projectId={projectId} counts={counts} />
@@ -182,7 +182,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6">
       <h2 className="text-sm font-semibold text-foreground">{t('screening', 'prismaTitle')}</h2>
       <CountsSection title={t('screening', 'prismaIdentification')} lines={identificationLines(counts)} />
-      {counts.externally_selected > 0 && (
+      {Boolean(counts.selected_outside) && (
         <CountsSection title={t('screening', 'prismaExternalTitle')} lines={externalLines(counts)} />
       )}
       <CountsSection title={t('screening', 'prismaScreening')} lines={screeningLines(counts)} />

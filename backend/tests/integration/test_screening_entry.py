@@ -527,7 +527,7 @@ async def test_the_first_save_asks_about_the_articles_with_data(
     assert len(await _choices(db, project_id)) == 2
     assert await _in_scope(db, project_id, "included") == set()
     assert await _in_scope(db, project_id, "external") == outside
-    groups = (await prisma_counts(db, project_id)).externally_selected_groups
+    groups = (await prisma_counts(db, project_id)).selected_outside_groups
     chosen_before = [
         (g.selected_on, g.count) for g in groups if g.source == "Chosen before screening in prumo"
     ]

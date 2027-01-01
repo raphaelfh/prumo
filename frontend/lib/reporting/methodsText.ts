@@ -218,7 +218,7 @@ function retrievalLines(facts: MethodsFacts): string[] {
 }
 
 function externalLines(facts: MethodsFacts): string[] {
-  if (facts.external_groups.length === 0) return [];
+  if (!facts.counts.selected_outside) return [];
   const list = facts.external_groups
     .map((g) =>
       fill(t('reporting', 'mExternalGroup'), {
@@ -228,7 +228,7 @@ function externalLines(facts: MethodsFacts): string[] {
       }),
     )
     .join('; ');
-  const n = facts.counts.externally_selected;
+  const {selected_outside: n = 0} = facts.counts;
   return [fill(t('reporting', n === 1 ? 'mExternalOne' : 'mExternal'), {n, list})];
 }
 

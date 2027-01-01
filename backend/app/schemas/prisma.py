@@ -90,9 +90,22 @@ class PrismaCountsRead(BaseModel):
     other_removed: int
     externally_selected: int = Field(
         description="Active selections of live reports with no title/abstract answer or "
-        "ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened."
+        "ruling, and not kept by the AI alone: their part of identified_total, not in other_removed "
+        "or not_yet_screened. What the review has from outside is `selected_outside`."
     )
-    externally_selected_groups: list[PrismaExternalGroup]
+    # Delete this one the release after this one: a page loaded before it reads it.
+    externally_selected_groups: list[PrismaExternalGroup] = Field(
+        default_factory=list, description="Retired; always empty."
+    )
+    # Always sent; the factories only make them optional in the generated type, for an older API.
+    selected_outside: int = Field(
+        default_factory=lambda: 0,
+        description="Reports in the review only because they were selected outside prumo: not "
+        "excluded, and not included by screening, whatever was answered so far.",
+    )
+    selected_outside_groups: list[PrismaExternalGroup] = Field(
+        default_factory=list, description="The reports of `selected_outside`."
+    )
     screening_began: bool = Field(
         default=True,
         description="False until somebody chose who decides or answered a record; the records "
