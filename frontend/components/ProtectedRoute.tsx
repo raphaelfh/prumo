@@ -6,7 +6,7 @@ import type {SignInState} from "@/lib/auth/signInState";
 import {t} from "@/lib/copy";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading, sessionEnded } = useAuth();
+  const { user, loading, sessionEnded, workLost } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -28,7 +28,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       ? {notice: emailLink}
       : {
           from: `${location.pathname}${location.search}${location.hash}`,
-          notice: sessionEnded ? "sessionEnded" : undefined,
+          notice: workLost ? "workLost" : sessionEnded ? "sessionEnded" : undefined,
         };
     return <Navigate to="/auth" replace state={state} />;
   }

@@ -41,6 +41,7 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {ProjectProvider} from '@/contexts/ProjectContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import ProjectView from '@/pages/ProjectView';
+import {articleSaved} from '@/test/helpers/articleSaves';
 import {fetchArticle, fetchArticleFiles, fetchArticleIdsWithMainFile, updateArticle} from '@/services/articlesService';
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
@@ -324,7 +325,7 @@ describe('an article form that was typed in', () => {
     let release = () => {};
     vi.mocked(updateArticle).mockReturnValue(
       new Promise((resolve) => {
-        release = () => resolve({ok: true, data: undefined} as never);
+        release = () => resolve({ok: true, data: {clash: [], now: {}}} as never);
       }),
     );
     await open(FORM);
@@ -391,13 +392,13 @@ describe('leaving the page with unsaved edits of an article', () => {
   });
 
   it('Save and leave saves the article, then goes', async () => {
-    vi.mocked(updateArticle).mockResolvedValue({ok: true, data: undefined} as never);
+    vi.mocked(updateArticle).mockImplementation(articleSaved);
     await open(FORM);
     await typeTitle();
     await inSidebar('Screening');
     await press('Save and leave');
     await waitFor(() => expect(param('tab')).toBe('screening'));
-    expect(updateArticle).toHaveBeenCalledExactlyOnceWith('a1', expect.objectContaining({title: 'Alpha study revised'}));
+    expect(updateArticle).toHaveBeenCalledExactlyOnceWith('a1', {title: 'Alpha study revised'}, expect.anything());
     noQuestion();
   });
 

@@ -127,6 +127,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       settled,
       leaving: (alone !== null && alone.write === null) || (sending !== null && sending.stays && sending.record.id === open?.id),
       notes,
+      // Nobody can answer a record that was skipped, so its note waits for nothing.
+      noteWaits: Object.entries(notes).some(([id, note]) => note.trim() !== '' && !skipped.has(id)),
       failed: failed && {
         kind: failed.write.kind,
         record: failed.write.record,

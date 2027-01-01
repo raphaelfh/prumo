@@ -7671,6 +7671,11 @@ export interface components {
             description?: string | null;
             /** Name */
             name: string;
+            /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
         };
         /** CreateRunRequest */
         CreateRunRequest: {
@@ -8258,6 +8263,11 @@ export interface components {
              * Format: uuid
              */
             projectId: string;
+            /**
+             * Requestid
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            requestId?: string | null;
             /**
              * Templateid
              * Format: uuid
@@ -16847,6 +16857,11 @@ export interface components {
             name: string;
             /** Parent Entity Type Id */
             parent_entity_type_id?: string | null;
+            /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
         };
         /**
          * SectionDeleteResponse
@@ -17874,6 +17889,11 @@ export interface components {
             other_label?: string | null;
             /** Other Placeholder */
             other_placeholder?: string | null;
+            /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
             /**
              * Sort Order
              * @default 0

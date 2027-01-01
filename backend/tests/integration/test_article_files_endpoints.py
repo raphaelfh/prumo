@@ -397,3 +397,24 @@ async def test_attaching_after_not_retrieved_leaves_the_outcome(db_session: Asyn
     )
     row = next(r for r in read.rows if r.article_id == article_id)
     assert (row.has_pdf, row.status, row.outcome) == (True, "not_retrieved", "not_retrieved")
+
+
+@pytest.mark.asyncio
+async def test_a_confirm_sent_again_registers_one_file(
+    db_client: AsyncClient, db_session: AsyncSession, member_article
+) -> None:
+    """One stored object is one file: the client repeats a confirm whose answer was lost."""
+    project_id, _, article_id = member_article
+    url = f"/api/v1/articles/{article_id}/files"
+    with (
+        patch(_EXISTS, AsyncMock(return_value=1234)),
+        patch(_ENQUEUE, return_value="task-123") as enq,
+    ):
+        first, second = [
+            await db_client.post(url, json=_body(project_id, article_id)) for _ in range(2)
+        ]
+    assert (first.status_code, second.status_code) == (201, 201), second.text
+    assert second.json()["data"]["id"] == first.json()["data"]["id"]
+    enq.assert_called_once()
+    rows = await db_session.execute(select(ArticleFile).where(ArticleFile.article_id == article_id))
+    rows.scalar_one()

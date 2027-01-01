@@ -5,12 +5,14 @@
  */
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {useState} from 'react';
 import {MemoryRouter, Route, Routes, useLocation, type InitialEntry} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const auth = vi.hoisted(() => ({
     user: null as {id: string} | null,
     session: null as object | null,
+    signedIn: (_user: {id: string}) => undefined as void,
 }));
 const api = vi.hoisted(() => ({
     signInWithPassword: vi.fn(),
@@ -21,7 +23,14 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-    useAuth: () => ({user: auth.user, session: null, loading: false, signOut: vi.fn()}),
+    useAuth: () => {
+        const [user, setUser] = useState(auth.user);
+        auth.signedIn = (next) => {
+            auth.user = next;
+            setUser(next);
+        };
+        return {user, session: null, loading: false, signOut: vi.fn()};
+    },
 }));
 vi.mock('@/integrations/supabase/client', () => ({
     supabase: {auth: {...api, getSession: async () => ({data: {session: auth.session}, error: null})}},
@@ -142,7 +151,7 @@ describe('a confirmation link that lands on the app', () => {
 
     it('does not carry the link into the app after sign-in', async () => {
         api.signInWithPassword.mockImplementation(async () => {
-            auth.user = {id: 'u1'};
+            act(() => auth.signedIn({id: 'u1'}));
             return {error: null};
         });
         const user = open(`/${EXPIRED}`);

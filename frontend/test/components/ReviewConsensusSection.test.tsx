@@ -1,6 +1,8 @@
 /** Review consensus as a flat settings page (spec 2026-09-13 §4.3, §10). */
-import {render, screen} from '@testing-library/react';
+import {render as renderBare, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type {ReactElement} from 'react';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: vi.fn()}));
@@ -26,6 +28,8 @@ import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
 import {useProjectTemplates} from '@/hooks/hitl/useProjectTemplates';
 import {ReviewConsensusSection} from '@/components/project/settings/ReviewConsensusSection';
 import {consensus} from '@/lib/copy/consensus';
+
+const render = (ui: ReactElement) => renderBare(ui, {wrapper: MemoryRouter});
 
 const MANAGER = {user_id: 'm1', role: 'manager', user_email: 'm@x.org', user_full_name: 'Maria', user_avatar_url: null};
 

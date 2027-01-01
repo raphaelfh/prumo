@@ -15,6 +15,8 @@ import {Textarea} from '@/components/ui/textarea';
 import {useCancelInvitation, useInvitations, useInvite} from '@/hooks/project/useProjectTeam';
 import {useCopyToClipboard} from '@/hooks/useCopyToClipboard';
 import {useProjectsQuery} from '@/hooks/useProjectsQuery';
+import {useSettingsGuard} from '@/hooks/useSettingsGuard';
+import {isNoConnection} from '@/lib/error-utils';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {formatLocalDate} from '@/lib/format-date';
@@ -119,6 +121,7 @@ export function Invitations({projectId}: {projectId: string}) {
   const {data: invitations = [], isError, refetch} = useInvitations(projectId, true);
   const send = useInvite(projectId);
   const cancel = useCancelInvitation(projectId);
+  useSettingsGuard(draft.email.trim() !== '');
 
   const projectName = projects?.find(({id}) => id === projectId)?.name ?? '';
   const ready = invitations.find(({id, status}) => id === readyId && status === 'waiting');
@@ -178,8 +181,9 @@ export function Invitations({projectId}: {projectId: string}) {
         {send.isError && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <p role="alert" className="min-w-0 text-[13px] break-words text-destructive">
-              {fill(t('invitations', 'notMade'), {email: send.variables.email})}
-              {!canTryAgain(send.error) && ` ${invitationErrorMessage(send.error)}`}
+              {/* Without an answer nobody knows whether it was made. */}
+              {!isNoConnection(send.error) && fill(t('invitations', 'notMade'), {email: send.variables.email})}
+              {(isNoConnection(send.error) || !canTryAgain(send.error)) && ` ${invitationErrorMessage(send.error)}`}
             </p>
             {canTryAgain(send.error) && (
               <Button type="button" variant="outline" size="xs" onClick={() => make(send.variables)}>

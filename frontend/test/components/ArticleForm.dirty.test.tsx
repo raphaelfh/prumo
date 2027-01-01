@@ -32,6 +32,7 @@ vi.mock('@/services/articlesService', async (importOriginal) => ({
 }));
 
 import {ArticleForm} from '@/components/articles/ArticleForm';
+import {articleAdded, articleSaved} from '@/test/helpers/articleSaves';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
 import {fetchArticle, fetchArticleFiles, insertArticle, updateArticle} from '@/services/articlesService';
 import {toast} from 'sonner';
@@ -108,7 +109,7 @@ describe('ArticleForm dirty reporting', () => {
     });
 
     it('reports clean again after a successful edit-mode save', async () => {
-        vi.mocked(updateArticle).mockResolvedValue({ok: true, data: {id: 'art-1'}} as never);
+        vi.mocked(updateArticle).mockImplementation(articleSaved);
         const onDirtyChange = vi.fn();
         render(
             <MemoryRouter>
@@ -145,10 +146,10 @@ describe('ArticleForm dirty reporting', () => {
         vi.mocked(updateArticle).mockImplementationOnce(
             () =>
                 new Promise((resolve) => {
-                    end = () => resolve({ok: true, data: {id: 'art-1'}} as never);
+                    end = () => resolve({ok: true, data: {clash: [], now: {}}} as never);
                 }),
         );
-        vi.mocked(updateArticle).mockResolvedValue({ok: true, data: {id: 'art-1'}} as never);
+        vi.mocked(updateArticle).mockImplementation(articleSaved);
         const onDirtyChange = vi.fn();
         const onComplete = vi.fn();
         render(
@@ -183,7 +184,11 @@ describe('ArticleForm dirty reporting', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'save'}));
         await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
-        expect(updateArticle).toHaveBeenLastCalledWith('art-1', expect.objectContaining({title: 'A stored-markdown study one two'}));
+        expect(updateArticle).toHaveBeenLastCalledWith(
+            'art-1',
+            {title: 'A stored-markdown study one two'},
+            expect.objectContaining({title: 'A stored-markdown study one'}),
+        );
     });
 
     it('a text still in its box is unsaved, until Escape reverts it', async () => {
@@ -237,10 +242,7 @@ describe('ArticleForm dirty reporting', () => {
 
 describe('ArticleForm create reporting', () => {
     it('reports the new id after an add-mode save', async () => {
-        vi.mocked(insertArticle).mockResolvedValue({
-            ok: true,
-            data: {id: 'new-art-9'},
-        } as never);
+        vi.mocked(insertArticle).mockImplementation(articleAdded('new-art-9'));
 
         const onArticleCreated = vi.fn();
         render(
@@ -316,7 +318,7 @@ describe('ArticleForm create-button gating (no disabled-on-empty-title gate)', (
     });
 
     it('creates the article when clicked with a valid, committed title', async () => {
-        vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: 'new-art-1'}} as never);
+        vi.mocked(insertArticle).mockImplementation(articleAdded('new-art-1'));
 
         render(
             <MemoryRouter>
@@ -336,5 +338,104 @@ describe('ArticleForm create-button gating (no disabled-on-empty-title gate)', (
         await waitFor(() => {
             expect(insertArticle).toHaveBeenCalledTimes(1);
         });
+    });
+});
+
+describe('ArticleForm and what a colleague saved meanwhile', () => {
+    const STORED = {id: 'art-1', title: 'A stored-markdown study', abstract: null, authors: ['Doe, Jane'], pmid: null, license: null};
+    const clashOn = (...fields: string[]) =>
+        vi.mocked(updateArticle).mockResolvedValueOnce({
+            ok: true,
+            data: {clash: fields, now: {...STORED, title: 'Their title', pmid: '23456789'}},
+        } as never);
+
+    async function editBoth() {
+        vi.mocked(fetchArticle).mockResolvedValue({ok: true, data: STORED} as never);
+        vi.mocked(updateArticle).mockReset();
+        const onComplete = vi.fn();
+        const onDirtyChange = vi.fn();
+        render(
+            <MemoryRouter>
+                <ArticleForm
+                    mode="edit"
+                    projectId="proj-1"
+                    articleId="art-1"
+                    onDismiss={vi.fn()}
+                    onComplete={onComplete}
+                    onDirtyChange={onDirtyChange}
+                />
+            </MemoryRouter>,
+            {wrapper: createQueryWrapper().wrapper},
+        );
+        await userEvent.click(await screen.findByText('A stored-markdown study'));
+        await userEvent.type(screen.getByRole('textbox', {name: 'titleRequired'}), ' mine');
+        await userEvent.keyboard('{Control>}{Enter}{/Control}');
+        await userEvent.click(screen.getByLabelText('licenseLabel'));
+        await userEvent.type(screen.getByRole('textbox', {name: 'licenseLabel'}), 'CC-BY{Enter}');
+        return {onComplete, onDirtyChange};
+    }
+    const save = () => userEvent.click(screen.getByRole('button', {name: 'save'}));
+    const MINE = {title: 'A stored-markdown study mine', license: 'CC-BY'};
+
+    it('sends only the fields that were changed here', async () => {
+        const {onComplete} = await editBoth();
+        vi.mocked(updateArticle).mockImplementation(articleSaved);
+        await save();
+        await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+        expect(updateArticle).toHaveBeenCalledExactlyOnceWith('art-1', MINE, expect.objectContaining({title: STORED.title}));
+    });
+
+    it('asks about a field that both changed; Keep mine saves it over theirs', async () => {
+        const {onComplete} = await editBoth();
+        clashOn('title');
+        await save();
+        expect(await screen.findByTestId('stale-fields-banner')).toHaveTextContent('listColTitle');
+        expect(onComplete).not.toHaveBeenCalled();
+        vi.mocked(updateArticle).mockImplementation(articleSaved);
+        await userEvent.click(screen.getByRole('button', {name: 'staleFieldsKeepMine'}));
+        await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+        expect(updateArticle).toHaveBeenLastCalledWith('art-1', MINE, expect.objectContaining({title: 'Their title'}));
+    });
+
+    it('Load latest takes theirs, and keeps what else was changed here', async () => {
+        const {onComplete, onDirtyChange} = await editBoth();
+        clashOn('title');
+        await save();
+        await userEvent.click(await screen.findByRole('button', {name: 'staleFieldsLoadLatest'}));
+        expect(screen.getByText('Their title')).toBeInTheDocument();
+        expect(screen.getByText('CC-BY')).toBeInTheDocument();
+        expect(screen.getByText('23456789')).toBeInTheDocument();
+        expect(screen.queryByTestId('stale-fields-banner')).toBeNull();
+        expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+        vi.mocked(updateArticle).mockImplementation(articleSaved);
+        await save();
+        await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+        expect(updateArticle).toHaveBeenLastCalledWith('art-1', {license: 'CC-BY'}, expect.objectContaining({title: 'Their title'}));
+    });
+
+    it('a new try after no answer names what the first one sent', async () => {
+        const lost = Object.assign(new Error('no answer'), {code: 'NETWORK_ERROR'});
+        vi.mocked(insertArticle).mockReset().mockResolvedValueOnce({ok: false, error: lost});
+        render(
+            <MemoryRouter>
+                <ArticleForm mode="add" projectId="proj-1" onDismiss={vi.fn()}/>
+            </MemoryRouter>,
+            {wrapper: createQueryWrapper().wrapper},
+        );
+        const typeTitle = async (typed: string) => {
+            await userEvent.click(screen.getByLabelText(/titleRequired/));
+            await userEvent.type(screen.getByRole('textbox', {name: /titleRequired/}), typed);
+            await userEvent.keyboard('{Control>}{Enter}{/Control}');
+        };
+        await typeTitle('New');
+        await userEvent.click(screen.getByRole('button', {name: 'createArticle'}));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('no answer'));
+        await typeTitle(' one');
+        const first = vi.mocked(insertArticle).mock.calls[0][1];
+        vi.mocked(insertArticle).mockResolvedValueOnce({ok: true, data: {id: 'new-1', stored: first}});
+        vi.mocked(updateArticle).mockReset().mockImplementation(articleSaved);
+        await userEvent.click(screen.getByRole('button', {name: 'createArticle'}));
+        await waitFor(() => expect(updateArticle).toHaveBeenCalledExactlyOnceWith('new-1', {title: 'New one'}, first));
+        expect(insertArticle).toHaveBeenLastCalledWith('proj-1', expect.objectContaining({title: 'New one'}), first);
     });
 });

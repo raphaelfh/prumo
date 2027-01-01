@@ -41,13 +41,22 @@ schemas should not introduce new aliases.
 """
 
 from enum import StrEnum
-from typing import Any, Generic, TypeVar
+from typing import Annotated, Any, Generic, TypeVar
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.utils.nul import nul_path
 
 T = TypeVar("T")
+
+RequestId = Annotated[
+    UUID | None,
+    Field(
+        description="The client's name for this create. Sent again with the same one, "
+        "after an answer that was lost, it returns what the first request made."
+    ),
+]
 
 
 class ApiErrorCode(StrEnum):

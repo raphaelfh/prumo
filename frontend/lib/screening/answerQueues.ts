@@ -1,6 +1,6 @@
 /**
  * The answer queues of the account signed in, one per person, project and phase, and whether any
- * answer would be lost: what signing out, closing the window and the toasts of a refusal ask.
+ * answer or note would be lost: what signing out, closing the window and the toasts of a refusal ask.
  */
 import type {AnswerNotice, AnswerQueue, AnswerRefusal} from '@/lib/screening/answerQueueTypes';
 import type {ScreeningPhase} from '@/services/screeningService';
@@ -50,6 +50,9 @@ export function holdUnsavedAnswer(): () => void {
 /** Whether signing out or closing the window would lose an answer, in any project. */
 export const anyUnsavedAnswer = (): boolean =>
   onScreen.size > 0 || [...queues.values()].some((queue) => queue.snapshot().unsaved);
+
+/** The same of a note typed for an answer that was not given yet. */
+export const anyUnsavedNote = (): boolean => [...queues.values()].some((queue) => queue.snapshot().noteWaits);
 
 export function watchUnsavedAnswers(watcher: () => void): () => void {
   watchers.add(watcher);

@@ -82,7 +82,7 @@ describe('insertField — POST onto the typed create endpoint', () => {
     if (!result.ok) return;
     expect(apiClientMock).toHaveBeenCalledWith(
       '/api/v1/projects/p1/templates/t1/fields',
-      {method: 'POST', body: NEW_FIELD},
+      {method: 'POST', body: {...NEW_FIELD, request_id: expect.any(String)}},
     );
     expect(result.data).toEqual(FIELD_ROW);
   });

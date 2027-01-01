@@ -42,6 +42,10 @@ export const auth = {
 
     // Login form
     sessionEnded: 'Your session ended. Sign in to go on.',
+    workLost: 'You signed out in another tab. What was not saved in this one is lost.',
+    lockedTitle: 'Sign in again to go on',
+    lockedDesc: 'Your session ended. What you have not saved is still here, and you go on where you were.',
+    lockedOther: 'Lose it and use another account',
     loginSuccess: 'Signed in successfully!',
     email: 'Email',
     emailPlaceholder: 'you@example.com',

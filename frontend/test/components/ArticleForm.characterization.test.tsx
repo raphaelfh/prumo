@@ -63,10 +63,10 @@ import {
     insertArticle,
     updateArticle,
 } from '@/services/articlesService';
+import {articleAdded, articleSaved} from '@/test/helpers/articleSaves';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
 import {screeningKeys} from '@/lib/query-keys/screening';
 
-// ArticleForm calls useNavigate() as a fallback when no onDismiss is passed.
 function renderForm(ui: React.ReactElement) {
     const {queryClient, wrapper} = createQueryWrapper();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
@@ -120,7 +120,7 @@ describe('ArticleForm — add mode', () => {
 describe('ArticleForm — screening invalidation', () => {
     it('invalidates the screening reads of the project after a create', async () => {
         const user = userEvent.setup();
-        vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: 'art-new'}} as never);
+        vi.mocked(insertArticle).mockImplementation(articleAdded('art-new'));
         const {invalidate} = renderForm(<ArticleForm mode="add" projectId="proj-1" onDismiss={vi.fn()}/>);
 
         await user.type(screen.getByLabelText(/titleRequired/), 'A new study');
@@ -134,12 +134,13 @@ describe('ArticleForm — screening invalidation', () => {
 
     it('invalidates the screening reads of the project after an update', async () => {
         const user = userEvent.setup();
-        vi.mocked(updateArticle).mockResolvedValue({ok: true, data: undefined} as never);
+        vi.mocked(updateArticle).mockImplementation(articleSaved);
         const {invalidate} = renderForm(
             <ArticleForm mode="edit" projectId="proj-1" articleId="art-1" onDismiss={vi.fn()}/>,
         );
         await screen.findByText('paper.pdf');
 
+        await user.type(screen.getByRole('textbox', {name: 'keywordsDraftInputAria'}), 'sepsis{Enter}');
         await user.click(screen.getByRole('button', {name: 'save'}));
 
         await waitFor(() => expect(updateArticle).toHaveBeenCalledTimes(1));

@@ -40,6 +40,17 @@ const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 const closed = () =>
   HttpResponse.json({ok: false, error: {code: 'INVITATION_CLOSED', message: 'closed'}}, {status: 409});
 
+const JOINED = {
+  id: 'p7',
+  name: 'Statins, the project',
+  description: null,
+  review_title: null,
+  is_active: true,
+  project_members: [],
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+} as ProjectListItem;
+
 let mine: MyInvitation[];
 
 beforeEach(() => {
@@ -116,6 +127,32 @@ describe('somebody invited, with no project of their own', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/);
   });
 
+  it('a lost answer: asked again, and the person is in', async () => {
+    const answers = [HttpResponse.error(), ok({project_id: 'p7'})];
+    server.use(http.post('*/api/v1/invitations/i1/accept', () => answers.shift()));
+    const user = renderHub();
+    await user.click(await acceptButton());
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/p7?tab=overview'));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('no answer at all: says so, and reads the list and the projects again', async () => {
+    server.use(
+      http.post('*/api/v1/invitations/i1/accept', () => {
+        mine = [];
+        projects = [JOINED];
+        return HttpResponse.error();
+      }),
+    );
+    const user = renderHub();
+    await user.click(await acceptButton());
+
+    expect(await screen.findByText(JOINED.name)).toBeVisible();
+    expect(screen.queryByRole('region', {name: 'You are invited'})).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('connection'));
+  });
+
   it('Decline asks first, and then the card goes', async () => {
     const declined = vi.fn();
     server.use(
@@ -158,7 +195,7 @@ describe('somebody who waits', () => {
 describe('somebody with projects, signed in with another email than the invited one', () => {
   const OTHER = 'Invited to a review that is not here? You are signed in as cleo@example.com. Sign in with the email the invitation names.';
   beforeEach(() => {
-    projects = [{id: 'p1', name: 'Mine', description: null, review_title: null, is_active: true, project_members: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z'} as ProjectListItem];
+    projects = [{...JOINED, id: 'p1', name: 'Mine'}];
   });
 
   it('reads under the list which email they use', async () => {

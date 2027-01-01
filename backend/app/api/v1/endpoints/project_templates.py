@@ -132,6 +132,7 @@ async def create_project_template(
         name=body.name,
         description=body.description,
         user_id=current_user_sub,
+        request_id=body.request_id,
     )
     await db.commit()
     return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))

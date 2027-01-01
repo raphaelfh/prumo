@@ -10,14 +10,15 @@
  * and nothing else would be lost. An answer refused while a sign-out waits is
  * said in the question, which then waits for the user.
  *
- * Not covered: a session that expires by itself. A reload, a closed tab and a
- * Back out of the app get the browser's own question, armed by the dialog
- * component.
+ * A session that ends by itself asks nothing: the page waits behind
+ * `SignInAgain`. A reload, a closed tab and a Back out of the app get the
+ * browser's own question, armed by the dialog component.
  */
 import {useCallback, useEffect, useRef} from 'react';
 import {useLocation, useNavigate, type NavigateOptions} from 'react-router';
+import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {noteEntry, trapHistory} from '@/lib/historyTrap';
-import {anyUnsavedAnswer} from '@/lib/screening/answerQueues';
+import {anyUnsavedAnswer, anyUnsavedNote} from '@/lib/screening/answerQueues';
 import {useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 import {anyUnsavedStrategy} from '@/stores/strategyDrafts';
@@ -86,8 +87,11 @@ export function useLeaveGuard(
   }, []);
 }
 
-/** What only the end of the session loses: start-box text, screening answers and search strategies not stored yet. */
-const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedStrategy();
+/** What only the end of the session loses: start-box text, screening answers, their notes and search strategies not stored yet. */
+const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedNote() || anyUnsavedStrategy();
+
+/** Whether the end of the session would lose something that the person typed or chose. */
+export const holdsUnsavedWork = (): boolean => useLeaveGuardStore.getState().pages.length > 0 || sessionHoldsWork();
 
 /** The page holds no edits any more: the exit that asked about them runs, unless it would still lose something else. */
 function release(page: GuardedPage): void {
@@ -167,13 +171,26 @@ export function useGuardedNavigate(): (to: string, options?: NavigateOptions, on
   );
 }
 
-/** The browser's Back and Forward, asking as every other exit does. Mounted once, with the question. */
+/**
+ * Gives Escape to what lies over the page: a dialog, a sheet, a menu, or the side panel where it covers
+ * everything. True when it was taken, also by a dialog that has to stay.
+ */
+function closeWhatCovers(): boolean {
+  if (!isDialogOpen() && document.querySelector('main[inert]') === null) return false;
+  return !document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+}
+
+/**
+ * The browser's Back and Forward: what covers the page closes first, and the person stays; then they ask
+ * as every other exit does. Mounted once, with the question.
+ */
 export function useGuardedHistory(): void {
   const location = useLocation();
   useEffect(() => noteEntry(true), [location]);
   useEffect(
     () =>
       trapHistory((to, go) => {
+        if (closeWhatCovers()) return false;
         const losing = lostBy(to);
         if (losing.length > 0) ask({run: go, to, pages: losing, endsSession: false});
         return losing.length === 0;

@@ -47,6 +47,9 @@ import {
   updateField,
 } from '@/services/extractionFieldService';
 import {republishTemplateVersion} from '@/services/templateService';
+import {clearAllTemplateSaves, useRefusedQuestions} from '@/stores/templateSaves';
+import {common} from '@/lib/copy/common';
+import {normalizeError} from '@/lib/error-utils';
 import {templateEntityTypesKeys} from '@/lib/query-keys/extraction';
 import {
   resetTemplateFieldInsertQueueForTests,
@@ -129,6 +132,7 @@ beforeEach(() => {
     ok: true,
     data: {canView: true, canEdit: true, canDelete: true, canCreate: true, role: 'manager'},
   });
+  clearAllTemplateSaves();
   // B-7 arity: (projectId, templateId, row) — the field body is arg 2.
   insertMock.mockImplementation(
     (_projectId: string, _templateId: string, row: {name: string}) =>
@@ -421,6 +425,28 @@ describe('useInsertTemplateField — failure paths', () => {
       expect.objectContaining({name: 'altura'}),
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('what was typed for a question that was not added is kept, with the reason', async () => {
+    insertMock.mockResolvedValueOnce({ok: false, error: {message: 'boom'}});
+    const {result, onDrained} = setup();
+    const refused = renderHook(() => useRefusedQuestions('t1'));
+    const {clientKey} = result.current.enqueueInsert({
+      entityTypeId: 'sec',
+      label: 'Peso',
+      existingNames: [],
+      baseSortOrder: 0,
+    });
+    await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
+    expect(refused.result.current).toEqual([{clientKey, sectionId: 'sec', label: 'Peso', reason: 'boom'}]);
+  });
+
+  it('without a connection it says only that: nobody knows whether the question was added', async () => {
+    insertMock.mockResolvedValueOnce({ok: false, error: normalizeError(new TypeError('Failed to fetch'))});
+    const {result, onDrained} = setup();
+    result.current.enqueueInsert({entityTypeId: 'sec', label: 'Peso', existingNames: [], baseSortOrder: 0});
+    await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith(common.errors_connectionError);
   });
 
   it('a task that REJECTS (thrown, not ok:false) drops its row, drains, and the tail is not poisoned', async () => {

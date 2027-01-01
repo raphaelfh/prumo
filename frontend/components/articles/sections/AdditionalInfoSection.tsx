@@ -15,11 +15,11 @@ import {ArticleFieldRow} from '../ArticleFieldRow';
 import {ArticleKeywordsField} from '../ArticleKeywordsField';
 import {SettingsSection} from '@/components/settings';
 import {t} from '@/lib/copy';
-import type {FormData} from '../ArticleForm';
+import type {ArticleFormData} from '@/lib/articleColumns';
 
 interface AdditionalInfoSectionProps {
-    formData: FormData;
-    setFormData: Dispatch<SetStateAction<FormData>>;
+    formData: ArticleFormData;
+    setFormData: Dispatch<SetStateAction<ArticleFormData>>;
     /** Told while a box of the section holds a text that is not in `formData` yet. */
     onTyping: (typing: boolean) => void;
     saving: boolean;

@@ -9929,6 +9929,19 @@
             "minLength": 3,
             "title": "Name",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
           }
         },
         "required": [
@@ -11106,6 +11119,19 @@
             "format": "uuid",
             "title": "Projectid",
             "type": "string"
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Requestid"
           },
           "templateId": {
             "format": "uuid",
@@ -29983,6 +30009,19 @@
               }
             ],
             "title": "Parent Entity Type Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
           }
         },
         "required": [
@@ -32345,6 +32384,19 @@
               }
             ],
             "title": "Other Placeholder"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
           },
           "sort_order": {
             "default": 0,

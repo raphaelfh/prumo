@@ -164,22 +164,22 @@ describe('ProjectSettings actions', () => {
 describe('ProjectSettings stale banner', () => {
   it('shows no banner while nothing is stale', () => {
     renderAt('?tab=settings&section=basic');
-    expect(screen.queryByTestId('project-settings-stale-banner')).toBeNull();
+    expect(screen.queryByTestId('stale-fields-banner')).toBeNull();
   });
 
   it('names the contested fields and wires Load latest / Keep mine', async () => {
     hookState.staleFields = ['name', 'description'];
     renderAt('?tab=settings&section=basic');
 
-    const banner = screen.getByTestId('project-settings-stale-banner');
+    const banner = screen.getByTestId('stale-fields-banner');
     expect(banner).toHaveAttribute('role', 'alert');
-    expect(banner).toHaveTextContent('staleBannerMessage');
+    expect(banner).toHaveTextContent('staleFieldsMessage');
     expect(banner).toHaveTextContent('basicProjectNameLabel');
     expect(banner).toHaveTextContent('basicDescriptionLabel');
 
-    await userEvent.click(within(banner).getByRole('button', {name: 'staleLoadLatest'}));
+    await userEvent.click(within(banner).getByRole('button', {name: 'staleFieldsLoadLatest'}));
     expect(hookState.loadLatest).toHaveBeenCalledTimes(1);
-    await userEvent.click(within(banner).getByRole('button', {name: 'staleKeepMine'}));
+    await userEvent.click(within(banner).getByRole('button', {name: 'staleFieldsKeepMine'}));
     expect(hookState.keepMine).toHaveBeenCalledTimes(1);
   });
 });

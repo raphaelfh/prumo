@@ -113,6 +113,8 @@ export interface AnswerQueueState {
   leaving: boolean;
   /** The notes typed, by assignment id, each kept until its answer is stored, and back when that is undone. */
   notes: Readonly<Record<string, string>>;
+  /** One of them still waits for its answer. */
+  noteWaits: boolean;
   failed: FailedAnswer | null;
   undoable: Undoable | null;
   /** The last read of the list failed: what is shown may be out of date. */

@@ -5,7 +5,8 @@ import {Session, User} from "@supabase/supabase-js";
 import {supabase} from "@/integrations/supabase/client";
 import {IS_LOCAL_SUPABASE, SUPABASE_ENV, SUPABASE_EXPECTED_ISSUER, SUPABASE_STORAGE_KEY,} from "@/config/supabase-env";
 import {useNavigate} from "react-router";
-import {forgetExit} from "@/hooks/useLeaveGuard";
+import {forgetExit, holdsUnsavedWork} from "@/hooks/useLeaveGuard";
+import {forgetSignOut, isSignOutChosen, markSignOut, onSignOutChosen} from "@/lib/auth/signOutMark";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
 import {clearAnswerQueues} from "@/lib/screening/answerQueues";
 import {usePubmedImportRuns} from "@/stores/pubmedImportRuns";
@@ -72,8 +73,17 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  /** There was a session and it ended without the person asking for it. */
+  /** There was a session and it ended without the person asking for it here. */
   sessionEnded: boolean;
+  /** A sign-out in another tab took unsaved work of this one along. */
+  workLost: boolean;
+  /**
+   * The session ended by itself while the page held unsaved work. `user` is still the person it belongs to,
+   * so that the page stays mounted behind `SignInAgain`; nothing can be read or sent without a session.
+   */
+  locked: boolean;
+  /** Gives the unsaved work up, so that somebody else can sign in. */
+  endLocked: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -84,6 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionEnded, setSessionEnded] = useState(false);
+  const [workLost, setWorkLost] = useState(false);
+  const [locked, setLocked] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // The account the query cache currently holds data for; null while signed
@@ -91,9 +103,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const cachedIdentity = useRef<string | null>(null);
   // A session that is there, or was there when the app opened: one that can end.
   const canEnd = useRef(false);
+  const release = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     canEnd.current = hasStoredSession();
+    let isLocked = false;
     /**
      * Announce the account the client state now belongs to, and drop what
      * belonged to the previous one.
@@ -138,10 +152,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cachedIdentity.current = userId;
       if (userId) {
         canEnd.current = true;
+        forgetSignOut();
         setSessionEnded(false);
+        setWorkLost(false);
       } else if (canEnd.current) {
         canEnd.current = false;
         setSessionEnded(true);
+        setWorkLost(previous !== null && isSignOutChosen() && holdsUnsavedWork());
       }
       if (previous !== userId) {
         // First, so that no store failing to write its own record can leave the data behind.
@@ -162,6 +179,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       adoptDraftOwner(userId);
     };
 
+    /** Every session, or its end, comes through here. */
+    const adoptSession = (next: Session | null) => {
+      const endedByItself = next === null && cachedIdentity.current !== null && canEnd.current && !isSignOutChosen();
+      if (endedByItself && holdsUnsavedWork()) {
+        // Nothing of the person's is dropped, and `user` stays: see `locked`.
+        isLocked = true;
+        forgetExit();
+        setLocked(true);
+        setSession(null);
+        return;
+      }
+      const isBack = isLocked && next !== null && next.user.id === cachedIdentity.current;
+      isLocked = false;
+      adoptIdentity(next?.user?.id ?? null);
+      setLocked(false);
+      setSession(next);
+      setUser(next?.user ?? null);
+      setLoading(false);
+      // What was read meanwhile was refused.
+      if (isBack) void queryClient.refetchQueries({type: "active", predicate: ({state}) => state.status === "error"});
+    };
+    const giveUp = () => {
+      if (!isLocked) return;
+      isLocked = false;
+      adoptIdentity(null);
+      setLocked(false);
+      setUser(null);
+    };
+    release.current = giveUp;
+    const stopHearing = onSignOutChosen(giveUp);
+
     // Set up auth state listener
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
@@ -181,17 +229,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           });
           clearStoredSession();
           void supabase.auth.signOut();
-          adoptIdentity(null);
-          setSession(null);
-          setUser(null);
-          setLoading(false);
+          adoptSession(null);
           return;
         }
 
-        adoptIdentity(session?.user?.id ?? null);
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
+        adoptSession(session);
 
         // A recovery link must reach the password form even when GoTrue sent
         // the user elsewhere. GoTrue honours `redirect_to` only when it
@@ -223,18 +265,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearStoredSession();
         supabase.auth.signOut();
       }
-      adoptIdentity(envCheck.valid ? session?.user?.id ?? null : null);
-      setSession(envCheck.valid ? session : null);
-      setUser(envCheck.valid ? session?.user ?? null : null);
-      setLoading(false);
+      adoptSession(envCheck.valid ? session : null);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      stopHearing();
+    };
   }, []);
 
   const signOut = async () => {
     // The person asked for it: what follows is no session that ended by itself.
     canEnd.current = false;
+    markSignOut();
     // auth-js reports a failure as `{error}`, it does not throw: say it, so a
     // failed sign-out neither navigates away nor reads as a success.
     const {error} = await supabase.auth.signOut();
@@ -244,6 +287,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const {data} = await supabase.auth.getSession();
       if (data.session) {
         canEnd.current = true;
+        forgetSignOut();
         throw error;
       }
     }
@@ -251,7 +295,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, sessionEnded, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, sessionEnded, workLost, locked, endLocked: () => release.current(), signOut }}>
       {children}
     </AuthContext.Provider>
   );

@@ -38,8 +38,12 @@ export function useAcceptInvitation() {
       if (!result.ok) throw result.error;
       return result.data.project_id;
     },
-    onSuccess: () => queryClient.invalidateQueries({queryKey: projectsListKey(userId)}),
-    onSettled: () => void queryClient.invalidateQueries({queryKey: meKeys.invitations()}),
+    // After a failure too: the answer may be what was lost, and then the person is in.
+    onSettled: (_projectId, error) => {
+      void queryClient.invalidateQueries({queryKey: meKeys.invitations()});
+      const listed = queryClient.invalidateQueries({queryKey: projectsListKey(userId)});
+      return error ? undefined : listed;
+    },
   });
 }
 

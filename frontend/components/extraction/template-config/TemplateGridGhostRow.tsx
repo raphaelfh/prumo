@@ -1,6 +1,8 @@
 import {useState} from 'react';
-import {ChevronDown, FolderPlus, Plus} from 'lucide-react';
+import {ChevronDown, FolderPlus, Plus, X} from 'lucide-react';
 
+import {IconButton} from '@/components/patterns/IconButton';
+import {Button} from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,9 +12,11 @@ import {
 import {Input} from '@/components/ui/input';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
+import type {RefusedQuestion} from '@/stores/templateSaves';
 
 import {ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
 import {ADD_SECTION_ROW_ID} from './gridRowShapes';
+import {useTypedCell} from './useTypedCell';
 
 /**
  * Inline editor for a ghost row — the Enter-chain's input. Unlike
@@ -37,6 +41,7 @@ function GhostCellEditor({
   onDraftEmptyChange: (empty: boolean) => void;
 }) {
   const [draft, setDraft] = useState(seed ?? '');
+  const {onBlur} = useTypedCell(draft.trim() !== '', () => onCommit(draft, 'blur'));
   return (
     <Input
       value={draft}
@@ -67,7 +72,7 @@ function GhostCellEditor({
           onCancel();
         }
       }}
-      onBlur={() => onCommit(draft, 'blur')}
+      onBlur={onBlur}
       className="h-6 text-[13px]"
     />
   );
@@ -131,6 +136,59 @@ export function GhostRow({
             {label}
           </button>
         )}
+      </td>
+    </tr>
+  );
+}
+
+/** A question that was not added: its text stays in the field, with the reason, to change or send again. */
+export function RefusedQuestionRow({
+  question,
+  columnCount,
+  indent,
+  onChange,
+  onRetry,
+  onDrop,
+}: {
+  question: RefusedQuestion;
+  columnCount: number;
+  indent: string;
+  onChange: (label: string) => void;
+  onRetry: () => void;
+  onDrop: () => void;
+}) {
+  const {label, reason} = question;
+  return (
+    <tr
+      className="border-b border-border/50 bg-destructive/5"
+      // The grid's own keys do not hear what is typed here.
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <td role="gridcell" />
+      <td role="gridcell" colSpan={columnCount - 1} className={cn('space-y-1 px-2 py-1', indent)}>
+        <div className="flex items-center gap-1.5">
+          <Input
+            value={label}
+            aria-label={t('extraction', 'gridNewFieldAria')}
+            aria-invalid
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && label.trim()) onRetry();
+            }}
+            className="h-6 min-w-0 flex-1 text-[13px]"
+          />
+          <Button type="button" variant="outline" size="xs" disabled={!label.trim()} onClick={onRetry}>
+            {t('templateConfig', 'changeTryAgain')}
+          </Button>
+          <IconButton
+            label={t('templateConfig', 'questionDrop')}
+            icon={<X className="size-3.5" aria-hidden />}
+            onClick={onDrop}
+          />
+        </div>
+        <p role="alert" className="text-[12px] text-destructive">
+          {reason}
+        </p>
       </td>
     </tr>
   );

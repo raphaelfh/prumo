@@ -50,6 +50,7 @@ import {Switch} from '@/components/ui/switch';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from '@/components/ui/select';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,} from '@/components/ui/form';
 import {Info, Loader2, Plus} from 'lucide-react';
+import {failureText} from '@/lib/error-utils';
 import {createSection} from '@/services/templateService';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
@@ -170,7 +171,7 @@ export function AddSectionDialog({
 
     if (!result.ok) {
       console.error('Error creating section:', result.error);
-      toast.error(`${t('extraction', 'sectionCreateError')}: ${result.error.message}`);
+      toast.error(failureText(t('extraction', 'sectionCreateError'), result.error));
       setLoading(false);
       return;
     }

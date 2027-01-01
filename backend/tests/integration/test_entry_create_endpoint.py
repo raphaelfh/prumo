@@ -225,3 +225,33 @@ async def test_a_member_who_is_not_a_reviewer_answers_403(
     )
 
     assert res.status_code == 403, res.text
+
+
+@pytest.mark.parametrize("keyed", [True, False])
+async def test_an_entry_sent_again_is_the_same_entry(
+    db_session: AsyncSession, db_client: AsyncClient, as_reviewer: UUID, keyed: bool
+) -> None:
+    """The client repeats a create whose answer was lost, with the same ``requestId``."""
+    del as_reviewer  # the fixture overrides auth; its value is unused
+    entity_type_id, key_id, _value_id = await _group(db_session)
+    if not keyed:
+        await db_session.execute(
+            text("UPDATE public.extraction_fields SET is_entity_key = false WHERE id = :id"),
+            {"id": key_id},
+        )
+    body = _body(
+        entityTypeId=str(entity_type_id),
+        label="Pain",
+        entityKey="Pain" if keyed else None,
+        requestId=str(uuid4()),
+    )
+
+    first, second = [await db_client.post(ENDPOINT, json=body) for _ in range(2)]
+
+    assert (first.status_code, second.status_code) == (201, 201), second.text
+    assert second.json()["data"] == first.json()["data"]
+    count = await db_session.execute(
+        text("SELECT count(*) FROM public.extraction_instances WHERE entity_type_id = :id"),
+        {"id": entity_type_id},
+    )
+    assert count.scalar_one() == 1

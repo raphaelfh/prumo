@@ -479,10 +479,11 @@ describe('leave guard: while the question is open', () => {
     await mount('overview', held);
     await ask(signOut, 'overview');
     await act(async () => auth.emit('SIGNED_OUT', null));
-    await screen.findByText('on auth');
-    await waitFor(() => expect(questions()).toHaveLength(0));
+    // The page waits for its person (`AuthContext`), and asks nothing else.
+    await waitFor(() => expect(questions()).toEqual([screen.getByRole('alertdialog', {name: 'Sign in again to go on'})]));
     await settle();
     expect(auth.signOuts).toBe(0);
+    expect(screen.queryByText('on auth')).toBeNull();
   });
 
   it.each([
@@ -602,6 +603,33 @@ describe('leave guard: a new project from the sidebar', () => {
 
     await signOut.go('overview');
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(WORDING.text);
+  });
+});
+
+describe('the browser’s Back with something open over the page', () => {
+  const press = () => act(async () => window.history.back());
+
+  it.each([
+    ['a menu', async () => {
+      await userEvent.click(switcher());
+      return () => screen.queryByRole('menu');
+    }],
+    ['a dialog', async () => {
+      await userEvent.click(switcher());
+      await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+      return () => screen.queryByRole('dialog');
+    }],
+  ])('closes %s first, and only then leaves', async (_what, open) => {
+    await mount('overview', 'nothing');
+    await userEvent.click(rail());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    const shown = await open();
+    expect(shown()).not.toBeNull();
+    await press();
+    await waitFor(() => expect(shown()).toBeNull());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    await press();
+    await waitFor(() => expect(url()).toBe(PLACES.overview.path));
   });
 });
 

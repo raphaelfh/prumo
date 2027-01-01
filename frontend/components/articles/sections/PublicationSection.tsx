@@ -11,13 +11,13 @@ import type {Dispatch, SetStateAction} from 'react';
 import {ArticleFieldRow} from '../ArticleFieldRow';
 import {SettingsSection} from '@/components/settings';
 import {t} from '@/lib/copy';
-import type {FormData} from '../ArticleForm';
+import type {ArticleFormData} from '@/lib/articleColumns';
 
 type DateField = 'publication_year' | 'publication_month' | 'publication_day';
 
 interface PublicationSectionProps {
-    formData: FormData;
-    setFormData: Dispatch<SetStateAction<FormData>>;
+    formData: ArticleFormData;
+    setFormData: Dispatch<SetStateAction<ArticleFormData>>;
     /** Told while a box of the section holds a text that is not in `formData` yet. */
     onTyping: (typing: boolean) => void;
     validationErrors: {
