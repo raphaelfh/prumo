@@ -1,3 +1,5 @@
+import {isAuthRetryableFetchError} from '@supabase/supabase-js';
+
 import {t, type auth} from '@/lib/copy';
 
 // Supabase Auth error codes, not its sentences: those change between versions.
@@ -18,5 +20,8 @@ export const isEmailNotConfirmed = (error: Error): boolean => codeOf(error) === 
 /** The sentence for a refused sign-in, sign-up, e-mail or password change. */
 export function authErrorMessage(error: Error, fallback: keyof typeof auth): string {
     const key = MESSAGE_KEYS[codeOf(error)];
-    return key ? t('auth', key) : error.message || t('auth', fallback);
+    if (key) return t('auth', key);
+    // The library puts "Failed to fetch" or "HTTP 502" here; status 0: no answer came at all.
+    if (isAuthRetryableFetchError(error)) return t('common', error.status === 0 ? 'errors_connectionError' : 'errors_serverError');
+    return error.message || t('auth', fallback);
 }

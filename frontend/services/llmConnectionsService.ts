@@ -51,8 +51,11 @@ export function verifyMyConnection(id: string): Promise<ErrorResult<LlmConnectio
 
 export type ProjectConnectionCreateRequest = components['schemas']['ProjectConnectionCreateRequest'];
 
-/** What became of a new key: the company took it, could not be asked, or refused it, and then it is not kept. */
-export type AddedKey = 'works' | 'unchecked' | 'refused';
+/**
+ * What became of a new key: the company took it, could not be asked, or refused it, and then it is not kept
+ * (`refusedKept`: it could not be removed again).
+ */
+export type AddedKey = 'works' | 'unchecked' | 'refused' | 'refusedKept';
 
 /** Stores a key for the caller, or for a project, and asks its company about it once. */
 export function addConnection(
@@ -68,8 +71,8 @@ export function addConnection(
     if (!check.ok) return 'unchecked';
     if (check.data.validation_status === 'ok') return 'works';
     if (check.data.error !== 'unauthorized') return 'unchecked';
-    await apiClient<LlmConnectionDeleteResult>(`${path}/${id}`, {method: 'DELETE'});
-    return 'refused';
+    const removed = await toResult(() => apiClient<LlmConnectionDeleteResult>(`${path}/${id}`, {method: 'DELETE'}), where);
+    return removed.ok ? 'refused' : 'refusedKept';
   }, where);
 }
 
