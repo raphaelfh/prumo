@@ -72,6 +72,8 @@ Removing a copy that has work is not refused; it asks first. The answer comes ba
 
 A manager can also select two to five articles in a list and mark them as the same article, for copies the check did not pair. They are read as one group, each compared with the kept one, and answered by the same rules, with the same confirmation and the same Undo. The selection is in the address of the screen and is stored nowhere before the answer, so it waits for nobody and holds no copy out of a queue. An article that was already removed is refused (`ARTICLE_REMOVED_DUPLICATE`).
 
+Any article can be compared this way, so the screen names a title and abstract or full-text answer only where the article has an outcome in that step or the manager answered it. Extraction work is always named. Accepted limit: the kept article is chosen as in a group the check found, with the most advanced work first, so which one is kept, and the question before the answer is saved, can still hint that an article was answered.
+
 ### How to undo and restore
 
 - **Undo**, right after an answer or a Restore, puts back the ruling that stood before, and where there was none writes `cleared`, so the pair waits again. A removal by a rule comes back as the rule's. The new row carries the date and the name of whoever pressed Undo.

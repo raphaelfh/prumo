@@ -7942,7 +7942,7 @@ export interface components {
         };
         /**
          * DuplicateCopyRead
-         * @description One record of a group. ``work`` says that an answer exists, never what it says.
+         * @description One record of a group.
          */
         DuplicateCopyRead: {
             /** Abstract */
@@ -7993,7 +7993,7 @@ export interface components {
             told_apart: components["schemas"]["DuplicateToldApartRead"] | null;
             /**
              * Work
-             * @description The most advanced work on the record.
+             * @description The most advanced work on the record: that it exists, never what it says. Of records a person chose to compare, a screening answer is told only where the record has an outcome in that step or the caller answered it.
              */
             work: ("extraction" | "full_text" | "title_abstract") | null;
         };

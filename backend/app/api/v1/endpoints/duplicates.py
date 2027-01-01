@@ -99,7 +99,6 @@ async def get_duplicate_status(
         404: {"description": "A record of `chosen` is not in this project"},
         409: {"description": "ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already"},
     },
-    dependencies=[Depends(require_project_manager)],
 )
 @limiter.limit("60/minute")
 async def get_duplicate_groups(
@@ -120,6 +119,7 @@ async def get_duplicate_groups(
             description="Records to compare as one group instead, whether or not a check paired them.",
         ),
     ] = None,
+    user_sub: UUID = Depends(require_project_manager),
 ) -> ApiResponse[DuplicateGroupsRead]:
     """A page of the groups that wait, the most certain first. It may end before ``limit``."""
     service = DuplicateReadService(db)
@@ -127,7 +127,7 @@ async def get_duplicate_groups(
         read = await service.groups_page(project_id, offset=offset, limit=limit, article_id=article)
     else:
         with _missing_is_404():
-            read = await service.chosen(project_id, chosen)
+            read = await service.chosen(project_id, user_sub, chosen)
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
 
 

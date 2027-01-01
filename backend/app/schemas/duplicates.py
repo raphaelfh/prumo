@@ -56,7 +56,7 @@ class DuplicateToldApartRead(BaseModel):
 
 
 class DuplicateCopyRead(BaseModel):
-    """One record of a group. ``work`` says that an answer exists, never what it says."""
+    """One record of a group."""
 
     article_id: UUID
     title: str
@@ -68,7 +68,11 @@ class DuplicateCopyRead(BaseModel):
     abstract: str | None
     ingestion_source: str | None
     has_pdf: bool
-    work: Work | None = Field(description="The most advanced work on the record.")
+    work: Work | None = Field(
+        description="The most advanced work on the record: that it exists, never what it says. Of "
+        "records a person chose to compare, a screening answer is told only where the record has "
+        "an outcome in that step or the caller answered it."
+    )
     selected: bool = Field(description="Selected outside this review.")
     in_study: bool = Field(description="Linked to a study.")
     direct: bool = Field(

@@ -427,7 +427,9 @@ guard that drifted or was never made.
   reader: what is shown, counted and answered is grouped by it. Never read the stored pairs
   as groups. Articles a person selected (`chosen`, two to five) are one group through
   `duplicate_read_service.chosen_group`: stored nowhere before the answer, so nothing waits for it
-  or is held, and answered by the same `answer` with its locks, confirmation and Undo.
+  or is held, and answered by the same `answer` with its locks, confirmation and Undo. Any article can
+  be asked about there, so `DuplicateReadService.chosen` tells of a screening answer only where the
+  record has an outcome in that step or the caller answered it (`_answers_known`).
 - **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
   (Undo; missing, foreign, another person's or itself an Undo: one 404).
 - **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with

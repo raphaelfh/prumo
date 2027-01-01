@@ -812,6 +812,43 @@ async def test_chosen_records_keep_the_one_that_has_the_work(db_session: AsyncSe
     assert await _removed_ids(db, project_id) == {a}
 
 
+@pytest.mark.parametrize("phase", ["title_abstract", "full_text"])
+async def test_of_chosen_records_only_work_the_caller_may_know_of_is_told(
+    db_session: AsyncSession, phase: str
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    first, second = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    untouched, blind, mine, decided, worked = await _unlike(db, project_id, 5)
+    below = None
+    if phase == "full_text":
+        below = "title_abstract"
+        for assignment in await enroll_articles(
+            db, project_id, [untouched, blind, mine, decided, worked], by=BOSS
+        ):
+            await add_decision(db, assignment, first, "include")
+            await add_decision(db, assignment, second, "include")
+    _, on_blind, on_mine, on_decided, _ = await enroll_articles(
+        db, project_id, [untouched, blind, mine, decided, worked], by=BOSS, phase=phase
+    )
+    await add_decision(db, on_blind, first, "include")
+    await add_decision(db, on_mine, BOSS, "include")
+    await add_decision(db, on_decided, first, "include")
+    await add_decision(db, on_decided, second, "include")
+    await _give_work(db, project_id, worked, "extraction")
+
+    group = await _chosen(db, project_id, untouched, blind, mine, decided, worked)
+
+    assert {UUID(copy["article_id"]): copy["work"] for copy in group["copies"]} == {
+        untouched: below,
+        blind: below,
+        mine: phase,
+        decided: phase,
+        worked: "extraction",
+    }
+
+
 async def test_chosen_records_of_a_found_group_leave_the_rest_of_it(
     db_session: AsyncSession,
 ) -> None:
