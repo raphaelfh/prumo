@@ -11,6 +11,9 @@ export const projectKeys = {
     [...projectKeys.all, 'detail', projectId] as const,
   members: (projectId: string) =>
     [...projectKeys.all, 'members', projectId] as const,
+  /** Under `members`: a change of the team reads the role again with it. */
+  memberRole: (projectId: string, userId: string) =>
+    [...projectKeys.members(projectId), 'role', userId] as const,
   invitations: (projectId: string) =>
     [...projectKeys.all, 'invitations', projectId] as const,
   templates: (projectId: string) =>
