@@ -20,7 +20,8 @@ from app.models.extraction import ExtractionEntityType, ExtractionField, Extract
 from app.models.extraction_instance import ExtractionInstance
 from app.services.entry_bulk_delete_service import EntryNotYoursToRemoveError, delete_entries
 from app.services.entry_hierarchy_service import EntryHierarchyService, EntryTargetNotFoundError
-from app.services.extraction_run_write import EntriesClosedError
+from app.services.extraction_review_service import ExtractionReviewService
+from app.services.extraction_run_write import EntriesClosedError, RunWriteError
 from app.services.instance_identity_service import update_instance_identity
 from tests.integration.conftest import SEED, clone_charms, open_session
 from tests.integration.helpers import committed_project
@@ -43,6 +44,8 @@ class _Form:
     nested_group: UUID
     #: The entry I added, with nothing in it.
     mine: UUID
+    #: A question of that entry.
+    field: UUID
 
     async def i_remove_mine(self, db: AsyncSession) -> None:
         await delete_entries(db, instance_ids=[self.mine], **self.coordinate, only_own_of=ME)
@@ -65,6 +68,26 @@ class _Form:
             actor_id=COLLEAGUE,
             label="Age",
             entity_key=None,
+        )
+
+    async def a_manager_removes_mine(self, db: AsyncSession) -> None:
+        await delete_entries(db, instance_ids=[self.mine], **self.coordinate, only_own_of=None)
+
+    async def colleague_answers_in_mine(self, db: AsyncSession) -> None:
+        run_id = await db.scalar(
+            select(ExtractionRun.id).where(
+                ExtractionRun.article_id == self.coordinate["article_id"]
+            )
+        )
+        assert run_id is not None
+        await ExtractionReviewService(db).record_decision(
+            run_id=run_id,
+            instance_id=self.mine,
+            field_id=self.field,
+            reviewer_id=COLLEAGUE,
+            decision="edit",
+            value={"value": "An answer"},
+            enforce_contract=False,
         )
 
     async def answers_are_published(self, db: AsyncSession) -> None:
@@ -125,7 +148,13 @@ async def form(session_factory: Sessions, project_id: UUID) -> AsyncGenerator[_F
         )
         db.add(mine)
         await db.commit()
-    yield _Form(coordinate=coordinate, nested_group=nested, mine=mine.id)
+        field = await db.scalar(
+            select(ExtractionField.id)
+            .where(ExtractionField.entity_type_id == groups["prediction_models"])
+            .limit(1)
+        )
+    assert field is not None
+    yield _Form(coordinate=coordinate, nested_group=nested, mine=mine.id, field=field)
     async with session_factory() as db:
         await db.execute(
             text("DELETE FROM public.extraction_instances WHERE project_id = :pid"),
@@ -174,3 +203,12 @@ async def test_answers_being_published_take_no_entry_change(
         await race(session_factory, form.answers_are_published, getattr(form, write))
 
     assert await _labels(session_factory, form) == {"Mine"}
+
+
+async def test_an_answer_that_waited_for_a_removal_is_told_so(
+    session_factory: Sessions, form: _Form
+) -> None:
+    with pytest.raises(RunWriteError) as refused:
+        await race(session_factory, form.a_manager_removes_mine, form.colleague_answers_in_mine)
+
+    assert refused.value.reason == "entry"

@@ -8671,6 +8671,9 @@ export interface components {
          *     - ``ENTRIES_CLOSED``   — an entry was to be added or renamed while the
          *       article takes no answers: published, being compared or cancelled
          *       (``EntriesClosedError``, 409). Reopen the article first.
+         *     - ``ENTRY_REMOVED``    — an answer was sent for an entry that is no longer
+         *       in the article (``EntryRemovedError``, 409). It was not saved, and
+         *       sending it again cannot save it.
          *     - ``RUN_BUSY``         — the coordinate's live run is in consensus, which
          *       accepts no new AI proposals (``RunWriteError.run_busy``; enqueue-time
          *       refusal is a 409 ``RunBusyError``), e.g. the run reached consensus
@@ -8682,7 +8685,7 @@ export interface components {
          *     - ``EXTRACTION_FAILED``— generic catch-all for everything else.
          * @enum {string}
          */
-        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
+        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "ENTRY_REMOVED" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
         /**
          * ExtractionExportCancelResponse
          * @description Cancel endpoint payload.

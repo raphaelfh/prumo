@@ -219,7 +219,7 @@ async def test_record_decision_rejects_incoherent_coordinates(
         pytest.skip("Need >=2 entity_types with fields.")
 
     service = ExtractionReviewService(db_session)
-    with pytest.raises(RunWriteError, match="Coordinate mismatch"):
+    with pytest.raises(RunWriteError, match="no longer in this part of the form"):
         await service.record_decision(
             run_id=run_id,
             instance_id=instance_id,

@@ -1083,7 +1083,7 @@ async def test_decision_on_finalized_run_returns_400(
         },
     )
     assert resp.status_code == 400, resp.text
-    assert "stage" in resp.json()["error"]["message"].lower()
+    assert "another step" in resp.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -1118,7 +1118,7 @@ async def test_consensus_on_finalized_run_returns_400(
         },
     )
     assert resp.status_code == 400, resp.text
-    assert "not 'consensus'" in resp.json()["error"]["message"].lower()
+    assert "another step" in resp.json()["error"]["message"]
 
 
 # =================== POST /runs/{id}/reopen-extraction ===================

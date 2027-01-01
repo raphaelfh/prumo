@@ -291,7 +291,7 @@ async def test_refused_outside_the_extract_stage(db_session: AsyncSession) -> No
         run_id=run.id, target_stage=ExtractionRunStage.CONSENSUS, user_id=SEED.primary_profile
     )
     # Every stage but extract takes this one branch — consensus stands in for all.
-    with pytest.raises(RunWriteError, match="not 'extract'") as refused:
+    with pytest.raises(RunWriteError, match="another step") as refused:
         await _landing(db_session).land(
             run,
             await _section(db_session),
@@ -324,7 +324,7 @@ async def test_one_off_coordinate_field_refuses_the_whole_batch(db_session: Asyn
     other = await add_section(db_session, SEED.primary_template, f"other_{uuid4().hex[:6]}")
     foreign_field = await add_field(db_session, other, "foreign")
 
-    with pytest.raises(RunWriteError, match="Coordinate mismatch") as refused:
+    with pytest.raises(RunWriteError, match="no longer in this part of the form") as refused:
         await _landing(db_session).land(
             run,
             await _section(db_session),
@@ -345,7 +345,7 @@ async def test_an_instance_of_another_article_is_off_coordinate(db_session: Asyn
         template_id=template,
         entity_type_id=await first_entity_type_id(db_session, template),
     )
-    with pytest.raises(RunWriteError, match="Coordinate mismatch"):
+    with pytest.raises(RunWriteError, match="no longer in the article"):
         await _landing(db_session).land(
             run,
             await _section(db_session),

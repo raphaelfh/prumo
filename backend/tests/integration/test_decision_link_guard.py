@@ -147,7 +147,7 @@ async def test_edit_decision_link_must_match_coord(
         json=_edit_body(other_field, proposal_id),
     )
     assert res.status_code == 400, res.text
-    assert "proposal" in res.json()["error"]["message"].lower()
+    assert "AI suggestion" in res.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -185,7 +185,7 @@ async def test_edit_decision_link_rejects_human_proposal(
         json=_edit_body(SEED.primary_field, human_proposal),
     )
     assert res.status_code == 400, res.text
-    assert "ai proposal" in res.json()["error"]["message"].lower()
+    assert "AI suggestion" in res.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -259,7 +259,7 @@ async def test_link_guard_service_direct(
     service = ExtractionReviewService(db_session)
 
     # Wrong coord → rejected by the guard.
-    with pytest.raises(InvalidDecisionError, match="AI proposal"):
+    with pytest.raises(InvalidDecisionError, match="AI suggestion"):
         await service.record_decision(
             run_id=run_id,
             instance_id=SEED.primary_instance,
@@ -271,7 +271,7 @@ async def test_link_guard_service_direct(
         )
 
     # Nonexistent proposal id → rejected (proposal is None branch).
-    with pytest.raises(InvalidDecisionError, match="AI proposal"):
+    with pytest.raises(InvalidDecisionError, match="AI suggestion"):
         await service.record_decision(
             run_id=run_id,
             instance_id=SEED.primary_instance,

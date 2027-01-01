@@ -6,9 +6,11 @@ same questions, in this order, under one row lock:
 
 1. Does the run exist?                         -> ``RunWriteError(reason="missing")``
 2. Is it in a stage this write may land in?    -> ``RunWriteError(reason="stage")``
-3. Do the client-supplied ids sit on its coordinate (instance in the run's
-   article and template, field in the instance's entity type)?
-                                               -> ``RunWriteError(reason="coordinate")``
+3. Do the client-supplied ids sit on its coordinate?
+   - the entry, in the run's article and template -> ``RunWriteError(reason="entry")``
+   - the field, in the entry's section            -> ``RunWriteError(reason="coordinate")``
+
+A refusal's text reaches a person, so it names no id; the ids go to the log.
 
 :func:`open_run_for_write` answers them; the stage sets it takes are the
 classmethods on :class:`ExtractionRunStage`. :func:`load_run_for_update` is
@@ -44,20 +46,23 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
+from app.core.logging import get_logger
 from app.models.extraction import ExtractionRun, ExtractionRunStage, StageSet
 from app.repositories.extraction_repository import ExtractionInstanceRepository
 from app.schemas.extraction import ExtractionErrorCode
 from app.services.advisory_locks import take_advisory_xact_lock
 
-RunWriteRefusal = Literal["missing", "stage", "coordinate"]
+logger = get_logger(__name__)
+
+RunWriteRefusal = Literal["missing", "stage", "entry", "coordinate"]
 
 
 class RunWriteError(Exception):
     """The run refused a write; ``reason`` says why. HTTP translation in the router.
 
-    One type for every refusal so each caller translates one error. A
-    ``coordinate`` refusal is one message for "missing" and "belongs to
-    someone else" alike, so a caller probing ids cannot tell them apart.
+    One type for every refusal so each caller translates one error. ``entry``
+    is the same for an entry that is gone and for one of another article, so
+    the answer never tells whether an id exists elsewhere.
     """
 
     def __init__(
@@ -126,6 +131,22 @@ class RunFinalizedError(AppError):
         )
 
 
+class EntryRemovedError(AppError):
+    """An answer was sent for an entry that is no longer in the article.
+
+    Typed 409 (``error.code = "ENTRY_REMOVED"``). It names nobody.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            code=ExtractionErrorCode.ENTRY_REMOVED.value,
+            message=(
+                "This entry was removed by someone in your team. Your answer in it was not saved."
+            ),
+            status_code=409,
+        )
+
+
 class EntriesClosedError(AppError):
     """An entry was to be added or renamed in an article that takes no answers now.
 
@@ -133,15 +154,10 @@ class EntriesClosedError(AppError):
     entry, so whoever settles differences has no door here either.
     """
 
-    def __init__(self, *, comparing: bool) -> None:
+    def __init__(self) -> None:
         super().__init__(
             code=ExtractionErrorCode.ENTRIES_CLOSED.value,
-            message=(
-                "The answers of this article are being compared. Once they are published, "
-                "reopen the article to change its entries."
-                if comparing
-                else "This article is closed for answers. Reopen it to change its entries."
-            ),
+            message="This article is closed for answers. Reopen it to change its entries.",
             status_code=409,
         )
 
@@ -198,7 +214,7 @@ async def hold_open_for_entries(
         )
     )
     if stages and not stages & {ExtractionRunStage.PENDING, ExtractionRunStage.EXTRACT}:
-        raise EntriesClosedError(comparing=ExtractionRunStage.CONSENSUS in stages)
+        raise EntriesClosedError
 
 
 async def open_run_for_write(
@@ -218,24 +234,24 @@ async def open_run_for_write(
         raise TypeError("open_run_for_write: instance_id and field_id travel together")
     run = await load_run_for_update(db, run_id)
     if run is None:
-        raise RunWriteError(f"Run {run_id} not found", reason="missing", run_id=run_id)
-    if run.stage not in expect:
         raise RunWriteError(
-            _stage_message(run, expect), reason="stage", run_id=run_id, stage=run.stage
+            "This form was not found. Reload the page.", reason="missing", run_id=run_id
+        )
+    if run.stage not in expect:
+        logger.info(
+            "run_write_wrong_stage", run_id=str(run_id), stage=run.stage, expected=sorted(expect)
+        )
+        raise RunWriteError(
+            "This article has moved to another step. Reload the page.",
+            reason="stage",
+            run_id=run_id,
+            stage=run.stage,
         )
     if instance_id is not None and field_id is not None:
         await assert_on_coordinate(
             db, run_id=run_id, instance_id=instance_id, field_ids=(field_id,)
         )
     return run
-
-
-def _stage_message(run: ExtractionRun, expect: StageSet) -> str:
-    expected = [stage.value for stage in ExtractionRunStage if stage.value in expect]
-    if len(expected) == 1:
-        return f"Run {run.id} stage is '{run.stage}', not '{expected[0]}'"
-    listed = ", ".join(f"'{stage}'" for stage in expected)
-    return f"Run {run.id} stage is '{run.stage}', not one of {listed}"
 
 
 async def assert_on_coordinate(
@@ -254,28 +270,40 @@ async def assert_on_coordinate(
     result = await db.execute(
         text(
             """
-            SELECT count(DISTINCT f.id)
+            SELECT count(DISTINCT i.id) AS entries, count(DISTINCT f.id) AS fields
             FROM public.extraction_runs r
             JOIN public.extraction_instances i
               ON i.id = :instance_id
              AND i.template_id = r.template_id
              AND i.article_id = r.article_id
-            JOIN public.extraction_entity_types et
-              ON et.id = i.entity_type_id
-            JOIN public.extraction_fields f
-              ON f.id = ANY(:field_ids) AND f.entity_type_id = et.id
+            LEFT JOIN public.extraction_fields f
+              ON f.id = ANY(:field_ids) AND f.entity_type_id = i.entity_type_id
             WHERE r.id = :run_id
             """
         ),
         {"run_id": run_id, "instance_id": instance_id, "field_ids": list(wanted)},
     )
-    if result.scalar() != len(wanted):
+    found = result.one()
+    if found.entries and found.fields == len(wanted):
+        return
+    logger.warning(
+        "run_write_off_coordinate",
+        run_id=str(run_id),
+        instance_id=str(instance_id),
+        field_ids=sorted(str(f) for f in wanted),
+        entry_found=bool(found.entries),
+    )
+    if not found.entries:
         raise RunWriteError(
-            f"Coordinate mismatch: run={run_id} instance={instance_id} "
-            f"field={', '.join(sorted(str(f) for f in wanted))}",
-            reason="coordinate",
+            "This entry is no longer in the article. Reload the page.",
+            reason="entry",
             run_id=run_id,
         )
+    raise RunWriteError(
+        "This question is no longer in this part of the form. Reload the page.",
+        reason="coordinate",
+        run_id=run_id,
+    )
 
 
 async def assert_instance_in_coordinate(
@@ -300,4 +328,8 @@ async def assert_instance_in_coordinate(
         template_id=template_id,
     )
     if found is None:
-        raise RunWriteError(f"Instance {instance_id} not found", reason="coordinate", run_id=None)
+        raise RunWriteError(
+            "This entry is no longer in the article. Reload the page.",
+            reason="entry",
+            run_id=None,
+        )

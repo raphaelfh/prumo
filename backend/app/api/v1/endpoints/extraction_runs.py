@@ -24,6 +24,7 @@ from app.api.v1.endpoints._integrity import (
     is_one_live_run_conflict,
 )
 from app.core.deps import DbSession
+from app.core.error_handler import AppError
 from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
 from app.schemas.extraction_run import (
@@ -65,7 +66,7 @@ from app.services.extraction_run_read_service import (
     list_run_participants,
     scrub_results_ranby,
 )
-from app.services.extraction_run_write import RunWriteError
+from app.services.extraction_run_write import EntryRemovedError, RunWriteError
 from app.services.run_lifecycle_service import (
     CannotReopenRunError,
     CreateRunInputError,
@@ -84,9 +85,11 @@ def _trace(request: Request) -> str | None:
     return getattr(request.state, "trace_id", None)
 
 
-def _run_write_status(exc: RunWriteError) -> int:
-    """A refused coordinate is an unprocessable id (422); a refused stage is 400."""
-    return 422 if exc.reason == "coordinate" else 400
+def _run_write_refusal(exc: RunWriteError) -> AppError | HTTPException:
+    """An entry that is gone is a typed 409, a question off the form 422, a wrong stage 400."""
+    if exc.reason == "entry":
+        return EntryRemovedError()
+    return HTTPException(status_code=422 if exc.reason == "coordinate" else 400, detail=str(exc))
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -262,7 +265,7 @@ async def create_decision(
             field_id=str(body.field_id),
             error=str(e),
         )
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidDecisionError as e:
         logger.warning(
             "hitl_decision_rejected",
@@ -302,7 +305,7 @@ async def keep_published(
             coordinates=[(c.instance_id, c.field_id) for c in body.coordinates],
         )
     except RunWriteError as e:
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidDecisionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     await db.commit()
@@ -379,7 +382,7 @@ async def create_consensus(
             field_id=str(body.field_id),
             error=str(e),
         )
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidConsensusError as e:
         logger.warning(
             "hitl_consensus_rejected",
@@ -511,7 +514,7 @@ async def approve_and_finalize_run(
             run_id=run_id, user_id=current_user_sub
         )
     except RunWriteError as e:
-        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+        raise _run_write_refusal(e) from e
     except InvalidConsensusError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except OptimisticConcurrencyError as e:

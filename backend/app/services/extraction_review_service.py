@@ -99,8 +99,7 @@ class ExtractionReviewService:
                 or proposal.field_id != field_id
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} does not belong to "
-                    f"(run={run_id}, instance={instance_id}, field={field_id})"
+                    "This suggestion does not belong to this question. Reload the page."
                 )
         elif proposal_record_id is not None:
             # D0 (consensus AI trace): any other decision kind may carry the AI
@@ -118,8 +117,7 @@ class ExtractionReviewService:
                 or proposal.source == "human"
             ):
                 raise InvalidDecisionError(
-                    f"proposal_record_id {proposal_record_id} must reference an "
-                    f"AI proposal on (instance={instance_id}, field={field_id})"
+                    "This AI suggestion does not belong to this question. Reload the page."
                 )
         if decision_value == "edit" and value is None:
             raise InvalidDecisionError("decision='edit' requires value")

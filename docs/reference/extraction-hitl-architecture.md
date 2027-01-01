@@ -364,8 +364,10 @@ with `open_run_for_write(db, run_id, expect=<StageSet>, instance_id?, field_id?)
 (`extraction_run_write.py`): `SELECT … FOR UPDATE` refreshed from the locked
 row, a stage gate on a named `ExtractionRunStage` set (`live()`, `editable()`,
 `reviewing()`, `with_current_values()`, `<stage>.only()`), coordinate coherence
-for the (instance, field) pair, one `RunWriteError(reason=missing|stage|coordinate)`.
-`extraction_runs.py` maps a coordinate refusal to 422 and the rest to 400; the
+for the (instance, field) pair, one `RunWriteError(reason=missing|stage|entry|coordinate)`,
+whose text names no id. `extraction_runs.py` answers an entry that is no longer in the run
+with a typed 409 `ENTRY_REMOVED` (the same for an unknown and a foreign id), a question off
+the form with 422 and the rest with 400; the
 section-extraction kickoff maps a finalized run to 409 `RUN_FINALIZED`
 (`RunFinalizedError`), a run in consensus to 409 `RUN_BUSY` (`RunBusyError`)
 and every other refusal to 400. The AI-extraction module

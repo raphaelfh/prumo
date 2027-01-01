@@ -31,10 +31,6 @@ from tests.integration.test_instance_identity import _authenticated, _body
 pytestmark = pytest.mark.asyncio
 
 _REOPEN = "This article is closed for answers. Reopen it to change its entries."
-_COMPARING = (
-    "The answers of this article are being compared. Once they are published, "
-    "reopen the article to change its entries."
-)
 
 
 async def _stage(db: AsyncSession, stage: str) -> None:
@@ -75,12 +71,9 @@ async def _labels(db: AsyncSession, group: UUID) -> list[str]:
     return list(rows.scalars())
 
 
-@pytest.mark.parametrize(
-    ("stage", "message"),
-    [("consensus", _COMPARING), ("finalized", _REOPEN), ("cancelled", _REOPEN)],
-)
+@pytest.mark.parametrize("stage", ["consensus", "finalized", "cancelled"])
 async def test_a_closed_article_takes_no_new_entry_and_no_new_name(
-    db_session: AsyncSession, stage: str, message: str
+    db_session: AsyncSession, stage: str
 ) -> None:
     group, _key, _value = await _group(db_session)
     entry = await _instance(db_session, group, "apparent")
@@ -89,7 +82,7 @@ async def test_a_closed_article_takes_no_new_entry_and_no_new_name(
     for write in (_add(db_session, group), _rename(db_session, entry)):
         with pytest.raises(EntriesClosedError) as refused:
             await write
-        assert (refused.value.code, refused.value.message) == ("ENTRIES_CLOSED", message)
+        assert (refused.value.code, refused.value.message) == ("ENTRIES_CLOSED", _REOPEN)
     assert await _labels(db_session, group) == ["apparent"]
 
 
