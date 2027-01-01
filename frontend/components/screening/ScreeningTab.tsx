@@ -6,7 +6,8 @@
  * mounted, and records enter full text with no write from this browser.
  *
  * What outlives a view is held here: the live region of the record screens, a manager's watch on the
- * project's duplicate check, and the step that follows an answer of the server (`useTakeSteps`).
+ * project's duplicate check, the step that follows an answer of the server (`useTakeSteps`), and what was
+ * chosen in Setup and is not saved.
  *
  * Opened with no view named, it is a manager's duplicates while some wait, else Title & abstract (`Landing`).
  *
@@ -15,7 +16,7 @@
  */
 import {Keyboard, ListChecks, SlidersHorizontal, Underline} from 'lucide-react';
 import {useQuery} from '@tanstack/react-query';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useLocation, useSearchParams} from 'react-router';
 
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
@@ -52,6 +53,7 @@ import {SecondLook} from './title/SecondLook';
 import {SETUP_VIEW, SetupPlaceContext, useSetupPanel} from './title/setupPlace';
 import {SetupView} from './title/SetupView';
 import {TitleRecord} from './title/TitleRecord';
+import {useKeptChoice, WhoDecidesChoiceContext} from './whoDecidesChoice';
 
 const TAB_PARAM = 'screeningTab';
 const CRITERIA_VIEW = 'criteria';
@@ -83,7 +85,13 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   }, [tabChange, refetchConfig]);
 
   let view;
-  if (config) view = <CurrentView key={projectId} projectId={projectId} config={config} check={check} />;
+  if (config) {
+    view = (
+      <KeepsChoice key={projectId}>
+        <CurrentView projectId={projectId} config={config} check={check} />
+      </KeepsChoice>
+    );
+  }
   else if (query.isError) {
     view = (
       <>
@@ -109,6 +117,10 @@ export function ScreeningTab({projectId}: {projectId: string}) {
       {view}
     </>
   );
+}
+
+function KeepsChoice({children}: {children: ReactNode}) {
+  return <WhoDecidesChoiceContext value={useKeptChoice()}>{children}</WhoDecidesChoiceContext>;
 }
 
 /** The Setup button while there is no view, so no panel to hold it. */

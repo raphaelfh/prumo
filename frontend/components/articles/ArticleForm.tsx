@@ -22,6 +22,7 @@ import type {SaveOutcome} from '@/stores/leaveGuard';
 import {canEditArticles} from '@/types/project';
 import {ArticleFileUploadDialogNew} from './ArticleFileUploadDialogNew';
 import {type StagedArticleFile} from './ArticleFilesSection';
+import {dateFieldError, type DateField} from './dateFieldError';
 import {ArticleFormSteps, type ArticleFormStep, type FormStep} from './ArticleFormSteps';
 import {ArticleFormActions, ArticleFormLoadingState} from './ArticleFormHeader';
 import {isScrolledToBottom, resolveActiveStep} from '@/lib/articleFormScrollspy';
@@ -32,6 +33,7 @@ import {AdditionalInfoSection} from './sections/AdditionalInfoSection';
 import {FilesSection} from './sections/FilesSection';
 import {t, tn} from '@/lib/copy';
 import {articleKeys} from '@/lib/query-keys';
+import {invalidateProjectArticles} from '@/lib/query-keys/articles';
 import {invalidateScreening} from '@/lib/query-keys/screening';
 import {triggerDownload} from '@/lib/download';
 import {
@@ -278,10 +280,12 @@ export function ArticleForm({
    * load, so comparing rows directly would report dirty forever and make the
    * host panel's guard fire on every row click.
    */
-  const fingerprintOf = (staged: number) => JSON.stringify({formData, authors: authorsFromRows(authorRows), staged});
-  const {setTyping, setBaseline} = useFormDirty(
-    fingerprintOf(stagedFiles.length),
+  const fingerprint = JSON.stringify({formData, authors: authorsFromRows(authorRows)});
+  const {setTyping, settle} = useFormDirty(
+    fingerprint,
     mode === 'add' || article !== null,
+    // A file that did not land is still unsaved.
+    stagedFiles.length > 0,
     onDirtyChange,
   );
 
@@ -404,41 +408,14 @@ export function ArticleForm({
     }, [loading, mode, articleId]);
 
     // Date field validation
-  const validateDateField = (field: 'publication_year' | 'publication_month' | 'publication_day', value: string): string | undefined => {
-    if (!value || value.trim() === '') {
-        // Empty field is valid (optional)
-      setValidationErrors(prev => ({ ...prev, [field]: undefined }));
-      return undefined;
-    }
-
-    const num = parseInt(value.trim(), 10);
-    if (isNaN(num)) {
-        const error = t('articles', 'validNumber');
-      setValidationErrors(prev => ({ ...prev, [field]: error }));
-      return error;
-    }
-
-    let error: string | undefined;
-    if (field === 'publication_month') {
-      if (num < 1 || num > 12) {
-          error = t('articles', 'monthBetween');
-      }
-    } else if (field === 'publication_day') {
-      if (num < 1 || num > 31) {
-          error = t('articles', 'dayBetween');
-      }
-    } else if (field === 'publication_year') {
-      if (num < 1600 || num > 2500) {
-          error = t('articles', 'yearRange');
-      }
-    }
-
+  const validateDateField = (field: DateField, value: string): string | undefined => {
+    const error = dateFieldError(field, value);
     setValidationErrors(prev => ({ ...prev, [field]: error }));
     return error;
   };
 
     // Handler for date field changes with validation
-  const handleDateFieldChange = (field: 'publication_year' | 'publication_month' | 'publication_day', value: string) => {
+  const handleDateFieldChange = (field: DateField, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     validateDateField(field, value);
   };
@@ -592,8 +569,7 @@ export function ArticleForm({
 
     setSaving(false);
 
-    // A file that did not land is still unsaved.
-    setBaseline(fingerprintOf(0));
+    const editedSince = settle(fingerprint);
 
     if (failedIds.length > 0) {
       // The row persisted, so the sheet MUST stay open: these `File` objects
@@ -606,6 +582,12 @@ export function ArticleForm({
     }
 
     toast.success(isCreating ? t('articles', 'articleCreatedSuccess') : t('articles', 'articleUpdatedSuccess'));
+
+    if (editedSince) {
+      // Closing would drop what was typed during the save: the form stays, and the list behind it is read again.
+      void invalidateProjectArticles(queryClient, projectId);
+      return 'saved';
+    }
 
     onComplete?.();
     if (mode === 'add') {
@@ -778,6 +760,7 @@ export function ArticleForm({
                             onConfirmDelete={handleDeleteFile}
                             onAddFiles={() => setShowFileUpload(true)}
                             canEdit={canEditFiles}
+                            saving={saving}
                         />
                     </div>
                 </main>

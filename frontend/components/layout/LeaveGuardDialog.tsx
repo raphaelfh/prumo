@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {Button} from '@/components/ui/button';
-import {confirmLeave, forgetExit, noteRefusal, saveAndLeave} from '@/hooks/useLeaveGuard';
+import {confirmLeave, forgetExit, noteRefusal, saveAndLeave, useGuardedHistory} from '@/hooks/useLeaveGuard';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {anyUnsavedAnswer, watchRefusals, watchUnsavedAnswers} from '@/lib/screening/answerQueues';
 import {noticeText} from '@/lib/screening/notices';
@@ -38,6 +38,7 @@ function lossText(edits: boolean, text: boolean, answers: boolean, strategy: boo
 }
 
 export const LeaveGuardDialog: React.FC = () => {
+  useGuardedHistory();
   const location = useLocation();
   const {pathname} = location;
   const {projectId, activeSection} = useShellLocation();
@@ -98,13 +99,17 @@ export const LeaveGuardDialog: React.FC = () => {
   const armed = holdsEdits || holdsText || holdsAnswers || holdsStrategy;
   useEffect(() => {
     if (!armed) return undefined;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const warn = (event: BeforeUnloadEvent) => {
+      // What saves itself is sent as the tab closes.
+      const waits = useLeaveGuardStore.getState().pages.some((page) => !page.savesItself());
+      if (waits || holdsText || holdsAnswers || holdsStrategy) event.preventDefault();
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [armed]);
+  }, [armed, holdsText, holdsAnswers, holdsStrategy]);
 
   return (
-    <AlertDialog open={loss !== null} onOpenChange={(next) => !next && forgetExit()}>
+    <AlertDialog open={loss !== null && !waiting?.quiet} onOpenChange={(next) => !next && forgetExit()}>
       <AlertDialogContent
         // Three answers do not fit the width of two.
         size={canSave ? 'md' : 'sm'}

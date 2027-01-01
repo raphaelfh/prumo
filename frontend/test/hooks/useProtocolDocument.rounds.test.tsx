@@ -262,6 +262,19 @@ describe('useProtocolDocument, fix round', () => {
     expect(h.result.current.doc.ledger.refused).toBeNull();
   });
 
+  it('9. without a connection Save says so and keeps the edits', async () => {
+    const h = setup();
+    server.use(http.patch(ROUTE, () => HttpResponse.error()));
+    await type(h, 'title', 'mine');
+    await act(async () => {
+      expect(await h.result.current.doc.save('')).toBe('failed');
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      'prumo could not be reached. Your text is kept. Check your internet connection and try again.',
+    );
+    expect(h.result.current.title.value).toBe('mine');
+  });
+
   it('9. a stale restore whose reload fails says so', async () => {
     const h = setup();
     h.fake.externalWrite({[TITLE]: 'by an agent'});

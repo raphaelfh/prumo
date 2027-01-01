@@ -188,6 +188,19 @@ export function useAutoSaveProposals(
   // The same count, readable when a save ends, and what was said: once, until it is something else.
   const failuresRef = useRef(0);
   const toldRef = useRef('');
+  // Nothing tries again once the article is closed, so nothing may say it does.
+  const onScreenRef = useRef(true);
+  const promiseRef = useRef<string | number | undefined>(undefined);
+  const takeBackPromise = () => {
+    if (promiseRef.current !== undefined) toast.dismiss(promiseRef.current);
+    promiseRef.current = undefined;
+  };
+  useEffect(() => {
+    onScreenRef.current = true;
+    return () => {
+      onScreenRef.current = false;
+    };
+  }, []);
 
   // Refs mirror the latest props so lifecycle handlers (pagehide,
   // unmount cleanup) read fresh values without closing over a stale
@@ -271,7 +284,8 @@ export function useAutoSaveProposals(
     const currentRunId = runIdRef.current;
     const currentScopeKey = scopeKeyRef.current;
     const currentRun = { runId: currentRunId, scopeKey: currentScopeKey };
-    const isCurrent = () => runIdRef.current === currentRunId && scopeKeyRef.current === currentScopeKey;
+    const isCurrent = () =>
+      onScreenRef.current && runIdRef.current === currentRunId && scopeKeyRef.current === currentScopeKey;
     const currentEnabled = enabledRef.current;
     const currentStage = stageRef.current;
     const currentValues = valuesRef.current;
@@ -410,12 +424,13 @@ export function useAutoSaveProposals(
             const final = isFinal(err);
             const told =
               err instanceof SaveRefused ? message : final ? finalSaveText(err) : t('extraction', 'errors_autoSaveFailed');
-            if (asked || failuresRef.current === 0 || told !== toldRef.current) toast.error(told);
+            if (asked || failuresRef.current === 0 || told !== toldRef.current) promiseRef.current = toast.error(told);
             toldRef.current = told;
             failuresRef.current += 1;
             patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current, final });
           } else {
             // The flush of an article already left: nothing on screen shows it.
+            takeBackPromise();
             toast.error(t('runs', 'saveFailedElsewhere'));
           }
           // Resolve to `false` (not reject) so fire-and-forget callers
@@ -607,6 +622,7 @@ export function useAutoSaveProposals(
     unsaved: status.failures > 0 && stage !== 'finalized',
     discard: () => {
       discardedRef.current = valuesRef.current;
+      takeBackPromise();
     },
     hasUnsavedChanges,
     saveNow,

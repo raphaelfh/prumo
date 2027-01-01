@@ -3,7 +3,7 @@
  * `ApiError.code` wins; else the status decides. A mapped key never carries a `{{…}}`
  * placeholder: `screeningErrorMessage` fills nothing, so one would reach the user literally.
  */
-import {ApiError} from '@/integrations/api/client';
+import {ApiError, isNoConnection} from '@/integrations/api/client';
 import {engineProblemOfCode, engineProblemSentence} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
@@ -67,6 +67,7 @@ export function screeningErrorMessage(error: unknown): string {
     if (known) return t('screening', known[0]);
     const problem = engineProblemOfCode(error.code);
     if (problem) return engineProblemSentence(problem);
+    if (isNoConnection(error)) return t('common', 'errors_connectionError');
     if (error.status === 403) return t('screening', 'errorForbidden');
     if (error.status === 404) return t('screening', 'errorNotFound');
   }

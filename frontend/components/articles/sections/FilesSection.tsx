@@ -30,6 +30,7 @@ interface FilesSectionProps {
     onConfirmDelete: () => void;
     onAddFiles: () => void;
     canEdit: boolean;
+    saving: boolean;
 }
 
 export function FilesSection({
@@ -45,6 +46,7 @@ export function FilesSection({
     onConfirmDelete,
     onAddFiles,
     canEdit,
+    saving,
 }: FilesSectionProps) {
     return (
         <section id="article-section-files" className="scroll-mt-4 space-y-1">
@@ -62,6 +64,7 @@ export function FilesSection({
                     onConfirmDelete={onConfirmDelete}
                     onAddFiles={onAddFiles}
                     canEdit={canEdit}
+                    saving={saving}
                 />
             </SettingsSection>
         </section>

@@ -125,6 +125,12 @@ describe('screeningErrorMessage', () => {
     expect(answerFailure(error)).toBe('stay');
   });
 
+  it('without a connection it says that, and the answer can be sent again', () => {
+    const error = new ApiError('NETWORK_ERROR', 'x', 0);
+    expect(screeningErrorMessage(error)).toBe('prumo could not be reached. Check your internet connection and try again.');
+    expect(answerFailure(error)).toBe('send_again');
+  });
+
   it('falls back by status', () => {
     expect(screeningErrorMessage(new ApiError('UNKNOWN', 'x', 403))).toBe(
       'You do not have permission to do this.',

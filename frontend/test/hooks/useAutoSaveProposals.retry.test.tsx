@@ -7,7 +7,7 @@ vi.mock('@/integrations/api', () => ({
 }));
 
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
 }));
 
 vi.mock('@/lib/copy', () => ({
@@ -139,5 +139,27 @@ describe('useAutoSaveProposals — after a failed save', () => {
     expect(apiClientMock).toHaveBeenCalledWith('/api/v1/runs/run-1/decisions', expect.anything());
     expect(toast.error).toHaveBeenCalledWith('saveFailedElsewhere');
     expect(result.current).toMatchObject({ saveState: 'idle', error: null, unsaved: false });
+  });
+
+  it('does not promise another try once the article is closed: the message that did goes', async () => {
+    vi.mocked(toast.error).mockReturnValueOnce('promise');
+    const { unmount } = await failed();
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['errors_autoSaveFailed']]);
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(vi.mocked(toast.error).mock.calls.slice(1)).toEqual([['saveFailedElsewhere']]);
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith('promise');
+  });
+
+  it('takes the promise back when the person leaves without saving, and sends nothing', async () => {
+    vi.mocked(toast.error).mockReturnValueOnce('promise');
+    vi.mocked(toast.dismiss).mockClear();
+    const { result, unmount } = await failed();
+    act(() => result.current.discard());
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith('promise');
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(apiClientMock).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });

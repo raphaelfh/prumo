@@ -5,6 +5,7 @@ import {http} from 'msw';
 import {use, useEffect} from 'react';
 import {MemoryRouter, useLocation, useNavigate, useSearchParams, type NavigateFunction} from 'react-router';
 
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {SidePanelSlot} from '@/components/layout/SidePanel';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
 import {ScreeningTab} from '@/components/screening/ScreeningTab';
@@ -12,6 +13,7 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {ProjectProvider} from '@/contexts/ProjectContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningOrderRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
@@ -165,11 +167,15 @@ function Header() {
 }
 /** As the browser's Back would. */
 export let navigate: NavigateFunction;
+/** As a link of the shell would: it asks when something would be lost. */
+export let leave: ReturnType<typeof useGuardedNavigate>;
 function Navigator() {
   const go = useNavigate();
+  const ask = useGuardedNavigate();
   useEffect(() => {
     navigate = go;
-  }, [go]);
+    leave = ask;
+  }, [go, ask]);
   return null;
 }
 /** While set, another section cannot be drawn: the press is made and Screening is still on screen. */
@@ -195,6 +201,7 @@ export function open(place = '') {
         <MemoryRouter initialEntries={['/projects/p1?tab=articles', `/projects/p1?tab=screening${place && `&${place}`}`]} initialIndex={1}>
         <ProjectProvider>
           <Navigator />
+          <LeaveGuardDialog />
           <SidebarProvider>
             <HeaderActionsProvider>
               <div>

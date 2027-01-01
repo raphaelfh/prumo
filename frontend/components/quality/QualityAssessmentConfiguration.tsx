@@ -38,6 +38,7 @@ import { useComparisonPermissions } from "@/hooks/shared/useComparisonPermission
 import { ManagerReviewVisibilityToggle } from "@/components/runs/ManagerReviewVisibilityToggle";
 import { TemplateInstructionControl } from "@/components/extraction/TemplateInstructionControl";
 import { TemplateInstructionPane } from "@/components/extraction/TemplateInstructionPane";
+import type { SetInstructionDraft } from "@/hooks/extraction/useTemplateInstruction";
 import { TemplateConfigPublishControls } from "@/components/extraction/template-config/TemplateConfigPublishControls";
 import { publishBlockersOf } from "@/components/extraction/template-config/publishBlockers";
 
@@ -71,8 +72,15 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
     null,
   );
   const [drafts, setDrafts] = useState<Record<string, string | null>>({});
-  const setDraft = (templateId: string, draft: string | null) =>
-    setDrafts((prev) => ({ ...prev, [templateId]: draft }));
+  const setDraft = (
+    templateId: string,
+    change: Parameters<SetInstructionDraft>[0],
+  ) =>
+    setDrafts((prev) => ({
+      ...prev,
+      [templateId]:
+        typeof change === "function" ? change(prev[templateId] ?? null) : change,
+    }));
 
   // Per-kind manager review-visibility (blind toggle). Manager-only; for a
   // manager `canSeeOthers` mirrors the persisted
@@ -206,8 +214,8 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                           projectId={projectId}
                           templateId={activeClone.id}
                           draft={drafts[activeClone.id] ?? null}
-                          onDraftChange={(draft) =>
-                            setDraft(activeClone.id, draft)
+                          onDraftChange={(change) =>
+                            setDraft(activeClone.id, change)
                           }
                           expanded={instructionOpenFor === activeClone.id}
                           onActivate={() =>
@@ -245,8 +253,8 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                             projectId={projectId}
                             templateId={activeClone.id}
                             draft={drafts[activeClone.id] ?? null}
-                            onDraftChange={(draft) =>
-                              setDraft(activeClone.id, draft)
+                            onDraftChange={(change) =>
+                              setDraft(activeClone.id, change)
                             }
                           />
                         </div>

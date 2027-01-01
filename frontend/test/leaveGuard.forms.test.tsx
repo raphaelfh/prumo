@@ -218,6 +218,29 @@ describe('The profile', () => {
     expect(saveProfile).toHaveBeenCalled();
   });
 
+  it('what is typed while the name is saved stays, and is asked about', async () => {
+    let end = () => undefined as void;
+    vi.mocked(saveProfile).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          end = () => resolve({ok: true, data: undefined} as Awaited<ReturnType<typeof saveProfile>>);
+        }),
+    );
+    mount(<UserSettings />, '/settings');
+    const name = await screen.findByDisplayValue('Ada');
+    await userEvent.type(name, ' L');
+    await press('Save changes');
+    await userEvent.type(name, 'ovelace');
+    end();
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(name).toHaveValue('Ada Lovelace');
+    await leave();
+    expect(question()).toBeInTheDocument();
+    await press('Save and leave');
+    await left();
+    expect(saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({fullName: 'Ada Lovelace'}));
+  });
+
   it('a saved name asks nothing', async () => {
     mount(<UserSettings />, '/settings');
     await userEvent.type(await screen.findByDisplayValue('Ada'), ' L');

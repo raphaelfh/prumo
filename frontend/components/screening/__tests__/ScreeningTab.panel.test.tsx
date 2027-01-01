@@ -2,7 +2,7 @@
  * The right panel of the Screening tab: Key terms and Setup. The real tab, as in `ScreeningTab.test.tsx`;
  * only the API is mocked. Real English copy.
  */
-import {cleanup, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -31,13 +31,16 @@ import {
   backend,
   button,
   FULL_TEXT,
+  leave,
   open,
+  POLICY_URL,
   press,
   SCREENS,
   setupButton,
   setupPanel,
   togglePanel,
 } from '@/test/helpers/screeningTab';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {HOME, keepTerms, serveTerms} from '@/test/helpers/keyTerms';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
@@ -301,5 +304,54 @@ describe('ScreeningTab: Setup and the panel', () => {
     await waitFor(() => expect(state.answers).toHaveLength(1));
     // An S or D pressed under Setup would have come first, and left no group for this one.
     expect(state.answers[0]).toMatchObject({same: [], different: ['b1']});
+  });
+});
+
+describe('ScreeningTab: a choice in Setup that is not saved', () => {
+  const choose = async () => {
+    await SCREENS.list();
+    await userEvent.click(setupButton());
+    await userEvent.click(within(await setupPanel()).getAllByRole('radio', {name: /^Two people decide/})[0]);
+  };
+  const question = () => screen.findByRole('alertdialog');
+
+  it('before anything is chosen, leaving asks nothing', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=title_abstract');
+    await SCREENS.list();
+    await userEvent.click(setupButton());
+    await within(await setupPanel()).findAllByRole('radio', {name: /^Two people decide/});
+    expect(useLeaveGuardStore.getState().pages).toEqual([]);
+  });
+
+  it('asks before another section, and Save and leave saves it', async () => {
+    const saves: unknown[] = [];
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    server.use(
+      http.put(POLICY_URL, async ({request}) => {
+        saves.push(await request.json());
+        return ok({title_abstract: null, full_text: null, reviewer_capable: 2, can_remove_full_text: true});
+      }),
+    );
+    open('screeningTab=title_abstract');
+    await choose();
+    await waitFor(() => expect(useLeaveGuardStore.getState().pages[0]?.canSave()).toBe(true));
+    act(() => leave('/projects/p1?tab=articles'));
+    await userEvent.click(within(await question()).getByRole('button', {name: 'Save and leave'}));
+    expect(await screen.findByText('Another section')).toBeInTheDocument();
+    expect(saves).toMatchObject([{title_abstract: 'two_people'}]);
+  });
+
+  it('another view of Screening keeps it and asks nothing', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=title_abstract');
+    await choose();
+    act(() => leave('/projects/p1?tab=screening&screeningTab=duplicates'));
+    await waitFor(() => expect(address()).toContain('duplicates'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(useLeaveGuardStore.getState().pages).toHaveLength(1));
+    act(() => leave('/projects/p1?tab=articles'));
+    expect(await question()).toBeInTheDocument();
+    expect(address()).toContain('duplicates');
   });
 });

@@ -486,3 +486,11 @@
         color: CanvasText;
     }
 }
+
+/* A question on a phone stands at the bottom, where the messages do (`ui/sonner.tsx`): while it is open they
+   stand at the top, off its answers. Important, because `useMessagesAbove` writes the same name on the element. */
+@media (width < 40rem) {
+    :root:has([role="alertdialog"][data-state="open"]) {
+        --message-floor: calc(100dvh - 120px) !important;
+    }
+}

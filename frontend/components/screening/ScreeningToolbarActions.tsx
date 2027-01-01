@@ -2,8 +2,7 @@
  * What a phase's page offers beside its records: the way to the included reports, and "Export excluded reports"
  * (every member). Which ones render is the caller's call.
  */
-import {Link} from 'react-router';
-
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Button} from '@/components/ui/button';
 import {useProject} from '@/contexts/ProjectContext';
 import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
@@ -20,7 +19,7 @@ export function OpenIncludedReportsLink({projectId}: {projectId: string}) {
   if (!included.data || included.data.screening === 'unconfigured' || included.data.count === 0) return null;
   return (
     <Button asChild variant="outline" size="sm" className="shrink-0">
-      <Link to={`/projects/${projectId}?tab=extraction&scope=included`}>{t('scope', 'openIncluded')}</Link>
+      <GuardedLink to={`/projects/${projectId}?tab=extraction&scope=included`}>{t('scope', 'openIncluded')}</GuardedLink>
     </Button>
   );
 }

@@ -54,6 +54,8 @@ interface ArticleFilesSectionProps {
     onAddFiles: () => void;
     /** False for a read-only viewer: the row policy refuses their delete, so the control is not offered. */
     canEdit: boolean;
+    /** The files of a save are fixed while it runs: one added or taken out now would be lost, or sent all the same. */
+    saving: boolean;
 }
 
 export function ArticleFilesSection({
@@ -69,6 +71,7 @@ export function ArticleFilesSection({
                                         onConfirmDelete,
                                         onAddFiles,
                                         canEdit,
+                                        saving,
                                     }: ArticleFilesSectionProps) {
     return (
         <>
@@ -88,6 +91,7 @@ export function ArticleFilesSection({
                             size="sm"
                             variant="outline"
                             className="shrink-0"
+                            disabled={saving}
                             onClick={onAddFiles}
                         >
                             <Plus className="mr-1.5 h-3.5 w-3.5"/>
@@ -129,6 +133,7 @@ export function ArticleFilesSection({
                                     <IconButton
                                         label={t('articles', 'stagedRemoveAria')}
                                         className="text-destructive hover:text-destructive"
+                                        disabled={saving}
                                         onClick={() => onRemoveStaged(staged.id)}
                                         icon={<Trash2 />}
                                     />

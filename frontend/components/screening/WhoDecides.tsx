@@ -11,9 +11,9 @@
  * the policy endpoints are a manager's.
  */
 import {useId, useState, type FormEvent, type ReactNode} from 'react';
-import {Link} from 'react-router';
 import {toast} from 'sonner';
 
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {SettingsActions, SettingsGroup} from '@/components/settings';
@@ -42,11 +42,13 @@ import type {
   ScreeningPolicyPreview,
   ScreeningPolicyRead,
 } from '@/services/screeningService';
+import type {SaveOutcome} from '@/stores/leaveGuard';
 
 import {ConsentOffer} from './ai/ConsentOffer';
 import {CriteriaLink, LINK, OfferProblem} from './ai/OfferProblem';
 import {LoadingState} from './ScreeningParts';
 import {useSetupPlace} from './title/setupPlace';
+import {NO_CHOICE, useGuardChoice, useWhoDecidesChoice} from './whoDecidesChoice';
 
 type Decides = ScreeningPolicyChange['title_abstract'];
 type Phase = keyof ScreeningPolicyChange;
@@ -161,9 +163,9 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout
                 {option === 'two_people' && reason !== null && (
                   <div className="text-[13px]">
                     {/* This form is a manager's, and only managers invite. */}
-                    <Link to={{search: '?tab=settings&section=team'}} className={LINK}>
+                    <GuardedLink to={{search: '?tab=settings&section=team'}} className={LINK}>
                       {t('invitations', 'formTitle')}
-                    </Link>
+                    </GuardedLink>
                   </div>
                 )}
                 {option === 'ai_first' && reason !== null && (
@@ -376,9 +378,9 @@ function AiTick({isOn, isWithoutCriteria, disabled, onChange, children}: AiTickP
 }
 
 function PolicyForm({projectId, config, read}: {projectId: string; config: ScreeningConfigRead; read: ScreeningPolicyRead}) {
-  const [picked, setPicked] = useState<Partial<ScreeningPolicyChange>>({});
-  const [pickedAi, setPickedAi] = useState<boolean | null>(null);
-  const [pickedFirst, setPickedFirst] = useState<boolean | null>(null);
+  const kept = useWhoDecidesChoice();
+  const {choice, setChoice} = kept;
+  const {picked} = choice;
   const [confirming, setConfirming] = useState(false);
   // Held here, not in the dialog: it outlives the preview that a refused save refetches.
   const [mark, setMark] = useState(true);
@@ -396,9 +398,9 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
   const {isOpen} = useSetupPlace();
   const storedAi = read.title_abstract?.ai_match ?? false;
   const storedFirst = storedAi && read.title_abstract?.match_shows === 'before';
-  const isFirst = pickedFirst ?? storedFirst;
+  const isFirst = choice.aiFirst ?? storedFirst;
   const isOnly = change.title_abstract === 'ai_only';
-  const isAi = isFirst || isOnly || (pickedAi ?? storedAi);
+  const isAi = isFirst || isOnly || (choice.ai ?? storedAi);
   // An older server sends no such field, and takes none.
   const aiChange = config.ai && isAi !== storedAi ? isAi : null;
   const showsChange = isFirst !== storedFirst;
@@ -413,9 +415,9 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
     (aiChange !== true || consent !== undefined) &&
     !save.isPending;
 
-  const send = (confirmedAffected: number | null) => {
+  const send = (confirmedAffected: number | null): Promise<SaveOutcome> => {
     setConfirming(false);
-    save.mutate(
+    return save.mutateAsync(
       {
         ...change,
         expected_title_abstract_id: read.title_abstract?.id ?? null,
@@ -435,22 +437,24 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
       {
         onSuccess: () => {
           toast.success(t('screening', 'configSavedToast'));
-          setPicked({});
-          setPickedAi(null);
-          setPickedFirst(null);
+          setChoice(NO_CHOICE);
         },
         onError: (error) => {
           if (!isForbidden(error)) toast.error(screeningErrorMessage(error));
         },
       },
-    );
+    ).then(() => 'saved', () => 'failed');
   };
+  // Only what the person chose: before the first choice the form proposes one, which is nothing to lose.
+  const hasChosen = choice !== NO_CHOICE && (changed || aiChange !== null || showsChange);
+  const asksFirst = current !== undefined && current.affected > 0;
+  useGuardChoice(kept, hasChosen, isReady && !asksFirst ? () => send(null) : undefined);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!isReady) return;
-    if (current && current.affected > 0) setConfirming(true);
-    else send(null);
+    if (asksFirst) setConfirming(true);
+    else void send(null);
   };
 
   if (save.isError && isForbidden(save.error)) {
@@ -470,8 +474,12 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
   const firstAbout =
     offered || (showsChange && <p className="text-[13px] text-foreground">{t('screeningAi', 'firstReads')}</p>);
   const pick = (phase: Phase, line: Line) => {
-    if (phase === 'title_abstract') setPickedFirst(line === 'ai_first');
-    setPicked((previous) => ({...previous, [phase]: line === 'ai_first' ? 'one_person' : line}));
+    const decides = line === 'ai_first' ? 'one_person' : line;
+    setChoice((previous) => ({
+      ...previous,
+      picked: {...previous.picked, [phase]: decides},
+      aiFirst: phase === 'title_abstract' ? line === 'ai_first' : previous.aiFirst,
+    }));
   };
   // The server that has it says what the match shows.
   const hasFirst = config.ai?.title_abstract.shows !== undefined;
@@ -489,7 +497,7 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
         onChange={(line) => pick('title_abstract', line)}
       >
         {config.ai && !isFirst && !isOnly && (
-          <AiTick isOn={isAi} isWithoutCriteria={isWithoutCriteria} disabled={save.isPending} onChange={setPickedAi}>
+          <AiTick isOn={isAi} isWithoutCriteria={isWithoutCriteria} disabled={save.isPending} onChange={(ai) => setChoice((previous) => ({...previous, ai}))}>
             {offered}
           </AiTick>
         )}
@@ -530,7 +538,7 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
           onMarkChange={setMark}
           open={confirming && current.affected > 0}
           onClose={() => setConfirming(false)}
-          onConfirm={() => send(current.affected)}
+          onConfirm={() => void send(current.affected)}
         />
       )}
     </form>
