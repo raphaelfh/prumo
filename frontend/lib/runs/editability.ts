@@ -16,8 +16,8 @@ export function mayAnswer(runDetail: RunViewResponse | undefined, role: string |
   return role !== 'viewer' && runDetail?.removed_duplicate?.takes_answers !== false;
 }
 
-/** Somebody who only reads sees the answers once the article is published. Until then there is no answer
- * to show them, which is not the same as none given: the form is not drawn. */
+/** Somebody who only reads sees the answers once the server shows them (`peers_revealed`): when the article is
+ * published. Until then there is no answer to show, which is not the same as none given: the form is not drawn. */
 export function answersWithheld(runDetail: RunViewResponse | undefined, role: string | null | undefined): boolean {
-  return role === 'viewer' && !!runDetail && runDetail.run.stage !== 'finalized' && runDetail.current_values.length === 0;
+  return role === 'viewer' && !!runDetail && !runDetail.peers_revealed && runDetail.current_values.length === 0;
 }
