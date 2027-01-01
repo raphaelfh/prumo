@@ -1,6 +1,6 @@
 /**
  * What a picked file is, when no import can read it, and how to make one that
- * can be read. Both file dialogs show it.
+ * can be read. Both file dialogs show it in their `DialogError`, which announces it.
  */
 import {t} from '@/lib/copy';
 import type {FileFormat, UnreadableFormat} from '@/lib/search/referenceFile';
@@ -36,9 +36,9 @@ function sentences(format: FileFormat): {what: string; how: string | null} {
 export function ImportFileProblem({format}: {format: FileFormat}) {
   const {what, how} = sentences(format);
   return (
-    <div role="alert" className="space-y-1 text-[13px]">
-      <p className="text-destructive">{what}</p>
+    <>
+      <p>{what}</p>
       {how && <p className="text-foreground">{how}</p>}
-    </div>
+    </>
   );
 }

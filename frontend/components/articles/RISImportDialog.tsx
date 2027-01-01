@@ -13,6 +13,7 @@ import {
     DialogBody,
     DialogContent,
     DialogDescription,
+    DialogError,
     DialogFooter,
     DialogHeader,
     DialogTitle,
@@ -468,20 +469,6 @@ export function RISImportDialog({
                         <FileSeenNotice seen={seen}/>
                     )}
 
-                    {otherFileOfLost && (
-                        <p className="text-sm text-destructive" role="alert">
-                            {t('search', 'errLost')}
-                        </p>
-                    )}
-
-                    {withoutRecords && <ImportFileProblem format={withoutRecords}/>}
-
-                    {alert && (
-                        <p className="text-sm text-destructive" role="alert">
-                            {alert}
-                        </p>
-                    )}
-
                     {importing && (
                         <div className="space-y-1">
                             <Progress
@@ -564,6 +551,14 @@ export function RISImportDialog({
                         </div>
                     )}
                 </DialogBody>
+
+                {(otherFileOfLost || withoutRecords || alert) && (
+                    <DialogError>
+                        {otherFileOfLost && <p>{t('search', 'errLost')}</p>}
+                        {withoutRecords && <ImportFileProblem format={withoutRecords}/>}
+                        {alert && <p>{alert}</p>}
+                    </DialogError>
+                )}
 
                 <DialogFooter>
                     {finished ? (

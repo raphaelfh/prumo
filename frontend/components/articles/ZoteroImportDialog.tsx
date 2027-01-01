@@ -4,7 +4,7 @@
 
 import {useEffect, useRef, useState} from 'react';
 import {GuardedLink} from '@/components/layout/GuardedLink';
-import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
+import {Dialog, DialogBody, DialogContent, DialogDescription, DialogError, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -442,7 +442,7 @@ export function ZoteroImportDialog({
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm gap-2">
-                  {/* A failure is told once, by the alert below. */}
+                  {/* A failure is told once, by the alert beside the buttons. */}
                   <span className="truncate flex-1">{progress.phase === 'error' ? null : progress.message}</span>
                   <span className="text-muted-foreground shrink-0">
                     {progress.total > 0 ? `${progress.current}/${progress.total}` : "—"}
@@ -529,15 +529,6 @@ export function ZoteroImportDialog({
                 </Alert>
               )}
 
-              {progress.phase === 'error' && (
-                <Alert variant="destructive">
-                  <XCircle className="h-4 w-4" />
-                  <AlertDescription>
-                    {progress.message}
-                  </AlertDescription>
-                </Alert>
-              )}
-
               {progress.truncatedAt !== undefined && (
                 <Alert>
                   <Info className="h-4 w-4" />
@@ -549,6 +540,8 @@ export function ZoteroImportDialog({
             </div>
           )}
         </DialogBody>
+
+        {currentStep === 'importing' && progress?.phase === 'error' && <DialogError>{progress.message}</DialogError>}
 
         <DialogFooter className="sm:justify-between">
           <div className="flex items-center gap-2">

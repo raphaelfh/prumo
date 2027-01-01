@@ -233,7 +233,10 @@ describe('RISImportDialog write path', () => {
 
     await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Reviewer role required');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Reviewer role required');
+    // Outside the part that scrolls, next to the buttons.
+    expect(alert.parentElement).toBe(screen.getByRole('dialog'));
     expect(screen.getByRole('button', {name: 'Continue'})).toBeEnabled();
     expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.byProject('p1')});
     expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project('p1')});
@@ -487,6 +490,7 @@ describe('RISImportDialog telling what went in', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(what);
     expect(alert).toHaveTextContent(how);
+    expect(alert.parentElement).toBe(screen.getByRole('dialog'));
     expect(screen.queryByText(/could not be read$/)).toBeNull();
   });
 

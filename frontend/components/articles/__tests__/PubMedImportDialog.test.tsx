@@ -118,12 +118,19 @@ beforeEach(() => {
   usePubmedImportRuns.setState({runs: {}});
 });
 
+/** Outside the part that scrolls, next to the buttons: seen from any place in a long dialog. */
+function expectBesideTheButtons(alert: HTMLElement) {
+  expect(alert.parentElement).toBe(screen.getByRole('dialog'));
+}
+
 describe('PubMedImportDialog input', () => {
   it('blocks invalid PMIDs before any request', async () => {
     const user = userEvent.setup();
     renderDialog();
     await paste(user, '12 abc');
-    expect(await screen.findByText('These are not PMIDs: abc')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('These are not PMIDs: abc');
+    expectBesideTheButtons(alert);
     expect(screen.queryByText(/\{\{list\}\}/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check'})).toBeDisabled();
   });
@@ -151,9 +158,9 @@ describe('PubMedImportDialog input', () => {
       screen.getByLabelText('Drop the PubMed file here, or choose it'),
       new File(['Title,DOI\nA,10.1/x\n'], 'x.csv'),
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This file is a table without PMIDs (.csv). prumo cannot read it.',
-    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This file is a table without PMIDs (.csv). prumo cannot read it.');
+    expectBesideTheButtons(alert);
     expect(screen.getByRole('button', {name: 'Check'})).toBeDisabled();
   });
 

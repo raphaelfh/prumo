@@ -88,7 +88,10 @@ describe("ZoteroImportDialog ended run", () => {
         hookValue.progress = progressAt("error");
         await startImport();
 
-        expect(screen.getByRole("alert")).toHaveTextContent("status line");
+        const alert = screen.getByRole("alert");
+        expect(alert).toHaveTextContent("status line");
+        // Outside the part that scrolls, next to the buttons.
+        expect(alert.parentElement).toBe(screen.getByRole("dialog"));
         expect(screen.getAllByText("status line")).toHaveLength(1);
     });
 
