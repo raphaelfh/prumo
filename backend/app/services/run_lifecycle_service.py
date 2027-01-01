@@ -539,7 +539,7 @@ class RunLifecycleService:
         per coordinate via the normal consensus flow).
 
         The new Run lands in stage=EXTRACT so the form can immediately
-        record decisions over the seeded proposals.
+        record decisions.
         """
         # Lock the parent run for the duration of the transaction so two
         # concurrent reopen requests serialise. Inside the locked section
@@ -625,8 +625,9 @@ class RunLifecycleService:
         await self.db.refresh(new_run)
 
         # 3. Seed: each PublishedState in the old run becomes a system
-        #    ProposalRecord in the new run. The form sees them as the
-        #    starting point and the user can keep / edit / reject.
+        #    ProposalRecord in the new run: nobody's answer yet. The form
+        #    shows it as "Published before" and a reviewer keeps it as their
+        #    own decision (``ExtractionReviewService.keep_published``).
         old_published = (
             (
                 await self.db.execute(

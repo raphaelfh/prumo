@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
@@ -50,7 +50,13 @@ QA parks in `consensus` too since ADR-0018 (amended into ADR-0017 on 2026-09-10)
 The discard is deliberate (constitution §IX reconciliation) and confirmed in
 the UI — see [ADR-0017](../adr/0017-reopen-consensus-to-extract.md). Distinct from
 the `finalized` reopen (`reopen_run` / `POST /runs/{id}/reopen`), which forks a
-*new* child run.
+*new* child run. The child carries what was published as `source='system'`
+proposals. They are nobody's answer (in either kind: consensus and publishing
+read decisions only), so the form shows each as "Published before" and a reviewer
+keeps one, or all that are still unanswered, as their own `edit` decision:
+`POST /runs/{id}/decisions/keep-published`
+(`ExtractionReviewService.keep_published`), with the source version in the
+rationale. It never replaces an answer given meanwhile.
 
 `stage` is the lifecycle position; `status` is the execution condition
 (`pending` / `running` / `completed` / `failed`). They are orthogonal —

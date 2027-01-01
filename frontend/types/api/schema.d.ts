@@ -3456,6 +3456,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/decisions/keep-published": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep Published
+         * @description Keep what a reopened run published before, as the caller's own decisions.
+         *
+         *     All or nothing. An answer the caller gave meanwhile is never replaced.
+         */
+        post: operations["keep_published_api_v1_runs__run_id__decisions_keep_published_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/ready": {
         parameters: {
             query?: never;
@@ -4809,6 +4831,23 @@ export interface components {
         ApiResponse_ImportRunRead_: {
             /** @description Response data */
             data?: components["schemas"]["ImportRunRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[KeepPublishedResponse] */
+        ApiResponse_KeepPublishedResponse_: {
+            /** @description Response data */
+            data?: components["schemas"]["KeepPublishedResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8974,6 +9013,22 @@ export interface components {
              * Format: uuid
              */
             templateId: string;
+        };
+        /**
+         * KeepPublishedRequest
+         * @description The questions whose previously published value the caller keeps as their own answer.
+         */
+        KeepPublishedRequest: {
+            /** Coordinates */
+            coordinates: components["schemas"]["RunCoordinate"][];
+        };
+        /**
+         * KeepPublishedResponse
+         * @description The decisions recorded. A question the caller had answered meanwhile is not among them.
+         */
+        KeepPublishedResponse: {
+            /** Decisions */
+            decisions: components["schemas"]["ReviewerDecisionResponse"][];
         };
         /**
          * KeyTermAdd
@@ -13672,6 +13727,22 @@ export interface components {
              * Format: uuid
              */
             sync_run_id: string;
+        };
+        /**
+         * RunCoordinate
+         * @description One question of one entry on a run's form.
+         */
+        RunCoordinate: {
+            /**
+             * Field Id
+             * Format: uuid
+             */
+            field_id: string;
+            /**
+             * Instance Id
+             * Format: uuid
+             */
+            instance_id: string;
         };
         /** RunDetailResponse */
         RunDetailResponse: {
@@ -26104,6 +26175,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ReviewerDecisionResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_published_api_v1_runs__run_id__decisions_keep_published_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepPublishedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeepPublishedResponse_"];
                 };
             };
             /** @description Validation Error */

@@ -2870,6 +2870,54 @@
         "title": "ApiResponse[ImportRunRead]",
         "type": "object"
       },
+      "ApiResponse_KeepPublishedResponse_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeepPublishedResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[KeepPublishedResponse]",
+        "type": "object"
+      },
       "ApiResponse_KeyTermRead_": {
         "properties": {
           "data": {
@@ -13048,6 +13096,42 @@
           "templateId"
         ],
         "title": "InstanceIdentityUpdateRequest",
+        "type": "object"
+      },
+      "KeepPublishedRequest": {
+        "description": "The questions whose previously published value the caller keeps as their own answer.",
+        "properties": {
+          "coordinates": {
+            "items": {
+              "$ref": "#/components/schemas/RunCoordinate"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Coordinates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "coordinates"
+        ],
+        "title": "KeepPublishedRequest",
+        "type": "object"
+      },
+      "KeepPublishedResponse": {
+        "description": "The decisions recorded. A question the caller had answered meanwhile is not among them.",
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewerDecisionResponse"
+            },
+            "title": "Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "KeepPublishedResponse",
         "type": "object"
       },
       "KeyTermAdd": {
@@ -23229,6 +23313,27 @@
           "failed"
         ],
         "title": "RisImportResult",
+        "type": "object"
+      },
+      "RunCoordinate": {
+        "description": "One question of one entry on a run's form.",
+        "properties": {
+          "field_id": {
+            "format": "uuid",
+            "title": "Field Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "format": "uuid",
+            "title": "Instance Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "field_id"
+        ],
+        "title": "RunCoordinate",
         "type": "object"
       },
       "RunDetailResponse": {
@@ -44763,6 +44868,65 @@
           }
         ],
         "summary": "Create Decision",
+        "tags": [
+          "extraction-runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/decisions/keep-published": {
+      "post": {
+        "description": "Keep what a reopened run published before, as the caller's own decisions.\n\nAll or nothing. An answer the caller gave meanwhile is never replaced.",
+        "operationId": "keep_published_api_v1_runs__run_id__decisions_keep_published_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepPublishedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_KeepPublishedResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Keep Published",
         "tags": [
           "extraction-runs"
         ]
