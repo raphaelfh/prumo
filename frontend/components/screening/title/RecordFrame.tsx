@@ -29,7 +29,7 @@ import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
-import type {AnswerQueueState} from '@/lib/screening/answerQueue';
+import type {AnswerQueueState} from '@/lib/screening/answerQueueTypes';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {isAiFirst, isAiMatchOn, isCheckOpen, lastRecord, whoDecides} from '@/lib/screening/home';
 import type {GivenReason} from '@/lib/screening/reasons';

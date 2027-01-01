@@ -28,7 +28,7 @@ import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {criterionOfAi} from '@/lib/screening/aiDecides';
 import {count, unfitText} from '@/lib/screening/aiView';
-import type {RuledOn} from '@/lib/screening/answerQueue';
+import type {RuledOn} from '@/lib/screening/answerQueueTypes';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {LEFT_FULL_TEXT} from '@/lib/screening/errors';
 import {hasFullTextStep} from '@/lib/screening/home';

@@ -7,8 +7,8 @@ from uuid import uuid4
 
 import pytest
 
+from app.services.exports.article_labels import base_label, suffix_labels
 from app.services.exports.rater_labels import short_id
-from app.services.extraction_export_service import _base_label, _suffix_labels
 
 
 @pytest.mark.parametrize(
@@ -30,18 +30,18 @@ from app.services.extraction_export_service import _base_label, _suffix_labels
     ],
 )
 def test_base_label_is_surname_space_year(authors, year, expected):
-    assert _base_label(None, authors, year, uuid4()) == expected
+    assert base_label(None, authors, year, uuid4()) == expected
 
 
 def test_blank_author_falls_back_to_title():
-    assert _base_label("A Long Study Title", [""], 2020, uuid4()) == "A Long Study Title"
+    assert base_label("A Long Study Title", [""], 2020, uuid4()) == "A Long Study Title"
 
 
 def test_title_only_articles_sharing_60_chars_get_suffixes():  # Review Focus 4
     a, b = uuid4(), uuid4()
-    base = _base_label("T" * 70, None, None, a)
+    base = base_label("T" * 70, None, None, a)
     assert base == "T" * 60
-    out = _suffix_labels(
+    out = suffix_labels(
         [
             (b, base, datetime(2026, 1, 2, tzinfo=UTC)),
             (a, base, datetime(2026, 1, 1, tzinfo=UTC)),
@@ -53,7 +53,7 @@ def test_title_only_articles_sharing_60_chars_get_suffixes():  # Review Focus 4
 def test_suffixes_continue_c_and_leave_distinct_labels_bare():
     a, b, c, d = uuid4(), uuid4(), uuid4(), uuid4()
     t = datetime(2026, 1, 1, tzinfo=UTC)
-    out = _suffix_labels(
+    out = suffix_labels(
         [
             (c, "Smith 2020", t.replace(day=3)),
             (d, "Jones 2021", t.replace(day=4)),
@@ -67,11 +67,11 @@ def test_suffixes_continue_c_and_leave_distinct_labels_bare():
 def test_same_created_at_breaks_ties_by_id():
     t = datetime(2026, 1, 1, tzinfo=UTC)
     low, high = sorted([uuid4(), uuid4()], key=str)
-    out = _suffix_labels([(high, "X", t), (low, "X", t)])
+    out = suffix_labels([(high, "X", t), (low, "X", t)])
     assert out == {low: "X", high: "Xb"}
 
 
 def test_no_title_no_author_falls_back_to_8_hex_short_id():
     aid = uuid4()
-    assert _base_label(None, None, None, aid) == short_id(aid)
+    assert base_label(None, None, None, aid) == short_id(aid)
     assert len(short_id(aid)) == 8

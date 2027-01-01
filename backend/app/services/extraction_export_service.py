@@ -17,7 +17,6 @@ Architectural notes:
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -71,6 +70,7 @@ from app.services.exports.ai_proposal_projection import (
     load_evidence_summaries,
     proposal_engine,
 )
+from app.services.exports.article_labels import base_label, suffix_labels
 from app.services.exports.cell_record import (
     CellRecord,
     DecisionFact,
@@ -106,7 +106,7 @@ from app.services.exports.extraction_snapshot_reader import (
     section_from_view,
 )
 from app.services.exports.file_name import file_name_part
-from app.services.exports.rater_labels import label_raters, letter_for, short_id
+from app.services.exports.rater_labels import label_raters, short_id
 from app.services.exports.values import (
     ExportValue,
     OptionLabels,
@@ -1142,8 +1142,8 @@ class ExtractionExportService(LoggerMixin):
                 ).where(Article.project_id == project_id)
             )
         ).all()
-        labels = _suffix_labels(
-            [(aid, _base_label(t, au, y, aid), created) for aid, t, au, y, created, _, _ in rows]
+        labels = suffix_labels(
+            [(aid, base_label(t, au, y, aid), created) for aid, t, au, y, created, _, _ in rows]
         )
         return {row[0]: ArticleRef(labels[row[0]], row[5], row[6]) for row in rows}
 
@@ -1547,73 +1547,6 @@ def _linked(
     if proposal_id is None or run_id is None or source is None:
         return None
     return LinkedProposal(proposal_id, run_id, source, proposed)
-
-
-#: Lowercase surname particles: a trailing "<particle...> <Name>" run is all
-#: surname ("De Feo", "van der Berg").
-# fmt: off
-_SURNAME_PARTICLES = frozenset({
-    "de", "del", "della", "der", "den", "da", "das", "dos", "di", "du", "van", "von",
-    "la", "le", "lo", "ter", "ten", "af", "av", "bin", "ibn", "al",
-})
-# fmt: on
-
-
-#: Initials after a surname, as PubMed writes them: "Nguyen T", "Smith JA".
-_INITIALS_RE = re.compile(r"[A-Z]{1,3}")
-
-
-def _extract_surname(first_author: str) -> str:
-    """Publication-style surname keeping particles: "Carlo De Feo" → "De Feo";
-    "van der Berg, Anna" → "van der Berg" (the text before a comma);
-    "Nguyen T" → "Nguyen" (the text before trailing initials)."""
-    cleaned = first_author.strip()
-    if not cleaned:
-        return ""
-    if "," in cleaned:
-        # "Surname[, given]" — the surname is everything before the comma,
-        # which already includes any particle (e.g. "van der Berg, Anna").
-        return cleaned.split(",", 1)[0].strip()
-
-    tokens = cleaned.split()
-    if len(tokens) == 1:
-        return tokens[0]
-    if _INITIALS_RE.fullmatch(tokens[-1]):
-        return " ".join(tokens[:-1])
-
-    # Walk back from the last token; absorb leading particle tokens.
-    surname_tokens = [tokens[-1]]
-    idx = len(tokens) - 2
-    while idx >= 0 and tokens[idx].lower() in _SURNAME_PARTICLES:
-        surname_tokens.insert(0, tokens[idx])
-        idx -= 1
-    return " ".join(surname_tokens)
-
-
-def _base_label(
-    title: str | None,
-    authors: list[str] | None,
-    year: int | None,
-    article_id: UUID,
-) -> str:
-    """The label "Surname Year" (particle-aware), else the surname, else
-    ``title[:60]``, else the short id."""
-    surname = _extract_surname(authors[0] or "") if authors else ""
-    if surname:
-        return f"{surname} {year}" if year is not None else surname
-    return title[:60] if title else short_id(article_id)
-
-
-def _suffix_labels(rows: Sequence[tuple[UUID, str, datetime]]) -> dict[UUID, str]:
-    """D2: in ``(created_at, id)`` order the first of a label keeps it bare;
-    later ones append ``b``, ``c``, … so a label is stable once it appears."""
-    seen: dict[str, int] = {}
-    out: dict[UUID, str] = {}
-    for aid, label, _ in sorted(rows, key=lambda r: (r[2], str(r[0]))):
-        n = seen.get(label, 0)
-        seen[label] = n + 1
-        out[aid] = label + letter_for(n).lower() if n else label
-    return out
 
 
 __all__ = [

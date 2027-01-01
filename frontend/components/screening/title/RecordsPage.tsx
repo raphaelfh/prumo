@@ -30,7 +30,7 @@ import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
+import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueueTypes';
 import {count, groupsByMatch} from '@/lib/screening/aiView';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
