@@ -111,7 +111,7 @@ describe('OverviewCards screening', () => {
     expect(screen.getByText('Nobody has chosen yet whether full texts are screened.')).toBeInTheDocument();
     expect(screen.queryByText(/screening is off/i)).toBeNull();
     expect(screen.queryByRole('group', {name: /Title and abstract|Full text/})).toBeNull();
-    expect(screen.queryByText('No full text still needs a PDF')).toBeNull();
+    expect(screen.queryByText('No PDFs to add')).toBeNull();
   });
 
 });
@@ -133,7 +133,7 @@ describe('OverviewCards full text', () => {
   it('says no PDFs are missing at zero', () => {
     renderCards({full_text: {enabled: true, missing_pdfs: 0, progress: phaseFixture()}});
 
-    expect(screen.getByText('No full text still needs a PDF')).toBeInTheDocument();
+    expect(screen.getByText('No PDFs to add')).toBeInTheDocument();
   });
 });
 

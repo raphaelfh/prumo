@@ -42,7 +42,7 @@ function renderView() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/projects/p1']}>
+      <MemoryRouter initialEntries={['/projects/p1?tab=articles']}>
         <ProjectProvider>
           <Routes>
             <Route path="/projects/:projectId" element={<ProjectView/>}/>

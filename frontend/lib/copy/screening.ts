@@ -82,7 +82,7 @@ export const screening = {
   notRetrievedAttached: 'This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.',
 
   // Missing PDFs
-  missingPdfsNone: 'No full text still needs a PDF.',
+  missingPdfsNone: 'No full text needs a PDF now.',
   showAllReports: 'Show all',
 
   // Batch PDF attach

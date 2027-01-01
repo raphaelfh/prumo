@@ -576,7 +576,7 @@ describe('leave guard: a new project from the sidebar', () => {
 
     await CREATE.go('overview');
 
-    await waitFor(() => expect(url()).toBe('/projects/new-1'));
+    await waitFor(() => expect(url()).toBe('/projects/new-1?tab=articles'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(switcher()).toHaveFocus());
   });

@@ -68,6 +68,7 @@ describe('RecordsPage at full text', () => {
   const excluded = (day: number, overrides: Partial<ScreeningRecordRow> = {}) =>
     report({
       status: 'excluded',
+      outcome: 'exclude',
       my_decision: 'exclude',
       my_exclusion_reason: 'Animal study',
       my_answered_at: `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`,

@@ -667,7 +667,7 @@ describe('The records of a phase at full text', () => {
     const user = userEvent.setup();
     serveLists([], [READ]);
     showFull('&show=all&pdf=missing');
-    expect(await screen.findByText('No full text still needs a PDF.')).toBeInTheDocument();
+    expect(await screen.findByText('No full text needs a PDF now.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Show all'}));
     expect(opener('Alpha trial')).toBeInTheDocument();
   });

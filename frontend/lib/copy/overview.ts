@@ -85,7 +85,7 @@ export const overview = {
   fullTextNotChosen: 'Nobody has chosen yet whether full texts are screened.',
   missingPdfs: '{{n}} full texts still need a PDF',
   missingPdfsOne: '{{n}} full text still needs a PDF',
-  noMissingPdfs: 'No full text still needs a PDF',
+  noMissingPdfs: 'No PDFs to add',
   includedReports: '{{n}} included reports',
   includedReportsOne: '{{n}} included report',
   noIncludedReports: 'No included reports yet',
