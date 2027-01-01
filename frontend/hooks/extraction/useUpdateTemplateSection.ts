@@ -1,9 +1,9 @@
 /**
  * Immediate-commit write path for the inspector's section pane (B-8 T6).
  *
- * Mirrors `useUpdateTemplateField`: one PATCH through the typed
- * endpoint, grid + Draft chip caches refreshed on success (a section
- * edit is a draft edit — Publish owns versioning). The D5 many→one
+ * One PATCH through the typed endpoint, grid + Draft chip caches
+ * refreshed on success (a section edit is a draft edit — Publish owns
+ * versioning, and waits for it: `trackTemplateWrite`). The D5 many→one
  * refusal arrives from the service as a PgError whose message IS the
  * friendly copy ('23503' mapped there, same contract as delete), so it
  * toasts verbatim — the raw backend text never reaches the user.
@@ -15,6 +15,7 @@ import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
 import {PgError} from '@/lib/error-utils';
 import {updateSection, type UpdateSectionChanges} from '@/services/templateService';
+import {trackTemplateWrite} from '@/stores/templateSaves';
 
 interface UpdateArgs {
   sectionId: string;
@@ -32,7 +33,9 @@ export function useUpdateTemplateSection(
       if (!projectId || !templateId) {
         throw new Error('projectId and templateId are required');
       }
-      const result = await updateSection(projectId, templateId, sectionId, changes);
+      const result = await trackTemplateWrite(templateId, () =>
+        updateSection(projectId, templateId, sectionId, changes),
+      );
       if (!result.ok) {
         // Rethrow the service error itself so a PgError keeps its type.
         throw result.error;

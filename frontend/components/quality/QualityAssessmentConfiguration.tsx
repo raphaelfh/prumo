@@ -39,6 +39,7 @@ import { ManagerReviewVisibilityToggle } from "@/components/runs/ManagerReviewVi
 import { TemplateInstructionControl } from "@/components/extraction/TemplateInstructionControl";
 import { TemplateInstructionPane } from "@/components/extraction/TemplateInstructionPane";
 import { TemplateConfigPublishControls } from "@/components/extraction/template-config/TemplateConfigPublishControls";
+import { publishBlockersOf } from "@/components/extraction/template-config/publishBlockers";
 
 interface Props {
   projectId: string;
@@ -216,6 +217,17 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                           diffSheetOpen={diffSheetFor === activeClone.id}
                           onDiffSheetOpenChange={(open) =>
                             setDiffSheetFor(open ? activeClone.id : null)
+                          }
+                          // A tool's questions are fixed: only its AI
+                          // instruction is edited here.
+                          blockers={publishBlockersOf({
+                            entityTypes: [],
+                            saves: [],
+                            instructionUnsaved:
+                              (drafts[activeClone.id] ?? null) !== null,
+                          })}
+                          onShowInGrid={() =>
+                            setInstructionOpenFor(activeClone.id)
                           }
                         />
                       </div>

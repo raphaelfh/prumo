@@ -22,7 +22,8 @@ export function generateSnakeCaseName(label: string): string {
 const FIELD_KEY_BASE_MAX = 46;
 
 /**
- * Field key for a ghost insert: slug + validity guard + collision suffix.
+ * Technical name of a new question or section: slug + validity guard +
+ * collision suffix. Nobody types one; a person only ever writes the label.
  *
  * The guard keeps the key inside `ExtractionFieldSchema`'s
  * `/^[a-z][a-z0-9_]*$/` + length rules so a chain never dead-ends on a
@@ -32,10 +33,14 @@ const FIELD_KEY_BASE_MAX = 46;
  * on `(entity_type_id, name)` (alembic 0050) refuses a duplicate, so a stale
  * set makes the insert fail with a 409 instead of saving the field.
  */
-export function uniqueFieldKey(label: string, taken: ReadonlySet<string>): string {
+export function uniqueKey(
+  label: string,
+  taken: ReadonlySet<string>,
+  kind: 'field' | 'section',
+): string {
   let base = generateSnakeCaseName(label);
-  if (!/^[a-z]/.test(base)) base = base ? `field_${base}` : 'field';
-  if (base.length < 2) base = `${base}_field`;
+  if (!/^[a-z]/.test(base)) base = base ? `${kind}_${base}` : kind;
+  if (base.length < 2) base = `${base}_${kind}`;
   base = base.slice(0, FIELD_KEY_BASE_MAX).replace(/_+$/, '');
   if (!taken.has(base)) return base;
   for (let n = 2; ; n += 1) {

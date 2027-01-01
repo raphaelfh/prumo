@@ -1,6 +1,6 @@
 /**
  * Cross-section move for one template field (B-6 T1). Same rationale as
- * `useUpdateTemplateField`: a small single-write mutation, no per-mount
+ * `useDeleteTemplateField`: a small single-write mutation, no per-mount
  * permission/field fetches for state the panel already has. B-4: a move
  * is a draft edit — nothing republishes; on success the grid + Draft
  * chip caches refresh. Permission gating is the Configuration tab

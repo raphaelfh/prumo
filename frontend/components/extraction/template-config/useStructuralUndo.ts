@@ -1,7 +1,7 @@
 /**
- * The field half of the Configuration surface's structural Undo (B-6 T5,
- * B-9d): it turns a move or a delete into a `StructuralStep` pair and hands
- * it to `useStructuralHistory`, which owns the slot and its toast.
+ * The question half of the Configuration surface's Undo (B-6 T5, B-9d): it
+ * turns an edit of details, a move or a delete into a `StructuralStep` pair
+ * and hands it to `useStructuralHistory`, which owns the slot and its toast.
  *
  * Wraps the panel's serialized `moveFieldTo` dispatcher: EVERY structural
  * chokepoint (the ⌘⇧ chord via the grid's `onMoveField`, the inspector
@@ -29,6 +29,9 @@ import {toast} from 'sonner';
 
 import {t} from '@/lib/copy';
 
+import type {ExtractionFieldUpdate} from '@/types/extraction';
+
+import {undoUpdates} from './fieldEdits';
 import {findField, type GridField, type GridSection} from './templateTree';
 import type {StructuralHistory, StructuralStep} from './useStructuralHistory';
 import type {FieldMoveRecord, MoveFieldOptions} from './useMoveFieldTo';
@@ -45,6 +48,12 @@ interface FieldSlot {
   index: number;
 }
 
+/** One write to one question's details. */
+export interface FieldEdit {
+  fieldId: string;
+  updates: ExtractionFieldUpdate;
+}
+
 /** Read at click time, not at gesture time — a step outlives its render. */
 interface LatestRef {
   tree: GridSection[];
@@ -54,6 +63,8 @@ interface LatestRef {
     toIndex: number,
     opts?: MoveFieldOptions,
   ) => FieldMoveRecord | null;
+  /** Resolves false when the write was refused. */
+  saveField: (field: GridField, updates: ExtractionFieldUpdate) => Promise<boolean>;
   deleteField?: (fieldId: string) => Promise<boolean>;
   restoreField?: (
     field: GridField,
@@ -67,6 +78,7 @@ export function useStructuralUndo(args: {
   /** The RAW dispatcher — undo passes `exactIndex` so the captured slot
    * is restored even into a meanwhile-collapsed section. */
   moveFieldTo: LatestRef['moveFieldTo'];
+  saveField: LatestRef['saveField'];
   /** Deletes the field; resolves false when the write was refused. */
   deleteField?: (fieldId: string) => Promise<boolean>;
   /** Re-creates a deleted field in the given slot; resolves the NEW row's
@@ -78,14 +90,16 @@ export function useStructuralUndo(args: {
 }): {
   moveFieldWithUndo: StructuralMoveDispatcher;
   deleteFieldWithUndo: (field: GridField) => Promise<void>;
+  /** Saves the edits in order, as ONE step named after `label`. */
+  editFieldsWithUndo: (edits: readonly FieldEdit[], label: string) => Promise<void>;
 } {
-  const {tree, moveFieldTo, deleteField, restoreField, history} = args;
+  const {tree, moveFieldTo, saveField, deleteField, restoreField, history} = args;
   // The Undo click lands SECONDS after the gesture: resolve the field and
   // the dispatcher from the LATEST render, never the gesture-time closure
   // (a stale dispatcher would plan from a stale tree).
-  const latest = useRef<LatestRef>({tree, moveFieldTo, restoreField, deleteField});
+  const latest = useRef<LatestRef>({tree, moveFieldTo, saveField, restoreField, deleteField});
   useEffect(() => {
-    latest.current = {tree, moveFieldTo, restoreField, deleteField};
+    latest.current = {tree, moveFieldTo, saveField, restoreField, deleteField};
   });
 
   const moveFieldWithUndo: StructuralMoveDispatcher = (field, toSectionId, toIndex) => {
@@ -130,7 +144,17 @@ export function useStructuralUndo(args: {
     if (undoStep) history.push(undoStep);
   };
 
-  return {moveFieldWithUndo, deleteFieldWithUndo};
+  const editFieldsWithUndo = async (
+    edits: readonly FieldEdit[],
+    label: string,
+  ): Promise<void> => {
+    const undoStep = await editStep(latest, edits, label).apply();
+    // A new type also takes the options or units away: that is said.
+    const quiet = !edits.some(({updates}) => 'field_type' in updates);
+    if (undoStep) history.push(undoStep, {quiet});
+  };
+
+  return {moveFieldWithUndo, deleteFieldWithUndo, editFieldsWithUndo};
 }
 
 // Module scope on purpose: a step sits in the slot for the whole editing
@@ -138,6 +162,31 @@ export function useStructuralUndo(args: {
 // render's scope — pinning the entire `GridSection[]` tree long after the
 // invalidation that followed the edit replaced it. These take `latest`, so
 // they read the CURRENT tree and retain only their own arguments.
+
+/** An edit of details, and its own mirror: what each column held is read
+ * right before it is written over, and put back in the opposite order. */
+function editStep(
+  latest: React.RefObject<LatestRef>,
+  edits: readonly FieldEdit[],
+  label: string,
+): StructuralStep {
+  return {
+    label: t('templateConfig', 'undoEditToast').replace('{{field}}', label),
+    apply: async () => {
+      const inverse: FieldEdit[] = [];
+      for (const {fieldId, updates} of edits) {
+        const current = findField(latest.current.tree, fieldId);
+        if (!current) {
+          toast.info(t('templateConfig', 'undoFieldMissing'));
+          return null;
+        }
+        inverse.unshift({fieldId, updates: undoUpdates(current, updates)});
+        if (!(await latest.current.saveField(current, updates))) return null;
+      }
+      return editStep(latest, inverse, label);
+    },
+  };
+}
 
 /** One leg of a move, and its own mirror. Re-resolving the field BY ID from
  * the latest tree is what lets the pair be bounced repeatedly: ids survive

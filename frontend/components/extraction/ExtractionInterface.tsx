@@ -10,7 +10,7 @@
  */
 
 import {useState} from 'react';
-import {useSearchParams} from 'react-router';
+import {useLocation, useSearchParams} from 'react-router';
 import {ClipboardList, FileUp} from 'lucide-react';
 
 import {AnalysisView} from '@/components/analysis/AnalysisView';
@@ -28,6 +28,7 @@ import {useInvalidateProjectTemplates, useProjectTemplates} from '@/hooks/hitl/u
 import {useProjectArticlesQuery} from '@/hooks/shared/useProjectArticlesQuery';
 import {useScopeSelection} from '@/hooks/shared/useScopeSelection';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
+import {asksForNumbers} from '@/lib/analysis/showNumbers';
 import {t} from '@/lib/copy';
 import {ConfigureTemplateCards} from './config/ConfigureTemplateCards';
 import {CreateCustomTemplateDialog, ImportTemplateDialog} from './dialogs';
@@ -43,6 +44,7 @@ interface ExtractionInterfaceProps {
 
 export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const member = useProjectMemberRole(projectId);
   const {isManager, role} = member;
 
@@ -194,6 +196,7 @@ export function ExtractionInterface({projectId}: ExtractionInterfaceProps) {
               projectId={projectId}
               templateId={activeTemplate.id}
               onActiveTemplateChanged={handleActiveTemplateChanged}
+              showNumbers={asksForNumbers(location.state)}
             />
           </ManagerSetup>
         );

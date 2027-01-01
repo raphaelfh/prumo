@@ -715,9 +715,9 @@ from one and publishes v1 through `republish`. Design:
 
 **Create from scratch (2026-08-23).** `POST …/templates` (manager-gated,
 `template_create_service.create_blank_template`) is the third creation path
-and the one with no source: it inserts the row with **no sections** and
-publishes v1, so the manager lands in the configuration editor on a
-published — not permanently draft — template. It is the same tail as the
+and the one with no source: it inserts the row with **one section and no
+question** and publishes v1, so the manager lands in the configuration editor,
+on a published — not permanently draft — template, at its first question. It is the same tail as the
 file import (deactivate the extraction sibling via
 `deactivate_sibling_extraction_templates`, then `republish`), minus the
 document parse and tree build. This is the path that replaced a direct
@@ -740,11 +740,14 @@ QUADAS-2 are seeded as `extraction_templates_global` rows with
 
 - **Domain** = an `EntityType` (Participants, Predictors, Outcome,
   Analysis, Overall), all `cardinality='one'`.
-- **Signaling question** = a `Field` of type `select`, with
-  `allowed_values=['Y','PY','PN','N']` (PROBAST; the historical `NI`/`NA`
-  options are now coded dispositions — `no_information` is universal and
-  `not_applicable` is the per-field opt-in flag, ADR-0016) or
-  `['Y','N','Unclear']` (QUADAS-2).
+- **Signaling question** = a `Field` of type `select` that stores the codes
+  `Y`/`PY`/`PN`/`N` (PROBAST; the historical `NI`/`NA` options are now coded
+  dispositions — `no_information` is universal and `not_applicable` is the
+  per-field opt-in flag, ADR-0016) or `Y`/`N`/`Unclear` (QUADAS-2). The option
+  labels are the instrument's words ("Yes", "Probably yes", …), declared once in
+  `backend/app/seed_answers.py`; scoring reads the code only. The seed spells out
+  the labels of an older catalogue (`seed_instrument.converge_signaling_labels`),
+  never those of a project's own copy.
 - **Risk of Bias / Applicability concerns** = two summary `select`
   fields per domain, `allowed_values=['Low','High','Unclear']`. Manual for
   these two; PROBAST+AI derives them (below).

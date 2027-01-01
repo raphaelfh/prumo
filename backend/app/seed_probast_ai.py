@@ -78,6 +78,7 @@ from app.seed import (
     _field,
     _signaling,
 )
+from app.seed_answers import PROBAST_AI_SIGNALING
 from app.seed_probast_ai_data import (
     _APP_ASPECT_D1,
     _APP_ASPECT_D2,
@@ -107,7 +108,6 @@ from app.seed_probast_ai_data import (
     _F_STUDY_TYPE,
     _PAI_DERIVED_JUDGMENTS,
     _PAI_SCOPE_RULES,
-    _PAI_SIGNALING,
     _RATIONALE_QUALITY,
     _RATIONALE_ROB,
     _S_DEV_D1,
@@ -199,7 +199,7 @@ def _sq(eid: UUID, question: _Question, sort: int) -> ExtractionField:
         name,
         text,
         sort,
-        _PAI_SIGNALING,
+        PROBAST_AI_SIGNALING,
         allows_not_applicable=conditional,
         llm=criterion + (_ANSWER_INSTRUCTION_NA if conditional else _ANSWER_INSTRUCTION),
     )

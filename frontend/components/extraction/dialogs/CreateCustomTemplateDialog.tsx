@@ -1,7 +1,7 @@
 /**
- * Dialog to create a custom template.
- * Lets the user create an empty template and then add sections and fields
- * manually via the configuration UI.
+ * Starts an extraction form from nothing: a name, and the editor opens on
+ * writing the first question (`TemplateGrid`). That landing is the answer, so
+ * no message repeats it.
  */
 
 import {useState} from 'react';
@@ -21,7 +21,6 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,} from '@/components/ui/form';
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from '@/components/ui/select';
 import {Loader2, PlusCircle} from 'lucide-react';
 import {createCustomTemplate} from '@/services/templateImportService';
 import {toast} from 'sonner';
@@ -44,9 +43,6 @@ const buildCustomTemplateSchema = () => z.object({
       .max(500, t('extraction', 'createValidationDescMax'))
     .optional()
     .nullable(),
-  framework: z.enum(['CUSTOM', 'CHARMS', 'PICOS'], {
-      error: t('extraction', 'createValidationFramework'),
-  })
 });
 
 type CustomTemplateInput = z.infer<ReturnType<typeof buildCustomTemplateSchema>>;
@@ -73,7 +69,6 @@ export function CreateCustomTemplateDialog({
     defaultValues: {
       name: '',
       description: '',
-      framework: 'CUSTOM',
     },
   });
 
@@ -85,7 +80,6 @@ export function CreateCustomTemplateDialog({
     const result = await createCustomTemplate(projectId, {
       name: data.name,
       description: data.description,
-      framework: data.framework,
     });
 
     if (!result.ok) {
@@ -93,9 +87,6 @@ export function CreateCustomTemplateDialog({
       setLoading(false);
       return;
     }
-
-    toast.success(`"${data.name}" ${t('extraction', 'createSuccessCreated')}`);
-    toast.info(t('extraction', 'createInfoAddSections'));
 
     form.reset();
     onTemplateCreated(result.data.templateId);
@@ -168,36 +159,6 @@ export function CreateCustomTemplateDialog({
               )}
             />
 
-            {/* Framework */}
-            <FormField
-              control={form.control}
-              name="framework"
-              render={({ field }) => (
-                <FormItem>
-                    <FormLabel>{t('extraction', 'createFrameworkLabel')}</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    defaultValue={field.value}
-                    disabled={loading}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                          <SelectValue placeholder={t('extraction', 'createFrameworkPlaceholder')}/>
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                        <SelectItem value="CUSTOM">{t('extraction', 'createFrameworkCustom')}</SelectItem>
-                        <SelectItem value="CHARMS">{t('extraction', 'createFrameworkCharms')}</SelectItem>
-                        <SelectItem value="PICOS">{t('extraction', 'createFrameworkPicos')}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormDescription>
-                      {t('extraction', 'createFrameworkDesc')}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
             </DialogBody>
 
             <DialogFooter>
