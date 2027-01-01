@@ -7,6 +7,8 @@ state-transition events (run created, stage advanced) since those are
 the ones that drive consensus + publish later.
 """
 
+from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -38,6 +40,7 @@ from app.schemas.extraction_run import (
     KeepPublishedResponse,
     MarkReadyRequest,
     PublishedStateResponse,
+    PublishRequest,
     ReviewerDecisionResponse,
     RunDetailResponse,
     RunReadyStateResponse,
@@ -456,7 +459,7 @@ async def advance_run(
             target_stage=str(body.target_stage),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         logger.warning(
             "hitl_stage_transition_run_not_found",
@@ -484,32 +487,17 @@ async def advance_run(
     )
 
 
-@router.post("/{run_id}/approve-finalize")
-async def approve_and_finalize_run(
+async def _publish(
+    step: Callable[[RunLifecycleService], Awaitable[tuple[Any, int]]],
+    *,
     run_id: UUID,
     request: Request,
     db: DbSession,
-    current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ApproveFinalizeResponse]:
-    """One-action consensus → finalized for extraction and QA runs.
-
-    Publishes the agreed value for every existing-instance × field coord that is not
-    yet published (reusing the per-coord consensus path), then advances to FINALIZED —
-    atomically, in one transaction/commit. This makes the finalize gates (EmptyFinalize/
-    IncompleteFinalize) satisfiable naturally for a complete run, retiring the
-    no-divergence dead-end. Rejects when a field still diverges unresolved.
-
-    Manager / consensus only — this publishes canonical values and finalizes; the
-    gate lives at the API layer because the service-role session bypasses RLS.
-    """
-    run_summary = await load_run_for_member(db, run_id, current_user_sub)
-    await ensure_project_arbitrator(db, run_summary.project_id, current_user_sub)
-    service = RunLifecycleService(db)
+    """Publish through one of the two doors, and answer every refusal the same way."""
     trace_id = _trace(request)
     try:
-        run, published_count = await service.approve_and_finalize(
-            run_id=run_id, user_id=current_user_sub
-        )
+        run, published_count = await step(RunLifecycleService(db))
     except RunWriteError as e:
         raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
     except InvalidConsensusError as e:
@@ -523,7 +511,7 @@ async def approve_and_finalize_run(
             run_id=str(run_id),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     await db.commit()
@@ -539,6 +527,66 @@ async def approve_and_finalize_run(
             published_count=published_count,
         ),
         trace_id=trace_id,
+    )
+
+
+@router.post("/{run_id}/approve-finalize")
+async def approve_and_finalize_run(
+    run_id: UUID,
+    request: Request,
+    db: DbSession,
+    body: PublishRequest | None = None,
+    current_user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ApproveFinalizeResponse]:
+    """One-action consensus → finalized for extraction and QA runs.
+
+    Publishes the agreed value for every existing-instance × field coord that is not
+    yet published (reusing the per-coord consensus path), then advances to FINALIZED —
+    atomically, in one transaction/commit. This makes the finalize gates (EmptyFinalize/
+    IncompleteFinalize) satisfiable naturally for a complete run, retiring the
+    no-divergence dead-end. Rejects when a field still diverges unresolved, and, for a
+    reopened article, when it would drop published answers the body does not name.
+
+    Manager / consensus only — this publishes canonical values and finalizes; the
+    gate lives at the API layer because the service-role session bypasses RLS.
+    """
+    run_summary = await load_run_for_member(db, run_id, current_user_sub)
+    await ensure_project_arbitrator(db, run_summary.project_id, current_user_sub)
+    drop_published = body.drop_published if body else 0
+    return await _publish(
+        lambda service: service.approve_and_finalize(
+            run_id=run_id, user_id=current_user_sub, drop_published=drop_published
+        ),
+        run_id=run_id,
+        request=request,
+        db=db,
+    )
+
+
+@router.post("/{run_id}/finish-and-publish")
+async def finish_and_publish_run(
+    run_id: UUID,
+    request: Request,
+    db: DbSession,
+    body: PublishRequest | None = None,
+    current_user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ApproveFinalizeResponse]:
+    """Finish and publish in one step, for the only person in the project who can answer.
+
+    The three steps of a team (ready, consensus, approve) in one transaction, with the same
+    gates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can
+    answer; any refusal leaves the article as it was.
+    """
+    run_summary = await load_run_for_member(db, run_id, current_user_sub)
+    await ensure_project_arbitrator(db, run_summary.project_id, current_user_sub)
+    drop_published = body.drop_published if body else 0
+    return await _publish(
+        lambda service: service.finish_and_publish(
+            run_id=run_id, user_id=current_user_sub, drop_published=drop_published
+        ),
+        run_id=run_id,
+        request=request,
+        db=db,
     )
 
 
@@ -593,7 +641,7 @@ async def reopen_run(
             run_id=str(run_id),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         logger.warning(
             "hitl_reopen_run_not_found",
@@ -664,7 +712,7 @@ async def reopen_run_to_extract(
             run_id=str(run_id),
             error=str(e),
         )
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise
     except ValueError as e:
         logger.warning(
             "hitl_reopen_to_extract_run_not_found",

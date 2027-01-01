@@ -10,9 +10,9 @@
  *  - `finalized` — the form shows published truth (`published_states`) and
  *    nothing else (spec 2026-07-02 D3); every refetch replaces it.
  *  - any other stage, no run, or no signed-in caller — an empty form.
- *  - Local edits win mid-save: a refetch of the SAME run for the SAME caller
- *    only adds coordinates the form does not hold yet, so a keystroke the
- *    debounce has not written is never overwritten by the older server value.
+ *  - A refetch of the SAME run for the SAME caller brings newer answers (the
+ *    caller's other tab) to the coordinates nobody changed here; a local edit
+ *    stays and remembers the decision it started from (`lib/runs/runForm.ts`).
  *    Another run or another caller replaces the form outright — the old run's
  *    pending edit is carried by the autosave's run-keyed flush, never by state
  *    bleeding into the new run.
@@ -20,12 +20,12 @@
  *    that meets the removal first says so and reads the run again.
  *
  * Writes are per-reviewer `edit` decisions on `/runs/{id}/decisions`, only in
- * `extract`, each guarded on the caller's local head decision for the coord
+ * `extract`, each guarded on the decision the answer started from
  * (`expected_current_decision_id`). Typing autosaves through the debounced
  * queue (`useAutoSaveProposals`); accepting an AI proposal is an explicit
  * decision carrying `proposal_record_id`, shared by both kinds, with local
  * undo/redo. A typed edit keeps the head's AI link: it carries the head
- * decision's `proposal_record_id` when the draft is not cleared (`isCleared`)
+ * decision's `proposal_record_id` when the draft is not empty (`isValueEmpty`)
  * and that id is a `source=ai` proposal of this run view (spec 2026-10-30 §11
  * row 2). A 409 — or a 400 after the run left `extract` — freezes the
  * session's writes until `resumeDraftAfterConflict` re-reads authority. The
@@ -37,32 +37,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { useAutoSaveProposals } from '@/hooks/runs/useAutoSaveProposals';
+import { SaveRefused, useAutoSaveProposals } from '@/hooks/runs/useAutoSaveProposals';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { ApiError } from '@/integrations/api/client';
-import { isEmptyValue } from '@/lib/ai-extraction/valueParser';
 import { t } from '@/lib/copy';
 import { acceptedProposal, mergeConfirmedRows, reversalPayload, reviewerCoordinateHistory, reviewerHistoriesByCoord } from '@/lib/extraction/proposalDecisionState';
-import { currentValuesToValuesMap, publishedBeforeMap, publishedStatesToValuesMap } from '@/lib/extraction/publishedValues';
-import { toConsensusValueEnvelope, valueAbsentReason } from '@/lib/extraction/valueSemantics';
+import { unkeptPublished } from '@/lib/runs/unkeptPublished';
+import { currentValuesToValuesMap, publishedBeforeMap } from '@/lib/extraction/publishedValues';
+import { isValueEmpty, toConsensusValueEnvelope, valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { dispatchValueUpdates } from '@/lib/extraction/valueUpdates';
-import { deriveAiLinkByKey } from '@/lib/runs/aiLink';
 import { coordKey, parseCoordKey, type Coord } from '@/lib/runs/coord';
+import { continueOver, hydrate, overtaken, readRun, sameValue, type Known, type RunForm } from '@/lib/runs/runForm';
 import { isEntryRemoved } from '@/lib/runs/refusedSave';
-import { decisionMatchesVersion, stableStringify } from '@/lib/runs/valueEquality';
+import { decisionMatchesVersion } from '@/lib/runs/valueEquality';
 import { appendReviewerDecision, keepPublishedValues, type WriteProposalParams } from '@/services/extractionRunService';
 import { fetchRunView } from '@/services/runLifecycleService';
-
-/** A draft that holds no answer: empty by the shared oracle (a no-information marker is filled), a
- * blank unit number (`{value: '', unit}`), or a multiselect with no code selected and no other text. */
-function isCleared(draft: unknown): boolean {
-  if (isEmptyValue(draft)) return true;
-  const blank = (items: unknown) => Array.isArray(items) && items.every(item => !item);
-  if (Array.isArray(draft)) return blank(draft);
-  const choice = draft as {selected?: unknown; other_texts?: unknown} | null;
-  return !!choice && typeof choice === 'object' && blank(choice.selected) && blank(choice.other_texts);
-}
 
 /** An AI proposal the caller accepts (or, when it is the accepted one, reverses). */
 export interface RunValueProposal extends Coord {
@@ -93,38 +83,9 @@ const priorOf = (history: readonly ReviewerDecisionResponse[]): Prior =>
   ({id: history.at(-1)?.id ?? null, value: history.at(-1)?.value ?? {value: null}, link: history.at(-1)?.proposal_record_id ?? null});
 /** The in-flight decision; `proposalId` is null for undo/redo. */
 interface PendingDecision extends Coord { proposalId: string | null }
-/** The form: its values, the server map they were hydrated from, the coordinates the last hydration added,
- * the run's entries as last read, and the entries removed since the form opened. */
-interface Form { scope: string; server: Record<string, unknown>; values: Record<string, unknown>; added: string[]; entries: string[]; removed: ReadonlySet<string> }
 
 const EMPTY_VALUES: Record<string, unknown> = {};
-const NONE_REMOVED: ReadonlySet<string> = new Set();
 const NO_DECISIONS: readonly ReviewerDecisionResponse[] = [];
-
-/** What the server says the caller's form holds — the invariant above, by stage. */
-function serverValues(runDetail: RunViewResponse | undefined, currentUserId: string | null): Record<string, unknown> {
-  const stage = runDetail?.run.stage;
-  if (!runDetail) return EMPTY_VALUES;
-  if (stage === 'finalized') return publishedStatesToValuesMap(runDetail.published_states);
-  if ((stage === 'extract' || stage === 'consensus') && currentUserId) return currentValuesToValuesMap(runDetail.current_values);
-  return EMPTY_VALUES;
-}
-
-/** Another scope, or a stage that is not edited, replaces the form; the same scope mid-edit only adopts new
- * coordinates and lets go of those in an entry that was removed: a write to them can only fail. An entry the
- * view does not list YET (just added) is not a removed one. */
-function hydrate(prev: Form, scope: string, server: Record<string, unknown>, stage: string | undefined, entries: string[]): Form {
-  if (prev.scope !== scope || (stage !== 'extract' && stage !== 'consensus')) {
-    return {scope, server, values: server, added: stage === 'finalized' ? [] : Object.keys(server), entries, removed: NONE_REMOVED};
-  }
-  const gone = prev.entries.filter(id => !entries.includes(id));
-  const removed = gone.length > 0 ? new Set([...prev.removed, ...gone]) : prev.removed;
-  const added = Object.keys(server).filter(key => !(key in prev.values));
-  if (added.length === 0 && gone.length === 0) return {...prev, server, entries};
-  const values = Object.fromEntries(Object.entries(prev.values).filter(([key]) => !removed.has(parseCoordKey(key).instanceId)));
-  for (const key of added) values[key] = server[key];
-  return {scope, server, values, added, entries, removed};
-}
 
 export function useRunValues(args: UseRunValuesArgs) {
   const {runDetail, currentUserId, enabled} = args;
@@ -134,22 +95,23 @@ export function useRunValues(args: UseRunValuesArgs) {
   const queryClient = useQueryClient();
 
   // ---- Hydration (render-phase; this render already uses the hydrated form) ----
-  const server = useMemo(() => serverValues(runDetail, currentUserId), [runDetail, currentUserId]);
-  const entries = useMemo(() => (runDetail?.instances ?? []).map(entry => entry.id), [runDetail]);
+  const read = useMemo(() => readRun(runDetail, currentUserId), [runDetail, currentUserId]);
   const scope = `${currentUserId ?? ''}/${runId ?? ''}`;
-  const [storedForm, setForm] = useState<Form>(() => hydrate({scope: '', server: EMPTY_VALUES, values: EMPTY_VALUES, added: [], entries: [], removed: NONE_REMOVED}, scope, server, stage, entries));
-  const form = storedForm.scope === scope && storedForm.server === server ? storedForm : hydrate(storedForm, scope, server, stage, entries);
+  const [storedForm, setForm] = useState<RunForm>(() => hydrate(null, scope, read));
+  const form = storedForm.scope === scope && storedForm.read === read ? storedForm : hydrate(storedForm, scope, read);
   if (form !== storedForm) setForm(form);
   const values = form.values;
   const publishedBefore = useMemo(
     () => (runDetail?.run.stage === 'extract' ? publishedBeforeMap(runDetail) : EMPTY_VALUES), [runDetail]);
+  // A stored blank was cleared on purpose; what was typed and erased before it was stored was not.
+  const unkept = unkeptPublished(publishedBefore, key => !isValueEmpty(values[key]) || !!form.known[key]?.head);
 
-  // Newly hydrated coordinates flash in the form (useJustUpdatedValue).
+  // The coordinates a read changed flash in the form (useJustUpdatedValue).
   useEffect(() => {
-    if (form.added.length === 0) return;
-    const frame = requestAnimationFrame(() => dispatchValueUpdates(form.added));
+    if (form.updated.length === 0) return;
+    const frame = requestAnimationFrame(() => dispatchValueUpdates(form.updated));
     return () => cancelAnimationFrame(frame);
-  }, [form.added]);
+  }, [form.updated]);
 
   const updateValue = (instanceId: string, fieldId: string, value: unknown) => {
     const key = coordKey(instanceId, fieldId);
@@ -161,11 +123,15 @@ export function useRunValues(args: UseRunValuesArgs) {
   if (session.scope !== scope) setSession({scope});
   const scopeRef = useRef(session);
   const valuesRef = useRef(values);
+  /** What is stored, as each session last knew it. Written with every confirmation too, so a save queued
+   * behind it starts from it, also when its article was left meanwhile. */
+  const knownRef = useRef(new WeakMap<object, Record<string, Known>>());
   const reviewerRef = useRef(currentUserId);
   const stackRef = useRef<LocalDecision[]>([]);
   const redoRef = useRef<LocalDecision[]>([]);
   const lockRef = useRef(false);
-  const blockedSessionsRef = useRef(new WeakSet<object>());
+  /** The sessions a conflict stopped, with what it was. */
+  const blockedSessionsRef = useRef(new WeakMap<object, string>());
   const decisionsRef = useRef(decisions);
   // The run's AI proposal ids: only these propagate from a head decision into a typed edit.
   const aiProposalIds: ReadonlySet<string> = useMemo(
@@ -177,6 +143,7 @@ export function useRunValues(args: UseRunValuesArgs) {
   const confirmedRef = useRef(confirmed);
   useEffect(() => {
     valuesRef.current = values;
+    knownRef.current.set(session, form.known);
     reviewerRef.current = currentUserId;
     decisionsRef.current = decisions;
     aiIdsRef.current = aiProposalIds;
@@ -187,7 +154,7 @@ export function useRunValues(args: UseRunValuesArgs) {
       redoRef.current = [];
       lockRef.current = false;
     }
-  }, [session, values, currentUserId, decisions, aiProposalIds, form.removed]);
+  }, [session, values, currentUserId, decisions, aiProposalIds, form.known, form.removed]);
 
   const isCurrent = () => scopeRef.current === session;
   const sessionRows = (c: typeof confirmed) => (c.session === session ? c.rows : NO_DECISIONS);
@@ -206,16 +173,13 @@ export function useRunValues(args: UseRunValuesArgs) {
   };
 
   // The AI link of each coordinate: the caller's latest decision on it, while
-  // that decision still matches the value. The persisted links (the caller's
-  // own decisions as loaded) are the link-side baseline, so an unchanged
-  // hydrated coordinate is never re-written on mount.
+  // that decision still matches the value.
   const linkByKey: Record<string, string> = {};
   for (const key of Object.keys(values)) {
     const {instanceId, fieldId} = parseCoordKey(key);
     const link = acceptedProposalIdFor(instanceId, fieldId);
     if (link) linkByKey[key] = link;
   }
-  const baselineLinkByKey = useMemo(() => deriveAiLinkByKey({decisions, currentUserId}), [decisions, currentUserId]);
 
   /** The confirmed rows as of now (the ref is written with every confirmation), so async writes never read a stale render. */
   const setRows = (rows: ReviewerDecisionResponse[]) => {
@@ -225,6 +189,13 @@ export function useRunValues(args: UseRunValuesArgs) {
   const latestHistory = (coordinate: Coord, run = runId ?? '') => {
     const rows = mergeConfirmedRows(decisionsRef.current, sessionRows(confirmedRef.current));
     return reviewerCoordinateHistory(rows, currentUserId, run, coordinate.instanceId, coordinate.fieldId);
+  };
+  /** This tab stored an answer: what is typed from now on starts from it. */
+  const hold = (coordinate: Coord, decision: ReviewerDecisionResponse, value: unknown, link: string | null) => {
+    const key = coordKey(coordinate.instanceId, coordinate.fieldId);
+    const entry: Known = {value, link, head: decision.id, startedFrom: decision.id};
+    knownRef.current.set(session, {...knownRef.current.get(session), [key]: entry});
+    setForm(prev => (prev.scope === scope ? {...prev, known: {...prev.known, [key]: entry}} : prev));
   };
   /** Guard on the local head; with no head the append stays unconditional. */
   const expectedHead = (history: readonly ReviewerDecisionResponse[]) => {
@@ -253,10 +224,14 @@ export function useRunValues(args: UseRunValuesArgs) {
     return historyFor(result.data.decisions, coordinate);
   };
 
-  const freezeConflict = () => {
-    blockedSessionsRef.current.add(session);
-    if (!isCurrent()) return;
-    setState(prev => ({...prev, session, conflicted: true, error: t('extraction', 'reviewDecisionConflict')}));
+  /** Stops every write of the session and says why; the re-read shows what is stored. */
+  const freezeConflict = (why: string): SaveRefused => {
+    blockedSessionsRef.current.set(session, why);
+    if (isCurrent()) {
+      setState(prev => ({...prev, session, conflicted: true, error: why}));
+      if (runId) void queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
+    }
+    return new SaveRefused(why);
   };
 
   /** A 409 DECISION_CONFLICT is a conflict; a 400 is one only when fresh authority shows the run left extract.
@@ -270,46 +245,62 @@ export function useRunValues(args: UseRunValuesArgs) {
       return 'removed';
     }
     if (error.status === 409 && error.code === 'DECISION_CONFLICT') {
-      freezeConflict();
+      freezeConflict(t('extraction', 'reviewDecisionConflict'));
       await readHistory(coordinate);
       return 'conflict';
     }
     if (error.status !== 400 || await readHistory(coordinate) !== 'conflict') return 'failed';
-    freezeConflict();
+    freezeConflict(t('extraction', 'reviewDecisionTooLate'));
     return 'conflict';
   };
 
   const writeValue = async (params: WriteProposalParams): Promise<string | null> => {
     // A lifecycle flush belongs to its captured run, even after navigation.
-    if (blockedSessionsRef.current.has(session) || !currentUserId || reviewerRef.current !== currentUserId) return Promise.reject(new Error(t('extraction', 'reviewDecisionConflict')));
+    const blocked = blockedSessionsRef.current.get(session);
+    if (blocked !== undefined || !currentUserId || reviewerRef.current !== currentUserId) return Promise.reject(new SaveRefused(blocked ?? t('extraction', 'reviewDecisionConflict')));
     const coordinate = {instanceId: params.instanceId, fieldId: params.fieldId};
+    // A newer answer came in under this one: nobody here has seen it, so it is not overwritten.
+    const known = knownRef.current.get(session)?.[coordKey(params.instanceId, params.fieldId)];
+    if (overtaken(known)) return Promise.reject(freezeConflict(t('extraction', 'reviewDecisionConflict')));
     const history = latestHistory(coordinate, params.runId);
     const head = history.at(-1);
-    const link = !isCleared(params.draft) && head?.proposal_record_id && aiIdsRef.current.has(head.proposal_record_id) ? head.proposal_record_id : null;
+    const link = !isValueEmpty(params.draft) && head?.proposal_record_id && aiIdsRef.current.has(head.proposal_record_id) ? head.proposal_record_id : null;
+    const value = params.absentReason ? {value: params.normalizedValue, absent_reason: params.absentReason} : {value: params.normalizedValue};
     const result = await appendReviewerDecision(params.runId, {
-      instance_id: params.instanceId, field_id: params.fieldId, decision: 'edit', proposal_record_id: link,
-      value: params.absentReason ? {value: params.normalizedValue, absent_reason: params.absentReason} : {value: params.normalizedValue},
-      ...expectedHead(history),
+      instance_id: params.instanceId, field_id: params.fieldId, decision: 'edit', proposal_record_id: link, value,
+      ...(known?.startedFrom ? {expected_current_decision_id: known.startedFrom} : {}),
     });
     if (!result.ok) {
-      await settleFailure(result.error, coordinate);
-      return Promise.reject(result.error);
+      // An earlier try was stored and its answer got lost: the head is this very answer.
+      const now = result.error instanceof ApiError && result.error.status === 409 ? await readHistory(coordinate) : 'failed';
+      const stored = Array.isArray(now) ? now.at(-1) : undefined;
+      if (stored && sameValue(stored.value, value)) {
+        const kept = acceptedProposal([stored], params.draft);
+        hold(coordinate, stored, params.draft, kept);
+        return kept;
+      }
+      const outcome = await settleFailure(result.error, coordinate);
+      return Promise.reject(outcome === 'conflict' ? new SaveRefused(blockedSessionsRef.current.get(session)!) : result.error);
     }
     record(result.data, priorOf(history), true);
-    return acceptedProposal([result.data], params.draft);
+    const kept = acceptedProposal([result.data], params.draft);
+    hold(coordinate, result.data, params.draft, kept);
+    return kept;
   };
 
-  // A conflict refuses every write until the caller reads the newer answer: trying again is no help.
-  const canRetry = !(state.session === session && state.conflicted);
+  // A conflict refuses every write until the caller goes on over the newer answer, and an article
+  // that moved on takes none: trying again is no help.
+  const canRetry = stage === 'extract' && !(state.session === session && state.conflicted);
   const autosave = useAutoSaveProposals({
-    runId, stage, values, baselineValues: server, linkByKey, baselineLinkByKey, writeValue,
+    runId, stage, values, baseline: form.known, linkByKey, writeValue,
     scopeKey: session, enabled: enabled && !!currentUserId, debounceMs: args.debounceMs,
     retryFailed: canRetry,
   });
   // An answer on its way is waited for, one that could not be saved is asked about: every exit does.
   const onItsWay = enabled && !!currentUserId && stage === 'extract' && autosave.hasUnsavedChanges;
   useLeaveGuard(autosave.unsaved || onItsWay, () => false, {
-    savesItself: !autosave.unsaved,
+    savesItself: canRetry && !autosave.unsaved,
+    confirmed: autosave.discard,
     save: canRetry ? () => autosave.saveNow().then(() => 'saved' as const, () => 'failed' as const) : undefined,
   });
 
@@ -319,8 +310,9 @@ export function useRunValues(args: UseRunValuesArgs) {
     const value = currentValuesToValuesMap([{instance_id: coordinate.instanceId, field_id: coordinate.fieldId,
       value: decision.value, decision: 'edit'}])[key];
     // Preserve input made while the explicit request was in flight.
-    const unchanged = stableStringify(valuesRef.current[key]) === stableStringify(draftAtStart);
+    const unchanged = sameValue(valuesRef.current[key], draftAtStart);
     autosave.acknowledge(key, value, decision.proposal_record_id);
+    hold(coordinate, decision, value, decision.proposal_record_id);
     if (unchanged) updateValue(coordinate.instanceId, coordinate.fieldId, value);
   };
 
@@ -333,7 +325,7 @@ export function useRunValues(args: UseRunValuesArgs) {
       if (!ok && isCurrent()) await queryClient.invalidateQueries({queryKey: runsKeys.detail(runId)});
       if (isCurrent()) {
         lockRef.current = false;
-        const error = outcome === 'conflict' ? t('extraction', 'reviewDecisionConflict') : t('extraction', 'reviewDecisionSaveFailed');
+        const error = blockedSessionsRef.current.get(session) ?? t('extraction', 'reviewDecisionSaveFailed');
         setState(prev => ({...prev, session, saving: false, pending: null, error: ok || outcome === 'removed' ? null : error}));
       }
       return ok;
@@ -435,7 +427,7 @@ export function useRunValues(args: UseRunValuesArgs) {
   const redoLatestLocalDecision = (): Promise<boolean> => replayLocal(redoRef, entry => ({value: entry.value, proposal_record_id: entry.proposalRecordId}),
     (entry, decision) => record(decision, {id: entry.expectedId, value: entry.predecessor, link: entry.predecessorLink}, true, true));
 
-  /** Explicitly resume the retained draft after refreshing current authority.
+  /** Goes on with what the form shows after a conflict, over the answers stored now.
    * This does not rebase an undo entry onto an external decision. */
   const resumeDraftAfterConflict = async (): Promise<boolean> => {
     if (!blockedSessionsRef.current.has(session) || lockRef.current || !runId || !currentUserId || !enabled) return false;
@@ -443,21 +435,30 @@ export function useRunValues(args: UseRunValuesArgs) {
     setState(prev => ({...prev, session, saving: true}));
     const authority = await fetchRunView(runId);
     if (!isCurrent()) return false;
-    const ok = authority.ok && authority.data.run.id === runId && authority.data.run.stage === 'extract';
-    if (ok) {
-      setRows(authority.data.decisions);
-      blockedSessionsRef.current.delete(session);
-    }
     lockRef.current = false;
-    setState(prev => ({...prev, session, saving: false, conflicted: !ok,
-      error: ok ? null : t('extraction', 'reviewDecisionConflict')}));
-    return ok;
+    const open = authority.ok && authority.data.run.id === runId && authority.data.run.stage === 'extract';
+    if (open) {
+      setRows(authority.data.decisions);
+      const now = readRun(authority.data, currentUserId);
+      setForm(prev => (prev.scope === scope ? continueOver(prev, now) : prev));
+      blockedSessionsRef.current.delete(session);
+      setState(prev => ({...prev, session, saving: false, conflicted: false, error: null}));
+      return true;
+    }
+    const why = t('extraction', authority.ok ? 'reviewDecisionTooLate' : 'reviewDecisionSaveFailed');
+    if (authority.ok) blockedSessionsRef.current.set(session, why);
+    setState(prev => ({...prev, session, saving: false, conflicted: true, error: why}));
+    toast.error(why);
+    return false;
   };
 
-  /** Flush pending edits; rejects when the flush failed or the session is frozen by a conflict. */
-  const saveNow: typeof autosave.saveNow = target => blockedSessionsRef.current.has(session)
-    ? Promise.reject(new Error(t('extraction', 'reviewDecisionConflict')))
-    : autosave.saveNow(target);
+  /** Flush pending edits; rejects when the flush failed, or a conflict stopped the session, and says so. */
+  const saveNow: typeof autosave.saveNow = target => {
+    const blocked = blockedSessionsRef.current.get(session);
+    if (blocked === undefined) return autosave.saveNow(target);
+    toast.error(blocked);
+    return Promise.reject(new SaveRefused(blocked));
+  };
 
   const activeState = state.session === session ? state : {saving: false, pending: null, conflicted: false, error: null, stack: [], redo: []};
   const undoable = activeState.stack.filter(entry => !form.removed.has(entry.instanceId));
@@ -466,6 +467,8 @@ export function useRunValues(args: UseRunValuesArgs) {
     values,
     updateValue,
     publishedBefore,
+    /** Published before, and neither kept, changed nor cleared by this person. */
+    unkept,
     keepPublished,
     acceptProposal,
     rejectProposal,

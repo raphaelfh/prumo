@@ -701,7 +701,7 @@ describe('writes guard on the local head instead of re-reading the run view', ()
     await act(async () => {expect(await view.result.current.acceptProposal(proposal)).toBe(false);});
     expect(viewReads).toBe(1);
     expect(view.result.current.conflicted).toBe(outcome === 'conflict');
-    expect(view.result.current.error).toBe(outcome === 'conflict' ? extraction.reviewDecisionConflict : extraction.reviewDecisionSaveFailed);
+    expect(view.result.current.error).toBe(outcome === 'conflict' ? extraction.reviewDecisionTooLate : extraction.reviewDecisionSaveFailed);
   });
   it('a confirmed decision does not invalidate run detail; a failed one does', async () => {
     const view = setup();

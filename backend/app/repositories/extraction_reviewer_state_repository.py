@@ -1,5 +1,6 @@
 """Repository for ExtractionReviewerState — upsert keyed on (run, reviewer, instance, field)."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import and_, func, select
@@ -15,43 +16,31 @@ class ExtractionReviewerStateRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def upsert(
-        self,
-        *,
-        run_id: UUID,
-        reviewer_id: UUID,
-        instance_id: UUID,
-        field_id: UUID,
-        current_decision_id: UUID,
-    ) -> ExtractionReviewerState:
-        stmt = (
-            insert(ExtractionReviewerState)
-            .values(
-                run_id=run_id,
-                reviewer_id=reviewer_id,
-                instance_id=instance_id,
-                field_id=field_id,
-                current_decision_id=current_decision_id,
-            )
-            .on_conflict_do_update(
+    async def point_at(self, decisions: Sequence[ExtractionReviewerDecision]) -> None:
+        """Make each decision its reviewer's current one on its coordinate, in one statement."""
+        if not decisions:
+            return
+        stmt = insert(ExtractionReviewerState).values(
+            [
+                {
+                    "run_id": decision.run_id,
+                    "reviewer_id": decision.reviewer_id,
+                    "instance_id": decision.instance_id,
+                    "field_id": decision.field_id,
+                    "current_decision_id": decision.id,
+                }
+                for decision in decisions
+            ]
+        )
+        await self.db.execute(
+            stmt.on_conflict_do_update(
                 constraint="uq_extraction_reviewer_states_run_reviewer_item",
                 set_={
-                    "current_decision_id": current_decision_id,
+                    "current_decision_id": stmt.excluded.current_decision_id,
                     "last_updated": func.now(),
                 },
             )
         )
-        await self.db.execute(stmt)
-        await self.db.flush()
-        # Read back the row
-        select_stmt = select(ExtractionReviewerState).where(
-            ExtractionReviewerState.run_id == run_id,
-            ExtractionReviewerState.reviewer_id == reviewer_id,
-            ExtractionReviewerState.instance_id == instance_id,
-            ExtractionReviewerState.field_id == field_id,
-        )
-        row = (await self.db.execute(select_stmt)).scalar_one()
-        return row
 
     async def get(
         self,

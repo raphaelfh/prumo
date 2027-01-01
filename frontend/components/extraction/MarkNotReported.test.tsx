@@ -48,7 +48,7 @@ describe('MarkNotReported', () => {
     const user = userEvent.setup();
     const onMark = vi.fn();
     render(
-      <PublishedBeforeProvider value={{before: {i_old: 'Cohort'}, values: {}, keep: vi.fn(), busy: false}}>
+      <PublishedBeforeProvider value={{before: {i_old: 'Cohort'}, values: {}, unkept: [], keep: vi.fn(), busy: false}}>
         <MarkNotReported sectionLabel="S" questions={[question('a'), question('b'), question('old')]} onMark={onMark}/>
       </PublishedBeforeProvider>,
     );

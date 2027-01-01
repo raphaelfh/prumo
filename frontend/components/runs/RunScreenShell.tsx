@@ -45,7 +45,7 @@ interface RunScreenConsensus {
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
   /** Form values keyed by `coordKey`. */
-  ownValues: Record<string, unknown>;
+  formValues: Record<string, unknown>;
   /** The screen's AI trace; peer-identity gating is the shell's. */
   aiTrace: Omit<ConsensusTraceContext, 'showPeerIdentity' | 'currentUserId'>;
 }
@@ -64,7 +64,7 @@ export interface RunScreenShellProps {
   titleAdornment?: ReactNode;
   progress: { completed: number; total: number; pct: number };
   /** The form's values: their save state, and what was published before a reopen. */
-  values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'keepPublished'>;
+  values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
   ai: {
     pendingCount: number;
     canExtract: boolean;
@@ -158,6 +158,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           isRevision: !!lifecycle.parentRunId,
           // Until a read succeeds the hook reports `reviewer`, which is a guess.
           role: permissions.roleKnown ? permissions.userRole : undefined,
+          alone: lifecycle.alone,
           isBlind: permissions.isBlindMode,
           canReveal: reveal.canReveal,
           onReveal: reveal.onReveal,
@@ -182,8 +183,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
           <RunHeader.Save
             state={values.saveState}
             lastSavedAt={values.lastSavedAt}
-            // A refused retry is told by the slot itself.
-            onRetry={() => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
+            // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
+            onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
             hidden={stage === null || lifecycle.finalized}
           />
         </RunHeader.Left>
@@ -269,7 +270,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           summary={lifecycle.reviewers.summary}
           entityTypes={consensusInputs.entityTypes}
           instances={consensusInputs.instances}
-          ownValues={consensusInputs.ownValues}
+          formValues={consensusInputs.formValues}
           peersRevealed={!!runDetail.peers_revealed}
           reviewerLabelById={lifecycle.reviewers.profiles.labelById}
           reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
@@ -284,6 +285,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           }}
           onSelectExisting={consensus.onSelectExisting}
           onManualOverride={consensus.onManualOverride}
+          dropped={consensus.dropped}
           isResolving={consensus.resolving}
         />
       </div>
@@ -301,7 +303,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
       forceReadOnly={permissions.userRole === 'viewer'}
     >
     <PublishedBeforeProvider
-      value={{ before: values.publishedBefore, values: values.values, keep: values.keepPublished, busy: values.saving }}
+      value={{ before: values.publishedBefore, unkept: values.unkept, values: values.values, keep: values.keepPublished, busy: values.saving }}
     >
     <RunSplitShell
       pdfState={reader.pdf}

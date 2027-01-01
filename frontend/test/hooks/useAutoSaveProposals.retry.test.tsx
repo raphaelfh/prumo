@@ -150,4 +150,16 @@ describe('useAutoSaveProposals — after a failed save', () => {
     expect(vi.mocked(toast.error).mock.calls.slice(1)).toEqual([['saveFailedElsewhere']]);
     expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith('promise');
   });
+
+  it('takes the promise back when the person leaves without saving, and sends nothing', async () => {
+    vi.mocked(toast.error).mockReturnValueOnce('promise');
+    vi.mocked(toast.dismiss).mockClear();
+    const { result, unmount } = await failed();
+    act(() => result.current.discard());
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith('promise');
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(apiClientMock).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
 });

@@ -113,7 +113,7 @@ function figureLabel(figure: ChipFigure): string {
  * "View run status" action can drive it; uncontrolled by default.
  */
 export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange?: (o: boolean) => void }) {
-  const { kind, stage, isRevision, role, isBlind, canReveal, onReveal, progress, reviewers, onJumpToDivergence } = useRunHeader();
+  const { kind, stage, isRevision, role, alone, isBlind, canReveal, onReveal, progress, reviewers, onJumpToDivergence } = useRunHeader();
   const [uncontrolled, setUncontrolled] = useState(false);
   const actualOpen = open ?? uncontrolled;
   const setOpen = (o: boolean) => {
@@ -124,13 +124,15 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
   const cs = chipState(stage);
   const chipLabel = t('runs', labelKeyFor(cs, kind));
   const isArbiter = role === 'manager' || role === 'consensus';
-  const nodes = stageNodeStates(stage);
-  const hasReviewers = reviewers.count > 0;
+  // Alone there is nothing to compare; a consensus begun before that is still told.
+  const nodes = stageNodeStates(stage).filter((node) => node.key !== 'consensus' || !alone || stage === 'consensus');
+  const hasReviewers = reviewers.count > 0 && !alone;
   const showDivergent = isArbiter && reviewers.unresolved > 0;
   const figure = chipFigure({ stage, role, progress, reviewers });
   const explainFor = (key: StageKey): string => {
     if (key === 'finalized') return t('runs', role === 'viewer' ? 'stageExplainFinalizedViewer' : 'stageExplainFinalized');
     if (key === 'consensus') return t('runs', isArbiter ? 'stageExplainConsensusArbiter' : 'stageExplainConsensus');
+    if (alone) return t('runs', 'stageExplainExtractAlone');
     return t('runs', isArbiter ? 'stageExplainExtractArbiter' : 'stageExplainExtract');
   };
   const reviewersLabel = t('runs', 'reviewersOfExpected')
@@ -257,21 +259,21 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
               <UserRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
               <span>
                 {t('runs', 'statusYouReviewAs').replace('{{role}}', t('common', ROLE_COPY[role]))}
-                {(isBlind || canReveal) && (
+                {(isBlind || canReveal) && !alone && (
                   <>
                     {' · '}
                     {t('runs', isBlind ? 'blindSuffix' : 'revealedSuffix')}
                   </>
                 )}
               </span>
-              {canReveal && onReveal && (
+              {canReveal && onReveal && !alone && (
                 <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setOpen(false); onReveal(); }}>
                   {t('runs', 'reveal')}
                 </Button>
               )}
             </div>
           )}
-          {role && isBlind && (
+          {role && isBlind && !alone && (
             <div className="text-xs">{t('runs', 'blindExplainer')}</div>
           )}
           {isRevision && (

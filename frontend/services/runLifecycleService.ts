@@ -16,6 +16,7 @@ import type {
   ConsensusResultResponse,
   CreateConsensusRequest,
   MarkReadyRequest,
+  PublishRequest,
   RunReadyStateResponse,
   RunSummaryResponse,
   RunViewResponse,
@@ -48,7 +49,9 @@ export const runLifecycleService = {
   createConsensus: (runId: string, body: CreateConsensusRequest) =>
     post<ConsensusResultResponse>(runId, 'consensus', body),
   /** Publish every agreed coord, then consensus → finalized, atomically (ADR-0015). */
-  approveFinalize: (runId: string) => post<ApproveFinalizeResponse>(runId, 'approve-finalize'),
+  approveFinalize: (runId: string, body: PublishRequest) => post<ApproveFinalizeResponse>(runId, 'approve-finalize', body),
+  /** Ready, consensus and publish in one step, for the only person who can answer. */
+  finishAndPublish: (runId: string, body: PublishRequest) => post<ApproveFinalizeResponse>(runId, 'finish-and-publish', body),
   /** Fork a new EXTRACT-stage child run from a finalized one. */
   reopen: (runId: string) => post<RunSummaryResponse>(runId, 'reopen'),
   /** Send a consensus run back to extract, discarding its consensus work (ADR-0017). */

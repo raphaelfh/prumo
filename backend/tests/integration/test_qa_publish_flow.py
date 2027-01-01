@@ -603,8 +603,9 @@ async def test_finalize_rejected_from_wrong_stage(
         json={"target_stage": "finalized"},
     )
     assert res.status_code == 400, res.text
-    # The error message must name the bad transition.
-    assert "cannot transition" in res.json()["error"]["message"].lower()
+    # The message says where the article stands, never the engine's words.
+    assert res.json()["error"]["code"] == "STEP_REFUSED"
+    assert "so nothing was changed" in res.json()["error"]["message"]
 
 
 # ===================== Manual override requires only a value =====================

@@ -9,6 +9,7 @@ import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import type {ArticleStanding} from '@/hooks/hitl/useArticleStatuses';
 import {t} from '@/lib/copy';
 import type {ArticleStatus} from '@/lib/hitl/articleStatus';
+import type {NextStep} from '@/lib/runs/nextStep';
 
 const STATUS_COPY = {
   todo: {label: 'statusTodo', hint: 'statusTodoHint'},
@@ -50,13 +51,27 @@ function Mark({status, percent}: ArticleStanding) {
   return <Icon className={`size-3.5 shrink-0 ${className}`} aria-hidden="true" />;
 }
 
-export function ArticleStatusMark({status, percent}: ArticleStanding) {
-  return (
+const NEXT_COPY = {
+  publish: 'nextPublish',
+  consensus: 'nextConsensus',
+  manager: 'nextManager',
+} as const satisfies Record<NextStep, string>;
+
+/** `next`: what comes after this person's part, and who does it. Shown once they finished. */
+export function ArticleStatusMark({status, percent, next}: ArticleStanding & {next: NextStep | null}) {
+  const mark = (
     <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-foreground">
       <Mark status={status} percent={percent} />
       <span className="truncate tabular-nums">
         {status === 'in_progress' ? `${statusLabel(status)} · ${percent}%` : statusLabel(status)}
       </span>
+    </span>
+  );
+  if (status !== 'finished' || !next) return mark;
+  return (
+    <span className="flex min-w-0 flex-col">
+      {mark}
+      <span className="pl-5 text-[11px] leading-tight text-muted-foreground">{t('hitl', NEXT_COPY[next])}</span>
     </span>
   );
 }

@@ -6,9 +6,10 @@ and ``is_value_empty`` powers the AI-suggestion dedup "no information" rule
 mirrored 1:1 by ``frontend/lib/extraction/valueSemantics.ts``
 (``isValueEmpty`` / ``isValueFilled``); the shared cross-checked test vector
 (this file ⇔ ``valueSemantics.test.ts``) keeps the two in lock-step.
-The gate must never become stricter than the form the user just saw, so only
-``None`` and the empty string count as empty — whitespace, 0, False and []
-are filled. A resolved ``absent_reason`` marker also counts as filled.
+The gate must never become stricter than the form the user just saw: ``None``,
+the empty string, a multi-select with nothing chosen and "Other" with nothing
+typed are empty; whitespace, 0 and False are filled. A resolved
+``absent_reason`` marker also counts as filled.
 """
 
 import pytest
@@ -33,7 +34,17 @@ from app.services.value_semantics import (
         ("x", False),
         (0, False),
         (False, False),
-        ([], False),
+        # a multi-select with nothing chosen, and "Other" with nothing typed
+        ([], True),
+        ({"value": []}, True),
+        (["", None], True),
+        (["a"], False),
+        ({"selected": "other", "other_text": ""}, True),
+        ({"value": {"selected": "other", "other_text": ""}}, True),
+        ({"value": {"selected": "other", "other_text": "x"}}, False),
+        ({"value": {"selected": [], "other_texts": [""]}}, True),
+        ({"value": {"selected": [], "other_texts": ["x"]}}, False),
+        ({"value": {"selected": ["a"], "other_texts": []}}, False),
         ("  ", False),  # whitespace is filled — gate must not be stricter than the form
         ({"value": "x"}, False),
         ({"value": 0}, False),
@@ -48,6 +59,15 @@ from app.services.value_semantics import (
         "zero",
         "false",
         "empty-list",
+        "envelope-empty-list",
+        "list-of-blanks",
+        "list",
+        "other-empty-box",
+        "envelope-other-empty-box",
+        "other-typed",
+        "others-nothing-chosen",
+        "others-only-typed",
+        "others-only-chosen",
         "whitespace",
         "envelope-value",
         "envelope-zero",

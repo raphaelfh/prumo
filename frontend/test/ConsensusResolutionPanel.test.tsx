@@ -66,7 +66,7 @@ const baseProps = {
   summary,
   entityTypes,
   instances,
-  ownValues: {},
+  formValues: {},
   reviewerLabelById: { 'user-a': 'Alice', 'user-b': 'Bob' },
   reviewerAvatarById: { 'user-a': null, 'user-b': null },
   isResolving: false,
@@ -168,7 +168,7 @@ describe('ConsensusResolutionPanel', () => {
     });
 
     it('with an answer of their own, they read the table', () => {
-      render(<ConsensusResolutionPanel {...baseProps} summary={nobody} ownValues={{'inst-1_field-1': 'Yes'}} canResolve={false} aiTrace={trace({})} />);
+      render(<ConsensusResolutionPanel {...baseProps} summary={nobody} formValues={{'inst-1_field-1': 'Yes'}} canResolve={false} aiTrace={trace({})} />);
       expect(screen.queryByText('waitForPublished')).toBeNull();
       expect(screen.getByRole('table')).toBeInTheDocument();
     });

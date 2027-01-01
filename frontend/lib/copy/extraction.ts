@@ -8,9 +8,9 @@ export const extraction = {
     reviewFocusQuestion: 'Focus question',
     reviewLeaveFocus: 'Leave focus',
     reviewPreviousQuestion: 'Previous question',
-    reviewNextPendingQuestion: 'Next pending question',
+    reviewNextPendingQuestion: 'Next question with no answer',
     reviewNoPreviousQuestion: 'There is no previous question.',
-    reviewNoPendingQuestion: 'There is no pending question ahead.',
+    reviewNoPendingQuestion: 'Every question has an answer.',
     reviewResetWidths: 'Reset column widths',
     reviewUndoDecision: 'Undo latest local decision',
     reviewNoUndoDecision: 'No confirmed local decision to undo.',
@@ -19,8 +19,6 @@ export const extraction = {
     reviewRedoDecision: 'Redo latest undone decision',
     reviewNoRedoDecision: 'No undone decision to redo.',
     reviewRedoTarget: 'Redo applies to {{question}}.',
-    reviewResumeDraft: 'Resume my retained draft',
-    reviewConflictContext: 'The review changed elsewhere. Your draft is retained and saving is paused. Resume only after reviewing the current state.',
     reviewQuestionCount: '{{count}} questions',
 
     reviewCompareExtractions: 'Compare extractions',
@@ -42,7 +40,8 @@ export const extraction = {
     reviewHistoricalInputUnavailable: 'Original input text is unavailable for this extraction.',
     reviewHistoricalInputRecorded: 'Historical input was recorded; its text is not available in this view.',
 
-    reviewDecisionConflict: 'Could not save this decision. Refresh the current review state and try again.',
+    reviewDecisionConflict: 'Not saved: you changed this answer in another tab or window. Try again to keep the answer on this page, or reload the page to see the other one.',
+    reviewDecisionTooLate: 'Your last change was not saved: this article no longer takes answers.',
     reviewDecisionSaveFailed: 'Could not save this decision. Try again.',
     // HeaderPDFControls
     // HeaderNavigation
@@ -277,8 +276,8 @@ export const extraction = {
     sectionNavRequiredLeft: '{{count}} required left',
     sectionNavComplete: 'All required questions are answered',
     sectionNavAria: 'Section navigation',
-    sectionNavJumpNext: 'Go to the next empty question',
-    sectionNavJumpNextHint: 'Goes to the next required question without an answer.',
+    sectionNavJumpNext: 'Next unanswered',
+    sectionNavJumpNextHint: 'Goes to the next question with no answer, the required ones first.',
     // DeleteFieldConfirm
     deleteField: 'Delete question',
     exportButton: 'Export',

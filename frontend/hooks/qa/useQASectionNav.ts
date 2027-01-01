@@ -54,7 +54,9 @@ export function useQASectionNav(
       sectionId: domain.entityType.id,
       label: field.label,
       place,
-      pending: field.is_required && isValueEmpty(values[coordKey(instanceId, field.id)]),
+      // A part the study type takes out of play asks nothing.
+      gap: !isValueEmpty(values[coordKey(instanceId, field.id)]) || outOfScope.has(domain.entityType.name)
+        ? null : field.is_required ? 'required' : 'optional',
     }));
   });
   const { activeId, registerSection, scrollToSection, activateSection } = useActiveSection(items.map((s) => s.id));

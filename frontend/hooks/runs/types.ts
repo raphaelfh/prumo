@@ -4,6 +4,7 @@
  * These mirror the FastAPI schemas in backend/app/schemas/extraction_run.py.
  */
 
+import type {components} from '@/types/api/schema';
 import type {OptionItem} from '@/lib/extraction/options';
 
 export interface CreateConsensusRequest {
@@ -23,6 +24,8 @@ export interface AdvanceStageRequest {
     | "finalized"
     | "cancelled";
 }
+
+export type PublishRequest = components['schemas']['PublishRequest'];
 
 export interface MarkReadyRequest {
   ready: boolean;

@@ -460,7 +460,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
       .locator("td")
       .filter({ hasText: AI_COORD1 })
       .first()
-      .getByRole("button", { name: /use the answer of this reviewer/i })
+      .getByRole("button", { name: /^use this answer: /i })
       .click();
     await expect(row1.getByText(`from ${REVIEWER_B_NAME}`)).toBeVisible({
       timeout: 15_000,
@@ -672,7 +672,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
     );
     await expect(conflictRow).toBeVisible();
     await conflictRow
-      .getByRole("button", { name: /use the answer of this reviewer/i })
+      .getByRole("button", { name: /^use this answer: /i })
       .first()
       .click();
     // The resolved row leaves the default "Needs attention" filter — assert

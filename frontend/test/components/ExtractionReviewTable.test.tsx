@@ -22,11 +22,10 @@ const getHistory = vi.fn(async () => [newer, older]);
 const accept = vi.fn(async () => true);
 const undo = vi.fn(async () => true);
 const redo = vi.fn(async () => true);
-const resume = vi.fn(async () => true);
 function Harness({saving = false, pendingDecision = null, conflicted = false, error = null, canUndo = false, externalDecisions, externalValues, latest = newer}: {saving?: boolean; pendingDecision?: ReviewWorkspace['decisions']['pendingDecision']; conflicted?: boolean; error?: string | null; canUndo?: boolean; externalDecisions?: ReviewWorkspace['decisions']; externalValues?: Record<string, unknown>; latest?: AISuggestion}) {
   const [values, setValues] = useState<Record<string, unknown>>({});
   const displayedValues = externalValues ?? values;
-  const rows = fields.map(field => ({instanceId: 'i', fieldId: field.id, label: field.label, sectionId: 's', place: 'Study', shown: true, pending: !displayedValues[`i_${field.id}`], needsLook: false}));
+  const rows = fields.map(field => ({instanceId: 'i', fieldId: field.id, label: field.label, sectionId: 's', place: 'Study', shown: true, gap: displayedValues[`i_${field.id}`] ? null : 'required' as const, needsLook: false}));
   const navigation = useReviewNavigation({rows, scope: 'run'});
   const [widths, setWidths] = useState<Record<string, number>>({question: 270, value: 315});
   const columns = useResizableTableColumns({columnWidths: widths, setColumnWidths: setWidths, defaultColumnWidths: {question: 270, value: 315}, storageKey: 'test-columns', bounds: {question: {min: 160, max: 1600}, value: {min: 200, max: 1600}}});
@@ -34,7 +33,7 @@ function Harness({saving = false, pendingDecision = null, conflicted = false, er
   const [guideOpen, setGuideOpen] = useState(true);
   const review: ReviewWorkspace = {proposals: [newer, older].map(p => ({id: p.id, run_id: 'run', instance_id: 'i', field_id: 'a', source: 'ai', source_user_id: null, proposed_value: {value: p.value, verification: {verdict: 'confirmed'}}, confidence_score: p.confidence, rationale: p.reasoning, created_at: p.timestamp.toISOString()})), navigation, widths, columns, activeProposal,
     setActiveProposal: (instanceId, fieldId, proposal) => setActiveProposal(previous => previous?.proposal === proposal && previous?.fieldId === fieldId ? previous : proposal ? {instanceId, fieldId, proposal} : null),
-    decisions: externalDecisions ?? {saving, pendingDecision, conflicted, error, canUndo, undoTarget: canUndo ? {instanceId: 'i', fieldId: 'a', id: 'd', expectedId: 'd', predecessorId: null, predecessor: {value: null}, predecessorLink: null, value: {value: 'x'}, proposalRecordId: null} : null, canRedo: false, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, resumeDraftAfterConflict: resume, acceptedProposalIdFor: () => 'old', isAccepted: p => p.id === 'old' && p.value === older.value},
+    decisions: externalDecisions ?? {saving, pendingDecision, conflicted, error, canUndo, undoTarget: canUndo ? {instanceId: 'i', fieldId: 'a', id: 'd', expectedId: 'd', predecessorId: null, predecessor: {value: null}, predecessorLink: null, value: {value: 'x'}, proposalRecordId: null} : null, canRedo: false, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, acceptedProposalIdFor: () => 'old', isAccepted: p => p.id === 'old' && p.value === older.value},
   };
   const suggestions = {i_a: latest, i_b: {...newer, id: 'b-new', value: 'B proposal'}};
   return <SectionNavLayout items={[{id: 's', label: 'Study', requiredFilled: 1, requiredTotal: 2, state: 'in_progress', level: 0}]} activeId="s" onSelect={() => {}} questions={rows} guideOpen={guideOpen} onGuideOpenChange={setGuideOpen} toolbar={<ReviewQuickActions review={review} rows={rows} suggestions={suggestions} guideOpen={guideOpen} onToggleGuide={() => setGuideOpen(!guideOpen)}/>}>
@@ -95,7 +94,7 @@ describe('ExtractionReviewTable', () => {
     expect(screen.getAllByRole('button', {name: 'Leave focus'})).toHaveLength(1);
     expect(screen.queryByRole('textbox', {name: 'Question B'})).not.toBeInTheDocument();
     expect(await screen.findByText('New rationale')).toBeVisible();
-    await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+    await user.click(screen.getByRole('button', {name: 'Next question with no answer'}));
     expect(screen.getByText('Description B')).toBeVisible();
     expect(screen.getByRole('button', {name: 'Leave focus'})).toBeVisible();
   });
@@ -117,14 +116,14 @@ describe('ExtractionReviewTable', () => {
     expect(screen.getByRole('navigation')).toBeVisible();
     await user.click(within(toolbar).getAllByRole('button')[0]);
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+    await user.click(screen.getByRole('button', {name: 'Next question with no answer'}));
     await user.click(screen.getByRole('button', {name: 'Undo latest local decision'}));
     expect(undo).toHaveBeenCalledWith();
     expect(accept).not.toHaveBeenCalled();
   });
   it('undo and redo announce their chords and fire them outside fields only', async () => {
     const user = userEvent.setup();
-    const decisions: ReviewWorkspace['decisions'] = {saving: false, pendingDecision: null, conflicted: false, error: null, canUndo: true, undoTarget: {instanceId: 'i', fieldId: 'a', id: 'd', expectedId: 'd', predecessorId: null, predecessor: {value: null}, predecessorLink: null, value: {value: 'x'}, proposalRecordId: null}, canRedo: true, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, resumeDraftAfterConflict: resume, acceptedProposalIdFor: () => null, isAccepted: () => false};
+    const decisions: ReviewWorkspace['decisions'] = {saving: false, pendingDecision: null, conflicted: false, error: null, canUndo: true, undoTarget: {instanceId: 'i', fieldId: 'a', id: 'd', expectedId: 'd', predecessorId: null, predecessor: {value: null}, predecessorLink: null, value: {value: 'x'}, proposalRecordId: null}, canRedo: true, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, acceptedProposalIdFor: () => null, isAccepted: () => false};
     render(<Harness externalDecisions={decisions}/>);
     expect(screen.getByRole('button', {name: 'Undo latest local decision'})).toHaveAttribute('aria-keyshortcuts');
     expect(screen.getByRole('button', {name: 'Redo latest undone decision'})).toHaveAttribute('aria-keyshortcuts');
@@ -169,16 +168,14 @@ describe('ExtractionReviewTable', () => {
     expect(rowCheck).not.toHaveAttribute('aria-busy');
     expect(rowCheck).not.toHaveAttribute('aria-disabled');
   });
-  it('blocks save actions and offers explicit conflict recovery without auto retrying undo', async () => {
-    const user = userEvent.setup(); const view = render(<Harness saving canUndo/>);
+  it('blocks save actions while saving, and says a conflict here without retrying undo: the header offers Try again', async () => {
+    const view = render(<Harness saving canUndo/>);
     expect(screen.getByRole('button', {name: 'Undo latest local decision'})).toBeDisabled();
     for (const button of screen.getAllByRole('button', {name: 'Accept extraction'})) expect(button).toHaveAttribute('aria-disabled', 'true');
     view.rerender(<Harness conflicted canUndo error="Conflict error"/>);
     expect(screen.getByRole('alert')).toHaveTextContent('Conflict error');
     expect(undo).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {name: 'Resume my retained draft'}));
-    expect(resume).toHaveBeenCalledOnce();
-    expect(undo).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', {name: 'Try again'})).not.toBeInTheDocument();
   });
 });
 
@@ -194,7 +191,7 @@ describe('compact editor accessible names', () => {
     ['boolean', false, 'radiogroup'],
   ])('names the %s editor with other=%s', (fieldType, allowOther, role) => {
     render(<FieldValueEditor field={{id: 'choice', label: 'Study design', field_type: String(fieldType), allow_other: Boolean(allowOther), allowed_values: [{value: 'code', label: 'Human label'}]}} value="" onChange={() => {}} density="compact"/>);
-    expect(screen.getByRole(String(role), {name: 'Study design'})).toBeVisible();
+    expect(screen.getByRole(String(role), {name: /^Study design/})).toBeVisible();
   });
 });
 
@@ -202,7 +199,7 @@ import {ExtractionFormView} from '@/components/extraction/ExtractionFormView';
 import type {ExtractionEntityTypeWithFields, ExtractionInstance} from '@/types/extraction';
 vi.mock('@/components/extraction/ai/shared/SectionAIExtractButton', () => ({SectionAIExtractButton: ({entityTypeId}: {entityTypeId: string}) => <button aria-label={`Extract section ${entityTypeId}`}/> }));
 vi.mock('@/hooks/extraction/useExtractionFormAIActions', () => ({useExtractionFormAIActions: () => ({})}));
-const inertDecisions: ReviewWorkspace['decisions'] = {saving: false, pendingDecision: null, conflicted: false, error: null, canUndo: false, undoTarget: null, canRedo: false, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, resumeDraftAfterConflict: resume, acceptedProposalIdFor: () => null, isAccepted: () => false};
+const inertDecisions: ReviewWorkspace['decisions'] = {saving: false, pendingDecision: null, conflicted: false, error: null, canUndo: false, undoTarget: null, canRedo: false, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, acceptedProposalIdFor: () => null, isAccepted: () => false};
 function FormHarness({nested = false, sorted = false, twoSections = false, answered = {}}: {answered?: Record<string, unknown>; nested?: boolean; sorted?: boolean; twoSections?: boolean}) {
   const [activeEntries, setActiveEntries] = useState<Record<string, string>>({});
   const study = {id: 's', name: 'study', label: 'Study section', description: 'Section description', cardinality: 'one', parent_entity_type_id: null};
@@ -245,16 +242,16 @@ describe('production form presentation integration', () => {
   it('goes to a gap under another entry: its tab opens and its row takes the focus', async () => {
     const user = userEvent.setup(); render(<FormHarness nested answered={{p1_nested: 'Done'}}/>);
     expect(document.getElementById('review-question-p2_nested')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+    await user.click(screen.getByRole('button', {name: 'Next question with no answer'}));
     expect(document.getElementById('review-question-p2_nested')).toHaveFocus();
     expect(screen.getByRole('tab', {name: /Model two/})).toHaveAttribute('aria-selected', 'true');
   });
   it('question navigation in the same section keeps the destination instead of reselecting its first field', async () => {
     const user = userEvent.setup(); render(<FormHarness/>);
     // The first click lands on the first empty question, the second goes on.
-    await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+    await user.click(screen.getByRole('button', {name: 'Next question with no answer'}));
     await waitFor(() => expect(document.activeElement).toHaveAttribute('id', 'review-question-i_a'));
-    await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+    await user.click(screen.getByRole('button', {name: 'Next question with no answer'}));
     expect(within(screen.getByRole('toolbar')).getByText('Question B')).toBeVisible();
     await waitFor(() => expect(document.activeElement).toHaveAttribute('id', 'review-question-i_b'));
   });
@@ -360,7 +357,7 @@ it('accepts A, disables pending saves, navigates to B, retries failed global und
   expect(screen.getByRole('button', {name: 'Undo latest local decision'})).toBeDisabled();
   await act(async () => {release(); gate = null;});
   await waitFor(() => expect(screen.getByRole('textbox', {name: fields[0].label})).toHaveValue('New proposal'));
-  await user.click(screen.getByRole('button', {name: 'Next pending question'}));
+  await user.click(screen.getByRole('button', {name: 'Next question with no answer'}));
   fail = true;
   await user.click(screen.getByRole('button', {name: 'Undo latest local decision'}));
   await screen.findByRole('alert');

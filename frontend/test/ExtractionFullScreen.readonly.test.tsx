@@ -8,7 +8,8 @@
  * screen harness): URL-keyed apiClient mock, engine-free pdf-viewer core,
  * data-service mock instead of a supabase chain builder.
  */
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("sonner", () => ({
@@ -154,6 +155,39 @@ describe("ExtractionFullScreen — finalized (published, read-only)", () => {
     expect(
       screen.queryByTestId("section-ai-extract-et-1"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("ExtractionFullScreen — compare on a published article", () => {
+  const openCompare = async (answeredBy: string) => {
+    mockedPermissions.mockReturnValue(ARBITRATOR);
+    vi.mocked(apiClient).mockImplementation(
+      extractionApi({
+        view: () => makeRunView({
+          ...FINALIZED_RUN_VIEW,
+          peers_revealed: true,
+          decisions: [makeDecision({ id: "dec-a", reviewer_id: answeredBy, value: { value: "their own" } })],
+        }),
+      }),
+    );
+    renderExtractionPage();
+    await userEvent.click(await screen.findByRole("button", { name: /^compare$/i }));
+    const table = await screen.findByTestId("run-reviewer-comparison");
+    return {
+      headers: within(table).getAllByRole("columnheader").slice(1).map((cell) => cell.textContent),
+      answers: within(table).getAllByRole("cell").slice(0, 2).map((cell) => cell.textContent),
+    };
+  };
+
+  it("shows what was published as published, and the caller's own answer as theirs", async () => {
+    expect(await openCompare("reviewer-1")).toEqual({
+      headers: ["Published", "You"],
+      answers: ["published-final", "their own"],
+    });
+  });
+
+  it("never calls the published answer the caller's when they answered nothing", async () => {
+    expect((await openCompare("peer-a")).headers).toEqual(["Published", "Reviewer"]);
   });
 });
 

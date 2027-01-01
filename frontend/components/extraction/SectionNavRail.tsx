@@ -21,8 +21,8 @@ export interface SectionNavRailProps {
   activeId: string | null;
   onSelect: (id: string) => void;
   /**
-   * Scroll to (and focus) the next required field still waiting for an answer.
-   * Optional: without it the rail keeps its counters and simply omits the control.
+   * Goes to the next question with no answer. Absent when every question has one:
+   * the rail then keeps its counters, which count the required questions only.
    */
   onJumpToNextPending?: () => void;
   /** Labels, counts and footer drop; each section stays as a status dot. */
@@ -52,10 +52,7 @@ export default function SectionNavRail({
   // noise on a published view. Navigation (dots + labels) stays.
   const { readOnly } = useRunEditability();
   const global = globalProgressFromRegistry(items);
-  // Counters tell you how many are missing; this is the affordance that takes
-  // you to one. It rides the same read-only gate as the footer, and retires
-  // once there is nothing left to answer.
-  const showJump = !readOnly && !!onJumpToNextPending && global.requiredLeft > 0;
+  const showJump = !readOnly && !!onJumpToNextPending;
   return (
     <nav
       aria-label={t('extraction', 'sectionNavAria')}

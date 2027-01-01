@@ -82,7 +82,8 @@ const renderResolve = (resolution: ComparisonResolution, aiTrace?: ConsensusTrac
       decisionsByCoord={decisionsByCoord}
       entityTypes={entityTypes}
       instances={instances}
-      ownValues={{}}
+      formValues={{}}
+      finalized={false}
       currentUserId="me"
       reviewerLabelById={reviewerLabelById}
       reviewerAvatarById={reviewerAvatarById}
@@ -98,7 +99,8 @@ describe('RunReviewerComparison — read-only mode (regression)', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{ 'inst-1_field-1': { value: 'Maybe' } }}
+        formValues={{ 'inst-1_field-1': { value: 'Maybe' } }}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -116,7 +118,8 @@ describe('RunReviewerComparison — the caller in read-only mode', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="user-a"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -160,7 +163,8 @@ describe('RunReviewerComparison — resolve mode', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
@@ -293,7 +297,8 @@ describe('RunReviewerComparison — resolve mode', () => {
           { id: 'field-1', label: 'Outcome', field_type: 'number', allowed_units: ['people', 'thousands'] },
         ] }]}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -320,7 +325,8 @@ describe('RunReviewerComparison — resolve mode', () => {
         decisionsByCoord={new Map()}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
@@ -349,7 +355,8 @@ describe('RunReviewerComparison — resolve mode', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypesTwoFields}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -372,6 +379,49 @@ describe('RunReviewerComparison — resolve mode', () => {
     expect(
       screen.getByTestId('consensus-override-toggle-inst-1_field-1'),
     ).toBeDisabled();
+  });
+});
+
+describe('RunReviewerComparison — published before, not in this version', () => {
+  const dropped = (shown: number, coords = [{ instanceId: 'inst-1', fieldId: 'field-1' }]) =>
+    ({ before: { 'inst-1_field-1': 'Old answer' }, coords, shown });
+  const nothingAnswered = { divergentCoords: new Set<string>(), decisionCount: 0 };
+  const table = (resolution: ComparisonResolution) => (
+    <RunReviewerComparison
+      decisionsByCoord={new Map()}
+      entityTypes={entityTypes}
+      instances={instances}
+      formValues={{}}
+      finalized={false}
+      currentUserId="me"
+      reviewerLabelById={reviewerLabelById}
+      reviewerAvatarById={reviewerAvatarById}
+      resolution={resolution}
+    />
+  );
+
+  it('has its own filter with the count, which the publish question opens on the first one', () => {
+    const resolution = { ...buildResolution(nothingAnswered), dropped: dropped(0) };
+    const { rerender } = render(table(resolution));
+    expect(screen.getByTestId('consensus-filter-dropped')).toHaveTextContent('filterDropped· 1');
+    expect(screen.queryByTestId('consensus-coord-inst-1_field-1')).not.toBeInTheDocument();
+    rerender(table({ ...resolution, dropped: dropped(1) }));
+    expect(screen.getByTestId('consensus-filter-dropped')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toHaveFocus();
+  });
+
+  it('puts the published answer back with one click, and the filter goes with the last one', () => {
+    const onManualOverride = vi.fn();
+    const resolution = { ...buildResolution({ ...nothingAnswered, onManualOverride }), dropped: dropped(0) };
+    const { rerender } = render(table(resolution));
+    fireEvent.click(screen.getByTestId('consensus-filter-dropped'));
+    fireEvent.click(screen.getByRole('button', { name: 'putBackAria' }));
+    expect(onManualOverride).toHaveBeenCalledExactlyOnceWith({
+      instanceId: 'inst-1', fieldId: 'field-1', value: 'Old answer', rationale: 'putBackRationale',
+    });
+    rerender(table({ ...resolution, dropped: dropped(0, []) }));
+    expect(screen.queryByTestId('consensus-filter-dropped')).not.toBeInTheDocument();
+    expect(screen.getByTestId('consensus-filter-attention')).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -401,7 +451,8 @@ describe('RunReviewerComparison — per-cell AI trace (D1/D4)', () => {
         decisionsByCoord={new Map([['inst-1_field-1', decisions]])}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -511,7 +562,8 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -527,7 +579,8 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
@@ -545,7 +598,8 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         decisionsByCoord={new Map()}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}

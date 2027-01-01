@@ -278,7 +278,7 @@ async def test_record_consensus_rejects_incoherent_coordinates(
         pytest.skip("Need >=2 entity_types with fields.")
 
     service = ExtractionConsensusService(db_session)
-    with pytest.raises(RunWriteError, match="Coordinate mismatch"):
+    with pytest.raises(RunWriteError, match="not on the article's form"):
         await service.record_consensus(
             run_id=run_id,
             instance_id=instance_id,

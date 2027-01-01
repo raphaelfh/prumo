@@ -132,7 +132,18 @@ advance the run),
 `extract → consensus`), and **"Publish"** for a
 manager/consensus in Consensus
 (`POST /runs/{id}/approve-finalize` — publishes every agreed coord then advances,
-enabled only when complete and every divergence is resolved). The legacy header
+enabled only when complete and every divergence is resolved). Where exactly one
+member can answer and they may also publish, the three are one step, **"Finish
+and publish"** (`POST /runs/{id}/finish-and-publish`, one transaction through the
+same rules; `NOT_ALONE` or `ANSWERS_DIFFER` when it does not apply). The screen
+reads that from the team, never from who answered (`nextStepFor`).
+
+No publish drops a previously published value unnoticed: every door to
+`finalized` counts those nobody kept, changed, cleared or settled
+(`published_dropped_gate.dropped_published_count`, the twin of
+`frontend/lib/runs/unkeptPublished.ts`) and answers 409
+`PUBLISHED_VALUES_DROPPED` with the count, unless the body's `drop_published`
+names at least that many. The legacy header
 `instance.status` finalize path is gone — its `extraction_instances.status` column
 and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 `0030_drop_instance_status`); the run lifecycle lives solely on `extraction_runs`. Design:
@@ -375,7 +386,7 @@ Every candidate then lands through ONE seam, `ProposalLanding.land(run,
 section, instance, candidates, generation)`: one `open_run_for_write` (lock +
 stage gate), the post-model recheck of project membership (attempts) and
 template exclusions, the singleton's instance, one
-`assert_on_coordinate(run, instance, field_ids)` for every candidate field,
+`assert_on_coordinates(run, [(instance, field), …])` for every candidate field,
 then N rows + evidence and the section's provenance merge. A repeating group's
 entry instance is written through the same gate (`ProposalLanding.open_entry`)
 before its field call. Independent section attempts therefore interleave. The transition writers in `run_lifecycle_service` lock with the

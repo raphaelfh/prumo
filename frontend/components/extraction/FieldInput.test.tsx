@@ -126,15 +126,14 @@ describe('FieldInput: the AI was not run on this question', () => {
     <FieldInput field={field} instanceId="i1" value="" onChange={vi.fn()} projectId="p1" {...props} />
   );
 
-  it('says so only where the AI answered other questions', () => {
-    render(input({ aiRan: true }));
+  it('says so where the run says so', () => {
+    render(input({ aiNotRun: true }));
     expect(screen.getByText('aiNotRun')).toBeInTheDocument();
   });
 
-  it('says nothing where no AI ran, or where it did answer', () => {
+  it('says nothing where it is not known, or where the AI did answer', () => {
     render(input({}));
     render(input({
-      aiRan: true,
       aiSuggestion: { id: 's', runId: 'r', value: null, status: 'pending', confidence: 0, reasoning: '', timestamp: new Date(0) },
     }));
     expect(screen.queryByText('aiNotRun')).not.toBeInTheDocument();

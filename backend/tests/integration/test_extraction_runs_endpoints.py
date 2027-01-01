@@ -363,7 +363,10 @@ async def test_advance_pending_to_consensus_returns_400(
     assert response.status_code == 400
     body = response.json()
     assert body["ok"] is False
-    assert "Cannot transition" in body["error"]["message"]
+    assert body["error"]["message"] == (
+        "This article has not been started yet, so nothing was changed. "
+        "Reload the page to see it as it is now."
+    )
 
 
 @pytest.mark.asyncio
@@ -1083,7 +1086,7 @@ async def test_decision_on_finalized_run_returns_400(
         },
     )
     assert resp.status_code == 400, resp.text
-    assert "stage" in resp.json()["error"]["message"].lower()
+    assert "already published" in resp.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -1118,7 +1121,7 @@ async def test_consensus_on_finalized_run_returns_400(
         },
     )
     assert resp.status_code == 400, resp.text
-    assert "not 'consensus'" in resp.json()["error"]["message"].lower()
+    assert "already published" in resp.json()["error"]["message"]
 
 
 # =================== POST /runs/{id}/reopen-extraction ===================
@@ -1177,7 +1180,7 @@ async def test_reopen_extraction_wrong_stage_returns_400(
     run_id, *_ = await _setup_review_run(db_client, db_session)  # pre-consensus
     resp = await db_client.post(f"{API_PREFIX}/{run_id}/reopen-extraction")
     assert resp.status_code == 400, resp.text
-    assert "consensus" in resp.json()["error"]["message"].lower()
+    assert "still being answered" in resp.json()["error"]["message"]
 
 
 @pytest.mark.asyncio

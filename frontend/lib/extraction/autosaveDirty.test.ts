@@ -4,19 +4,22 @@ import { selectDirtyEntries } from './autosaveDirty';
 
 // Fingerprint = [value, aiLink] tuple (D0): a coord is dirty when EITHER side
 // changed since the last write/baseline.
-const s = (v: unknown, link: string | null = null) => JSON.stringify([v ?? null, link]);
+const s = (v: unknown, link: string | null = null, over?: string) => ({ print: JSON.stringify([v ?? null, link]), over });
+/** Loaded values, with the links that were loaded with them. */
+const stored = (values: Record<string, unknown>, links: Record<string, string> = {}) =>
+  Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value, link: links[key] }]));
 
 describe('selectDirtyEntries', () => {
   it('skips a value equal to its server baseline (no re-record on mount)', () => {
     const values = { i1_f1: 'hello' };
     const baseline = { i1_f1: 'hello' };
-    expect(selectDirtyEntries(values, {}, baseline)).toEqual([]);
+    expect(selectDirtyEntries(values, {}, stored(baseline))).toEqual([]);
   });
 
   it('marks a value dirty once it differs from the baseline (a real edit)', () => {
     const values = { i1_f1: 'edited' };
     const baseline = { i1_f1: 'hello' };
-    expect(selectDirtyEntries(values, {}, baseline)).toEqual([['i1_f1', 'edited']]);
+    expect(selectDirtyEntries(values, {}, stored(baseline))).toEqual([['i1_f1', 'edited']]);
   });
 
   it('skips a value already acknowledged by a prior save', () => {
@@ -34,7 +37,7 @@ describe('selectDirtyEntries', () => {
   it('baseline match wins even when lastSaved is empty (the bug case)', () => {
     const values = { i1_f1: { value: 'v' } };
     const baseline = { i1_f1: { value: 'v' } };
-    expect(selectDirtyEntries(values, {}, baseline)).toEqual([]);
+    expect(selectDirtyEntries(values, {}, stored(baseline))).toEqual([]);
   });
 
   // R7: a "no information" AI proposal hydrates the QA form to null for that
@@ -45,7 +48,7 @@ describe('selectDirtyEntries', () => {
   it('does not echo a hydrated no-info null on mount (R7)', () => {
     const values = { i1_f1: null };
     const baseline = { i1_f1: null };
-    expect(selectDirtyEntries(values, {}, baseline)).toEqual([]);
+    expect(selectDirtyEntries(values, {}, stored(baseline))).toEqual([]);
   });
 
   it('still marks a newer abstention dirty when it blanks a previously-found value', () => {
@@ -53,7 +56,7 @@ describe('selectDirtyEntries', () => {
     // clears it → null differs from baseline → a deliberate clear is persisted.
     const values = { i1_f1: null };
     const baseline = { i1_f1: 'Retrospective cohort' };
-    expect(selectDirtyEntries(values, {}, baseline)).toEqual([['i1_f1', null]]);
+    expect(selectDirtyEntries(values, {}, stored(baseline))).toEqual([['i1_f1', null]]);
   });
 
   // R7 (ADR-0016): a resolved disposition hydrates the form to the FULL marker
@@ -64,7 +67,7 @@ describe('selectDirtyEntries', () => {
     const marker = { value: null, absent_reason: 'no_information' };
     const values = { i1_f1: marker };
     const baseline = { i1_f1: marker };
-    expect(selectDirtyEntries(values, {}, baseline)).toEqual([]);
+    expect(selectDirtyEntries(values, {}, stored(baseline))).toEqual([]);
   });
 
   // The reported PROBAST+AI failure: a reviewer clears a domain judgment, then
@@ -77,7 +80,7 @@ describe('selectDirtyEntries', () => {
     const baseline = { i1_f1: original };
     // The clear was written and acknowledged; the server now holds null.
     const lastSaved = { i1_f1: s(null) };
-    expect(selectDirtyEntries({ i1_f1: original }, lastSaved, baseline)).toEqual([
+    expect(selectDirtyEntries({ i1_f1: original }, lastSaved, stored(baseline))).toEqual([
       ['i1_f1', original],
     ]);
   });
@@ -85,7 +88,14 @@ describe('selectDirtyEntries', () => {
   it('still skips the mount value while the coord is unwritten', () => {
     // The same coord, before any write: baseline is current and must hold.
     const original = { value: null, absent_reason: 'no_information' };
-    expect(selectDirtyEntries({ i1_f1: original }, {}, { i1_f1: original })).toEqual([]);
+    expect(selectDirtyEntries({ i1_f1: original }, {}, stored({ i1_f1: original }))).toEqual([]);
+  });
+
+  it('a newer answer from another tab replaces what this client wrote before it', () => {
+    const lastSaved = { i1_f1: s('mine', null, 'd1') };
+    const newer = { i1_f1: { value: 'newer', head: 'd2' } };
+    expect(selectDirtyEntries({ i1_f1: 'newer' }, lastSaved, newer)).toEqual([]);
+    expect(selectDirtyEntries({ i1_f1: 'mine' }, lastSaved, newer)).toEqual([['i1_f1', 'mine']]);
   });
 
   it('does not restripe a marker coord when an adjacent field is edited', () => {
@@ -93,7 +103,7 @@ describe('selectDirtyEntries', () => {
     const values = { i1_f1: marker, i2_f2: 'edited' };
     const baseline = { i1_f1: marker, i2_f2: 'original' };
     // Only the adjacent coord is dirty; the untouched marker coord is preserved.
-    expect(selectDirtyEntries(values, {}, baseline)).toEqual([['i2_f2', 'edited']]);
+    expect(selectDirtyEntries(values, {}, stored(baseline))).toEqual([['i2_f2', 'edited']]);
   });
 });
 
@@ -103,7 +113,7 @@ describe('selectDirtyEntries — AI link awareness (D0)', () => {
     // persisted: no value delta, but the adoption event must still write.
     const values = { i1_f1: 'hello' };
     const baseline = { i1_f1: 'hello' };
-    expect(selectDirtyEntries(values, {}, baseline, { i1_f1: 'p1' }, {})).toEqual([
+    expect(selectDirtyEntries(values, {}, stored(baseline), { i1_f1: 'p1' })).toEqual([
       ['i1_f1', 'hello'],
     ]);
   });
@@ -114,21 +124,21 @@ describe('selectDirtyEntries — AI link awareness (D0)', () => {
     const values = { i1_f1: 'hello' };
     const baseline = { i1_f1: 'hello' };
     expect(
-      selectDirtyEntries(values, {}, baseline, { i1_f1: 'p1' }, { i1_f1: 'p1' }),
+      selectDirtyEntries(values, {}, stored(baseline, { i1_f1: 'p1' }), { i1_f1: 'p1' }),
     ).toEqual([]);
   });
 
   it('a save acknowledges value+link together; a later link switch re-dirties', () => {
     const lastSaved = { i1_f1: s('x', 'p1') };
-    expect(selectDirtyEntries({ i1_f1: 'x' }, lastSaved, {}, { i1_f1: 'p1' }, {})).toEqual([]);
-    expect(selectDirtyEntries({ i1_f1: 'x' }, lastSaved, {}, { i1_f1: 'p2' }, {})).toEqual([
+    expect(selectDirtyEntries({ i1_f1: 'x' }, lastSaved, {}, { i1_f1: 'p1' })).toEqual([]);
+    expect(selectDirtyEntries({ i1_f1: 'x' }, lastSaved, {}, { i1_f1: 'p2' })).toEqual([
       ['i1_f1', 'x'],
     ]);
   });
 
   it('a session reject that severs the link re-dirties the coord', () => {
     const lastSaved = { i1_f1: s('x', 'p1') };
-    expect(selectDirtyEntries({ i1_f1: 'x' }, lastSaved, {}, {}, {})).toEqual([
+    expect(selectDirtyEntries({ i1_f1: 'x' }, lastSaved, {}, {})).toEqual([
       ['i1_f1', 'x'],
     ]);
   });

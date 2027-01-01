@@ -37,16 +37,19 @@ Lock contract (``SELECT … FOR UPDATE``):
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from typing import Literal
+from typing import Final, Literal
 from uuid import UUID
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
+from app.core.logging import get_logger
 from app.models.extraction import ExtractionRun, ExtractionRunStage, StageSet
 from app.repositories.extraction_repository import ExtractionInstanceRepository
 from app.services.advisory_locks import take_advisory_xact_lock
+
+logger = get_logger(__name__)
 
 RunWriteRefusal = Literal["missing", "stage", "coordinate"]
 
@@ -180,61 +183,75 @@ async def open_run_for_write(
         raise TypeError("open_run_for_write: instance_id and field_id travel together")
     run = await load_run_for_update(db, run_id)
     if run is None:
-        raise RunWriteError(f"Run {run_id} not found", reason="missing", run_id=run_id)
+        raise RunWriteError(RUN_NOT_FOUND_MESSAGE, reason="missing", run_id=run_id)
     if run.stage not in expect:
         raise RunWriteError(
-            _stage_message(run, expect), reason="stage", run_id=run_id, stage=run.stage
+            moved_on_message(run.stage), reason="stage", run_id=run_id, stage=run.stage
         )
     if instance_id is not None and field_id is not None:
-        await assert_on_coordinate(
-            db, run_id=run_id, instance_id=instance_id, field_ids=(field_id,)
-        )
+        await assert_on_coordinates(db, run_id=run_id, coordinates=[(instance_id, field_id)])
     return run
 
 
-def _stage_message(run: ExtractionRun, expect: StageSet) -> str:
-    expected = [stage.value for stage in ExtractionRunStage if stage.value in expect]
-    if len(expected) == 1:
-        return f"Run {run.id} stage is '{run.stage}', not '{expected[0]}'"
-    listed = ", ".join(f"'{stage}'" for stage in expected)
-    return f"Run {run.id} stage is '{run.stage}', not one of {listed}"
+RUN_NOT_FOUND_MESSAGE = "This article's form was not found. Reload the page."
+
+_STANDS: Final[dict[str, str]] = {
+    ExtractionRunStage.PENDING.value: "This article has not been started yet",
+    ExtractionRunStage.EXTRACT.value: "This article is still being answered",
+    ExtractionRunStage.CONSENSUS.value: "Consensus has already started for this article",
+    ExtractionRunStage.FINALIZED.value: "This article is already published",
+    ExtractionRunStage.CANCELLED.value: "The work on this article was cancelled",
+}
 
 
-async def assert_on_coordinate(
-    db: AsyncSession, *, run_id: UUID, instance_id: UUID, field_ids: Collection[UUID]
+def moved_on_message(stage: str) -> str:
+    """Why a step or an answer came too early or too late. A person reads it on the run screen."""
+    return f"{_STANDS[stage]}, so nothing was changed. Reload the page to see it as it is now."
+
+
+async def assert_on_coordinates(
+    db: AsyncSession, *, run_id: UUID, coordinates: Collection[tuple[UUID, UUID]]
 ) -> None:
-    """Every field in ``field_ids`` sits on the run's coordinate through ``instance_id``.
+    """Every ``(instance, field)`` in ``coordinates`` sits on the run.
 
     Coherent means the instance belongs to the run's template AND article
     (runs and instances are both per-article, so a template-coherent instance
-    from another article is still refused — #79), and each field belongs to
-    the instance's entity type. :func:`open_run_for_write` binds one field;
-    ``ProposalLanding`` binds a section's fields in this one read, under the
-    run lock it already holds.
+    from another article is still refused — #79), and the field belongs to
+    the instance's entity type. :func:`open_run_for_write` binds one;
+    ``ProposalLanding`` a section's and ``keep_published`` a form's, each in
+    this one read, under the run lock they already hold.
     """
-    wanted = set(field_ids)
-    result = await db.execute(
-        text(
-            """
-            SELECT count(DISTINCT f.id)
-            FROM public.extraction_runs r
-            JOIN public.extraction_instances i
-              ON i.id = :instance_id
-             AND i.template_id = r.template_id
-             AND i.article_id = r.article_id
-            JOIN public.extraction_entity_types et
-              ON et.id = i.entity_type_id
-            JOIN public.extraction_fields f
-              ON f.id = ANY(:field_ids) AND f.entity_type_id = et.id
-            WHERE r.id = :run_id
-            """
-        ),
-        {"run_id": run_id, "instance_id": instance_id, "field_ids": list(wanted)},
-    )
-    if result.scalar() != len(wanted):
+    wanted = set(coordinates)
+    found = {
+        (instance_id, field_id)
+        for instance_id, field_id in (
+            await db.execute(
+                text(
+                    """
+                    SELECT i.id, f.id
+                    FROM unnest(CAST(:instance_ids AS uuid[]), CAST(:field_ids AS uuid[]))
+                      AS wanted(instance_id, field_id)
+                    JOIN public.extraction_runs r ON r.id = :run_id
+                    JOIN public.extraction_instances i
+                      ON i.id = wanted.instance_id
+                     AND i.template_id = r.template_id
+                     AND i.article_id = r.article_id
+                    JOIN public.extraction_fields f
+                      ON f.id = wanted.field_id AND f.entity_type_id = i.entity_type_id
+                    """
+                ),
+                {
+                    "run_id": run_id,
+                    "instance_ids": [instance_id for instance_id, _ in wanted],
+                    "field_ids": [field_id for _, field_id in wanted],
+                },
+            )
+        ).all()
+    }
+    if missing := sorted(f"{instance}/{field}" for instance, field in wanted - found):
+        logger.warning("run_coordinate_mismatch", run_id=str(run_id), coordinates=missing)
         raise RunWriteError(
-            f"Coordinate mismatch: run={run_id} instance={instance_id} "
-            f"field={', '.join(sorted(str(f) for f in wanted))}",
+            "This question is not on the article's form any more. Reload the page.",
             reason="coordinate",
             run_id=run_id,
         )

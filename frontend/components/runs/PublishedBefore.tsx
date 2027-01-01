@@ -11,7 +11,7 @@ import { useRunEditability } from '@/components/runs/RunEditabilityContext';
 import { t } from '@/lib/copy';
 import { isValueEmpty } from '@/lib/extraction/valueSemantics';
 import { answerText } from '@/lib/runs/answerText';
-import { coordKey, parseCoordKey, type Coord } from '@/lib/runs/coord';
+import { coordKey, type Coord } from '@/lib/runs/coord';
 import { stableStringify } from '@/lib/runs/valueEquality';
 
 interface PublishedBeforeValue {
@@ -19,6 +19,8 @@ interface PublishedBeforeValue {
   before: Record<string, unknown>;
   /** The caller's form, by `coordKey`. */
   values: Record<string, unknown>;
+  /** Those this person has neither kept, changed nor cleared. */
+  unkept: Coord[];
   /** Records the named values as the caller's own answers. */
   keep: (coordinates: Coord[]) => unknown;
   busy: boolean;
@@ -65,14 +67,12 @@ export function PublishedBefore({ instanceId, field }: {
   );
 }
 
-/** One click for every question still empty. Hidden when none is left. */
+/** One click for every published answer nobody has dealt with yet. Hidden when none is left. */
 export function KeepAllPublished() {
   const context = useContext(PublishedBeforeCtx);
   const { readOnly } = useRunEditability();
   if (!context || readOnly) return null;
-  const open = Object.keys(context.before).filter(
-    (key) => isValueEmpty(context.values[key]) && !isValueEmpty(context.before[key]),
-  );
+  const open = context.unkept;
   if (open.length === 0) return null;
   return (
     <Button
@@ -80,7 +80,7 @@ export function KeepAllPublished() {
       variant="outline"
       disabled={context.busy}
       data-testid="keep-all-published"
-      onClick={() => context.keep(open.map(parseCoordKey))}
+      onClick={() => context.keep(open)}
     >
       {t('runs', 'publishedKeepAll').replace('{{count}}', String(open.length))}
     </Button>

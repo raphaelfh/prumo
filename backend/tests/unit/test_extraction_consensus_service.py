@@ -535,7 +535,7 @@ async def test_publish_internal_raises_when_post_conflict_row_missing() -> None:
     service._published.insert_first_if_absent.return_value = None
     service._published.get = AsyncMock(return_value=None)
     load_p, repo_p = _patch_helpers(run=_make_run())
-    with load_p, repo_p, pytest.raises(OptimisticConcurrencyError, match="not visible"):
+    with load_p, repo_p, pytest.raises(OptimisticConcurrencyError, match="Somebody else settled this question"):
         await service.record_consensus(
             run_id=uuid4(),
             instance_id=uuid4(),
@@ -559,7 +559,7 @@ async def test_publish_internal_raises_when_update_rowcount_zero() -> None:
     with (
         load_p,
         repo_p,
-        pytest.raises(OptimisticConcurrencyError, match="changed during consensus write"),
+        pytest.raises(OptimisticConcurrencyError, match="Somebody else settled this question"),
     ):
         await service.record_consensus(
             run_id=uuid4(),

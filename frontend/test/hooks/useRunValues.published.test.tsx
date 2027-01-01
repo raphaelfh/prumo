@@ -69,6 +69,24 @@ describe('what the reopened article published before', () => {
     expect(view.result.current.values).toEqual({});
   });
 
+  it('counts as left out what nobody kept, changed or cleared, not what was typed and erased', async () => {
+    serveKeep({a: 'Old'});
+    const view = setup([published('a', 'Old'), published('b', 7)]);
+    const left = () => view.result.current.unkept.map(c => c.fieldId);
+    expect(left()).toEqual(['a', 'b']);
+    act(() => view.result.current.updateValue('i', 'b', 'new'));
+    expect(left()).toEqual(['a']);
+    act(() => view.result.current.updateValue('i', 'b', ''));
+    expect(left()).toEqual(['a', 'b']);
+    act(() => view.result.current.updateValue('i', 'b', 'new'));
+    await act(() => view.result.current.saveNow());
+    act(() => view.result.current.updateValue('i', 'b', ''));
+    await act(() => view.result.current.saveNow());
+    expect(left()).toEqual(['a']);
+    await act(async () => {await view.result.current.keepPublished([{instanceId: 'i', fieldId: 'a'}]);});
+    expect(left()).toEqual([]);
+  });
+
   it('keeps all of them in one request, as the caller\'s own answers, and writes nothing again', async () => {
     const asked = serveKeep({a: 'Old', b: 7});
     const view = setup([published('a', 'Old'), published('b', 7)]);
