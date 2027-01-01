@@ -47,7 +47,7 @@ from app.services.article_progress_service import articles_ready_to_compare, oth
 from app.services.current_run import CurrentRunResolver
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies, waiting_group_count
-from app.services.external_selection_service import external_scope_ids
+from app.services.external_selection_service import selected_outside
 from app.services.prisma_service import identification
 from app.services.project_overview_actions import OverviewFacts, StageFacts, choose_next_action
 from app.services.project_read_service import template_summaries
@@ -255,7 +255,7 @@ async def build_overview(
         project_id,
         templates,
         in_scope=included.ids,
-        external=set(await external_scope_ids(db, project_id)).difference(included.ids),
+        external=(await selected_outside(db, project_id, included=included.ids)).ids,
         user_id=user_id,
         can_review=roles.can_review,
     )

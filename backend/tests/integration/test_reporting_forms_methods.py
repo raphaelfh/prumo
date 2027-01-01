@@ -228,7 +228,7 @@ async def test_an_inactive_form_is_not_described(world: _World) -> None:
         {"id": str(world.template)},
     )
     facts = await _forms(world.db, world.scope.project_id)
-    assert facts == {"in_review": 2, "selected_outside": 0, "forms": []}
+    assert facts == {"in_review": 2, "forms": []}
 
 
 async def test_without_screening_every_record_is_in_the_review(db_session: AsyncSession) -> None:
@@ -236,4 +236,4 @@ async def test_without_screening_every_record_is_in_the_review(db_session: Async
     await add_member(db_session, project, "reviewer")
     for title in ("One", "Two", "Three"):
         await make_screening_article(db_session, project, title=title)
-    assert await _forms(db_session, project) == {"in_review": 3, "selected_outside": 0, "forms": []}
+    assert await _forms(db_session, project) == {"in_review": 3, "forms": []}

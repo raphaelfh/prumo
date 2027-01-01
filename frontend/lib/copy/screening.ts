@@ -164,6 +164,7 @@ export const screening = {
   prismaReportsAssessed: 'Reports assessed for eligibility',
   prismaReportsExcluded: 'Reports excluded',
   prismaReportsIncluded: 'Reports included',
+  prismaReportsIncludedByScreening: 'Reports included by screening',
   prismaInProgress: 'In progress',
 
   // Record lists

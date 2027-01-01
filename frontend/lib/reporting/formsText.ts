@@ -50,10 +50,11 @@ function differenceSentences(form: Form): string[] {
 }
 
 /** One line per form; a kind without one leaves its gap, once the review has reports. */
-export function formLines({forms: facts}: MethodsFactsRead): string[] {
+export function formLines({forms: facts, counts}: MethodsFactsRead): string[] {
   // An older server sends no such field.
   if (!facts || facts.in_review === 0) return [];
-  const {in_review: total, selected_outside: outside = 0} = facts;
+  const {in_review: total} = facts;
+  const {selected_outside: outside = 0} = counts;
   // Two figures of the diagram make up the total of the sentences below.
   const split =
     outside === 0

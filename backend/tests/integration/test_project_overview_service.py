@@ -406,11 +406,47 @@ async def test_reports_selected_outside_prumo_are_counted_apart(db_session: Asyn
     assert (card.in_scope, card.published) == (2, 1)
     assert (card.external_in_scope, card.external_published) == (2, 1)
 
-    counts = await prisma_counts(db_session, scope.project_id)
-    forms = await forms_facts(db_session, scope.project_id)
-    assert counts.reports_included == card.in_scope
-    assert counts.externally_selected == card.external_in_scope == forms.selected_outside
-    assert forms.in_review == card.in_scope + card.external_in_scope
+    await _one_total(db_session, scope.project_id, included=2, outside=2)
+
+    # Answered here as well, but without an inclusion: only the selection has them in the review.
+    for article in (scope.awaiting_full_text, scope.unresolved, scope.not_retrieved):
+        await _select(db_session, scope.project_id, article)
+    await _select(db_session, scope.project_id, scope.full_text_exclusion)  # excluded stays out
+    await _one_total(db_session, scope.project_id, included=2, outside=5)
+
+
+async def _one_total(db: AsyncSession, project_id: UUID, *, included: int, outside: int) -> None:
+    """The Overview, the PRISMA counts and Methods tell the same two parts of the review."""
+    card = (await _overview(db, MANAGER, project_id)).extraction
+    counts = await prisma_counts(db, project_id)
+    by_screening = (
+        counts.ta_included if counts.reports_included is None else counts.reports_included
+    )
+    assert (card.in_scope, card.external_in_scope) == (included, outside)
+    assert (by_screening, counts.selected_outside) == (included, outside)
+    assert sum(group.count for group in counts.selected_outside_groups) == outside
+    assert (await forms_facts(db, project_id)).in_review == included + outside
+    assert counts.invariant_violations == []
+
+
+async def test_a_selected_report_without_an_inclusion_is_in_the_one_total(
+    db_session: AsyncSession,
+) -> None:
+    """One person of two answered it, or both ended on Maybe and no full text follows."""
+    db = db_session
+    project_id = await make_project(db)
+    people = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    await set_policy(db, project_id, title_abstract="two_people")
+    articles = await _articles(db, project_id, 4)
+    begun, maybe, kept, _ = await enroll_articles(db, project_id, articles, by=MANAGER)
+    await add_decision(db, begun, people[0], "include")
+    for person in people:
+        await add_decision(db, maybe, person, "maybe")
+        await add_decision(db, kept, person, "include")
+    for article in articles:
+        await _select(db, project_id, article)
+
+    await _one_total(db, project_id, included=1, outside=3)
 
 
 async def _runs_of(

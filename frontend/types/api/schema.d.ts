@@ -10527,14 +10527,9 @@ export interface components {
             forms: components["schemas"]["MethodsForm"][];
             /**
              * In Review
-             * @description Included reports and those selected outside prumo; every record while screening is not set up.
+             * @description Included reports and those selected outside prumo; every record while screening is not set up. `counts.selected_outside` of them only the selection brought.
              */
             in_review: number;
-            /**
-             * Selected Outside
-             * @description Of `in_review`, those selected outside prumo that screening did not include.
-             */
-            selected_outside?: number;
         };
         /**
          * MethodsPhaseFacts
@@ -11575,11 +11570,14 @@ export interface components {
             excluded_without_reason: number;
             /**
              * Externally Selected
-             * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened.
+             * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone: their part of identified_total, not in other_removed or not_yet_screened. What the review has from outside is `selected_outside`.
              */
             externally_selected: number;
-            /** Externally Selected Groups */
-            externally_selected_groups: components["schemas"]["PrismaExternalGroup"][];
+            /**
+             * Externally Selected Groups
+             * @description Retired; always empty.
+             */
+            externally_selected_groups?: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /** Identified */
@@ -11629,6 +11627,16 @@ export interface components {
              * @default true
              */
             screening_began: boolean;
+            /**
+             * Selected Outside
+             * @description Reports in the review only because they were selected outside prumo: not excluded, and not included by screening, whatever was answered so far.
+             */
+            selected_outside?: number;
+            /**
+             * Selected Outside Groups
+             * @description The reports of `selected_outside`.
+             */
+            selected_outside_groups?: components["schemas"]["PrismaExternalGroup"][];
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**

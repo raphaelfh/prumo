@@ -30,11 +30,17 @@ from app.schemas.prisma import (
     PrismaSourceCount,
 )
 from app.services import study_service
-from app.services.external_selection_service import active_ids, unanswered_groups
+from app.services.external_selection_service import (
+    SelectedOutside,
+    active_ids,
+    selected_outside,
+    unanswered_count,
+)
 from app.services.prisma_invariants import invariant_violations
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import AssignmentState, is_include
 from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
+from app.services.screening_review_service import included_article_ids
 from app.services.search.identified import identified_by_source
 
 PUBMED = "pubmed"
@@ -250,8 +256,11 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
     reports = await _reports_fields(db, project_id, policy)
     kept_by_ai = [snap.article_id for snap in snapshots.values() if snap.ai is not None]
-    groups = await unanswered_groups(db, project_id, but=kept_by_ai)
-    externally_selected = sum(count for _, _, count in groups)
+    externally_selected = await unanswered_count(db, project_id, but=kept_by_ai)
+    outside = SelectedOutside()
+    if selected:
+        included = await included_article_ids(db, project_id, policy=policy)
+        outside = await selected_outside(db, project_id, included=included.ids)
 
     figure = await study_service.studies_figure(db, project_id, project_settings)
 
@@ -266,9 +275,10 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         - found.removed
         - externally_selected,
         externally_selected=externally_selected,
-        externally_selected_groups=[
+        selected_outside=len(outside.ids),
+        selected_outside_groups=[
             PrismaExternalGroup(source=source, selected_on=on, count=count)
-            for source, on, count in groups
+            for source, on, count in outside.groups
         ],
         screening_began=began,
         screened=len(screened),

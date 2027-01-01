@@ -16070,13 +16070,8 @@
             "type": "array"
           },
           "in_review": {
-            "description": "Included reports and those selected outside prumo; every record while screening is not set up.",
+            "description": "Included reports and those selected outside prumo; every record while screening is not set up. `counts.selected_outside` of them only the selection brought.",
             "title": "In Review",
-            "type": "integer"
-          },
-          "selected_outside": {
-            "description": "Of `in_review`, those selected outside prumo that screening did not include.",
-            "title": "Selected Outside",
             "type": "integer"
           }
         },
@@ -18143,11 +18138,12 @@
             "type": "integer"
           },
           "externally_selected": {
-            "description": "Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened.",
+            "description": "Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone: their part of identified_total, not in other_removed or not_yet_screened. What the review has from outside is `selected_outside`.",
             "title": "Externally Selected",
             "type": "integer"
           },
           "externally_selected_groups": {
+            "description": "Retired; always empty.",
             "items": {
               "$ref": "#/components/schemas/PrismaExternalGroup"
             },
@@ -18265,6 +18261,19 @@
             "title": "Screening Began",
             "type": "boolean"
           },
+          "selected_outside": {
+            "description": "Reports in the review only because they were selected outside prumo: not excluded, and not included by screening, whatever was answered so far.",
+            "title": "Selected Outside",
+            "type": "integer"
+          },
+          "selected_outside_groups": {
+            "description": "The reports of `selected_outside`.",
+            "items": {
+              "$ref": "#/components/schemas/PrismaExternalGroup"
+            },
+            "title": "Selected Outside Groups",
+            "type": "array"
+          },
           "sought_for_retrieval": {
             "title": "Sought For Retrieval",
             "type": "integer"
@@ -18334,7 +18343,6 @@
           "records_not_found",
           "other_removed",
           "externally_selected",
-          "externally_selected_groups",
           "screened",
           "not_yet_screened",
           "screened_decided",
