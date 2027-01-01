@@ -15,6 +15,7 @@ import {
   overlayHeader,
   overlayTitle,
 } from '@/components/ui/overlay-frame';
+import {TypedTextQuestion, useTypedText} from '@/components/ui/typed-text-question';
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
@@ -34,6 +35,8 @@ interface DialogContentProps
     VariantProps<typeof dialogFrame> {
   /** Hide the corner close control (a command palette closes on Escape). */
   showCloseButton?: boolean;
+  /** What is typed is there again the next time, or the dialog asks by itself: closing it asks nothing. */
+  keepsText?: boolean;
 }
 
 /**
@@ -44,14 +47,41 @@ interface DialogContentProps
  * padding of its own, so the body can scroll under a fixed header and footer.
  */
 const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, DialogContentProps>(
-  ({className, children, size, showCloseButton = true, ...props}, ref) => {
+  (
+    {className, children, size, showCloseButton = true, keepsText = false, onEscapeKeyDown, onInteractOutside, onFocusCapture, ...props},
+    ref,
+  ) => {
     const active = useViewActive();
+    const typed = useTypedText(keepsText);
+    const closeRef = React.useRef<HTMLButtonElement>(null);
     if (!active) return null;
     return (
       <DialogPrimitive.Portal>
         <DialogOverlay />
-        <DialogPrimitive.Content ref={ref} className={cn(dialogFrame({size}), className)} {...props}>
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(dialogFrame({size}), className)}
+          onEscapeKeyDown={(event) => {
+            onEscapeKeyDown?.(event);
+            typed.askFirst(event);
+          }}
+          onInteractOutside={(event) => {
+            onInteractOutside?.(event);
+            typed.askFirst(event);
+          }}
+          onFocusCapture={(event) => {
+            onFocusCapture?.(event);
+            typed.noteField(event);
+          }}
+          {...props}
+        >
           {children}
+          <DialogPrimitive.Close ref={closeRef} hidden />
+          <TypedTextQuestion
+            open={typed.asking}
+            onOpenChange={typed.setAsking}
+            onClose={() => closeRef.current?.click()}
+          />
           {showCloseButton && (
             // No tooltip: autofocus would pop it the moment the dialog opens.
             <DialogPrimitive.Close

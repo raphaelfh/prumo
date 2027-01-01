@@ -50,6 +50,7 @@ export function AddProjectDialog({open, onOpenChange, onCreate, isCreating = fal
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="md"
+        keepsText
         onOpenAutoFocus={() => {
           pageTakesFocus.current = false;
         }}

@@ -101,7 +101,7 @@ export function CreateCustomTemplateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
+      <DialogContent size="md" keepsText>
         <DialogHeader>
             <DialogTitle>{t('extraction', 'createTitle')}</DialogTitle>
           <DialogDescription>
