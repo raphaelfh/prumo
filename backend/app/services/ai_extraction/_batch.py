@@ -23,6 +23,7 @@ from app.services.ai_extraction._results import (
     tokens_of,
 )
 from app.services.ai_extraction._sections import extract_into_instances
+from app.services.article_read_service import ArticleRemovedDuplicateError
 from app.services.current_run import CurrentRunResolver
 from app.services.extraction_run_write import open_run_for_write
 from app.services.run_prompt_context import resolve_run_prompt_context
@@ -99,6 +100,8 @@ async def extract_all_sections(
                 created, section_usage, summary = await _section_with_memory(
                     p, run, entity_type, parent_instance_id, pdf_text, memory, prompt_context
                 )
+            except ArticleRemovedDuplicateError:
+                raise
             except Exception as e:
                 failed += 1
                 p.logger.error(

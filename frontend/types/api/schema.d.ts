@@ -8749,10 +8749,13 @@ export interface components {
          *       waits until it is reopened (``RunWriteError.run_finalized``;
          *       enqueue-time refusal is a 409 ``RunFinalizedError``), e.g. the run was
          *       finalized while the job was queued.
+         *     - ``ARTICLE_REMOVED_DUPLICATE`` — the article was removed as a duplicate
+         *       while the job was queued or running (``ArticleRemovedDuplicateError``);
+         *       the AI stops before its next call.
          *     - ``EXTRACTION_FAILED``— generic catch-all for everything else.
          * @enum {string}
          */
-        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "ENTRY_REMOVED" | "RUN_NOT_STARTED" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
+        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "ENTRY_REMOVED" | "RUN_NOT_STARTED" | "RUN_BUSY" | "RUN_FINALIZED" | "ARTICLE_REMOVED_DUPLICATE" | "EXTRACTION_FAILED";
         /**
          * ExtractionExportCancelResponse
          * @description Cancel endpoint payload.

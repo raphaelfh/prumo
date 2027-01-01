@@ -95,6 +95,7 @@ def run_section_extraction_task(
             BatchExtractionResult,
         )
         from app.services.ai_usage_metering import LedgerSink
+        from app.services.article_read_service import ArticleRemovedDuplicateError
         from app.services.engine_credentials import resolve_engine_credentials
         from app.services.extraction_batch_service import agent_batch_for_attempt
         from app.worker._session import worker_engine, worker_session
@@ -213,7 +214,7 @@ def run_section_extraction_task(
                     "entity_type_id": res.entity_type_id,
                 }
 
-            except BatchAllSectionsFailed:
+            except (BatchAllSectionsFailed, ArticleRemovedDuplicateError):
                 # The service already rolled back data writes and marked the run
                 # FAILED (rollback_and_fail). Commit that terminal status so the
                 # failed run is visible to status polls — a blanket rollback would

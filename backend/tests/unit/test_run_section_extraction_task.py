@@ -27,6 +27,7 @@ from app.services.ai_extraction import (
     BatchExtractionResult,
     SectionExtractionResult,
 )
+from app.services.article_read_service import ArticleRemovedDuplicateError
 from app.services.extraction_errors import ExtractionTaskError
 from app.services.llm_engine_service import EngineRetiredError
 from app.worker.celery_app import celery_app
@@ -403,8 +404,25 @@ class TestRunSectionExtractionTaskRollback:
 
 
 class TestRunSectionExtractionTaskAllFailed:
-    def test_commits_failed_status_on_batch_all_sections_failed(self):
-        """When the service raises BatchAllSectionsFailed it has already marked the
+    @pytest.mark.parametrize(
+        ("raised", "code", "message"),
+        [
+            (
+                BatchAllSectionsFailed("all 3 sections failed"),
+                ExtractionErrorCode.EXTRACTION_FAILED,
+                "all 3 sections failed",
+            ),
+            (
+                ArticleRemovedDuplicateError(),
+                ExtractionErrorCode.ARTICLE_REMOVED_DUPLICATE,
+                "This article was removed as a duplicate. A manager can undo that in Duplicates.",
+            ),
+        ],
+    )
+    def test_commits_the_failed_status_the_service_set(
+        self, raised: Exception, code: ExtractionErrorCode, message: str
+    ):
+        """When the service raises one of these it has already marked the
         run FAILED (rollback_and_fail); the task must COMMIT that terminal status
         (not roll it back) and surface a coded error, so the failed run is visible
         to status polls — mirrors the pre-async endpoint's handling."""
@@ -418,9 +436,7 @@ class TestRunSectionExtractionTaskAllFailed:
 
         session = _FakeSession()
         fake_service = MagicMock()
-        fake_service.run_from_request = AsyncMock(
-            side_effect=BatchAllSectionsFailed("all 3 sections failed")
-        )
+        fake_service.run_from_request = AsyncMock(side_effect=raised)
 
         with (
             patch(
@@ -437,8 +453,8 @@ class TestRunSectionExtractionTaskAllFailed:
         ):
             _apply(payload_dict, user_id)
 
-        assert exc_info.value.error_code == ExtractionErrorCode.EXTRACTION_FAILED.value
-        assert str(exc_info.value) == "all 3 sections failed"
+        assert exc_info.value.error_code == code.value
+        assert str(exc_info.value) == message
         session.commit.assert_awaited_once()
         session.rollback.assert_not_awaited()
 
