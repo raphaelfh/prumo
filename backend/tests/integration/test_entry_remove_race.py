@@ -1,6 +1,6 @@
-"""Adding an entry and removing the one above it never cross: both take the run lock.
+"""Adding, renaming and removing an entry never cross each other or a change of stage.
 
-Without it, the blank nested entry a colleague adds after the check of
+All take the run lock. Without it, the blank nested entry a colleague adds after the check of
 ``delete_entries`` goes with the cascade, and nobody is told.
 """
 
@@ -16,10 +16,12 @@ import pytest_asyncio
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.extraction import ExtractionEntityType, ExtractionField
+from app.models.extraction import ExtractionEntityType, ExtractionField, ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.services.entry_bulk_delete_service import EntryNotYoursToRemoveError, delete_entries
 from app.services.entry_hierarchy_service import EntryHierarchyService, EntryTargetNotFoundError
+from app.services.extraction_run_write import EntriesClosedError
+from app.services.instance_identity_service import update_instance_identity
 from tests.integration.conftest import SEED, clone_charms, open_session
 from tests.integration.helpers import committed_project
 from tests.integration.helpers.committed_project import race
@@ -53,6 +55,23 @@ class _Form:
             label="Age",
             entity_key=None,
             user_id=COLLEAGUE,
+        )
+
+    async def colleague_renames_mine(self, db: AsyncSession) -> None:
+        await update_instance_identity(
+            db,
+            instance_id=self.mine,
+            **self.coordinate,
+            actor_id=COLLEAGUE,
+            label="Age",
+            entity_key=None,
+        )
+
+    async def answers_are_published(self, db: AsyncSession) -> None:
+        await db.execute(
+            update(ExtractionRun)
+            .where(ExtractionRun.article_id == self.coordinate["article_id"])
+            .values(stage="finalized")
         )
 
 
@@ -145,3 +164,13 @@ async def test_an_entry_being_removed_takes_no_new_one_below(
         await race(session_factory, form.i_remove_mine, form.colleague_adds_below)
 
     assert await _labels(session_factory, form) == set()
+
+
+@pytest.mark.parametrize("write", ["colleague_adds_below", "colleague_renames_mine"])
+async def test_answers_being_published_take_no_entry_change(
+    session_factory: Sessions, form: _Form, write: str
+) -> None:
+    with pytest.raises(EntriesClosedError):
+        await race(session_factory, form.answers_are_published, getattr(form, write))
+
+    assert await _labels(session_factory, form) == {"Mine"}

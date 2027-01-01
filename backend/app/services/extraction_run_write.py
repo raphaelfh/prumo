@@ -46,6 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_handler import AppError
 from app.models.extraction import ExtractionRun, ExtractionRunStage, StageSet
 from app.repositories.extraction_repository import ExtractionInstanceRepository
+from app.schemas.extraction import ExtractionErrorCode
 from app.services.advisory_locks import take_advisory_xact_lock
 
 RunWriteRefusal = Literal["missing", "stage", "coordinate"]
@@ -125,6 +126,26 @@ class RunFinalizedError(AppError):
         )
 
 
+class EntriesClosedError(AppError):
+    """An entry was to be added or renamed in an article that takes no answers now.
+
+    Typed 409 (``error.code = "ENTRIES_CLOSED"``), for everybody: comparing answers adds no
+    entry, so whoever settles differences has no door here either.
+    """
+
+    def __init__(self, *, comparing: bool) -> None:
+        super().__init__(
+            code=ExtractionErrorCode.ENTRIES_CLOSED.value,
+            message=(
+                "The answers of this article are being compared. Once they are published, "
+                "reopen the article to change its entries."
+                if comparing
+                else "This article is closed for answers. Reopen it to change its entries."
+            ),
+            status_code=409,
+        )
+
+
 async def load_run_for_update(db: AsyncSession, run_id: UUID) -> ExtractionRun | None:
     """Lock the run row and refresh it from the locked read."""
     stmt = (
@@ -161,6 +182,23 @@ async def lock_runs_at(
         .with_for_update()
     )
     return (await db.execute(stmt)).scalars().all()
+
+
+async def hold_open_for_entries(
+    db: AsyncSession, *, project_id: UUID, article_id: UUID, template_id: UUID
+) -> None:
+    """:func:`lock_runs_at`, refusing unless the article takes answers now.
+
+    An article nobody started has no run and is open. A reopened one keeps its published run
+    beside the new one, so one run that takes answers is enough.
+    """
+    stages = set(
+        await lock_runs_at(
+            db, project_id=project_id, article_id=article_id, template_id=template_id
+        )
+    )
+    if stages and not stages & {ExtractionRunStage.PENDING, ExtractionRunStage.EXTRACT}:
+        raise EntriesClosedError(comparing=ExtractionRunStage.CONSENSUS in stages)
 
 
 async def open_run_for_write(

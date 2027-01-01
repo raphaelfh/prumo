@@ -332,6 +332,9 @@ guard that drifted or was never made.
   `GET /runs/{id}/reviewers`). "Ready to compare" is
   `article_progress_service.articles_ready_to_compare`, None for anybody who may not start
   consensus; a count of it asks that function.
+- **Whether an article takes entry changes now** → `extraction_run_write.hold_open_for_entries`:
+  adding and renaming an entry answer one 409 `ENTRIES_CLOSED` while its run is being compared,
+  published or cancelled, for everybody, under the run lock.
 - **Who may remove an entry of a repeating section** →
   `entry_bulk_delete_service.delete_entries`, the only delete of an entry: a manager any;
   anybody else who can review, one they added and nobody else has answered in

@@ -27,6 +27,7 @@ from app.api.deps.security import (
     is_project_manager,
 )
 from app.core.deps import DbSession
+from app.core.error_handler import AppError
 from app.core.integrity import violates_constraint
 from app.schemas.common import ApiResponse
 from app.schemas.extraction import (
@@ -45,7 +46,6 @@ from app.services.entry_bulk_delete_service import (
 )
 from app.services.entry_hierarchy_service import (
     EntryHierarchyService,
-    EntryKeyDuplicateError,
     EntryTargetNotFoundError,
     InvalidEntryTargetError,
 )
@@ -71,7 +71,8 @@ _PUBLISHED_STATES_FK = "extraction_published_states_instance_id_fkey"
     description=(
         "Creates the entry and its singleton children in one transaction. "
         "A nested group requires parentInstanceId; a root group refuses one. "
-        "A duplicate entry key answers a typed 409 ENTRY_KEY_DUPLICATE."
+        "A duplicate entry key answers a typed 409 ENTRY_KEY_DUPLICATE; an article "
+        "that takes no answers now, a 409 ENTRIES_CLOSED."
     ),
 )
 @limiter.limit("60/minute")
@@ -99,7 +100,7 @@ async def create_entry(
             entity_key=payload.entity_key,
             user_id=current_user_sub,
         )
-    except EntryKeyDuplicateError:
+    except AppError:
         await db.rollback()
         raise  # AppError -> the global handler's typed 409 envelope
     except EntryTargetNotFoundError as exc:
@@ -195,11 +196,15 @@ async def delete_entries_endpoint(
         "Rewrites the entry's label and/or its identity key; a re-key appends "
         "{who, when, from, to} to the instance's entity_key_history. "
         "A re-key onto an identity a sibling already holds answers a typed 409 "
-        "ENTRY_KEY_DUPLICATE and changes nothing."
+        "ENTRY_KEY_DUPLICATE and changes nothing; so does an article that takes no "
+        "answers now, with ENTRIES_CLOSED."
     ),
     responses={
         409: {
-            "description": ("ENTRY_KEY_DUPLICATE: a sibling entry already holds the requested key.")
+            "description": (
+                "ENTRY_KEY_DUPLICATE: a sibling entry already holds the requested key. "
+                "ENTRIES_CLOSED: the article is published, being compared or cancelled."
+            )
         }
     },
 )
@@ -228,7 +233,7 @@ async def update_instance(
     except InstanceNotFoundError as exc:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except EntryKeyDuplicateError:
+    except AppError:
         await db.rollback()
         raise  # AppError -> the global handler's typed 409 envelope
     except ValueError as exc:
