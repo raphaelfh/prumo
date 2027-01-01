@@ -23,6 +23,11 @@ see [`charms-v1.1-hierarchy.md`](./charms-v1.1-hierarchy.md).
 
 ## CHARMS → Entity Types → Fields mapping
 
+A field that only details a "reported?" answer (a value, a confidence interval, a
+p-value, a type, or a "(Specify)" text in section 8) is optional: it has nothing to
+hold when the answer is "No". The seed keeps the list in
+`_CHARMS_CONDITIONAL_FIELDS` (`backend/app/seed.py`).
+
 ### 0.5 Model Name
 
 - **Entity Type**: `prediction_models`

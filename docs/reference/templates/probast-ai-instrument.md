@@ -40,8 +40,9 @@ PMC: `https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11931409/supplementary
 
 ## Answer scale
 
-Signalling questions: `Y / PY / PN / N` plus the universal
-`no_information` marker. **`not_applicable` exists on exactly four
+Signalling questions: Yes / Probably yes / Probably no / No / No information,
+stored as `Y / PY / PN / N / NI`. NI is an answer of the scale, so the
+"no information" marker is off on these questions. **`not_applicable` exists on exactly four
 conditional items** (the form's asterisked ones): dev 4.4, eval 4.4,
 eval 4.5, eval 4.6 — six field rows after the A/I/E split. Domain
 judgments and overalls: `Low / High / Unclear`.
