@@ -152,7 +152,7 @@ async def test_decision_on_pending_run_is_rejected(db_session: AsyncSession) -> 
     assert pending_run.stage == ExtractionRunStage.PENDING.value
 
     service = ExtractionReviewService(db_session)
-    with pytest.raises(RunWriteError, match="not 'extract'"):
+    with pytest.raises(RunWriteError, match="has not been started yet"):
         await service.record_decision(
             run_id=pending_run.id,
             instance_id=instance_id,

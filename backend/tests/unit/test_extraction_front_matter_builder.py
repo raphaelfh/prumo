@@ -213,7 +213,7 @@ def test_readme_lists_field_code_clashes_and_skipped_versions():  # D1, D5
     clash = next(r for r in rows if r and r[0] == "dup.x")
     assert clash[1].startswith("dup.x; dup.x__")
     assert any(
-        r[:2] == ("Pinned versions not in Codebook (legacy snapshot)", 1) and r[2] == "v3"
+        r[:2] == ("Old form versions that the Codebook cannot show", 1) and r[2] == "v3"
         for r in rows
     )
 
@@ -222,12 +222,12 @@ def test_readme_carries_the_rule_notes_and_caveats():
     rows = _readme(make_layout())
     flat = [str(v) for r in rows for v in r]
     assert any(v.startswith("record_label is the entry's name in the form") for v in flat)
-    assert any(v.startswith("A field missing from a run's pinned version is blank") for v in flat)
+    assert any(v.startswith("A question that the form did not have yet") for v in flat)
     assert any(v.startswith("article_label suffixes (b, c, …) follow import order") for v in flat)
     assert any("companion reports" in v for v in flat)
     assert any("trailing zeros" in v for v in flat)
-    assert any("vocabulary" in v for v in flat)
-    assert any("Member letters can shift" in v for v in flat)
+    assert any("risk-of-bias ratings" in v for v in flat)
+    assert any("The letters of Member A, Member B can change" in v for v in flat)
     assert not any("best-effort" in v.lower() for v in flat)
 
 
@@ -300,11 +300,17 @@ def test_readme_agreement_line_only_with_verification():
 
 def test_readme_states_the_lineage_rules():
     flat = _flat(make_layout())
-    assert "ai_accepted is exact in every period" in flat
+    assert "ai_accepted: the answer is the AI suggestion, unchanged." in flat
     assert f"Before {LINEAGE_EXACT_SINCE.isoformat()}" in flat
-    assert "ai_proposed=true" in flat
-    assert "unlinked re-save" in flat
-    assert "reopen" in flat
+    assert "ai_proposed is true" in flat
+    assert "somebody typed again" in flat
+    assert "After an article is reopened" in flat
+
+
+def test_readme_uses_no_word_of_the_code():
+    flat = _flat(make_layout(narrow_pinned_versions=(3,))).lower()
+    words = ("pinned", "snapshot", "unlinked", "lineage", "boolean", " run ", "legacy")
+    assert [w for w in words if w in flat] == []
 
 
 def test_readme_counts_values_by_origin():
@@ -355,7 +361,7 @@ def test_readme_ai_tools_table_says_not_recorded():
     rows = _readme(layout)
     start = rows.index(("AI tools",)) + 1
     assert rows[start : start + 3] == [
-        ("Provider", "Model", "Prompt version", "Proposals"),
+        ("Provider", "Model", "Prompt version", "Suggestions"),
         ("openai", "gpt-4o", "v2", 2),
         ("openai", "gpt-4o-mini", "not recorded", 1),
     ]

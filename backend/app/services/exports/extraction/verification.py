@@ -22,6 +22,7 @@ from app.services.exports.extraction.data_sheet import (
     RecordLabels,
     consensus_origin_of,
     pinned_field_of,
+    printed_rationale,
     reviewer_cells,
 )
 from app.services.exports.extraction.sheet_spec import Cell, CellStyle, CellValue, SheetSpec
@@ -208,7 +209,7 @@ def build_verification(layout: ExportLayout, titles: SheetTitles) -> SheetSpec |
                 sum(1 for raw in c.raws.values() if raw is not None),
                 method,
                 None if consensus is None else layout.rater_labels.get(consensus.decision.actor_id),
-                None if consensus is None else consensus.decision.rationale,
+                None if consensus is None else printed_rationale(consensus.decision.rationale),
             )
         )
     return SheetSpec(

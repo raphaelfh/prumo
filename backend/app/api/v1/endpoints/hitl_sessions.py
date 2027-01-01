@@ -8,7 +8,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from app.api.deps.security import ensure_project_member, get_current_user_sub
+from app.api.deps.security import (
+    ensure_project_member,
+    get_current_user_sub,
+    is_project_reviewer,
+)
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.extraction_run import RunViewResponse
@@ -61,18 +65,30 @@ async def open_hitl_session(
     Re-calling reuses the existing in-flight Run instead of forking a new
     one. A finalized Run is returned read-only — the client should call the
     reopen endpoint to start a revision.
+
+    A member who can only read gets what is there and creates nothing: 200 with
+    the run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.
     """
     await ensure_project_member(db, body.project_id, current_user_sub)
     service = HITLSessionService(db)
     try:
-        session = await service.open_or_resume(
-            kind=TemplateKind(body.kind),
-            project_id=body.project_id,
-            article_id=body.article_id,
-            project_template_id=body.project_template_id,
-            global_template_id=body.global_template_id,
-            user_id=current_user_sub,
-        )
+        if await is_project_reviewer(db, body.project_id, current_user_sub):
+            session = await service.open_or_resume(
+                kind=TemplateKind(body.kind),
+                project_id=body.project_id,
+                article_id=body.article_id,
+                project_template_id=body.project_template_id,
+                global_template_id=body.global_template_id,
+                user_id=current_user_sub,
+            )
+        else:
+            session = await service.read_existing(
+                kind=TemplateKind(body.kind),
+                project_id=body.project_id,
+                article_id=body.article_id,
+                project_template_id=body.project_template_id,
+                global_template_id=body.global_template_id,
+            )
     except TemplateNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except HITLSessionInputError as e:

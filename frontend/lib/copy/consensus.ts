@@ -68,6 +68,7 @@ export const consensus = {
 
     // --- Runtime divergence resolution (consensus compare table) ---
     // Resolve-mode comparison table (spec 2026-07-03)
+    filterDropped: 'Published before, not in this version',
     filterAttention: 'Needs attention',
     filterSingle: 'Answered by one person',
     filterAll: 'All',
@@ -75,9 +76,12 @@ export const consensus = {
     statusConflict: 'Conflict',
     statusAgreed: 'Agreed',
     consensusColumnLabel: 'Consensus',
+    putBack: 'Put it back',
+    putBackAria: 'Put it back: {{question}}',
+    putBackRationale: 'Kept from the version published before.',
     overrideAction: 'Write another answer',
     overrideValueLabel: 'Another answer',
-    adoptValueAria: 'Use the answer of this reviewer',
+    adoptValueAria: 'Use this answer: {{value}}, from {{reviewer}}',
     overrideDispositionRecorded: 'This will be the agreed answer.',
     badgeRequiredGap: 'Required · no answer',
     badgeSingleFiller: 'Only one reviewer',

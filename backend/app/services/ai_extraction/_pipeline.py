@@ -43,6 +43,7 @@ from app.schemas.llm_target import LlmTarget
 from app.schemas.prompt_composition import TemplateVersionRef
 from app.services.ai_extraction.landing import ProposalLanding
 from app.services.ai_usage_metering import UsageContext, UsageSink, metered
+from app.services.article_read_service import hold_run_for_work
 from app.services.engine_credentials import EngineCredentials, rekey_for_adopted_engine
 from app.services.extraction_prompt_input import PromptInputInfo, build_prompt_input
 from app.services.extraction_snapshot import entity_types_for_version
@@ -201,10 +202,19 @@ class Pipeline:
         return self.engine.model
 
     async def before_external_work(self) -> None:
-        """A worker-owned session commits before storage, parsing and every
-        model call, so no run lock is held across external work."""
+        """Before storage, parsing and every paid step: refuse an article that
+        was removed as a duplicate meanwhile (``ArticleRemovedDuplicateError``),
+        which ends the whole request — a section loop never records it.
+
+        A worker-owned session commits first, since the article is held before
+        the run is locked, and again after the question: no lock and no
+        transaction is open across the external work."""
         if self._owns_transactions:
             await self.db.commit()
+        if self.current_run is not None:
+            await hold_run_for_work(self.db, self.current_run.id)
+            if self._owns_transactions:
+                await self.db.commit()
 
     def wire_model(self) -> Any:
         """The model client for the frozen engine on the resolved credentials

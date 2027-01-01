@@ -9,8 +9,10 @@
  * there are simply no peer columns — no separate fetch, no direct Supabase read.
  *
  * Two modes:
- *   · **read-only** (no `resolution` prop) — the compare surface for the
- *     extract / assess stages: a "You" column plus reviewer columns, no actions.
+ *   · **read-only** (no `resolution` prop) — the compare surface of every other
+ *     stage: what the form shows first (the caller's answers as "You", or once
+ *     finalized what was published), then the reviewers, no actions. Finalized,
+ *     the caller is one of those reviewers, as "You", only if they answered.
  *   · **resolve** (`resolution` prop) — the consensus stage: no "You" column, a
  *     trailing "Consensus" column, filter chips, per-row adopt ("Use this
  *     value") + a typed override editor, and a resolved-value summary. Still
@@ -20,33 +22,17 @@
  * by `coordKey` (lib/runs/coord).
  */
 
-import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
-
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import { ConsensusOverrideEditor } from '@/components/runs/ConsensusOverrideEditor';
-import type { DispositionRowField } from '@/components/extraction/DispositionRow';
-import { ReviewerAITrace } from '@/components/runs/ReviewerAITrace';
-import { FieldAITrace } from '@/components/runs/FieldAITrace';
-import type { FieldValueEditorField } from '@/components/extraction/FieldValueEditor';
-import { answerText } from '@/lib/runs/answerText';
-import { coordKey } from '@/lib/runs/coord';
-import type { ConsensusResolutionView, CoordStatus, ResolvedConsensusLike } from '@/lib/runs/reconciliation';
+import { Answer, FieldLabelCell, ReviewerAnswer, ReviewerColumnHeader } from '@/components/runs/ComparisonCells';
+import { ConsensusResolveTable } from '@/components/runs/ConsensusResolveTable';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
-import { buildPeerAdoptionMap } from '@/lib/runs/adoption';
+import { t } from '@/lib/copy';
+import { coordKey, type Coord } from '@/lib/runs/coord';
+import { entryLabel } from '@/lib/runs/entryLabel';
+import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
 import { reviewerName } from '@/lib/runs/reviewerName';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';
-import { t } from '@/lib/copy';
-import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
-import { toFormValue } from '@/lib/extraction/valueSemantics';
-import { cn } from '@/lib/utils';
 import { STACKED } from '@/components/runs/stackedTable';
+import { cn } from '@/lib/utils';
 
 export interface ComparisonField {
   id: string;
@@ -111,6 +97,17 @@ export interface ConsensusTraceContext {
   currentUserId: string | null;
 }
 
+/** Answers published before the reopen, with no answer in their place now. */
+export interface DroppedPublished {
+  /** Every value published before, by `coordKey`. */
+  before: Record<string, unknown>;
+  coords: Coord[];
+  /** Who cleared their answer, by `coordKey`. */
+  leftEmptyBy: ReadonlyMap<string, readonly string[]>;
+  /** Counts the asks to see them: each one shows them and goes to the first. */
+  shown: number;
+}
+
 /**
  * Resolve-mode wiring. Absent ⇒ read-only compare (unchanged). `view` comes
  * from `deriveConsensusResolution`; the callbacks are the
@@ -118,6 +115,8 @@ export interface ConsensusTraceContext {
  */
 export interface ComparisonResolution {
   view: ConsensusResolutionView;
+  /** What publishing now would drop; absent outside a reopened article. */
+  dropped?: DroppedPublished;
   disabled: boolean;
   peersRevealed: boolean;
   onSelectExisting: (p: {
@@ -139,9 +138,10 @@ export interface RunReviewerComparisonProps {
   decisionsByCoord: Map<string, ReviewerDecisionResponse[]>;
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
-  /** Caller's own values, keyed by `coordKey`. Read-only mode only. */
-  ownValues: Record<string, unknown>;
-  /** The caller: in read-only mode their answers are the You column, not one more reviewer. */
+  /** What the form shows, by `coordKey`: the caller's answers, or what was published once `finalized`. Read-only mode only. */
+  formValues: Record<string, unknown>;
+  finalized: boolean;
+  /** The caller, named "You" in read-only mode. */
   currentUserId: string | null;
   reviewerLabelById: Record<string, string>;
   reviewerAvatarById: Record<string, string | null | undefined>;
@@ -157,141 +157,25 @@ export interface RunReviewerComparisonProps {
 }
 
 
-/**
- * Build the per-field trace slot (D1) for one coord. Renders the endorsement-
- * neutral `FieldAITrace` iff the coord has an AI proposal; silent otherwise.
- * Field-level cross-marks include the caller's own adoption (D6) and are gated
- * to self when peer identity is hidden (blind fail-closed).
- */
-function fieldTraceSlot(
-  aiTrace: ConsensusTraceContext | undefined,
-  instanceId: string,
-  field: ComparisonField,
-  peers: ReviewerDecisionResponse[],
-  reviewerLabelById: Record<string, string>,
-): React.ReactNode {
-  if (!aiTrace) return null;
-  const key = coordKey(instanceId, field.id);
-  const hasAISuggestion = aiTrace.aiSuggestions ? !!aiTrace.aiSuggestions[key] : null;
-  // Fail fast before building the peer-adoption map: most coords have no AI
-  // proposal, and FieldAITrace renders nothing for them anyway.
-  if (hasAISuggestion !== true) return null;
-  const marks = buildPeerAdoptionMap(
-    peers,
-    reviewerLabelById,
-    aiTrace.showPeerIdentity ? undefined : { onlyReviewerId: aiTrace.currentUserId },
-  );
-  return (
-    <FieldAITrace
-      instanceId={instanceId}
-      fieldId={field.id}
-      field={field}
-      articleId={aiTrace.articleId}
-      getHistory={aiTrace.getHistory}
-      adoptionByProposalId={marks}
-      hasAISuggestion={hasAISuggestion}
-    />
-  );
-}
-
-/**
- * Shared field-label cell (D4) for both the read-only and resolve branches.
- * The eyebrow + label markup is byte-identical to the pre-refactor cells when
- * no `traceSlot` is passed (extract/assess mounts stay unchanged); the trace
- * icon trails the label text only (never the eyebrow), and the label keeps
- * `min-w-0 truncate` alongside the shrink-0 icon (D9).
- */
-function FieldLabelCell({
-  entityLabel,
-  fieldLabel,
-  traceSlot,
-}: {
-  entityLabel: string;
-  fieldLabel: string;
-  traceSlot?: React.ReactNode;
-}) {
-  return (
-    <th scope="row" className={STACKED.question}>
-      {/* A section named like its only question would print the same words twice. */}
-      {entityLabel.trim().toLowerCase() !== fieldLabel.trim().toLowerCase() && (
-        <span className="block text-[11px] uppercase tracking-wide text-muted-foreground/70">
-          {entityLabel}
-        </span>
-      )}
-      {traceSlot ? (
-        <span className="flex items-center gap-1">
-          <span className="min-w-0 @[40rem]/compare:truncate">{fieldLabel}</span>
-          {traceSlot}
-        </span>
-      ) : (
-        fieldLabel
-      )}
-    </th>
-  );
-}
-
-/** One reviewer's (or the published) answer, or the quiet dash when there is none. */
-function displayValue(raw: unknown, field: ComparisonField): string {
-  return answerText(raw, field) ?? t('shared', 'compareNoValue');
-}
-
-function toEditorField(
-  field: ComparisonField,
-): FieldValueEditorField & DispositionRowField {
-  return {
-    id: field.id,
-    label: field.label ?? field.name ?? field.id,
-    field_type: field.field_type ?? 'text',
-    allowed_values: field.allowed_values,
-    unit: field.unit,
-    allowed_units: field.allowed_units,
-    allow_other: field.allow_other,
-    other_label: field.other_label,
-    other_placeholder: field.other_placeholder,
-    allows_no_information: field.allows_no_information,
-    allows_not_applicable: field.allows_not_applicable,
-    allows_not_evaluated: field.allows_not_evaluated,
-  };
-}
-
-const STATUS_CLASS: Record<Exclude<CoordStatus, 'resolved'>, string> = {
-  conflict: 'border-warning/30 bg-warning/10 text-warning',
-  required_gap: 'border-warning/30 bg-warning/10 text-warning',
-  single_filler: 'border-border/60 text-muted-foreground',
-  agreed: 'border-success/30 bg-success/10 text-success',
-};
-
-function statusBadgeLabel(status: Exclude<CoordStatus, 'resolved'>): string {
-  switch (status) {
-    case 'conflict':
-      return t('consensus', 'statusConflict');
-    case 'required_gap':
-      return t('consensus', 'badgeRequiredGap');
-    case 'single_filler':
-      return t('consensus', 'badgeSingleFiller');
-    case 'agreed':
-      return t('consensus', 'statusAgreed');
-  }
-}
-
 export function RunReviewerComparison({
   decisionsByCoord,
   entityTypes,
   instances,
-  ownValues,
+  formValues,
+  finalized,
   reviewerLabelById,
   reviewerAvatarById,
   currentUserId,
   resolution,
   aiTrace,
 }: RunReviewerComparisonProps) {
-  const [filter, setFilter] = useState<ResolveFilter>('attention');
-
   // Columns = distinct reviewers who have any decision on the run (sorted for
-  // stable order). Empty ⇒ caller is blind / nobody else decided.
+  // stable order, the caller first). Empty ⇒ caller is blind / nobody else
+  // decided. Before publication the caller's answers are the form's column.
   const reviewerIds = [
     ...new Set([...decisionsByCoord.values()].flat().map((d) => d.reviewer_id)),
-  ].filter((id) => resolution || id !== currentUserId).sort();
+  ].filter((id) => resolution || finalized || id !== currentUserId).sort();
+  const columns = [...reviewerIds].sort((a, b) => Number(b === currentUserId) - Number(a === currentUserId));
 
   // Read-only mode with no peers: nothing to compare — UNLESS a trace context
   // is present, in which case a non-resolver/viewer at consensus must still see
@@ -315,7 +199,7 @@ export function RunReviewerComparison({
 
   if (resolution) {
     return (
-      <ResolveTable
+      <ConsensusResolveTable
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instancesByEntityType={instancesByEntityType}
@@ -324,11 +208,13 @@ export function RunReviewerComparison({
         reviewerAvatarById={reviewerAvatarById}
         resolution={resolution}
         aiTrace={aiTrace}
-        filter={filter}
-        setFilter={setFilter}
       />
     );
   }
+
+  const columnName = (id: string) =>
+    id === currentUserId ? t('shared', 'youLabel') : reviewerName(reviewerLabelById, id);
+  const formColumn = t('shared', finalized ? 'comparePublished' : 'youLabel');
 
   return (
     <div className={cn('overflow-x-auto', STACKED.pane)} data-testid="run-reviewer-comparison">
@@ -336,16 +222,13 @@ export function RunReviewerComparison({
         <thead className={STACKED.head}>
           <tr className="border-b border-border/60 text-left">
             <th className="py-2 pr-4 font-medium text-muted-foreground">{t('shared', 'fieldLabel')}</th>
-            <th className="px-3 py-2 font-medium">{t('shared', 'youLabel')}</th>
-            {reviewerIds.map((rid) => (
-              <th key={rid} className="px-3 py-2 font-medium">
-                <span className="flex items-center gap-1.5">
-                  {reviewerAvatarById[rid] ? (
-                    <img src={reviewerAvatarById[rid] as string} alt="" className="h-4 w-4 rounded-full" />
-                  ) : null}
-                  {reviewerName(reviewerLabelById, rid)}
-                </span>
-              </th>
+            <th className="px-3 py-2 font-medium">{formColumn}</th>
+            {columns.map((rid) => (
+              <ReviewerColumnHeader
+                key={rid}
+                name={columnName(rid)}
+                avatar={reviewerAvatarById[rid]}
+              />
             ))}
           </tr>
         </thead>
@@ -355,8 +238,7 @@ export function RunReviewerComparison({
               et.fields.map((field) => {
                 const peers = decisionsByCoord.get(coordKey(inst.id, field.id)) ?? [];
                 const fieldLabel = field.label ?? field.name ?? field.id;
-                const entityLabel =
-                  (et.label ?? et.name ?? '') + (inst.label ? ` · ${inst.label}` : '');
+                const entityLabel = entryLabel(et, inst);
                 return (
                   <tr
                     key={coordKey(inst.id, field.id)}
@@ -365,25 +247,20 @@ export function RunReviewerComparison({
                     <FieldLabelCell
                       entityLabel={entityLabel}
                       fieldLabel={fieldLabel}
-                      traceSlot={fieldTraceSlot(aiTrace, inst.id, field, peers, reviewerLabelById)}
+                      instanceId={inst.id}
+                      field={field}
+                      peers={peers}
+                      reviewerLabelById={reviewerLabelById}
+                      aiTrace={aiTrace}
                     />
-                    <td data-label={t('shared', 'youLabel')} className={STACKED.cell}>{displayValue(ownValues[coordKey(inst.id, field.id)], field)}</td>
-                    {reviewerIds.map((rid) => {
-                      const decision = peers.find((d) => d.reviewer_id === rid);
-                      return (
-                        <td key={rid} data-label={reviewerName(reviewerLabelById, rid)} className={STACKED.cell}>
-                          {decision?.decision === 'reject' ? (
-                            <span className="text-xs text-muted-foreground italic">
-                              {t('shared', 'compareRejected')}
-                            </span>
-                          ) : decision ? (
-                            displayValue(decision.value, field)
-                          ) : (
-                            t('shared', 'compareNoValue')
-                          )}
-                        </td>
-                      );
-                    })}
+                    <td data-label={formColumn} className={STACKED.cell}>
+                      <Answer value={formValues[coordKey(inst.id, field.id)]} field={field} />
+                    </td>
+                    {columns.map((rid) => (
+                      <td key={rid} data-label={columnName(rid)} className={STACKED.cell}>
+                        <ReviewerAnswer decision={peers.find((d) => d.reviewer_id === rid)} field={field} />
+                      </td>
+                    ))}
                   </tr>
                 );
               }),
@@ -392,392 +269,5 @@ export function RunReviewerComparison({
         </tbody>
       </table>
     </div>
-  );
-}
-
-type ResolveFilter = 'attention' | 'single' | 'all' | 'resolved';
-
-interface FlatRow {
-  coordKey: string;
-  entityLabel: string;
-  fieldLabel: string;
-  instanceId: string;
-  field: ComparisonField;
-}
-
-function ResolveTable({
-  decisionsByCoord,
-  entityTypes,
-  instancesByEntityType,
-  reviewerIds,
-  reviewerLabelById,
-  reviewerAvatarById,
-  resolution,
-  aiTrace,
-  filter,
-  setFilter,
-}: {
-  decisionsByCoord: Map<string, ReviewerDecisionResponse[]>;
-  entityTypes: ComparisonEntityType[];
-  instancesByEntityType: Map<string, ComparisonInstance[]>;
-  reviewerIds: string[];
-  reviewerLabelById: Record<string, string>;
-  reviewerAvatarById: Record<string, string | null | undefined>;
-  resolution: ComparisonResolution;
-  aiTrace?: ConsensusTraceContext;
-  filter: ResolveFilter;
-  setFilter: (f: ResolveFilter) => void;
-}) {
-  const rows: FlatRow[] = [];
-  for (const et of entityTypes) {
-    for (const inst of instancesByEntityType.get(et.id) ?? []) {
-      for (const field of et.fields) {
-        const entityLabel =
-          (et.label ?? et.name ?? '') + (inst.label ? ` · ${inst.label}` : '');
-        rows.push({
-          coordKey: coordKey(inst.id, field.id),
-          entityLabel,
-          fieldLabel: field.label ?? field.name ?? field.id,
-          instanceId: inst.id,
-          field,
-        });
-      }
-    }
-  }
-
-  const { view } = resolution;
-  const visible = rows.filter((r) => {
-    const s = view.statusByCoord.get(r.coordKey);
-    // What stands between the run and publishing. An answer by one person can
-    // be published as it is, so it waits in its own tab.
-    if (filter === 'attention') return s === 'conflict' || s === 'required_gap';
-    if (filter === 'single') return s === 'single_filler';
-    if (filter === 'resolved') return s === 'resolved';
-    return true;
-  });
-
-  const columnCount = reviewerIds.length + 2; // field + reviewers + consensus
-  const chips: Array<{ id: typeof filter; label: string; count: number | null }> = [
-    { id: 'attention', label: t('consensus', 'filterAttention'), count: view.needsAttentionCount },
-    { id: 'single', label: t('consensus', 'filterSingle'), count: view.singleFillerCount },
-    { id: 'all', label: t('consensus', 'filterAll'), count: null },
-    { id: 'resolved', label: t('consensus', 'filterResolved'), count: view.resolvedCount },
-  ];
-
-  return (
-      <div className="space-y-3" data-testid="run-reviewer-comparison">
-        <div className="flex flex-wrap items-center gap-1.5" data-testid="consensus-filters">
-          {chips.map((c) => (
-            <Button
-              key={c.id}
-              type="button"
-              size="sm"
-              variant={filter === c.id ? 'secondary' : 'ghost'}
-              aria-pressed={filter === c.id}
-              onClick={() => setFilter(c.id)}
-              data-testid={`consensus-filter-${c.id}`}
-            >
-              {c.label}
-              {c.count !== null ? (
-                <span className="ml-1 text-muted-foreground">· {c.count}</span>
-              ) : null}
-            </Button>
-          ))}
-        </div>
-
-        {visible.length === 0 ? (
-          <p className="p-6 text-sm text-muted-foreground" data-testid="consensus-nothing">
-            {/* No reviewer recorded anything and nothing is resolved: approve-finalize has
-                nothing to publish, so name the arbitrator's real exit instead. */}
-            {reviewerIds.length === 0 && view.resolvedCount === 0
-              ? t('runs', 'approveNothingRecorded')
-              : t('consensus', 'nothingToReconcile')}
-          </p>
-        ) : (
-          <div className={cn('overflow-x-auto', STACKED.pane)}>
-            <table className={STACKED.table}>
-              <thead className={STACKED.head}>
-                <tr className="border-b border-border/60 text-left">
-                  <th className="py-2 pr-4 font-medium text-muted-foreground">
-                    {t('shared', 'fieldLabel')}
-                  </th>
-                  {reviewerIds.map((rid) => (
-                    <th key={rid} className="px-3 py-2 font-medium">
-                      <span className="flex items-center gap-1.5">
-                        {reviewerAvatarById[rid] ? (
-                          <img
-                            src={reviewerAvatarById[rid] as string}
-                            alt=""
-                            className="h-4 w-4 rounded-full"
-                          />
-                        ) : null}
-                        {reviewerName(reviewerLabelById, rid)}
-                      </span>
-                    </th>
-                  ))}
-                  <th className="px-3 py-2 font-medium min-w-[13rem]">
-                    {t('consensus', 'consensusColumnLabel')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className={STACKED.body}>
-                {visible.map((r) => (
-                  <ResolveRow
-                    key={r.coordKey}
-                    row={r}
-                    peers={decisionsByCoord.get(r.coordKey) ?? []}
-                    reviewerIds={reviewerIds}
-                    reviewerLabelById={reviewerLabelById}
-                    status={view.statusByCoord.get(r.coordKey)}
-                    resolved={view.resolvedByCoord.get(r.coordKey)}
-                    peersRevealed={resolution.peersRevealed}
-                    disabled={resolution.disabled}
-                    columnCount={columnCount}
-                    onSelectExisting={resolution.onSelectExisting}
-                    onManualOverride={resolution.onManualOverride}
-                    aiTrace={aiTrace}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-  );
-}
-
-function ResolveRow({
-  row,
-  peers,
-  reviewerIds,
-  reviewerLabelById,
-  status,
-  resolved,
-  peersRevealed,
-  disabled,
-  columnCount,
-  onSelectExisting,
-  onManualOverride,
-  aiTrace,
-}: {
-  row: FlatRow;
-  peers: ReviewerDecisionResponse[];
-  reviewerIds: string[];
-  reviewerLabelById: Record<string, string>;
-  // Undefined ⇒ an untouched, non-required coord (in no bucket): shown only
-  // under the "All" filter, non-actionable, no status badge.
-  status: CoordStatus | undefined;
-  resolved: ResolvedConsensusLike | undefined;
-  peersRevealed: boolean;
-  disabled: boolean;
-  columnCount: number;
-  onSelectExisting: ComparisonResolution['onSelectExisting'];
-  onManualOverride: ComparisonResolution['onManualOverride'];
-  aiTrace?: ConsensusTraceContext;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [overrideOpen, setOverrideOpen] = useState(false);
-  const isResolved = !!resolved;
-  // Agreed rows (and untouched optional coords) are non-actionable — arbitrator
-  // override on agreed rows is out of scope; every other state can be
-  // adopted / overridden.
-  const canAct = status !== 'agreed' && status !== undefined;
-  const showActions = canAct && (!isResolved || editing);
-
-  const close = () => {
-    setEditing(false);
-    setOverrideOpen(false);
-  };
-
-  const resolvedReviewerName =
-    resolved?.mode === 'select_existing'
-      ? (() => {
-          const d = peers.find((x) => x.id === resolved.selected_decision_id);
-          return d ? reviewerName(reviewerLabelById, d.reviewer_id) : null;
-        })()
-      : null;
-
-  // Seed for "Change" on a manual override: the stored envelope read back to
-  // the form shape. A coded marker seeds empty (the editor's marker toggle can
-  // re-select it) so a re-save can't materialize the label as an in-band string.
-  const overrideSeed =
-    resolved?.mode === 'manual_override' && absentReasonLabel(resolved.value) === null
-      ? toFormValue(resolved.value)
-      : undefined;
-
-  return (
-    <>
-      <tr
-        className={STACKED.row}
-        data-testid={`consensus-coord-${row.coordKey}`}
-      >
-        <FieldLabelCell
-          entityLabel={row.entityLabel}
-          fieldLabel={row.fieldLabel}
-          traceSlot={fieldTraceSlot(aiTrace, row.instanceId, row.field, peers, reviewerLabelById)}
-        />
-        {reviewerIds.map((rid) => {
-          const decision = peers.find((d) => d.reviewer_id === rid);
-          const isReject = decision?.decision === 'reject';
-          return (
-            <td key={rid} data-label={reviewerName(reviewerLabelById, rid)} className={STACKED.cell}>
-              {isReject ? (
-                <span className="text-xs italic text-muted-foreground">
-                  {t('shared', 'compareRejected')}
-                </span>
-              ) : decision ? (
-                <span className="flex flex-col items-start gap-1">
-                  <span className="flex items-center gap-1">
-                    <span>{displayValue(decision.value, row.field)}</span>
-                    {aiTrace ? (
-                      <ReviewerAITrace
-                        decision={decision}
-                        field={row.field}
-                        articleId={aiTrace.articleId}
-                        getHistory={aiTrace.getHistory}
-                        reviewerLabel={reviewerName(reviewerLabelById, rid)}
-                        adoptionByProposalId={buildPeerAdoptionMap(peers, reviewerLabelById, {
-                          excludeReviewerId: rid,
-                        })}
-                        hasAISuggestion={
-                          aiTrace.aiSuggestions
-                            ? !!aiTrace.aiSuggestions[coordKey(row.instanceId, row.field.id)]
-                            : null
-                        }
-                      />
-                    ) : null}
-                  </span>
-                  {showActions ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={disabled}
-                      aria-label={t('consensus', 'adoptValueAria')}
-                      onClick={() =>
-                        void onSelectExisting({
-                          instanceId: row.instanceId,
-                          fieldId: row.field.id,
-                          decisionId: decision.id,
-                        })
-                      }
-                      data-testid={`consensus-accept-${decision.id}`}
-                    >
-                      {t('consensus', 'panelUseThisValue')}
-                    </Button>
-                  ) : null}
-                </span>
-              ) : (
-                <span className="text-muted-foreground">{t('shared', 'compareNoValue')}</span>
-              )}
-            </td>
-          );
-        })}
-        <td data-label={t('consensus', 'consensusColumnLabel')} className={STACKED.cell}>
-          {isResolved && !editing ? (
-            <div className="space-y-1" data-testid={`consensus-resolved-${row.coordKey}`}>
-              <Badge
-                variant="outline"
-                className="border-success/30 bg-success/10 text-success"
-              >
-                <ShieldCheck className="mr-1 h-3 w-3" />
-                {t('consensus', 'panelResolved')}
-              </Badge>
-              <div className="text-sm">{displayValue(resolved!.value, row.field)}</div>
-              <div className="text-[11px] text-muted-foreground">
-                {resolved!.mode === 'manual_override'
-                  ? t('consensus', 'resolvedCustom')
-                  : peersRevealed && resolvedReviewerName
-                    ? t('consensus', 'resolvedFromReviewer').replace(
-                        '{{reviewer}}',
-                        resolvedReviewerName,
-                      )
-                    : t('consensus', 'resolvedCustom')}
-              </div>
-              {resolved!.rationale ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="cursor-help text-[11px] underline decoration-dotted">
-                      {t('consensus', 'resolvedRationaleLabel')}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p className="max-w-xs">{resolved!.rationale}</p>
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={disabled}
-                  onClick={() => {
-                    setEditing(true);
-                    if (resolved!.mode === 'manual_override') setOverrideOpen(true);
-                  }}
-                  data-testid={`consensus-change-${row.coordKey}`}
-                >
-                  {t('consensus', 'change')}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-start gap-1.5">
-              {status && status !== 'resolved' ? (
-                <Badge variant="outline" className={STATUS_CLASS[status]}>
-                  {statusBadgeLabel(status)}
-                </Badge>
-              ) : status === undefined ? (
-                <span className="text-muted-foreground">—</span>
-              ) : null}
-              {showActions && !overrideOpen ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={disabled}
-                  onClick={() => setOverrideOpen(true)}
-                  data-testid={`consensus-override-toggle-${row.coordKey}`}
-                >
-                  {t('consensus', 'overrideAction')}
-                </Button>
-              ) : null}
-              {editing && !overrideOpen ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={disabled}
-                  onClick={close}
-                  data-testid={`consensus-cancel-edit-${row.coordKey}`}
-                >
-                  {t('consensus', 'cancel')}
-                </Button>
-              ) : null}
-            </div>
-          )}
-        </td>
-      </tr>
-      {overrideOpen ? (
-        <tr className="block @[40rem]/compare:table-row">
-          <td colSpan={columnCount} className="block pb-3 @[40rem]/compare:table-cell @[40rem]/compare:px-3">
-            <ConsensusOverrideEditor
-              coordKey={row.coordKey}
-              field={toEditorField(row.field)}
-              disabled={disabled}
-              initialValue={overrideSeed}
-              initialRationale={resolved?.rationale ?? undefined}
-              onCancel={close}
-              onPublish={async (value, rationale) => {
-                await onManualOverride({
-                  instanceId: row.instanceId,
-                  fieldId: row.field.id,
-                  value,
-                  rationale,
-                });
-                close();
-              }}
-            />
-          </td>
-        </tr>
-      ) : null}
-    </>
   );
 }

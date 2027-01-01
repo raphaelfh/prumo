@@ -6,6 +6,7 @@ import type {ReactNode} from 'react';
 import {MemoryRouter, useLocation, useNavigate, useSearchParams} from 'react-router';
 
 import {ok, RECORDS_URL} from '@/components/screening/__tests__/screening.fixtures';
+import {ProjectProvider} from '@/contexts/ProjectContext';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import type {ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
@@ -53,8 +54,10 @@ export function renderList(list: ReactNode, view: 'title_abstract' | 'full_text'
   const rendered = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${view}${rest}`]}>
+      <ProjectProvider>
         <Router list={list} />
         <Location />
+      </ProjectProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );

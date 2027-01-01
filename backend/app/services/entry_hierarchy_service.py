@@ -41,7 +41,7 @@ from app.services.extraction_review_service import (
     ExtractionReviewService,
     InvalidDecisionError,
 )
-from app.services.extraction_run_write import lock_runs_at
+from app.services.extraction_run_write import hold_open_for_entries
 from app.services.project_template_active_service import (
     ProjectTemplateNotFoundError,
     owned_template,
@@ -125,7 +125,7 @@ class EntryHierarchyService:
             )
         # Before the parent is read: whoever removes it holds the same lock, so it is
         # either still there when this entry lands below it, or already gone.
-        await lock_runs_at(
+        await hold_open_for_entries(
             self.db, project_id=project_id, article_id=article_id, template_id=template_id
         )
         await self._bind_parent(

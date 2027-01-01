@@ -237,21 +237,23 @@ export function AllowedUnitsList({
                   <Star className="h-3 w-3 text-primary shrink-0" />
                 )}
                 
-                <span className={cn(
-                  "flex-1 text-sm font-mono",
-                  index === 0 && "font-semibold"
-                )}>
-                  {unit}
-                </span>
-                
-                {index === 0 && (
-                  <Badge variant="default" className="text-xs">
+                {/* In the narrow side panel the badge goes under the unit. */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className={cn(
+                    "min-w-0 wrap-anywhere text-sm font-mono",
+                    index === 0 && "font-semibold"
+                  )}>
+                    {unit}
+                  </span>
+                  {index === 0 && (
+                    <Badge variant="default" className="shrink-0 whitespace-nowrap text-xs">
                       {t('templateConfig', 'unitDefaultBadge')}
-                  </Badge>
-                )}
+                    </Badge>
+                  )}
+                </div>
 
                   {/* Reorder buttons */}
-                <div className="flex gap-0.5">
+                <div className="flex shrink-0 gap-0.5">
                   <IconButton
                     size="icon-xs"
                     onClick={() => handleMoveUp(index)}

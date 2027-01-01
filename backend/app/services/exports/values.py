@@ -21,6 +21,7 @@ from app.models.extraction import ExtractionFieldType
 from app.services.value_contract import ValueContractError, canonicalize_value, is_envelope
 from app.services.value_semantics import (
     ABSENT_REASON_LABELS,
+    is_value_empty,
     strip_verification,
     value_absent_reason,
 )
@@ -183,8 +184,6 @@ def _select_value(
             and payload.get("selected") == "other"
             and isinstance(payload.get("other_text"), str)
         ):
-            if not payload["other_text"]:
-                return ExportValue(raw=raw, status="cleared")
             return ExportValue(raw=raw, status="answered", other_text=payload["other_text"])
         return None
     codes: list[Any]
@@ -201,8 +200,6 @@ def _select_value(
         return None
     if not all(isinstance(c, str) for c in [*codes, *others]):
         return None
-    if not codes and not others:
-        return ExportValue(raw=raw, status="cleared")
     return ExportValue(
         raw=raw,
         status="answered",
@@ -221,7 +218,7 @@ def to_export_value(
     if peeled.absent_reason is not None:
         return ExportValue(raw=raw, status="absent", absent_code=peeled.absent_reason)
     payload = peeled.value
-    if payload is None or payload == "" or payload == []:
+    if is_value_empty(payload):
         return ExportValue(raw=raw, status="cleared")
     ftype = field.type
     if ftype is ExtractionFieldType.NUMBER:

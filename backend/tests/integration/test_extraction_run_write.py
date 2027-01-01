@@ -28,8 +28,10 @@ from sqlalchemy.ext.asyncio import (
 from app.core.config import settings
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.services.extraction_run_write import (
+    RUN_NOT_FOUND_MESSAGE,
     RunWriteError,
     assert_instance_in_coordinate,
+    moved_on_message,
     open_run_for_write,
 )
 from app.services.run_lifecycle_service import RunLifecycleService
@@ -62,16 +64,15 @@ async def _run_in_stage(db: AsyncSession, stage: str) -> ExtractionRun:
 
 @pytest.mark.parametrize("stage", _ALL_STAGES)
 @pytest.mark.parametrize(
-    ("expect_name", "expect"),
+    "expect",
     [
-        ("extract", ExtractionRunStage.EXTRACT.only()),
-        ("consensus", ExtractionRunStage.CONSENSUS.only()),
-        ("live", ExtractionRunStage.live()),
+        ExtractionRunStage.EXTRACT.only(),
+        ExtractionRunStage.CONSENSUS.only(),
+        ExtractionRunStage.live(),
     ],
+    ids=["extract", "consensus", "live"],
 )
-async def test_stage_gate(
-    db_session: AsyncSession, stage: str, expect_name: str, expect: frozenset[str]
-) -> None:
+async def test_stage_gate(db_session: AsyncSession, stage: str, expect: frozenset[str]) -> None:
     run = await _run_in_stage(db_session, stage)
 
     if stage in expect:
@@ -85,12 +86,8 @@ async def test_stage_gate(
     assert raised.value.reason == "stage"
     assert raised.value.run_id == run.id
     assert raised.value.stage == stage
-    # The message names the refused stage and the expected one(s): the
-    # endpoints surface it verbatim (``"not 'consensus'"`` is asserted there).
-    if expect_name == "live":
-        assert "not one of" in str(raised.value)
-    else:
-        assert f"not '{expect_name}'" in str(raised.value)
+    # A person reads the message: where the article stands, never the stage's own name.
+    assert str(raised.value) == moved_on_message(stage)
 
 
 async def test_stage_gate_reads_the_locked_row_not_the_identity_map(
@@ -123,7 +120,7 @@ async def test_missing_run(db_session: AsyncSession) -> None:
     assert raised.value.reason == "missing"
     assert raised.value.run_id == run_id
     assert raised.value.stage is None
-    assert f"Run {run_id} not found" in str(raised.value)
+    assert str(raised.value) == RUN_NOT_FOUND_MESSAGE
 
 
 # --------------------------------------------------------------------------
@@ -160,7 +157,7 @@ async def _other_entity_field(db: AsyncSession) -> UUID | None:
     ).scalar()
 
 
-async def test_unknown_instance_is_a_coordinate_refusal(db_session: AsyncSession) -> None:
+async def test_an_unknown_entry_is_refused(db_session: AsyncSession) -> None:
     run = await _run_in_stage(db_session, ExtractionRunStage.EXTRACT.value)
     with pytest.raises(RunWriteError) as raised:
         await open_run_for_write(
@@ -170,7 +167,7 @@ async def test_unknown_instance_is_a_coordinate_refusal(db_session: AsyncSession
             instance_id=uuid4(),
             field_id=SEED.primary_field,
         )
-    assert raised.value.reason == "coordinate"
+    assert raised.value.reason == "entry"
 
 
 async def test_field_from_another_entity_type_is_a_coordinate_refusal(
@@ -190,7 +187,7 @@ async def test_field_from_another_entity_type_is_a_coordinate_refusal(
     assert raised.value.reason == "coordinate"
 
 
-async def test_instance_from_another_article_is_a_coordinate_refusal(
+async def test_an_entry_of_another_article_is_refused_as_an_unknown_one(
     db_session: AsyncSession,
 ) -> None:
     """#79: same project + template, only ``article_id`` differs — still refused."""
@@ -216,7 +213,7 @@ async def test_instance_from_another_article_is_a_coordinate_refusal(
             instance_id=SEED.primary_instance,
             field_id=SEED.primary_field,
         )
-    assert raised.value.reason == "coordinate"
+    assert raised.value.reason == "entry"
 
 
 async def test_stage_is_gated_before_the_coordinate(db_session: AsyncSession) -> None:
@@ -265,7 +262,7 @@ async def test_instance_in_coordinate(db_session: AsyncSession) -> None:
             article_id=SEED.primary_article,
             template_id=SEED.primary_template,
         )
-    assert raised.value.reason == "coordinate"
+    assert raised.value.reason == "entry"
     assert raised.value.run_id is None
 
 

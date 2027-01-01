@@ -40,7 +40,7 @@ export async function startExport(
                 file_scope: fileScope,
             },
         },
-        "articles_export.zip",
+        "articles.zip",
     );
 }
 

@@ -1,5 +1,6 @@
 """Repository for ExtractionReviewerDecision."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import select
@@ -19,6 +20,10 @@ class ExtractionReviewerDecisionRepository:
         await self.db.flush()
         await self.db.refresh(record)
         return record
+
+    async def add_many(self, records: Sequence[ExtractionReviewerDecision]) -> None:
+        self.db.add_all(records)
+        await self.db.flush()
 
     async def list_by_run(self, run_id: UUID) -> list[ExtractionReviewerDecision]:
         stmt = (

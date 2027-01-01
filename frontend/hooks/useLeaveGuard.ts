@@ -1,23 +1,24 @@
 /**
  * The leave guard (R7): what holds unsaved edits calls `useLeaveGuard`; every
  * exit the app offers goes through `useGuardedNavigate` or `GuardedLink` (a
- * navigation) or `useGuardedAction` (sign-out) and waits for the answer in
- * `LeaveGuardDialog`, mounted once above all routes.
+ * navigation) or `useGuardedAction` (sign-out), the browser's Back and Forward
+ * through `useGuardedHistory`, and waits for the answer in `LeaveGuardDialog`,
+ * mounted once above all routes.
  *
  * A waiting exit runs in two cases only: the user says so, or the pages it
  * asked about saved their edits (or the answers it asked about were stored)
  * and nothing else would be lost. An answer refused while a sign-out waits is
  * said in the question, which then waits for the user.
  *
- * Not covered: the browser's Back button (`useBlocker` needs a data router;
- * the app mounts `BrowserRouter`) and a session that expires by itself. A
- * reload or a closed tab gets the browser's own question, armed by the dialog
+ * Not covered: a session that expires by itself. A reload, a closed tab and a
+ * Back out of the app get the browser's own question, armed by the dialog
  * component.
  */
 import {useCallback, useEffect, useRef} from 'react';
-import {useNavigate, type NavigateOptions} from 'react-router';
+import {useLocation, useNavigate, type NavigateOptions} from 'react-router';
+import {noteEntry, trapHistory} from '@/lib/historyTrap';
 import {anyUnsavedAnswer} from '@/lib/screening/answerQueues';
-import {useLeaveGuardStore, type GuardedPage, type SaveOutcome} from '@/stores/leaveGuard';
+import {useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 import {anyUnsavedStrategy} from '@/stores/strategyDrafts';
 
@@ -26,7 +27,12 @@ interface LeaveGuardOptions {
   confirmed?: (to: string | null) => void;
   /** Saves what is held, for *Save and leave*. Leave it out while that cannot be done without the person. */
   save?: () => Promise<SaveOutcome>;
+  /** What is held saves itself in a moment: an exit waits for that, and asks only when it fails or takes long. */
+  savesItself?: boolean;
 }
+
+/** How long an exit waits for a page that saves itself before it says so. */
+const QUIET_MS = 600;
 
 /**
  * `stays(to)` says whether going to `to` keeps this page, as another view of
@@ -39,12 +45,12 @@ interface LeaveGuardOptions {
 export function useLeaveGuard(
   active: boolean,
   stays: (to: string) => boolean,
-  {confirmed, save}: LeaveGuardOptions = {},
+  {confirmed, save, savesItself = false}: LeaveGuardOptions = {},
 ): (run: () => void) => void {
-  const latest = useRef({stays, confirmed, save});
+  const latest = useRef({stays, confirmed, save, savesItself});
   useEffect(() => {
-    latest.current = {stays, confirmed, save};
-  }, [stays, confirmed, save]);
+    latest.current = {stays, confirmed, save, savesItself};
+  }, [stays, confirmed, save, savesItself]);
 
   const held = useRef<GuardedPage | null>(null);
   // Declared before the guard: on unmount the exit that asked about this page is forgotten first, so
@@ -64,6 +70,7 @@ export function useLeaveGuard(
       confirmed: (to) => latest.current.confirmed?.(to),
       canSave: () => latest.current.save !== undefined,
       save: async () => latest.current.save?.() ?? 'saved',
+      savesItself: () => latest.current.savesItself,
     };
     held.current = page;
     useLeaveGuardStore.setState(({pages}) => ({pages: [...pages, page]}));
@@ -92,16 +99,23 @@ function release(page: GuardedPage): void {
     useLeaveGuardStore.setState({waiting: {...waiting, pages: left}});
   } else {
     forgetExit();
+    // No question was on screen to give the focus back and forget who had it.
+    if (waiting.quiet) useLeaveGuardStore.setState({asker: null});
     waiting.run();
   }
 }
 
+/** The pages whose edits going to `to` would lose. */
+function lostBy(to: string | null): readonly GuardedPage[] {
+  const {pages} = useLeaveGuardStore.getState();
+  return to === null ? pages : pages.filter((page) => !page.stays(to));
+}
+
 /** Ask first when the exit would lose something; `to` is null for sign-out, which leaves every page. */
 function guard(to: string | null, run: () => void): void {
-  const {pages, waiting} = useLeaveGuardStore.getState();
   // One question at a time: a shortcut pressed over it is not an answer.
-  if (waiting !== null) return;
-  const losing = to === null ? pages : pages.filter((page) => !page.stays(to));
+  if (useLeaveGuardStore.getState().waiting !== null) return;
+  const losing = lostBy(to);
   const endsSession = to === null;
   if (losing.length === 0 && !(endsSession && sessionHoldsWork())) run();
   else ask({run, to, pages: losing, endsSession});
@@ -110,7 +124,21 @@ function guard(to: string | null, run: () => void): void {
 function ask(exit: {run: () => void; to: string | null; pages: readonly GuardedPage[]; endsSession: boolean}): void {
   if (useLeaveGuardStore.getState().waiting !== null) return;
   const canSave = exit.pages.every((page) => page.canSave());
-  useLeaveGuardStore.setState({waiting: {...exit, canSave, saving: false, refused: []}, asker: focusOrigin(), goTo: null});
+  const quiet = canSave && exit.pages.length > 0 && exit.pages.every((page) => page.savesItself());
+  useLeaveGuardStore.setState({
+    waiting: {...exit, canSave, saving: false, quiet, refused: []},
+    asker: focusOrigin(),
+    goTo: null,
+  });
+  if (!quiet) return;
+  void saveAndLeave();
+  setTimeout(() => changeWaiting(exit.run, {quiet: false}), QUIET_MS);
+}
+
+/** Changes the exit that waits, unless it is another one by now. */
+function changeWaiting(run: () => void, change: Partial<WaitingExit>): void {
+  const {waiting} = useLeaveGuardStore.getState();
+  if (waiting?.run === run) useLeaveGuardStore.setState({waiting: {...waiting, ...change}});
 }
 
 /** What has focus, or the button of the menu it is in: a menu's items are gone once one is chosen. */
@@ -132,9 +160,25 @@ export function useGuardedNavigate(): (to: string, options?: NavigateOptions, on
     (to, options, onNavigate) =>
       guard(to, () => {
         navigate(to, options);
+        noteEntry(false);
         onNavigate?.();
       }),
     [navigate],
+  );
+}
+
+/** The browser's Back and Forward, asking as every other exit does. Mounted once, with the question. */
+export function useGuardedHistory(): void {
+  const location = useLocation();
+  useEffect(() => noteEntry(true), [location]);
+  useEffect(
+    () =>
+      trapHistory((to, go) => {
+        const losing = lostBy(to);
+        if (losing.length > 0) ask({run: go, to, pages: losing, endsSession: false});
+        return losing.length === 0;
+      }),
+    [],
   );
 }
 
@@ -169,13 +213,14 @@ export async function saveAndLeave(): Promise<void> {
     // Meanwhile the person chose to stay, or the exit ran.
     if (useLeaveGuardStore.getState().waiting?.run !== asked.run) return;
     if (outcome !== 'saved') {
-      useLeaveGuardStore.setState({waiting: null, goTo: outcome === 'failed' ? null : outcome.goTo});
+      // Nobody pressed *Save and leave*: the exit still waits for an answer.
+      if (asked.quiet) changeWaiting(asked.run, {saving: false, quiet: false});
+      else useLeaveGuardStore.setState({waiting: null, goTo: outcome === 'failed' ? null : outcome.goTo});
       return;
     }
   }
   // Still asked: something else would be lost, so the question says what and takes another answer.
-  const {waiting} = useLeaveGuardStore.getState();
-  if (waiting?.run === asked.run) useLeaveGuardStore.setState({waiting: {...waiting, saving: false}});
+  changeWaiting(asked.run, {saving: false, quiet: false});
 }
 
 /** An answer was refused: a waiting sign-out may not run before the person has read it. */

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
 from app.models.article import Article, ArticleFile
+from app.models.extraction import ExtractionRun
 from app.repositories.article_repository import ArticleFileRepository
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
@@ -88,7 +89,7 @@ async def owned_article(db: AsyncSession, *, project_id: UUID, article_id: UUID)
 
 
 async def hold_for_extraction(db: AsyncSession, *, project_id: UUID, article_id: UUID) -> None:
-    """Before extraction work starts (ADR 0029). Call it before any other lock.
+    """Before a form is opened, or written in, on an article (ADR 0029). Before any other lock.
 
     Holds the project row ``FOR SHARE`` to the end of the transaction, so a duplicate check
     either sees the work or has already removed the record. A removed record that has no
@@ -96,10 +97,35 @@ async def hold_for_extraction(db: AsyncSession, *, project_id: UUID, article_id:
     """
     await ProjectRepository(db).settings_for_share(project_id)
     await owned_article(db, project_id=project_id, article_id=article_id)
-    if await DuplicateRepository(db).removed_without_extraction_work(
-        project_id=project_id, article_ids=[article_id]
-    ):
+    if await closed_as_duplicate(db, project_id=project_id, article_id=article_id):
         raise ArticleRemovedDuplicateError()
+
+
+async def closed_as_duplicate(db: AsyncSession, *, project_id: UUID, article_id: UUID) -> bool:
+    """Whether the article was removed as a duplicate before work on it began: it takes none."""
+    return bool(
+        await DuplicateRepository(db).removed_without_extraction_work(
+            project_id=project_id, article_ids=[article_id]
+        )
+    )
+
+
+async def hold_run_for_work(db: AsyncSession, run_id: UUID) -> None:
+    """:func:`hold_for_extraction` for the article of a run, before the run itself is locked.
+
+    Every writer of an answer, a proposal or a final answer calls it, and so does finishing: that is
+    when work starts.
+    A missing run is left to ``open_run_for_write``, which refuses it.
+    """
+    at = (
+        await db.execute(
+            select(ExtractionRun.project_id, ExtractionRun.article_id).where(
+                ExtractionRun.id == run_id
+            )
+        )
+    ).one_or_none()
+    if at is not None:
+        await hold_for_extraction(db, project_id=at.project_id, article_id=at.article_id)
 
 
 async def owned_article_file(db: AsyncSession, *, article_id: UUID, file_id: UUID) -> ArticleFile:

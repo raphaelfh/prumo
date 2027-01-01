@@ -47,6 +47,7 @@ from app.services.ai_extraction._results import (
 )
 from app.services.ai_extraction._sections import extract_into_instances
 from app.services.ai_usage_metering import UsageSink
+from app.services.article_read_service import ArticleRemovedDuplicateError
 from app.services.current_run import CurrentRunResolver
 from app.services.engine_credentials import EngineCredentials
 from app.services.extraction_run_write import open_run_for_write
@@ -350,6 +351,8 @@ class AiExtraction:
                         )
                         skipped = outcome.skipped
                         created, section_usage = outcome.suggestions_created, outcome.usage
+                except ArticleRemovedDuplicateError:
+                    raise
                 except Exception as e:
                     failed += 1
                     p.logger.error(

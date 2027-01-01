@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicatePair
-from app.models.extraction import TemplateKind
+from app.models.extraction import ExtractionEntityType, ExtractionRunStage, TemplateKind
 from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
 from app.models.screening import (
@@ -46,6 +46,7 @@ from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateAnswerCreate
 from app.schemas.external_selection import ExternalSelectionResult, ExternalSelectionWrite
+from app.schemas.llm_target import LlmTarget
 from app.schemas.screening import (
     ScreeningArbitrationCreate,
     ScreeningDecisionCreate,
@@ -56,6 +57,7 @@ from app.schemas.screening_ai_only import ScreeningAiExpected
 from app.schemas.study import OverlapFlagCreate, StudyCreate, StudyReportWrite
 from app.services import external_selection_service, study_service
 from app.services.advisory_locks import take_advisory_xact_lock
+from app.services.ai_extraction.landing import Generation, ProposalCandidate, ProposalLanding
 from app.services.article_delete_service import delete_project_articles
 from app.services.article_read_service import ArticleNotFoundError, ArticleRemovedDuplicateError
 from app.services.current_run import CurrentRunResolver
@@ -64,6 +66,8 @@ from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_read_service import waiting_groups
 from app.services.duplicate_rules import FoundPair
 from app.services.entry_hierarchy_service import EntryHierarchyService
+from app.services.extraction_consensus_service import ExtractionConsensusService
+from app.services.extraction_review_service import ExtractionReviewService
 from app.services.hitl_session_service import HITLSessionService
 from app.services.run_lifecycle_service import RunLifecycleService
 from app.services.screening_ai_decisions import decide_batch, decisions_state, take_back
@@ -93,6 +97,8 @@ from tests.integration.conftest import SEED
 from tests.integration.helpers.ai_check import check_project
 from tests.integration.helpers.ai_match import ABSTRACT, ready_to_read, save_choice, store_reading
 from tests.integration.helpers.ai_only import ai_decides, ai_only_project, finished_check
+from tests.integration.helpers.engine_setup import run_in_extract_at
+from tests.integration.helpers.form_answers import extract_article, form_cell
 from tests.integration.helpers.screening_ai_fixtures import add_reading, make_consent
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -842,62 +848,6 @@ async def test_an_overlap_flag_on_a_record_the_check_just_removed_is_refused(
 # --- extraction racing the check ---------------------------------------------------
 
 
-@pytest.mark.parametrize("work", ["run", "instance"])
-async def test_a_record_whose_extraction_is_in_flight_before_the_check_has_the_lock_is_kept(
-    session_factory: Factory, work: str
-) -> None:
-    """Even a writer that asks for no lock by name: the foreign key to ``projects`` holds the
-    project row for key share until the commit, and the check's lock for update waits."""
-    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
-        async with session_factory() as s:
-            factory = TemplateFactory(s, project_id, MANAGER)
-            template = await factory.create()
-            section = await factory.add_study_section(template, name="study")
-            await s.commit()
-
-        async def write(db: AsyncSession) -> None:
-            if work == "run":
-                await RunLifecycleService(db).create_run(
-                    project_id=project_id,
-                    article_id=copy,
-                    project_template_id=template,
-                    user_id=MANAGER,
-                )
-                return
-            db.add(
-                ExtractionInstance(
-                    project_id=project_id,
-                    article_id=copy,
-                    template_id=template,
-                    entity_type_id=section,
-                    label="Study",
-                    created_by=MANAGER,
-                )
-            )
-            await db.flush()
-
-        written = asyncio.Event()
-        saw_waiter: list[bool] = []
-
-        async def person() -> None:
-            async with session_factory() as s1:
-                await write(s1)
-                written.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                await s1.commit()
-
-        async def check() -> None:
-            await written.wait()
-            await _check_duplicates(session_factory, project_id)
-
-        async with asyncio.timeout(20):
-            await asyncio.gather(person(), check())
-
-        assert saw_waiter == [True]
-        removed = await _removed_ids(session_factory, project_id)
-        assert len(removed) == 1 and copy not in removed
-
-
 async def _extraction_template(factory: Factory, project_id: UUID) -> tuple[UUID, UUID]:
     """A committed template with one study section and one repeating one: (template, group)."""
     async with factory() as s:
@@ -909,10 +859,8 @@ async def _extraction_template(factory: Factory, project_id: UUID) -> tuple[UUID
     return template, group
 
 
-def _extraction_work(
-    work: str, project_id: UUID, article: UUID, template: UUID, group: UUID
-) -> Write:
-    """One way extraction work starts on a record."""
+def _open_form(work: str, project_id: UUID, article: UUID, template: UUID, group: UUID) -> Write:
+    """One way a form is opened on a record."""
     on = {"project_id": project_id, "article_id": article, "user_id": MANAGER}
 
     async def write(db: AsyncSession) -> None:
@@ -937,16 +885,58 @@ def _extraction_work(
     return write
 
 
-EXTRACTION_WORK = ["session", "run", "entry"]
+async def _first_work(
+    factory: Factory, work: str, project_id: UUID, article: UUID, template: UUID
+) -> Write:
+    """The first thing written in the article's form, which is open and committed here."""
+    async with factory() as s:
+        run = await run_in_extract_at(
+            s, project_id=project_id, article_id=article, template_id=template
+        )
+        entry, field = await form_cell(s, run)
+        if work == "final_answer":
+            run.stage = ExtractionRunStage.CONSENSUS.value
+        await s.commit()
+        at = {"run_id": run.id, "instance_id": entry, "field_id": field}
+
+    async def write(db: AsyncSession) -> None:
+        if work == "answer":
+            await ExtractionReviewService(db).record_decision(
+                **at, reviewer_id=MANAGER, decision="edit", value={"value": "x"}
+            )
+        elif work == "final_answer":
+            await ExtractionConsensusService(db).record_consensus(
+                **at, consensus_user_id=MANAGER, mode="manual_override", value={"value": "x"}
+            )
+        else:
+            instance = await db.get(ExtractionInstance, entry)
+            assert instance is not None
+            section = await db.get(ExtractionEntityType, instance.entity_type_id)
+            await ProposalLanding(db, user_id=str(MANAGER)).land(
+                run,
+                section,
+                instance,
+                [
+                    ProposalCandidate(
+                        field_id=field, field_name="answered", proposed_value={"value": "x"}
+                    )
+                ],
+                Generation(LlmTarget(provider="openai", model="m"), None, None),
+            )
+
+    return write
 
 
-@pytest.mark.parametrize("work", EXTRACTION_WORK)
-async def test_extraction_work_started_before_the_check_has_the_lock_keeps_its_record(
+FIRST_WORK = ["answer", "final_answer", "ai_proposal"]
+
+
+@pytest.mark.parametrize("work", FIRST_WORK)
+async def test_work_written_before_the_check_has_the_lock_keeps_its_record(
     session_factory: Factory, work: str
 ) -> None:
     async with _checkable(session_factory) as (project_id, _, copy, _assignment):
-        template, group = await _extraction_template(session_factory, project_id)
-        write = _extraction_work(work, project_id, copy, template, group)
+        template, _ = await _extraction_template(session_factory, project_id)
+        write = await _first_work(session_factory, work, project_id, copy, template)
         written = asyncio.Event()
         saw_waiter: list[bool] = []
 
@@ -969,13 +959,17 @@ async def test_extraction_work_started_before_the_check_has_the_lock_keeps_its_r
         assert len(removed) == 1 and copy not in removed
 
 
-@pytest.mark.parametrize("work", [*EXTRACTION_WORK, "ai_run"])
-async def test_extraction_work_that_waits_for_the_check_is_refused_on_a_removed_copy(
+@pytest.mark.parametrize("work", ["session", "run", "entry", "ai_run", *FIRST_WORK])
+async def test_a_form_that_waits_for_the_check_is_refused_on_a_removed_copy(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch, work: str
 ) -> None:
+    """Opening it, and the first thing written in one that was only open."""
     async with _checkable(session_factory) as (project_id, _, copy, _assignment):
         template, group = await _extraction_template(session_factory, project_id)
-        write = _extraction_work(work, project_id, copy, template, group)
+        if work in FIRST_WORK:
+            write = await _first_work(session_factory, work, project_id, copy, template)
+        else:
+            write = _open_form(work, project_id, copy, template, group)
         applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
 
         async def person() -> None:
@@ -1199,9 +1193,9 @@ async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Fac
                         lambda db: DuplicateAnswerService(db).restore(project_id, MANAGER, copy)
                     ),
                     _decide(session_factory, assignment, reviewer),
-                    committed(_extraction_work("session", project_id, copy, template, group)),
-                    committed(_extraction_work("ai_run", project_id, copy, template, group)),
-                    committed(_extraction_work("entry", project_id, copy, template, group)),
+                    committed(_open_form("session", project_id, copy, template, group)),
+                    committed(_open_form("ai_run", project_id, copy, template, group)),
+                    committed(_open_form("entry", project_id, copy, template, group)),
                     committed(republish),
                     committed(_choose(project_id, "one_person", ("none", "one_person")[turn % 2])),
                     return_exceptions=True,
@@ -1501,11 +1495,12 @@ async def test_a_group_settled_and_work_on_its_copy_take_turns(
     session_factory: Factory, work: str, settled_first: bool
 ) -> None:
     async with _askable(session_factory) as (project_id, r, copy, assignment, answer):
-        template, group = await _extraction_template(session_factory, project_id)
-        write = {
-            "screening": _answer(assignment, r),
-            "extraction": _extraction_work("run", project_id, copy, template, group),
-        }[work]
+        template, _ = await _extraction_template(session_factory, project_id)
+        write = (
+            _answer(assignment, r)
+            if work == "screening"
+            else await _first_work(session_factory, "answer", project_id, copy, template)
+        )
         steps = [answer(same=[copy]), write]
 
         refused = await _in_turn(session_factory, *(steps if settled_first else reversed(steps)))
@@ -1682,10 +1677,9 @@ async def test_keeping_a_record_while_its_article_is_deleted_is_no_deadlock(
 
 async def _work_on(factory: Factory, project_id: UUID, *articles: UUID) -> None:
     """Committed extraction work on each article."""
-    template, group = await _extraction_template(factory, project_id)
     async with factory() as s:
         for article in articles:
-            await _extraction_work("session", project_id, article, template, group)(s)
+            await extract_article(s, project_id, article)
         await s.commit()
 
 
@@ -1737,7 +1731,9 @@ async def test_a_first_answer_and_another_writer_take_turns(
         assignment,
     ):
         article = await _article_of(session_factory, assignment)
-        template, group = await _extraction_template(session_factory, project_id)
+        if name == "extraction":
+            template, _ = await _extraction_template(session_factory, project_id)
+            work = await _first_work(session_factory, "answer", project_id, article, template)
 
         async def add_article(s: AsyncSession) -> None:
             await make_screening_article(s, project_id, title="Imported")
@@ -1746,8 +1742,11 @@ async def test_a_first_answer_and_another_writer_take_turns(
         async def delete(s: AsyncSession) -> None:
             await delete_project_articles(s, project_id=project_id, article_ids=[article])
 
+        async def extract(s: AsyncSession) -> None:
+            await work(s)
+
         writer: Step = {
-            "extraction": _extraction_work("session", project_id, article, template, group),
+            "extraction": extract,
             "selection": lambda s: _select(s, project_id, article),
             "import": add_article,
             "deletion": delete,
@@ -1821,7 +1820,7 @@ async def test_first_answers_beside_every_writer_end_without_a_deadlock(
                     committed(_answer(second, b)),
                     committed(_start_marking(project_id, 2)),
                     committed(_start_marking(project_id, 1)),
-                    committed(_extraction_work("run", project_id, copy, template, group)),
+                    committed(_open_form("run", project_id, copy, template, group)),
                     committed(partial(_select, project_id=project_id, copy=worked)),
                     committed(partial(_take_back, project_id=project_id, article=copy)),
                     _check_duplicates(session_factory, project_id),

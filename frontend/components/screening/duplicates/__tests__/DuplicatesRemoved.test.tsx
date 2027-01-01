@@ -82,7 +82,7 @@ describe('DuplicatesView: Removed', () => {
     expect(first).toHaveTextContent('PubMed');
     expect(first).toHaveTextContent('Same DOI');
     expect(first).toHaveTextContent('3 Oct');
-    expect(second).toHaveTextContent('RIS');
+    await waitFor(() => expect(second).toHaveTextContent('Source not recorded'));
     expect(second).toHaveTextContent('Ana');
     expect(second).not.toHaveTextContent('Same DOI');
   });

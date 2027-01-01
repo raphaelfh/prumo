@@ -8,7 +8,7 @@ import {ArticlesListSkeleton} from "@/components/articles/ArticlesListSkeleton";
 import {PageSkeleton} from "@/components/layout/RouteSkeleton";
 import type {ArticleSidePanelView} from "@/components/articles/ArticleSidePanel";
 import {ArticlesPage} from "@/components/articles/ArticlesPage";
-import {type ArticleSelection, ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
+import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
 import {ProtocolPage} from "@/components/protocol/ProtocolPage";
 import {ProjectSettings} from "@/components/project/ProjectSettings";
 import {ExtractionInterface} from "@/components/extraction/ExtractionInterface";
@@ -25,6 +25,8 @@ import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
 import {ViewActive} from "@/contexts/ViewActiveContext";
 import {t} from "@/lib/copy";
+import {articleSelectionOf, type ArticleSelection} from "@/lib/articleSelection";
+import {useGuardedNavigate} from "@/hooks/useLeaveGuard";
 import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener";
 import {ARTICLES_VIEW_PARAM, articlesViewOf, FOCUS_SOURCES} from "@/lib/protocol/view";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
@@ -41,6 +43,7 @@ export default function ProjectView() {
     const [searchParams, setSearchParams] = useSearchParams();
     const location = useLocation();
     const navigate = useNavigate();
+    const guardedNavigate = useGuardedNavigate();
     const queryClient = useQueryClient();
 
     // Use context for project state and navigation
@@ -116,18 +119,13 @@ export default function ProjectView() {
     };
 
     const openArticleEditorAdd = () => {
-        setSearchParams(
-            (prev) => {
-                const next = new URLSearchParams(prev);
-                next.set('tab', 'articles');
-                // The form is in the Articles view, whichever one was open.
-                next.delete(ARTICLES_VIEW_PARAM);
-                next.set('articleEditor', 'add');
-                next.delete('articleId');
-                return next;
-            },
-            {replace: false}
-        );
+        const next = new URLSearchParams(searchParams);
+        next.set('tab', 'articles');
+        // The form is in the Articles view, whichever one was open.
+        next.delete(ARTICLES_VIEW_PARAM);
+        next.set('articleEditor', 'add');
+        next.delete('articleId');
+        guardedNavigate(`${location.pathname}?${next.toString()}`);
     };
 
     const openSources = () => {
@@ -275,11 +273,7 @@ export default function ProjectView() {
     );
   }
 
-    const articleEditorMode = searchParams.get('articleEditor');
-    const editorArticleIdFromUrl = searchParams.get('articleId');
-    const articleViewParam = searchParams.get('articleView');
-    const articleView: ArticleSidePanelView =
-        articleViewParam === 'document' || articleViewParam === 'related' ? articleViewParam : 'details';
+    const selection = articleSelectionOf(searchParams);
 
     const articlesView = articlesViewOf(searchParams);
     // An import dialog belongs to Articles or to the overview, never to Sources.
@@ -296,15 +290,9 @@ export default function ProjectView() {
                 articles={
                     <ArticlesSplitShell
                         projectId={projectId || ''}
-                        mode={
-                            articleEditorMode === 'add'
-                                ? 'add'
-                                : articleEditorMode === 'edit' && editorArticleIdFromUrl
-                                  ? 'edit'
-                                  : null
-                        }
-                        articleId={articleEditorMode === 'edit' ? editorArticleIdFromUrl : null}
-                        view={articleView}
+                        mode={selection?.mode ?? null}
+                        articleId={selection?.articleId ?? null}
+                        view={selection?.view ?? 'details'}
                         onViewChange={setArticleView}
                         onSelectArticle={openArticleEditorEdit}
                         onDismiss={closeArticleEditor}
@@ -353,7 +341,7 @@ export default function ProjectView() {
         return <ProtocolPage key={projectId} projectId={projectId || ''} projectName={project.name} />;
 
       case 'settings':
-        return <ProjectSettings projectId={projectId || ''} />;
+        return <ProjectSettings key={projectId} projectId={projectId || ''} />;
 
       case 'overview':
         return (

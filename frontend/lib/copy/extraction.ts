@@ -8,9 +8,9 @@ export const extraction = {
     reviewFocusQuestion: 'Focus question',
     reviewLeaveFocus: 'Leave focus',
     reviewPreviousQuestion: 'Previous question',
-    reviewNextPendingQuestion: 'Next pending question',
+    reviewNextPendingQuestion: 'Next question with no answer',
     reviewNoPreviousQuestion: 'There is no previous question.',
-    reviewNoPendingQuestion: 'There is no pending question ahead.',
+    reviewNoPendingQuestion: 'Every question has an answer.',
     reviewResetWidths: 'Reset column widths',
     reviewUndoDecision: 'Undo latest local decision',
     reviewNoUndoDecision: 'No confirmed local decision to undo.',
@@ -19,8 +19,6 @@ export const extraction = {
     reviewRedoDecision: 'Redo latest undone decision',
     reviewNoRedoDecision: 'No undone decision to redo.',
     reviewRedoTarget: 'Redo applies to {{question}}.',
-    reviewResumeDraft: 'Resume my retained draft',
-    reviewConflictContext: 'The review changed elsewhere. Your draft is retained and saving is paused. Resume only after reviewing the current state.',
     reviewQuestionCount: '{{count}} questions',
 
     reviewCompareExtractions: 'Compare extractions',
@@ -42,7 +40,9 @@ export const extraction = {
     reviewHistoricalInputUnavailable: 'Original input text is unavailable for this extraction.',
     reviewHistoricalInputRecorded: 'Historical input was recorded; its text is not available in this view.',
 
-    reviewDecisionConflict: 'Could not save this decision. Refresh the current review state and try again.',
+    reviewDecisionConflict: 'Not saved: you changed this answer in another tab or window. Try again to keep the answer on this page, or reload the page to see the other one.',
+    reviewAnswerNewer: 'You answered this question again in another tab or window. That newer answer stays.',
+    reviewDecisionTooLate: 'Your last change was not saved: this article no longer takes answers.',
     reviewDecisionSaveFailed: 'Could not save this decision. Try again.',
     // HeaderPDFControls
     // HeaderNavigation
@@ -50,6 +50,7 @@ export const extraction = {
     // Before the project has a form (ConfigureTemplateCards, ExtractionInterface)
     formSetupTitle: 'Set up the extraction form',
     formSetupBody: 'The form holds the questions your team answers for each article. Everybody uses the same form.',
+    formNoneFits: 'The ready forms are only for prediction models. Making your own form is the normal way here.',
     formReadyTitle: 'Start from a form that is ready',
     formReadyBody: 'Pick a form from the list, or open a file that you or an AI tool prepared.',
     formReadyBodyPrediction: 'CHARMS is made for reviews of prediction models, like yours. You can also open a file that you or an AI tool prepared.',
@@ -80,6 +81,7 @@ export const extraction = {
     errors_autoSaveFailed: 'Your last change is not saved yet. prumo tries again by itself.',
     errors_saveNoLongerPossible: 'Your last change was not saved. Your role in this project changed, you are no longer in it, or this article was removed from it. Ask a project manager.',
     errors_saveViewerNow: 'Your last change was not saved. You are a viewer in this project now: you can read the answers, not change them. Ask a project manager.',
+    errors_articleRemoved: 'This article was removed as a duplicate, so it takes no answers: nothing typed here is saved. A manager can undo that in Duplicates.',
     errors_entryRemoved: 'This entry was removed by someone in your team. Your answer in it was not saved.',
     errors_advanceFailed: 'This did not work. Reload the page, then try again.',
     errors_markReadyFailed: 'Your answers were not marked as finished. Try again.',
@@ -96,6 +98,7 @@ export const extraction = {
     sectionExtractionErrorNoEntryKey: 'Entry key missing',
     sectionExtractionErrorRunBusy: 'AI extraction is paused during consensus',
     sectionExtractionErrorRunFinalized: 'The answers of this article are already published',
+    sectionExtractionErrorRemovedDuplicate: 'Removed as a duplicate',
     sectionExtractionErrorEndpointUnavailable: 'The AI connection for this engine is unavailable',
     fullAICompleteSummary: 'Suggestions: {{n}}. Sections read: {{ok}} of {{total}}.',
     // Field/template management toasts
@@ -116,6 +119,10 @@ export const extraction = {
     fullAIErrorPrefix: 'Error in full AI extraction',
     noModelsFoundTitle: 'No models found',
     errors_loadExtractionData: 'Error loading data',
+    removedTitle: 'This article was removed as a duplicate',
+    removedDesc: 'It takes no answers. A manager can undo that in Duplicates.',
+    notStartedTitle: 'Nobody has started this article yet',
+    notStartedDesc: 'The answers appear here once someone on the team begins.',
     labelUpdatedSuccess: 'Label updated successfully',
     instanceRemoveAction: 'Remove "{{label}}"',
     instanceRenameAction: 'Rename "{{label}}"',
@@ -277,8 +284,8 @@ export const extraction = {
     sectionNavRequiredLeft: '{{count}} required left',
     sectionNavComplete: 'All required questions are answered',
     sectionNavAria: 'Section navigation',
-    sectionNavJumpNext: 'Go to the next empty question',
-    sectionNavJumpNextHint: 'Goes to the next required question without an answer.',
+    sectionNavJumpNext: 'Next unanswered',
+    sectionNavJumpNextHint: 'Goes to the next question with no answer, the required ones first.',
     // DeleteFieldConfirm
     deleteField: 'Delete question',
     exportButton: 'Export',

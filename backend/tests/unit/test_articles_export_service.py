@@ -5,6 +5,7 @@ ArticlesExportService plus the module-level pure helpers.
 """
 
 import io
+import re
 import uuid
 import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -56,6 +57,10 @@ def make_service(
     storage: MagicMock | None = None,
 ) -> ArticlesExportService:
     db = AsyncMock()
+    found = MagicMock()
+    found.scalar_one_or_none.return_value = MagicMock()
+    found.scalar_one_or_none.return_value.name = "Ação em saúde"
+    db.execute.return_value = found
     if storage is None:
         storage = AsyncMock()
     return ArticlesExportService(db=db, user_id="user-abc", storage=storage, trace_id="t-1")
@@ -67,6 +72,10 @@ def make_service(
 
 
 class TestSanitizeFolderName:
+    def test_a_long_title_is_cut(self) -> None:
+        aid = uuid.UUID("12345678-0000-0000-0000-000000000000")
+        assert len(_sanitize_folder_name("word " * 60, aid)) <= 36 + 1 + 40
+
     def test_returns_id_prefix_and_sanitized_title(self) -> None:
         aid = uuid.UUID("12345678-0000-0000-0000-000000000000")
         result = _sanitize_folder_name("Hello World", aid)
@@ -290,7 +299,7 @@ class TestRunExportFileScope:
                 uuid.uuid4(), [arts[0].id], ["csv"], "none"
             )
         assert ct == "text/csv"
-        assert fname == "articles_export.csv"
+        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.csv", fname)
         assert b"T1" in content
 
     def test_text_that_looks_like_a_formula_stays_text(self) -> None:
@@ -307,7 +316,7 @@ class TestRunExportFileScope:
                 uuid.uuid4(), [arts[0].id], ["ris"], "none"
             )
         assert ct == "application/x-research-info-systems"
-        assert fname == "articles_export.ris"
+        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.ris", fname)
         assert b"TY  - JOUR" in content
 
     @pytest.mark.asyncio
@@ -319,7 +328,7 @@ class TestRunExportFileScope:
                 uuid.uuid4(), [arts[0].id], ["rdf"], "none"
             )
         assert ct == "application/rdf+xml"
-        assert fname == "articles_export.rdf"
+        assert re.fullmatch(r"Acao_em_saude_articles_\d{8}-\d{6}\.rdf", fname)
 
     @pytest.mark.asyncio
     async def test_multiple_formats_returns_zip(self) -> None:
@@ -331,9 +340,9 @@ class TestRunExportFileScope:
             )
         assert ct == "application/zip"
         zf = zipfile.ZipFile(io.BytesIO(content))
-        names = zf.namelist()
-        assert "articles_export.csv" in names
-        assert "articles_export.ris" in names
+        assert fname.startswith("Acao_em_saude_articles_")
+        # Short: the folder that the zip is extracted to has the project's name.
+        assert zf.namelist() == ["articles.csv", "articles.ris"]
 
 
 # ---------------------------------------------------------------------------
@@ -363,7 +372,7 @@ class TestRunExportMainOnly:
         assert ct == "application/zip"
         zf = zipfile.ZipFile(io.BytesIO(content))
         names = zf.namelist()
-        assert "articles_export.csv" in names
+        assert "articles.csv" in names
         assert "paper.pdf" in names
         assert skipped == []
 
@@ -493,7 +502,9 @@ class TestRunExportAsync:
                 job_id="my-job",
             )
 
-        call_args = storage.upload.call_args
-        path_arg = call_args[0][1]
-        assert "user-abc" in path_arg
-        assert "my-job" in path_arg
+        _bucket, path, _content, content_type = storage.upload.call_args[0]
+        assert path.startswith("exports/user-abc/my-job/")
+        # A lone CSV is stored as one, under the name the person gets.
+        assert path.endswith(".csv")
+        assert "_articles_" in path
+        assert content_type == "text/csv"

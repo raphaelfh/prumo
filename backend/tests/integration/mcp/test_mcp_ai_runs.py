@@ -13,18 +13,19 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.mcp import session as mcp_session
+from app.models.article import Article
 from app.models.extraction_attempt import ExtractionAttempt
 from app.services.extraction_batch_service import ExtractionBatchService
 from app.utils.compact_json import RESULT_CAP, compact_json
 from app.worker import queue_health
 from tests.integration.conftest import SEED
 from tests.integration.helpers.batch_fixtures import make_agent_batch, make_article, make_batch
-from tests.integration.helpers.screening_fixtures import add_decision, enroll_articles
+from tests.integration.helpers.screening_fixtures import add_decision, enroll_articles, move_article
 from tests.integration.helpers.screening_fixtures import set_policy as set_screening
 from tests.integration.mcp.ai_run_helpers import plan_args as _args
 from tests.integration.mcp.ai_run_helpers import ready_article as _article
@@ -141,16 +142,11 @@ async def test_default_run_follows_screening_and_the_confirmation_says_so(
     # Nothing left in the included set: the blocker says that screening narrowed it.
     for assignment in (yes, late):
         await add_decision(db_session, assignment, SEED.primary_profile, "exclude", reason="Not ML")
-    await db_session.execute(
-        text(
-            "UPDATE public.articles SET project_id = :other WHERE project_id = :p AND id <> :keep"
-        ),
-        {
-            "other": str(SEED.secondary_project),
-            "p": str(SEED.primary_project),
-            "keep": str(excluded),
-        },
+    others = await db_session.scalars(
+        select(Article.id).where(Article.project_id == SEED.primary_project, Article.id != excluded)
     )
+    for other in others.all():
+        await move_article(db_session, other, SEED.secondary_project)
     empty = await plan(default)
     assert [b["code"] for b in empty["blockers"]] == ["NOTHING_TO_RUN"]
     assert "No article is included in screening yet" in empty["blockers"][0]["message"]

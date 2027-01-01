@@ -1,13 +1,12 @@
 /**
  * The panel of the Sources view, named by `searchPanel` in the URL, with what
  * is typed in it kept out of the URL. While that is unsaved every way out asks
- * first: the shell's exits through the leave guard, and the browser's Back,
- * which `BrowserRouter` cannot block, by putting the panel back and then asking.
+ * first, through the leave guard.
  * Going to Articles is no way out: the panel is kept as it is, whatever the URL
  * names meanwhile, and written back into it on return.
  */
 import {useEffect, useRef, useState} from 'react';
-import {useLocation, useNavigate, useNavigationType, useSearchParams} from 'react-router';
+import {useLocation, useNavigate, useSearchParams} from 'react-router';
 
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import {useGuardedNavigate, useLeaveGuard} from '@/hooks/useLeaveGuard';
@@ -31,7 +30,6 @@ interface PanelGuardInput {
 export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackFocus}: PanelGuardInput) {
   const named = isLost ? null : asked;
   const location = useLocation();
-  const navigationType = useNavigationType();
   const navigate = useNavigate();
   const guardedNavigate = useGuardedNavigate();
   const [searchParams] = useSearchParams();
@@ -111,15 +109,8 @@ export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackF
     const from = last.current.panel;
     last.current = {key: location.key, panel, active};
     if (from === null || panel === from) return;
-    if (navigationType === 'POP' && unsaved) {
-      // The way back is the hook's own move: it drops nothing when it lands.
-      last.current = {key: location.key, panel: from, active};
-      navigate(url(from));
-      guardedNavigate(url(panel), {replace: true}, discard);
-    } else {
-      // Nothing to lose, or an exit the person already confirmed.
-      discard();
-    }
+    // Nothing to lose, or an exit the person already confirmed.
+    discard();
   });
 
   // Closing gives the focus back to what opened the panel. One panel that opened

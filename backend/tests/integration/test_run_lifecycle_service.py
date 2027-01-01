@@ -16,6 +16,7 @@ from app.services.run_lifecycle_service import (
 )
 from tests.integration.conftest import SEED
 from tests.integration.helpers.batch_fixtures import make_article, remove_as_duplicate
+from tests.integration.helpers.form_answers import answer_form
 
 
 async def _fixtures(db: AsyncSession) -> tuple[UUID, UUID, UUID, UUID] | None:
@@ -1545,7 +1546,7 @@ async def test_a_removed_duplicate_takes_no_new_run(db_session: AsyncSession) ->
 
 
 @pytest.mark.asyncio
-async def test_a_removed_duplicate_with_an_old_run_still_takes_one(
+async def test_a_removed_duplicate_with_an_old_answer_still_takes_a_run(
     db_session: AsyncSession,
 ) -> None:
     project_id, _, template_id, profile_id = await _fixtures(db_session)
@@ -1558,6 +1559,7 @@ async def test_a_removed_duplicate_with_an_old_run_still_takes_one(
         "user_id": profile_id,
     }
     old = await service.create_run(**coordinate)
+    await answer_form(db_session, old)
     await service.advance_stage(
         run_id=old.id, target_stage=ExtractionRunStage.CANCELLED, user_id=profile_id
     )

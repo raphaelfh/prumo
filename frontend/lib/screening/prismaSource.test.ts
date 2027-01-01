@@ -15,7 +15,7 @@ describe('prismaSourceLabel', () => {
   });
 
   it('keeps the four channel names', () => {
-    expect(['pubmed', 'zotero', 'ris', 'manual'].map((s) => prismaSourceLabel(s))).toEqual(['PubMed', 'Zotero', 'RIS', 'Manual']);
+    expect(['pubmed', 'zotero', 'ris', 'manual'].map((s) => prismaSourceLabel(s))).toEqual(['PubMed', 'Zotero, source not recorded', 'Source not recorded', 'Manual']);
   });
 
   it('shows an unknown source as sent', () => {

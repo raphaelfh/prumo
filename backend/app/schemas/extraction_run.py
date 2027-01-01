@@ -1,7 +1,7 @@
 """Schemas for /v1/runs endpoints (extraction-centric HITL)."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -38,7 +38,14 @@ class CreateRunRequest(BaseModel):
 
 
 class CreateDecisionRequest(BaseModel):
-    expected_current_decision_id: UUID | None = None
+    expected_current_decision_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The caller's latest decision on this question as they know it, null when they know "
+            "of none. Another one refuses with `DECISION_CONFLICT`, unless it holds this same "
+            "answer. Leave the field out to write whatever is there."
+        ),
+    )
     instance_id: UUID
     field_id: UUID
     decision: str = Field(pattern="^(accept_proposal|reject|edit)$")
@@ -62,7 +69,7 @@ class RunCoordinate(BaseModel):
 class KeepPublishedRequest(BaseModel):
     """The questions whose previously published value the caller keeps as their own answer."""
 
-    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=5000)
+    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=2000)
 
 
 class CreateConsensusRequest(BaseModel):
@@ -82,6 +89,19 @@ class CreateConsensusRequest(BaseModel):
 class AdvanceStageRequest(BaseModel):
     target_stage: str = Field(
         pattern="^(pending|extract|consensus|finalized|cancelled)$",
+    )
+
+
+class PublishRequest(BaseModel):
+    """What the person knows when they publish a reopened article."""
+
+    drop_published: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "How many answers of the published version this one leaves out. Publishing refuses "
+            "with `PUBLISHED_VALUES_DROPPED` and the count in `details.count` when there are more."
+        ),
     )
 
 
@@ -167,6 +187,15 @@ class ConsensusResultResponse(BaseModel):
     published: PublishedStateResponse
 
 
+OthersOnRun = Literal["none", "left", "team"]
+OTHERS_DESCRIPTION = (
+    "Who else has to do with the article. `none`: nobody else can answer, and nobody else did, "
+    "so the caller finishes and publishes in one step. `left`: nobody else can answer any more, "
+    "and somebody did, so the answers are compared first. `team`: somebody else can answer. "
+    "Told only to whoever may start consensus; null for everybody else."
+)
+
+
 class RunReadyStateResponse(BaseModel):
     """Who has finished, of the people this run waits for. Advisory: it gates nothing.
 
@@ -199,8 +228,8 @@ class RunSummaryResponse(BaseModel):
 
 
 class ApproveFinalizeResponse(BaseModel):
-    """Result of POST /runs/{id}/approve-finalize: the finalized run + how many
-    coords the approve-all step published."""
+    """Result of POST /runs/{id}/approve-finalize and /finish-and-publish: the finalized
+    run + how many coords the approve-all step published."""
 
     run: RunSummaryResponse
     published_count: int
@@ -411,6 +440,14 @@ class RunViewResponse(RunDetailResponse):
     ready_count: int = 0
     reviewer_count: int = 0
     reviewers_ready: list[UUID] = Field(default_factory=list)
+    others: OthersOnRun | None = Field(default=None, description=OTHERS_DESCRIPTION)
+    article_removed: bool = Field(
+        default=False,
+        description=(
+            "The article was removed as a duplicate before anybody worked on it: every write is "
+            "refused with 409 `ARTICLE_REMOVED_DUPLICATE`."
+        ),
+    )
     # Computed overalls (worst-domain over the domain judgments). Empty for
     # templates that declare no derivation spec — i.e. everything except
     # PROBAST+AI today.

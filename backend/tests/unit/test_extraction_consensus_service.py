@@ -15,6 +15,8 @@ Mocking strategy:
   calls them through that path. The oracle's own refusals (missing run, wrong
   stage, incoherent coordinate) are covered for real in
   ``tests/integration/test_extraction_run_write.py``.
+- ``hold_run_for_work`` is patched for every test; its lock is covered for real in
+  ``tests/integration/test_screening_concurrency.py``.
 - Replace ``service._consensus`` / ``service._published`` /
   ``service._decisions`` directly on the instance after construction so the
   repository constructors are not invoked at all.
@@ -22,7 +24,7 @@ Mocking strategy:
   publish branches, not the value contract, which needs the run's pinned
   field (``tests/integration/test_value_contract_services.py`` covers it).
 - ``db`` is a sentinel ``AsyncMock`` — the service never queries it directly;
-  every DB op flows through one of the four mocked collaborators.
+  every DB op flows through one of the mocked collaborators.
 """
 
 from types import SimpleNamespace
@@ -44,6 +46,11 @@ from app.services.extraction_consensus_service import (
 from app.services.extraction_run_write import RunWriteError
 
 # =================== HELPERS ===================
+
+
+@pytest.fixture(autouse=True)
+def _article_is_held(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.services.extraction_consensus_service.hold_run_for_work", AsyncMock())
 
 
 def _make_service() -> ExtractionConsensusService:
@@ -225,7 +232,7 @@ async def test_select_existing_rejects_decision_not_in_run() -> None:
     service = _make_service()
     service._decisions.list_by_run.return_value = []  # no matching decision
     load_p, repo_p = _patch_helpers(run=_make_run())
-    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="not in run"):
+    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="not in this article"):
         await service.record_consensus(
             run_id=uuid4(),
             instance_id=uuid4(),
@@ -252,7 +259,7 @@ async def test_select_existing_rejects_cross_coordinate_decision() -> None:
         )
     ]
     load_p, repo_p = _patch_helpers(run=_make_run())
-    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="belongs to"):
+    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="belongs to another question"):
         await service.record_consensus(
             run_id=uuid4(),
             instance_id=instance_id,
@@ -378,7 +385,7 @@ async def test_select_existing_rejects_missing_proposal() -> None:
         )
     ]
     load_p, repo_p = _patch_helpers(run=_make_run(), proposal=None)
-    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="not found in run"):
+    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="not in this article"):
         await service.record_consensus(
             run_id=uuid4(),
             instance_id=instance_id,
@@ -410,7 +417,7 @@ async def test_select_existing_rejects_proposal_from_other_run() -> None:
     other_run = uuid4()
     foreign_proposal = SimpleNamespace(run_id=other_run, proposed_value={"v": "x"})
     load_p, repo_p = _patch_helpers(run=_make_run(), proposal=foreign_proposal)
-    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="not found in run"):
+    with load_p, repo_p, pytest.raises(InvalidConsensusError, match="not in this article"):
         await service.record_consensus(
             run_id=run_id,
             instance_id=instance_id,
@@ -535,7 +542,11 @@ async def test_publish_internal_raises_when_post_conflict_row_missing() -> None:
     service._published.insert_first_if_absent.return_value = None
     service._published.get = AsyncMock(return_value=None)
     load_p, repo_p = _patch_helpers(run=_make_run())
-    with load_p, repo_p, pytest.raises(OptimisticConcurrencyError, match="not visible"):
+    with (
+        load_p,
+        repo_p,
+        pytest.raises(OptimisticConcurrencyError, match="Somebody else settled this question"),
+    ):
         await service.record_consensus(
             run_id=uuid4(),
             instance_id=uuid4(),
@@ -559,7 +570,7 @@ async def test_publish_internal_raises_when_update_rowcount_zero() -> None:
     with (
         load_p,
         repo_p,
-        pytest.raises(OptimisticConcurrencyError, match="changed during consensus write"),
+        pytest.raises(OptimisticConcurrencyError, match="Somebody else settled this question"),
     ):
         await service.record_consensus(
             run_id=uuid4(),

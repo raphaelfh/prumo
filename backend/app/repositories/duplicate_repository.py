@@ -38,7 +38,12 @@ from app.models.article_duplicate import (
 )
 from app.models.external_selection import ExternalSelection
 from app.models.extraction import ExtractionRun
-from app.models.extraction_instance import ExtractionInstance
+from app.models.extraction_workflow import (
+    ExtractionProposalRecord,
+    ExtractionProposalSource,
+    ExtractionPublishedState,
+    ExtractionReviewerDecision,
+)
 from app.models.screening import (
     TITLE_ABSTRACT,
     ScreeningArbitration,
@@ -85,16 +90,43 @@ def _assignment(article: type[Article], *where: ColumnElement[bool]) -> ColumnEl
     )
 
 
+def _form_answers(
+    *where: ColumnElement[bool], since: datetime | None = None
+) -> ColumnElement[bool]:
+    """Such a run has an answer, a value the AI proposed, or a published value (after ``since``).
+
+    A ``system`` proposal is a copy of a published value, and work of nobody.
+    """
+
+    def written(
+        row: type[ExtractionReviewerDecision | ExtractionProposalRecord | ExtractionPublishedState],
+        *kind: ColumnElement[bool],
+    ) -> ColumnElement[bool]:
+        later = () if since is None else (row.created_at > since,)
+        return looked_up(row.run_id == ExtractionRun.id, *kind, *later)
+
+    return looked_up(
+        *where,
+        or_(
+            written(ExtractionReviewerDecision),
+            written(
+                ExtractionProposalRecord,
+                ExtractionProposalRecord.source != ExtractionProposalSource.SYSTEM.value,
+            ),
+            written(ExtractionPublishedState),
+        ),
+    )
+
+
 def extraction_work(article: type[Article]) -> ColumnElement[bool]:
-    """An extraction run (QA runs included) or instance on the article, in its current project."""
-    return or_(
-        *(
-            looked_up(
-                row.article_id == article.id,
-                row.project_id.is_not_distinct_from(article.project_id),
-            )
-            for row in (ExtractionRun, ExtractionInstance)
-        )
+    """Somebody answered in a form of the article (quality tools included), the AI proposed a
+    value there, or one was published, in the article's current project.
+
+    A form that was only opened, or that holds entries without an answer, is no work.
+    """
+    return _form_answers(
+        ExtractionRun.article_id == article.id,
+        ExtractionRun.project_id.is_not_distinct_from(article.project_id),
     )
 
 
@@ -492,7 +524,7 @@ class DuplicateRepository:
         a study link after ``since``, and still has it."""
 
         def gained(
-            row: type[ExtractionRun | ExtractionInstance | ExternalSelection | StudyReport],
+            row: type[ExternalSelection | StudyReport],
             *where: ColumnElement[bool],
         ) -> ColumnElement[bool]:
             return exists().where(
@@ -517,8 +549,11 @@ class DuplicateRepository:
             or_(
                 answer_gained(ScreeningDecision, counted_answer()),
                 answer_gained(ScreeningArbitration),
-                gained(ExtractionRun),
-                gained(ExtractionInstance),
+                _form_answers(
+                    ExtractionRun.project_id == project_id,
+                    ExtractionRun.article_id == article_id,
+                    since=since,
+                ),
                 gained(ExternalSelection, ACTIVE_SELECTION),
                 gained(StudyReport, LIVE_REPORT_LINK),
             )

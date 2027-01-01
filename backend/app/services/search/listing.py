@@ -49,7 +49,7 @@ from app.schemas.search_strategy import StrategyDocument
 from app.services.profile_names import profile_names
 from app.services.protocol_page_service import live_state
 from app.services.queued_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
-from app.services.search.identified import PROOF_STATUSES
+from app.services.search.identified import PROOF_STATUSES, unsearched_imports
 from app.services.search.protocol_query import (
     document_of_source,
     find_query,
@@ -414,7 +414,14 @@ async def list_searches(
                 }
             )
         )
-    return SearchListRead(searches=rows, can_review=can_review, compared_with=compared_with)
+    unnamed_files, unnamed_records = await unsearched_imports(db, project_id)
+    return SearchListRead(
+        searches=rows,
+        can_review=can_review,
+        compared_with=compared_with,
+        unnamed_files=unnamed_files,
+        unnamed_records=unnamed_records,
+    )
 
 
 async def searches_without_records(

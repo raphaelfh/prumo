@@ -12,6 +12,7 @@ import {useProjectArticlesQuery} from '@/hooks/shared/useProjectArticlesQuery';
 import type {ReviewKind} from '@/lib/comparison/permissions';
 import {articleStatus, offeredStatuses, type ArticleStatus} from '@/lib/hitl/articleStatus';
 import {scopedRowProgress} from '@/lib/qa/scopedProgress';
+import {nextStepFor, type NextStep} from '@/lib/runs/nextStep';
 import type {ListScope} from '@/lib/scope';
 import type {ArticleListItem} from '@/services/articlesService';
 
@@ -19,9 +20,12 @@ export interface ArticleStanding {
   status: ArticleStatus;
   /** Share of the required questions the caller answered, 0 to 100. */
   percent: number;
+  /** What comes after the caller's part, and who does it: told once they finished. */
+  next: NextStep | null;
 }
 
-const NOTHING_DONE: ArticleStanding = {status: 'todo', percent: 0};
+/** The caller has not begun, or it is not read yet. */
+export const NOTHING_DONE: ArticleStanding = {status: 'todo', percent: 0, next: null};
 
 type ArticleStatuses =
   | {state: 'loading'}
@@ -53,7 +57,11 @@ export function useArticleStatuses({
     const percent = status === 'in_progress'
       ? scopedRowProgress(templateSchema, entityTypes, own.instances, own.values)
       : 0;
-    standings.set(articleId, {status, percent: Math.max(0, Math.min(100, Math.round(percent)))});
+    standings.set(articleId, {
+      status,
+      percent: Math.max(0, Math.min(100, Math.round(percent))),
+      next: status === 'finished' ? nextStepFor(own.others) : null,
+    });
   }
 
   const gate = resolveProgressGate(progress, structure);

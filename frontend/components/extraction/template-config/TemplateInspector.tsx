@@ -1,3 +1,4 @@
+import type {SetInstructionDraft} from '@/hooks/extraction/useTemplateInstruction';
 import {cn} from '@/lib/utils';
 import type {FieldSave} from '@/stores/templateSaves';
 
@@ -31,7 +32,7 @@ const PANEL_CLASS =
 /** The template instruction draft, owned by the editor so re-selecting a row never destroys it. */
 export interface TemplateInstructionSlot {
   draft: string | null;
-  onDraftChange: (draft: string | null) => void;
+  onDraftChange: SetInstructionDraft;
 }
 
 interface TemplateInspectorProps {

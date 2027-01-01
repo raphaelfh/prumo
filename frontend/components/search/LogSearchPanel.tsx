@@ -2,7 +2,7 @@
  * Log a search made elsewhere: what was searched, what came of it, and the guide
  * to bring its files. A search with files is made by the first file's import.
  */
-import {useEffect, useId} from 'react';
+import {useEffect, useId, useRef} from 'react';
 import {useFormState, useWatch, type UseFormReturn} from 'react-hook-form';
 
 import {SourceGuide} from '@/components/search/SourceGuide';
@@ -137,6 +137,14 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
   const lostText = lost && t('search', lost === 'read' ? 'errLostCheck' : 'errLost');
   const error = save.error ? searchErrorMessage(save.error) : lostText;
 
+  // The browser takes the focus from what is off while the save runs.
+  const sentFrom = useRef<Element | null>(null);
+  useEffect(() => {
+    if (save.isError && document.activeElement === document.body && sentFrom.current instanceof HTMLElement) {
+      sentFrom.current.focus();
+    }
+  }, [save.isError]);
+
   const chooseSource = (next: LogSearchForm['source']) => {
     // ICTRP's export is one prumo does not read, so it starts there; leaving it takes that back.
     const current = form.getValues('outcome');
@@ -146,164 +154,104 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
 
   return (
     <Form {...form}>
-      <form noValidate className="max-w-[36em] space-y-3" onSubmit={(event) => void submit(event)}>
-        <FormField
-          control={form.control}
-          name="source"
-          render={({field}) => (
-            <FormItem>
-              <FormLabel>{t('search', 'importedFrom')}</FormLabel>
-              <Select
-                value={field.value}
-                onValueChange={(next) => {
-                  chooseSource(next as LogSearchForm['source']);
-                  field.onChange(next);
-                }}
-              >
-                <FormControl>
-                  <SelectTrigger ref={field.ref} size="sm">
-                    <SelectValue placeholder={t('search', 'logChooseSource')} />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  {SEARCH_SOURCES.map((option) => (
-                    <SelectItem key={option} value={option} className="[@media(pointer:coarse)]:min-h-11">
-                      {searchSourceLabel(option)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        {source === 'other' && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField
-              control={form.control}
-              name="name"
-              render={({field}) => (
-                <FormItem>
-                  <FormLabel>{t('search', 'otherName')}</FormLabel>
-                  <FormControl>
-                    <Input size="sm" maxLength={MAX_LABEL_LENGTH} placeholder={t('search', 'otherNamePlaceholder')} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="kind"
-              render={({field}) => (
-                <FormItem>
-                  <FormLabel>{t('search', 'kind')}</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger ref={field.ref} size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="database" className="[@media(pointer:coarse)]:min-h-11">{t('search', 'kindDatabase')}</SelectItem>
-                      <SelectItem value="register" className="[@media(pointer:coarse)]:min-h-11">{t('search', 'kindRegister')}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FormItem>
-              )}
-            />
-          </div>
-        )}
-        <FormField
-          control={form.control}
-          name="date"
-          render={({field}) => (
-            <FormItem>
-              <FormLabel>{t('search', 'searchedOn')}</FormLabel>
-              <FormControl>
-                <Input type="date" size="sm" max={localToday()} {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="query"
-          render={({field}) => (
-            <FormItem>
-              <FormLabel>{t('search', 'logQueryKept')}</FormLabel>
-              <FormControl>
-                <Textarea
-                  size="sm"
-                  className="min-h-24"
-                  placeholder={t('search', 'queryPlaceholder')}
-                  disabled={notKept}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="notKept"
-          render={({field}) => (
-            <FormItem className="flex items-center gap-2 space-y-0">
-              <FormControl>
-                <Checkbox
-                  checked={field.value}
-                  onCheckedChange={(checked) => {
-                    field.onChange(checked === true);
-                    form.clearErrors('query');
-                  }}
-                />
-              </FormControl>
-              <FormLabel className={TOUCH_LABEL}>{t('search', 'logNotKept')}</FormLabel>
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="outcome"
-          render={({field}) => (
-            <FormItem>
-              <FormLabel id={`${id}-outcome`}>{t('search', 'logOutcome')}</FormLabel>
-              <FormControl>
-                <RadioGroup
-                  aria-labelledby={`${id}-outcome`}
-                  className="[@media(pointer:coarse)]:gap-0"
-                  value={field.value}
-                  onValueChange={field.onChange}
-                >
-                  {OUTCOMES.map(([value, label], index) => (
-                    <div key={value} className="flex items-center gap-2">
-                      {/* The first choice takes the focus of a refused submit. */}
-                      <RadioGroupItem ref={index === 0 ? field.ref : undefined} id={`${id}-${value}`} value={value} />
-                      <Label htmlFor={`${id}-${value}`} className={cn(TOUCH_LABEL, 'font-normal')}>
-                        {t('search', label)}
-                      </Label>
-                    </div>
-                  ))}
-                </RadioGroup>
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        {outcome === 'notImported' && (
+      <form noValidate className="max-w-[36em] space-y-3" onSubmit={(event) => {
+        sentFrom.current = document.activeElement;
+        void submit(event);
+      }}>
+        {/* The panel closes with the answer: what would be typed meanwhile would be lost. */}
+        <fieldset disabled={save.isPending} className="min-w-0 space-y-3">
           <FormField
             control={form.control}
-            name="reason"
+            name="source"
             render={({field}) => (
               <FormItem>
-                <FormLabel>{t('search', 'logReason')}</FormLabel>
+                <FormLabel>{t('search', 'importedFrom')}</FormLabel>
+                <Select
+                  value={field.value}
+                  onValueChange={(next) => {
+                    chooseSource(next as LogSearchForm['source']);
+                    field.onChange(next);
+                  }}
+                >
+                  <FormControl>
+                    <SelectTrigger ref={field.ref} size="sm">
+                      <SelectValue placeholder={t('search', 'logChooseSource')} />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {SEARCH_SOURCES.map((option) => (
+                      <SelectItem key={option} value={option} className="[@media(pointer:coarse)]:min-h-11">
+                        {searchSourceLabel(option)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          {source === 'other' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="name"
+                render={({field}) => (
+                  <FormItem>
+                    <FormLabel>{t('search', 'otherName')}</FormLabel>
+                    <FormControl>
+                      <Input size="sm" maxLength={MAX_LABEL_LENGTH} placeholder={t('search', 'otherNamePlaceholder')} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="kind"
+                render={({field}) => (
+                  <FormItem>
+                    <FormLabel>{t('search', 'kind')}</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger ref={field.ref} size="sm">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="database" className="[@media(pointer:coarse)]:min-h-11">{t('search', 'kindDatabase')}</SelectItem>
+                        <SelectItem value="register" className="[@media(pointer:coarse)]:min-h-11">{t('search', 'kindRegister')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                )}
+              />
+            </div>
+          )}
+          <FormField
+            control={form.control}
+            name="date"
+            render={({field}) => (
+              <FormItem>
+                <FormLabel>{t('search', 'searchedOn')}</FormLabel>
+                <FormControl>
+                  <Input type="date" size="sm" max={localToday()} {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="query"
+            render={({field}) => (
+              <FormItem>
+                <FormLabel>{t('search', 'logQueryKept')}</FormLabel>
                 <FormControl>
                   <Textarea
                     size="sm"
-                    maxLength={MAX_REASON_LENGTH}
-                    placeholder={t('search', 'logReasonPlaceholder')}
+                    className="min-h-24"
+                    placeholder={t('search', 'queryPlaceholder')}
+                    disabled={notKept}
                     {...field}
                   />
                 </FormControl>
@@ -311,22 +259,88 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
               </FormItem>
             )}
           />
-        )}
-        {outcome !== 'zero' && (
           <FormField
             control={form.control}
-            name="count"
+            name="notKept"
+            render={({field}) => (
+              <FormItem className="flex items-center gap-2 space-y-0">
+                <FormControl>
+                  <Checkbox
+                    checked={field.value}
+                    onCheckedChange={(checked) => {
+                      field.onChange(checked === true);
+                      form.clearErrors('query');
+                    }}
+                  />
+                </FormControl>
+                <FormLabel className={TOUCH_LABEL}>{t('search', 'logNotKept')}</FormLabel>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="outcome"
             render={({field}) => (
               <FormItem>
-                <FormLabel>{t('search', 'logCount')}</FormLabel>
+                <FormLabel id={`${id}-outcome`}>{t('search', 'logOutcome')}</FormLabel>
                 <FormControl>
-                  <Input type="number" min={1} inputMode="numeric" size="sm" placeholder={t('search', 'logCountPlaceholder')} {...field} />
+                  <RadioGroup
+                    aria-labelledby={`${id}-outcome`}
+                    className="[@media(pointer:coarse)]:gap-0"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                  >
+                    {OUTCOMES.map(([value, label], index) => (
+                      <div key={value} className="flex items-center gap-2">
+                        {/* The first choice takes the focus of a refused submit. */}
+                        <RadioGroupItem ref={index === 0 ? field.ref : undefined} id={`${id}-${value}`} value={value} />
+                        <Label htmlFor={`${id}-${value}`} className={cn(TOUCH_LABEL, 'font-normal')}>
+                          {t('search', label)}
+                        </Label>
+                      </div>
+                    ))}
+                  </RadioGroup>
                 </FormControl>
                 <FormMessage />
               </FormItem>
             )}
           />
-        )}
+          {outcome === 'notImported' && (
+            <FormField
+              control={form.control}
+              name="reason"
+              render={({field}) => (
+                <FormItem>
+                  <FormLabel>{t('search', 'logReason')}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      size="sm"
+                      maxLength={MAX_REASON_LENGTH}
+                      placeholder={t('search', 'logReasonPlaceholder')}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
+          {outcome !== 'zero' && (
+            <FormField
+              control={form.control}
+              name="count"
+              render={({field}) => (
+                <FormItem>
+                  <FormLabel>{t('search', 'logCount')}</FormLabel>
+                  <FormControl>
+                    <Input type="number" min={1} inputMode="numeric" size="sm" placeholder={t('search', 'logCountPlaceholder')} {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
+        </fieldset>
         {error && (
           <p role="alert" className="break-words text-destructive">
             {error}

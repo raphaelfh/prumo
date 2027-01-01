@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { noFormReason, type NoForm, type OpenFailure } from "@/lib/runs/openFailure";
 import { openQASession } from "@/services/qaTemplateService";
 
 interface QAAssessmentSession {
@@ -37,6 +38,8 @@ interface UseQAAssessmentSessionResult {
   session: QAAssessmentSession | null;
   loading: boolean;
   error: string | null;
+  /** There is no form to show, which is no error: ``error`` is set too. */
+  noForm: NoForm | null;
   refetch: () => Promise<void>;
 }
 
@@ -49,7 +52,7 @@ export function useQAAssessmentSession({
 }: UseQAAssessmentSessionProps): UseQAAssessmentSessionResult {
   const [session, setSession] = useState<QAAssessmentSession | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<OpenFailure | null>(null);
   // Monotonically-increasing generation token. Each effect-driven open()
   // reads the next value and only commits state when it still matches
   // generationRef.current. A shared cancelledRef toggle can't solve this:
@@ -101,7 +104,7 @@ export function useQAAssessmentSession({
     }
     if (willOpen) {
       setLoading(true);
-      setError(null);
+      setFailure(null);
     }
   }
 
@@ -134,7 +137,7 @@ export function useQAAssessmentSession({
       });
     } else {
       console.error("[useQAAssessmentSession] open() failed:", result.error);
-      setError(result.error.message);
+      setFailure({ message: result.error.message, noForm: noFormReason(result.error) });
     }
     setLoading(false);
   };
@@ -144,7 +147,7 @@ export function useQAAssessmentSession({
     if (!enabled || !projectId || !articleId) return;
     if (!globalTemplateId && !projectTemplateId) return;
     setLoading(true);
-    setError(null);
+    setFailure(null);
     await openCore();
   };
 
@@ -165,5 +168,5 @@ export function useQAAssessmentSession({
     };
   }, [openCore]);
 
-  return { session, loading, error, refetch };
+  return { session, loading, error: failure?.message ?? null, noForm: failure?.noForm ?? null, refetch };
 }

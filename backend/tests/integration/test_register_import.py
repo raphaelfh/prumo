@@ -443,12 +443,12 @@ async def test_a_complete_article_is_not_asked_for(db_session: AsyncSession) -> 
     assert {e.status for e in (await _events(db_session, run_id)).values()} == {"unchanged"}
 
 
-@pytest.mark.parametrize("change", ["deleted", "emptied", "moved"])
+@pytest.mark.parametrize("change", ["deleted", "emptied"])
 async def test_an_article_changed_during_the_fetch_is_not_a_study_not_found(
     db_session: AsyncSession, change: str
 ) -> None:
     """The number left out of the request gets no event, so it can be asked for again."""
-    pid, elsewhere = await make_project(db_session), await make_project(db_session)
+    pid = await make_project(db_session)
     complete = await _article(db_session, pid, **_complete(ONE))
     await _holds(db_session, pid, complete, ONE, key=title_key("Given"))
     incomplete = await _article(db_session, pid)
@@ -458,9 +458,9 @@ async def test_an_article_changed_during_the_fetch_is_not_a_study_not_found(
     async def happen() -> None:
         if change == "deleted":
             await db_session.execute(delete(Article).where(Article.id.in_(both)))
-            return
-        fields = {"abstract": None} if change == "emptied" else {"project_id": elsewhere}
-        await db_session.execute(update(Article).where(Article.id.in_(both)).values(fields))
+        else:
+            emptied = update(Article).where(Article.id.in_(both)).values(abstract=None)
+            await db_session.execute(emptied)
 
     stub = _Stub(_study(TWO), _study(THREE), during=happen)
     run_id = await _run(db_session, pid)

@@ -3,8 +3,8 @@
  * region, a record's title and the decision labels.
  */
 import {useId, type ReactNode, type Ref} from 'react';
-import {Link} from 'react-router';
 
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {t} from '@/lib/copy';
@@ -31,7 +31,7 @@ export function NoRecords({canImport}: {canImport: boolean}) {
     >
       {canImport && (
         <Button asChild size="sm">
-          <Link to={{search: '?tab=articles'}}>{t('articles', 'importReferences')}</Link>
+          <GuardedLink to={{search: '?tab=articles'}}>{t('articles', 'importReferences')}</GuardedLink>
         </Button>
       )}
     </Notice>

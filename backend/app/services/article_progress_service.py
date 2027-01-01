@@ -4,6 +4,7 @@ colleague changes this reply; whoever may is told which articles are ready to co
 for every member. Per (instance_id, field_id): the current decision wins when
 resolve_reviewer_value resolves it, else the newest non-empty human proposal; an absent_reason marker is filled (§IX)."""
 
+from collections.abc import Collection
 from typing import Any
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from app.schemas.article_progress import (
     ArticleProgressRead,
     ArticleProgressValueRead,
 )
+from app.schemas.extraction_run import OthersOnRun
 from app.services.extraction_reviewer_ready_service import ExtractionReviewerReadyService
 from app.services.extraction_run_read_service import caller_can_see_peers, is_run_arbitrator
 from app.services.project_template_active_service import owned_template
@@ -42,6 +44,17 @@ async def articles_ready_to_compare(
     )
 
 
+async def others_told(
+    db: AsyncSession, *, project_id: UUID, user_id: UUID, run_ids: Collection[UUID]
+) -> dict[UUID, OthersOnRun]:
+    """``others_on_runs`` for whoever may start consensus; empty for anybody else, who is not told."""
+    if not run_ids or not await is_run_arbitrator(db, project_id, user_id):
+        return {}
+    return await ExtractionReviewerReadyService(db).others_on_runs(
+        project_id=project_id, user_id=user_id, run_ids=run_ids
+    )
+
+
 async def get_article_progress(
     db: AsyncSession,
     *,
@@ -62,6 +75,9 @@ async def get_article_progress(
     to_compare = await articles_ready_to_compare(
         db, project_id=project_id, template_id=template_id, user_id=user_id, kind=kind
     )
+    others = await others_told(
+        db, project_id=project_id, user_id=user_id, run_ids=[run.run_id for run in runs.values()]
+    )
     items: dict[UUID, ArticleProgressItemRead] = {}
     for article_id in sorted({inst.article_id for inst in instances} | runs.keys()):
         run = runs.get(article_id)
@@ -70,6 +86,7 @@ async def get_article_progress(
             stage=None if run is None else run.stage,  # type: ignore[arg-type]
             finished_by_caller=run is not None and run.finished_by_caller,
             ready_to_compare=None if to_compare is None else article_id in to_compare,
+            others=None if run is None else others.get(run.run_id),
             instances=[],
             values=[],
         )

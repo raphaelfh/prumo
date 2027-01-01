@@ -13,7 +13,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { server } from '@/test/mocks/server';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
 import { useRunValues } from '@/hooks/runs/useRunValues';
-import { useLeaveGuardStore } from '@/stores/leaveGuard';
 import { extraction } from '@/lib/copy/extraction';
 import type { components } from '@/types/api/schema';
 
@@ -58,7 +57,7 @@ beforeEach(() => {
       if (offline) return HttpResponse.error();
       if (fail) return HttpResponse.json({ok: false, error: {code: 'FAILED', message: 'Save failed'}}, {status: 500});
       const latest = history.filter(item => item.reviewer_id === 'me' && item.instance_id === body.instance_id && item.field_id === body.field_id).at(-1);
-      if (body.expected_current_decision_id && body.expected_current_decision_id !== latest?.id) {
+      if (body.expected_current_decision_id !== undefined && body.expected_current_decision_id !== (latest?.id ?? null)) {
         return HttpResponse.json({ok: false, error: {code: 'DECISION_CONFLICT', message: 'Decision changed'}}, {status: 409});
       }
       // `canon` models the server canonicalizing the stored value (number '5' → 5).
@@ -409,7 +408,8 @@ describe('confirmed proposal decisions and local undo', () => {
     expect(requests).toHaveLength(count + 1);
     expect(requests.at(-1)).toMatchObject({expected_current_decision_id: '1'});
     expect(history.at(-1)?.id).toBe('9');
-    expect(view.result.current.error).toBeTruthy();
+    // Nothing typed is at stake: the step is dropped and the person goes on.
+    expect(view.result.current).toMatchObject({conflicted: false, error: null, canUndo: false});
   });
   it('resets undo on user/run change and suppresses late confirmed repaint', async () => {
     const view = setup(); let release!: () => void;
@@ -498,7 +498,7 @@ describe('confirmed proposal decisions and local undo', () => {
     await act(async () => {expect(await view.result.current.redoLatestLocalDecision()).toBe(false);});
     expect(requests).toHaveLength(count + 1);
     expect(history.at(-1)?.id).toBe('9');
-    expect(view.result.current.conflicted).toBe(true);
+    expect(view.result.current).toMatchObject({conflicted: false, error: null, canRedo: false});
   });
   it('preserves typing during acceptance and writes it once after the confirmation', async () => {
     const view = setup(); let release!: () => void;
@@ -542,11 +542,12 @@ describe('confirmed proposal decisions and local undo', () => {
     const view = setup();
     await act(async () => {await view.result.current.acceptProposal(proposal);});
     history.push(row('9', 'a', {value: 'external'}));
-    await act(async () => {expect(await view.result.current.undoLatestLocalDecision()).toBe(false);});
+    act(() => view.result.current.edit('a', 'typed'));
+    await act(async () => {await expect(view.result.current.saveNow()).rejects.toThrow();});
     const count = requests.length;
     await act(async () => {await expect(view.result.current.saveNow()).rejects.toThrow();});
     expect(requests).toHaveLength(count);
-    expect(view.result.current.values.i_a).toBe('AI');
+    expect(view.result.current.values.i_a).toBe('typed');
     expect(view.result.current.canUndo).toBe(true);
     expect(view.result.current.undoTarget?.expectedId).toBe('1');
     await act(async () => {view.unmount();});
@@ -554,11 +555,12 @@ describe('confirmed proposal decisions and local undo', () => {
     expect(history.at(-1)?.value).toEqual({value: 'external'});
   });
 
-  it('requires explicit fresh-authority recovery and never rebases the blocked undo target', async () => {
+  it('goes on over the newer answer only when asked to, and only while the run still takes answers', async () => {
     const view = setup();
     await act(async () => {await view.result.current.acceptProposal(proposal);});
     history.push(row('9', 'a', {value: 'external'}));
-    await act(async () => {await view.result.current.undoLatestLocalDecision();});
+    act(() => view.result.current.edit('a', 'typed'));
+    await act(async () => {await view.result.current.saveNow().catch(() => undefined);});
     const count = requests.length;
     await act(async () => {expect(await view.result.current.acceptProposal({...proposal, id: 'p2'})).toBe(false);});
     expect(requests).toHaveLength(count);
@@ -567,94 +569,71 @@ describe('confirmed proposal decisions and local undo', () => {
     expect(view.result.current.conflicted).toBe(true);
     server.use(http.get('*/api/v1/runs/:run/view', () => HttpResponse.json({ok: true, data: {run: {id: 'run', stage: 'extract'}, decisions: history}})));
     await act(async () => {expect(await view.result.current.resumeDraftAfterConflict()).toBe(true);});
-    expect(view.result.current.undoTarget?.expectedId).toBe('1');
-    expect(view.result.current.values.i_a).toBe('AI');
+    expect(view.result.current.values.i_a).toBe('typed');
     await act(async () => {await view.result.current.saveNow();});
     expect(requests).toHaveLength(count + 1);
-    expect(requests.at(-1)).toMatchObject({value: {value: 'AI'}, proposal_record_id: null});
+    expect(requests.at(-1)).toMatchObject({value: {value: 'typed'}, expected_current_decision_id: '9'});
     await act(async () => {expect(await view.result.current.undoLatestLocalDecision()).toBe(true);});
     expect(history.at(-1)?.value).toEqual({value: 'external'});
-    expect(view.result.current.undoTarget?.expectedId).toBe('1');
-    const restoredCount = history.length;
+    // The step before it stood on the answer that the other tab replaced.
+    const restored = history.length;
     await act(async () => {expect(await view.result.current.undoLatestLocalDecision()).toBe(false);});
     expect(requests.at(-1)).toMatchObject({expected_current_decision_id: '1'});
-    expect(history).toHaveLength(restoredCount);
+    expect(history).toHaveLength(restored);
+    expect(view.result.current.canUndo).toBe(false);
   });
   it('keeps the outgoing conflicted session frozen during run navigation', async () => {
     const view = setup();
     await act(async () => {await view.result.current.acceptProposal(proposal);});
     history.push(row('9', 'a', {value: 'external'}));
-    await act(async () => {await view.result.current.undoLatestLocalDecision();});
+    act(() => view.result.current.edit('a', 'typed'));
+    await act(async () => {await view.result.current.saveNow().catch(() => undefined);});
     const count = requests.length;
     await act(async () => {view.rerender({user: 'me', run: 'other-run'}); view.unmount();});
     expect(requests).toHaveLength(count);
   });
 });
 
-describe('atomic undo precondition', () => {
-  it.each([false, true])('freezes a POST conflict after a matching GET and retains the draft and expected id (refresh fails: %s)', async refreshFails => {
-    const view = setup();
-    await act(async () => {expect(await view.result.current.acceptProposal(proposal)).toBe(true);});
-    let refreshed = 0;
-    let postStarted!: () => void;
-    const started = new Promise<void>(resolve => {postStarted = resolve;});
-    let release!: () => void;
-    const responseGate = new Promise<void>(resolve => {release = resolve;});
-    server.use(http.post('*/api/v1/runs/:run/decisions', async ({request}) => {
-      requests.push(await request.json() as CreateDecisionRequest);
-      // The early GET saw d1; the other tab commits d2 before POST checks it.
-      history.push(row('9', 'a', {value: 'external'}));
-      server.use(http.get('*/api/v1/runs/:run/view', () => {
-        refreshed += 1;
-        return refreshFails
-          ? HttpResponse.json({ok: false, error: {code: 'FAILED', message: 'Refresh failed'}}, {status: 500})
-          : HttpResponse.json({ok: true, data: {run: {id: 'run', stage: 'extract'}, decisions: history}});
-      }));
-      postStarted();
-      await responseGate;
-      return HttpResponse.json({ok: false, error: {code: 'DECISION_CONFLICT', message: 'Decision changed'}}, {status: 409});
-    }));
-    let pending!: Promise<boolean>;
-    act(() => {pending = view.result.current.undoLatestLocalDecision();});
-    await started;
-    act(() => view.result.current.edit('a', 'typing during undo'));
-    await act(async () => {release(); expect(await pending).toBe(false);});
-    expect(requests.at(-1)).toMatchObject({expected_current_decision_id: '1', value: {value: null}});
-    expect(refreshed).toBeGreaterThan(0);
-    expect(view.result.current.conflicted).toBe(true);
-    expect(view.result.current.error).toBe(extraction.reviewDecisionConflict);
-    expect(view.result.current.values.i_a).toBe('typing during undo');
-    expect(view.result.current.undoTarget?.expectedId).toBe('1');
-    expect(view.result.current.canUndo).toBe(true);
-    const count = requests.length;
-    await act(async () => {await expect(view.result.current.saveNow()).rejects.toThrow();});
-    await act(async () => {expect(await view.result.current.undoLatestLocalDecision()).toBe(false);});
-    await act(async () => {view.unmount();});
-    expect(requests).toHaveLength(count);
-  });
-});
-
-it('freezes the captured session when undo conflicts after navigation, before its queued lifecycle flush', async () => {
-  const view = setup();
-  await act(async () => {await view.result.current.acceptProposal(proposal);});
-  let started!: () => void;
-  const postStarted = new Promise<void>(resolve => {started = resolve;});
+/** The next write meets another tab's newer answer, once `release` lets its reply through. */
+function refuseNextWrite() {
   let release!: () => void;
-  const responseGate = new Promise<void>(resolve => {release = resolve;});
+  const reply = new Promise<void>(resolve => {release = resolve;});
   server.use(http.post('*/api/v1/runs/:run/decisions', async ({request}) => {
     requests.push(await request.json() as CreateDecisionRequest);
-    started();
-    await responseGate;
+    history.push(row('9', 'a', {value: 'external'}));
+    await reply;
     return HttpResponse.json({ok: false, error: {code: 'DECISION_CONFLICT', message: 'Decision changed'}}, {status: 409});
-  }));
+  }, {once: true}));
+  return release;
+}
+
+it('what is typed while an undo is refused stays on the form', async () => {
+  const view = setup();
+  await act(async () => {await view.result.current.acceptProposal(proposal);});
+  const release = refuseNextWrite();
   let pending!: Promise<boolean>;
   act(() => {pending = view.result.current.undoLatestLocalDecision();});
-  await postStarted;
-  act(() => view.result.current.edit('a', 'retained input'));
+  await waitFor(() => expect(requests).toHaveLength(2));
+  act(() => view.result.current.edit('a', 'typing during undo'));
+  await act(async () => {release(); expect(await pending).toBe(false);});
+  expect(view.result.current).toMatchObject({conflicted: false, error: null, canUndo: false});
+  expect(view.result.current.values.i_a).toBe('typing during undo');
+  // It is the typed answer that would overwrite the newer one, so that one is asked about.
+  await act(async () => {await expect(view.result.current.saveNow()).rejects.toThrow();});
+  expect(view.result.current).toMatchObject({conflicted: true, saveState: 'error', error: extraction.reviewDecisionConflict});
+  expect(history.at(-1)?.value).toEqual({value: 'external'});
+});
+
+it('an undo refused after the person went to another article says nothing there', async () => {
+  const view = setup();
+  await act(async () => {await view.result.current.acceptProposal(proposal);});
+  const release = refuseNextWrite();
+  let pending!: Promise<boolean>;
+  act(() => {pending = view.result.current.undoLatestLocalDecision();});
+  await waitFor(() => expect(requests).toHaveLength(2));
   act(() => view.rerender({user: 'me', run: 'other-run'}));
   await act(async () => {release(); expect(await pending).toBe(false);});
-  expect(requests).toHaveLength(2);
-  expect(view.result.current.conflicted).toBe(false);
+  expect(view.result.current).toMatchObject({conflicted: false, error: null});
 });
 
 describe('writes guard on the local head instead of re-reading the run view', () => {
@@ -665,11 +644,11 @@ describe('writes guard on the local head instead of re-reading the run view', ()
     expect(viewReads).toBe(0);
     expect(requests).toEqual([expect.objectContaining({proposal_record_id: 'p1', expected_current_decision_id: '1'})]);
   });
-  it('an accept with no local head stays unconditional', async () => {
+  it('an accept with no local head says that it expects no answer yet', async () => {
     const view = setup();
     await act(async () => {expect(await view.result.current.acceptProposal(proposal)).toBe(true);});
     expect(viewReads).toBe(0);
-    expect(requests[0]).not.toHaveProperty('expected_current_decision_id');
+    expect(requests[0].expected_current_decision_id).toBeNull();
   });
   it('an autosave write reads no view and guards on the local head', async () => {
     history = [row('1', 'a', {value: 'kept'})];
@@ -680,19 +659,6 @@ describe('writes guard on the local head instead of re-reading the run view', ()
     expect(requests).toEqual([expect.objectContaining({value: {value: 'typed'}, expected_current_decision_id: '1'})]);
     expect(view.result.current.canUndo).toBe(true);
   });
-  it('a 409 on accept freezes the session, keeps the draft, and refreshes history', async () => {
-    const view = setup({a: 'draft'});
-    server.use(http.post('*/api/v1/runs/:run/decisions', async ({request}) => {
-      requests.push(await request.json() as CreateDecisionRequest);
-      return HttpResponse.json({ok: false, error: {code: 'DECISION_CONFLICT', message: 'Decision changed'}}, {status: 409});
-    }));
-    await act(async () => {expect(await view.result.current.acceptProposal(proposal)).toBe(false);});
-    expect(requests).toHaveLength(1);
-    expect(viewReads).toBe(1);
-    expect(view.result.current.conflicted).toBe(true);
-    expect(view.result.current.error).toBe(extraction.reviewDecisionConflict);
-    expect(view.result.current.values.i_a).toBe('draft');
-  });
   it.each([['finalized', 'conflict'], ['extract', 'failed']] as const)('a 400 while the run is %s classifies as %s', async (stage, outcome) => {
     const view = setup();
     server.use(
@@ -702,7 +668,7 @@ describe('writes guard on the local head instead of re-reading the run view', ()
     await act(async () => {expect(await view.result.current.acceptProposal(proposal)).toBe(false);});
     expect(viewReads).toBe(1);
     expect(view.result.current.conflicted).toBe(outcome === 'conflict');
-    expect(view.result.current.error).toBe(outcome === 'conflict' ? extraction.reviewDecisionConflict : extraction.reviewDecisionSaveFailed);
+    expect(view.result.current.error).toBe(outcome === 'conflict' ? extraction.reviewDecisionTooLate : extraction.reviewDecisionSaveFailed);
   });
   it('a confirmed decision does not invalidate run detail; a failed one does', async () => {
     const view = setup();
@@ -754,32 +720,6 @@ describe('decision save failures that are not conflicts', () => {
     expect(view.result.current.error).toBe(extraction.reviewDecisionSaveFailed);
     expect(view.result.current.conflicted).toBe(false);
     expect(view.result.current.canUndo).toBe(true);
-  });
-});
-
-describe('leaving with an edit that is not saved', () => {
-  it.each(KINDS)('the guard is on from the failure until a save succeeds (%s)', async kind => {
-    fail = true;
-    const {result} = setup({}, {kind});
-    act(() => result.current.edit('a', 'typed'));
-    await act(async () => {await result.current.saveNow().catch(() => undefined);});
-    expect(useLeaveGuardStore.getState().pages.map((page) => page.stays('/projects/p1/extraction/other'))).toEqual([false]);
-    fail = false;
-    await act(async () => {await result.current.saveNow();});
-    expect(useLeaveGuardStore.getState().pages).toEqual([]);
-  });
-
-  it('Save and leave tries the save again', async () => {
-    fail = true;
-    const {result} = setup();
-    act(() => result.current.edit('a', 'typed'));
-    await act(async () => {await result.current.saveNow().catch(() => undefined);});
-    const [page] = useLeaveGuardStore.getState().pages;
-    await act(async () => {expect(await page.save()).toBe('failed');});
-    expect(useLeaveGuardStore.getState().pages).toEqual([page]);
-    fail = false;
-    await act(async () => {expect(await page.save()).toBe('saved');});
-    expect(useLeaveGuardStore.getState().pages).toEqual([]);
   });
 });
 

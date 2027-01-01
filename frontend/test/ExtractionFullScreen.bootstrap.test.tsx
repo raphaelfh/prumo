@@ -77,6 +77,7 @@ vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
 
 import { toast } from "sonner";
 import { apiClient } from "@/integrations/api";
+import { ApiError } from "@/integrations/api/client";
 import { common } from "@/lib/copy/common";
 import { pages } from "@/lib/copy/pages";
 vi.mock("@/services/articleScopeService", async () =>
@@ -174,6 +175,11 @@ describe("ExtractionFullScreen — bootstrap through the API", () => {
   });
 
   it("renders the not-found state for an article outside the project's worklist", async () => {
+    const byDefault = vi.mocked(apiClient).getMockImplementation()!;
+    vi.mocked(apiClient).mockImplementation(async (url, options) => {
+      if (url === "/api/v1/hitl/sessions") throw new ApiError("NOT_FOUND", "Article not found", 404);
+      return byDefault(url, options);
+    });
     renderExtractionPage("/projects/p1/extraction/a-foreign");
     expect(await screen.findByText(pages.extractionScreenErrorLoad)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^back$/i })).toBeInTheDocument();

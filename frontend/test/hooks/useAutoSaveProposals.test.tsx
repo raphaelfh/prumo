@@ -121,7 +121,7 @@ describe('useAutoSaveProposals — basic write semantics', () => {
   it('writes a value re-entered after a clear, even though it equals the mount baseline', async () => {
     apiClientMock.mockResolvedValue(DECISION_RESPONSE);
     const marker = { value: null, absent_reason: 'no_information' };
-    const baselineValues = { 'inst-1_field-1': marker } as Record<string, unknown>;
+    const loaded = { 'inst-1_field-1': marker } as Record<string, unknown>;
 
     const { result, rerender } = renderHook(
       ({ values }) =>
@@ -129,9 +129,9 @@ describe('useAutoSaveProposals — basic write semantics', () => {
           runId: 'run-1',
           stage: 'extract',
           values,
-          baselineValues,
+          baseline: { 'inst-1_field-1': { value: marker } },
         }),
-      { initialProps: { values: baselineValues } },
+      { initialProps: { values: loaded } },
     );
 
     // Mount: hydrated value equals the baseline — nothing to write.
@@ -663,9 +663,9 @@ describe('useAutoSaveProposals — lifecycle survivability', () => {
           runId: 'run-A',
           stage: 'extract',
           values: { 'inst-1_field-1': 'persisted' } as Record<string, unknown>,
-          baselineValues: { 'inst-1_field-1': 'persisted' } as Record<string, unknown>,
+          baseline: { 'inst-1_field-1': { value: 'persisted' } },
           debounceMs: 5000,
-        },
+        } as QueueProps,
       },
     );
 
@@ -673,7 +673,7 @@ describe('useAutoSaveProposals — lifecycle survivability', () => {
       runId: 'run-B',
       stage: 'extract',
       values: {},
-      baselineValues: {},
+      baseline: {},
       debounceMs: 5000,
     });
 
@@ -694,7 +694,7 @@ describe('useAutoSaveProposals — lifecycle survivability', () => {
           runId: 'run-A',
           stage: 'extract',
           values: { 'inst-1_field-1': 'V1' } as Record<string, unknown>,
-          baselineValues: {} as Record<string, unknown>,
+          baseline: {},
           debounceMs: 5000,
         },
       },
@@ -715,7 +715,7 @@ describe('useAutoSaveProposals — lifecycle survivability', () => {
       runId: 'run-B',
       stage: 'extract',
       values: { 'inst-1_field-1': 'V1' } as Record<string, unknown>,
-      baselineValues: { 'inst-1_field-1': 'V2' } as Record<string, unknown>,
+      baseline: { 'inst-1_field-1': { value: 'V2' } },
       debounceMs: 5000,
     });
 
@@ -832,7 +832,7 @@ describe('useAutoSaveProposals — AI link fingerprint', () => {
       runId: 'run-1',
       stage: 'extract',
       values: { 'inst-1_field-1': 'same' },
-      baselineValues: { 'inst-1_field-1': 'same' },
+      baseline: { 'inst-1_field-1': { value: 'same' } },
     };
     const { result, rerender } = renderHook(
       (props: QueueProps) => useQueue(props),
@@ -876,7 +876,7 @@ describe('useAutoSaveProposals — AI link fingerprint', () => {
     expect(result.current.hasUnsavedChanges).toBe(false);
   });
 
-  it('mount with the persisted link (baselineLinkByKey) does not re-post', async () => {
+  it('mount with the persisted link does not re-post', async () => {
     apiClientMock.mockResolvedValue({});
 
     const { result } = renderHook(() =>
@@ -884,9 +884,8 @@ describe('useAutoSaveProposals — AI link fingerprint', () => {
         runId: 'run-1',
         stage: 'extract',
         values: { 'inst-1_field-1': 'same' },
-        baselineValues: { 'inst-1_field-1': 'same' },
+        baseline: { 'inst-1_field-1': { value: 'same', link: 'prop-9' } },
         linkByKey: { 'inst-1_field-1': 'prop-9' },
-        baselineLinkByKey: { 'inst-1_field-1': 'prop-9' },
       }),
     );
 

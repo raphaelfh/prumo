@@ -104,7 +104,7 @@ async def test_current_values_match_loadvaluesforuser_contract(
     # TIGHTEN — pin against _build_two_reviewer_review_run's REAL output for
     # reviewer A. The builder records ONE reviewer decision for A: an ``edit``
     # with value ``{"value": "REVIEWER-A-SECRET"}``, and (via record_decision ->
-    # _states.upsert) the materialized extraction_reviewer_states pointer that
+    # _states.point_at) the materialized extraction_reviewer_states pointer that
     # Layer 2 joins on. The only proposal it records is an AI proposal
     # (source='ai'), so reviewer A has NO human-proposal base layer and NO
     # reject — the single resolved coord must come through Layer 2.

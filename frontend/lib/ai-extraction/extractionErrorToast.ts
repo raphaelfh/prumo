@@ -35,6 +35,7 @@ const TITLE_KEY = {
   MISSING_ENTITY_KEY: 'sectionExtractionErrorNoEntryKey',
   RUN_BUSY: 'sectionExtractionErrorRunBusy',
   RUN_FINALIZED: 'sectionExtractionErrorRunFinalized',
+  ARTICLE_REMOVED_DUPLICATE: 'sectionExtractionErrorRemovedDuplicate',
   LLM_ENDPOINT_UNAVAILABLE: 'sectionExtractionErrorEndpointUnavailable',
 } as const satisfies Partial<Record<ExtractionErrorCode, string>>;
 

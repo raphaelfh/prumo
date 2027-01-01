@@ -218,7 +218,7 @@ async def test_lifecycle_closure_during_llm_prevents_results(graph, _engine):
             await other.commit()
 
     fake = RecordedLlm(fields={"value": {"value": "late"}}, during=cancel)
-    with pytest.raises(RunWriteError, match="not 'extract'"):
+    with pytest.raises(RunWriteError, match="nothing was changed"):
         await extraction(db, fake, owns_transactions=True).run_from_request(
             _section_request(scope, entity_id)
         )
@@ -307,7 +307,6 @@ async def test_run_deleted_during_llm_prevents_results(graph, _engine):
     db, scope, _, _ = graph
     assert isinstance(outcome, RunWriteError), outcome
     assert outcome.reason == "missing"
-    assert f"Run {scope.run_id} not found" in str(outcome)
     assert await db.get(ExtractionRun, scope.run_id) is None
     assert counts == {"proposals": 0, "evidence": 0, "instances": 1}
 
@@ -397,7 +396,7 @@ async def test_cancel_during_identification_does_not_commit_instance(graph, _eng
             await other.commit()
 
     fake = RecordedLlm(entries=["late-entry"], during=cancel)
-    with pytest.raises(RunWriteError, match="not 'extract'"):
+    with pytest.raises(RunWriteError, match="nothing was changed"):
         await extraction(db, fake, owns_transactions=True).run_from_request(
             _section_request(scope, etid)
         )

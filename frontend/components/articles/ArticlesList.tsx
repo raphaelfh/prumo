@@ -57,6 +57,7 @@ import {useSourcesQuery} from "@/hooks/protocol/useProtocolQuery";
 import {ProjectEntryActions} from "@/components/articles/ProjectEntryActions";
 import {Button} from "@/components/ui/button";
 import {EligibilityLink} from "@/components/protocol/EligibilityLink";
+import {useRecordSource} from "@/hooks/screening/useRecordSource";
 import {useArticleExtras} from "@/hooks/shared/useArticleExtras";
 import type {LibraryArticle} from "@/lib/libraryArticle";
 import {
@@ -177,9 +178,15 @@ export function ArticlesList({
     const [chosenFilterValues, setFilterValues] = useState<FilterValues>(INITIAL_ARTICLES_FILTER_VALUES);
     // The PDF filter needs a known PDF status: without it, it is disabled and set aside.
     const filterValues = mainFileIds ? chosenFilterValues : {...chosenFilterValues, has_main_file: []};
-    const filterFields = ARTICLES_FILTER_FIELDS.map((field) =>
-        field.id === 'has_main_file' ? {...field, disabled: mainFileIds === null} : field,
-    );
+    const sourceOf = useRecordSource(projectId);
+    const sourceOptions = [...new Set(articles.map((article) => sourceOf(article.id, article.ingestion_source)))]
+        .filter((name) => name !== t('screening', 'sourceUnread'))
+        .sort((a, b) => a.localeCompare(b))
+        .map((name) => ({value: name, label: name}));
+    const filterFields = ARTICLES_FILTER_FIELDS.map((field) => {
+        if (field.id === 'has_main_file') return {...field, disabled: mainFileIds === null};
+        return field.id === 'ingestion_source' ? {...field, options: sourceOptions} : field;
+    });
     const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
     // Held here: the filter popover goes while Sources is shown.
     const [optionSearch, setOptionSearch] = useState<OptionSearch>(null);
@@ -370,7 +377,7 @@ export function ArticlesList({
     () => (searching ? articleSearchTexts(articles, extras.data) : null),
     [searching, articles, extras.data],
   );
-  const filteredArticles = filterArticles(sortedArticles, {searchTerm, searchTexts, values: filterValues, mainFileIds});
+  const filteredArticles = filterArticles(sortedArticles, {searchTerm, searchTexts, values: filterValues, mainFileIds, sourceOf});
 
     const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
 
@@ -470,6 +477,7 @@ export function ArticlesList({
                           </TableRow>
                       </TableHeader>
                       <ArticlesTableRows
+                          sourceOf={sourceOf}
                           articles={filteredArticles}
                           scroller={scroller}
                           projectId={projectId}
@@ -484,7 +492,7 @@ export function ArticlesList({
     );
 
     const cardContent = (
-        <ArticlesCardList articles={filteredArticles} scroller={scroller} selectedIds={selectedArticles} actions={rowActions}/>
+        <ArticlesCardList articles={filteredArticles} sourceOf={sourceOf} scroller={scroller} selectedIds={selectedArticles} actions={rowActions}/>
     );
 
     const bodyContent = showEmpty ? emptyContent : (
@@ -648,10 +656,7 @@ export function ArticlesList({
           onOpenChange={setUploadDialogOpen}
           articleId={articleToUpload as string}
           projectId={projectId}
-          onFileUploaded={() => {
-            onArticlesChange();
-            setArticleToUpload(null);
-          }}
+          onFileUploaded={onArticlesChange}
         />
       )}
         </div>

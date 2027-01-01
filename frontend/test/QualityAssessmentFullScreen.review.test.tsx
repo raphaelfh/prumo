@@ -69,12 +69,14 @@ vi.mock("@/integrations/api", async () => {
 
 import { useComparisonPermissions } from "@/hooks/shared/useComparisonPermissions";
 import { apiClient } from "@/integrations/api";
+import { ApiError } from "@/integrations/api/client";
 
 import {
   BLIND_PERMISSIONS,
   PARTICIPANTS_DOMAIN,
   ROB_FIELD,
   SIGNALING_QUESTION,
+  makeDecision,
   makeQaRunView,
   qaApi,
 } from "./helpers/runScreenFixtures";
@@ -156,6 +158,17 @@ describe("QualityAssessmentFullScreen", () => {
       ).toBeInTheDocument(),
     );
     expect(screen.getByText(/Domain judgment/i)).toBeInTheDocument();
+  });
+
+  it("says that nobody has started yet to somebody who can only read, and not as an error", async () => {
+    vi.mocked(apiClient).mockImplementation(async (url: string) => {
+      if (url === "/api/v1/hitl/sessions") throw new ApiError("RUN_NOT_STARTED", "Nobody has started.", 404);
+      return answerByDefault(url);
+    });
+    renderQaPage();
+    expect(await screen.findByTestId("not-started")).toHaveTextContent("Nobody has started this article yet");
+    expect(screen.queryByTestId("qa-error")).not.toBeInTheDocument();
+    vi.mocked(apiClient).mockImplementation(answerByDefault as typeof apiClient);
   });
 
   it("renders form-panel container", async () => {
@@ -341,6 +354,32 @@ describe("QualityAssessmentFullScreen", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId("qa-domains")).not.toBeInTheDocument();
   });
+
+  it("once published, compare keeps the published answer and the caller's own apart", async () => {
+    mockedPermissions.mockReturnValue({ ...BLIND_PERMISSIONS, isBlindMode: false, canSeeOthers: true });
+    const answer = { instance_id: "inst-1", field_id: "f-1" };
+    vi.mocked(apiClient).mockImplementation(async (url: string) =>
+      url === "/api/v1/runs/run-1/view"
+        ? makeQaRunView({
+            run: { stage: "finalized", status: "completed" },
+            published_states: [
+              { id: "ps-1", run_id: "run-1", ...answer, value: { value: "N" }, published_at: "2026-06-19T00:00:00Z", published_by: "u-1", version: 1 },
+            ],
+            decisions: [
+              makeDecision({ id: "own", reviewer_id: "qa-test-reviewer-id", ...answer, value: { value: "PY" } }),
+              makeDecision({ id: "peer", reviewer_id: "peer-reviewer-id", ...answer, value: { value: "N" } }),
+            ],
+          })
+        : answerByDefault(url),
+    );
+    renderQaPage();
+    await userEvent.click(await screen.findByRole("button", { name: /^compare$/i }));
+    const table = await screen.findByTestId("run-reviewer-comparison");
+    const headers = within(table).getAllByRole("columnheader").map((cell) => cell.textContent);
+    expect(headers.slice(1, 3)).toEqual(["Published", "You"]);
+    const row = within(table).getAllByRole("row").find((line) => line.textContent?.includes("Appropriate data sources?"))!;
+    expect(within(row).getAllByRole("cell").slice(0, 2).map((cell) => cell.textContent)).toEqual(["No", "Probably yes"]);
+  });
 });
 describe("QualityAssessmentFullScreen — blind-reveal stage guards", () => {
   // Security-review finding (2026-07-02 #6): the Reveal affordance must mirror
@@ -524,7 +563,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
     );
     // Adopt buttons carry the real aria-label copy.
     expect(
-      screen.getAllByRole("button", { name: /use the answer of this reviewer/i }).length,
+      screen.getAllByRole("button", { name: /^use this answer: /i }).length,
     ).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /^write another answer$/i })).toBeInTheDocument();
   });
@@ -539,7 +578,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     expect(
-      screen.queryByRole("button", { name: /use the answer of this reviewer/i }),
+      screen.queryByRole("button", { name: /^use this answer: /i }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^write another answer$/i })).not.toBeInTheDocument();
   });
@@ -617,7 +656,7 @@ describe("QualityAssessmentFullScreen — consensus dead affordances (D6)", () =
       expect(screen.getByTestId("consensus-panel")).toBeInTheDocument(),
     );
     expect(
-      screen.queryByRole("button", { name: /use the answer of this reviewer/i }),
+      screen.queryByRole("button", { name: /^use this answer: /i }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^write another answer$/i })).not.toBeInTheDocument();
   });

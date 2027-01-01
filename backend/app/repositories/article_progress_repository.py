@@ -34,6 +34,7 @@ class ProgressInstanceRow:
 
 @dataclass(frozen=True)
 class RunStateRow:
+    run_id: UUID
     article_id: UUID
     stage: str
     finished_by_caller: bool
@@ -74,7 +75,7 @@ class ArticleProgressRepository:
         run, ready = ExtractionRun, ExtractionReviewerReady
         resolved = resolved_run_ids(project_id=project_id, template_id=template_id)
         stmt = (
-            select(run.article_id, run.stage, func.coalesce(ready.is_ready, False))
+            select(run.id, run.article_id, run.stage, func.coalesce(ready.is_ready, False))
             .join(resolved, resolved.c.run_id == run.id)
             .outerjoin(ready, and_(ready.run_id == run.id, ready.reviewer_id == user_id))
             .order_by(run.article_id)

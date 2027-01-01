@@ -27,8 +27,6 @@ export interface RunScreenSpec {
   reopenToExtract: string;
   /** Whether ⌘K also offers the kebab's reopen items. */
   paletteOffersReopen: boolean;
-  /** Whether the run-scoped auto-reveal (peers_revealed) opens the compare view. */
-  compareHonoursRunReveal: boolean;
 }
 
 export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
@@ -42,7 +40,6 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
       reopenError: t('pages', 'extractionScreenReopenError'),
       reopenToExtract: t('extraction', 'runHeaderReopenExtraction'),
       paletteOffersReopen: true,
-      compareHonoursRunReveal: true,
     };
   }
   return {
@@ -54,6 +51,5 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
     reopenError: t('qa', 'reopenError'),
     reopenToExtract: t('qa', 'reopenAssessmentMenuItem'),
     paletteOffersReopen: false,
-    compareHonoursRunReveal: false,
   };
 }

@@ -26,6 +26,7 @@ import {FileText, Loader2, Upload} from 'lucide-react';
 import {mapRisRecordToArticle} from '@/lib/risParser';
 import {GuardedLink} from '@/components/layout/GuardedLink';
 import {ImportFileProblem} from '@/components/articles/ImportFileProblem';
+import {ConfirmAction} from '@/components/patterns/ConfirmAction';
 import {FileSeenNotice} from '@/components/search/FileSeenNotice';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {useImportRis} from '@/hooks/articles/useImportRis';
@@ -244,6 +245,8 @@ export function RISImportDialog({
         return id ? progressNow.search.id !== id : progressNow.searchExisted;
     };
 
+    const [asksToClose, setAsksToClose] = useState(false);
+
     const reset = () => {
         readToken.current += 1;
         setRisFile(null);
@@ -333,10 +336,7 @@ export function RISImportDialog({
         if (!next && importing) return;
         // Nothing is lost by closing a stopped import: its progress is kept.
         if (!next && records.length > 0 && !finished && !stopped) {
-            if (window.confirm(t('articles', 'risCloseConfirm'))) {
-                reset();
-                onOpenChange(false);
-            }
+            setAsksToClose(true);
             return;
         }
         if (!next) reset();
@@ -600,6 +600,18 @@ export function RISImportDialog({
                     )}
                 </DialogFooter>
             </DialogContent>
+            <ConfirmAction
+                open={asksToClose}
+                onOpenChange={setAsksToClose}
+                title={t('articles', 'risCloseTitle')}
+                about={t('articles', 'risCloseAbout')}
+                confirmLabel={t('common', 'close')}
+                cancelLabel={t('articles', 'keepOpen')}
+                onConfirm={() => {
+                    reset();
+                    onOpenChange(false);
+                }}
+            />
         </Dialog>
     );
 }

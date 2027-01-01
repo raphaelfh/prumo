@@ -56,6 +56,8 @@ export const screeningKeys = {
       : ([...screeningKeys.project(projectId), 'records'] as const),
   /** The person's own sorting: under `project`, so the read that follows an answer refreshes it. */
   order: (projectId: string) => [...screeningKeys.project(projectId), 'order'] as const,
+  /** The source each record counts under: under `project`, so an import or a named file refreshes it. */
+  recordSources: (projectId: string) => [...screeningKeys.project(projectId), 'record-sources'] as const,
   prisma: (projectId: string) => [...screeningKeys.project(projectId), 'prisma'] as const,
   /** The Overview projection: under `project`, so every screening write refreshes it. */
   overview: (projectId: string) => [...screeningKeys.project(projectId), 'overview'] as const,

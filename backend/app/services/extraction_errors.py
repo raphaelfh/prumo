@@ -51,6 +51,7 @@ def classify_extraction_error(exc: BaseException) -> tuple[ExtractionErrorCode, 
     # Lazy import: ``app.llm.provider`` pulls in pydantic-ai model classes, and
     # this module is imported on the API process too (only for the enum/type).
     from app.llm.provider import MissingLLMKeyError
+    from app.services.article_read_service import ArticleRemovedDuplicateError
     from app.services.entity_key import MissingEntityKeyError
     from app.services.extraction_run_write import (
         RUN_BUSY_MESSAGE,
@@ -94,6 +95,11 @@ def classify_extraction_error(exc: BaseException) -> tuple[ExtractionErrorCode, 
         # The run entered consensus between enqueue and execution; the raw
         # message carries the run uuid, so surface the friendly copy.
         return ExtractionErrorCode.RUN_BUSY, RUN_BUSY_MESSAGE
+
+    if isinstance(exc, ArticleRemovedDuplicateError):
+        # Removed between enqueue and execution, or while the model answered:
+        # the sentence every other refusal of such an article carries.
+        return ExtractionErrorCode.ARTICLE_REMOVED_DUPLICATE, exc.message
 
     if isinstance(exc, MissingEntityKeyError):
         # Keyless repeating group: the message already names the section and the fix.

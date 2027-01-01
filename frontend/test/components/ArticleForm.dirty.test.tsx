@@ -140,6 +140,52 @@ describe('ArticleForm dirty reporting', () => {
         await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
     });
 
+    it('what is typed while a save is under way keeps the form open, unsaved over what was saved', async () => {
+        let end = () => undefined as void;
+        vi.mocked(updateArticle).mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    end = () => resolve({ok: true, data: {id: 'art-1'}} as never);
+                }),
+        );
+        vi.mocked(updateArticle).mockResolvedValue({ok: true, data: {id: 'art-1'}} as never);
+        const onDirtyChange = vi.fn();
+        const onComplete = vi.fn();
+        render(
+            <MemoryRouter>
+                <ArticleForm
+                    mode="edit"
+                    projectId="proj-1"
+                    articleId="art-1"
+                    onDismiss={vi.fn()}
+                    onComplete={onComplete}
+                    onDirtyChange={onDirtyChange}
+                />
+            </MemoryRouter>,
+            {wrapper: createQueryWrapper().wrapper},
+        );
+        const retitle = async (shown: string, more: string) => {
+            await userEvent.click(await screen.findByText(shown));
+            await userEvent.type(screen.getByRole('textbox', {name: 'titleRequired'}), more);
+            await userEvent.keyboard('{Control>}{Enter}{/Control}');
+        };
+        await retitle('A stored-markdown study', ' one');
+        await userEvent.click(screen.getByRole('button', {name: 'save'}));
+        // A file added now would not be in this save.
+        expect(screen.getByRole('button', {name: 'addFiles'})).toBeDisabled();
+        await retitle('A stored-markdown study one', ' two');
+        end();
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('articleUpdatedSuccess'));
+        expect(onComplete).not.toHaveBeenCalled();
+        expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+        expect(screen.getByText('A stored-markdown study one two')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'save'}));
+        await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+        expect(updateArticle).toHaveBeenLastCalledWith('art-1', expect.objectContaining({title: 'A stored-markdown study one two'}));
+    });
+
     it('a text still in its box is unsaved, until Escape reverts it', async () => {
         const onDirtyChange = vi.fn();
         render(

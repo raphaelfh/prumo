@@ -68,12 +68,16 @@ export function useProjectSettings(projectId: string) {
         return result.data;
     };
 
-    const loadProject = async () => {
-        const fresh = await fetchProject();
-        if (!fresh) return;
-        setProject(fresh);
+    /** A read answered: it is the new baseline, and `mine` names what of the page stays over it. */
+    const land = (fresh: Project, mine: (now: Project) => DetailKey[]) => {
+        setProject((now) => (now ? {...fresh, ...pick(now, mine(now))} : fresh));
         setLoadedProject(fresh);
         clearStale();
+    };
+
+    const loadProject = async () => {
+        const fresh = await fetchProject();
+        if (fresh) land(fresh, () => []);
     };
 
     useEffect(() => {
@@ -108,7 +112,9 @@ export function useProjectSettings(projectId: string) {
         setLoadedProject({...snapshot, ...fields});
         toast.success(t('project', 'settingsSaveSuccess'));
         if (user?.id) void queryClient.invalidateQueries({queryKey: projectsListKey(user.id)});
-        await loadProject();
+        const fresh = await fetchProject();
+        // The fields stay open during a save: what no longer holds what was sent was edited since.
+        if (fresh) land(fresh, (now) => changedKeys(now, edited));
         return 'saved';
     };
 
@@ -129,10 +135,9 @@ export function useProjectSettings(projectId: string) {
         if (!project || !loadedProject) return;
         const fresh = await fetchProject();
         if (!fresh) return;
-        const kept = changedKeys(project, loadedProject).filter((key) => !staleFields.includes(key));
-        setProject({...fresh, ...pick(project, kept)});
-        setLoadedProject(fresh);
-        clearStale();
+        const uncontested = changedKeys(project, loadedProject).filter((key) => !staleFields.includes(key));
+        // A field typed in since the click is an edit over the value just read.
+        land(fresh, (now) => [...uncontested, ...changedKeys(now, project)]);
     };
 
     return {
@@ -141,7 +146,6 @@ export function useProjectSettings(projectId: string) {
         hasUnsavedChanges,
         updateProject,
         saveProject,
-        loadProject,
         staleFields,
         loadLatest,
         keepMine,

@@ -113,8 +113,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 /**
  * Fetch the current user's role in a project.
  * Returns null when the user is not a member.
- *
- * NOTE: errors are silently cleared (role → null) by the caller.
  */
 export function getProjectMemberRole(
   projectId: string,
@@ -126,8 +124,8 @@ export function getProjectMemberRole(
       .select('role')
       .eq('project_id', projectId)
       .eq('user_id', userId)
-      .single();
-    if (error) return null;
+      .maybeSingle();
+    if (error) throw error;
     return (data?.role as ProjectMemberRole | null) ?? null;
   }, 'projectSettingsService.getProjectMemberRole');
 }

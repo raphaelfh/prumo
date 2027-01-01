@@ -129,7 +129,7 @@ function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode, { k
 }
 
 const own = (stage: string | null, over: object = {}) =>
-  ({ stage, finished_by_caller: false, ready_to_compare: null, instances: [{ id: 'i' }], values: [], ...over });
+  ({ stage, finished_by_caller: false, ready_to_compare: null, others: null, instances: [{ id: 'i' }], values: [], ...over });
 
 const openControl = (title: string) =>
   screen.findByRole('button', { name: `Open assessment for ${title}` });
@@ -195,6 +195,22 @@ describe('HITLArticleTable rows', () => {
     expect(action('a-new')).toHaveAccessibleName('Start');
     expect(action('a-wip')).toHaveAccessibleName('Continue');
     expect(action('a-done')).toHaveAccessibleName('View');
+  });
+
+  it.each([
+    ['somebody who works on it alone', 'none', 'Next: you publish it'],
+    ['somebody alone where a person who left had worked', 'left', 'Next: you start consensus'],
+    ['a manager on a team', 'team', 'Next: you start consensus'],
+    ['a reviewer, who is told of nobody', null, 'Next: a manager compares'],
+  ])('tells %s what comes after their part, under finished articles only', async (_who, others, line) => {
+    facts.current = [
+      ['a-wip', own('extract', { values: [{}], others })],
+      ['a-done', own('extract', { values: [{}], finished_by_caller: true, others })],
+    ];
+    renderTable();
+    await openControl('All done');
+    expect(row('a-done')).toHaveTextContent(`You finished${line}`);
+    expect(screen.getAllByText(/^Next: /)).toHaveLength(1);
   });
 
   it('offers only View to somebody who may not answer', async () => {

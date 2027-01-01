@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { RunReviewerComparison } from '@/components/runs/RunReviewerComparison';
+import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
 
 const entityTypes = [
   { id: 'e1', label: 'Source of Data', fields: [{ id: 'f1', label: 'Source' }] },
@@ -43,7 +44,8 @@ describe('RunReviewerComparison', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{ i1_f1: 'Retrospective cohort' }}
+        formValues={{ i1_f1: 'Retrospective cohort' }}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
@@ -72,7 +74,8 @@ describe('RunReviewerComparison', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{ i1_f1: { value: 'Retrospective cohort' } }}
+        formValues={{ i1_f1: { value: 'Retrospective cohort' } }}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
@@ -94,7 +97,8 @@ describe('RunReviewerComparison', () => {
         decisionsByCoord={new Map([['i1_f1', [decision({ value: { value: 'PN' } })]]])}
         entityTypes={[{ id: 'e1', label: 'Source of Data', fields: [field] }]}
         instances={instances}
-        ownValues={{ i1_f1: 'Y' }}
+        formValues={{ i1_f1: 'Y' }}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
@@ -111,7 +115,8 @@ describe('RunReviewerComparison', () => {
         decisionsByCoord={new Map([['i1_f1', [decision({ value: { value: 5, unit: 'g' } })]]])}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{ i1_f1: { value: 5, unit: 'mg' } }}
+        formValues={{ i1_f1: { value: 5, unit: 'mg' } }}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
@@ -130,7 +135,8 @@ describe('RunReviewerComparison', () => {
         decisionsByCoord={decisionsByCoord}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
@@ -145,7 +151,8 @@ describe('RunReviewerComparison', () => {
         decisionsByCoord={new Map()}
         entityTypes={entityTypes}
         instances={instances}
-        ownValues={{}}
+        formValues={{}}
+        finalized={false}
         currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
@@ -153,5 +160,72 @@ describe('RunReviewerComparison', () => {
     );
     expect(screen.getByTestId('run-reviewer-comparison-empty')).toBeInTheDocument();
     expect(screen.getByText(/no other reviewers/i)).toBeInTheDocument();
+  });
+
+  it('reads each "Use this answer" aloud with its own value and reviewer', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={new Map([['i1_f1', [
+          decision({ id: 'a', reviewer_id: 'rA', value: { value: 'coh' } }),
+          decision({ id: 'b', reviewer_id: 'rB', value: { value: 'rct' } }),
+        ]]])}
+        entityTypes={[{ id: 'e1', label: 'Design', fields: [{ id: 'f1', label: 'Design', field_type: 'select', allowed_values: [{ value: 'coh', label: 'Cohort' }, { value: 'rct', label: 'Trial' }] }] }]}
+        instances={instances}
+        formValues={{}}
+        finalized={false}
+        currentUserId="me"
+        reviewerLabelById={{ rA: 'Alice' }}
+        reviewerAvatarById={{}}
+        resolution={{
+          view: deriveConsensusResolution({
+            consensusDecisions: [],
+            publishedCoords: new Set(),
+            divergentCoords: new Set(['i1_f1']),
+            decisionCountByCoord: new Map([['i1_f1', 2]]),
+            participantCount: 2,
+            requiredCoords: [],
+          }),
+          disabled: false,
+          peersRevealed: true,
+          onSelectExisting: vi.fn(),
+          onManualOverride: vi.fn(),
+        }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Use this answer: Cohort, from Alice' })).toBeInTheDocument();
+    // A name nobody may read yet stays the plain word.
+    expect(screen.getByRole('button', { name: 'Use this answer: Trial, from Reviewer' })).toBeInTheDocument();
+  });
+
+  describe('once published', () => {
+    const published = (currentUserId: string) => render(
+      <RunReviewerComparison
+        decisionsByCoord={new Map([['i1_f1', [
+          decision({ reviewer_id: 'rA', value: { value: 210 } }),
+          decision({ reviewer_id: 'rB', value: { value: 205 } }),
+        ]]])}
+        entityTypes={entityTypes}
+        instances={instances}
+        formValues={{ i1_f1: 205 }}
+        finalized
+        currentUserId={currentUserId}
+        reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
+        reviewerAvatarById={{}}
+      />,
+    );
+    const columns = () => screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+    const answers = () => screen.getAllByRole('cell').map((cell) => cell.textContent);
+
+    it('names the published value as published, and the caller reads their own answer as theirs', () => {
+      published('rB');
+      expect(columns()).toEqual(['Question', 'Published', 'You', 'Alice']);
+      expect(answers()).toEqual(['205', '205', '210']);
+    });
+
+    it('has no You column for somebody who answered nothing', () => {
+      published('viewer');
+      expect(columns()).toEqual(['Question', 'Published', 'Alice', 'Bob']);
+      expect(answers()).toEqual(['205', '210', '205']);
+    });
   });
 });
