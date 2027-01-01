@@ -23,7 +23,6 @@ from app.domain.template_change import (
 # canonical enum value without importing directly from app.models.* —
 # enforced by scripts/fitness/check_layered_arch.py.
 from app.models.extraction_versioning import TemplateKind  # noqa: E402,F401
-from app.schemas.extraction import Framework
 from app.schemas.extraction_run import RunViewEntityType, RunViewResponse
 
 
@@ -60,7 +59,7 @@ class CloneTemplateRequest(BaseModel):
 
 
 class CreateProjectTemplateRequest(BaseModel):
-    """Name a template that starts with no sections; the tree is built after.
+    """Name a template that starts with one section; its questions come after.
 
     ``extra="forbid"``: ``is_active``, ``project_id`` and ``created_by`` are
     the server's to set — the invariants in ``template_create_service`` are
@@ -76,7 +75,6 @@ class CreateProjectTemplateRequest(BaseModel):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = (
         None
     )
-    framework: Framework = "CUSTOM"
 
 
 class CloneTemplateResponse(BaseModel):
@@ -369,10 +367,8 @@ class TemplatePublishRefusalCode(StrEnum):
     endpoint's private outcome. Slice-local codes stay slice-local so the
     global contract does not grow a member per feature.
 
-    One member today, and an enum rather than a bare literal so the
-    generated client already branches on a closed set — Publish has exactly
-    one refusal that can reach it (``PendingConfigDraftError`` fires only
-    under ``fail_if_pending_draft``, which only the clone service passes).
+    ``PendingConfigDraftError`` has no member: it fires only under
+    ``fail_if_pending_draft``, which only the clone service passes.
     """
 
     PUBLISH_BLOCKED_BY_MULTI_ENTRY = "PUBLISH_BLOCKED_BY_MULTI_ENTRY"
@@ -386,6 +382,9 @@ class TemplatePublishRefusalCode(StrEnum):
     """A DESTRUCTIVE row was not ticked (B-9b2b). ``details.row_ids`` names
     every one, sorted by composite id, so the sheet marks them all in one
     pass instead of surfacing the next on each retry."""
+    PUBLISH_CHOICE_WITHOUT_OPTIONS = "PUBLISH_CHOICE_WITHOUT_OPTIONS"
+    """A select or multiselect question offers no option, so nobody could answer it
+    by choosing. ``details.question_labels`` names every one, in form order."""
 
 
 class TemplatePublishRefusalDetails(BaseModel):
@@ -396,11 +395,13 @@ class TemplatePublishRefusalDetails(BaseModel):
     heap row, so one name out of several was reported at random and the
     manager had to publish-read-fix-publish to find the rest.
 
-    One model across all three codes rather than a discriminated union: the
+    One model across all the codes rather than a discriminated union: the
     generated client already branches on ``code``, and three near-empty
     payload models would buy nothing but three more names."""
 
     section_labels: list[str] = Field(default_factory=list)
+    question_labels: list[str] = Field(default_factory=list)
+    """For ``PUBLISH_CHOICE_WITHOUT_OPTIONS``."""
     row_ids: list[str] = Field(default_factory=list)
     """Every unacknowledged DESTRUCTIVE row, for
     ``PUBLISH_MISSING_ACKNOWLEDGEMENT``. Composite ids, not labels: the

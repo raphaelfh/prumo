@@ -18,6 +18,7 @@ import {clearAllStartText} from '@/stores/protocolStartText';
 import {clearAllStrategyDrafts, patchStrategyDraft, useStrategyDrafts} from '@/stores/strategyDrafts';
 import {lostAnswer, serveStrategy, strategyRead, STRATEGY_URL, textStrategy} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
+import {queryDefaultOptions} from '@/lib/query-client';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -41,7 +42,7 @@ const settle = async () => {
 async function start(
   options: {read?: boolean; client?: QueryClient; projectId?: string; enabled?: boolean; visible?: boolean} = {},
 ) {
-  const client = options.client ?? new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const client = options.client ?? new QueryClient({defaultOptions: {...queryDefaultOptions, queries: {networkMode: 'always', retry: false}}});
   const invalidated = vi.spyOn(client, 'invalidateQueries');
   const enabled = options.enabled ?? true;
   const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', enabled, options.visible ?? enabled), {

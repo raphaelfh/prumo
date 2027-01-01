@@ -13,7 +13,7 @@ const member = vi.hoisted(() => ({role: 'manager'}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({role: member.role, isManager: member.role === 'manager', loading: false}),
 }));
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: false})}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({data: null})}));
 vi.mock('@/services/projectsService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/projectsService')>()),
   loadProjectById: vi.fn(async () => ({ok: true, data: {id: 'p1', name: 'P'}})),

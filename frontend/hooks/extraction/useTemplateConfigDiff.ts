@@ -20,8 +20,9 @@ import {
   type TemplateConfigDiff,
 } from '@/services/templateService';
 
-export function useTemplateConfigDiff(projectId: string, templateId: string) {
-  const enabled = Boolean(projectId && templateId);
+/** `ready`: false while a change is still being saved, so the list names it. */
+export function useTemplateConfigDiff(projectId: string, templateId: string, ready: boolean) {
+  const enabled = Boolean(projectId && templateId) && ready;
   const query = useQuery<TemplateConfigDiff, Error>({
     queryKey: templateDiffKeys.byTemplate(projectId, templateId),
     queryFn: async () => {

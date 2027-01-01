@@ -121,3 +121,7 @@ class ProviderRead(BaseModel):
         description="The deployment has a key of this provider for AI drafts of a protocol, "
         "and for nothing else.",
     )
+    is_default: bool = Field(
+        default=False,
+        description="A project runs on this provider until somebody chooses another engine.",
+    )

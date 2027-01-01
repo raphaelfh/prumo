@@ -6,7 +6,7 @@ owner: '@raphaelfh'
 
 > **Status:** Draft · 2026-05-30 · Owner: @raphaelfh
 > User-facing copy change only. No schema, API, or internal-code rename.
-> Read [`docs/reference/extraction-hitl-architecture.md`](../../reference/extraction-hitl-architecture.md) §2 for what a "Run" is internally.
+> Read [`docs/reference/extraction-hitl-architecture.md`](../../../../reference/extraction-hitl-architecture.md) §2 for what a "Run" is internally.
 
 # Design: User-Facing Vocabulary for the HITL "Run"
 
@@ -59,9 +59,9 @@ So the field already supplies two natural words — *extraction* and
 
 | Location | Current | Proposed |
 | --- | --- | --- |
-| [`consensus.ts:11`](../../../frontend/lib/copy/consensus.ts) `runsBannerTitle` | These settings only affect new **Runs** | These settings only affect **articles started from now on** |
-| [`consensus.ts:13`](../../../frontend/lib/copy/consensus.ts) `runsBannerBody` | **Runs** already in progress keep the snapshot they were created with. Changes here apply to the next **Run** created for an article. | **Articles** already in progress keep the settings they started with. Changes here apply the next time an article is opened for extraction or assessment. |
-| [`QualityAssessmentFullScreen.tsx:327`](../../../frontend/pages/QualityAssessmentFullScreen.tsx) (hardcoded toast) | "**Run** finalized." | "**Assessment** finalized." |
+| [`consensus.ts:11`](../../../../../frontend/lib/copy/consensus.ts) `runsBannerTitle` | These settings only affect new **Runs** | These settings only affect **articles started from now on** |
+| [`consensus.ts:13`](../../../../../frontend/lib/copy/consensus.ts) `runsBannerBody` | **Runs** already in progress keep the snapshot they were created with. Changes here apply to the next **Run** created for an article. | **Articles** already in progress keep the settings they started with. Changes here apply the next time an article is opened for extraction or assessment. |
+| [`QualityAssessmentFullScreen.tsx:327`](../../../../../frontend/pages/QualityAssessmentFullScreen.tsx) (hardcoded toast) | "**Run** finalized." | "**Assessment** finalized." |
 
 The toast is hardcoded (not in the copy module). Its sibling toasts in the
 same file already read *"Assessment reopened for revision."* (line 340) and
@@ -73,11 +73,11 @@ toast in the file into the copy module is **out of scope**.
 
 | Location | Current | Proposed |
 | --- | --- | --- |
-| [`extraction.ts:129`](../../../frontend/lib/copy/extraction.ts) `aiPanelHistoryTitle` | **Run** History | **AI extraction** history |
-| [`extraction.ts:130`](../../../frontend/lib/copy/extraction.ts) `aiPanelHistoryDesc` | Previous AI **runs** for this article | Previous AI **extractions** for this article |
-| [`extraction.ts:131`](../../../frontend/lib/copy/extraction.ts) `aiPanelNoRunsFound` | No **runs** found | No **AI extractions** found |
-| [`extraction.ts:114`](../../../frontend/lib/copy/extraction.ts) `aiPanelStatusNotRun` | Not **run** | Not **started** |
-| [`extraction.ts:460`](../../../frontend/lib/copy/extraction.ts) `panelNotRun` | Not **run** | Not **started** |
+| [`extraction.ts:129`](../../../../../frontend/lib/copy/extraction.ts) `aiPanelHistoryTitle` | **Run** History | **AI extraction** history |
+| [`extraction.ts:130`](../../../../../frontend/lib/copy/extraction.ts) `aiPanelHistoryDesc` | Previous AI **runs** for this article | Previous AI **extractions** for this article |
+| [`extraction.ts:131`](../../../../../frontend/lib/copy/extraction.ts) `aiPanelNoRunsFound` | No **runs** found | No **AI extractions** found |
+| [`extraction.ts:114`](../../../../../frontend/lib/copy/extraction.ts) `aiPanelStatusNotRun` | Not **run** | Not **started** |
+| [`extraction.ts:460`](../../../../../frontend/lib/copy/extraction.ts) `panelNotRun` | Not **run** | Not **started** |
 
 > Note: `aiPanelStatusNotRun` and `panelNotRun` are two keys with the same
 > value (`'Not run'`), both in the AISuggestionsPanel area. Both get the same
@@ -96,7 +96,7 @@ assessments…").
 
 To stop a future dev re-leaking "Run" into the UI, add a short, authoritative
 note to the canonical reference
-[`docs/reference/extraction-hitl-architecture.md`](../../reference/extraction-hitl-architecture.md)
+[`docs/reference/extraction-hitl-architecture.md`](../../../../reference/extraction-hitl-architecture.md)
 (the doc both `CLAUDE.md` files point devs to before touching `extraction_*`).
 
 Add a subsection — **"User-facing vocabulary (do not leak \"Run\")"** — near
@@ -150,6 +150,6 @@ Add a subsection — **"User-facing vocabulary (do not leak \"Run\")"** — near
 
 ## 8. References
 
-- Internal: [`docs/reference/extraction-hitl-architecture.md`](../../reference/extraction-hitl-architecture.md) §2 (the Run), §6 (glossary).
+- Internal: [`docs/reference/extraction-hitl-architecture.md`](../../../../reference/extraction-hitl-architecture.md) §2 (the Run), §6 (glossary).
 - [Covidence — Data extraction & quality assessment](https://support.covidence.org/help/data-extraction-and-quality-assessment)
 - [DistillerSR — review software (configurable extraction forms)](https://www.distillersr.com/products/distillersr-systematic-review-software)

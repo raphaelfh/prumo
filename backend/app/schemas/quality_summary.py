@@ -37,7 +37,7 @@ class QualitySummaryRead(BaseModel):
     domains: list[str]
     overall_labels: list[str] = Field(
         description="Column names of the overall judgments: the template's derived "
-        "overalls, else the single worst-case `Overall`."
+        "overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`."
     )
     rows: list[QualitySummaryRow]
     truncated: bool = Field(

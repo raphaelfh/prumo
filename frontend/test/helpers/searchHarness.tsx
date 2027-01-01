@@ -27,6 +27,7 @@ import type {PubmedCheckRead, PubmedRecordsRead, SearchRow, SearchStarted} from 
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
 import type {ConceptCounts, StrategyPageRead, StrategyRead} from '@/services/strategyService';
 import type {components} from '@/types/api/schema';
+import {queryDefaultOptions} from '@/lib/query-client';
 
 type TermCount = components['schemas']['TermCount'];
 type PubmedRecordsQuery = components['schemas']['PubmedRecordsQuery'];
@@ -522,7 +523,7 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
   usePubmedImportRuns.setState({refusedQueries: {}, underWay: {}});
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
-  const queryClient = new QueryClient({defaultOptions: {queries: {...queries, retry: false, gcTime: queries?.gcTime ?? 0}}});
+  const queryClient = new QueryClient({defaultOptions: {...queryDefaultOptions, queries: {networkMode: 'always', ...queries, retry: false, gcTime: queries?.gcTime ?? 0}}});
   const view = render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>

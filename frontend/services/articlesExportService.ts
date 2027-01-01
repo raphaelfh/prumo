@@ -1,29 +1,13 @@
-/**
- * Articles export API client.
- * Uses fetch for POST start-export (response can be 200 blob or 202 JSON)
- * and apiClient for GET status and cancel (JSON only). Constitution Principle VI.
- */
+/** Articles export API client. */
 
-import {apiClient, getApiBaseUrl} from "@/integrations/api/client";
-import {supabase} from "@/integrations/supabase/client";
+import {apiBlobClient, apiClient, type ApiBlobResult} from "@/integrations/api/client";
 
 const EXPORT_BASE = "/api/v1/articles-export";
 
 export type ExportFormat = "csv" | "ris" | "rdf";
 export type FileScope = "none" | "main_only" | "all";
 
-interface StartExportSyncResult {
-    kind: "sync";
-    blob: Blob;
-    filename: string;
-}
-
-interface StartExportAsyncResult {
-    kind: "async";
-    job_id: string;
-}
-
-export type StartExportResult = StartExportSyncResult | StartExportAsyncResult;
+export type StartExportResult = ApiBlobResult;
 
 export interface ExportStatusResponse {
     job_id: string;
@@ -45,62 +29,19 @@ export async function startExport(
     formats: ExportFormat[],
     fileScope: FileScope
 ): Promise<StartExportResult> {
-    const {
-        data: {session},
-    } = await supabase.auth.getSession();
-    if (!session?.access_token) {
-        throw new Error("Auth required");
-    }
-
-    const url = `${getApiBaseUrl()}${EXPORT_BASE}`;
-    const res = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
+    return apiBlobClient(
+        EXPORT_BASE,
+        {
+            method: "POST",
+            body: {
+                project_id: projectId,
+                article_ids: articleIds,
+                formats,
+                file_scope: fileScope,
+            },
         },
-        body: JSON.stringify({
-            project_id: projectId,
-            article_ids: articleIds,
-            formats,
-            file_scope: fileScope,
-        }),
-    });
-
-    if (res.status === 200) {
-        const contentType = res.headers.get("Content-Type") || "";
-        if (contentType.toLowerCase().includes("application/json")) {
-            const errBody = await res.json().catch(() => ({}));
-            const msg =
-                errBody?.error?.message ??
-                errBody?.message ??
-                "Export failed: expected file response but received JSON error.";
-            throw new Error(msg);
-        }
-        const blob = await res.blob();
-        const disposition = res.headers.get("Content-Disposition");
-        let filename = "articles_export.zip";
-        if (disposition) {
-            const match = /filename="?([^";\n]+)"?/.exec(disposition);
-            if (match) filename = match[1].trim();
-        }
-        return {kind: "sync", blob, filename};
-    }
-
-    if (res.status === 202) {
-        const data = await res.json();
-        const payload = data?.data ?? data;
-        const jobId = payload?.job_id;
-        if (typeof jobId !== "string") {
-            throw new Error("Invalid 202 response: missing job_id");
-        }
-        return {kind: "async", job_id: jobId};
-    }
-
-    const errBody = await res.json().catch(() => ({}));
-    const msg =
-        errBody?.error?.message ?? errBody?.message ?? `Export failed (${res.status})`;
-    throw new Error(msg);
+        "articles_export.zip",
+    );
 }
 
 /**

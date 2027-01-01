@@ -1,16 +1,16 @@
 /**
- * The Articles page's list: the full list projection, one cache entry
+ * The Articles page's list: its own projection, one cache entry
  * (`articleKeys.library`). Not `articleKeys.byProject`, which caches the
  * 5-column projection the extraction dashboards read.
  */
 import {useQuery} from '@tanstack/react-query';
 
 import {articleKeys} from '@/lib/query-keys';
+import type {LibraryArticle} from '@/lib/libraryArticle';
 import {loadProjectArticles} from '@/services/projectsService';
-import type {Article} from '@/types/article';
 
 export function useLibraryArticlesQuery(projectId: string) {
-  return useQuery<Article[], Error>({
+  return useQuery<LibraryArticle[], Error>({
     queryKey: articleKeys.library(projectId),
     enabled: !!projectId,
     refetchOnMount: 'always',

@@ -14,7 +14,7 @@ owner: '@raphaelfh'
 
 **Tech Stack:** FastAPI · SQLAlchemy 2.0 async · Alembic · Celery + Redis · httpx · Pydantic v2 · structlog (backend); React 18 + Vite + TS strict · TanStack Query v5 · shadcn/Radix · Supabase Storage (frontend); pytest · vitest · MSW v2 (tests). Linear GraphQL API.
 
-**Source spec:** [`docs/superpowers/specs/2026-05-30-in-app-feedback-to-linear-design.md`](../specs/2026-05-30-in-app-feedback-to-linear-design.md)
+**Source spec:** [`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-05-30-in-app-feedback-to-linear-design.md`](../../../specs/archive/2026-06-20-governance-sweep/2026-05-30-in-app-feedback-to-linear-design.md)
 
 ---
 
@@ -2573,4 +2573,4 @@ git commit -m "docs(feedback): document LINEAR_* / FEEDBACK_* env vars + rollout
 
 # Execution
 
-Plan complete and saved to `docs/superpowers/plans/2026-05-30-in-app-feedback-to-linear.md`.
+Plan complete and saved to `docs/superpowers/plans/archive/2026-06-20-governance-sweep/2026-05-30-in-app-feedback-to-linear.md`.

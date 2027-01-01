@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-06-10
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 adr_number: '0008'
 ---
@@ -33,9 +33,8 @@ weakest `response_model`.
    the route decorator's `response_model` (what OpenAPI sees) and the
    return annotation (what the fitness check sees). `dict`, `Any`,
    and `object` payloads are banned;
-   `scripts/fitness/check_api_response_envelope.baseline` is empty as
-   of 2026-06-10 and stays empty — new violations get a model, not a
-   baseline entry.
+   `scripts/fitness/check_api_response_envelope.py` has no baseline file —
+   new violations get a model, not a baseline entry.
 2. **Polymorphic payloads use unions.** When the variant is decided by
    the payload itself, use a discriminated union with a `Literal` tag
    (`SectionExtractionResponseData` discriminates on `mode`), so

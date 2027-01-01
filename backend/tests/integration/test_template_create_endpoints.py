@@ -31,7 +31,7 @@ async def test_create_returns_201_and_the_standard_envelope(
 
     r = await db_client.post(
         TEMPLATES.format(pid=project_id),
-        json={"name": "From the dialog", "description": "d", "framework": "CUSTOM"},
+        json={"name": "From the dialog", "description": "d"},
     )
 
     assert r.status_code == 201, r.text
@@ -39,7 +39,7 @@ async def test_create_returns_201_and_the_standard_envelope(
     assert body["ok"] is True
     data = body["data"]
     assert data["created"] is True
-    assert data["entity_type_count"] == 0
+    assert data["entity_type_count"] == 1
     assert data["field_count"] == 0
     assert data["project_template_id"] and data["version_id"]
 
@@ -51,7 +51,7 @@ async def test_create_is_manager_only(db_client: AsyncClient, auth_as_reviewer: 
     del auth_as_reviewer  # consumed for its dependency-override side effect
     r = await db_client.post(
         TEMPLATES.format(pid=SEED.secondary_project),
-        json={"name": "Not allowed", "framework": "CUSTOM"},
+        json={"name": "Not allowed"},
     )
     assert r.status_code == 403, r.text
 
@@ -63,7 +63,7 @@ async def test_create_rejects_unknown_fields(db_client: AsyncClient, auth_as_man
     del auth_as_manager  # consumed for its dependency-override side effect
     r = await db_client.post(
         TEMPLATES.format(pid=SEED.secondary_project),
-        json={"name": "Sneaky", "framework": "CUSTOM", "is_active": False},
+        json={"name": "Sneaky", "is_active": False},
     )
     assert r.status_code == 422, r.text
 
@@ -73,6 +73,6 @@ async def test_create_validates_the_name(db_client: AsyncClient, auth_as_manager
     del auth_as_manager  # consumed for its dependency-override side effect
     r = await db_client.post(
         TEMPLATES.format(pid=SEED.secondary_project),
-        json={"name": "  ", "framework": "CUSTOM"},
+        json={"name": "  "},
     )
     assert r.status_code == 422, r.text

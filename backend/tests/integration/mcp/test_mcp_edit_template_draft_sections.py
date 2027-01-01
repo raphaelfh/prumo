@@ -132,7 +132,6 @@ async def test_blank_template_built_by_tool_calls(
             project_id=project_id,
             name="Built by tools",
             description=None,
-            framework="CUSTOM",
             user_id=SEED.primary_profile,
         )
     ).project_template_id
@@ -202,7 +201,8 @@ async def test_blank_template_built_by_tool_calls(
             [{"op": "update_question", "field_id": key_field, "is_entity_key": True}],
         )
     )
-    assert third["lint"] == {"block": 0, "warn": 0}
+    # The section a new form starts with has no question here.
+    assert third["lint"] == {"block": 0, "warn": 1}
     assert third["destructive_changes"] == 0
     assert await _instruction(db_session, template_id) == "Extract only what the article reports."
 
@@ -743,7 +743,6 @@ async def test_section_of_another_template_is_not_found(
             project_id=project_id,
             name="Other template",
             description=None,
-            framework="CUSTOM",
             user_id=SEED.primary_profile,
         )
     ).project_template_id

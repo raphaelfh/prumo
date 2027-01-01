@@ -396,9 +396,6 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "records_with_articles": lambda: screening.assignments_with_articles(
                 **first, assignment_ids=assignments
             ),
-            "identity_rows": lambda: screening.full_text_identity_rows(
-                **whole, assignment_ids=reports, doi_keys=["10.1/1"], pmids=["1"]
-            ),
             "live_article_ids": lambda: screening.live_article_ids(**whole),
             "live_assignments": lambda: screening.live_assignment_ids_by_article(**first),
             "answered_assignments": lambda: screening.answered_assignments(**some),

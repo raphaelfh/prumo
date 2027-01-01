@@ -10,7 +10,7 @@ owner: '@raphaelfh'
 
 **Goal:** Enable `babel-plugin-react-compiler` in the Vite build (app + vitest) and remove the ~300 manual memoization sites, in one PR on branch `feat/react-compiler-enablement`.
 
-**Architecture:** Three review phases per the approved spec ([2026-06-11-react-compiler-enablement-design.md](../specs/2026-06-11-react-compiler-enablement-design.md)): (1) compiler on with zero app-code changes, gated by a pipeline-level compilation proof; (2) mechanical memo-removal sweep in six directory batches with a triage-driven exception list; (3) cleanup + full verification (gates, E2E, manual smoke). The sweep is refined into one commit per batch — finer-grained than the spec's "commit 2", same review intent; squash-merge collapses it anyway.
+**Architecture:** Three review phases per the approved spec ([2026-06-11-react-compiler-enablement-design.md](../../../specs/archive/2026-06-20-governance-sweep/2026-06-11-react-compiler-enablement-design.md)): (1) compiler on with zero app-code changes, gated by a pipeline-level compilation proof; (2) mechanical memo-removal sweep in six directory batches with a triage-driven exception list; (3) cleanup + full verification (gates, E2E, manual smoke). The sweep is refined into one commit per batch — finer-grained than the spec's "commit 2", same review intent; squash-merge collapses it anyway.
 
 **Tech Stack:** Vite 7, `@vitejs/plugin-react` (replacing `@vitejs/plugin-react-swc`), `babel-plugin-react-compiler` v1.x, React 19.2.7 (compiler runtime built in), vitest 4, Playwright.
 

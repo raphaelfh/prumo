@@ -27,7 +27,7 @@ vi.mock("@/services/externalSelectionService", async (importOriginal) => ({
 }));
 
 vi.mock("@/hooks/useZoteroIntegration", () => ({
-    useZoteroIntegration: () => ({isConfigured: true}),
+    useZoteroIntegration: () => ({data: {id: 'z1'}}),
 }));
 
 vi.mock("@/hooks/useProjectMemberRole", () => ({

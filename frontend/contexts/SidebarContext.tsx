@@ -43,7 +43,7 @@ interface SidebarProviderProps {
      * localStorage, and does not sync across tabs. Used by focus shells
      * (per-article extraction/QA) so they default collapsed without clobbering
      * the user's project-view preference. See
-     * docs/superpowers/specs/2026-06-21-sidebar-sota-polish-design.md §3.
+     * docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-sidebar-sota-polish-design.md §3.
      */
     persist?: boolean;
 }

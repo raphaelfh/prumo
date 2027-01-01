@@ -29,7 +29,7 @@ import {
 } from '@/components/screening/__tests__/screening.fixtures';
 import {useAnswerQueue, useQueueRecord} from '@/hooks/screening/useAnswerQueue';
 import {useAiDifferences} from '@/hooks/screening/useScreeningAi';
-import type {AnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueue} from '@/lib/screening/answerQueueTypes';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';

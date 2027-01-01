@@ -15,6 +15,7 @@ import {fill} from '@/lib/reporting/fill';
 import {checkErrorMessage, whyNotText} from '@/lib/screening/aiOnly';
 import {count} from '@/lib/screening/aiView';
 import {isAiMatchChosen, isCheckOpen} from '@/lib/screening/home';
+import {TO_HEADING} from '@/lib/screening/place';
 import type {ScreeningAiCheckRead} from '@/services/screeningAiService';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
@@ -39,7 +40,7 @@ export function RandomCheck({projectId, config}: RandomCheckProps) {
   /** The controls go: the page says how it is now. */
   const toPage = () => {
     leave();
-    leadTo('title_abstract', {toHeading: true});
+    leadTo('title_abstract', TO_HEADING);
   };
   const failed = write.isError && (
     <p role="alert" className="text-destructive">

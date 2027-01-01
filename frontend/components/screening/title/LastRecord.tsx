@@ -2,7 +2,7 @@
  * What a person answered, with the reason of a full-text Exclude: on the open record
  * (`YourAnswer`), and on the last one (`LastRecord`). A reason is cut to the room there is.
  *
- * The last record a person answered: its name, their answer, Look again and Undo. It only
+ * The last record a person answered, or settled: its name, their answer, Look again and Undo. It only
  * draws; the answer bar and the list both use it. In the bar's one line only the
  * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
  * Where the AI reads too (`ai`), its number and why it does not fit stand on a second line, so that the
@@ -55,6 +55,8 @@ interface LastRecordProps {
   /** The record's short name, such as "Barros 2022". */
   record: string;
   answer: Answer;
+  /** What was settled in To resolve, not an answer of mine. */
+  settled?: boolean;
   reason?: string | null;
   /** Left out on the record itself. */
   onLookAgain?: () => void;
@@ -66,7 +68,7 @@ interface LastRecordProps {
   beside?: ReactNode;
 }
 
-export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = false, ai, beside}: LastRecordProps) {
+export function LastRecord({record, answer, settled = false, reason, onLookAgain, onUndo, wrap = false, ai, beside}: LastRecordProps) {
   if (beside) {
     return (
       <div className="flex w-full min-w-0 items-center gap-x-3 text-[13px]">
@@ -125,7 +127,7 @@ export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = 
         >
           {record}.
         </span>{' '}
-        <Said words={t('screeningRead', 'lastAnswer')} answer={answer} reason={reason} />
+        <Said words={t('screeningRead', settled ? 'lastSettled' : 'lastAnswer')} answer={answer} reason={reason} />
       </p>
       <Buttons onLookAgain={onLookAgain} onUndo={onUndo} />
     </div>

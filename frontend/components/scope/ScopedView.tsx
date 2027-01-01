@@ -36,8 +36,8 @@ function ScopeBar({projectId, selection, templateId, isManager}: {
       : null,
   );
   const count = selection.count === 1
-    ? t('scope', 'reportCountOne')
-    : t('scope', 'reportCount').replace('{{n}}', String(selection.count));
+    ? t('scope', 'articleCountOne')
+    : t('scope', 'articleCount').replace('{{n}}', String(selection.count));
   const exportable = preview.data
     ? ` · ${t('scope', 'exportableCount').replace('{{m}}', String(preview.data.exportable_count))}`
     : '';
@@ -102,7 +102,7 @@ export function ScopedView({projectId, selection, templateId, emptyActions, chil
           {isManager && (
             <p className="max-w-sm text-[13px] text-muted-foreground">{t('scope', 'externalEmptyManagerHint')}</p>
           )}
-          <Button variant="outline" onClick={() => selection.setScope('all')}>{t('scope', 'showAllReports')}</Button>
+          <Button variant="outline" onClick={() => selection.setScope('all')}>{t('scope', 'showAll')}</Button>
         </div>
       ) : empty ? (
         <div className="flex flex-col items-center gap-2 px-4 py-16 text-center">

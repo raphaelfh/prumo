@@ -7,7 +7,9 @@ import {pages} from './pages';
 import {auth} from './auth';
 import {extraction} from './extraction';
 import {qa} from './qa';
+import {hitl} from './hitl';
 import {articles} from './articles';
+import {itemTypes} from './itemTypes';
 import {project} from './project';
 import {consensus} from './consensus';
 import {user} from './user';
@@ -22,6 +24,7 @@ import {parsing} from './parsing';
 import {templateConfig} from './templateConfig';
 import {llmConnections} from './llmConnections';
 import {aiBatch} from './aiBatch';
+import {aiKey} from './aiKey';
 import {scope} from './scope';
 import {personalAccessTokens} from './personalAccessTokens';
 import {oauthConsent} from './oauthConsent';
@@ -78,7 +81,9 @@ const copy = {
     auth,
     extraction,
     qa,
+    hitl,
     articles,
+    itemTypes,
     project,
     consensus,
     user,
@@ -93,6 +98,7 @@ const copy = {
     templateConfig,
     llmConnections,
     aiBatch,
+    aiKey,
     scope,
     personalAccessTokens,
     oauthConsent,

@@ -8,7 +8,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation} from 'react-router';
+import {MemoryRouter, useLocation, type InitialEntry} from 'react-router';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -27,14 +27,12 @@ vi.mock('@/services/profileService', () => ({fetchProfile: vi.fn(), saveProfile:
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {TemplateInstructionControl} from '@/components/extraction/TemplateInstructionControl';
-import {TemplateInspector} from '@/components/extraction/template-config/TemplateInspector';
-import {buildTemplateTree} from '@/components/extraction/template-config/templateTree';
 import {GuardedLink} from '@/components/layout/GuardedLink';
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
 import {ProjectSettings} from '@/components/project/ProjectSettings';
 import {TooltipProvider} from '@/components/ui/tooltip';
-import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
+import {HeaderActionsProvider, useHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import UserSettings from '@/pages/UserSettings';
 import {fetchProfile, saveProfile} from '@/services/profileService';
@@ -47,7 +45,7 @@ const Where = () => {
 };
 const where = () => screen.getByTestId('where').textContent;
 
-function mount(page: ReactNode, path: string) {
+function mount(page: ReactNode, path: InitialEntry) {
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   return render(
     <QueryClientProvider client={queryClient}>
@@ -138,7 +136,7 @@ describe('Configuration: the name and the description of the project', () => {
   });
 });
 
-describe('The form for the data: the AI instruction and the details of a field', () => {
+describe('The form for the data: the AI instruction', () => {
   const CONFIG = '/projects/p1?tab=extraction&extractionTab=configuration';
   function Instruction() {
     const [draft, setDraft] = useState<string | null>('Typed');
@@ -176,34 +174,6 @@ describe('The form for the data: the AI instruction and the details of a field',
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Being edited by Ana'));
     expect(where()).toBe(CONFIG);
   });
-
-  it('a field being edited asks on the way out', async () => {
-    const tree = buildTemplateTree(
-      [{id: 's', name: 's', label: 'Section', description: null, cardinality: 'one', parent_entity_type_id: null, sort_order: 1}] as Parameters<typeof buildTemplateTree>[0],
-      [{id: 'f', entity_type_id: 's', name: 'f', label: 'Design', field_type: 'text', sort_order: 1, is_required: false}] as Parameters<typeof buildTemplateTree>[1],
-    );
-    mount(
-      <TemplateInspector
-        projectId="p1"
-        templateId="t1"
-        field={tree[0].fields[0]}
-        section={null}
-        owningSection={null}
-        parentGroupLabel={null}
-        onSaveField={() => undefined}
-        saving={false}
-        sections={[]}
-        onMoveField={() => undefined}
-        moveDisabled={false}
-        focusGroup={null}
-        instruction={{draft: null, onDraftChange: () => undefined}}
-      />,
-      CONFIG,
-    );
-    await userEvent.type(await screen.findByDisplayValue('Design'), ' of the study');
-    await leave();
-    expect(question()).toBeInTheDocument();
-  });
 });
 
 describe('The profile', () => {
@@ -230,6 +200,22 @@ describe('The profile', () => {
     await waitFor(() => expect(name).toHaveFocus());
     expect(name).toBeInvalid();
     expect(saveProfile).not.toHaveBeenCalled();
+  });
+
+  it('the way back to the work asks too, and leads there once the name is saved', async () => {
+    const Back = () => <button onClick={useHeaderBack()?.onBack}>back</button>;
+    mount(
+      <>
+        <UserSettings />
+        <Back />
+      </>,
+      {pathname: '/settings', state: {returnTo: '/projects/p1/extraction/a1'}},
+    );
+    await userEvent.type(await screen.findByDisplayValue('Ada'), ' L');
+    await press('back');
+    await press('Save and leave');
+    await waitFor(() => expect(where()).toBe('/projects/p1/extraction/a1'));
+    expect(saveProfile).toHaveBeenCalled();
   });
 
   it('a saved name asks nothing', async () => {

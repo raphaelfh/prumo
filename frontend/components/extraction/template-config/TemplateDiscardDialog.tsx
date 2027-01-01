@@ -34,6 +34,7 @@ import {
 import {Badge} from '@/components/ui/badge';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
+import {forgetFieldSaves} from '@/stores/templateSaves';
 import type {templateConfig} from '@/lib/copy';
 import {
   discardTemplateDraft,
@@ -140,6 +141,7 @@ export function TemplateDiscardDialog({
       return;
     }
 
+    forgetFieldSaves(templateId);
     await invalidateAfterDiscard();
     if (result.data.kept.length === 0) {
       toast.success(t('templateConfig', 'discardSuccessToast'));

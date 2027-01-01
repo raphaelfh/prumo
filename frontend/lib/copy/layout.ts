@@ -2,8 +2,13 @@
  * UI copy for layout (sidebar, app shell). English only.
  */
 export const layout = {
+    /** The last part of every browser title. */
+    appName: 'prumo',
+    skipToContent: 'Skip to content',
     defaultProjectName: 'Project',
     backToProjects: 'Back to projects',
+    // From a settings page somebody was sent to, to the work that needed it
+    backToWork: 'Back to your work',
     dashboard: 'Dashboard',
     settings: 'Settings',
     signOut: 'Sign out',
@@ -55,6 +60,8 @@ export const layout = {
     themeToggleAriaLabel: 'Toggle theme',
 
     // Resize handle
+    sidebarResize: 'Resize sidebar',
+    resizePanes: 'Resize the two parts of the page',
     resizeHandleTooltip: 'Click to collapse · Drag to resize',
 
     // Sidebar toggle

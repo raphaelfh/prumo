@@ -4,7 +4,7 @@
  */
 import type {FilterValues} from '@/components/shared/list';
 import {matchesSourceFilter} from '@/lib/articlesListDisplay';
-import type {Article} from '@/types/article';
+import type {ArticleExtraColumn, ArticleExtras, LibraryArticle} from '@/lib/libraryArticle';
 
 export type SortField =
     | 'title'
@@ -15,22 +15,29 @@ export type SortField =
     | 'has_main_file';
 export type SortDirection = 'asc' | 'desc';
 
+/** What the search reads beside the list itself: fetched with the first search. */
+export const SEARCH_EXTRAS = ['abstract', 'mesh_terms'] as const satisfies readonly ArticleExtraColumn[];
+
 /**
  * The lower-case text the search reads, by article id. Derived once per list:
  * lower-casing 25,000 abstracts on every key press would block typing.
  * A line break joins the fields, so a one-line search never matches across two.
+ * `extras` holds the `SEARCH_EXTRAS` read so far.
  */
-export function articleSearchTexts(articles: Article[]): Map<string, string> {
+export function articleSearchTexts(
+    articles: LibraryArticle[],
+    extras?: ReadonlyMap<string, ArticleExtras>,
+): Map<string, string> {
     return new Map(
         articles.map((article) => [
             article.id,
             [
                 article.title,
-                article.abstract,
+                extras?.get(article.id)?.abstract,
                 ...(article.authors ?? []),
                 article.journal_title,
                 ...(article.keywords ?? []),
-                ...(article.mesh_terms ?? []),
+                ...(extras?.get(article.id)?.mesh_terms ?? []),
                 article.doi,
                 article.pmid,
                 article.pmcid,
@@ -51,7 +58,7 @@ interface ArticleFilter {
     mainFileIds: ReadonlySet<string> | null;
 }
 
-export function filterArticles(articles: Article[], {searchTerm, searchTexts, values, mainFileIds}: ArticleFilter): Article[] {
+export function filterArticles(articles: LibraryArticle[], {searchTerm, searchTexts, values, mainFileIds}: ArticleFilter): LibraryArticle[] {
     const search = searchTerm.toLowerCase();
     const title = ((values.title as string | undefined) ?? '').toLowerCase();
     const author = ((values.authors as string | undefined) ?? '').toLowerCase();
@@ -83,7 +90,7 @@ export function filterArticles(articles: Article[], {searchTerm, searchTexts, va
     });
 }
 
-function sortKey(article: Article, field: SortField, mainFileIds: ReadonlySet<string> | null): string | number {
+function sortKey(article: LibraryArticle, field: SortField, mainFileIds: ReadonlySet<string> | null): string | number {
     switch (field) {
         case 'title':
             return (article.title ?? '').toLowerCase();
@@ -102,11 +109,11 @@ function sortKey(article: Article, field: SortField, mainFileIds: ReadonlySet<st
 
 /** A sorted copy; equal articles keep their order. */
 export function sortArticles(
-    articles: Article[],
+    articles: LibraryArticle[],
     field: SortField,
     direction: SortDirection,
     mainFileIds: ReadonlySet<string> | null,
-): Article[] {
+): LibraryArticle[] {
     const sign = direction === 'asc' ? 1 : -1;
     return articles
         .map((article) => ({article, key: sortKey(article, field, mainFileIds)}))
@@ -126,7 +133,7 @@ function countFacet(values: Iterable<string | null | undefined>): Facet[] {
 }
 
 /** Suggestions of the filter panel, by filter field: most frequent first, years newest first. */
-export function articleFacets(articles: Article[]): Record<string, Facet[]> {
+export function articleFacets(articles: LibraryArticle[]): Record<string, Facet[]> {
     return {
         authors: countFacet(articles.flatMap((article) => article.authors ?? [])),
         journal_title: countFacet(articles.map((article) => article.journal_title)),

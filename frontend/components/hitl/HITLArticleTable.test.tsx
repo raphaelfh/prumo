@@ -1,5 +1,6 @@
 /**
- * Row interaction contract for the HITL worklist table.
+ * The article list of Extraction and Quality: rows, statuses, states, scope,
+ * batches and windowing.
  *
  * The whole row opens the article, but the row itself is not a control: a
  * stretched overlay button in the title cell is (WAI-ARIA forbids a
@@ -12,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
+import type { ReviewKind } from '@/lib/comparison/permissions';
 import { t } from '@/lib/copy';
 
 // BatchSelectionBar renders RunAIBatchDialog, which pulls in the typed api
@@ -21,10 +23,10 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
 }));
 
-const { progressById, useAuthMock, structure, values, structureRefetch, valuesRefetch, articleList, scopeIds } = vi.hoisted(() => ({
-  progressById: new Map<string, number>(), useAuthMock: vi.fn(), structureRefetch: vi.fn(), valuesRefetch: vi.fn(),
+const { facts, startBatch, useAuthMock, structure, values, structureRefetch, valuesRefetch, articleList, scopeIds } = vi.hoisted(() => ({
+  facts: { current: [] as [string, unknown][] }, startBatch: vi.fn(), useAuthMock: vi.fn(), structureRefetch: vi.fn(), valuesRefetch: vi.fn(),
   structure: { isLoading: false, isError: false }, values: { isLoading: false, isError: false },
-  articleList: { empty: false, fail: false },
+  articleList: { empty: false, fail: false, pending: false, many: 0, reads: 0 },
   scopeIds: { current: ['a-new', 'a-wip', 'a-done'] },
 }));
 const AUTH_USER = { user: { id: 'user-1' }, loading: false };
@@ -39,6 +41,16 @@ vi.mock('@/services/articleScopeService', () => ({
 
 vi.mock('@/services/articlesService', () => ({
   fetchProjectArticles: async () => {
+    articleList.reads += 1;
+    if (articleList.pending) return new Promise(() => {});
+    if (articleList.many) {
+      return {
+        ok: true,
+        data: Array.from({ length: articleList.many }, (_, i) => ({
+          id: `m${i}`, title: `Article ${i}`, authors: [], publication_year: 2020, created_at: '2026-01-01T00:00:00Z',
+        })),
+      };
+    }
     if (articleList.fail) return { ok: false, error: new Error('rows failed') };
     return {
       ok: true,
@@ -58,20 +70,13 @@ vi.mock('@/hooks/extraction/useActiveTemplateStructure', () => ({
 }));
 vi.mock('@/hooks/extraction/useArticleExtractionValues', () => ({
   useArticleExtractionValues: () => ({
-    valuesByArticle: new Map([
-      ['a-wip', { instances: [{ id: 'i1' }], values: 'a-wip' }],
-      ['a-done', { instances: [{ id: 'i2' }], values: 'a-done' }],
-    ]),
+    valuesByArticle: new Map(facts.current),
     isUnavailable: false, refetch: valuesRefetch, ...values,
   }),
 }));
 
-// Progress is keyed by the article id smuggled through `values`, so each row
-// lands in a known Start / Continue / View state.
-vi.mock('@/lib/qa/scopedProgress', () => ({
-  scopedRowProgress: (_s: unknown, _e: unknown, _i: unknown, values: string) =>
-    progressById.get(values) ?? 0,
-}));
+// The share of an article in progress; its rule has its own tests.
+vi.mock('@/lib/qa/scopedProgress', () => ({ scopedRowProgress: () => 40 }));
 
 const { activeBatches, batchDetail } = vi.hoisted(() => ({
   activeBatches: { data: undefined as unknown },
@@ -80,7 +85,7 @@ const { activeBatches, batchDetail } = vi.hoisted(() => ({
 vi.mock('@/hooks/extraction/useExtractionBatches', () => ({
   useActiveBatches: () => ({ data: activeBatches.data }),
   useBatchDetail: () => ({ data: batchDetail.data }),
-  useStartBatch: () => ({ mutate: vi.fn(), isPending: false }),
+  useStartBatch: () => ({ mutate: startBatch, isPending: false }),
   useCancelBatch: () => ({ mutate: vi.fn(), isPending: false }),
   useResumeBatch: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -103,14 +108,16 @@ function LocationProbe() {
   );
 }
 
-function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode) {
+interface Over { kind?: ReviewKind; canAnswer?: boolean }
+
+function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode, { kind = 'quality_assessment', canAnswer = true }: Over = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ui = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/list']}>
         <Routes>
-          <Route path="/list" element={<HITLArticleTable kind="quality_assessment" projectId="p1" templateId="t1" scope="all"
-            rowActionHref={(articleId, templateId) => `/qa/${articleId}/${templateId}`}
+          <Route path="/list" element={<HITLArticleTable kind={kind} projectId="p1" templateId="t1" scope="all" canAnswer={canAnswer}
+            rowActionHref={(articleId) => `/open/${articleId}`}
             toolbarActions={toolbarActions} toolbarLeading={toolbarLeading} />} />
           <Route path="*" element={<LocationProbe />} />
         </Routes>
@@ -121,18 +128,25 @@ function renderTable(toolbarActions?: ReactNode, toolbarLeading?: ReactNode) {
   return { rerender: () => view.rerender(ui()), queryClient };
 }
 
+const own = (stage: string | null, over: object = {}) =>
+  ({ stage, finished_by_caller: false, instances: [{ id: 'i' }], values: [], ...over });
+
 const openControl = (title: string) =>
   screen.findByRole('button', { name: `Open assessment for ${title}` });
 
 beforeEach(() => {
-  vi.clearAllMocks(); useAuthMock.mockReturnValue(AUTH_USER); Object.assign(structure, { isLoading: false, isError: false }); Object.assign(values, { isLoading: false, isError: false });
-  progressById.clear();
-  articleList.empty = false;
-  articleList.fail = false;
+  vi.clearAllMocks(); activeBatches.data = undefined; batchDetail.data = undefined; useAuthMock.mockReturnValue(AUTH_USER); Object.assign(structure, { isLoading: false, isError: false }); Object.assign(values, { isLoading: false, isError: false });
+  Object.assign(articleList, { empty: false, fail: false, pending: false, many: 0, reads: 0 });
+  facts.current = [
+    ['a-wip', own('extract', { values: [{}] })],
+    ['a-done', own('extract', { values: [{}], finished_by_caller: true })],
+  ];
   scopeIds.current = ['a-new', 'a-wip', 'a-done'];
-  progressById.set('a-wip', 40);
-  progressById.set('a-done', 100);
 });
+
+const ROW = 'hitl-quality_assessment-row-';
+const row = (id: string) => screen.getByTestId(`${ROW}${id}`);
+const rowIds = () => screen.getAllByTestId(/-row-(?!action)/).map((el) => el.dataset.testid!.split('-row-')[1]);
 
 describe('HITLArticleTable rows', () => {
   it('opens the article when the row control is clicked', async () => {
@@ -142,7 +156,7 @@ describe('HITLArticleTable rows', () => {
     await user.click(await openControl('Half done'));
 
     await waitFor(() =>
-      expect(screen.getByTestId('probe-pathname')).toHaveTextContent('/qa/a-wip/t1'),
+      expect(screen.getByTestId('probe-pathname')).toHaveTextContent('/open/a-wip'),
     );
   });
 
@@ -154,7 +168,7 @@ describe('HITLArticleTable rows', () => {
     await user.keyboard(key);
 
     await waitFor(() =>
-      expect(screen.getByTestId('probe-pathname')).toHaveTextContent('/qa/a-done/t1'),
+      expect(screen.getByTestId('probe-pathname')).toHaveTextContent('/open/a-done'),
     );
   });
 
@@ -172,7 +186,7 @@ describe('HITLArticleTable rows', () => {
     ).toBeNull();
   });
 
-  it('labels the action Start, Continue or View by progress', async () => {
+  it('labels the action Start, Continue or View by status', async () => {
     renderTable();
     await openControl('Fresh article');
 
@@ -183,6 +197,20 @@ describe('HITLArticleTable rows', () => {
     expect(action('a-done')).toHaveAccessibleName('View');
   });
 
+  it('offers only View to somebody who may not answer', async () => {
+    renderTable(undefined, undefined, { canAnswer: false });
+    await openControl('Fresh article');
+    for (const id of ['a-new', 'a-wip', 'a-done']) {
+      expect(screen.getByTestId(`hitl-quality_assessment-row-action-${id}`)).toHaveAccessibleName('View');
+    }
+  });
+
+  it('names the extraction in the extraction list', async () => {
+    renderTable(undefined, undefined, { kind: 'extraction' });
+    expect(await screen.findByRole('button', { name: 'Open extraction for Half done' })).toBeInTheDocument();
+    expect(screen.getByTestId('hitl-extraction-row-a-wip')).toBeInTheDocument();
+  });
+
   it('shows an em dash for missing authors and year', async () => {
     renderTable();
     await openControl('Fresh article');
@@ -190,6 +218,85 @@ describe('HITLArticleTable rows', () => {
     const row = screen.getByTestId('hitl-quality_assessment-row-a-new');
     expect(within(row).getAllByText('—')).toHaveLength(2);
     expect(within(row).queryByText('N/A')).toBeNull();
+  });
+});
+
+describe('HITLArticleTable status', () => {
+  beforeEach(() => {
+    facts.current = [
+      ['a-new', own('consensus', { values: [{}] })],
+      ['a-wip', own('extract', { values: [{}] })],
+      ['a-done', own('finalized')],
+    ];
+  });
+
+  it('shows the stage once there is one, and the caller own share before it', async () => {
+    renderTable();
+    await openControl('Half done');
+    expect(within(row('a-new')).getByText('In consensus')).toBeInTheDocument();
+    expect(within(row('a-wip')).getByText('In progress · 40%')).toBeInTheDocument();
+    expect(within(row('a-done')).getByText('Published')).toBeInTheDocument();
+  });
+
+  it('says nothing of an article that only a colleague opened or answered', async () => {
+    facts.current = [['a-wip', own('extract')]];
+    renderTable();
+    await openControl('Half done');
+    expect(within(row('a-wip')).getByText('To do')).toBeInTheDocument();
+    expect(screen.getByTestId('hitl-quality_assessment-row-action-a-wip')).toHaveAccessibleName('Start');
+  });
+
+  it('filters by status, and a filter that matches nothing offers to clear it', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await openControl('Half done');
+    await user.click(screen.getByRole('button', { name: /^filter/i }));
+    await user.click(await screen.findByRole('button', { name: 'Status' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Published' }));
+    expect(rowIds()).toEqual(['a-done']);
+    await user.click(screen.getByRole('checkbox', { name: 'Published' }));
+    await user.click(screen.getByRole('checkbox', { name: 'You finished' }));
+    expect(await screen.findByText(t('extraction', 'tableNoArticles'))).toBeInTheDocument();
+    await user.keyboard('{Escape}{Escape}');
+    await user.click(screen.getByRole('button', { name: t('extraction', 'tableClearFilters') }));
+    expect(rowIds()).toHaveLength(3);
+  });
+
+  it('sorts in the order an article goes through the statuses', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await openControl('Half done');
+    const status = screen.getByRole('button', { name: t('shared', 'listSortBy').replace('{{label}}', 'Status') });
+    await user.click(status);
+    expect(rowIds()).toEqual(['a-done', 'a-new', 'a-wip']);
+    await user.click(status);
+    expect(rowIds()).toEqual(['a-wip', 'a-new', 'a-done']);
+  });
+
+  it('explains every status from a button big enough to hit', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await openControl('Half done');
+    const legend = screen.getByRole('button', { name: t('hitl', 'statusLegend') });
+    expect(legend).toHaveClass('h-6', 'w-6');
+    await user.click(legend);
+    for (const word of ['To do', 'In progress', 'You finished', 'In consensus', 'Published']) {
+      expect((await screen.findAllByRole('term')).map((el) => el.textContent)).toContain(word);
+    }
+  });
+});
+
+describe('HITLArticleTable with thousands of articles', () => {
+  it('mounts only the rows near the viewport, each with its place in the whole list', async () => {
+    articleList.many = 3000;
+    scopeIds.current = Array.from({ length: 3000 }, (_, i) => `m${i}`);
+    renderTable();
+    expect((await screen.findAllByTestId(/-row-m\d+$/)).length).toBeLessThan(60);
+    expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '3001');
+    expect(row('m0')).toHaveAttribute('aria-rowindex', '2');
+    // Select all still means all of them.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all articles' }));
+    expect(await screen.findByText('3000 selected')).toBeInTheDocument();
   });
 });
 
@@ -203,7 +310,7 @@ describe('HITLArticleTable progress states', () => {
   ])('%s', async (_name, failing, failedRefetch, otherRefetch) => {
     failing.isError = true;
     renderTable();
-    expect(await screen.findByText(t('extraction', 'errorLoadProgress'))).toBeInTheDocument();
+    expect(await screen.findByText(t('hitl', 'progressError'))).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: retryName }));
     expect(failedRefetch).toHaveBeenCalledTimes(1);
     expect(otherRefetch).not.toHaveBeenCalled();
@@ -261,7 +368,7 @@ describe('HITLArticleTable leading toolbar slot', () => {
   it('keeps the leading slot when progress fails', async () => {
     values.isError = true;
     renderTable(undefined, LEADING);
-    expect(await screen.findByText(t('extraction', 'errorLoadProgress'))).toBeInTheDocument();
+    expect(await screen.findByText(t('hitl', 'progressError'))).toBeInTheDocument();
     expect(screen.getByTestId('leading')).toBeInTheDocument();
   });
 
@@ -334,7 +441,37 @@ describe('HITLArticleTable selection', () => {
 });
 
 describe('HITLArticleTable scope', () => {
-  it('a selected report that left the scope never reaches the batch bar', async () => {
+  it('reads the rows once', async () => {
+    renderTable();
+    await openControl('Half done');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(articleList.reads).toBe(1);
+  });
+
+  it('shows a skeleton, not an empty list, while the rows load', async () => {
+    articleList.pending = true;
+    renderTable();
+    expect(await screen.findByTestId('hitl-quality_assessment-table-loading')).toBeInTheDocument();
+    expect(screen.queryByText(t('hitl', 'noArticlesTitle'))).toBeNull();
+  });
+
+  it('starts ONE batch with every selected article that is still in scope', async () => {
+    const user = userEvent.setup();
+    const view = renderTable();
+    await openControl('Half done');
+    await user.click(screen.getByRole('checkbox', { name: 'Select all articles' }));
+    scopeIds.current = ['a-wip', 'a-new'];
+    await view.queryClient.invalidateQueries();
+    await waitFor(() => expect(screen.queryByTestId(`${ROW}a-done`)).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Run AI' }));
+    await user.click(await screen.findByRole('button', { name: t('aiBatch', 'confirmRun') }));
+    expect(startBatch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ article_ids: ['a-new', 'a-wip'] }),
+      expect.any(Object),
+    );
+  });
+
+  it('a selected article that left the scope never reaches the batch bar', async () => {
     const user = userEvent.setup();
     const view = renderTable();
     await openControl('Half done');
@@ -347,7 +484,7 @@ describe('HITLArticleTable scope', () => {
     expect(await screen.findByText('1 selected')).toBeInTheDocument();
   });
 
-  it('lists only the reports of the scope', async () => {
+  it('lists only the articles of the scope', async () => {
     scopeIds.current = ['a-wip', 'a-done'];
     renderTable();
     expect(await openControl('Half done')).toBeInTheDocument();
@@ -367,7 +504,7 @@ describe('HITLArticleTable scope', () => {
     const user = userEvent.setup();
     renderTable();
     await user.click(await openControl('Half done'));
-    await waitFor(() => expect(screen.getByTestId('probe-pathname')).toHaveTextContent('/qa/a-wip/t1'));
+    await waitFor(() => expect(screen.getByTestId('probe-pathname')).toHaveTextContent('/open/a-wip'));
     expect(screen.getByTestId('probe-search')).toHaveTextContent('?scope=all');
   });
 });

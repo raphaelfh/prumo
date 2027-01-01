@@ -30,10 +30,11 @@ import {ToggleGroup, ToggleGroupItem} from '@/components/ui/toggle-group';
 import {useClearMyEngine, useLlmEngine, useSetMyEngine} from '@/hooks/extraction/useLlmEngine';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {useMyConnections, useProviders} from '@/hooks/user/useLlmConnections';
+import {useReturnState} from '@/hooks/useWayBack';
+import {hasKeyFor} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
+import {INTEGRATIONS_HREF} from '@/lib/routes';
 import type {LlmEngineCatalogEntry, LlmEngineRead} from '@/services/llmEngineService';
-
-const INTEGRATIONS_ROUTE = '/settings?tab=integrations';
 
 type Availability = LlmEngineRead['availability'][string];
 const TAG_COPY: Record<NonNullable<Availability>, 'tagYourKey' | 'tagProjectKey' | 'tagPrumo'> = {
@@ -94,6 +95,7 @@ export function EngineGear({projectId}: {projectId: string}) {
     const {isManager} = useProjectMemberRole(projectId);
     const providers = useProviders();
     const mine = useMyConnections();
+    const returnState = useReturnState();
     const read = engine.data;
     const locked = Boolean(read && !read.default.user_choice_allowed && !isManager);
     const providerLabel = (id: string) => providers.data?.find((p) => p.id === id)?.label ?? id;
@@ -101,7 +103,7 @@ export function EngineGear({projectId}: {projectId: string}) {
     // Only a CATALOGUE row can be "needs a key": `openai_compatible` has no
     // catalogue entries — its availability tracks the viewer's own hosts,
     // which the noHostsLink covers instead.
-    const needsKey = Boolean(read?.catalog.some((e) => (read.availability[e.provider] ?? null) === null));
+    const needsKey = Boolean(read?.catalog.some((e) => !hasKeyFor(read, e.provider)));
     const tooltip =
         engine.isPending || !read
             ? t('llmConnections', 'gearLoading')
@@ -273,11 +275,11 @@ export function EngineGear({projectId}: {projectId: string}) {
                         </CommandList>
                         <div className="flex items-center justify-between gap-2 border-t border-border/40 px-3 py-2 text-[12px]">
                             {needsKey ? (
-                                <GuardedLink to={INTEGRATIONS_ROUTE} className="text-primary hover:underline">
+                                <GuardedLink to={INTEGRATIONS_HREF} state={returnState} className="text-primary hover:underline">
                                     {t('llmConnections', 'needsKeyLink')}
                                 </GuardedLink>
                             ) : hosts.length === 0 ? (
-                                <GuardedLink to={INTEGRATIONS_ROUTE} className="text-primary hover:underline">
+                                <GuardedLink to={INTEGRATIONS_HREF} state={returnState} className="text-primary hover:underline">
                                     {t('llmConnections', 'noHostsLink')}
                                 </GuardedLink>
                             ) : (

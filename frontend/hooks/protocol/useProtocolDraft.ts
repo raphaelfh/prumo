@@ -70,8 +70,6 @@ const readOptions = (queryClient: QueryClient, projectId: string, userId: string
   queryKey: protocolKeys.draft(projectId),
   queryFn: ({signal}: {signal: AbortSignal}) => readDraft(queryClient, projectId, userId, signal),
   staleTime: 0,
-  // Offline, it fails and says so, instead of waiting in silence.
-  networkMode: 'always' as const,
 });
 
 /** With today's drafts or question suggestions used: how long to wait before asking again. */
@@ -194,7 +192,6 @@ export function useStartDraft(
     onError: (error) => {
       if (away.current) onRefusedAway?.(error);
     },
-    networkMode: 'always',
   });
 }
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import select
@@ -16,6 +17,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.extraction_workflow import ExtractionReviewerDecision, ExtractionReviewerState
 from app.services.current_run import CurrentRunResolver
+
+#: How a file names a reason; the export dialog says the same (``lib/copy/scope.ts``).
+OMIT_REASON_LABELS: Final[Mapping[str, str]] = {
+    "outside_scope": "Outside the chosen articles",
+    "no_run": "Not started",
+    "pending": "Opened, no answers yet",
+    "extract": "Not finished yet",
+    "consensus": "Finished, not published yet",
+    "cancelled": "Cancelled",
+    "no_decisions_from_reviewer": "No answers from this person",
+}
 
 
 @dataclass(frozen=True, slots=True)

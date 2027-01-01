@@ -1,13 +1,15 @@
 ---
 status: accepted
-last_reviewed: 2026-06-21
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
 # Collapse the extraction `proposal` + `review` stages into a single `extract`
 
 > **Status:** Accepted · Date: 2026-06-21 · Deciders: @raphaelfh
-> **Supersedes:** 0010 · **Superseded by:** N/A
+> **Supersedes:** 0010 · **Superseded by:** 0018 and 0019 (the quality-assessment
+> parts only: both kinds now write per-user decisions and reach `finalized` the same
+> way, and the `/proposals` write endpoint is gone)
 
 ## Context and Problem Statement
 
@@ -71,5 +73,5 @@ scope; the latter is a follow-up phase).
   write path (no per-reviewer blind contract).
 
 See the design spec
-`docs/superpowers/specs/2026-06-21-hitl-lifecycle-alignment-design.md` and the
-Phase-1 plan `docs/superpowers/plans/2026-06-21-hitl-phase1-stage-collapse.md`.
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-lifecycle-alignment-design.md` and the
+Phase-1 plan `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-21-hitl-phase1-stage-collapse.md`.

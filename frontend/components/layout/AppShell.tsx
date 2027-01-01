@@ -28,6 +28,7 @@ import {MobileSidebar} from './MobileSidebar';
 import {PanelToggleButton} from './PanelToggleButton';
 import {PanelTogglePin, PinnedToggle} from './PinnedToggle';
 import {SidePanelSlot} from './SidePanel';
+import {CONTENT_ID, SkipToContent} from './SkipToContent';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import {useShellLocation} from '@/hooks/useShellLocation';
@@ -71,7 +72,8 @@ export const AppShell: React.FC = () => {
         data-rail={sidebarCollapsed ? 'hidden' : 'shown'}
         className="group/shell relative flex h-dvh overflow-clip bg-background print:h-auto print:overflow-visible"
       >
-        {/* First, so Tab goes toggle, sidebar, header, panel toggle, page. */}
+        <SkipToContent />
+        {/* Here, so Tab goes toggle, sidebar, header, panel toggle, page. */}
         <PinnedToggle side="left" ref={leftPin}>
           <PanelToggleButton
             side="left"
@@ -103,7 +105,10 @@ export const AppShell: React.FC = () => {
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar className="h-12 shrink-0" />
           <PanelTogglePin />
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden print:overflow-visible">
+          <main
+            id={CONTENT_ID}
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden focus:outline-hidden print:overflow-visible"
+          >
             <Outlet />
           </main>
         </div>
