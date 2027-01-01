@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
 import { useShellLocation } from '@/hooks/useShellLocation';
@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/lib/copy';
-import {isLanding, PLACE_PARAMS as SCREENING_PLACE} from '@/lib/screening/place';
+import {isLanding, PLACE_PARAMS as SCREENING_PLACE, TO_HEADING} from '@/lib/screening/place';
 import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
@@ -102,6 +102,9 @@ export function SectionViewSwitcher() {
   const counts: Record<string, number> = section === 'screening' ? { ...waiting, duplicates: groups } : {};
   const countOf = (view: string) => counts[view] ?? 0;
 
+  /** A view was chosen in the menu, which then does not take the focus back. */
+  const ledFromMenu = useRef(false);
+
   const views = getSectionViews(section).filter((v) => !v.managerOnly || isManager);
   if (views.length === 0) return null;
 
@@ -118,7 +121,8 @@ export function SectionViewSwitcher() {
     const next = new URLSearchParams(searchParams);
     next.set(urlParam, value);
     PLACE_PARAMS[section]?.forEach((name) => next.delete(name));
-    setSearchParams(next, { replace: true });
+    // In Screening the heading of the view takes the focus: Enter is for the button of the page.
+    setSearchParams(next, { replace: true, state: section === 'screening' ? TO_HEADING : null });
   };
 
   const ariaLabel =
@@ -175,11 +179,20 @@ export function SectionViewSwitcher() {
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center">
+          <DropdownMenuContent
+            align="center"
+            onCloseAutoFocus={(event) => {
+              if (ledFromMenu.current) event.preventDefault();
+              ledFromMenu.current = false;
+            }}
+          >
             {views.map(({ value, label }) => (
               <DropdownMenuItem
                 key={value}
-                onSelect={() => select(value)}
+                onSelect={() => {
+                  ledFromMenu.current = section === 'screening';
+                  select(value);
+                }}
                 aria-current={active === value}
                 className="gap-1.5 [@media(pointer:coarse)]:min-h-11"
               >

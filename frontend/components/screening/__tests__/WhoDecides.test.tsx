@@ -163,9 +163,12 @@ describe('WhoDecides', () => {
     await user.click(await radio(TA, TWO));
 
     expect(await radio(TA, TWO)).toHaveAccessibleDescription(
-      'What Cochrane asks for at full text. Settle differences together.',
+      'Finds more studies than one person. Settle differences together.',
     );
     expect(screen.queryByText(/finds fewer studies/)).toBeNull();
+
+    await user.click(await radio(FT, TWO));
+    expect(await radio(FT, TWO)).toHaveAccessibleDescription('What Cochrane asks for. Settle differences together.');
   });
 
   it('offers no AI choice with an API that has none', async () => {

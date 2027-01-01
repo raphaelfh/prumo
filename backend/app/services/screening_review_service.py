@@ -716,18 +716,21 @@ class ScreeningReviewService:
         state = snapshot.state
         mine = next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
         seated = mine is not None  # the seat rule: a decision on this record
-        peers = (
-            [d for d in snapshot.decisions if d.reviewer_id != viewer_id]
-            if reveals_peers(
-                state,
-                seated=seated,
-                is_arbitrator=roles.can_arbitrate,
-                can_review=roles.can_review,
-            )
-            else []
-        )
-        names = await profile_names(self.db, {d.reviewer_id for d in peers}) if peers else {}
         outcome = state.outcome
+        reveals = reveals_peers(
+            state,
+            seated=seated,
+            is_arbitrator=roles.can_arbitrate,
+            can_review=roles.can_review,
+        )
+        peers = [d for d in snapshot.decisions if d.reviewer_id != viewer_id] if reveals else []
+        settled_by = (
+            snapshot.ruling.decided_by
+            if reveals and snapshot.ruling and outcome and outcome.kind == "arbitrated"
+            else None
+        )
+        people = {d.reviewer_id for d in peers} | ({settled_by} if settled_by else set())
+        names = await profile_names(self.db, people) if people else {}
         # Changing an outcome is closed to a viewer, and at title/abstract once full text is
         # answered. A first answer on a record without an outcome replaces none.
         may_write = roles.can_review and not (
@@ -764,6 +767,7 @@ class ScreeningReviewService:
                     reasons_differ=outcome.reasons_differ,
                     settled_by_me=snapshot.ruling is not None
                     and snapshot.ruling.decided_by == viewer_id,
+                    settled_by_name=names.get(settled_by) if settled_by else None,
                 )
                 if outcome is not None
                 else None
