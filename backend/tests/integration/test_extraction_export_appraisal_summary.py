@@ -302,7 +302,7 @@ async def test_qa_out_of_scope_domain_reads_not_applicable_end_to_end(
     assert (kept.value_text, kept.out_of_scope) == ("High", True)
 
     # 2. The publication Articles sheet: both root domains land there, their
-    # "Risk of bias" columns in walk order (the second deduplicated); the
+    # "Risk of bias" columns in walk order, each named by its domain; the
     # recorded out-of-scope value shows the scope marker (D7).
     pub = load_workbook(
         __import__("io").BytesIO(
@@ -310,7 +310,10 @@ async def test_qa_out_of_scope_domain_reads_not_applicable_end_to_end(
         )
     )
     header, row = list(pub["Articles"].iter_rows(values_only=True))[:2]
-    rob1, rob2 = header.index("Risk of bias"), header.index("Risk of bias (2)")
+    rob1, rob2 = (
+        header.index(f"{fx.domain1_label}: Risk of bias"),
+        header.index(f"{fx.domain2_label}: Risk of bias"),
+    )
     assert row[rob2] == "NA*"
     # 3. The in-scope section is not touched.
     assert row[rob1] == "Low"

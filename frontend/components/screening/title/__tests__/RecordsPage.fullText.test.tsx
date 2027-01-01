@@ -118,7 +118,7 @@ describe('RecordsPage at full text', () => {
   it("nothing left: the included reports, or the colleague's number", async () => {
     const first = openFull([excluded(1)]);
     expect(await heading('You are done')).toBeInTheDocument();
-    expect(await screen.findByRole('link', {name: 'Open included reports'})).toBeInTheDocument();
+    expect(await screen.findByRole('link', {name: 'Open included articles'})).toBeInTheDocument();
     first.unmount();
     clearAnswerQueues();
 
@@ -183,18 +183,10 @@ describe('RecordsPage at full text', () => {
   });
 
   it('Add PDFs opens the batch dialog with every row; a viewer has no button', async () => {
-    const matched: unknown[] = [];
     const first = openFull([report({title: 'With one'}), report({title: 'Lost', has_pdf: false}), excluded(1, {title: 'Out'})]);
-    server.use(
-      http.post('*/api/v1/projects/:projectId/articles/match-files', async ({request: asked}) => {
-        matched.push(await asked.json());
-        return ok({results: [{index: 0, filename: 'a.pdf', status: 'unmatched', candidates: []}]});
-      }),
-    );
     await first.user.click(await screen.findByRole('button', {name: 'Add PDFs'}));
     const dialog = await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
     await first.user.upload(within(dialog).getByLabelText('Select PDFs'), new File(['x'], 'a.pdf', {type: 'application/pdf'}));
-    await waitFor(() => expect(matched).toHaveLength(1));
     await first.user.click(await within(dialog).findByRole('combobox', {name: 'Report for a.pdf'}));
     for (const name of ['With one', 'Lost', 'Out']) {
       expect(await screen.findByRole('option', {name: new RegExp(name)})).toBeInTheDocument();

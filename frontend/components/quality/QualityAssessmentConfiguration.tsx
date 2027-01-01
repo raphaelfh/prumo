@@ -18,6 +18,7 @@
 import { useState } from "react";
 import { Loader2, ShieldCheck } from "lucide-react";
 
+import { ErrorState } from "@/components/patterns/ErrorState";
 import {
   Card,
   CardContent,
@@ -30,7 +31,6 @@ import { Switch } from "@/components/ui/switch";
 import { t } from "@/lib/copy";
 import {
   useHITLProjectTemplates,
-  type GlobalTemplate,
   type ProjectTemplate,
 } from "@/hooks/hitl/useHITLProjectTemplates";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -39,6 +39,7 @@ import { ManagerReviewVisibilityToggle } from "@/components/runs/ManagerReviewVi
 import { TemplateInstructionControl } from "@/components/extraction/TemplateInstructionControl";
 import { TemplateInstructionPane } from "@/components/extraction/TemplateInstructionPane";
 import { TemplateConfigPublishControls } from "@/components/extraction/template-config/TemplateConfigPublishControls";
+import { publishBlockersOf } from "@/components/extraction/template-config/publishBlockers";
 
 interface Props {
   projectId: string;
@@ -50,13 +51,13 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
     globalTemplates,
     loading,
     error,
-    cloneTemplate,
+    retry,
+    enableTemplate,
     setTemplateActive,
     isTemplateImported,
   } = useHITLProjectTemplates({
     projectId,
     kind: "quality_assessment",
-    includeInactive: true,
   });
 
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -83,17 +84,7 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
 
   const enabledCount = templates.filter((tpl) => tpl.is_active).length;
 
-  const findInactiveClone = (
-    globalTemplateId: string,
-  ): ProjectTemplate | undefined =>
-    templates.find(
-      (tpl) =>
-        tpl.global_template_id === globalTemplateId && tpl.is_active === false,
-    );
-
-  // Hoisted out of `toggle`, which used to compute it inline: the row now needs
-  // the same id to mount the instruction and publish controls, and two copies
-  // of an "active clone" predicate is how they drift.
+  // One "active clone" predicate for the toggle and for the row's controls.
   const findActiveClone = (
     globalTemplateId: string,
   ): ProjectTemplate | undefined =>
@@ -102,37 +93,19 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
         tpl.global_template_id === globalTemplateId && tpl.is_active === true,
     );
 
-  const toggle = (global: GlobalTemplate, nextEnabled: boolean) => {
-    setPendingId(global.id);
-    const doToggle = async () => {
-      if (nextEnabled) {
-        const inactiveClone = findInactiveClone(global.id);
-        if (inactiveClone) {
-          await setTemplateActive(inactiveClone.id, true);
-        } else {
-          await cloneTemplate(global.id);
-        }
-      } else {
-        const active = findActiveClone(global.id);
-        if (active) {
-          await setTemplateActive(active.id, false);
-        }
-      }
-    };
-    void doToggle().finally(() => setPendingId(null));
+  const toggle = (globalId: string, nextEnabled: boolean) => {
+    const active = findActiveClone(globalId);
+    setPendingId(globalId);
+    const write = nextEnabled
+      ? enableTemplate(globalId)
+      : active
+        ? setTemplateActive(active.id, false)
+        : Promise.resolve(false);
+    void write.finally(() => setPendingId(null));
   };
 
   if (error) {
-    return (
-      <Card className="border-destructive/40 bg-destructive/5">
-        <CardHeader>
-          <CardTitle className="text-base text-destructive">
-            {t("qa", "configHeader")}
-          </CardTitle>
-          <CardDescription>{error}</CardDescription>
-        </CardHeader>
-      </Card>
-    );
+    return <ErrorState title={t("qa", "toolsErrorTitle")} message={t("hitl", "tryAgainBody")} onRetry={retry} />;
   }
 
   return (
@@ -145,11 +118,13 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
             </CardTitle>
             <CardDescription>{t("qa", "configurationDesc")}</CardDescription>
           </div>
-          <span className="rounded-full border border-border/50 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-            {t("qa", "configCountFormat")
-              .replace("{{enabled}}", String(enabledCount))
-              .replace("{{total}}", String(globalTemplates.length))}
-          </span>
+          {!loading && (
+            <span className="rounded-full border border-border/50 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              {t("qa", "configCountFormat")
+                .replace("{{enabled}}", String(enabledCount))
+                .replace("{{total}}", String(globalTemplates.length))}
+            </span>
+          )}
         </div>
       </CardHeader>
       <CardContent>
@@ -200,7 +175,7 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                     ) : null}
                     <Switch
                       checked={enabled}
-                      onCheckedChange={(value) => toggle(global, value)}
+                      onCheckedChange={(value) => toggle(global.id, value)}
                       disabled={isPending}
                       aria-label={`${enabled ? t("qa", "configToggleDisable") : t("qa", "configToggleEnable")} ${global.name}`}
                       data-testid={`hitl-quality_assessment-config-toggle-${global.id}`}
@@ -242,6 +217,17 @@ export function QualityAssessmentConfiguration({ projectId }: Props) {
                           diffSheetOpen={diffSheetFor === activeClone.id}
                           onDiffSheetOpenChange={(open) =>
                             setDiffSheetFor(open ? activeClone.id : null)
+                          }
+                          // A tool's questions are fixed: only its AI
+                          // instruction is edited here.
+                          blockers={publishBlockersOf({
+                            entityTypes: [],
+                            saves: [],
+                            instructionUnsaved:
+                              (drafts[activeClone.id] ?? null) !== null,
+                          })}
+                          onShowInGrid={() =>
+                            setInstructionOpenFor(activeClone.id)
                           }
                         />
                       </div>

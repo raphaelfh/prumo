@@ -67,6 +67,7 @@ from app.models.extraction import (
 )
 from app.models.extraction_instance import ExtractionInstance
 from app.models.extraction_versioning import TemplateKind
+from app.seed_answers import PROBAST_SIGNALING, QUADAS2_SIGNALING
 from app.seed_instruction_defaults import (
     CHARMS_INSTRUCTION,
     CHARMS_MM_INSTRUCTION,
@@ -202,12 +203,16 @@ _ET_MODEL_OBS = UUID("000c000e-0000-0000-0000-000000000000")
 _CHARMS_RETIRED_FIELDS = frozenset(
     {"native_valve_endocarditis", "valve_affected", "characteristic_4", "characteristic_5"}
 )
-# Values, CIs and p-values that apply only when their "reported?" answer is yes.
+# Values, CIs, p-values and types that apply only when their "reported?" answer is
+# yes, and the "(Specify)" text of an "Other measures" answer.
 _CHARMS_CONDITIONAL_FIELDS = frozenset(
     {
         *("calibration_slope_value", "calibration_slope_ci", "calibration_in_large_value"),
         *("calibration_in_large_ci", "hosmer_lemeshow_p_value", "c_statistic_value"),
         *("c_statistic_ci", "d_statistic_value", "d_statistic_ci", "log_rank_test_p_value"),
+        *("r_squared_value", "r_squared_ci", "r_squared_type", "brier_score_value"),
+        *("brier_score_ci", "calibration_other_specify", "discrimination_other_specify"),
+        "overall_other_specify",
     }
 )
 
@@ -295,15 +300,9 @@ _MM_DEFINITION = (
 _YES_NO = ["Yes", "No"]
 _YES_NO_UNCLEAR = ["Yes", "No", "Unclear"]
 
-# PROBAST signaling-question answer set (Y / Probably Yes / Probably No / N).
-# Classic PROBAST keeps "NI"/"NA" as coded dispositions (the marker, and the
-# not_applicable opt-in). PROBAST+AI 2.1.0 has its own five-answer list.
-_PROBAST_SIGNALING = ["Y", "PY", "PN", "N"]
 # PROBAST domain judgment set
 _PROBAST_JUDGMENT = ["Low", "High", "Unclear"]
 
-# QUADAS-2 signaling-question answer set
-_QUADAS2_SIGNALING = ["Y", "N", "Unclear"]
 # QUADAS-2 domain judgment set (same vocabulary as PROBAST)
 _QUADAS2_JUDGMENT = ["Low", "High", "Unclear"]
 
@@ -1485,7 +1484,7 @@ def _signaling(
         sort,
         allowed=allowed,
         allows_not_applicable=(
-            (allowed is _PROBAST_SIGNALING)
+            (allowed is PROBAST_SIGNALING)
             if allows_not_applicable is None
             else allows_not_applicable
         ),
@@ -1617,14 +1616,14 @@ async def seed_probast(session: AsyncSession) -> None:
                 "q1_1_appropriate_data_sources",
                 "Were appropriate data sources used (e.g. cohort, RCT or nested case-control studies)?",
                 0,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_PARTICIPANTS,
                 "q1_2_inclusions_exclusions",
                 "Were all inclusions and exclusions of participants appropriate?",
                 1,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
         ]
     )
@@ -1644,21 +1643,21 @@ async def seed_probast(session: AsyncSession) -> None:
                 "q2_1_predictors_consistent",
                 "Were predictors defined and assessed in a similar way for all participants?",
                 0,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_PREDICTORS,
                 "q2_2_blinded_outcome",
                 "Were predictor assessments made without knowledge of outcome data?",
                 1,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_PREDICTORS,
                 "q2_3_available_at_time",
                 "Are all predictors available at the time the model is intended to be used?",
                 2,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
         ]
     )
@@ -1678,42 +1677,42 @@ async def seed_probast(session: AsyncSession) -> None:
                 "q3_1_outcome_appropriate",
                 "Was the outcome determined appropriately?",
                 0,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_OUTCOME,
                 "q3_2_predefined_or_standard",
                 "Was a pre-specified or standard outcome definition used?",
                 1,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_OUTCOME,
                 "q3_3_excluded_predictors",
                 "Were predictors excluded from the outcome definition?",
                 2,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_OUTCOME,
                 "q3_4_consistent",
                 "Was the outcome defined and determined in a similar way for all participants?",
                 3,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_OUTCOME,
                 "q3_5_blinded_predictors",
                 "Was the outcome determined without knowledge of predictor information?",
                 4,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_OUTCOME,
                 "q3_6_appropriate_interval",
                 "Was the time interval between predictor assessment and outcome determination appropriate?",
                 5,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
         ]
     )
@@ -1733,63 +1732,63 @@ async def seed_probast(session: AsyncSession) -> None:
                 "q4_1_reasonable_sample",
                 "Were there a reasonable number of participants with the outcome?",
                 0,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_2_continuous_handled",
                 "Were continuous and categorical predictors handled appropriately?",
                 1,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_3_all_enrolled_included",
                 "Were all enrolled participants included in the analysis?",
                 2,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_4_missing_data_handled",
                 "Were participants with missing data handled appropriately?",
                 3,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_5_univariable_avoidance",
                 "Was selection of predictors based on univariable analysis avoided?",
                 4,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_6_complexities_accounted",
                 "Were complexities in the data (e.g. censoring, competing risks) accounted for appropriately?",
                 5,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_7_relevant_perf_measures",
                 "Were relevant model performance measures evaluated appropriately?",
                 6,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_8_overfitting_optimism",
                 "Were model overfitting and optimism in performance accounted for?",
                 7,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
             _signaling(
                 _PROBAST_ET_ANALYSIS,
                 "q4_9_predictors_corresponded",
                 "Do predictors and their assigned weights in the final model correspond to the results from the reported multivariable analysis?",
                 8,
-                _PROBAST_SIGNALING,
+                PROBAST_SIGNALING,
             ),
         ]
     )
@@ -1922,21 +1921,21 @@ async def seed_quadas2(session: AsyncSession) -> None:
                 "q1_1_consecutive_or_random",
                 "Was a consecutive or random sample of patients enrolled?",
                 0,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
             _signaling(
                 _QUADAS2_ET_PATIENT_SELECTION,
                 "q1_2_avoided_case_control",
                 "Was a case-control design avoided?",
                 1,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
             _signaling(
                 _QUADAS2_ET_PATIENT_SELECTION,
                 "q1_3_avoided_inappropriate_exclusions",
                 "Did the study avoid inappropriate exclusions?",
                 2,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
         ]
     )
@@ -1956,14 +1955,14 @@ async def seed_quadas2(session: AsyncSession) -> None:
                 "q2_1_blinded_to_reference",
                 "Were the index test results interpreted without knowledge of the reference standard?",
                 0,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
             _signaling(
                 _QUADAS2_ET_INDEX_TEST,
                 "q2_2_threshold_prespecified",
                 "If a threshold was used, was it pre-specified?",
                 1,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
         ]
     )
@@ -1983,14 +1982,14 @@ async def seed_quadas2(session: AsyncSession) -> None:
                 "q3_1_likely_correct_classify",
                 "Is the reference standard likely to correctly classify the target condition?",
                 0,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
             _signaling(
                 _QUADAS2_ET_REFERENCE_STANDARD,
                 "q3_2_blinded_to_index",
                 "Were the reference standard results interpreted without knowledge of the index test?",
                 1,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
         ]
     )
@@ -2010,28 +2009,28 @@ async def seed_quadas2(session: AsyncSession) -> None:
                 "q4_1_appropriate_interval",
                 "Was there an appropriate interval between the index test and reference standard?",
                 0,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
             _signaling(
                 _QUADAS2_ET_FLOW_TIMING,
                 "q4_2_all_received_reference",
                 "Did all patients receive a reference standard?",
                 1,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
             _signaling(
                 _QUADAS2_ET_FLOW_TIMING,
                 "q4_3_same_reference",
                 "Did all patients receive the same reference standard?",
                 2,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
             _signaling(
                 _QUADAS2_ET_FLOW_TIMING,
                 "q4_4_all_included_analysis",
                 "Were all patients included in the analysis?",
                 3,
-                _QUADAS2_SIGNALING,
+                QUADAS2_SIGNALING,
             ),
         ]
     )

@@ -30,10 +30,12 @@ from app.seed import (
     _CHARMS_CONDITIONAL_FIELDS,
     _CHARMS_RETIRED_FIELDS,
     _ET_PARTICIPANTS,
+    _PROBAST_TEMPLATE_ID,
+    _QUADAS2_TEMPLATE_ID,
     converge_charms_global,
 )
 from app.seed_instruction_defaults import CHARMS_INSTRUCTION
-from app.seed_instrument import converge_instrument_codes
+from app.seed_instrument import converge_instrument_codes, converge_signaling_labels
 from app.seed_probast_ai import _PROBAST_AI_TEMPLATE_ID, seed_probast_ai
 from app.services.template_versioning import clone_template
 from tests.integration.conftest import (
@@ -266,6 +268,14 @@ _CONDITIONAL = {
     "d_statistic_value",
     "d_statistic_ci",
     "log_rank_test_p_value",
+    "r_squared_value",
+    "r_squared_ci",
+    "r_squared_type",
+    "brier_score_value",
+    "brier_score_ci",
+    "calibration_other_specify",
+    "discrimination_other_specify",
+    "overall_other_specify",
 }
 
 
@@ -493,3 +503,129 @@ async def test_converge_sees_globals_the_seeders_have_not_flushed(
         )
     ).one()
     assert tuple(row) == ("charms", CHARMS_INSTRUCTION)
+
+
+# ---------------------------------------------------------------------------
+# Answer labels of the signaling questions (classic PROBAST and QUADAS-2)
+# ---------------------------------------------------------------------------
+
+_SIGNALING_LABELS = {
+    _PROBAST_TEMPLATE_ID: {
+        "Y": "Yes",
+        "PY": "Probably yes",
+        "PN": "Probably no",
+        "N": "No",
+    },
+    _QUADAS2_TEMPLATE_ID: {"Y": "Yes", "N": "No", "Unclear": "Unclear"},
+}
+_GLOBAL_OPTIONS_SQL = text(
+    "SELECT f.id, f.name, f.allowed_values FROM public.extraction_fields f "
+    "JOIN public.extraction_entity_types et ON et.id = f.entity_type_id "
+    "WHERE et.template_id = :tid AND f.field_type IN ('select', 'multiselect') "
+    "ORDER BY et.sort_order, f.sort_order, f.id"
+)
+_CLONE_OPTIONS_SQL = text(
+    "SELECT f.id, f.name, f.allowed_values FROM public.extraction_fields f "
+    "JOIN public.extraction_entity_types et ON et.id = f.entity_type_id "
+    "WHERE et.project_template_id = :cid ORDER BY et.sort_order, f.sort_order, f.id"
+)
+_CLONE_VERSIONS_SQL = text(
+    "SELECT v.id, v.version, v.is_active, v.schema, t.config_draft_since "
+    "FROM public.extraction_template_versions v "
+    "JOIN public.project_extraction_templates t ON t.id = v.project_template_id "
+    "WHERE t.id = :cid ORDER BY v.version"
+)
+
+
+async def _plant_code_labels(db: AsyncSession, template_id: UUID) -> None:
+    """The rows a deployed database carries: every label repeats its stored code."""
+    await db.execute(
+        text(
+            "UPDATE public.extraction_fields f SET allowed_values = ("
+            "  SELECT jsonb_agg(jsonb_build_object('value', o->>'value', 'label', o->>'value') "
+            "                   ORDER BY n) "
+            "  FROM jsonb_array_elements(f.allowed_values) WITH ORDINALITY AS x(o, n)) "
+            "FROM public.extraction_entity_types et "
+            "WHERE et.id = f.entity_type_id AND et.template_id = :tid "
+            "AND f.name LIKE 'q%' AND f.field_type = 'select'"
+        ),
+        {"tid": str(template_id)},
+    )
+    await db.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("template_id", list(_SIGNALING_LABELS))
+async def test_old_signaling_labels_upgrade_and_clones_stay(
+    db_session: AsyncSession, template_id: UUID
+) -> None:
+    """A deploy rewrites the catalogue's labels only: the stored codes, the field
+    ids, every other field and every project copy stay as they are."""
+    await _plant_code_labels(db_session, template_id)
+    await clean_project_clones(db_session, SEED.secondary_project)
+    clone = await clone_template(
+        db_session,
+        project_id=SEED.secondary_project,
+        global_template_id=template_id,
+        user_id=SEED.primary_profile,
+        kind=TemplateKind.QUALITY_ASSESSMENT,
+    )
+    await db_session.commit()
+    tid, cid = {"tid": str(template_id)}, {"cid": str(clone.project_template_id)}
+    before = (await db_session.execute(_GLOBAL_OPTIONS_SQL, tid)).all()
+    clone_before = (await db_session.execute(_CLONE_OPTIONS_SQL, cid)).all()
+    versions_before = (await db_session.execute(_CLONE_VERSIONS_SQL, cid)).all()
+    assert clone_before and versions_before
+
+    await converge_signaling_labels(db_session)
+    await db_session.commit()
+
+    after = (await db_session.execute(_GLOBAL_OPTIONS_SQL, tid)).all()
+    labels = _SIGNALING_LABELS[template_id]
+    assert [(r.id, r.name) for r in after] == [(r.id, r.name) for r in before]
+    upgraded = 0
+    for old, new in zip(before, after, strict=True):
+        if new.name.startswith("q"):
+            upgraded += 1
+            assert new.allowed_values == [{"value": v, "label": lab} for v, lab in labels.items()]
+        else:
+            assert new.allowed_values == old.allowed_values, new.name
+    assert upgraded > 0
+    assert (await db_session.execute(_CLONE_OPTIONS_SQL, cid)).all() == clone_before
+    assert (await db_session.execute(_CLONE_VERSIONS_SQL, cid)).all() == versions_before
+
+    await converge_signaling_labels(db_session)
+    await db_session.commit()
+    assert (await db_session.execute(_GLOBAL_OPTIONS_SQL, tid)).all() == after
+
+
+@pytest.mark.asyncio
+async def test_importing_again_after_the_label_upgrade_keeps_the_projects_form(
+    db_session: AsyncSession,
+) -> None:
+    """Importing the same instrument a second time finds the project's own copy and
+    publishes nothing, though the catalogue now spells its answers out."""
+    await _plant_code_labels(db_session, _PROBAST_TEMPLATE_ID)
+    await clean_project_clones(db_session, SEED.secondary_project)
+
+    async def import_it() -> dict[str, str]:
+        clone = await clone_template(
+            db_session,
+            project_id=SEED.secondary_project,
+            global_template_id=_PROBAST_TEMPLATE_ID,
+            user_id=SEED.primary_profile,
+            kind=TemplateKind.QUALITY_ASSESSMENT,
+        )
+        await db_session.commit()
+        return {"cid": str(clone.project_template_id)}
+
+    first = await import_it()
+    options = (await db_session.execute(_CLONE_OPTIONS_SQL, first)).all()
+    versions = (await db_session.execute(_CLONE_VERSIONS_SQL, first)).all()
+
+    await converge_signaling_labels(db_session)
+    await db_session.commit()
+
+    assert await import_it() == first
+    assert (await db_session.execute(_CLONE_OPTIONS_SQL, first)).all() == options
+    assert (await db_session.execute(_CLONE_VERSIONS_SQL, first)).all() == versions

@@ -50,6 +50,7 @@ ENTRYPOINTS = frozenset(
         "main",
         "migrate",
         "seed",
+        "seed_answers",
         "seed_instruction_defaults",
         "seed_instrument",
         "seed_probast_ai",

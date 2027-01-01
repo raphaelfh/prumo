@@ -32,10 +32,6 @@ export function fetchProviders(): Promise<ErrorResult<ProviderRead[]>> {
   return toResult(() => apiClient<ProviderRead[]>('/api/v1/me/providers'), 'llmConnectionsService.fetchProviders');
 }
 
-export function createMyConnection(body: UserConnectionCreateRequest): Promise<ErrorResult<LlmConnectionRead>> {
-  return toResult(() => apiClient<LlmConnectionRead>(ME, {method: 'POST', body}), 'llmConnectionsService.createMyConnection');
-}
-
 export type LlmConnectionVerifyResult = components['schemas']['LlmConnectionVerifyResult'];
 export type LlmConnectionDeleteResult = components['schemas']['LlmConnectionDeleteResult'];
 
@@ -55,14 +51,29 @@ export function verifyMyConnection(id: string): Promise<ErrorResult<LlmConnectio
 
 export type ProjectConnectionCreateRequest = components['schemas']['ProjectConnectionCreateRequest'];
 
-export function createProjectConnection(
-  projectId: string,
-  body: ProjectConnectionCreateRequest,
-): Promise<ErrorResult<LlmConnectionRead>> {
-  return toResult(
-    () => apiClient<LlmConnectionRead>(projectConnectionsPath(projectId), {method: 'POST', body}),
-    'llmConnectionsService.createProjectConnection',
-  );
+/**
+ * What became of a new key: the company took it, could not be asked, or refused it, and then it is not kept
+ * (`refusedKept`: it could not be removed again).
+ */
+export type AddedKey = 'works' | 'unchecked' | 'refused' | 'refusedKept';
+
+/** Stores a key for the caller, or for a project, and asks its company about it once. */
+export function addConnection(
+  projectId: string | null,
+  body: UserConnectionCreateRequest | ProjectConnectionCreateRequest,
+): Promise<ErrorResult<AddedKey>> {
+  const path = projectId === null ? ME : projectConnectionsPath(projectId);
+  const where = 'llmConnectionsService.addConnection';
+  return toResult(async () => {
+    const {id} = await apiClient<LlmConnectionRead>(path, {method: 'POST', body});
+    // It is stored by now: a check that fails to run is no failure to add it.
+    const check = await toResult(() => apiClient<LlmConnectionVerifyResult>(`${path}/${id}/verify`, {method: 'POST'}), where);
+    if (!check.ok) return 'unchecked';
+    if (check.data.validation_status === 'ok') return 'works';
+    if (check.data.error !== 'unauthorized') return 'unchecked';
+    const removed = await toResult(() => apiClient<LlmConnectionDeleteResult>(`${path}/${id}`, {method: 'DELETE'}), where);
+    return removed.ok ? 'refused' : 'refusedKept';
+  }, where);
 }
 
 export function deleteProjectConnection(

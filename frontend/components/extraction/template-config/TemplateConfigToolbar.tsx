@@ -31,6 +31,8 @@ import type {StructuralHistory} from './useStructuralHistory';
 export function TemplateConfigToolbar({
   query,
   onQueryChange,
+  onlyNumbers,
+  onShowAll,
   history,
   matchCount,
   totalCount,
@@ -45,6 +47,9 @@ export function TemplateConfigToolbar({
 }: {
   query: string;
   onQueryChange: (value: string) => void;
+  /** The list was opened on its number questions alone. */
+  onlyNumbers: boolean;
+  onShowAll: () => void;
   /** The surface's one-level Undo/Redo slot (useStructuralHistory). */
   history: StructuralHistory;
   /** Filtered-match count while a search is active; null otherwise. */
@@ -140,6 +145,13 @@ export function TemplateConfigToolbar({
           onClick={history.redo}
         />
       </div>
+
+      {onlyNumbers && (
+        <Button type="button" variant="outline" size="xs" onClick={onShowAll}>
+          {t('templateConfig', 'onlyNumbersChip')}
+          <X className="ml-1 size-3" aria-hidden />
+        </Button>
+      )}
 
       {matchCount !== null && (
         <span className="tabular-nums text-[11px] text-muted-foreground">

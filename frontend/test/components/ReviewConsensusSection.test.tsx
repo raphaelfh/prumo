@@ -33,7 +33,7 @@ function config(over: Record<string, unknown> = {}) {
   return {scope_kind: 'system_default', scope_id: null, reviewer_count: 1, consensus_rule: 'unanimous', arbitrator_id: null, inherited: true, ...over};
 }
 
-function mockConfig(state: {data?: unknown; isLoading?: boolean; isError?: boolean}) {
+function mockConfig(state: {data?: unknown; isLoading?: boolean; isError?: boolean; refetch?: () => void}) {
   vi.mocked(hitl.useProjectHitlConfig).mockReturnValue({isLoading: false, isError: false, ...state} as never);
 }
 
@@ -69,6 +69,23 @@ describe('ReviewConsensusSection', () => {
       expect(screen.queryByText(consensus.currentSystemDefault)).toBeNull();
       view.unmount();
     }
+  });
+
+  it('offers Try again, never the default values, when the settings cannot be read', async () => {
+    const refetch = vi.fn();
+    mockConfig({isError: true, refetch});
+    render(<ReviewConsensusSection projectId="p1" />);
+    expect(screen.getByText(consensus.loadErrorTitle)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: consensus.saveProjectDefault})).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: /try again/i}));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not say there are no templates when they cannot be read', () => {
+    vi.mocked(useProjectTemplates).mockReturnValue({data: undefined, isError: true, refetch: vi.fn()} as never);
+    render(<ReviewConsensusSection projectId="p1" />);
+    expect(screen.getByText(consensus.loadErrorTitle)).toBeInTheDocument();
+    expect(screen.queryByText(consensus.templatesEmpty)).toBeNull();
   });
 
   it('renders the project-default skeleton as h-8 rows inside the group', () => {

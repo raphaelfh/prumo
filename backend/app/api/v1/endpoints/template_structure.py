@@ -36,7 +36,12 @@ from sqlalchemy.exc import DBAPIError
 from app.api.deps.security import require_project_manager
 from app.api.v1.endpoints._integrity import DEADLOCK_RETRY_DETAIL, is_deadlock
 from app.core.deps import DbSession
+from app.core.error_handler import AppError
 from app.schemas.common import ApiResponse
+from app.schemas.hitl_session import (
+    TemplateStructureRefusalCode,
+    TemplateStructureRefusalResponse,
+)
 from app.schemas.template_structure import (
     SectionCreateRequest,
     SectionDeleteResponse,
@@ -78,7 +83,19 @@ from app.services.template_section_service import (
     update_section,
 )
 
-router = APIRouter()
+router = APIRouter(
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "model": TemplateStructureRefusalResponse,
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded",
+        }
+    }
+)
+
+
+def _refused(code: TemplateStructureRefusalCode, exc: Exception) -> AppError:
+    """A 409 that says which refusal it is: the editor has a sentence for each."""
+    return AppError(code=code, message=str(exc), status_code=status.HTTP_409_CONFLICT)
 
 
 async def _claim_lock(db: DbSession, project_id: UUID, template_id: UUID, user_sub: UUID) -> None:
@@ -127,7 +144,7 @@ async def create_template_field(
     except (ProjectTemplateNotFoundError, EntityTypeNotFoundError) as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except DuplicateFieldNameError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise _refused(TemplateStructureRefusalCode.DUPLICATE_FIELD_NAME, e) from e
     except DBAPIError as e:
         if is_deadlock(e):
             raise HTTPException(status_code=409, detail=DEADLOCK_RETRY_DETAIL) from e
@@ -168,12 +185,12 @@ async def update_template_field(
     except (ProjectTemplateNotFoundError, FieldNotFoundError) as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except DuplicateFieldNameError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise _refused(TemplateStructureRefusalCode.DUPLICATE_FIELD_NAME, e) from e
     except DuplicateEntityKeyError as e:
         # 409, matching the name-collision sibling: another row already
         # holds the section's one identity slot, and the caller can retry
         # after clearing it.
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise _refused(TemplateStructureRefusalCode.DUPLICATE_ENTITY_KEY, e) from e
     except DBAPIError as e:
         if is_deadlock(e):
             raise HTTPException(status_code=409, detail=DEADLOCK_RETRY_DETAIL) from e
@@ -208,7 +225,7 @@ async def delete_template_field(
     except (ProjectTemplateNotFoundError, FieldNotFoundError) as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except FieldInUseError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise _refused(TemplateStructureRefusalCode.FIELD_IN_USE, e) from e
     except DBAPIError as e:
         if is_deadlock(e):
             raise HTTPException(status_code=409, detail=DEADLOCK_RETRY_DETAIL) from e
@@ -250,7 +267,7 @@ async def move_template_field(
     except (ProjectTemplateNotFoundError, FieldNotFoundError) as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except DuplicateFieldNameError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise _refused(TemplateStructureRefusalCode.DUPLICATE_FIELD_NAME, e) from e
     except CrossTemplateMoveError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except DBAPIError as e:
@@ -376,7 +393,7 @@ async def update_template_section(
     except (SectionEntryLabelCardinalityError, SectionOwnsChildrenError) as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except SectionCardinalityInUseError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise _refused(TemplateStructureRefusalCode.SECTION_CARDINALITY_IN_USE, e) from e
     except DBAPIError as e:
         if is_deadlock(e):
             raise HTTPException(status_code=409, detail=DEADLOCK_RETRY_DETAIL) from e
@@ -412,7 +429,7 @@ async def delete_template_section(
     except (ProjectTemplateNotFoundError, SectionNotFoundError) as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except SectionInUseError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise _refused(TemplateStructureRefusalCode.SECTION_IN_USE, e) from e
     except DBAPIError as e:
         if is_deadlock(e):
             raise HTTPException(status_code=409, detail=DEADLOCK_RETRY_DETAIL) from e

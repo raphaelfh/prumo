@@ -11,19 +11,11 @@ vi.mock('@/services/templateService', () => ({
   updateSection: vi.fn(),
   republishTemplateVersion: vi.fn(),
 }));
-// Same reason, for the entry-key control (0059): useUpdateTemplateField
-// reaches extractionFieldService, which imports the API client and with it
-// the Supabase client. That client builds at MODULE scope and throws
-// "supabaseUrl is required" without VITE_SUPABASE_URL — so an unmocked
-// import fails the whole SUITE at load time in any env without a .env,
-// which is exactly what CI is.
-vi.mock('@/services/extractionFieldService', () => ({
-  updateField: vi.fn(),
-}));
-// Same reason again: with nothing selected the inspector renders the template
+// With nothing selected the inspector renders the template
 // pane, whose instruction editor reads through templateInstructionService.
 // No test here renders that state (TemplateInspectorTemplatePane.test.tsx
-// does), but the import alone builds the client.
+// does), but the import alone builds the Supabase client, which throws at MODULE
+// scope in any env without a .env, CI included.
 vi.mock('@/services/templateInstructionService', () => ({
   getTemplateInstruction: vi.fn(),
   updateTemplateInstruction: vi.fn(),
@@ -31,10 +23,11 @@ vi.mock('@/services/templateInstructionService', () => ({
 
 import {toast} from 'sonner';
 
-import {PgError} from '@/lib/error-utils';
+import {TemplateWriteRefusal} from '@/services/templateRefusals';
 import {updateSection} from '@/services/templateService';
+import type {FieldSave} from '@/stores/templateSaves';
 
-import {TemplateInspector, type SaveFieldHandler} from './TemplateInspector';
+import {TemplateInspector} from './TemplateInspector';
 import {
   buildTemplateTree,
   type GridSection,
@@ -135,6 +128,14 @@ const moveTargets: MoveTargetSection[] = [
   {id: 'sec2', label: 'Outcomes', depth: 0, fieldCount: 1},
 ];
 
+const fieldActions = () => ({
+  onSaveField: vi.fn(),
+  onRenameKey: vi.fn(),
+  onMoveField: vi.fn(),
+  onRetrySave: vi.fn(),
+  onUndoSave: vi.fn(),
+});
+
 function renderInspector(
   over: Partial<Parameters<typeof TemplateInspector>[0]> = {},
 ) {
@@ -145,11 +146,12 @@ function renderInspector(
     section: null,
     owningSection: section,
     parentGroupLabel: null,
-    onSaveField: vi.fn() as SaveFieldHandler,
-    saving: false,
+    formKey: 'f1',
+    saves: [],
+    actions: fieldActions(),
+    onChangeEntryKey: vi.fn(),
     focusGroup: null,
     sections: moveTargets,
-    onMoveField: vi.fn(),
     moveDisabled: false,
     instruction: {draft: null, onDraftChange: vi.fn()},
     ...over,
@@ -202,11 +204,12 @@ function renderSection(
     section: selected,
     owningSection: null,
     parentGroupLabel: selected.depth > 0 ? 'Prediction models' : null,
-    onSaveField: vi.fn() as SaveFieldHandler,
-    saving: false,
+    formKey: 'f1',
+    saves: [],
+    actions: fieldActions(),
+    onChangeEntryKey: vi.fn(),
     focusGroup: null,
     sections: moveTargets,
-    onMoveField: vi.fn(),
     moveDisabled: false,
     instruction: {draft: null, onDraftChange: vi.fn()},
     ...over,
@@ -219,85 +222,128 @@ function renderSection(
   return {props, view};
 }
 
-const lastUpdates = (onSaveField: SaveFieldHandler) =>
-  (onSaveField as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
-
-describe('TemplateInspector field form', () => {
-  it('renders the current values as an editable draft', () => {
+describe('TemplateInspector question form', () => {
+  it('shows what the question holds now', () => {
     renderInspector();
-    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue(
-      'Study design',
-    );
-    expect(
-      screen.getByRole('switch', {name: 'inspectorRequiredSwitch'}),
-    ).toBeChecked();
-    expect(screen.getByLabelText(/inspectorAiLabel/)).toHaveValue(
-      'Extract the design.',
-    );
-    expect(screen.getByLabelText('inspectorDescriptionLabel')).toHaveValue(
-      'For reviewers',
-    );
+    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue('Study design');
+    expect(screen.getByRole('switch', {name: 'inspectorRequiredSwitch'})).toBeChecked();
+    expect(screen.getByLabelText(/inspectorAiLabel/)).toHaveValue('Extract the design.');
+    expect(screen.getByLabelText('inspectorDescriptionLabel')).toHaveValue('For reviewers');
     expect(screen.getByText('Cohort')).toBeInTheDocument();
     expect(screen.getByText('RCT')).toBeInTheDocument();
   });
 
-  it('keeps Save disabled until the draft is dirty', async () => {
-    const user = userEvent.setup();
-    renderInspector();
-    const save = screen.getByRole('button', {name: 'inspectorSave'});
-    expect(save).toBeDisabled();
-
-    await user.type(screen.getByLabelText('inspectorLabelLabel'), '!');
-    expect(save).toBeEnabled();
-  });
-
-  it('saves the full payload with empty strings collapsed to null', async () => {
+  it('saves a text when it is left, and only that text', async () => {
     const user = userEvent.setup();
     const {props} = renderInspector();
 
-    const ai = screen.getByLabelText(/inspectorAiLabel/);
-    await user.clear(ai);
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
+    await user.type(screen.getByLabelText('inspectorLabelLabel'), ' (main) ');
+    expect(props.actions.onSaveField).not.toHaveBeenCalled();
+    await user.tab();
 
-    expect(props.onSaveField).toHaveBeenCalledWith(
+    expect(props.actions.onSaveField).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({id: 'f1'}),
-      {
-        label: 'Study design',
-        field_type: 'select',
-        is_required: true,
-        // A legacy `string[]` field saves canonical options: each code is
-        // the old string, so recorded answers stay attached.
-        allowed_values: [
-          {value: 'Cohort', label: 'Cohort'},
-          {value: 'RCT', label: 'RCT'},
-        ],
-        allow_other: false,
-        other_label: null,
-        other_placeholder: null,
-        allowed_units: null,
-        unit: null,
-        allows_not_applicable: false,
-        allows_not_evaluated: false,
-        llm_description: null,
-        description: 'For reviewers',
-        analysis_role: null,
-        measure: null,
-      },
-      expect.any(Function),
+      {label: 'Study design (main)'},
     );
   });
 
-  it('collapses an emptied options list to null', async () => {
+  it('saves the text being typed when another question is opened', async () => {
+    const user = userEvent.setup();
+    const {props, view} = renderInspector();
+    await user.type(screen.getByLabelText(/inspectorAiLabel/), ' Quote it.');
+
+    view.rerender(<TemplateInspector {...props} field={textField} formKey="f2" />);
+
+    expect(props.actions.onSaveField).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({id: 'f1'}),
+      {llm_description: 'Extract the design. Quote it.'},
+    );
+    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue('Setting');
+  });
+
+  it('keeps the text being typed when the list is read again underneath', async () => {
+    const user = userEvent.setup();
+    const {props, view} = renderInspector();
+    await user.type(screen.getByLabelText('inspectorLabelLabel'), ' DRAFT');
+
+    view.rerender(
+      <TemplateInspector {...props} field={{...selectField, isRequired: false}} />,
+    );
+
+    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue('Study design DRAFT');
+  });
+
+  it('keeps the text being typed while a new question gets its real id', async () => {
+    const user = userEvent.setup();
+    const {props, view} = renderInspector({field: {...textField, id: 'pending:1'}, formKey: 'pending:1'});
+    await user.type(screen.getByLabelText('inspectorLabelLabel'), ' of care');
+
+    view.rerender(<TemplateInspector {...props} field={{...textField, id: 'real'}} />);
+    await user.tab();
+
+    expect(props.actions.onSaveField).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({id: 'real'}),
+      {label: 'Setting of care'},
+    );
+  });
+
+  it('an emptied instruction is cleared; an emptied question goes back', async () => {
     const user = userEvent.setup();
     const {props} = renderInspector();
 
-    // Remove both option rows (re-queried: a removal re-renders the list).
-    for (let i = 0; i < 2; i++) {
-      await user.click(screen.getAllByRole('button', {name: 'optionRemove'})[0]);
-    }
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
+    await user.clear(screen.getByLabelText('inspectorLabelLabel'));
+    await user.clear(screen.getByLabelText(/inspectorAiLabel/));
+    await user.tab();
 
-    expect(lastUpdates(props.onSaveField).allowed_values).toBeNull();
+    expect(props.actions.onSaveField).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      llm_description: null,
+    });
+    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue('Study design');
+  });
+
+  it('a text left as it was saves nothing', async () => {
+    const user = userEvent.setup();
+    const {props} = renderInspector();
+    await user.click(screen.getByLabelText('inspectorLabelLabel'));
+    await user.tab();
+    expect(props.actions.onSaveField).not.toHaveBeenCalled();
+  });
+
+  it('a switch saves at once', async () => {
+    const user = userEvent.setup();
+    const {props} = renderInspector();
+    await user.click(screen.getByRole('switch', {name: 'inspectorRequiredSwitch'}));
+    await user.click(screen.getByRole('switch', {name: 'dispositionAllowNotApplicableLabel'}));
+    await user.click(screen.getByRole('switch', {name: 'dispositionAllowNotEvaluatedLabel'}));
+    expect(vi.mocked(props.actions.onSaveField).mock.calls.map(([, updates]) => updates)).toEqual([
+      {is_required: false},
+      {allows_not_applicable: true},
+      {allows_not_evaluated: true},
+    ]);
+  });
+
+  it('removing an option saves the rest; the last one leaves no list', async () => {
+    const user = userEvent.setup();
+    const {props} = renderInspector({
+      field: {...selectField, allowedValues: [{value: 'Cohort', label: 'Cohort'}]},
+    });
+    await user.click(screen.getByRole('button', {name: 'optionRemove'}));
+    expect(props.actions.onSaveField).toHaveBeenCalledWith(expect.anything(), {
+      allowed_values: null,
+    });
+  });
+
+  it('an option typed and left is added', async () => {
+    const user = userEvent.setup();
+    const {props} = renderInspector({field: canonicalSelectField});
+    await user.type(screen.getByPlaceholderText('placeholderOptions'), 'Case series');
+    await user.click(screen.getByLabelText('inspectorLabelLabel'));
+    expect(props.actions.onSaveField).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      allowed_values: [
+        ...canonicalSelectField.allowedValues,
+        {value: 'Case series', label: 'Case series'},
+      ],
+    });
   });
 
   it('renames an option label and keeps its code', async () => {
@@ -308,223 +354,126 @@ describe('TemplateInspector field form', () => {
     const edit = screen.getByRole('textbox', {name: 'optionLabelEdit'});
     await user.clear(edit);
     await user.type(edit, 'Cohort study{Enter}');
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
 
-    expect(lastUpdates(props.onSaveField).allowed_values).toEqual([
-      {value: 'coh', label: 'Cohort study'},
-      {value: 'rct', label: 'RCT'},
-    ]);
+    expect(props.actions.onSaveField).toHaveBeenCalledWith(expect.anything(), {
+      allowed_values: [
+        {value: 'coh', label: 'Cohort study'},
+        {value: 'rct', label: 'RCT'},
+      ],
+    });
   });
 
-  it('hides the options editor for non-select fields', () => {
-    renderInspector({field: textField});
-    expect(screen.queryByText('inspectorOptionsLabel')).not.toBeInTheDocument();
+  it('asks for options on a choice question that has none', () => {
+    renderInspector({field: {...selectField, allowedValues: [], optionCount: 0}});
+    expect(screen.getByText('optionsNeeded')).toBeInTheDocument();
   });
 
-  it('resets the draft when the selection changes', async () => {
-    const user = userEvent.setup();
-    const {props, view} = renderInspector();
-    await user.type(screen.getByLabelText('inspectorLabelLabel'), ' EDITED');
-
-    view.rerender(<TemplateInspector {...props} field={textField} />);
-    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue('Setting');
-
-    view.rerender(<TemplateInspector {...props} field={selectField} />);
-    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue(
-      'Study design',
-    );
-  });
-
-  it('re-derives the draft when the same field changes underneath', async () => {
-    // Another editor saving while this field stays selected: same id, new
-    // content. A stale draft here would silently revert that edit on the
-    // next Save.
-    const user = userEvent.setup();
-    const {props, view} = renderInspector();
-    await user.type(screen.getByLabelText('inspectorLabelLabel'), ' DRAFT');
-
-    const renamedElsewhere = {...selectField, label: 'Renamed elsewhere'};
-    view.rerender(<TemplateInspector {...props} field={renamedElsewhere} />);
-    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue(
-      'Renamed elsewhere',
-    );
-    expect(screen.getByRole('button', {name: 'inspectorSave'})).toBeDisabled();
-  });
-
-  it('Reset returns the draft to the baseline', async () => {
-    const user = userEvent.setup();
-    renderInspector();
-    const label = screen.getByLabelText('inspectorLabelLabel');
-    await user.type(label, ' EDITED');
-    await user.click(screen.getByRole('button', {name: 'inspectorReset'}));
-    expect(label).toHaveValue('Study design');
-    expect(screen.getByRole('button', {name: 'inspectorSave'})).toBeDisabled();
-  });
-
-  it('moves the baseline when the save callback confirms — Save disarms', async () => {
-    const user = userEvent.setup();
-    const onSaveField = vi.fn(
-      (_field, _updates, onSaved: () => void) => onSaved(),
-    ) as SaveFieldHandler;
-    renderInspector({onSaveField});
-
-    await user.type(screen.getByLabelText('inspectorLabelLabel'), '!');
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
-
-    expect(screen.getByLabelText('inspectorLabelLabel')).toHaveValue(
-      'Study design!',
-    );
-    expect(screen.getByRole('button', {name: 'inspectorSave'})).toBeDisabled();
-  });
-
-  it('disables the form and Save while a save is in flight', () => {
-    renderInspector({saving: true});
-    expect(
-      screen.getByRole('switch', {name: 'inspectorRequiredSwitch'}),
-    ).toBeDisabled();
-    expect(screen.getByLabelText('inspectorLabelLabel')).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'inspectorSave'})).toBeDisabled();
-  });
-
-  it('blocks Save when the label is blank even if dirty', async () => {
-    const user = userEvent.setup();
-    renderInspector();
-    await user.clear(screen.getByLabelText('inspectorLabelLabel'));
-    expect(screen.getByRole('button', {name: 'inspectorSave'})).toBeDisabled();
-  });
-});
-
-describe('TemplateInspector absorbed capabilities (B-5 Task 5)', () => {
-  it('edits the type inline — the Edit-field escape hatch is GONE', async () => {
-    // Inverts the pre-Task-5 escape-hatch test: type changes no longer
-    // detour through the dialog (which Task 8 deletes).
+  it('a new type goes with a clear of what it does not have', async () => {
     const user = userEvent.setup();
     const {props} = renderInspector();
-    expect(
-      screen.queryByRole('button', {name: /inspectorEditButton/}),
-    ).toBeNull();
-
-    const type = screen.getByLabelText('inspectorTypeLabel');
-    expect(type).toHaveValue('select');
-    await user.selectOptions(type, 'text');
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
-
-    expect(lastUpdates(props.onSaveField)).toMatchObject({
-      field_type: 'text',
-      allowed_values: null,
-    });
-  });
-
-  it('switching the draft type to select reveals the options editor', async () => {
-    const user = userEvent.setup();
-    renderInspector({field: textField});
-    expect(screen.queryByText('inspectorOptionsLabel')).toBeNull();
-    await user.selectOptions(
-      screen.getByLabelText('inspectorTypeLabel'),
-      'select',
+    await user.selectOptions(screen.getByLabelText('inspectorTypeLabel'), 'text');
+    expect(props.actions.onSaveField).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({field_type: 'text', allowed_values: null, unit: null}),
     );
-    expect(screen.getByText('inspectorOptionsLabel')).toBeInTheDocument();
   });
 
-  it('round-trips the ADR-0016 dispositions', async () => {
+  it('turning “Other” off clears its name and hint', async () => {
     const user = userEvent.setup();
-    const {props} = renderInspector();
-
-    const notApplicable = screen.getByRole('switch', {
-      name: 'dispositionAllowNotApplicableLabel',
-    });
-    const notEvaluated = screen.getByRole('switch', {
-      name: 'dispositionAllowNotEvaluatedLabel',
-    });
-    expect(notApplicable).not.toBeChecked();
-    expect(notEvaluated).not.toBeChecked();
-
-    await user.click(notApplicable);
-    await user.click(notEvaluated);
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
-
-    expect(lastUpdates(props.onSaveField)).toMatchObject({
-      allows_not_applicable: true,
-      allows_not_evaluated: true,
-    });
-  });
-
-  it('renders stored dispositions and allow-other state as checked', () => {
-    renderInspector({field: otherField});
-    expect(
-      screen.getByRole('switch', {name: 'dispositionAllowNotApplicableLabel'}),
-    ).toBeChecked();
-    expect(
-      screen.getByRole('switch', {name: 'dispositionAllowNotEvaluatedLabel'}),
-    ).toBeChecked();
-    expect(
-      screen.getByRole('switch', {name: 'allowOtherSpecifyLabel'}),
-    ).toBeChecked();
+    const {props} = renderInspector({field: otherField});
     expect(screen.getByLabelText('otherLabelLabel')).toHaveValue('Other source');
-    expect(screen.getByLabelText('placeholderLabel')).toHaveValue(
-      'Type the source',
-    );
-  });
-
-  it('enables allow-other with its label and placeholder in one save', async () => {
-    const user = userEvent.setup();
-    const {props} = renderInspector();
+    expect(screen.getByLabelText('placeholderLabel')).toHaveValue('Type the source');
 
     await user.click(screen.getByRole('switch', {name: 'allowOtherSpecifyLabel'}));
-    await user.type(screen.getByLabelText('otherLabelLabel'), 'Other design');
-    await user.type(screen.getByLabelText('placeholderLabel'), 'Describe it');
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
 
-    expect(lastUpdates(props.onSaveField)).toMatchObject({
-      allow_other: true,
-      other_label: 'Other design',
-      other_placeholder: 'Describe it',
+    expect(props.actions.onSaveField).toHaveBeenCalledWith(expect.anything(), {
+      allow_other: false,
+      other_label: null,
+      other_placeholder: null,
     });
   });
 
-  it('edits units for number fields, first unit becoming the default', async () => {
+  it('adds a unit, the first one staying the default', async () => {
     const user = userEvent.setup();
     const {props} = renderInspector({field: numberField});
-
-    // AllowedUnitsList re-hosted from the dialog: stored units render
-    // (list row + preview both show the default unit).
-    expect(screen.getAllByText('kg').length).toBeGreaterThan(0);
-    await user.type(
-      screen.getByPlaceholderText('placeholderUnits'),
-      'mg{Enter}',
-    );
-    await user.click(screen.getByRole('button', {name: 'inspectorSave'}));
-
-    expect(lastUpdates(props.onSaveField)).toMatchObject({
+    await user.type(screen.getByPlaceholderText('placeholderUnits'), 'mg{Enter}');
+    expect(props.actions.onSaveField).toHaveBeenCalledWith(expect.anything(), {
       allowed_units: ['kg', 'g', 'mg'],
       unit: 'kg',
     });
   });
 
-  it('hides the units editor for non-number fields', () => {
+  it('shows options and units only where the type has them', () => {
     renderInspector({field: textField});
+    expect(screen.queryByText('inspectorOptionsLabel')).toBeNull();
     expect(screen.queryByText('inspectorUnitsLabel')).toBeNull();
   });
 
-  it('shows option REORDER controls (the dialog had them; the inspector must too)', () => {
+  it('shows option REORDER controls', () => {
     const {view} = renderInspector();
     expect(
       view.container.querySelectorAll('[aria-roledescription="sortable"]').length,
     ).toBeGreaterThan(0);
   });
 
-  it('deep-link to the AI group focuses the instruction editor', () => {
-    renderInspector({focusGroup: {group: 'ai', seq: 1}});
-    expect(document.activeElement).toBe(
-      screen.getByLabelText(/inspectorAiLabel/),
+  it('a link puts the cursor on its group', () => {
+    const {view} = renderInspector({focusGroup: {group: 'ai', seq: 1}});
+    expect(screen.getByLabelText(/inspectorAiLabel/)).toHaveFocus();
+    view.unmount();
+    renderInspector({focusGroup: {group: 'options', seq: 1}}).view.unmount();
+    renderInspector({field: numberField, focusGroup: {group: 'analysis', seq: 1}});
+    expect(screen.getByLabelText('analysisRoleLabel')).toHaveFocus();
+  });
+
+  it('saves the place in the analysis, and its measure, each on its own', async () => {
+    const user = userEvent.setup();
+    const {props} = renderInspector({field: numberField});
+    await user.selectOptions(
+      screen.getByLabelText('analysisRoleLabel'),
+      'analysisRoleEstimate',
+    );
+    await user.type(screen.getByLabelText('analysisMeasureLabel'), '  c-statistic ');
+    await user.tab();
+    expect(vi.mocked(props.actions.onSaveField).mock.calls.map(([, updates]) => updates)).toEqual([
+      {analysis_role: 'estimate'},
+      {measure: 'c-statistic'},
+    ]);
+  });
+
+  it('the technical name is folded away and goes through the check', async () => {
+    const user = userEvent.setup();
+    const {props} = renderInspector();
+    const folded = screen.getByText('inspectorTechnicalName').closest('details');
+    expect(folded).not.toHaveAttribute('open');
+
+    const key = screen.getByLabelText('inspectorTechnicalName');
+    await user.clear(key);
+    await user.type(key, 'design{Enter}');
+
+    expect(props.actions.onRenameKey).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({id: 'f1'}),
+      'design',
     );
   });
 
-  it('deep-link to the options group focuses the option input', () => {
-    renderInspector({focusGroup: {group: 'options', seq: 1}});
-    expect(document.activeElement).toBe(
-      screen.getByPlaceholderText('placeholderOptions'),
-    );
+  it('a refused change says why, and can be tried again or undone', async () => {
+    const user = userEvent.setup();
+    const refused: FieldSave = {
+      id: 1,
+      fieldId: 'f1',
+      label: 'Study design',
+      updates: {label: 'X'},
+      status: 'failed',
+      reason: 'The server did not answer.',
+    };
+    const {props} = renderInspector({saves: [refused, {...refused, id: 2, fieldId: 'f2'}]});
+
+    expect(screen.getAllByText('changeNotSavedBody')).toHaveLength(1);
+    await user.click(screen.getByRole('button', {name: 'changeTryAgain'}));
+    await user.click(screen.getByRole('button', {name: 'changeUndo'}));
+
+    expect(props.actions.onRetrySave).toHaveBeenCalledWith(refused);
+    expect(props.actions.onUndoSave).toHaveBeenCalledWith(refused);
   });
 });
 
@@ -554,8 +503,8 @@ describe('TemplateInspector Section combobox (B-6 T4)', () => {
       screen.getByLabelText('inspectorSectionLabel'),
       'sec2',
     );
-    expect(props.onMoveField).toHaveBeenCalledTimes(1);
-    expect(props.onMoveField).toHaveBeenCalledWith(
+    expect(props.actions.onMoveField).toHaveBeenCalledTimes(1);
+    expect(props.actions.onMoveField).toHaveBeenCalledWith(
       expect.objectContaining({id: 'f1'}),
       'sec2',
     );
@@ -633,10 +582,10 @@ describe('TemplateInspector section pane — group (B-8 T6, D10)', () => {
     expect(input).toHaveValue('algorithm');
   });
 
-  it('a failed commit reverts the display', async () => {
+  it('a failed save keeps what was typed', async () => {
     vi.mocked(updateSection).mockResolvedValue({
       ok: false,
-      error: new PgError('boom', '500'),
+      error: new Error('boom'),
     });
     const user = userEvent.setup();
     renderSection(groupSection);
@@ -645,7 +594,8 @@ describe('TemplateInspector section pane — group (B-8 T6, D10)', () => {
     await user.type(input, 'scenario');
     await user.tab();
 
-    await waitFor(() => expect(input).toHaveValue('algorithm'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(input).toHaveValue('scenario');
   });
 
   it('commit then immediate revert PATCHes BOTH (own-save baseline, not the stale prop)', async () => {
@@ -709,7 +659,7 @@ describe('TemplateInspector section pane — per-model section (B-8 T6, D10)', (
   it('the D5 many→one 409 surfaces the friendly copy and reverts the select', async () => {
     vi.mocked(updateSection).mockResolvedValue({
       ok: false,
-      error: new PgError('templateConfig.errors_cardinalityInUse', '23503'),
+      error: new TemplateWriteRefusal('templateConfig.errors_cardinalityInUse'),
     });
     const user = userEvent.setup();
     renderSection(childSection);

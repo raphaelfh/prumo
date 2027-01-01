@@ -169,7 +169,7 @@ describe('the strategy in one column', () => {
   });
 
   describe('messages', () => {
-    const lifted = () => document.documentElement.style.getPropertyValue('--total-bar');
+    const lifted = () => document.documentElement.style.getPropertyValue('--message-floor');
     afterEach(() => {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
@@ -214,8 +214,8 @@ describe('the strategy in one column', () => {
       );
       act(() => void toast('Concept removed'));
       const list = (await screen.findByText('Concept removed')).closest('ol')!;
-      expect(list.style.getPropertyValue('--offset-bottom')).toBe('calc(24px + var(--total-bar, 0px))');
-      expect(list.style.getPropertyValue('--mobile-offset-bottom')).toBe('calc(16px + var(--total-bar, 0px))');
+      expect(list.style.getPropertyValue('--offset-bottom')).toBe('calc(24px + var(--message-floor, 0px))');
+      expect(list.style.getPropertyValue('--mobile-offset-bottom')).toBe('calc(16px + var(--message-floor, 0px))');
     });
   });
 });

@@ -7,10 +7,10 @@ import {Link} from 'react-router';
 import {Button} from '@/components/ui/button';
 import {useArticleScopeQuery} from '@/hooks/shared/useArticleScopeQuery';
 import {t} from '@/lib/copy';
+import {downloadCsv} from '@/lib/download';
 import {excludedReportsCsv} from '@/lib/screening/records';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 
-import {downloadCsv} from './RecordBulkBar';
 
 /** Screening's way into the work: Extraction on the included reports, shown only when there are some. */
 export function OpenIncludedReportsLink({projectId}: {projectId: string}) {

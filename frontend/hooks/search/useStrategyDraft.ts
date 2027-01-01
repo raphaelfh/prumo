@@ -210,8 +210,6 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
   const tell = (error?: unknown) =>
     tellLeft(projectId, error, () => guardedNavigate(searchViewLink(projectId)));
   const save = useSingleFlightMutation({
-    // Offline too the request is tried, and ends as a lost answer instead of waiting unsaid.
-    networkMode: 'always',
     mutationFn: async () => {
       const error = await drain();
       const {local, conflict} = current();

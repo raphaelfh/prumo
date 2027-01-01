@@ -50,6 +50,8 @@ export function TemplateInstructionPane({
   const hasOrigin = data.default_instruction != null;
   const shown = draft ?? value;
   const unsaved = draft !== null && draft !== value;
+  /** The one way text gets in, typed or by a button: what is saved already is no draft. */
+  const write = (text: string) => onDraftChange(text === value ? null : text);
   // Counted on what is ON SCREEN, not on the saved value: the warning has to
   // clear as the manager fills the slots, not on the next reload.
   const slotCount = (shown.match(CUSTOMIZE_SLOT) ?? []).length;
@@ -79,7 +81,7 @@ export function TemplateInstructionPane({
     <div className="flex flex-col gap-2">
       <Textarea
         value={shown}
-        onChange={(e) => onDraftChange(e.target.value)}
+        onChange={(e) => write(e.target.value)}
         placeholder={t("extraction", "instructionPlaceholder")}
         maxLength={4000}
         className="min-h-40 text-[13px]"
@@ -117,7 +119,7 @@ export function TemplateInstructionPane({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => onDraftChange(data.default_instruction ?? "")}
+            onClick={() => write(data.default_instruction ?? "")}
           >
             {t("extraction", "instructionResetDefault")}
           </Button>
@@ -127,9 +129,7 @@ export function TemplateInstructionPane({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() =>
-              onDraftChange(t("extraction", "instructionSuggestedDefault"))
-            }
+            onClick={() => write(t("extraction", "instructionSuggestedDefault"))}
           >
             {t("extraction", "instructionInsertDefault")}
           </Button>

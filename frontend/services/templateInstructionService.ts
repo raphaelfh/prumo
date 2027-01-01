@@ -7,6 +7,7 @@
  * queryFn/mutationFn directly, which own the error handling.
  */
 import { apiClient } from '@/integrations/api';
+import { rethrowTemplateRefusal } from '@/services/templateRefusals';
 import type { components } from '@/types/api/schema';
 
 export type TemplateInstructionRead =
@@ -34,5 +35,5 @@ export function updateTemplateInstruction(
   return apiClient<UpdateTemplateInstructionResponse>(
     `/api/v1/projects/${projectId}/templates/${templateId}/llm-instruction`,
     { method: 'PUT', body },
-  );
+  ).catch(rethrowTemplateRefusal);
 }

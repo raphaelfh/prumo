@@ -29,7 +29,7 @@ import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
-import type {AnswerQueueState} from '@/lib/screening/answerQueue';
+import type {AnswerQueueState} from '@/lib/screening/answerQueueTypes';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {isAiFirst, isAiMatchOn, isCheckOpen, lastRecord, whoDecides} from '@/lib/screening/home';
 import type {GivenReason} from '@/lib/screening/reasons';
@@ -258,6 +258,10 @@ interface RecordFrameProps {
   turn: number;
   terms: RecordTerms;
   ai: RecordAi;
+  /** How many records wait where the person goes through them: "12 left". Left out on one that is only looked at. */
+  left?: string;
+  /** One line over the record, which stays from record to record. */
+  above?: ReactNode;
   /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
   /**
@@ -305,6 +309,8 @@ function Frame({
   turn,
   terms,
   ai,
+  left,
+  above,
   children,
   fullText,
   question,
@@ -444,6 +450,7 @@ function Frame({
         asked={asked}
         headingRef={headingRef}
         viewerRef={viewerRef}
+        left={left}
         said={fullText.said}
         addPdf={fullText.addPdf}
       >
@@ -452,7 +459,7 @@ function Frame({
     );
   } else if (read) {
     body = (
-      <Reading read={read} headingRef={headingRef}>
+      <Reading read={read} left={left} headingRef={headingRef}>
         {children}
         {isUnderText && (
           <section aria-labelledby={underTextId} className="border-t border-border/40 pt-4">
@@ -502,6 +509,7 @@ function Frame({
         only={phase === 'full_text' ? 'title_abstract' : 'full_text'}
         className="border-b border-border/40 px-4 py-2"
       />
+      {above && <div className="shrink-0 border-b border-border/40 px-4 py-1.5 empty:hidden">{above}</div>}
       <div ref={bodyRef} className="@container/record relative flex min-h-0 flex-1 flex-col">
         {/* Another record is read from its top. With a PDF its viewer scrolls, not the page. */}
         <div key={read?.id} className={cn('min-h-0 flex-1', !(read && fullText?.hasPdf) && 'overflow-y-auto')}>
@@ -578,18 +586,22 @@ function Frame({
 
 interface ReadingProps {
   read: ScreeningAssignmentRead;
+  left?: string;
   headingRef: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }
 
-function Reading({read, headingRef, children}: ReadingProps) {
+function Reading({read, left, headingRef, children}: ReadingProps) {
   const {article} = read;
   return (
     <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
-        <RecordHeading ref={headingRef}>
-          <MarkedText text={article.title} source="title" />
-        </RecordHeading>
+        <div className="flex flex-col gap-1">
+          {left && <p className="text-[13px] text-muted-foreground tabular-nums">{left}</p>}
+          <RecordHeading ref={headingRef}>
+            <MarkedText text={article.title} source="title" />
+          </RecordHeading>
+        </div>
         <RecordAbstract article={article} />
         {children}
       </article>

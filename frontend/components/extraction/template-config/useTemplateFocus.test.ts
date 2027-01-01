@@ -6,19 +6,27 @@
 import {renderHook} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 
-import {useTemplateFocus} from './useTemplateFocus';
+import {NO_FOCUS_REQUEST, useTemplateFocus, type TemplateFocusRequest} from './useTemplateFocus';
+
+const asked = (seq: number): TemplateFocusRequest => ({seq, target: {kind: 'template'}});
 
 describe('useTemplateFocus', () => {
-  it('does not fire for the mount-time sequence', () => {
+  it('does nothing while nothing was asked', () => {
     const onFocus = vi.fn();
-    renderHook(({seq}) => useTemplateFocus(seq, onFocus), {initialProps: {seq: 0}});
+    renderHook(() => useTemplateFocus(NO_FOCUS_REQUEST, onFocus));
     expect(onFocus).not.toHaveBeenCalled();
+  });
+
+  it('answers a request that waits at mount, with its target', () => {
+    const onFocus = vi.fn();
+    renderHook(() => useTemplateFocus({seq: 1, target: {kind: 'numbers'}}, onFocus));
+    expect(onFocus).toHaveBeenCalledExactlyOnceWith({kind: 'numbers'});
   });
 
   it('fires once per new sequence value and not on a same-value rerender', () => {
     const onFocus = vi.fn();
     const {rerender} = renderHook(
-      ({seq}) => useTemplateFocus(seq, () => onFocus(seq)),
+      ({seq}) => useTemplateFocus(asked(seq), () => onFocus(seq)),
       {initialProps: {seq: 0}},
     );
 

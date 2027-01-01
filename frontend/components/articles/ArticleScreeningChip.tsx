@@ -1,8 +1,8 @@
 /**
  * An article's screening stage in the Articles list: "<phase> · <status>" while
  * the status is open or provisional, the bare status once terminal. Blank
- * while the stage is unknown (screening unconfigured, loading, failed read, or
- * an article the read does not carry).
+ * while the stage is unknown (loading, failed read, an article the read does
+ * not carry) and, unless it is a removed duplicate, until screening is set up.
  */
 import {useArticleScreeningStages} from '@/hooks/screening/useArticleScreeningStages';
 import {t} from '@/lib/copy';

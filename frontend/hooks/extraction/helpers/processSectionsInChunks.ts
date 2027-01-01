@@ -7,6 +7,8 @@
  * DRY: Reusable across extraction hooks.
  */
 
+import {engineProblemOfCode} from "@/lib/ai/engineProblem";
+import {getErrorCode} from "@/lib/ai-extraction/errors";
 import {SectionExtractionService} from "@/services/sectionExtractionService";
 import type {BatchSectionExtractionRequest} from "@/types/ai-extraction";
 import {chunkArray} from "./chunkArray";
@@ -113,8 +115,11 @@ export async function processSectionsInChunks(
         currentSectionName: null,
       };
       onProgress?.(progressAfter);
-    } catch (chunkError: any) {
+    } catch (chunkError: unknown) {
       console.error(`[processSectionsInChunks] Error in chunk ${chunkIndex + 1}:`, chunkError);
+
+        // Without a usable engine every chunk is refused the same way: the caller says why.
+      if (successfulSections === 0 && engineProblemOfCode(getErrorCode(chunkError))) throw chunkError;
 
         // Skip failed chunk (do not propagate error)
       failedSections += chunk.length;

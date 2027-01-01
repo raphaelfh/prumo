@@ -18,7 +18,7 @@ from app.models.study import Study, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.services.article_delete_service import delete_project_articles
-from app.services.duplicate_read_service import waiting_groups
+from app.services.duplicate_read_service import waiting_group_count, waiting_groups
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
@@ -336,6 +336,7 @@ async def test_a_keeper_in_no_stored_pair_is_read_and_the_removed_record_named(
     (group,) = (await _read(db, project_id, "groups"))["groups"]
 
     assert set(_ids(group)) == {str(top), str(c)}
+    assert await waiting_group_count(db, project_id) == 1
     (copy,) = group["copies"][1:]
     assert copy["direct"] is False
     assert copy["joined_through"] == {"article_id": str(b), "title": "Record 1", "removed": True}
@@ -619,4 +620,5 @@ async def test_a_pair_is_asked_only_while_both_records_are_here(db_session: Asyn
 
     assert [_ids(g) for g in data["groups"]] == [[str(a), str(b)]]
     assert (await _read(db, project_id, "check"))["removed"] == 0
+    assert await waiting_group_count(db, project_id) == 1
     assert (await _read(db, other, "groups"))["total"] == 0

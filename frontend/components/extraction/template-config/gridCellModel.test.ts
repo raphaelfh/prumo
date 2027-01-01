@@ -320,7 +320,7 @@ describe('gridCellModel — ghost transitions (Task 4: the Enter-chain)', () => 
   });
 
   it('a commit landing on a DIALOG-opening ghost (inlineEditor: false) stays in focus mode (B-8 D9)', () => {
-    // The per-group "New per-model section" ghost carries a REAL
+    // The per-group "New section for each model" ghost carries a REAL
     // sectionId (the group's, for attribution) but mounts no editor —
     // auto-entering edit there would soft-lock the roving focus.
     const rows: GridRowShape[] = [

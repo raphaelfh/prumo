@@ -18,6 +18,7 @@
 import {useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
+import type {TemplateEntityTypeWithFields} from '@/hooks/extraction/useTemplateEntityTypes';
 import {runsKeys} from '@/hooks/runs/types';
 import {
   extractionKeys,
@@ -53,6 +54,12 @@ function publishFailureMessage(error: Error): string {
   if (error.code === 'PUBLISH_MISSING_ACKNOWLEDGEMENT') {
     return t('templateConfig', 'errors_publishMissingAck');
   }
+  if (error.code === 'PUBLISH_CHOICE_WITHOUT_OPTIONS') {
+    return t('templateConfig', 'errors_publishNoOptions').replace(
+      '{{fields}}',
+      error.questionLabels.map((label) => `“${label}”`).join(', '),
+    );
+  }
   const {sectionLabels} = error;
   if (sectionLabels.length === 0) {
     return t('templateConfig', 'errors_publishBlockedPlain');
@@ -66,11 +73,29 @@ function publishFailureMessage(error: Error): string {
   ).replace('{{sections}}', listed);
 }
 
+/** What a write hook needs of them. */
+export type TemplateConfigCaches = ReturnType<typeof useTemplateConfigCaches>;
+
 export function useTemplateConfigCaches(
   projectId: string | undefined,
   templateId: string | undefined,
 ) {
   const queryClient = useQueryClient();
+
+  /**
+   * Writes what the server just confirmed into the list. `invalidateStructure`
+   * resolves when its read failed too, and the next edit starts from the list:
+   * without this it would start from the old one, and write it back.
+   */
+  const confirmStructure = async (
+    change: (rows: TemplateEntityTypeWithFields[]) => TemplateEntityTypeWithFields[],
+  ): Promise<void> => {
+    if (!templateId) return;
+    const queryKey = templateEntityTypesKeys.byTemplate(templateId);
+    // A read sent before the write would bring the old list back.
+    await queryClient.cancelQueries({queryKey});
+    queryClient.setQueryData<TemplateEntityTypeWithFields[]>(queryKey, (rows) => rows && change(rows));
+  };
 
   /** After a config edit: the grid + the Draft chip re-read. */
   const invalidateStructure = async (): Promise<void> => {
@@ -145,6 +170,7 @@ export function useTemplateConfigCaches(
   };
 
   return {
+    confirmStructure,
     invalidateStructure,
     invalidateAll,
     invalidateAfterDiscard,

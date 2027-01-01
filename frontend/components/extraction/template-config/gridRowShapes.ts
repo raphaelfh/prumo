@@ -5,7 +5,7 @@
  * `buildRowShapes` must mirror TemplateGrid's JSX exactly: collapse
  * hides a section's fields and children, filtering hides ghost rows;
  * every section at every depth carries a field ghost row, each REPEATING
- * section closes with a dialog-opening "New per-{noun} section" ghost
+ * section closes with a dialog-opening "New section for each {noun}" ghost
  * (B-8 D9, unlocked from the group in trees B5b), and the template-level
  * add-section ghost closes the list. Dialog-opening ghosts carry `inlineEditor: false` — they have a
  * real sectionId for attribution but mount no editor, so the cell model
@@ -19,7 +19,7 @@ export const ADD_SECTION_ROW_ID = 'ghost:template';
 
 export const ghostRowId = (sectionId: string) => `ghost:${sectionId}`;
 
-/** The "New per-{noun} section" ghost closing a repeating section. */
+/** The "New section for each {noun}" ghost closing a repeating section. */
 export const groupChildGhostRowId = (groupId: string) => `ghost:group-child:${groupId}`;
 
 export function buildRowShapes(

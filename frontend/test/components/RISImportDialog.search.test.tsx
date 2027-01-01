@@ -114,7 +114,7 @@ function setup(extra: Partial<ComponentProps<typeof RISImportDialog>> = {}) {
   const dialog = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <RISImportDialog open={open} onOpenChange={vi.fn()} projectId="p1" {...extra}/>
+        <RISImportDialog open={open} onOpenChange={vi.fn()} projectId="p1" onPubmedFile={vi.fn()} {...extra}/>
       </MemoryRouter>
     </QueryClientProvider>
   );

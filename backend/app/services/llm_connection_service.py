@@ -27,6 +27,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
+from app.core.config import settings
 from app.core.error_handler import AppError
 from app.core.integrity import violates_constraint
 from app.core.net_guard import validate_endpoint_url
@@ -495,6 +496,7 @@ def provider_reads() -> list[ProviderRead]:
             key_optional=spec.key_optional,
             scopes=sorted(spec.scopes),
             global_key_available=global_key_for(spec.id) is not None,
+            is_default=spec.id == settings.LLM_PROVIDER,
         )
         for spec in REGISTRY
     ]

@@ -27,7 +27,7 @@ vi.mock('@/services/templateInstructionService', () => ({
   updateTemplateInstruction: vi.fn(),
 }));
 vi.mock('sonner', () => ({
-  toast: {success: vi.fn(), error: vi.fn()},
+  toast: {success: vi.fn(), error: vi.fn(), dismiss: vi.fn()},
 }));
 
 import {TemplateConfigPublishControls} from '@/components/extraction/template-config/TemplateConfigPublishControls';
@@ -66,6 +66,8 @@ function renderControls() {
       templateId="t1"
       diffSheetOpen={false}
       onDiffSheetOpenChange={onDiffSheetOpenChange}
+      blockers={[]}
+      onShowInGrid={vi.fn()}
     />,
     {wrapper},
   );

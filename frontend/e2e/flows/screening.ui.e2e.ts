@@ -525,9 +525,9 @@ test("links related reports into one study, verifies the unique-studies count an
   const refusedVerify = await write(reviewerToken, "PUT", reconciliationPath, { reconciled: true });
   expect(refusedVerify.status, refusedVerify.text).toBe(403);
 
-  // 3. PRISMA: not verified until a manager verifies (null, then a number, through the API).
+  // 3. PRISMA: no number of studies until a manager answers (null, then a number, through the API).
   await owner.goto(PRISMA_URL);
-  await expect(owner.getByRole("row", { name: "Unique studies Not verified", exact: true })).toBeVisible();
+  await expect(owner.getByRole("row", { name: "Unique studies Not counted yet", exact: true })).toBeVisible();
   const before = await apiGet<PrismaStudies>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
   expect(before.studies_included).toBeNull();
   expect(before.studies_reconciled_at).toBeNull();
@@ -538,7 +538,7 @@ test("links related reports into one study, verifies the unique-studies count an
   expect(after.studies_reconciled_at).not.toBeNull();
   await owner.reload();
   await expect(owner.getByRole("row", { name: "Unique studies 0", exact: true })).toBeVisible();
-  await expect(owner.getByText(/^Links verified on \w{3} \d{1,2}, \d{4}$/)).toBeVisible();
+  await expect(owner.getByText(/^Answered on \w{3} \d{1,2}, \d{4}$/)).toBeVisible();
   const withdrawn = await write(ownerToken, "PUT", reconciliationPath, { reconciled: false });
   expect(withdrawn.status, withdrawn.text).toBe(200);
   const cleared = await apiGet<PrismaStudies>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
@@ -624,10 +624,10 @@ test("the Reporting outputs read the same counts and keep the audit log to manag
   await views.getByRole("tab", { name: "Audit log", exact: true }).click();
   await expect(owner.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
 
-  // 3. Owner: the Quality Summary sits in its empty state (no template, or no finalized report).
+  // 3. Owner: with no tool the Quality Summary offers the choice; with one and nothing published it says so.
   await owner.goto(`/projects/${SCREENING_PROJECT_ID}?tab=quality&qaTab=summary`);
   await expect(
-    owner.getByText(/No assessment template is active|No reports with finalized assessments/),
+    owner.getByText(/^Choose a quality tool$|^No assessment is published yet\./),
   ).toBeVisible();
   await ownerContext.close();
 

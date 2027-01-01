@@ -54,12 +54,13 @@ async def export_audit(
 ) -> Response | ApiResponse[AuditPageRead]:
     items = await audit_service.export_entries(db, project_id, cap=AUDIT_EXPORT_CAP)
     if file_format == "csv":
-        body, media = to_csv(items), "text/csv; charset=utf-8"
+        # With a byte order mark, or Excel reads the accents as other letters.
+        body, media = to_csv(items).encode("utf-8-sig"), "text/csv; charset=utf-8"
     else:
         # octet-stream: the blob client reads a 200 application/json as an error envelope.
-        body, media = to_json(items), "application/octet-stream"
+        body, media = to_json(items).encode(), "application/octet-stream"
     return Response(
         content=body,
         media_type=media,
-        headers={"Content-Disposition": f'attachment; filename="audit-{project_id}.{file_format}"'},
+        headers={"Content-Disposition": f'attachment; filename="audit-log.{file_format}"'},
     )

@@ -4,6 +4,7 @@
  * under the file-size fitness cap (`scripts/fitness/check_file_size.py`).
  */
 
+import {type ReactNode, useRef, useState} from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -15,11 +16,69 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {t} from "@/lib/copy";
+import {focusedOpener, returnFocus} from "@/lib/dialogOpener";
 
 /** The delete endpoint's cap on one request (`ArticleIdsSelection.ids`). */
 const MAX_DELETE_IDS = 10_000;
 
-interface ArticlesListDialogsProps {
+interface ConfirmDeleteProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onConfirm: () => void;
+    title: string;
+    /** What goes with the articles, or why they cannot go. */
+    description: ReactNode;
+    confirmLabel: string;
+    disabled: boolean;
+    /** Where the focus goes once it is confirmed: what opened the dialog leaves with the articles. */
+    afterDelete: () => HTMLElement | null;
+}
+
+function ConfirmDelete({
+    open,
+    onOpenChange,
+    onConfirm,
+    title,
+    description,
+    confirmLabel,
+    disabled,
+    afterDelete,
+}: ConfirmDeleteProps) {
+    // Read during the render that opens: by the effects, the row menu that held the opener is closed.
+    const [opening, setOpening] = useState<{open: boolean; opener: HTMLElement | null}>({open: false, opener: null});
+    if (opening.open !== open) setOpening({open, opener: open ? focusedOpener() : opening.opener});
+    const isConfirmed = useRef(false);
+    return (
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
+            <AlertDialogContent
+                onCloseAutoFocus={(event) => {
+                    returnFocus(event, isConfirmed.current ? null : opening.opener, afterDelete);
+                    isConfirmed.current = false;
+                }}
+            >
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                    <AlertDialogDescription>{description}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{t('articles', 'listCancel')}</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={() => {
+                            isConfirmed.current = true;
+                            onConfirm();
+                        }}
+                        disabled={disabled}
+                        variant="destructive"
+                    >
+                        {confirmLabel}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
+
+interface ArticlesListDialogsProps extends Pick<ConfirmDeleteProps, 'afterDelete'> {
     deleteOpen: boolean;
     /** The article the open dialog is about; undefined once it is gone. */
     deleteTitle: string | undefined;
@@ -42,60 +101,43 @@ export function ArticlesListDialogs({
     onConfirmBulkDelete,
     bulkCount,
     deleting,
+    afterDelete,
 }: ArticlesListDialogsProps) {
     const overLimit = bulkCount > MAX_DELETE_IDS;
+    const count = bulkCount.toLocaleString('en-US');
+    const isOne = bulkCount === 1;
     return (
         <>
-            {/* Delete Confirmation Dialog */}
-            <AlertDialog open={deleteOpen} onOpenChange={onDeleteOpenChange}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t('articles', 'listConfirmDelete')}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {deleteTitle && (
-                                <span className="mb-2 block break-words font-medium text-foreground">{deleteTitle}</span>
-                            )}
-                            {t('articles', 'listConfirmDeleteDesc')}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>{t('articles', 'listCancel')}</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={onConfirmDelete}
-                            disabled={deleting}
-                            variant="destructive"
-                        >
-                            {deleting ? t('articles', 'listDeleting') : t('articles', 'listDelete')}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-
-            {/* Bulk Delete Confirmation Dialog */}
-            <AlertDialog open={bulkOpen} onOpenChange={onBulkOpenChange}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t('articles', 'listConfirmBulkDelete')}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {overLimit
-                                ? t('articles', 'listDeleteOverLimit')
-                                : t('articles', 'listConfirmBulkDeleteDesc').replace('{{n}}', String(bulkCount))}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>{t('articles', 'listCancel')}</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={onConfirmBulkDelete}
-                            disabled={deleting || overLimit}
-                            variant="destructive"
-                        >
-                            {deleting
-                                ? t('articles', 'listDeleting')
-                                : t('articles', 'listDeleteCount').replace('{{n}}', String(bulkCount))}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDelete
+                open={deleteOpen}
+                onOpenChange={onDeleteOpenChange}
+                onConfirm={onConfirmDelete}
+                title={t('articles', 'listConfirmDelete')}
+                description={
+                    <>
+                        {deleteTitle && (
+                            <span className="mb-2 block break-words font-medium text-foreground">{deleteTitle}</span>
+                        )}
+                        {t('articles', 'listConfirmDeleteDesc')}
+                    </>
+                }
+                confirmLabel={t('articles', 'listDelete')}
+                disabled={deleting}
+                afterDelete={afterDelete}
+            />
+            <ConfirmDelete
+                open={bulkOpen}
+                onOpenChange={onBulkOpenChange}
+                onConfirm={onConfirmBulkDelete}
+                title={isOne ? t('articles', 'listConfirmDelete') : t('articles', 'listConfirmBulkDelete').replace('{{n}}', count)}
+                description={t(
+                    'articles',
+                    overLimit ? 'listDeleteOverLimit' : isOne ? 'listConfirmDeleteDesc' : 'listConfirmBulkDeleteDesc',
+                )}
+                confirmLabel={isOne ? t('articles', 'listDeleteOne') : t('articles', 'listDeleteCount').replace('{{n}}', count)}
+                disabled={deleting || overLimit}
+                afterDelete={afterDelete}
+            />
         </>
     );
 }

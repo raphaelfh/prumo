@@ -31,7 +31,6 @@ import {useState} from 'react';
 import {Badge} from '@/components/ui/badge';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
 import {useUpdateTemplateSection} from '@/hooks/extraction/useUpdateTemplateSection';
 import {t} from '@/lib/copy';
 
@@ -40,7 +39,7 @@ import type {GridSection} from './templateTree';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 
 /**
- * The key the pane remounts on — same contract as `fieldContentKey`: an
+ * The key the pane remounts on: an
  * external edit (another editor, a refetch after a commit) re-derives
  * the shown values instead of leaving a stale local draft; the pane's
  * own successful commit converges because the refetch serves exactly
@@ -78,15 +77,16 @@ export function SectionInspectorForm({
   templateId,
   section,
   parentGroupLabel,
+  onChangeEntryKey,
 }: {
   projectId: string;
   templateId: string;
   section: GridSection;
   /** Label of the group owning a groupChild — the locked Placement line. */
   parentGroupLabel: string | null;
+  onChangeEntryKey: (section: GridSection, fieldId: string | null) => void;
 }) {
   const update = useUpdateTemplateSection(projectId, templateId);
-  const updateFieldMutation = useUpdateTemplateField(projectId, templateId);
   const [entryLabel, setEntryLabel] = useState(shownEntryLabel(section));
   const [cardinality, setCardinality] = useState(section.cardinality);
   const [description, setDescription] = useState(section.description ?? '');
@@ -94,24 +94,6 @@ export function SectionInspectorForm({
   const repeats = cardinality === 'many';
   const entryKeyFieldId = section.fields.find((f) => f.isEntityKey)?.id ?? '';
 
-  // Moving the key is clear-then-set: the API allows one per section and
-  // refuses a second with a 409, so the previous holder is cleared first.
-  const commitEntryKey = (nextFieldId: string) => {
-    if (nextFieldId === entryKeyFieldId) return;
-    const clearPrevious = entryKeyFieldId
-      ? updateFieldMutation.mutateAsync({
-          fieldId: entryKeyFieldId,
-          updates: {is_entity_key: false},
-        })
-      : Promise.resolve();
-    void clearPrevious.then(() => {
-      if (!nextFieldId) return undefined;
-      return updateFieldMutation.mutateAsync({
-        fieldId: nextFieldId,
-        updates: {is_entity_key: true},
-      });
-    });
-  };
   // Own-save baseline (the field pane's contract): between a successful
   // commit and the refetch-driven remount the `section` prop is STALE —
   // comparing against it would swallow an immediate revert edit as a
@@ -138,8 +120,6 @@ export function SectionInspectorForm({
       {
         onSuccess: () =>
           setLastCommitted((prev) => ({...prev, entryLabel: next})),
-        // The hook toasted; an immediate-commit control shows server truth.
-        onError: () => setEntryLabel(lastCommitted.entryLabel),
       },
     );
   };
@@ -157,7 +137,6 @@ export function SectionInspectorForm({
       {
         onSuccess: () =>
           setLastCommitted((prev) => ({...prev, description: next})),
-        onError: () => setDescription(lastCommitted.description),
       },
     );
   };
@@ -195,11 +174,6 @@ export function SectionInspectorForm({
           )}
         </p>
       )}
-
-      <Label>{t('extraction', 'inspectorKeyLabel')}</Label>
-      <ReadOnlyValue muted>
-        <span className="font-mono text-[11px]">{section.key}</span>
-      </ReadOnlyValue>
 
       {section.depth > 0 && (
         <>
@@ -289,8 +263,10 @@ export function SectionInspectorForm({
             <select
               id="inspector-entry-key"
               value={entryKeyFieldId}
-              onChange={(e) => commitEntryKey(e.target.value)}
-              disabled={updateFieldMutation.isPending || section.fields.length === 0}
+              onChange={(e) =>
+                onChangeEntryKey(section, e.target.value === '' ? null : e.target.value)
+              }
+              disabled={section.fields.length === 0}
               className="h-7 w-full rounded-md border border-input bg-background px-2 text-[13px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">{t('templateConfig', 'inspectorEntryKeyNone')}</option>
@@ -307,9 +283,6 @@ export function SectionInspectorForm({
         </>
       )}
 
-      <Label>{t('extraction', 'fieldsCountLabel')}</Label>
-      <ReadOnlyValue>{section.totalFieldCount}</ReadOnlyValue>
-
       <Label htmlFor="inspector-section-description">
         {t('templateConfig', 'inspectorSectionDescriptionLabel')}
       </Label>
@@ -319,7 +292,7 @@ export function SectionInspectorForm({
         onChange={(e) => setDescription(e.target.value)}
         onBlur={commitDescription}
         placeholder={t('extraction', 'inspectorDescriptionEmpty')}
-        disabled={saving}
+        maxLength={500}
         className="text-[13px]"
       />
       <p className="mt-[3px] text-[11px] leading-snug text-muted-foreground">

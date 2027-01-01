@@ -7,6 +7,8 @@
  * throw are free here — module-level functions are not compiled by the
  * React Compiler.
  */
+import type {AuthError} from '@supabase/supabase-js';
+
 import {supabase} from '@/integrations/supabase/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 
@@ -43,7 +45,7 @@ export interface SignInResult {
 /**
  * Sign in with email + password.
  *
- * NOTE: error messages are mapped by the caller (mapAuthError) before display.
+ * NOTE: error messages are mapped by the caller (authErrorMessage) before display.
  */
 export function signInWithPassword(
   email: string,
@@ -59,7 +61,7 @@ export function signInWithPassword(
  * Register a new account with email + password.
  * Returns whether a session was created immediately (e-mail confirmation disabled).
  *
- * NOTE: error messages are mapped by the caller (mapAuthError) before display.
+ * NOTE: error messages are mapped by the caller (authErrorMessage) before display.
  */
 export function signUp(
   email: string,
@@ -79,16 +81,32 @@ export function signUp(
 }
 
 /**
- * Send a password-reset e-mail.
- *
- * NOTE: error messages are mapped by the caller (mapAuthError) before display.
+ * Supabase refuses a second e-mail to one address within a minute, and only an
+ * address that has an account can be refused so: a caller who saw it would learn
+ * that the account exists. An e-mail was just sent, so the answer is the same.
  */
+function throwUnlessTooSoon(error: AuthError | null): void {
+  if (error && error.code !== 'over_email_send_rate_limit') throw error;
+}
+
+/** Send a password-reset e-mail. Succeeds too when nobody has the address. */
 export function resetPasswordForEmail(
   email: string,
   redirectTo: string,
 ): Promise<ErrorResult<void>> {
   return toResult(async () => {
     const {error} = await supabase.auth.resetPasswordForEmail(email, {redirectTo});
-    if (error) throw error;
+    throwUnlessTooSoon(error);
   }, 'authService.resetPasswordForEmail');
+}
+
+/** Send the sign-up confirmation again. Succeeds too when no account waits for one. */
+export function resendConfirmation(
+  email: string,
+  emailRedirectTo: string,
+): Promise<ErrorResult<void>> {
+  return toResult(async () => {
+    const {error} = await supabase.auth.resend({type: 'signup', email, options: {emailRedirectTo}});
+    throwUnlessTooSoon(error);
+  }, 'authService.resendConfirmation');
 }

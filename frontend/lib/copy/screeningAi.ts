@@ -33,7 +33,6 @@ export const screeningAi = {
   cost: 'About {{in}} tokens in and {{out}} out. Your provider sets the price.',
   million: '{{n}} million',
   offerLoading: 'Checking what the AI would read…',
-  aiSettings: 'AI settings',
 
   // The reading
   readOf: 'AI has read {{n}} of {{total}}.',

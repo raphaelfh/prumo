@@ -16,13 +16,11 @@ from __future__ import annotations
 
 import pytest
 
-from app.llm.claim_value import normalize_options
+from app.llm.claim_value import normalize_options, option_label_map
 from app.llm.schema import option_codes
 from app.models.extraction import ExtractionField
 from app.seed import (
     _PROBAST_JUDGMENT,
-    _PROBAST_SIGNALING,
-    _QUADAS2_SIGNALING,
     _YES_NO,
     _YES_NO_UNCLEAR,
     _field,
@@ -32,8 +30,8 @@ from app.seed import (
     seed_probast,
     seed_quadas2,
 )
+from app.seed_answers import PROBAST_AI_SIGNALING, PROBAST_SIGNALING, QUADAS2_SIGNALING
 from app.seed_probast_ai import seed_probast_ai
-from app.seed_probast_ai_data import _PAI_SIGNALING
 from tests.unit.conftest import seeded
 
 _DISPOSITION_STRINGS = {"No information", "Not applicable", "Not evaluated", "NI", "NA"}
@@ -44,24 +42,29 @@ def test_yes_no_constants_carry_no_dispositions() -> None:
     assert _YES_NO == ["Yes", "No"]
     # "Unclear" is substantive and stays; no disposition string survives.
     assert _YES_NO_UNCLEAR == ["Yes", "No", "Unclear"]
-    for const in (_YES_NO, _YES_NO_UNCLEAR, _PROBAST_SIGNALING, _QUADAS2_SIGNALING):
-        assert _DISPOSITION_STRINGS.isdisjoint(const), const
+    for const in (_YES_NO, _YES_NO_UNCLEAR, PROBAST_SIGNALING, QUADAS2_SIGNALING):
+        for option in normalize_options(const):
+            assert _DISPOSITION_STRINGS.isdisjoint(option.values()), const
 
 
-def test_probast_signaling_set_dropped_ni_na() -> None:
-    assert _PROBAST_SIGNALING == ["Y", "PY", "PN", "N"]
+def test_signaling_answers_read_as_the_instruments_words() -> None:
+    """The stored codes never change; what a person reads is the official wording."""
+    probast = {"Y": "Yes", "PY": "Probably yes", "PN": "Probably no", "N": "No"}
+    assert option_label_map(PROBAST_SIGNALING) == probast
+    assert option_label_map(PROBAST_AI_SIGNALING) == probast | {"NI": "No information"}
+    assert option_label_map(QUADAS2_SIGNALING) == {"Y": "Yes", "N": "No", "Unclear": "Unclear"}
 
 
 def test_signaling_sets_not_applicable_for_probast() -> None:
-    field = _signaling(_SENTINEL_EID, "q", "Question?", 0, _PROBAST_SIGNALING)
+    field = _signaling(_SENTINEL_EID, "q", "Question?", 0, PROBAST_SIGNALING)
     assert field.allows_not_applicable is True
     # not_evaluated is not a PROBAST option; no_information defaults on (0062).
     assert field.allows_not_evaluated is False
-    assert field.allowed_values == normalize_options(_PROBAST_SIGNALING)
+    assert field.allowed_values == normalize_options(PROBAST_SIGNALING)
 
 
 def test_signaling_no_flag_for_quadas() -> None:
-    field = _signaling(_SENTINEL_EID, "q", "Question?", 0, _QUADAS2_SIGNALING)
+    field = _signaling(_SENTINEL_EID, "q", "Question?", 0, QUADAS2_SIGNALING)
     assert field.allows_not_applicable is False
     assert field.allows_not_evaluated is False
 
@@ -128,7 +131,7 @@ async def test_probast_signaling_fields_allow_not_applicable() -> None:
     """Every PROBAST signaling question (which historically offered NA) enables
     the not_applicable disposition; the domain-judgment fields do not."""
     fields = await seeded(seed_probast, ExtractionField)
-    signaling = [f for f in fields if f.allowed_values == normalize_options(_PROBAST_SIGNALING)]
+    signaling = [f for f in fields if f.allowed_values == normalize_options(PROBAST_SIGNALING)]
     assert signaling, "expected PROBAST signaling fields"
     assert all(f.allows_not_applicable for f in signaling)
 
@@ -142,7 +145,7 @@ async def test_probast_ai_na_restricted_to_conditional_rows() -> None:
     fields = await seeded(seed_probast_ai, ExtractionField)
     # 2.1.0's answer set is v2-local (five answers, NI included), so selecting
     # on the shared four-answer constant would match nothing and pass vacuously.
-    signaling = [f for f in fields if f.allowed_values == normalize_options(_PAI_SIGNALING)]
+    signaling = [f for f in fields if f.allowed_values == normalize_options(PROBAST_AI_SIGNALING)]
     assert len(signaling) == 42
     flagged = sorted(f.name for f in signaling if f.allows_not_applicable)
     assert flagged == [
@@ -172,7 +175,7 @@ def test_llm_enum_values_exclude_disposition_codes() -> None:
     allowed_values. With the disposition codes gone from the seed, the model can
     no longer express NI/NA — no_information is only expressible via a not_found
     status (Phase 1). Locks the seed→schema consequence explicitly."""
-    field = _signaling(_SENTINEL_EID, "q", "Question?", 0, _PROBAST_SIGNALING)
+    field = _signaling(_SENTINEL_EID, "q", "Question?", 0, PROBAST_SIGNALING)
     assert option_codes(field) == ["Y", "PY", "PN", "N"]
     assert _DISPOSITION_STRINGS.isdisjoint(option_codes(field))
 
@@ -194,19 +197,17 @@ def test_field_defaults_stay_required_with_llm() -> None:
 
 
 def test_signaling_explicit_na_override_beats_identity() -> None:
-    f = _signaling(_SENTINEL_EID, "q", "Q?", 0, _PROBAST_SIGNALING, allows_not_applicable=False)
+    f = _signaling(_SENTINEL_EID, "q", "Q?", 0, PROBAST_SIGNALING, allows_not_applicable=False)
     assert f.allows_not_applicable is False
 
 
 def test_signaling_explicit_na_true_on_a_copy() -> None:
-    f = _signaling(
-        _SENTINEL_EID, "q", "Q?", 0, list(_PROBAST_SIGNALING), allows_not_applicable=True
-    )
+    f = _signaling(_SENTINEL_EID, "q", "Q?", 0, list(PROBAST_SIGNALING), allows_not_applicable=True)
     assert f.allows_not_applicable is True
 
 
 def test_signaling_default_keeps_the_identity_rule() -> None:
-    assert _signaling(_SENTINEL_EID, "q", "Q?", 0, _PROBAST_SIGNALING).allows_not_applicable
+    assert _signaling(_SENTINEL_EID, "q", "Q?", 0, PROBAST_SIGNALING).allows_not_applicable
     assert not _signaling(
-        _SENTINEL_EID, "q", "Q?", 0, list(_PROBAST_SIGNALING)
+        _SENTINEL_EID, "q", "Q?", 0, list(PROBAST_SIGNALING)
     ).allows_not_applicable

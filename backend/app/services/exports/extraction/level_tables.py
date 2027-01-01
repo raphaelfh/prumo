@@ -10,6 +10,7 @@ under each table for the NI/NA/NE/NA* markers it uses (D7).
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -128,8 +129,18 @@ def _dedupe(headers: Iterable[str]) -> list[str]:
 
 
 def _headers(keys: list[str], columns: Sequence[Column], publication: bool) -> list[str]:
-    fields = [h for _, f in columns for h in _field_headers(f, publication)]
-    return [*keys, *(_dedupe(fields) if publication else fields)]
+    """In Publication a label that two sections share takes its section in front (every domain
+    of an appraisal asks "Risk of bias"); only one still repeated after that is numbered."""
+    if not publication:
+        return [*keys, *(h for _, f in columns for h in _field_headers(f, publication))]
+    labels = [(s.label, publication_header(f)) for s, f in columns]
+    shared = Counter(label for _, label in set(labels))
+    return [
+        *keys,
+        *_dedupe(
+            f"{section}: {label}" if shared[label] > 1 else label for section, label in labels
+        ),
+    ]
 
 
 def _sheet(

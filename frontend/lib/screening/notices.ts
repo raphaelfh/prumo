@@ -3,7 +3,7 @@
  * say the same. Each names the record it is about, which is not the open one.
  */
 import {t} from '@/lib/copy';
-import type {AnswerNotice} from '@/lib/screening/answerQueue';
+import type {AnswerNotice} from '@/lib/screening/answerQueueTypes';
 import {answerErrorMessage, answerWithReason} from '@/lib/screening/errors';
 
 const TEXT = {

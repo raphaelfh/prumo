@@ -14,8 +14,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError, ValidationError
-from app.models.article_duplicate import ArticleDuplicatePair
-from app.repositories.duplicate_repository import DuplicateRepository, LatestVerdict
+from app.repositories.duplicate_repository import DuplicateRepository, LatestVerdict, StoredPair
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
@@ -54,7 +53,7 @@ async def owned_verdicts(
     return wanted
 
 
-def _ends(pair: LatestVerdict | ArticleDuplicatePair) -> frozenset[UUID]:
+def _ends(pair: LatestVerdict | StoredPair) -> frozenset[UUID]:
     return frozenset({pair.article_id, pair.kept_article_id})
 
 

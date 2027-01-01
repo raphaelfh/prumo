@@ -6,6 +6,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render as rtlRender, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {ReactElement} from 'react';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -13,12 +14,18 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 const mutate = vi.fn();
+const start = vi.hoisted(() => ({error: null as Error | null, reset: vi.fn()}));
+const engine = vi.hoisted(() => ({data: undefined as unknown}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false, reload: vi.fn()}),
+}));
 vi.mock('@/hooks/extraction/useExtractionBatches', () => ({
-  useStartBatch: () => ({mutate, isPending: false}),
+  useStartBatch: () => ({mutate, isPending: false, isError: start.error !== null, error: start.error, reset: start.reset}),
 }));
 
 vi.mock('@/hooks/extraction/useLlmEngine', () => ({
-  useLlmEngine: () => ({data: undefined, isPending: false, isError: false}),
+  useLlmEngine: () => ({data: engine.data, isPending: false, isError: false}),
+  useClearMyEngine: () => ({mutate: vi.fn(), isPending: false, isError: false}),
 }));
 
 vi.mock('sonner', () => ({
@@ -29,13 +36,18 @@ import {toast} from 'sonner';
 
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
+import {projectKeys} from '@/lib/query-keys';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {RunAIBatchDialog} from '@/components/extraction/batch/RunAIBatchDialog';
 
 const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
 const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
 const render = (node: ReactElement) =>
-  rtlRender(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  rtlRender(
+    <MemoryRouter initialEntries={['/projects/p1?tab=extraction']}>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </MemoryRouter>,
+  );
 
 const base = {
   open: true,
@@ -49,6 +61,8 @@ const base = {
 describe('RunAIBatchDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    start.error = null;
+    engine.data = undefined;
     base.onOpenChange = vi.fn();
     base.onStarted = vi.fn();
   });
@@ -153,19 +167,34 @@ describe('RunAIBatchDialog', () => {
     });
   });
 
-  it.each([
-    ['LLM_ENGINE_RETIRED', 'AI is not configured'],
-    ['MISSING_API_KEY', 'AI is not configured'],
-    ['LLM_ENDPOINT_UNAVAILABLE', 'AI is not configured'],
-  ])('shows the engine-problem toast for %s', async (code, title) => {
+  it('without a key it says so before anybody presses Run, and Run is off', () => {
+    const pair = {provider: 'openai', model: 'm', mode: 'fast', retired: false};
+    engine.data = {default: pair, effective: {...pair, connection_id: null}, catalog: [], availability: {openai: null}};
+    render(<RunAIBatchDialog {...base} />);
+    expect(screen.getByText(t('aiKey', 'missing'))).toBeVisible();
+    expect(screen.getByRole('link', {name: 'Add an AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(screen.getByRole('button', {name: 'Run AI'})).toBeDisabled();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('button', {name: 'Go on without AI'})).toBeEnabled();
+  });
+
+  it('a start refused for its engine is explained in the dialog, which reads the engine again', async () => {
     const user = userEvent.setup();
     mutate.mockImplementation((_vars, opts) => {
-      opts.onError(new ApiError(code, 'boom', 500));
+      start.error = new ApiError('MISSING_API_KEY', 'boom', 409);
+      opts.onError(start.error);
     });
-    render(<RunAIBatchDialog {...base} />);
+    const view = render(<RunAIBatchDialog {...base} />);
     await user.click(screen.getByRole('button', {name: 'Run AI'}));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(title));
-    expect(base.onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(invalidateSpy).toHaveBeenCalledWith({queryKey: projectKeys.llmEngine('p1')});
+    expect(base.onOpenChange).not.toHaveBeenCalled();
+    view.unmount();
+    render(<RunAIBatchDialog {...base} />);
+    expect(screen.getByText(t('aiKey', 'missing'))).toBeVisible();
+    await user.click(screen.getByRole('button', {name: 'Go on without AI'}));
+    expect(start.reset).toHaveBeenCalledOnce();
+    expect(base.onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('shows the queue-down toast on SERVICE_UNAVAILABLE', async () => {

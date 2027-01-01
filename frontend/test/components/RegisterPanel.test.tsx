@@ -438,14 +438,14 @@ describe('RegisterPanel', () => {
     expect(title.className).toContain('focus-visible:outline');
   });
 
-  it('the register is down: nothing was saved', async () => {
+  it('the register is down: the check says only that it was not checked', async () => {
     const {register} = setUp();
     register.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
     renderSearch(REGISTER_PATH);
     await pickBoth();
     await press('Check');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'ClinicalTrials.gov did not answer. Nothing was saved. Try again.',
+      'Not checked: no answer came back. Try again.',
     );
   });
 
@@ -456,7 +456,7 @@ describe('RegisterPanel', () => {
     renderSearch(REGISTER_PATH);
     await pickBoth();
     await press('Check');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Searching is not available now. Nothing was saved.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Searching is not available now. Try again later.');
   });
 
   it('a strategy not yet built leads to Build a search', async () => {

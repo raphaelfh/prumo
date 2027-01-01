@@ -187,6 +187,17 @@ class LatestVerdict:
 
 
 @dataclass(frozen=True, slots=True)
+class StoredPair:
+    """One pair that the last check left waiting, as found."""
+
+    article_id: UUID
+    kept_article_id: UUID
+    certain: bool
+    label: str
+    score: float
+
+
+@dataclass(frozen=True, slots=True)
 class PairVerdict:
     article_id: UUID
     kept_article_id: UUID
@@ -300,6 +311,14 @@ class DuplicateRepository:
         async with by_index(self.db):
             rows = (await self.db.execute(stmt)).all()
         return [_source(row) for row in rows]
+
+    async def present(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
+        """Those of the given articles that are in the project, removed ones included."""
+        stmt = select(Article.id).where(
+            Article.project_id == project_id, any_of(Article.id, article_ids)
+        )
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars())
 
     async def latest_verdicts(self, *, project_id: UUID) -> list[LatestVerdict]:
         """The latest verdict of each unordered pair whose two articles are in the project."""
@@ -556,20 +575,22 @@ class DuplicateRepository:
         self.db.add_all(verdicts)
         await self.db.flush()
 
-    async def stored_pairs(self, *, project_id: UUID) -> list[ArticleDuplicatePair]:
+    async def stored_pairs(self, *, project_id: UUID) -> list[StoredPair]:
         """The pairs the last check left waiting, as found, both articles in the project.
 
         A ruling written since deletes none of them: the reader passes them through
         ``duplicate_rules.waiting_pairs``.
         """
         pair = ArticleDuplicatePair
-        stmt = select(pair).where(
+        stmt = select(
+            pair.article_id, pair.kept_article_id, pair.certain, pair.label, pair.score
+        ).where(
             pair.project_id == project_id,
             in_project(pair.article_id, project_id),
             in_project(pair.kept_article_id, project_id),
         )
         async with by_index(self.db):
-            return list((await self.db.execute(stmt)).scalars())
+            return [StoredPair(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def add_waiting(self, pair: ArticleDuplicatePair) -> None:
         """Store one more waiting pair (the project row is locked meanwhile)."""

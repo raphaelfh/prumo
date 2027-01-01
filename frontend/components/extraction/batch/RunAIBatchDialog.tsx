@@ -3,6 +3,9 @@
  * §11.3). The engine line reuses EngineGear's own label helper rather than
  * duplicating the catalogue/effective-engine logic; if the read is not
  * available yet (pending or errored) the line is simply omitted.
+ *
+ * When the AI cannot run, the dialog says why in place of the choices, before
+ * anybody presses Run.
  */
 import {useQueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
@@ -19,12 +22,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import {EngineProblem} from '@/components/ai/EngineProblem';
 import {Checkbox} from '@/components/ui/checkbox';
 import {engineLabel} from '@/components/extraction/EngineGear';
 import {ApiError} from '@/integrations/api/client';
 import {useStartBatch} from '@/hooks/extraction/useExtractionBatches';
 import {useLlmEngine} from '@/hooks/extraction/useLlmEngine';
+import {engineProblemOf, engineProblemOfCode} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
+import {projectKeys} from '@/lib/query-keys';
 import {invalidateScreening} from '@/lib/query-keys/screening';
 import type {ListScope} from '@/lib/scope';
 import type {ExtractionBatchDetail} from '@/types/extraction-batch';
@@ -53,12 +59,6 @@ interface RunAIBatchDialogProps {
   onViewBatch?: (batchId: string) => void;
 }
 
-const ENGINE_PROBLEM_CODES = new Set([
-  'LLM_ENGINE_RETIRED',
-  'MISSING_API_KEY',
-  'LLM_ENDPOINT_UNAVAILABLE',
-]);
-
 const SHOWN_TITLES = 3;
 
 function scopeChangedToast(error: ApiError, titleById?: ReadonlyMap<string, string>): void {
@@ -80,10 +80,6 @@ function startFailedToast(error: unknown, titleById?: ReadonlyMap<string, string
   if (error instanceof ApiError) {
     if (error.code === 'BATCH_SCOPE_CHANGED') {
       scopeChangedToast(error, titleById);
-      return;
-    }
-    if (ENGINE_PROBLEM_CODES.has(error.code)) {
-      toast.error(t('aiBatch', 'startEngineProblemTitle'));
       return;
     }
     if (error.code === 'SERVICE_UNAVAILABLE' || error.status === 503) {
@@ -119,8 +115,16 @@ export function RunAIBatchDialog({
 }: RunAIBatchDialogProps): ReactElement {
   const queryClient = useQueryClient();
   const [skipExisting, setSkipExisting] = useState(defaultSkipExisting ?? true);
-  const engine = useLlmEngine(projectId);
+  // Read only while open: opening it asks again about a key that was missing.
+  const engine = useLlmEngine(open ? projectId : null);
   const startBatch = useStartBatch();
+  const refused = startBatch.error instanceof ApiError ? engineProblemOfCode(startBatch.error.code) : null;
+  const problem = engineProblemOf(engine.data, refused);
+  const changeOpen = (next: boolean) => {
+    // What was refused is not what the next opening is about.
+    if (!next && startBatch.isError) startBatch.reset();
+    onOpenChange(next);
+  };
 
   const n = articleIds.length;
   const title =
@@ -152,6 +156,10 @@ export function RunAIBatchDialog({
           );
         },
         onError: (error) => {
+          if (error instanceof ApiError && engineProblemOfCode(error.code)) {
+            void queryClient.invalidateQueries({queryKey: projectKeys.llmEngine(projectId)});
+            return;
+          }
           startFailedToast(error, titleById);
           if (error instanceof ApiError && error.code === 'BATCH_SCOPE_CHANGED') {
             // The list is the scope intersection: the refetch drops the reports that left.
@@ -164,29 +172,44 @@ export function RunAIBatchDialog({
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog open={open} onOpenChange={changeOpen}>
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
-            <div className="space-y-2 text-[13px]">
-              {engine.data && (
-                <p>{t('aiBatch', 'confirmEngineLine').replace('{{engine}}', engineLabel(engine.data))}</p>
-              )}
-              <p>{t('aiBatch', 'confirmKeepsHumanAnswers')}</p>
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={skipExisting}
-                  onCheckedChange={(checked) => setSkipExisting(checked === true)}
+            {problem ? (
+              <div>
+                <EngineProblem
+                  problem={problem}
+                  projectId={projectId}
+                  variant="default"
+                  onChanged={() => startBatch.reset()}
                 />
-                {t('aiBatch', 'confirmSkipLabel')}
-              </label>
-            </div>
+              </div>
+            ) : (
+              <div className="space-y-2 text-[13px]">
+                {engine.data && (
+                  <p>{t('aiBatch', 'confirmEngineLine').replace('{{engine}}', engineLabel(engine.data))}</p>
+                )}
+                <p>{t('aiBatch', 'confirmKeepsHumanAnswers')}</p>
+                <label className="flex items-center gap-2">
+                  <Checkbox
+                    checked={skipExisting}
+                    onCheckedChange={(checked) => setSkipExisting(checked === true)}
+                  />
+                  {t('aiBatch', 'confirmSkipLabel')}
+                </label>
+              </div>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{t('aiBatch', 'confirmCancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={confirm} disabled={startBatch.isPending}>
+          <AlertDialogCancel>{problem ? t('aiKey', 'goOn') : t('aiBatch', 'confirmCancel')}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={problem ? 'outline' : 'default'}
+            onClick={confirm}
+            disabled={startBatch.isPending || problem !== null}
+          >
             {t('aiBatch', 'confirmRun')}
           </AlertDialogAction>
         </AlertDialogFooter>

@@ -14,7 +14,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm.claim_value import normalize_options
+from app.llm.claim_value import CHOICE_TYPES, normalize_options
 from app.models.extraction import (
     ExtractionEntityType,
     ExtractionField,
@@ -126,7 +126,6 @@ _UPDATE_COLUMN = {
     "analysis_role": "analysis_role",
     "measure": "measure",
 }
-_OPTION_TYPES = frozenset({"select", "multiselect"})
 
 
 NarrowBaselineReason = Literal["pinned_empty_version", "legacy_snapshot"]
@@ -308,7 +307,7 @@ async def _set_options(
     row = await template_field_service.owned_field(
         db, template_id=template_id, field_id=op.field_id
     )
-    if row.field_type not in _OPTION_TYPES:
+    if row.field_type not in CHOICE_TYPES:
         raise OptionsNotApplicableError("set_options applies to select and multiselect questions")
     before = {"options": normalize_options(row.allowed_values)}
     final = _resolve_options(row.allowed_values, op.options)

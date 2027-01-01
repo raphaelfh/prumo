@@ -14,6 +14,8 @@ function renderToolbar(history: StructuralHistory) {
       <TemplateConfigToolbar
         query=""
         onQueryChange={vi.fn()}
+        onlyNumbers={false}
+        onShowAll={vi.fn()}
         history={history}
         matchCount={null}
         totalCount={12}

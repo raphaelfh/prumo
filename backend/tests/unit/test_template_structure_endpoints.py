@@ -20,6 +20,8 @@ import pytest
 from fastapi import HTTPException
 
 import app.api.v1.endpoints.template_structure as endpoint_module
+from app.core.error_handler import AppError
+from app.schemas.hitl_session import TemplateStructureRefusalCode
 from app.schemas.template_structure import (
     SectionCreateRequest,
     SectionDeleteResponse,
@@ -36,6 +38,7 @@ from app.schemas.template_structure import (
 )
 from app.services.template_field_service import (
     CrossTemplateMoveError,
+    DuplicateEntityKeyError,
     DuplicateFieldNameError,
     DuplicateReorderIdsError,
     EntityTypeNotFoundError,
@@ -422,16 +425,12 @@ async def _call_delete_section(db: AsyncMock) -> Any:
 _ERROR_CASES: list[tuple[str, _Caller, Exception, int]] = [
     ("create_field", _call_create_field, ProjectTemplateNotFoundError("nope"), 404),
     ("create_field", _call_create_field, EntityTypeNotFoundError("nope"), 404),
-    ("create_field", _call_create_field, DuplicateFieldNameError("dup"), 409),
     ("update_field", _call_update_field, ProjectTemplateNotFoundError("nope"), 404),
     ("update_field", _call_update_field, FieldNotFoundError("nope"), 404),
-    ("update_field", _call_update_field, DuplicateFieldNameError("dup"), 409),
     ("delete_field", _call_delete_field, ProjectTemplateNotFoundError("nope"), 404),
     ("delete_field", _call_delete_field, FieldNotFoundError("nope"), 404),
-    ("delete_field", _call_delete_field, FieldInUseError("pinned"), 409),
     ("move_field", _call_move_field, ProjectTemplateNotFoundError("nope"), 404),
     ("move_field", _call_move_field, FieldNotFoundError("nope"), 404),
-    ("move_field", _call_move_field, DuplicateFieldNameError("dup"), 409),
     ("move_field", _call_move_field, CrossTemplateMoveError("foreign"), 422),
     ("reorder_fields", _call_reorder_fields, ProjectTemplateNotFoundError("nope"), 404),
     ("reorder_fields", _call_reorder_fields, FieldNotFoundError("nope"), 404),
@@ -448,10 +447,8 @@ _ERROR_CASES: list[tuple[str, _Caller, Exception, int]] = [
         422,
     ),
     ("update_section", _call_update_section, SectionOwnsChildrenError("owns children"), 422),
-    ("update_section", _call_update_section, SectionCardinalityInUseError("in use"), 409),
     ("delete_section", _call_delete_section, ProjectTemplateNotFoundError("nope"), 404),
     ("delete_section", _call_delete_section, SectionNotFoundError("nope"), 404),
-    ("delete_section", _call_delete_section, SectionInUseError("has data"), 409),
 ]
 
 
@@ -474,6 +471,71 @@ async def test_error_mapping_and_no_commit(
         await call(db)
     assert exc.value.status_code == expected_status
     assert exc.value.detail == str(error)
+    db.commit.assert_not_awaited()
+
+
+# A 409 carries its own code: the editor says "this name is taken" only for that case.
+_REFUSALS: list[tuple[str, _Caller, Exception, TemplateStructureRefusalCode]] = [
+    (
+        "create_field",
+        _call_create_field,
+        DuplicateFieldNameError("dup"),
+        TemplateStructureRefusalCode.DUPLICATE_FIELD_NAME,
+    ),
+    (
+        "update_field",
+        _call_update_field,
+        DuplicateFieldNameError("dup"),
+        TemplateStructureRefusalCode.DUPLICATE_FIELD_NAME,
+    ),
+    (
+        "delete_field",
+        _call_delete_field,
+        FieldInUseError("pinned"),
+        TemplateStructureRefusalCode.FIELD_IN_USE,
+    ),
+    (
+        "move_field",
+        _call_move_field,
+        DuplicateFieldNameError("dup"),
+        TemplateStructureRefusalCode.DUPLICATE_FIELD_NAME,
+    ),
+    (
+        "update_section",
+        _call_update_section,
+        SectionCardinalityInUseError("in use"),
+        TemplateStructureRefusalCode.SECTION_CARDINALITY_IN_USE,
+    ),
+    (
+        "delete_section",
+        _call_delete_section,
+        SectionInUseError("has data"),
+        TemplateStructureRefusalCode.SECTION_IN_USE,
+    ),
+    (
+        "update_field",
+        _call_update_field,
+        DuplicateEntityKeyError("has a key"),
+        TemplateStructureRefusalCode.DUPLICATE_ENTITY_KEY,
+    ),
+]
+
+
+@pytest.mark.parametrize(("service_name", "call", "error", "code"), _REFUSALS)
+@pytest.mark.asyncio
+async def test_a_refusal_names_its_reason_and_writes_nothing(
+    monkeypatch,
+    service_name: str,
+    call: _Caller,
+    error: Exception,
+    code: TemplateStructureRefusalCode,
+) -> None:
+    monkeypatch.setattr(endpoint_module, service_name, AsyncMock(side_effect=error))
+    db = AsyncMock()
+    with pytest.raises(AppError) as exc:
+        await call(db)
+    assert (exc.value.status_code, exc.value.code) == (409, code)
+    assert exc.value.message == str(error)
     db.commit.assert_not_awaited()
 
 

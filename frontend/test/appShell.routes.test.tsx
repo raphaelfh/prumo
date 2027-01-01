@@ -187,4 +187,22 @@ describe('AppShell', () => {
         renderAt('/projects/p1?tab=quality');
         expect(await screen.findByTestId('hitl-quality_assessment-tab-assessment')).toBeInTheDocument();
     });
+
+    it.each([
+        ['/', 'Projects · prumo'],
+        ['/settings', 'Settings · prumo'],
+        ['/projects/p1?tab=screening', 'Screening · Alpha · prumo'],
+        ['/projects/p1', 'Articles · Alpha · prumo'],
+        ['/projects/p1?tab=protocol&protocolTab=search', 'Search · Alpha · prumo'],
+        ['/projects/p1/extraction/a9', 'Data extraction · Alpha · prumo'],
+        ['/projects/p1/articles/a9/quality-assessment/t1', 'Quality assessment · Alpha · prumo'],
+        ['/projects/gone?tab=articles', 'Articles · prumo'],
+        ['/oauth/consent?request=1', 'Connect an app to prumo · prumo'],
+        ['/auth', 'Sign in · prumo'],
+        ['/auth/reset-password', 'Create new password · prumo'],
+        ['/projects/p1/nowhere', 'Page not found · prumo'],
+    ])('names page and project in the browser title at %s', async (path, title) => {
+        renderAt(path);
+        await vi.waitFor(() => expect(document.title).toBe(title));
+    });
 });
