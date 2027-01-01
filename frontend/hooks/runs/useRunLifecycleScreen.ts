@@ -509,7 +509,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   const startConsensus = () =>
     ask(
-      startConsensusQuestion({ ready: readyCount, expected: expectedReviewerCount, othersLeft: others === 'left' }),
+      startConsensusQuestion(kind, { ready: readyCount, expected: expectedReviewerCount, othersLeft: others === 'left' }),
       () => exclusive(openConsensus),
     );
 

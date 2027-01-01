@@ -22,6 +22,7 @@ export const runs = {
   stageStateCancelled: 'cancelled',
   // Status-popover timeline explainers — two voices (reviewer vs arbitrator).
   stageExplainExtract: 'Answer on your own. You do not see the other reviewers.',
+  stageExplainExtractViewer: 'Reviewers answer on their own. You see the answers when they are published.',
   stageExplainExtractAlone: 'Answer the questions, then publish.',
   stageExplainExtractArbiter: 'Reviewers answer on their own. Start consensus when they have finished.',
   stageExplainConsensus: 'A manager or a consensus member settles the differences and publishes the answers.',
@@ -36,7 +37,7 @@ export const runs = {
   chipToResolve: '{{count}} to resolve',
   statusRequiredFields: '{{done}} of {{total}} required questions',
   statusViewDivergence: 'View',
-  statusYouReviewAs: 'You review as {{role}}',
+  statusYourRole: 'Your role: {{role}}',
   statusRevisionNote: 'The answers of this article were published before, then reopened.',
   // PrimaryAction: what the button does, or why it waits
   finishTooltip: 'Tell the team you are done with this article, and open the next one.',
@@ -47,7 +48,7 @@ export const runs = {
   finishedShort: 'Finished',
   finishBlocked: 'Required questions still empty: {{count}}.',
   nextGap: 'Next: {{field}}, in {{place}}',
-  approveNothingRecorded: 'Nobody has answered yet, so there is nothing to publish. Use More options to reopen the form.',
+  approveNothingRecorded: 'Nobody has answered yet, so there is nothing to publish. Use More options to send the article back to its reviewers.',
   approveConflicts: 'Questions with different answers still to settle: {{count}}.',
   nextArticle: 'Next: {{title}}',
   untitledArticle: 'Untitled article',
@@ -119,7 +120,7 @@ export const runs = {
   // Reviewers
   reviewersDiffer: '{{count}} differ',
   reviewersReadyHint: '{{done}}/{{total}} finished',
-  reviewersOfExpected: '{{count}} of {{required}} reviewers',
+  reviewersAnswered: '{{count}} of {{required}} reviewers answered',
   // Status popover (role / blind reveal)
   blindSuffix: 'blind',
   reveal: 'Reveal reviewers',

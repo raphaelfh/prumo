@@ -427,7 +427,7 @@ describe("RunScreenShell — the status chip", () => {
     ["that read failed", FAILED_PERMISSIONS],
   ])("shows no figure and no dot while %s", (_when, permissions) => {
     renderShell("extraction", { view: makeRunView({ decisions, ready_count: 1 }), permissions, progress });
-    expect(chip()).toHaveAccessibleName("Status: Extraction, 2 of 2 reviewers");
+    expect(chip()).toHaveAccessibleName("Status: Extraction");
     expect(chip()).toHaveTextContent(/^Extraction$/);
     expect(screen.queryByTestId("run-status-divergent")).not.toBeInTheDocument();
   });

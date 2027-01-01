@@ -134,6 +134,7 @@ export const qa = {
   // ADR-0017, QA included since its 2026-09-10 amendment. The confirm labels
   // reuse the kind-neutral extraction keys.
   reopenAssessmentMenuItem: 'Reopen assessment',
+  startConsensusEffect: 'Nobody can change their answers after this, unless you reopen the assessment.',
   reopenAssessmentTitle: 'Reopen the assessment?',
   reopenAssessmentBodyDiscard:
     'Reviewers can change their answers again. The judgments already chosen in consensus are deleted, with their evidence: {{count}}. This cannot be undone.',

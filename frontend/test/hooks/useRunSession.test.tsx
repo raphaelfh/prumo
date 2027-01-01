@@ -155,6 +155,19 @@ describe.each(['extraction', 'quality_assessment'] as const)('useRunSession (%s)
     expect(result.current.session).toBeNull();
   });
 
+  it.each(['RUN_NOT_STARTED', 'ARTICLE_REMOVED_DUPLICATE', 'ARTICLE_NOT_IN_PROJECT'])('%s: no form to show is no error, so none is logged', async (code) => {
+    const { wrapper } = createWrapper();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    apiClientMock.mockRejectedValueOnce(new ApiError(code, 'From the server', 404));
+    const { result } = renderHook(
+      () => useRunSession({ kind, projectId: 'proj-1', articleId: 'art-1', projectTemplateId: 'tpl-1' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.noForm).not.toBeNull());
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
   it('refetch re-opens the session on demand', async () => {
     const { wrapper } = createWrapper();
     apiClientMock.mockResolvedValue(OPEN_RESPONSE);

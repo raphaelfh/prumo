@@ -103,11 +103,12 @@ export function finishQuestion({ unkept, unkeptCount, required, empty, nothing }
 
 /** Null when every expected reviewer is ready. The count is all it says about them (blind review).
  * `othersLeft`: whoever else worked here can no longer answer, which is why this person compares. */
-export function startConsensusQuestion(p: { ready: number; expected: number; othersLeft: boolean }): QuestionText | null {
+export function startConsensusQuestion(kind: RunScreenKind, p: { ready: number; expected: number; othersLeft: boolean }): QuestionText | null {
+  const effect = kind === 'qa' ? t('qa', 'startConsensusEffect') : t('runs', 'startConsensusEffect');
   if (p.othersLeft) {
     return {
       title: t('runs', 'othersLeftTitle'),
-      lines: [t('runs', 'othersLeftEffect'), t('runs', 'startConsensusEffect')],
+      lines: [t('runs', 'othersLeftEffect'), effect],
       confirmLabel: t('extraction', 'runHeaderStartConsensus'),
     };
   }
@@ -116,7 +117,7 @@ export function startConsensusQuestion(p: { ready: number; expected: number; oth
     title: t('runs', 'startConsensusTitle'),
     lines: [
       t('runs', 'startConsensusReady').replace('{{ready}}', String(p.ready)).replace('{{total}}', String(p.expected)),
-      t('runs', 'startConsensusEffect'),
+      effect,
     ],
     confirmLabel: t('extraction', 'runHeaderStartConsensus'),
   };

@@ -32,6 +32,14 @@ describe('button size scale', () => {
     expect(heightOf('Go')).toBe(expected);
   });
 
+  it('wraps: the label takes a second line and the height follows it', () => {
+    render(<Button wraps>Go</Button>);
+    expect(heightOf('Go')).toBeUndefined();
+    expect(classesOf('Go')).toEqual(expect.arrayContaining(['h-auto', 'min-h-7', 'whitespace-normal']));
+    expect(classesOf('Go')).not.toContain('whitespace-nowrap');
+    expect(screen.getByRole('button', {name: 'Go'}).className).not.toContain('(pointer:coarse)]:h-9');
+  });
+
   it.each([
     ['icon', 'h-7', 'w-7'],
     ['icon-xs', 'h-6', 'w-6'],

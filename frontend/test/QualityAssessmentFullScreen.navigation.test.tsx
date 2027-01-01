@@ -66,6 +66,7 @@ import { useComparisonPermissions } from "@/hooks/shared/useComparisonPermission
 import { apiClient } from "@/integrations/api";
 
 import {
+  ARBITRATOR,
   BLIND_PERMISSIONS,
   makeQaRunView,
   qaApi,
@@ -353,11 +354,11 @@ describe("QualityAssessmentFullScreen — run-switch hydration (in-place article
   });
 });
 describe("QualityAssessmentFullScreen — status popover reviewer denominator", () => {
-  // Regression (2026-08-22): the QA header derived "N of M reviewers" from
+  // Regression (2026-08-22): the QA header derived "N of M reviewers answered" from
   // run.hitl_config_snapshot.reviewer_count, an inert knob whose default is 1.
   // M is whom the server says the run waits for.
   beforeEach(() => {
-    mockedPermissions.mockReturnValue(BLIND_PERMISSIONS);
+    mockedPermissions.mockReturnValue(ARBITRATOR);
     vi.mocked(apiClient).mockImplementation(async (url: string) => {
       if (url === "/api/v1/hitl/sessions") {
         return {
@@ -404,6 +405,6 @@ describe("QualityAssessmentFullScreen — status popover reviewer denominator", 
     renderQaPage();
     await userEvent.click(await screen.findByTestId("run-stage-current"));
     const popover = await screen.findByTestId("run-status-popover");
-    await waitFor(() => expect(popover).toHaveTextContent("2 of 4 reviewers · 0/4 finished"));
+    await waitFor(() => expect(popover).toHaveTextContent("2 of 4 reviewers answered · 0/4 finished"));
   });
 });

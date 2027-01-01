@@ -8,13 +8,15 @@ import { useSidebar } from '@/contexts/SidebarContext';
 
 vi.mock('@/lib/copy', () => ({ t: (_n: string, k: string) => k }));
 vi.mock('@/components/layout/ProjectSidebar', () => ({
-  ProjectSidebar: ({ activeTab }: { activeTab: string }) => <aside data-testid="project-sidebar">{activeTab}</aside>,
+  ProjectSidebar: ({ activeTab, projectName }: { activeTab: string; projectName?: string }) => <aside data-testid="project-sidebar">{activeTab}: {projectName}</aside>,
 }));
 // The footer pulls in the authed user menu; not under test here.
 vi.mock('@/components/layout/SidebarFooter', () => ({ SidebarFooter: () => null }));
 vi.mock('@/hooks/useProjectsList', () => ({
   useProjectsList: () => ({ projects: [], loading: false, isError: false, retry: vi.fn(), switchProject: vi.fn() }),
 }));
+
+vi.mock('@/hooks/useProjectsQuery', () => ({ useProjectsQuery: () => ({ data: [{ id: 'p1', name: 'Stroke review' }] }) }));
 
 const headerValue = {
   kind: 'extraction' as const,
@@ -41,7 +43,7 @@ function HeaderHarness() {
 }
 
 describe('RunWorkspaceShell', () => {
-  it('renders the app sidebar (with the active tab) around its children', () => {
+  it('renders the app sidebar, with the active tab and the name of the project, around its children', () => {
     render(
       <MemoryRouter initialEntries={['/projects/p1/extraction/a1']}>
         <RunWorkspaceShell projectId="p1" activeTab="extraction">
@@ -49,7 +51,7 @@ describe('RunWorkspaceShell', () => {
         </RunWorkspaceShell>
       </MemoryRouter>,
     );
-    expect(screen.getByTestId('project-sidebar')).toHaveTextContent('extraction');
+    expect(screen.getByTestId('project-sidebar')).toHaveTextContent('extraction: Stroke review');
     expect(screen.getByTestId('page-body')).toBeInTheDocument();
   });
 
@@ -72,5 +74,6 @@ describe('RunWorkspaceShell', () => {
     // Drawer open: project nav items are now reachable.
     expect(await screen.findByRole('button', { name: 'navArticles' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'navQualityAssessment' })).toBeInTheDocument();
+    expect(screen.getByText('Stroke review')).toBeInTheDocument();
   });
 });
