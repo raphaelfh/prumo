@@ -106,6 +106,8 @@ export const LeaveGuardDialog: React.FC = () => {
   return (
     <AlertDialog open={loss !== null} onOpenChange={(next) => !next && forgetExit()}>
       <AlertDialogContent
+        // Three answers do not fit the width of two.
+        size={canSave ? 'md' : 'sm'}
         onCloseAutoFocus={(event) => {
           // No trigger owns this dialog: a save that was refused takes the person to the reason,
           // and any other end gives focus back to whoever asked.
