@@ -15,6 +15,10 @@ export const qa = {
   chooseToolTitle: 'Choose a quality tool',
   chooseToolBody: 'Your team uses it to judge every article. You can add another tool later, in Configuration.',
   chooseToolNoneFits: 'None of these tools is made for your type of review. Check that the one you choose fits.',
+  // What each tool is for; a tool made elsewhere shows its own description.
+  toolForProbast: 'For studies of prediction models (2019).',
+  toolForProbastAi: 'For studies of prediction models, also those made with AI (2025). It has more questions than PROBAST.',
+  toolForQuadas2: 'For studies of how well a test finds a condition (2011).',
   toolFits: 'Fits your review type',
   useTool: 'Use this tool',
   useToolNamed: 'Use this tool: {{name}}',

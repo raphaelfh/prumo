@@ -67,12 +67,12 @@ export function ArticleProgressDashboard({kind, projectId, templateId, templateS
   const counts = countStatuses(read.articles.map((article) => read.standingOf(article.id).status));
   const share = Math.round((counts.published / total) * 100);
   return (
-    <div className="space-y-4">
-      <Card className="border-border/40 shadow-elev-popover">
+    <div className="space-y-4 pt-1">
+      <Card className="overflow-hidden border-border/40 shadow-elev-popover">
         <CardContent className="p-0">
           {/* Hairlines are the container showing through 1px gaps: divide-* would
               paint a stray edge where the grid wraps to 2x2. */}
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[inherit] bg-border/40 sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-px bg-border/40 sm:grid-cols-4">
             <Tile figure={total} label={t('hitl', COUNTED[scope])} />
             <Tile
               figure={counts.published}

@@ -16,6 +16,18 @@ import {useReviewType} from '@/hooks/protocol/useReviewType';
 import type {UseProjectMemberRoleReturn} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
 import {fitsReviewType, toolsByFit} from '@/lib/quality/toolFit';
+import type {GlobalTemplateRow} from '@/services/qaTemplateService';
+
+const MADE_FOR = {
+  probast: 'toolForProbast',
+  probast_ai: 'toolForProbastAi',
+  quadas2: 'toolForQuadas2',
+} as const;
+
+/** One plain line; the catalogue's own description is written for the form's methods. */
+function purposeOf({instrument, description}: GlobalTemplateRow): string | null {
+  return instrument in MADE_FOR ? t('qa', MADE_FOR[instrument as keyof typeof MADE_FOR]) : description;
+}
 
 export function ChooseQualityTool({projectId, member}: {projectId: string; member: UseProjectMemberRoleReturn}) {
   return (
@@ -63,6 +75,7 @@ function ToolChoice({projectId}: {projectId: string}) {
         <ul className="divide-y divide-border/40 rounded-md border border-border/40">
           {tools.map((tool) => {
             const fits = fitsReviewType(tool.instrument, reviewType);
+            const purpose = purposeOf(tool);
             return (
               <li key={tool.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-1">
@@ -70,7 +83,7 @@ function ToolChoice({projectId}: {projectId: string}) {
                     {tool.name}
                     {fits && <Badge variant="secondary">{t('qa', 'toolFits')}</Badge>}
                   </h3>
-                  {tool.description && <p className="text-[13px] text-muted-foreground">{tool.description}</p>}
+                  {purpose && <p className="text-[13px] text-muted-foreground">{purpose}</p>}
                 </div>
                 <Button
                   variant={fits ? 'default' : 'outline'}

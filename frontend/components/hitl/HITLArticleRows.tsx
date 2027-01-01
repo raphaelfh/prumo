@@ -24,7 +24,7 @@ import {COLUMN_CLASS, type ColumnStyle} from './articleColumns';
 
 // Pixel heights the window estimates with; a row or card is measured once mounted.
 const ROW_HEIGHT = 37;
-const HEADER_HEIGHT = 33;
+const HEADER_HEIGHT = 48;
 const CARD_HEIGHT = 78;
 
 interface ArticleRowsProps {
