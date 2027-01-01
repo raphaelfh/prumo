@@ -512,6 +512,29 @@ async def test_two_accepts_make_one_member(
     assert await _members(session_factory, project_id) == 2
 
 
+async def test_an_invite_that_waited_for_an_accept_leaves_no_second_invitation(
+    session_factory: async_sessionmaker[AsyncSession],  # noqa: F811
+    project_id: UUID,  # noqa: F811
+    dora: UUID,
+) -> None:
+    """Else a person removed later could come back in with it, in the other role."""
+    invitation = await _race_setup(session_factory, project_id, dora)
+    async with session_factory() as db:
+        find = text("SELECT email FROM auth.users WHERE id = :u")
+        email = (await db.execute(find, {"u": str(dora)})).scalar_one()
+    with pytest.raises(project_invitation_service.AlreadyMemberError):
+        await race(
+            session_factory,
+            lambda db: project_invitation_service.accept(db, invitation, dora),
+            lambda db: project_invitation_service.invite(
+                db, project_id, email=email, role="manager", by=MANAGER
+            ),
+        )
+    async with session_factory() as db:
+        assert await project_invitation_service.project_invitations(db, project_id) == []
+        assert await project_invitation_service.my_invitations(db, dora) == []
+
+
 async def test_two_managers_who_leave_at_once_keep_one(
     session_factory: async_sessionmaker[AsyncSession],  # noqa: F811
     project_id: UUID,  # noqa: F811

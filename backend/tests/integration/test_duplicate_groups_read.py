@@ -51,6 +51,8 @@ async def _get(
 async def _read(db: AsyncSession, project_id: UUID, read: str, **params: Any) -> dict[str, Any]:
     response = await _get(db, project_id, read, **params)
     assert response.status_code == 200, response.text
+    # The count is made without reading the records: whatever a test stored, it is the same.
+    assert await waiting_group_count(db, project_id) == len(await waiting_groups(db, project_id))
     return response.json()["data"]
 
 
@@ -336,7 +338,6 @@ async def test_a_keeper_in_no_stored_pair_is_read_and_the_removed_record_named(
     (group,) = (await _read(db, project_id, "groups"))["groups"]
 
     assert set(_ids(group)) == {str(top), str(c)}
-    assert await waiting_group_count(db, project_id) == 1
     (copy,) = group["copies"][1:]
     assert copy["direct"] is False
     assert copy["joined_through"] == {"article_id": str(b), "title": "Record 1", "removed": True}
@@ -620,5 +621,4 @@ async def test_a_pair_is_asked_only_while_both_records_are_here(db_session: Asyn
 
     assert [_ids(g) for g in data["groups"]] == [[str(a), str(b)]]
     assert (await _read(db, project_id, "check"))["removed"] == 0
-    assert await waiting_group_count(db, project_id) == 1
     assert (await _read(db, other, "groups"))["total"] == 0

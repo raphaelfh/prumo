@@ -162,6 +162,10 @@ async def invite(
             .returning(ProjectInvitation.id)
         )
     ).scalar_one()
+    # The write may have waited for the person's accept. Asked again, this sees them in the team,
+    # and the refusal takes back a second invitation that could let them in after a removal.
+    if await _is_in_team(db, project_id, email):
+        raise AlreadyMemberError
     return (await _listed(db, ProjectInvitation.id == invitation_id))[0]
 
 
