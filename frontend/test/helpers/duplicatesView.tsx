@@ -31,6 +31,10 @@ const THROUGH = {article_id: 'b2', title: 'Title b2', removed: false};
 export const THREE = group('k2', ['b2', groupCopy('c2', {title: 'Another title', direct: false, joined_through: THROUGH})]);
 export const LAST = group('k3', ['a3']);
 
+/** Serves the articles whose source a search names. */
+export const serveSources = (sources: {source: string; label: string | null; article_ids: string[]}[] = []) =>
+  server.use(http.get('*/api/v1/projects/:projectId/record-sources', () => ok({sources})));
+
 type Sent = DuplicateAnswerCreate & {confirmed?: string[]};
 
 export function serve(groups: DuplicateGroupRead[]) {
@@ -42,6 +46,7 @@ export function serve(groups: DuplicateGroupRead[]) {
     /** What the next answers get, in order; past the end, the group leaves the list. */
     replies: [] as (() => Response | Promise<Response>)[],
   };
+  serveSources();
   server.use(
     http.get(`${BASE}/groups`, ({request}) => {
       api.reads += 1;

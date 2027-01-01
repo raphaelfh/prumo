@@ -46,18 +46,18 @@ _ABSENT_REASON_DESCRIPTIONS: dict[str, str] = {
     AbsentReason.NOT_EVALUATED.value: "The item was not assessed.",
 }
 _LEGEND: tuple[tuple[str, str], ...] = (
-    ("(blank)", "No value recorded, or the reviewer rejected the AI proposal."),
+    ("(blank)", "No answer, or the person rejected the AI suggestion."),
     *((ABSENT_REASON_LABELS[c.value], _ABSENT_REASON_DESCRIPTIONS[c.value]) for c in AbsentReason),
-    ("Yes / No", "Boolean field rendered from its true/false value."),
-    ("; ", "Separator between multiple selected options."),
+    ("Yes / No", "The answer to a yes/no question."),
+    ("; ", "Stands between the options when several were chosen."),
 )
 
 _NOTES: tuple[str, ...] = (
     "record_label is the entry's name in the form, or its section and number when it has none. "
     "Entries of one section that share a name carry their number after it. "
     "Where a section has a key field, that field's column is authoritative.",
-    "A field missing from a run's pinned version is blank; "
-    "compare Articles.template_version with Codebook.versions.",
+    "A question that the form did not have yet when an article was extracted is blank for that "
+    "article; compare Articles.template_version with Codebook.versions.",
     "article_label suffixes (b, c, …) follow import order; "
     "deleting an article can shift later suffixes.",
 )
@@ -65,17 +65,18 @@ _NOTES: tuple[str, ...] = (
 _CAVEATS: tuple[str, ...] = (
     "article_id is a report, not a study: companion reports must be collated by hand.",
     "Stored numbers drop trailing zeros.",
-    "Appraisal domains are detected by a risk-of-bias label vocabulary.",
-    "Member letters can shift after a run reopen or an entry delete.",
+    "A section counts as an Appraisal domain when the options of one of its questions are "
+    "risk-of-bias ratings (Low, High, Unclear and similar).",
+    "The letters of Member A, Member B can change after an article is reopened or an entry is removed.",
 )
 
 # §7: what each origin can and cannot tell.
 _LINEAGE: tuple[str, ...] = (
-    "ai_accepted is exact in every period: the value is linked to an AI proposal and equal to it.",
+    "ai_accepted: the answer is the AI suggestion, unchanged. This is exact for every date.",
     f"Before {LINEAGE_EXACT_SINCE.isoformat()}, a value typed over an AI suggestion "
-    "was saved unlinked: it reads human with ai_proposed=true.",
-    "An unlinked re-save of the AI value also reads human.",
-    "After a run reopen, the AI chain of the earlier run is not traced.",
+    "was saved without a link to it: origin says human, and ai_proposed is true.",
+    "An AI answer that somebody typed again, instead of accepting it, also says human.",
+    "After an article is reopened, what the AI suggested before is not followed up.",
 )
 _NOT_RECORDED = "not recorded"
 
@@ -119,7 +120,7 @@ def _ai_tool_rows(layout: ExportLayout) -> list[tuple[Cell, ...]]:
     )
     rows = _block("AI tools")
     rows.append(
-        tuple(Cell(h, _TITLE) for h in ("Provider", "Model", "Prompt version", "Proposals"))
+        tuple(Cell(h, _TITLE) for h in ("Provider", "Model", "Prompt version", "Suggestions"))
     )
     rows.extend((*(Cell(f) for f in tool), Cell(n)) for tool, n in sorted(tools.items()))
     return rows
@@ -137,14 +138,14 @@ def _codebook_rows(layout: ExportLayout) -> list[tuple[Cell, ...]]:
     rows: list[tuple[Cell, ...]] = [
         (),
         (
-            Cell("Pinned versions not in Codebook (legacy snapshot)", _TITLE),
+            Cell("Old form versions that the Codebook cannot show", _TITLE),
             Cell(len(narrow)),
             Cell(", ".join(f"v{n}" for n in narrow)),
         ),
     ]
     clashes = field_code_clashes(layout.codebook)
     if clashes:
-        rows.extend(_block("Field code clashes"))
+        rows.extend(_block("Questions that had the same code"))
         rows.extend((Cell(bare), Cell("; ".join(codes))) for bare, codes in clashes)
     return rows
 
@@ -186,7 +187,7 @@ def build_front_matter(layout: ExportLayout, titles: SheetTitles) -> SheetSpec:
     rows.extend(_block("Reading this file"))
     rows.extend((Cell(""), Cell(line, _WRAP)) for line in _reading_lines())
 
-    rows.extend(_block("Lineage"))
+    rows.extend(_block("Where the answers came from"))
     rows.extend((Cell(""), Cell(line, _WRAP)) for line in _LINEAGE)
 
     rows.extend(_block("Notes"))

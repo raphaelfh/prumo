@@ -294,6 +294,16 @@ class SearchListRead(BaseModel):
             "the working strategy; null when neither can be told."
         ),
     )
+    unnamed_files: list[SearchFileRead] = Field(
+        default_factory=list,
+        description="Files imported with no source named. Each one leaves the list once the same "
+        "file is imported again with its source.",
+    )
+    unnamed_records: int = Field(
+        default_factory=lambda: 0,
+        description="Records that came without a file, from Zotero or a list of PubMed IDs, with "
+        "no source named.",
+    )
 
 
 class RisFileSeen(BaseModel):

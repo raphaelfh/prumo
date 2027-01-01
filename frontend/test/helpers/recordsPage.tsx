@@ -9,6 +9,7 @@ import {vi} from 'vitest';
 
 import {RecordsPage} from '@/components/screening/title/RecordsPage';
 import {TooltipProvider} from '@/components/ui/tooltip';
+import {ProjectProvider} from '@/contexts/ProjectContext';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {screeningPlace} from '@/lib/screening/place';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
@@ -175,9 +176,11 @@ export function renderPage({phase = 'title_abstract', check, stopped = false, be
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
         <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${phase}${at}`]}>
+        <ProjectProvider>
           <Page phase={phase} check={check} stopped={stopped} />
           {beside}
           <LocationProbe />
+        </ProjectProvider>
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,

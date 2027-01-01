@@ -16,6 +16,7 @@ import {RegisterPanel} from '@/components/search/RegisterPanel';
 import {RunEndedAlert} from '@/components/search/RunEndedAlert';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
 import {SourceList} from '@/components/search/SourceList';
+import {UnnamedImports} from '@/components/search/UnnamedImports';
 import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
@@ -705,6 +706,7 @@ export function SearchSection({projectId}: {projectId: string}) {
               onRetry: () => setSaved(null),
             }}
           />
+          <UnnamedImports list={data} onImport={importFiles} />
         </>
       ) : isError ? (
         <div role="alert">

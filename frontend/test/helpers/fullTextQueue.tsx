@@ -23,6 +23,7 @@ import {RecordsPage} from '@/components/screening/title/RecordsPage';
 import {TitleRecord} from '@/components/screening/title/TitleRecord';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
+import {ProjectProvider} from '@/contexts/ProjectContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
@@ -220,6 +221,7 @@ export function mount(path = 'full_text&read=1') {
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${path}`]}>
+        <ProjectProvider>
           <SidebarProvider>
             <HeaderActionsProvider>
               <Header />
@@ -229,6 +231,7 @@ export function mount(path = 'full_text&read=1') {
               <SidePanelSlot />
             </HeaderActionsProvider>
           </SidebarProvider>
+        </ProjectProvider>
         </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,

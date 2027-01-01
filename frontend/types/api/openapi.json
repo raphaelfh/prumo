@@ -4928,6 +4928,54 @@
         "title": "ApiResponse[ReconciliationRead]",
         "type": "object"
       },
+      "ApiResponse_RecordSourcesRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordSourcesRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[RecordSourcesRead]",
+        "type": "object"
+      },
       "ApiResponse_RegisterCheck_": {
         "properties": {
           "data": {
@@ -22904,6 +22952,59 @@
         "title": "ReconciliationWrite",
         "type": "object"
       },
+      "RecordSource": {
+        "description": "One named source and the articles that count under it.",
+        "properties": {
+          "article_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Article Ids",
+            "type": "array"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the source was given; only with `other`.",
+            "title": "Label"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "label",
+          "article_ids"
+        ],
+        "title": "RecordSource",
+        "type": "object"
+      },
+      "RecordSourcesRead": {
+        "description": "The source of each article whose way in does not tell it.\n\nAn article in none of them counts under its `ingestion_source`; for a file or a Zotero\nimport that means that nobody named the source.",
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/RecordSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "RecordSourcesRead",
+        "type": "object"
+      },
       "RegisterCheck": {
         "description": "What would be sent and how many studies it finds; nothing is saved.",
         "properties": {
@@ -28578,6 +28679,19 @@
             },
             "title": "Searches",
             "type": "array"
+          },
+          "unnamed_files": {
+            "description": "Files imported with no source named. Each one leaves the list once the same file is imported again with its source.",
+            "items": {
+              "$ref": "#/components/schemas/SearchFileRead"
+            },
+            "title": "Unnamed Files",
+            "type": "array"
+          },
+          "unnamed_records": {
+            "description": "Records that came without a file, from Zotero or a list of PubMed IDs, with no source named.",
+            "title": "Unnamed Records",
+            "type": "integer"
           }
         },
         "required": [
@@ -40107,6 +40221,55 @@
         "summary": "Get Quality Summary",
         "tags": [
           "quality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/record-sources": {
+      "get": {
+        "description": "Which named source each article counts under, as the PRISMA counts have it.",
+        "operationId": "get_record_sources_api_v1_projects__project_id__record_sources_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RecordSourcesRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Record Sources",
+        "tags": [
+          "prisma"
         ]
       }
     },

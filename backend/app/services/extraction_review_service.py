@@ -1,7 +1,7 @@
 """Service: validate reviewer decisions, write append-only, upsert ReviewerState."""
 
 from collections.abc import Collection
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import select
@@ -30,6 +30,10 @@ from app.services.extraction_run_write import assert_on_coordinates, open_run_fo
 from app.services.extraction_snapshot import entity_types_for_version, pinned_field
 from app.services.value_contract import canonicalize_value
 from app.services.value_semantics import disposition_to_marker, resolve_reviewer_value
+
+# The start of a stored rationale, followed by the proposal's id: the value a person
+# saved and never decided on, carried over when the comparison starts.
+CARRIED_OVER_RATIONALE: Final[str] = "Materialized from human proposal"
 
 
 class InvalidDecisionError(Exception):
@@ -347,7 +351,7 @@ class ExtractionReviewService:
                 decision=ExtractionReviewerDecisionType.EDIT,
                 value=proposal.proposed_value,
                 proposal_record_id=None,
-                rationale=f"Materialized from human proposal {proposal.id} at consensus entry",
+                rationale=f"{CARRIED_OVER_RATIONALE} {proposal.id} at consensus entry",
                 # A system carry-over of human proposals, not a client write:
                 # the value was stored under the template as it stood then.
                 # The read-only value-envelope audit covers it; a refusal here

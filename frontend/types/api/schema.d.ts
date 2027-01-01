@@ -1869,6 +1869,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/record-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Record Sources
+         * @description Which named source each article counts under, as the PRISMA counts have it.
+         */
+        get: operations["get_record_sources_api_v1_projects__project_id__record_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/reporting/methods": {
         parameters: {
             query?: never;
@@ -5717,6 +5737,23 @@ export interface components {
         ApiResponse_ReconciliationRead_: {
             /** @description Response data */
             data?: components["schemas"]["ReconciliationRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RecordSourcesRead] */
+        ApiResponse_RecordSourcesRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["RecordSourcesRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -13771,6 +13808,32 @@ export interface components {
             reconciled: boolean;
         };
         /**
+         * RecordSource
+         * @description One named source and the articles that count under it.
+         */
+        RecordSource: {
+            /** Article Ids */
+            article_ids: string[];
+            /**
+             * Label
+             * @description The name the source was given; only with `other`.
+             */
+            label: string | null;
+            /** Source */
+            source: string;
+        };
+        /**
+         * RecordSourcesRead
+         * @description The source of each article whose way in does not tell it.
+         *
+         *     An article in none of them counts under its `ingestion_source`; for a file or a Zotero
+         *     import that means that nobody named the source.
+         */
+        RecordSourcesRead: {
+            /** Sources */
+            sources: components["schemas"]["RecordSource"][];
+        };
+        /**
          * RegisterCheck
          * @description What would be sent and how many studies it finds; nothing is saved.
          */
@@ -16224,6 +16287,16 @@ export interface components {
             compared_with?: ("protocol" | "working") | null;
             /** Searches */
             searches: components["schemas"]["SearchRow"][];
+            /**
+             * Unnamed Files
+             * @description Files imported with no source named. Each one leaves the list once the same file is imported again with its source.
+             */
+            unnamed_files?: components["schemas"]["SearchFileRead"][];
+            /**
+             * Unnamed Records
+             * @description Records that came without a file, from Zotero or a list of PubMed IDs, with no source named.
+             */
+            unnamed_records?: number;
         };
         /**
          * SearchLog
@@ -22680,6 +22753,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_record_sources_api_v1_projects__project_id__record_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RecordSourcesRead_"];
+                };
             };
             /** @description Validation Error */
             422: {

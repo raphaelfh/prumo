@@ -94,7 +94,7 @@ asthma AND steroids
 - Data of Feb 27, 2026, API 2.0.3. The register added synonyms.
 - Limits: none was sent to ClinicalTrials.gov.
 
-### RIS
+### Source not recorded
 
 - 40 records identified.
 - No search recorded.

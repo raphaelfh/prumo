@@ -7,6 +7,8 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
+import pytest
+
 from app.models.extraction import ExtractionCardinality, ExtractionFieldType
 from app.services.exports.descriptors import value_key
 from app.services.exports.extraction.data_sheet import (
@@ -15,6 +17,7 @@ from app.services.exports.extraction.data_sheet import (
     build_data_sheet,
     data_rows,
     origin_counts,
+    printed_rationale,
 )
 from app.services.exports.extraction.workbook import ExportShape, allocate_titles
 from app.services.extraction_export_service import (
@@ -24,6 +27,7 @@ from app.services.extraction_export_service import (
     FieldDescriptor,
     SectionDescriptor,
 )
+from app.services.extraction_review_service import CARRIED_OVER_RATIONALE
 from app.services.run_lifecycle_service import APPROVE_ALL_RATIONALE
 from tests.unit.helpers.export_layouts import ai_link, export_value, make_cell, make_layout
 
@@ -154,7 +158,24 @@ def test_consensus_row_has_method_and_n_raters_with_value() -> None:
     assert (r["rater"], r["consensus_method"], r["n_raters_with_value"]) == (
         "consensus", "no_conflict", 2
     )  # fmt: skip
-    assert r["origin"] == "human" and r["rationale"] == APPROVE_ALL_RATIONALE
+    assert r["origin"] == "human"
+    assert r["rationale"] == "Published as answered: nobody answered differently."
+
+
+@pytest.mark.parametrize(
+    ("stored", "printed"),
+    [
+        (APPROVE_ALL_RATIONALE, "Published as answered: nobody answered differently."),
+        (
+            f"{CARRIED_OVER_RATIONALE} {_RUN} at consensus entry",
+            "Saved by this person while extracting.",
+        ),
+        ("Table 2 is right", "Table 2 is right"),
+        (None, None),
+    ],
+)
+def test_a_rationale_is_printed_in_plain_words(stored: str | None, printed: str | None) -> None:
+    assert printed_rationale(stored) == printed
 
 
 def test_reviewer_row_leaves_consensus_columns_blank() -> None:

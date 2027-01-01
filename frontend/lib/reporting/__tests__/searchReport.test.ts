@@ -218,7 +218,7 @@ describe('sources', () => {
       identified: [identified({source: 'other', label: 'CINAHL'}), identified({source: 'zotero', count: 2})],
       searches: [reportRun({source: 'other', source_label: ' cinahl'}), pubmedRun({id: 's2'})],
     });
-    expect(all.map(({title}) => title)).toEqual(['CINAHL', 'Zotero', 'PubMed']);
+    expect(all.map(({title}) => title)).toEqual(['CINAHL', 'Zotero, source not recorded', 'PubMed']);
     expect(lines(all[0].items)).toContain('Searched Mar 1, 2026.');
   });
 

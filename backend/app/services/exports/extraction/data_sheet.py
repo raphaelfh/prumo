@@ -23,6 +23,7 @@ from app.services.exports.descriptors import (
 )
 from app.services.exports.extraction.sheet_spec import Cell, CellStyle, CellValue, SheetSpec
 from app.services.exports.values import ExportValue, canonical_equal
+from app.services.extraction_review_service import CARRIED_OVER_RATIONALE
 from app.services.run_lifecycle_service import APPROVE_ALL_RATIONALE
 from app.services.value_semantics import is_value_filled
 
@@ -42,6 +43,16 @@ ConsensusMethod = Literal["select_existing", "no_conflict", "override"]
 # recorded on PR #1067 (R21). Before it, a value typed over an AI suggestion
 # was saved unlinked and reads ``human`` with ``ai_proposed=true``.
 LINEAGE_EXACT_SINCE: Final[date] = date(2026, 10, 31)
+
+
+def printed_rationale(stored: str | None) -> str | None:
+    """A rationale as a person reads it: the two that prumo writes itself are
+    stored as markers, and are put in plain words here."""
+    if stored == APPROVE_ALL_RATIONALE:
+        return "Published as answered: nobody answered differently."
+    if stored is not None and stored.startswith(CARRIED_OVER_RATIONALE):
+        return "Saved by this person while extracting."
+    return stored
 
 
 def origin_of(cell: CellRecord, pinned_field: RunViewField | None) -> Origin:
@@ -272,7 +283,7 @@ def data_rows(layout: ExportLayout, titles: SheetTitles) -> tuple[DataRow, ...]:
             None if ai_link is None else str(ai_link.id),
             None if cell is None else layout.rater_labels.get(cell.decision.actor_id),
             None if cell is None else _naive_utc(cell.decision.created_at),
-            None if cell is None else cell.decision.rationale,
+            None if cell is None else printed_rationale(cell.decision.rationale),
             method,
             sum(1 for c in coord_reviewers if is_value_filled(c.envelope))
             if rater is None
