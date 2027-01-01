@@ -47,10 +47,10 @@ The frontend is under `frontend/components/screening/`; the design is
   last with the way back (`title/LastSettled.tsx`), only while that ruling stands. The line of the last answer says it
   too while nothing was answered or taken back since. Who settled a record
   (`settled_by_name`) is served with its answers, to those who may see them, and to nobody else.
-- Undo, or an answer, that takes an article out of the included ones asks first while the row says `form_answers`:
-  answers in data extraction or quality assessment, which are kept (`title/useLeavesIncluded.tsx`). The row says it
-  only to who can take the article out now. Of Undo, `undoable.leaves_included` says whether it does: the answer
-  before it may be an Include too.
+- Undo, or an answer, that takes an article with answers in data extraction or quality assessment out of the included
+  ones asks first; those answers are kept (`title/useLeavesIncluded.tsx`). Before an answer or a ruling the row says it
+  (`form_answers`), only to who can give one now. Before Undo `undoable.leaves_included` says it, of the one answer that
+  Undo takes back: the answer before it may be an Include too.
 - The page of the record I answered last has Undo, also once the line elsewhere names a record I settled since.
 - With nothing left a page has one button, where the person goes on: `nextStep` in `lib/screening/home.ts`.
 - PDFs are matched to their reports in the browser (`lib/screening/reportMatch.ts`); a match is only proposed.

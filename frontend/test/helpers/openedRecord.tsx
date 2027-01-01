@@ -220,7 +220,7 @@ export function backend(
         assignment_id: id,
         decision_id: decision.id,
         // The answer before it comes back.
-        leaves_included: body.decision === 'include' && stands?.decision !== 'include',
+        leaves_included: body.decision === 'include' && stands?.decision !== 'include' && state.inForms.has(`art${id.slice(1)}`),
       };
       return ok(
         patch(id, {

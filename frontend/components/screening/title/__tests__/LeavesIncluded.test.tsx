@@ -42,7 +42,7 @@ const OPENED = 'title_abstract&show=all&article=art1';
 function included({hasAnswers = true} = {}) {
   const {state} = backend({1: INCLUDED, 2: {}});
   if (hasAnswers) state.inForms.add('art1');
-  state.undoable = {assignment_id: 'a1', decision_id: 'd1', leaves_included: true};
+  state.undoable = {assignment_id: 'a1', decision_id: 'd1', leaves_included: hasAnswers};
   return state;
 }
 const question = () => screen.findByRole('alertdialog', {name: QUESTION});
@@ -97,6 +97,15 @@ describe('an included article with answers in data extraction or quality assessm
     expect(state.undone).toEqual([]);
     await userEvent.click(within(asked).getByRole('button', {name: 'Undo'}));
     await waitFor(() => expect(state.undone).toHaveLength(1));
+  });
+
+  it('Undo asks also where no other answer can take it out, as two people decide by now', async () => {
+    const state = included({hasAnswers: false});
+    state.undoable!.leaves_included = true;
+    mount(ONE, 'title_abstract&show=all');
+    await userEvent.click(await screen.findByRole('button', {name: 'Undo'}));
+    expect(await question()).toBeInTheDocument();
+    expect(state.undone).toEqual([]);
   });
 });
 

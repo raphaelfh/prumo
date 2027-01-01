@@ -68,7 +68,6 @@ from app.services.screening_ai_results import check_open
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
     assignment_states,
-    may_end_outcome,
     may_join,
     may_redecide,
     may_rule,
@@ -76,6 +75,7 @@ from app.services.screening_assignment_states import (
     selected_without_outcome,
 )
 from app.services.screening_errors import ScreeningStateError, not_configured
+from app.services.screening_form_answers import taken_out_by_an_answer, taken_out_by_undo
 from app.services.screening_order_service import MyOrder, ScreeningOrderService
 from app.services.screening_outcome import (
     CurrentDecision,
@@ -340,18 +340,14 @@ class ScreeningReviewService:
         checking = any(snap.ai is not None for snap in snapshots.values()) and await check_open(
             self.db, project_id
         )
-        # Told only to who can take the article out now: to others it would say that a colleague
-        # has begun its form.
-        asks = roles.can_review and policy.configured and phase == policy.gives_included
-        answered_in_forms = await DuplicateRepository(self.db).with_form_answers(
+        answered_in_forms = await taken_out_by_an_answer(
+            self.db,
             project_id=project_id,
-            article_ids=[
-                snap.article_id
-                for snap in snapshots.values()
-                if asks
-                and is_include(snap.state)
-                and may_end_outcome(snap, phase, viewer_id, is_arbitrator=roles.can_arbitrate)
-            ],
+            phase=phase,
+            policy=policy,
+            viewer_id=viewer_id,
+            roles=roles,
+            snapshots=snapshots.values(),
         )
         places = mine.places(source.assignment_id for source in sources) if mine else {}
         return [
@@ -632,19 +628,21 @@ class ScreeningReviewService:
         snapshot = await self._find(ref, policy)
         if snapshot is None or not await self._can_undo(ref, snapshot):
             return None
-        leaves = phase == policy.gives_included and is_include(snapshot.state)
-        if leaves:
-            after = await self._find(ref, policy, without_answer=answer.decision_id)
-            leaves = after is None or not is_include(after.state)
         return ScreeningUndoable(
-            decision_id=answer.decision_id, assignment_id=ref.id, leaves_included=leaves
+            decision_id=answer.decision_id,
+            assignment_id=ref.id,
+            leaves_included=await taken_out_by_undo(
+                self.db,
+                project_id=project_id,
+                phase=phase,
+                policy=policy,
+                snapshot=snapshot,
+                decision_id=answer.decision_id,
+            ),
         )
 
     async def _find(
-        self,
-        ref: ScreeningAssignmentRef,
-        policy: ProjectPolicy,
-        without_answer: UUID | None = None,
+        self, ref: ScreeningAssignmentRef, policy: ProjectPolicy
     ) -> AssignmentSnapshot | None:
         snapshots = await assignment_states(
             self.db,
@@ -652,7 +650,6 @@ class ScreeningReviewService:
             phase=ref.phase,
             policy=policy,
             assignment_ids=[ref.id],
-            without_answer=without_answer,
         )
         return snapshots.get(ref.id)
 
