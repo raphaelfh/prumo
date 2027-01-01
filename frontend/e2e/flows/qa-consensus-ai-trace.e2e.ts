@@ -112,9 +112,10 @@ function fieldInput(page: Page, coord: Coord) {
   return fieldRow(page, coord).getByRole("textbox", { name: coord.label, exact: true });
 }
 
-/** The FieldInput row for a coord. */
+/** The row of a coord: in the review table (extraction) or the form (quality). */
 function fieldRow(page: Page, coord: Coord) {
-  return page.locator(`[data-coord="${coord.instanceId}_${coord.fieldId}"]`);
+  const key = `${coord.instanceId}_${coord.fieldId}`;
+  return page.locator(`[id="review-question-${key}"], [data-coord="${key}"]`);
 }
 
 /** One /view fetch, shared by every persistence poll in this suite. */
