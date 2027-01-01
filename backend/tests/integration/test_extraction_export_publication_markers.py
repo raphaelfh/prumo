@@ -91,5 +91,5 @@ async def test_ni_appears_only_in_publication(db_session: AsyncSession) -> None:
     pub = _cell_values(
         await build_export(db_session, _request(ExportShape.PUBLICATION), user_id=uid)
     )
-    assert "NI" in pub and "NI = No information" in pub
-    assert complete & {"NI", "NA", "NE", SCOPE_MARKER} == set()
+    assert "NR" in pub and "NR = Not reported" in pub
+    assert complete & {"NR", "NA", "NE", SCOPE_MARKER} == set()

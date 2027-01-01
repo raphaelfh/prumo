@@ -210,9 +210,12 @@ function FieldLabelCell({
 }) {
   return (
     <th scope="row" className="py-2 pr-4 text-left font-normal text-muted-foreground">
-      <span className="block text-[11px] uppercase tracking-wide text-muted-foreground/70">
-        {entityLabel}
-      </span>
+      {/* A section named like its only question would print the same words twice. */}
+      {entityLabel.trim().toLowerCase() !== fieldLabel.trim().toLowerCase() && (
+        <span className="block text-[11px] uppercase tracking-wide text-muted-foreground/70">
+          {entityLabel}
+        </span>
+      )}
       {traceSlot ? (
         <span className="flex items-center gap-1">
           <span className="min-w-0 truncate">{fieldLabel}</span>

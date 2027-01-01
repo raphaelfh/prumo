@@ -51,19 +51,3 @@ export function extractUnit(value: any): string | null {
 export function isEmptyValue(value: any): boolean {
   return isValueEmpty(value);
 }
-
-/**
- * Validates whether a value is a valid number
- *
- * @param value - Value to validate
- * @returns true if it is a valid number
- */
-export function isValidNumber(value: any): boolean {
-  const extracted = extractValue(value);
-  
-  if (extracted === null || extracted === undefined || extracted === '') {
-      return false; // Empty values are not valid numbers
-  }
-
-  return !isNaN(Number(extracted));
-}

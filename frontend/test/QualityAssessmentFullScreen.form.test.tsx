@@ -161,8 +161,8 @@ describe("QualityAssessmentFullScreen — finalized (published, read-only)", () 
     expect(screen.queryByTestId("section-ai-extract-et-1")).not.toBeInTheDocument();
     // The select trigger is disabled (FieldInput consumes the provider):
     const domain = screen.getByTestId("qa-domain-participants");
-    await waitFor(() => expect(within(domain).getByText("Y")).toBeInTheDocument());
-    const trigger = within(domain).getByText("Y").closest("button");
+    await waitFor(() => expect(within(domain).getByText("Yes")).toBeInTheDocument());
+    const trigger = within(domain).getByText("Yes").closest("button");
     expect(trigger).toBeDisabled();
   });
 });

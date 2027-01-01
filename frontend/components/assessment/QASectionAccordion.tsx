@@ -30,6 +30,7 @@ import { DerivedDefaultChip } from "@/components/assessment/DerivedDefaultChip";
 import { toneFor } from "@/components/assessment/OverallJudgmentBanner";
 import { isJudgmentOutOfScope } from "@/lib/qa/derivedInputState";
 import { FieldInput } from "@/components/extraction/FieldInput";
+import { MarkNotReported } from "@/components/extraction/MarkNotReported";
 import { useSectionOpen } from "@/components/runs/SectionOpenContext";
 import { useRunEditability } from "@/components/runs/RunEditabilityContext";
 import { isJudgmentField, isSignalingSelect } from "@/lib/extraction/judgmentFields";
@@ -150,6 +151,7 @@ export function QASectionAccordion({
   outOfScope = false,
 }: QASectionAccordionProps) {
   const { entityType, fields } = domain;
+  const aiRan = Object.keys(aiSuggestions ?? {}).length > 0;
 
   // Spec-declared pairings (empty maps for v1 clones / classic templates,
   // which keeps every partition below byte-identical to the old behavior).
@@ -277,6 +279,7 @@ export function QASectionAccordion({
         onChange={onChange ?? ((v) => onValueChange(field.id, v))}
         projectId={projectId}
         aiSuggestion={aiSuggestion}
+        aiRan={withAi && aiRan}
         onAcceptAI={
           withAi && onAcceptAI ? () => onAcceptAI(instanceId, field.id) : undefined
         }
@@ -426,6 +429,17 @@ export function QASectionAccordion({
               })}
             </div>
           ) : null}
+
+          <MarkNotReported
+            sectionLabel={sectionLabel}
+            // Questions only: a judgment, its rationale and a computed summary
+            // are the assessor's own words, which no article reports.
+            questions={signaling
+              .filter((field) => !entryBySummaryId.has(field.id))
+              .map((field) => ({ instanceId, fieldId: field.id, field, value: values[field.id] }))}
+            suggestions={aiSuggestions}
+            onMark={(_instanceId, fieldId, value) => onValueChange(fieldId, value)}
+          />
 
           {summary.length > 0 ? (
             <div

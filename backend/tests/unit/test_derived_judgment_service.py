@@ -241,8 +241,8 @@ def test_signaling_answer_mapping(answer: Any, expected: str) -> None:
 
 def test_a_display_label_is_not_an_absent_marker() -> None:
     """Both callers pass raw envelopes; a resolved label is just an unknown answer."""
-    assert judgment_of("No information", no_information_as_unclear=True) is None
-    assert _sig_value({"q1": "No information"}) is None
+    assert judgment_of("Not reported", no_information_as_unclear=True) is None
+    assert _sig_value({"q1": "Not reported"}) is None
     assert (
         judgment_of(
             {"value": None, "absent_reason": "no_information"}, no_information_as_unclear=True
@@ -286,7 +286,7 @@ def test_signaling_breakdown_carries_raw_answers() -> None:
     assert out[0].inputs == (
         DerivedInput(sections=("s",), label="", value="PN", contribution="High", field="q1"),
         DerivedInput(
-            sections=("s",), label="", value="No information", contribution="Unclear", field="q2"
+            sections=("s",), label="", value="Not reported", contribution="Unclear", field="q2"
         ),
         DerivedInput(sections=("s",), label="", value=None, contribution=None, field="q3"),
     )
@@ -553,7 +553,7 @@ def test_out_of_scope_sections_accepts_both_caller_shapes() -> None:
         None,
         {"value": None, "absent_reason": "not_applicable"},
         {"value": None, "absent_reason": "no_information"},
-        "No information",  # the export's already-resolved label
+        "Not reported",  # the export's already-resolved label
     ],
 )
 def test_out_of_scope_sections_fails_open_when_unclassified(raw: Any) -> None:

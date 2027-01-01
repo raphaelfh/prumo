@@ -95,7 +95,7 @@ function ctx(over: Partial<EntryFormContextValue> = {}): EntryFormContextValue {
     rejectSuggestion: vi.fn(),
     selectSuggestion: vi.fn(),
     onAddEntry: vi.fn(),
-    onRemoveInstance: vi.fn(),
+    onRemoveEntry: vi.fn(),
     onRenameInstance: vi.fn(),
     onOpenRenameDialog: vi.fn(),
     onRefreshInstances: vi.fn(async () => {}),

@@ -18,6 +18,7 @@ from app.services.exports.extraction.appraisal_summary import judgment_tone
         (None, "none"),
         ("", "none"),
         ("  ", "none"),
+        ("Not reported", "none"),
         ("No information", "none"),
         ("Not applicable", "none"),
         ("Not evaluated", "none"),

@@ -40,7 +40,7 @@ function v(over: Partial<AISuggestionHistoryItem>): AISuggestionHistoryItem {
 }
 
 describe('AISuggestionReviewPopover', () => {
-  it('lists versions; marks the selected; Use-this-version selects by id; marker → No information found', async () => {
+  it('lists versions; marks the selected; Use-this-version selects by id; marker → AI looked and found nothing', async () => {
     const history = [
       v({
         id: 'p2',
@@ -70,8 +70,8 @@ describe('AISuggestionReviewPopover', () => {
 
     // p1 is the selected version.
     await screen.findByText('reviewSelected');
-    // p2 has a null value → renders the No information found card.
-    expect(screen.getByText('reviewNoInformation')).toBeInTheDocument();
+    // p2 has a null value → renders the AI looked and found nothing card.
+    expect(screen.getByText('aiFoundNothing')).toBeInTheDocument();
 
     // The only non-selected version (p2) exposes Use this version.
     const useBtn = screen.getByRole('button', { name: /reviewUseThisVersion/ });
@@ -103,10 +103,8 @@ describe('AISuggestionReviewPopover', () => {
     );
 
     await user.click(screen.getByText('open'));
-    expect(await screen.findByText('reviewNoValue')).toBeInTheDocument();
+    expect(await screen.findByText('aiFoundNothing')).toBeInTheDocument();
     expect(screen.getByText('reviewNoValueDesc')).toBeInTheDocument();
-    // Not the marker copy — there is no recorded "No information" answer here.
-    expect(screen.queryByText('reviewNoInformation')).not.toBeInTheDocument();
     expect(screen.queryByText(/0%/)).not.toBeInTheDocument();
   });
 
@@ -125,7 +123,7 @@ describe('AISuggestionReviewPopover', () => {
 
     await user.click(screen.getByText('open'));
     expect(await screen.findByText('90%')).toBeInTheDocument();
-    expect(screen.queryByText('reviewNoValue')).not.toBeInTheDocument();
+    expect(screen.queryByText('aiFoundNothing')).not.toBeInTheDocument();
   });
 
   it('Clear in the pinned footer calls onClear', async () => {

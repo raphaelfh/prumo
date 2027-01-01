@@ -107,22 +107,15 @@ async function ensureFieldVisible(page: Page, coord: Coord): Promise<void> {
   await row.scrollIntoViewIfNeeded();
 }
 
-/** The text input for a coord — the placeholder is
- *  `Enter {label.toLowerCase()}` (fieldPlaceholderEnter) and the full label
- *  keeps it unique within the template. (The shadcn Input renders without an
- *  explicit type attribute, so input[type='text'] selectors match nothing.) */
+/** The text input for a coord. */
 function fieldInput(page: Page, coord: Coord) {
-  return page.getByPlaceholder(`Enter ${coord.label.toLowerCase()}`, {
-    exact: true,
-  });
+  return fieldRow(page, coord).getByRole("textbox", { name: coord.label, exact: true });
 }
 
-/** The FieldInput row for a coord — anchored on its input's placeholder. */
+/** The row of a coord: in the review table (extraction) or the form (quality). */
 function fieldRow(page: Page, coord: Coord) {
-  return page
-    .locator("[data-field-row]")
-    .filter({ has: fieldInput(page, coord) })
-    .first();
+  const key = `${coord.instanceId}_${coord.fieldId}`;
+  return page.locator(`[id="review-question-${key}"]`);
 }
 
 /** One /view fetch, shared by every persistence poll in this suite. */

@@ -93,22 +93,65 @@ describe('FieldValueEditor', () => {
     expect(onChange).toHaveBeenCalledWith('2026-01-02');
   });
 
-  it('boolean: toggling the switch emits true', () => {
+  it('boolean: shows no answer until the reader picks one, then emits it', () => {
     const onChange = vi.fn();
-    render(
-      <FieldValueEditor field={base({ field_type: 'boolean' })} value={false} onChange={onChange} />,
-    );
-    fireEvent.click(screen.getByRole('switch'));
-    expect(onChange).toHaveBeenCalledWith(true);
+    render(<FieldValueEditor field={base({ field_type: 'boolean' })} value={undefined} onChange={onChange} />);
+    expect(screen.getByRole('radiogroup', { name: 'Outcome' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { checked: true })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'no' }));
+    expect(onChange).toHaveBeenCalledWith(false);
   });
 
-  it('multiselect fallback (no allow_other): comma input emits string[]', () => {
+  it.each(['select', 'multiselect'])('%s without options: says so and offers no box to type in', (field_type) => {
+    render(<FieldValueEditor field={base({ field_type })} value="" onChange={() => {}} />);
+    expect(screen.getByText('fieldNoOptions')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('multiselect: picks from the options at every density', async () => {
     const onChange = vi.fn();
-    render(
-      <FieldValueEditor field={base({ field_type: 'multiselect' })} value={[]} onChange={onChange} />,
-    );
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'a, b' } });
-    expect(onChange).toHaveBeenCalledWith(['a', 'b']);
+    render(<FieldValueEditor field={base({ field_type: 'multiselect', allowed_values: [{ value: 'a', label: 'Alpha' }] })} value={[]} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Outcome' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Alpha' }));
+    expect(onChange).toHaveBeenCalledWith(['a']);
+  });
+
+  it('select: keeps showing a stored answer the list no longer offers', () => {
+    render(<FieldValueEditor field={base({ field_type: 'select', allowed_values: ['Low', 'High'] })} value="Medium" onChange={() => {}} />);
+    expect(screen.getByRole('combobox')).toHaveTextContent('Medium');
+  });
+
+  it('a question is not printed again as the placeholder', () => {
+    render(<FieldValueEditor field={base({})} value="" onChange={() => {}} />);
+    expect(screen.getByRole('textbox', { name: 'Outcome' })).toHaveAttribute('placeholder', 'fieldPlaceholderEnter');
+  });
+
+  describe('number: text that is not a number', () => {
+    const typeBad = (input: HTMLElement) => {
+      Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: true } });
+      fireEvent.input(input);
+    };
+    it('says it is not saved, and the box is empty once the reader leaves it', () => {
+      const onChange = vi.fn();
+      render(<FieldValueEditor field={base({ field_type: 'number' })} value="" onChange={onChange} />);
+      const input = screen.getByRole('spinbutton');
+      expect(input).not.toHaveAttribute('placeholder');
+      typeBad(input);
+      expect(screen.getByRole('alert')).toHaveTextContent('fieldMustBeNumber');
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      const assigned = vi.spyOn(input as HTMLInputElement, 'value', 'set');
+      fireEvent.blur(input);
+      expect(assigned).toHaveBeenCalledWith('');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+    it('drops the message once the question has an answer, a marker included', () => {
+      const field = base({ field_type: 'number' });
+      const { rerender } = render(<FieldValueEditor field={field} value="" onChange={() => {}} />);
+      typeBad(screen.getByRole('spinbutton'));
+      rerender(<FieldValueEditor field={field} value={{ value: null, absent_reason: 'no_information' }} onChange={() => {}} />);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 
   it('select: renders a combobox trigger', () => {
@@ -172,7 +215,8 @@ describe('compact FieldValueEditor', () => {
   it('emits false from a boolean edit', () => {
     const onChange = vi.fn();
     render(<FieldValueEditor density="compact" field={base({field_type: 'boolean'})} value={true} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('switch'));
+    expect(screen.getByRole('radio', {name: 'yes'})).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', {name: 'no'}));
     expect(onChange).toHaveBeenCalledWith(false);
   });
   it('preserves date values and saves ISO dates', () => {

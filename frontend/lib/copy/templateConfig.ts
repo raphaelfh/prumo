@@ -79,7 +79,7 @@ export const templateConfig = {
   diffAttrAllowedUnits: 'Allowed units',
   diffAttrAllowedValues: 'Options',
   diffAttrAllowOther: '“Other” option',
-  diffAttrAllowsNoInformation: '“No information” option',
+  diffAttrAllowsNoInformation: '“Not reported” option',
   diffAttrAllowsNotApplicable: '“Not applicable” option',
   diffAttrAllowsNotEvaluated: '“Not evaluated” option',
   diffAttrAnalysisRole: 'Use in the analysis',

@@ -141,7 +141,7 @@ def test_all_users_keeps_per_reviewer_overall_for_a_legacy_template() -> None:
 
 def test_all_users_spec_template_does_not_emit_the_legacy_per_reviewer_overall() -> None:
     """The legacy per-reviewer rollup contradicts the derived rule on the SAME
-    row: it drops "No information" and blanks, so it prints Low where the
+    row: it drops "Not reported" and blanks, so it prints Low where the
     computed overall (and the banner) say Unclear. A template that defines its
     own overalls has exactly those overalls — no second, laxer answer beside
     them."""
@@ -171,7 +171,7 @@ def test_all_users_spec_template_does_not_emit_the_legacy_per_reviewer_overall()
     assert header == ("Record", "Dev D1", "Overall quality (development)")
     assert not any(str(label).startswith("Overall — ") for label in header)
     # The row must not carry the contradicting "Low" anywhere.
-    assert tuple(c.value for c in sheet.rows[1]) == ("Art 1", "No information", "Unclear")
+    assert tuple(c.value for c in sheet.rows[1]) == ("Art 1", "Not reported", "Unclear")
     # Column widths stay aligned with the emitted header.
     assert len(sheet.column_widths) == len(header)
 

@@ -3,14 +3,14 @@ import {describe, expect, it, vi} from 'vitest';
 import {useReviewNavigation, type ReviewQuestion} from '@/hooks/extraction/useReviewNavigation';
 
 const rows: ReviewQuestion[] = [
-  {instanceId: 'i', fieldId: 'a', sectionId: 's', label: 'A', place: 'S', pending: true, shown: true},
-  {instanceId: 'i', fieldId: 'b', sectionId: 's', label: 'B', place: 'S', pending: false, shown: true},
-  {instanceId: 'j', fieldId: 'c', sectionId: 't', label: 'C', place: 'T', pending: true, shown: true},
+  {instanceId: 'i', fieldId: 'a', sectionId: 's', label: 'A', place: 'S', pending: true, shown: true, needsLook: false},
+  {instanceId: 'i', fieldId: 'b', sectionId: 's', label: 'B', place: 'S', pending: false, shown: true, needsLook: false},
+  {instanceId: 'j', fieldId: 'c', sectionId: 't', label: 'C', place: 'T', pending: true, shown: true, needsLook: false},
 ];
 // Two entries of one group; the second is under another tab.
 const entries: ReviewQuestion[] = [
-  {instanceId: 'm1', fieldId: 'a', sectionId: 's', label: 'A', place: 'Model 1', pending: false, shown: true},
-  {instanceId: 'm2', fieldId: 'a', sectionId: 's', label: 'A', place: 'Model 2', pending: true, shown: false},
+  {instanceId: 'm1', fieldId: 'a', sectionId: 's', label: 'A', place: 'Model 1', pending: false, shown: true, needsLook: false},
+  {instanceId: 'm2', fieldId: 'a', sectionId: 's', label: 'A', place: 'Model 2', pending: true, shown: false, needsLook: false},
 ];
 describe('useReviewNavigation', () => {
   it('goes to the next empty question, round to the start, and keeps one disclosure', () => {
@@ -39,7 +39,7 @@ describe('useReviewNavigation', () => {
   });
   it('stays on the same question when another entry is opened', () => {
     const two = (shown: 'm1' | 'm2') => ['m1', 'm2'].flatMap(id => ['a', 'b'].map(fieldId =>
-      ({instanceId: id, fieldId, sectionId: 's', label: fieldId, place: id, pending: false, shown: id === shown})));
+      ({instanceId: id, fieldId, sectionId: 's', label: fieldId, place: id, pending: false, shown: id === shown, needsLook: false})));
     const {result, rerender} = renderHook(({items}) => useReviewNavigation({rows: items, scope: 'run'}), {initialProps: {items: two('m1')}});
     act(() => result.current.activate({instanceId: 'm1', fieldId: 'b'}));
     rerender({items: two('m2')});

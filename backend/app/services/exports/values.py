@@ -256,7 +256,7 @@ def machine_value(v: ExportValue) -> CellValue:
 
 #: Publication abbreviation of each absent code (spec §4.6).
 PUBLICATION_ABSENT_CODES: Final[Mapping[str, str]] = {
-    "no_information": "NI",
+    "no_information": "NR",
     "not_applicable": "NA",
     "not_evaluated": "NE",
 }
@@ -283,7 +283,7 @@ def footnote_key(v: ExportValue) -> str | None:
 
 
 def publication_footnotes(used: Collection[str]) -> tuple[str, ...]:
-    """One footnote line per used marker, in the fixed order NI, NA, NE, NA*."""
+    """One footnote line per used marker, in the fixed order NR, NA, NE, NA*."""
     lines = [
         f"{abbr} = {ABSENT_REASON_LABELS[code]}"
         for code, abbr in PUBLICATION_ABSENT_CODES.items()

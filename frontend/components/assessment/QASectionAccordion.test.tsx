@@ -485,18 +485,12 @@ describe("QASectionAccordion — editability, scope sections, paired rationales"
 });
 
 describe("QASectionAccordion — markers and clears are ordinary writes", () => {
-  it("a 'No information' marker writes through as the envelope", async () => {
-    const user = userEvent.setup();
-    const { onValueChange } = renderV2();
-    const card = screen.getByTestId("qa-judgment-card-j1");
-    // The universal disposition chip on the judgment FieldInput.
-    await user.click(
-      within(card).getAllByRole("button", { name: "dispositionNoInformation" })[0],
-    );
-    expect(onValueChange).toHaveBeenCalledWith("j1", {
-      value: null,
-      absent_reason: "no_information",
-    });
+  it("offers no 'Not reported' on a judgment whose scale has its own 'Unclear'", () => {
+    // Two ways to say one thing would read as a disagreement in consensus (#567).
+    renderV2();
+    const row = document.querySelector<HTMLElement>('#review-question-i1_j1')!;
+    expect(within(row).getByRole("combobox")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "dispositionNoInformation" })).toBeNull();
   });
 
   it("a marker the server counts as an override still states the requirement", async () => {

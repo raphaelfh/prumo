@@ -1,6 +1,5 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {Input} from '@/components/ui/input';
-import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
 import {isOtherObject, OTHER_OPTION_VALUE} from '@/lib/validations/selectOther';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from '@/components/ui/select';
@@ -15,6 +14,7 @@ interface SelectWithOtherProps {
   otherPlaceholder?: string | null;
   disabled?: boolean;
   placeholder?: string;
+  /** Styles each box, not the pair: a height here is the height of one control. */
   className?: string;
   ariaLabel?: string;
 }
@@ -54,10 +54,11 @@ export function SelectWithOther(props: SelectWithOtherProps) {
     }
   }
 
+  const otherInput = useRef<HTMLInputElement>(null);
+
   const handleSelect = (val: string) => {
     if (allowOther && val === OTHER_OPTION_VALUE) {
-      // Criar objeto "outro" imediatamente, mesmo com texto vazio
-      // Isso garante que o input aparece imediatamente
+      // Even with no text yet, so the box to type it in shows at once.
       const newValue = { selected: 'other' as const, other_text: internalOtherText || '' };
       onChange(newValue);
         // Ensure internalOtherText is in sync
@@ -72,12 +73,19 @@ export function SelectWithOther(props: SelectWithOtherProps) {
   const effectiveValue = isOtherSelected ? OTHER_OPTION_VALUE : (typeof value === 'string' ? value : (value as any) || '');
 
   return (
-    <div className={cn('space-y-2', className)}>
+    <div className="space-y-2">
       <Select value={(effectiveValue as any) || ''} onValueChange={handleSelect} disabled={disabled}>
-        <SelectTrigger aria-label={props.ariaLabel}>
+        <SelectTrigger aria-label={props.ariaLabel} className={className}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent
+          onCloseAutoFocus={(event) => {
+            // "Other" was just chosen: the next thing to do is type it.
+            if (otherInput.current?.value !== '') return;
+            event.preventDefault();
+            otherInput.current.focus();
+          }}
+        >
           {options.map((opt) => (
             <SelectItem key={opt.value} value={opt.value}>
               {opt.label}
@@ -90,6 +98,9 @@ export function SelectWithOther(props: SelectWithOtherProps) {
 
       {allowOther && isOtherSelected && (
         <Input
+          ref={otherInput}
+          aria-label={otherLabel || t('common', 'otherSpecify')}
+          className={className}
           value={internalOtherText}
           onChange={(e) => {
             const text = e.target.value;

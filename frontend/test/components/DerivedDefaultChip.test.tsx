@@ -44,7 +44,7 @@ describe("DerivedDefaultChip", () => {
     expect(onApply).toHaveBeenCalledWith("High");
   });
 
-  it("breakdown rows carry the RAW answer and highlight by contribution", async () => {
+  it("breakdown rows carry the reviewer's answer and highlight by contribution", async () => {
     const user = userEvent.setup();
     render(
       <TooltipProvider>
@@ -55,7 +55,7 @@ describe("DerivedDefaultChip", () => {
     const rows = screen.getAllByTestId(/qa-derived-input-row/);
     expect(rows).toHaveLength(3);
     // The reviewer's own vocabulary, never the mapped judgment.
-    expect(rows[0]).toHaveTextContent("PN");
+    expect(rows[0]).toHaveTextContent("Probably no");
     // Causing rows (contribution === entry value) are highlighted.
     expect(rows[0]).toHaveAttribute("data-causes", "true");
     expect(rows[1]).toHaveAttribute("data-causes", "false");

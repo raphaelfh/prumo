@@ -18,7 +18,9 @@ describe('answerText', () => {
     ['several with another', { selected: ['coh'], other_texts: ['Registry'] }, COHORT, 'Cohort, Registry'],
     ['yes', true, undefined, 'Yes'],
     ['no', { value: false }, undefined, 'No'],
-    ['a disposition', { value: null, absent_reason: 'no_information' }, undefined, 'No information'],
+    ['a disposition', { value: null, absent_reason: 'no_information' }, undefined, 'Not reported'],
+    ['an unlabeled signaling answer', 'PY', { allowed_values: ['Y', 'PY', 'PN', 'N'] }, 'Probably yes'],
+    ['a letter that is free text', 'Y', { field_type: 'text', allowed_values: ['Y', 'N'] }, 'Y'],
   ])('reads %s', (_what, value, field, text) => expect(answerText(value, field)).toBe(text));
 
   it.each([null, undefined, '', { value: null }, [], { value: '', unit: 'mg' }, { selected: [], other_texts: [] }])(

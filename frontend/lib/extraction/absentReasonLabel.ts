@@ -1,7 +1,7 @@
 /**
  * The human-readable label for a coded `absent_reason` disposition marker
  * (ADR-0016) — the single shared display helper used by the reviewer-comparison
- * and consensus surfaces so a disposition renders legibly ("No information")
+ * and consensus surfaces so a disposition renders legibly ("Not reported")
  * instead of a bare `null` / raw JSON.
  *
  * The resolved strings MUST match the backend export labels

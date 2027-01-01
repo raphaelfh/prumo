@@ -1,15 +1,8 @@
 /**
  * Universal extraction field input
  *
- * Renders the appropriate input by field type:
- * - text: Input or Textarea
- * - number: Number input + unit badge
- * - date: DatePicker
- * - select: Select dropdown
- * - multiselect: Multi-select
- * - boolean: Switch
- *
- * Also shows AI badges and other extractions (future).
+ * One question: its text, the editor for its type (`FieldValueEditor`), the
+ * "no value, on purpose" chips and what the AI found.
  *
  * @component
  */
@@ -25,8 +18,9 @@ import {AISuggestionDisplay, type AISuggestionReviewBinding} from './ai/AISugges
 import {AISuggestionReviewPopover} from './ai/AISuggestionReviewPopover';
 import {FieldValueEditor} from './FieldValueEditor';
 import {DispositionRow} from './DispositionRow';
-import {isEmptyValue, isValidNumber} from '@/lib/ai-extraction/valueParser';
+import {isEmptyValue} from '@/lib/ai-extraction/valueParser';
 import {isSuggestionPending} from '@/lib/ai-extraction/suggestionUtils';
+import {questionHelp} from '@/lib/extraction/questionHelp';
 import {valueAbsentReason} from '@/lib/extraction/valueSemantics';
 import {useJustUpdatedValue} from '@/hooks/extraction/useJustUpdatedValue';
 import {useRunEditability} from '@/components/runs/RunEditabilityContext';
@@ -60,6 +54,8 @@ interface FieldInputProps {
     confidence: number,
   ) => void | Promise<void>;
   disabled?: boolean;
+  /** The AI answered other questions here: one it was not asked says so. */
+  aiRan?: boolean;
   /** Threaded to the review popover's generation dialog so it can lazily fetch
    *  the stored article markdown the prompt was built from (the prompt also
    *  carries block refs, which that view omits). */
@@ -69,7 +65,7 @@ interface FieldInputProps {
 // =================== COMPONENT ===================
 
 export function FieldInput(props: FieldInputProps) {
-  const { field, instanceId, value, onChange, disabled, aiSuggestion, onAcceptAI, onRejectAI, getSuggestionsHistory, selectSuggestion, articleId } = props;
+  const { field, instanceId, value, onChange, disabled, aiSuggestion, onAcceptAI, onRejectAI, getSuggestionsHistory, selectSuggestion, aiRan, articleId } = props;
   // Read-only run (published/consensus/pending): every input variant and the
   // disposition buttons disable; the actionable AI chrome (badge + inline
   // accept/reject strip) hides — the History popover stays as audit trail.
@@ -80,6 +76,8 @@ export function FieldInput(props: FieldInputProps) {
   // AI extraction refresh) so the user sees what changed without having to
   // hunt the page for newly-populated cells.
   const justUpdated = useJustUpdatedValue(coordKey(instanceId, field.id));
+
+  const help = questionHelp(field.label, field.description);
 
     // Fixed comfortable spacing
   const containerPadding = 'py-2.5';
@@ -116,51 +114,16 @@ export function FieldInput(props: FieldInputProps) {
     // If no accepted suggestion, field value is considered manual
   const hasManualValue = !isEmptyValue(value) && (!hasAIAccepted || !isValueEqualToAccepted);
 
-    // A resolved disposition marker ({value:null, absent_reason}) means "no scalar
-    // value on purpose" (ADR-0016). The typed input renders empty — the marker is
-    // shown by the disposition control below; typing a real value clears it.
-  const activeReason = valueAbsentReason(value);
-
     // A required field the reviewer has not answered yet. `isEmptyValue` is the
     // shared oracle `computeRequiredFieldProgress` counts with, so this accent and
     // the rail's "N required left" can never disagree — and a resolved ADR-0016
-    // marker reads as answered, so recording "No information" quiets the field.
+    // marker reads as answered, so recording "Not reported" quiets the field.
     // Suppressed on read-only runs: a fill-completion CTA is noise on a published
     // view (same rule the nav rail footer already applies).
   const pendingRequired = field.is_required && isEmptyValue(value) && !readOnly;
 
-    // Value to display: the form value, and ONLY the form value. Falling back
-    // to an accepted suggestion when the form value is empty made a cleared
-    // field keep showing its old answer — no feedback that the clear landed,
-    // and (because Radix suppresses onValueChange when the picked option already
-    // equals the controlled value) no way to re-pick that same option. The AI's
-    // value has its own surfaces: AISuggestionDisplay and the review popover.
-  const displayValue = activeReason || isEmptyValue(value) ? '' : value;
-
-    // Basic validation
-  const validateValue = (val: any): boolean => {
-      // For required fields, check value is not empty
-    if (field.is_required) {
-      if (isEmptyValue(val)) {
-          setValidationError(t('extraction', 'fieldRequired'));
-        return false;
-      }
-    }
-
-    if (field.field_type === 'number') {
-        // If has value but not a valid number
-      if (!isEmptyValue(val) && !isValidNumber(val)) {
-          setValidationError(t('extraction', 'fieldMustBeNumber'));
-        return false;
-      }
-    }
-
-    setValidationError(null);
-    return true;
-  };
-
   const handleChange = (newValue: any) => {
-    validateValue(newValue);
+    setValidationError(field.is_required && isEmptyValue(newValue) ? t('extraction', 'fieldRequired') : null);
     onChange(newValue);
   };
 
@@ -180,7 +143,10 @@ export function FieldInput(props: FieldInputProps) {
   const renderInput = () => (
     <FieldValueEditor
       field={field}
-      value={displayValue}
+      // The form value, and ONLY the form value: falling back to an accepted
+      // suggestion made a cleared field keep showing its old answer, and left no
+      // way to pick that same option again.
+      value={value}
       onChange={handleChange}
       disabled={inputDisabled}
       inputClassName={cn(
@@ -245,6 +211,7 @@ export function FieldInput(props: FieldInputProps) {
             // drives the breakpoint.
             'grid grid-cols-1 @md:grid-cols-[minmax(0,232px)_1fr] items-start',
             'border-b border-border/40 last:border-b-0 transition-colors',
+            'outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             // Left gutter reserved on EVERY row (transparent when answered), so
             // marking a row pending tints the rail instead of shifting the whole
             // form sideways as fields get filled in.
@@ -261,18 +228,14 @@ export function FieldInput(props: FieldInputProps) {
           {field.label}
           {field.is_required && <span className="text-destructive ml-1">*</span>}
         </Label>
-        {field.description && (
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            {field.description}
-          </p>
-        )}
+        {help && <p className="text-xs text-muted-foreground leading-relaxed">{help}</p>}
       </div>
       
       {/* Coluna direita: Input */}
               <div className="space-y-2 min-w-0">
                   {/* Input with badge + history on the right */}
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex-1 min-w-0 overflow-hidden">
+          <div className="flex-1 min-w-0">
             {renderInput()}
           </div>
           
@@ -300,7 +263,8 @@ export function FieldInput(props: FieldInputProps) {
           field={field}
           value={value}
           onChange={handleDisposition}
-          disabled={inputDisabled}
+          disabled={disabled}
+          readOnly={readOnly}
         />
         <PublishedBefore instanceId={instanceId} field={field} />
 
@@ -319,6 +283,10 @@ export function FieldInput(props: FieldInputProps) {
             fieldType={field.field_type}
             allowedValues={field.allowed_values}
           />
+        )}
+
+        {!readOnly && aiRan && !aiSuggestion && (
+          <p className="text-xs text-muted-foreground">{t('extraction', 'aiNotRun')}</p>
         )}
 
         {/* Validation error */}
@@ -344,6 +312,7 @@ export default memo(FieldInput, (prevProps, nextProps) => {
     prevProps.instanceId === nextProps.instanceId &&
     prevProps.value === nextProps.value &&
     prevProps.disabled === nextProps.disabled &&
+    prevProps.aiRan === nextProps.aiRan &&
     !aiSuggestionChanged // Re-render when suggestion changes (status or ID)
   );
 });

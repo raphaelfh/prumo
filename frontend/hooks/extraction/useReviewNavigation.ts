@@ -6,6 +6,8 @@ export interface ReviewQuestion extends FormQuestion {
   allowsNoInformation?: boolean;
   /** Its entry is the one on screen. */
   shown: boolean;
+  /** The AI found nothing for it, and this person has not answered it. */
+  needsLook: boolean;
 }
 export function sameReviewCoordinate(a: ReviewCoordinate | null, b: ReviewCoordinate | null): boolean {
   return !!a && !!b && a.instanceId === b.instanceId && a.fieldId === b.fieldId;

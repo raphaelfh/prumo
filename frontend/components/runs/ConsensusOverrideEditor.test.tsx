@@ -77,7 +77,7 @@ describe('ConsensusOverrideEditor', () => {
     expect(onPublish).toHaveBeenCalledWith('Low', 'tie-break');
   });
 
-  it('"No information" toggle publishes the flat marker', () => {
+  it('"Not reported" toggle publishes the flat marker', () => {
     const onPublish = vi.fn();
     render(
       <ConsensusOverrideEditor
@@ -130,7 +130,7 @@ describe('ConsensusOverrideEditor', () => {
     expect(screen.getByTestId('consensus-override-submit-i1_f1')).toBeDisabled();
   });
 
-  it('omits the "No information" button when the field opts out (ADR-0016 / 0062)', () => {
+  it('omits the "Not reported" button when the field opts out (ADR-0016 / 0062)', () => {
     // Must agree with FieldInput: on an opted-out field a published marker is
     // invisible AND unclearable on the form, yet still counts as filled. Both
     // controls now read the same flags off the same field object.
@@ -152,7 +152,7 @@ describe('ConsensusOverrideEditor', () => {
   });
 
   it('offers the opt-in Not applicable / Not evaluated chips (was unreachable)', async () => {
-    // The hand-copied row only ever rendered "No information", yet
+    // The hand-copied row only ever rendered "Not reported", yet
     // toConsensusValueEnvelope accepts all three codes — so a manager could not
     // publish a `not_applicable` override on a field that explicitly allows it.
     const user = userEvent.setup();

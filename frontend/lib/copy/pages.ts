@@ -53,9 +53,6 @@ export const pages = {
     extractionScreenParentNotFound: 'Parent instance not found. Create the parent section first.',
     extractionScreenInstanceAddedSuccess: 'added successfully',
     extractionScreenEntryKeyDuplicate: 'An entry with that key already exists here. Open it instead, or use a different key.',
-    extractionScreenConfirmRemoveInstance: 'This instance has extracted values. Are you sure you want to remove it?',
-    extractionScreenInstanceRemoved: 'Instance removed successfully',
-    extractionScreenErrorRemoveInstance: 'Error removing instance',
   extractionScreenInstancePinned:
     'This item carries published values from a previous revision and cannot be removed.',
     extractionScreenFinalizeSuccess: 'Extraction completed successfully!',

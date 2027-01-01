@@ -66,7 +66,7 @@ _ABSENT_REASON_CODES: frozenset[str] = frozenset(r.value for r in AbsentReason)
 # frontend mirrors these exact strings via its own copy keys (FE/BE parity tests
 # lock the two sides).
 ABSENT_REASON_LABELS: dict[str, str] = {
-    AbsentReason.NO_INFORMATION.value: "No information",
+    AbsentReason.NO_INFORMATION.value: "Not reported",
     AbsentReason.NOT_APPLICABLE.value: "Not applicable",
     AbsentReason.NOT_EVALUATED.value: "Not evaluated",
 }

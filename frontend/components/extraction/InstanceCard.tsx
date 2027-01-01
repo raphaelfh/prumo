@@ -9,7 +9,6 @@
  *   the one identity edit a reviewer makes; the dialog gains the key field)
  * - Instance fields
  * - Remove button
- * - Number badge
  *
  * Hook-free on purpose: the write goes up through `onRename`, like `onRemove`,
  * so the card renders in any test tree without a query client.
@@ -18,7 +17,6 @@
  */
 
 import {useState} from 'react';
-import {Badge} from '@/components/ui/badge';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Pencil, Trash2} from 'lucide-react';
 import {t} from '@/lib/copy';
@@ -37,7 +35,6 @@ interface InstanceCardProps {
   presentation?: 'review-table' | 'default';
   review?: ReviewWorkspace;
   instance: ExtractionInstance;
-  index: number;
   fields: ExtractionField[];
   values: Record<string, any>;
   onValueChange: (fieldId: string, value: any) => void;
@@ -66,7 +63,6 @@ interface InstanceCardProps {
 export function InstanceCard(props: InstanceCardProps) {
   const {
     instance,
-    index,
     fields,
     values,
     onRemove,
@@ -97,11 +93,6 @@ export function InstanceCard(props: InstanceCardProps) {
       <div className={props.presentation === 'review-table' ? "px-2 py-1 border-b border-border/40" : "px-8 py-5 border-b border-border/40"}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-              {/* Number badge */}
-            <Badge variant="outline" className="text-xs shrink-0 bg-card">
-              #{index}
-            </Badge>
-
             <span className="text-sm font-semibold truncate" title={instance.label}>
               {instance.label}
             </span>

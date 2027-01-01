@@ -30,6 +30,9 @@ export function PublishedBeforeProvider({ value, children }: { value: PublishedB
   return <PublishedBeforeCtx.Provider value={value}>{children}</PublishedBeforeCtx.Provider>;
 }
 
+/** What was published before the reopen, by `coordKey`; empty when nothing was. */
+export const usePublishedBefore = (): Record<string, unknown> => useContext(PublishedBeforeCtx)?.before ?? {};
+
 /** The line under one question. Silent when nothing was published, or the answer is the same. */
 export function PublishedBefore({ instanceId, field }: {
   instanceId: string;

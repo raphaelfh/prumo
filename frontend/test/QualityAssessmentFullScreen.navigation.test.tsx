@@ -318,7 +318,7 @@ describe("QualityAssessmentFullScreen — run-switch hydration (in-place article
   it("REPLACES values on a run change — run-1 coords never dirty-POST against run-2", async () => {
     renderQaPage();
     const domain = await screen.findByTestId("qa-domain-participants");
-    await waitFor(() => expect(within(domain).getByText("Y")).toBeInTheDocument());
+    await waitFor(() => expect(within(domain).getByText("Yes")).toBeInTheDocument());
 
     // In-place navigation to the next article (same component, new params).
     const next = await screen.findByRole("button", { name: /next article/i });
@@ -354,7 +354,7 @@ describe("QualityAssessmentFullScreen — run-switch hydration (in-place article
 
     // Replace semantics: run-2's form holds only its own (empty) values.
     const freshDomain = screen.getByTestId("qa-domain-participants");
-    expect(within(freshDomain).queryByText("Y")).not.toBeInTheDocument();
+    expect(within(freshDomain).queryByText("Yes")).not.toBeInTheDocument();
   });
 });
 describe("QualityAssessmentFullScreen — status popover reviewer denominator", () => {

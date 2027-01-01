@@ -19,6 +19,7 @@ import type {ReactElement} from 'react';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 import {useEntryGroup} from '@/hooks/extraction/useEntryGroup';
 import {useExtractionFormAIActions} from '@/hooks/extraction/useExtractionFormAIActions';
+import {cn} from '@/lib/utils';
 import type {ExtractionEntityTypeWithFields} from '@/types/extraction';
 
 import {SectionAccordion} from '../SectionAccordion';
@@ -89,6 +90,9 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
     onExtractionComplete: form.onExtractionComplete,
   };
 
+  // The review toolbar is sticky over the first 40px of the pane: a section jumped to stops under it.
+  const wrapperClass = cn('outline-hidden', form.review ? 'scroll-mt-12' : 'scroll-mt-4');
+
   // A group with no children of its own is a plain repeating section: the
   // card list manages its entries directly, with no selector and no
   // per-entry region to scope anything to.
@@ -97,7 +101,7 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
       <div
         ref={(el) => form.registerSection?.(group.id, el)}
         tabIndex={-1}
-        className="scroll-mt-4 outline-hidden"
+        className={wrapperClass}
       >
         <SectionAccordion
           entityType={group}
@@ -105,7 +109,7 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
           fields={group.fields}
           parentInstanceId={parentInstanceId ?? undefined}
           onAddInstance={() => form.onAddEntry(group.id, parentInstanceId)}
-          onRemoveInstance={form.onRemoveInstance}
+          onRemoveInstance={form.onRemoveEntry}
           onRenameInstance={form.onRenameInstance}
           {...accordionPlumbing}
         />
@@ -119,7 +123,7 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
     <div
       ref={(el) => form.registerSection?.(group.id, el)}
       tabIndex={-1}
-      className="scroll-mt-4 outline-hidden"
+      className={wrapperClass}
     >
       {!form.review?.navigation.focused && <EntrySelector
         entryLabel={group.entry_label ?? DEFAULT_ENTRY_NOUN}
@@ -128,8 +132,8 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
         activeEntryId={activeEntryId}
         onSelectEntry={setActiveEntryId}
         onAddEntry={() => form.onAddEntry(group.id, parentInstanceId)}
-        onRemoveEntry={form.onOpenRemoveDialog}
-        onDeleteEntries={form.onDeleteEntries}
+        onRemoveEntry={form.onRemoveEntry}
+        onDeleteEntries={form.onRemoveEntries}
         onRenameEntry={form.onOpenRenameDialog}
         // The selector offers an AI action only for a handler it is given.
         onIdentifyEntries={form.canRunAI ? ai.handleIdentifyEntries : undefined}
@@ -172,7 +176,7 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
                 key={child.id}
                 ref={(el) => form.registerSection?.(child.id, el)}
                 tabIndex={-1}
-                className="scroll-mt-4 outline-hidden"
+                className={wrapperClass}
               >
                 <SectionAccordion
                   entityType={child}
@@ -183,7 +187,7 @@ export function EntrySection(props: EntrySectionProps): ReactElement {
                   fields={child.fields}
                   parentInstanceId={activeEntryId}
                   onAddInstance={() => form.onAddEntry(child.id, activeEntryId)}
-                  onRemoveInstance={form.onRemoveInstance}
+                  onRemoveInstance={form.onRemoveEntry}
                   onRenameInstance={form.onRenameInstance}
                   {...accordionPlumbing}
                 />

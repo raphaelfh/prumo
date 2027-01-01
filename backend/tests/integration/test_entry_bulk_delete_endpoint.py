@@ -33,7 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
 from tests.integration.conftest import SEED
-from tests.integration.test_entry_group_extraction import _group, _instance
+from tests.integration.test_entry_group_extraction import _group, _instance, _run_in_extract
 
 pytestmark = pytest.mark.asyncio
 
@@ -53,13 +53,7 @@ async def _authenticated(profile_id: UUID) -> AsyncGenerator[UUID, None]:
 
 @pytest_asyncio.fixture
 async def as_manager(db_session: AsyncSession) -> AsyncGenerator[UUID, None]:
-    """A MANAGER of the primary project — the only role this endpoint accepts.
-
-    Stricter than the POST sibling on the same router, and deliberately so:
-    the RLS policy on this very table is
-    `extraction_instances_delete USING is_project_manager(...)`, so accepting
-    a reviewer would make the API the more permissive of two implementations
-    of one predicate on a destructive path."""
+    """A MANAGER of the primary project, who may remove any entry."""
     del db_session
     async for user_id in _authenticated(SEED.primary_profile):
         yield user_id
@@ -67,8 +61,7 @@ async def as_manager(db_session: AsyncSession) -> AsyncGenerator[UUID, None]:
 
 @pytest_asyncio.fixture
 async def as_reviewer(db_session: AsyncSession) -> AsyncGenerator[UUID, None]:
-    """A member whose role is `reviewer` — passes `is_project_reviewer` (and
-    so the CREATE sibling's gate) and must still fail THIS one."""
+    """A member whose role is `reviewer`: limited to entries they added."""
     del db_session
     async for user_id in _authenticated(SEED.reviewer_profile):
         yield user_id
@@ -226,16 +219,10 @@ async def test_an_outsider_gets_403(
     assert res.status_code == 403, res.text
 
 
-async def test_a_viewer_who_is_not_a_manager_gets_403(
+async def test_a_viewer_gets_403(
     db_session: AsyncSession, db_client: AsyncClient, as_viewer: UUID
 ) -> None:
-    """Membership alone is not enough.
-
-    Named for the manager gate this endpoint actually enforces. It used to be
-    called ``..._who_is_not_a_reviewer_...``, after the create sibling's
-    reviewer gate — a name that kept reading as surviving coverage of a
-    predicate this endpoint no longer applies. The reviewer/manager boundary
-    is the sibling case below; this one is the viewer/manager boundary."""
+    """Membership alone is not enough."""
     del as_viewer
     _et, ids = await _entries(db_session, 1)
     await db_session.commit()
@@ -245,17 +232,22 @@ async def test_a_viewer_who_is_not_a_manager_gets_403(
     assert res.status_code == 403, res.text
 
 
-async def test_a_reviewer_who_is_not_a_manager_gets_403(
+async def test_a_reviewer_removes_an_entry_they_added(
     db_session: AsyncSession, db_client: AsyncClient, as_reviewer: UUID
 ) -> None:
-    """The gate matches the RLS policy on the SAME table.
+    entity_type_id, _key_id, _value_id = await _group(db_session)
+    await _run_in_extract(db_session)
+    mine = await _instance(db_session, entity_type_id, "By mistake", created_by=as_reviewer)
 
-    `extraction_instances_delete` is `USING is_project_manager(...)` — verified
-    against production — and the single delete beside this endpoint is a
-    browser PostgREST call that RLS therefore refuses to a reviewer. A reviewer
-    passes `is_project_reviewer`, so this test is what keeps the bulk path from
-    silently becoming the more permissive of the two.
-    """
+    res = await db_client.request("DELETE", ENDPOINT, json=_body([mine]))
+
+    assert res.status_code == 200, res.text
+    assert await _surviving(db_session, [mine]) == 0
+
+
+async def test_a_reviewer_is_sent_to_a_manager_for_somebody_elses_entry(
+    db_session: AsyncSession, db_client: AsyncClient, as_reviewer: UUID
+) -> None:
     del as_reviewer
     _et, ids = await _entries(db_session, 1)
     await db_session.commit()
@@ -263,4 +255,6 @@ async def test_a_reviewer_who_is_not_a_manager_gets_403(
     res = await db_client.request("DELETE", ENDPOINT, json=_body(ids))
 
     assert res.status_code == 403, res.text
-    assert "Manager" in res.json()["error"]["message"], res.text
+    assert res.json()["error"]["message"] == (
+        "You cannot remove this entry. Ask a manager to remove it."
+    )

@@ -219,10 +219,14 @@ export const extraction = {
     toastSuggestionRejectedSuccess: 'Suggestion rejected',
     // FieldInput
     fieldRequired: 'Required field',
-    fieldMustBeNumber: 'Value must be a number',
-    valuesCommaSeparated: 'Comma-separated values',
+    fieldMustBeNumber: 'Enter a number. This text is not saved.',
+    fieldNoOptions: 'This question has no answer options yet. Ask a manager to add them.',
+    // The answer words: yes/no questions, and the signaling scales stored as bare letters
     yes: 'Yes',
+    answerProbablyYes: 'Probably yes',
+    answerProbablyNo: 'Probably no',
     no: 'No',
+    answerNoInformation: 'No information',
     defaultUnit: '(default)',
     // Field vocabulary shared by the grid, inspector and value editors
     otherSpecifyDefault: 'Other (specify)',
@@ -233,24 +237,19 @@ export const extraction = {
     fieldTypeSelect: 'One choice',
     fieldTypeMultiselect: 'Several choices',
     actionsForFieldAria: 'Actions for question {{label}}',
-    // RemoveModelDialog
-    removeModelAnyway: 'Yes, remove anyway',
-    removeModel: 'Remove {{noun}}',
     // AllowedUnitsList
     unitsEmptyHint: 'Without units, reviewers see suggested ones. The first unit you add is filled in for them.',
-    // RemoveModelDialog
-    removeModelTitle: 'Remove {{noun}}',
-    removeModelDesc: 'You are about to remove the {{noun}} "{{name}}"',
-    removeModelWarningTitle: 'Warning: This {{noun}} contains extracted data!',
-    removeModelFieldFilled: 'field is filled in this {{noun}}.',
-    removeModelFieldsFilled: 'fields are filled in this {{noun}}.',
-    removeModelDataPermanent: 'All extracted data will be permanently removed and cannot be recovered.',
-    removeModelNoData: 'This {{noun}} has no extracted data. Removal will not affect other entries or study-level sections.',
-    removeModelWhatRemoved: 'What will be removed:',
-    removeModelSubsections: 'All sub-sections of this {{noun}}',
-    removeModelAllValues: 'All extracted values ({{count}} fields)',
-    removeModelRemoving: 'Removing…',
-    removeModelError: 'Error removing {{noun}}',
+    // Removing an entry of a repeating section
+    removeEntryTitle: 'Remove "{{name}}"?',
+    removeEntryDesc: 'This removes the {{noun}} and everything in it. You cannot undo this.',
+    removeEntryOwnAnswer: '1 answer of yours goes with it.',
+    removeEntryOwnAnswers: '{{n}} answers of yours go with it.',
+    removeEntryOthers: 'If somebody else answered in it, their answers go too.',
+    removeEntryConfirm: 'Remove {{noun}}',
+    removeEntryRemoving: 'Removing…',
+    removeEntryDone: 'Removed',
+    removeEntryError: 'This could not be removed. Try again.',
+    removeEntryAskManager: 'Only a manager, or the person who added this, can remove it. Ask a manager to remove it.',
     noUnitsConfigured: 'No units configured',
     loadingConfiguration: 'Loading the form…',
     noSectionsConfigured: 'This form has no sections yet',
@@ -316,9 +315,7 @@ export const extraction = {
     modelRenameActiveTitle: 'Rename active {{noun}}',
     modelActiveLabel: 'Active {{noun}}',
     // SectionAccordion
-    sectionNoInstances: 'No instances created for this section',
     sectionMultipleBadge: 'Multiple ({{count}})',
-    sectionAddInstance: 'Add',
     // AllowedUnitsList
     unitMoveUp: 'Move up',
     unitMoveDown: 'Move down',
@@ -335,9 +332,10 @@ export const extraction = {
     allowOtherSpecifyLabel: 'Allow “Other (specify)”',
     otherLabelLabel: 'Name of the “Other” option',
     placeholderLabel: 'Hint in its text box',
-    fieldPlaceholderEnter: 'Enter {{label}}',
+    fieldPlaceholderEnter: 'Type your answer',
+    fieldNotAnswered: 'No answer',
     // Placeholders and inline UI (FieldInput, dialogs)
-    selectFieldPlaceholder: 'Select {{label}}',
+    selectFieldPlaceholder: 'Choose an answer',
     addInstanceLabel: 'Add {{label}}',
     createModel: 'Create {{noun}}',
     addNewModel: 'Add new {{noun}}',
@@ -540,17 +538,19 @@ export const extraction = {
     reviewTitle: 'Review suggestion',
     reviewVersionsCount: '{{n}} version(s)',
     reviewNoVersions: 'No AI versions yet',
+    // Three states a question can be in, each in its own words: the AI found
+    // nothing, the AI was not run here, a person confirmed (dispositionActiveHint)
+    aiFoundNothing: 'AI looked and found nothing',
+    aiNotRun: 'AI was not run on this question',
+    aiFoundNothingCount: 'AI found nothing: {{n}}',
+    aiFoundNothingNext: 'Go to the next question where the AI found nothing and you have not answered',
     reviewHistoryError: 'Couldn’t load the version history. Close and reopen to retry.',
     reviewSelected: 'Selected',
     reviewUseThisVersion: 'Use this version',
-    reviewNoInformation: 'No information found',
-    reviewNoInformationDesc: 'The model reported no information for this field in the document.',
-    // For a `'unmarked'` valueless proposal (see `valuelessProposalKind`).
-    // Distinct from the marker copy above on purpose — where "NI" is a scale
-    // answer, "No information found" would read as that answer.
-    reviewNoValue: 'No value proposed',
-    reviewNoValueDesc: 'The model returned no value for this field. It stays unanswered until you fill it in.',
-    reviewNoValueRecorded: 'Recorded — the field stays empty.',
+    reviewNoInformationDesc: 'Use this version to record “Not reported” as your answer.',
+    // For a `'unmarked'` valueless proposal (see `valuelessProposalKind`)
+    reviewNoValueDesc: 'The question stays unanswered until you fill it in.',
+    reviewNoValueRecorded: 'Recorded. The question stays empty.',
     reviewLowConfidence: 'low',
     reviewClear: 'Clear',
     reviewClearHint: 'Each selection is recorded with who chose it and when.',
@@ -568,19 +568,26 @@ export const extraction = {
     verificationUncertain: 'Uncertain',
     // Runtime disposition control (ADR-0016) — set a "no value, on purpose" answer
     // on any field type when the source is silent / the item does not apply.
-    dispositionNoInformation: 'No information',
+    dispositionNoInformation: 'Not reported',
     dispositionNotApplicable: 'Not applicable',
     dispositionNotEvaluated: 'Not evaluated',
     // Hover descriptions — same wording as the export legend (value_semantics
     // labels ↔ extraction_export_service legend), so screen and export agree.
-    dispositionNoInformationHint: 'The source does not state this item.',
+    dispositionNoInformationHint: 'The article does not report this.',
     dispositionNotApplicableHint: 'The item does not apply to this study.',
     dispositionNotEvaluatedHint: 'The item was not assessed.',
-    dispositionActiveHint: 'Recorded as a resolved answer.',
-    // Template builder — the two opt-in disposition flags. "No information"
+    dispositionActiveHint: 'Confirmed by a person',
+    // MarkNotReported: the whole section at once
+    markNotReported: 'Mark the {{n}} empty questions as not reported',
+    markNotReportedTitle: 'Mark {{n}} questions as not reported?',
+    markNotReportedDesc: 'In “{{section}}”, your answer to each question below becomes “Not reported”. You can change any of them later.',
+    markNotReportedLeftOut: 'Left out: {{n}} with an AI answer to check.',
+    markNotReportedPublished: 'Left out: {{n}} with an answer published before.',
+    markNotReportedConfirm: 'Mark as not reported',
+    // Template builder — the two opt-in disposition flags. "Not reported"
     // became per-field too (migration 0062) but is not edited here: it
     // defaults ON, and these templates keep it that way.
-    dispositionBuilderHint: 'Reviewers can always answer “No information”.',
+    dispositionBuilderHint: 'Reviewers can always answer “Not reported”.',
     dispositionAllowNotApplicableLabel: 'Allow “Not applicable”',
     dispositionAllowNotEvaluatedLabel: 'Allow “Not evaluated”',
     // Provenance summary + GenerationDetailsDialog – "how this was generated"

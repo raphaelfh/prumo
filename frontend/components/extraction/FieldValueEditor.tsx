@@ -7,19 +7,24 @@
  * Emits exactly what the extraction form emits per field type, so any
  * consumer's payload is shape-identical to a reviewer's decision value:
  *   text     → string
- *   number   → string, or {value, unit} when the field carries units
+ *   number   → string, or {value, unit} when the field carries units; text that
+ *              is no number is never emitted, and the box says so
  *   date     → 'YYYY-MM-DD' string
  *   select   → string (or an "other" object via SelectWithOther)
  *   multiselect → string[] (or an "other" object via MultiSelectWithOther)
- *   boolean  → boolean
+ *   boolean  → boolean; nothing is selected until the reader answers
  *   unknown  → string
+ *
+ * An `absent_reason` marker shows as an empty editor: DispositionRow shows it.
  *
  * @component
  */
 
-import type {ComponentProps} from 'react';
+import {useId, useState, type ComponentProps, type FormEvent, type ReactNode} from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -30,8 +35,9 @@ import {
 } from '@/components/ui/select';
 import { SelectWithOther } from '@/components/ui/SelectWithOther';
 import { MultiSelectWithOther } from '@/components/ui/MultiSelectWithOther';
-import { normalizeOptions } from '@/lib/extraction/options';
-import { Switch } from '@/components/ui/switch';
+import { readableOptions, type OptionItem } from '@/lib/extraction/options';
+import { answerText } from '@/lib/runs/answerText';
+import { isValueEmpty, valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { extractUnit, extractValue } from '@/lib/ai-extraction/valueParser';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/copy';
@@ -85,12 +91,120 @@ function toInputValue(value: unknown): string {
  */
 function CompactTextEditor(props: ComponentProps<typeof Textarea>) {
   return <Textarea {...props} rows={1}
-    className={cn('min-h-8 max-h-80 py-1 text-sm', props.className)} />;
+    className={cn('min-h-8 max-h-80 px-2 py-1 text-sm', props.className)} />;
+}
+
+interface EditorProps {
+  field: FieldValueEditorField;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  disabled?: boolean;
+  compact: boolean;
+  className?: string;
+}
+
+/** Labels that ask for a paragraph: they open as a textarea. */
+const LONG_TEXT_LABEL = /description|justification|comment|conclusion|result|method|analys[ie]s|discussion|observation/i;
+
+/**
+ * The browser hides the text of a number box that holds no number ("e3" reads
+ * as ''), so the box says so while it is there and drops the text on blur:
+ * what stays on screen is what is stored.
+ */
+function NumberEditor({field, value, onChange, disabled, compact, className, answered}: EditorProps & {answered: boolean}) {
+  const messageId = useId();
+  const [notANumber, setNotANumber] = useState(false);
+  const number = extractValue(value);
+  // Only units the server accepts: the configured ones (first is the
+  // default), else the field's own unit.
+  const units = field.allowed_units?.length ? field.allowed_units : field.unit ? [field.unit] : [];
+  const unit = extractUnit(value) ?? units[0];
+  const choosesUnit = units.length > 1;
+  const showMessage = notANumber && !answered;
+
+  return (
+    <div className="space-y-1">
+      <div className={cn('flex gap-2', compact && 'min-w-0 gap-1')}>
+        <Input
+          aria-label={field.label}
+          aria-invalid={showMessage || undefined}
+          aria-describedby={showMessage ? messageId : undefined}
+          type="number"
+          step="any"
+          value={toInputValue(number)}
+          // `onInput`: React skips `onChange` while the value stays ''.
+          onInput={(e: FormEvent<HTMLInputElement>) => setNotANumber(e.currentTarget.validity.badInput)}
+          onChange={(e) => onChange(choosesUnit ? { value: e.target.value, unit } : e.target.value)}
+          onBlur={(e) => {
+            if (e.currentTarget.validity.badInput) e.currentTarget.value = '';
+          }}
+          disabled={disabled}
+          className={cn('h-8 min-w-0 flex-1 text-sm', compact && 'px-2', className, showMessage && 'border-destructive')}
+        />
+        {choosesUnit ? (
+          <Select value={unit} onValueChange={(next) => onChange({ value: number, unit: next })} disabled={disabled}>
+            <SelectTrigger aria-label={field.label} className={cn('w-32 shrink-0', compact && 'h-8 w-auto max-w-24 gap-1 px-2')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {units.map((option, index) => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                  {index === 0 && (
+                    <span className="ml-1 text-xs text-muted-foreground">{t('extraction', 'defaultUnit')}</span>
+                  )}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : unit ? (
+          <Badge variant="outline" className="shrink-0 self-center">{unit}</Badge>
+        ) : null}
+      </div>
+      {showMessage && (
+        <p id={messageId} role="alert" className="text-xs text-destructive">{t('extraction', 'fieldMustBeNumber')}</p>
+      )}
+    </div>
+  );
+}
+
+function BooleanEditor({field, value, onChange, disabled}: EditorProps) {
+  const id = useId();
+  return (
+    <RadioGroup
+      aria-label={field.label}
+      value={typeof value === 'boolean' ? String(value) : ''}
+      onValueChange={(next) => onChange(next === 'true')}
+      disabled={disabled}
+      className="flex min-h-8 items-center gap-4"
+    >
+      {(['true', 'false'] as const).map((option) => (
+        <div key={option} className="flex items-center gap-2">
+          <RadioGroupItem value={option} id={`${id}-${option}`} />
+          <Label htmlFor={`${id}-${option}`} className="text-sm font-normal">
+            {t('extraction', option === 'true' ? 'yes' : 'no')}
+          </Label>
+        </div>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** A question whose tool has no options: nothing can be picked, and a typed answer would fit no list. */
+function NoOptions({children}: {children: ReactNode}) {
+  return <p className="py-1.5 text-xs text-muted-foreground">{children}</p>;
+}
+
+/** The options, plus a stored answer the list no longer has: it stays readable until it is changed. */
+function withStored(options: OptionItem[], value: unknown): OptionItem[] {
+  return typeof value !== 'string' || value === '' || options.some((o) => o.value === value)
+    ? options
+    : [...options, { value, label: value }];
 }
 
 export function FieldValueEditor({
   field,
-  value,
+  value: stored,
   onChange,
   disabled,
   inputClassName,
@@ -98,143 +212,37 @@ export function FieldValueEditor({
   density = 'default',
 }: FieldValueEditorProps) {
   const compact = density === 'compact';
-  const accessibleLabel = compact ? field.label : undefined;
+  const marked = valueAbsentReason(stored) !== null;
+  const value = marked ? '' : stored;
+  // A box nobody can answer in must not invite an answer.
+  const placeholder = (key: 'fieldPlaceholderEnter' | 'selectFieldPlaceholder') =>
+    !disabled ? t('extraction', key) : marked ? undefined : t('extraction', 'fieldNotAnswered');
+  const shared = { field, value, onChange, disabled, compact, className: inputClassName };
   const inputHeight = compact ? 'h-8 min-w-0 px-2' : 'h-8';
 
   switch (field.field_type) {
     case 'text': {
-      if (compact) {
-        return <CompactTextEditor aria-label={accessibleLabel} key={field.id} value={toInputValue(value)}
-          onChange={(event) => onChange(event.target.value)} disabled={disabled}
-          placeholder={t('extraction', 'fieldPlaceholderEnter').replace('{{label}}', field.label.toLowerCase())}
-          className={cn(textAccentClassName, inputClassName)} />;
+      const text = {
+        'aria-label': field.label,
+        value: toInputValue(value),
+        onChange: (event: { target: { value: string } }) => onChange(event.target.value),
+        placeholder: placeholder('fieldPlaceholderEnter'),
+        disabled,
+      };
+      if (compact) return <CompactTextEditor key={field.id} {...text} className={cn(textAccentClassName, inputClassName)} />;
+      if (LONG_TEXT_LABEL.test(field.label)) {
+        return <Textarea {...text} className={cn('text-sm min-h-[80px]', textAccentClassName, inputClassName)} />;
       }
-      // Long description: use textarea (English keywords for label detection)
-      const labelLower = field.label.toLowerCase();
-      const isLongText =
-        labelLower.includes('description') ||
-        labelLower.includes('justification') ||
-        labelLower.includes('comment') ||
-        labelLower.includes('conclusion') ||
-        labelLower.includes('conclusions') ||
-        labelLower.includes('result') ||
-        labelLower.includes('results') ||
-        labelLower.includes('method') ||
-        labelLower.includes('methods') ||
-        labelLower.includes('analysis') ||
-        labelLower.includes('analyses') ||
-        labelLower.includes('discussion') ||
-        labelLower.includes('observation') ||
-        labelLower.includes('observations');
-
-      if (isLongText) {
-        return (
-          <Textarea
-            aria-label={accessibleLabel}
-            value={toInputValue(value)}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder={t('extraction', 'fieldPlaceholderEnter').replace(
-              '{{label}}',
-              field.label.toLowerCase(),
-            )}
-            disabled={disabled}
-            className={cn('text-sm min-h-[80px]', textAccentClassName, inputClassName)}
-          />
-        );
-      }
-
-      return (
-        <Input
-            aria-label={accessibleLabel}
-          value={toInputValue(value)}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={t('extraction', 'fieldPlaceholderEnter').replace(
-            '{{label}}',
-            field.label.toLowerCase(),
-          )}
-          disabled={disabled}
-          className={cn(inputHeight, 'text-sm', textAccentClassName, inputClassName)}
-        />
-      );
+      return <Input {...text} className={cn(inputHeight, 'text-sm', textAccentClassName, inputClassName)} />;
     }
 
-    case 'number': {
-      const numValue = extractValue(value);
-      const currentUnit =
-        extractUnit(value) ??
-        (field.allowed_units && field.allowed_units.length > 0
-          ? field.allowed_units[0]
-          : field.unit);
-
-      // Only units the server accepts: the configured ones (first is the
-      // default), else the field's own unit.
-      const unitOptions = field.allowed_units?.length ? field.allowed_units : field.unit ? [field.unit] : [];
-      const hasMultipleUnits = unitOptions.length > 1;
-
-      return (
-        <div className={cn("flex gap-2", compact && "min-w-0 gap-1")}>
-          <Input
-            aria-label={accessibleLabel}
-            type="number"
-            value={toInputValue(numValue)}
-            onChange={(e) => {
-              if (hasMultipleUnits) {
-                onChange({ value: e.target.value, unit: currentUnit || field.unit });
-              } else {
-                onChange(e.target.value);
-              }
-            }}
-            placeholder="0"
-            disabled={disabled}
-            className={cn('flex-1', inputHeight, 'text-sm', inputClassName)}
-          />
-
-          {/* Unit selector when units are available */}
-          {hasMultipleUnits ? (
-            <Select
-              value={currentUnit || ''}
-              onValueChange={(newUnit) => {
-                onChange({ value: numValue, unit: newUnit });
-              }}
-              disabled={disabled}
-            >
-              <SelectTrigger aria-label={accessibleLabel} className={cn("w-32 shrink-0", compact && "h-8 w-auto max-w-24 gap-1 px-2")}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {unitOptions.map((unit, index) => (
-                  <SelectItem key={unit} value={unit}>
-                    {unit}
-                    {index === 0 &&
-                      field.allowed_units &&
-                      field.allowed_units.length > 0 && (
-                        <span className="ml-1 text-xs text-muted-foreground">
-                          {t('extraction', 'defaultUnit')}
-                        </span>
-                      )}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-              field.allowed_units && field.allowed_units.length > 0
-                ? field.allowed_units[0]
-                : field.unit
-            ) ? (
-            <Badge variant="outline" className="shrink-0 self-center">
-              {field.allowed_units && field.allowed_units.length > 0
-                ? field.allowed_units[0]
-                : field.unit}
-            </Badge>
-          ) : null}
-        </div>
-      );
-    }
+    case 'number':
+      return <NumberEditor {...shared} answered={marked || toInputValue(extractValue(value)) !== ''} />;
 
     case 'date':
       return (
         <Input
-            aria-label={accessibleLabel}
+          aria-label={field.label}
           type="date"
           value={toInputValue(value)}
           onChange={(e) => onChange(e.target.value)}
@@ -244,11 +252,12 @@ export function FieldValueEditor({
       );
 
     case 'select': {
-      const options = normalizeOptions(field.allowed_values);
+      const options = withStored(readableOptions(field.allowed_values), value);
+      if (options.length === 0 && !field.allow_other) return <NoOptions>{t('extraction', 'fieldNoOptions')}</NoOptions>;
       if (field.allow_other) {
         return (
           <SelectWithOther
-            ariaLabel={accessibleLabel}
+            ariaLabel={field.label}
             options={options}
             value={(value as any) || null}
             onChange={onChange}
@@ -256,31 +265,15 @@ export function FieldValueEditor({
             otherLabel={field.other_label || t('extraction', 'otherSpecifyDefault')}
             otherPlaceholder={field.other_placeholder || undefined}
             disabled={disabled}
-            placeholder={t('extraction', 'selectFieldPlaceholder').replace(
-              '{{label}}',
-              field.label.toLowerCase(),
-            )}
-            className={cn(compact && inputHeight, inputClassName)}
+            placeholder={placeholder('selectFieldPlaceholder')}
+            className={cn(inputHeight, 'text-sm', inputClassName)}
           />
         );
       }
       return (
-        <Select
-          // Guarded rather than cast: a marker envelope ({value:null,
-          // absent_reason}) is an OBJECT, and an object is truthy, so `|| ''`
-          // let it through as Radix's controlled value — which suppressed the
-          // placeholder and rendered an empty box with no selection at all.
-          value={typeof value === 'string' ? value : ''}
-          onValueChange={onChange}
-          disabled={disabled}
-        >
-          <SelectTrigger aria-label={accessibleLabel} className={cn(inputHeight, 'text-sm', inputClassName)}>
-            <SelectValue
-              placeholder={t('extraction', 'selectFieldPlaceholder').replace(
-                '{{label}}',
-                field.label.toLowerCase(),
-              )}
-            />
+        <Select value={typeof value === 'string' ? value : ''} onValueChange={onChange} disabled={disabled}>
+          <SelectTrigger aria-label={field.label} className={cn(inputHeight, 'text-sm', inputClassName)}>
+            <SelectValue placeholder={placeholder('selectFieldPlaceholder')} />
           </SelectTrigger>
           <SelectContent>
             {options.map((option) => (
@@ -294,60 +287,35 @@ export function FieldValueEditor({
     }
 
     case 'multiselect': {
-      const mOptions = normalizeOptions(field.allowed_values);
-      if (field.allow_other || (compact && mOptions.length > 0)) {
-        return (
-          <MultiSelectWithOther
-            ariaLabel={accessibleLabel}
-            options={mOptions}
-            value={(value as any) || null}
-            onChange={onChange}
-            allowOther={field.allow_other ?? false}
-            showSelectedLabels={compact}
-            size={compact ? 'sm' : undefined}
-            className={cn(compact && 'min-w-0', inputClassName)}
-            otherLabel={field.other_label || t('extraction', 'otherSpecifyDefault')}
-            otherPlaceholder={field.other_placeholder || undefined}
-            disabled={disabled}
-            placeholder={t('extraction', 'selectFieldPlaceholder').replace(
-              '{{label}}',
-              field.label.toLowerCase(),
-            )}
-          />
-        );
+      const options = readableOptions(field.allowed_values);
+      if (options.length === 0 && !field.allow_other) {
+        // The comma box used to store free text here; what it stored stays readable.
+        return <NoOptions>{isValueEmpty(value) ? t('extraction', 'fieldNoOptions') : answerText(value)}</NoOptions>;
       }
-      // Simple comma-separated fallback
       return (
-        <Input
-            aria-label={accessibleLabel}
-          value={Array.isArray(value) ? value.join(', ') : toInputValue(value)}
-          onChange={(e) => onChange(e.target.value.split(',').map((v) => v.trim()))}
-          placeholder={t('extraction', 'valuesCommaSeparated')}
+        <MultiSelectWithOther
+          ariaLabel={field.label}
+          options={options}
+          value={(value as any) || null}
+          onChange={onChange}
+          allowOther={field.allow_other ?? false}
+          size={compact ? 'sm' : undefined}
+          className={cn(compact && 'min-w-0', inputClassName)}
+          otherLabel={field.other_label || t('extraction', 'otherSpecifyDefault')}
+          otherPlaceholder={field.other_placeholder || undefined}
           disabled={disabled}
-          className={cn(inputHeight, 'text-sm', inputClassName)}
+          placeholder={placeholder('selectFieldPlaceholder')}
         />
       );
     }
 
     case 'boolean':
-      return (
-        <div className="flex items-center gap-2">
-          <Switch
-            aria-label={accessibleLabel}
-            checked={(value as boolean) || false}
-            onCheckedChange={onChange}
-            disabled={disabled}
-          />
-          <span className="text-sm text-muted-foreground">
-            {value ? t('extraction', 'yes') : t('extraction', 'no')}
-          </span>
-        </div>
-      );
+      return <BooleanEditor {...shared} />;
 
     default:
       return (
         <Input
-            aria-label={accessibleLabel}
+          aria-label={field.label}
           value={toInputValue(value)}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}

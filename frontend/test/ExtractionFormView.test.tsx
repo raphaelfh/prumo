@@ -122,7 +122,7 @@ function baseProps(overrides: Partial<any> = {}) {
     onRefreshInstances: vi.fn(async () => {}),
     getInstancesForModel: vi.fn(() => []),
     handleAddInstance: vi.fn(),
-    handleRemoveInstance: vi.fn(),
+    handleRemoveEntry: vi.fn(),
     projectId: 'p1',
     articleId: 'a1',
     templateId: 't1',

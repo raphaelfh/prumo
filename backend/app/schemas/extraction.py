@@ -252,7 +252,7 @@ class InstanceIdentityUpdateRequest(BaseModel):
 
 
 class EntryBulkDeleteRequest(BaseModel):
-    """Delete several entries of a repeating section, all or none.
+    """Delete entries of a repeating section, all or none.
 
     ``extra="forbid"`` for the reason every sibling gives: this body is
     validated once, in the request cycle.

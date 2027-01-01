@@ -5,7 +5,7 @@
  * The backend computes the default from the signaling answers
  * (`signaling_worst`); this chip only renders what the payload returns. The
  * breakdown shows each signaling answer in the reviewer's OWN vocabulary
- * (`value`: "PN", a marker label, or not answered) and highlights the rows
+ * (`value`: "PN" read as "Probably no", a marker label, or not answered) and highlights the rows
  * that caused the default via `contribution === judgment.value` — no
  * answer-mapping knowledge ever lives client-side.
  */
@@ -23,6 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toneFor } from "@/components/assessment/OverallJudgmentBanner";
 import { qa } from "@/lib/copy/qa";
+import { signalingAnswerWords } from "@/lib/extraction/options";
 import {
   derivedInputStateDisplay,
   isJudgmentOutOfScope,
@@ -36,7 +37,7 @@ type RunViewDerivedInput = components["schemas"]["RunViewDerivedInput"];
 /**
  * What one breakdown row shows on the right, and in which tone.
  *
- * Plain rows display the RAW stored answer. A collapse group has no single
+ * Plain rows display the stored answer. A collapse group has no single
  * answer (`value` is null by contract on every group row), so it displays its
  * resolved `contribution` instead — and when it resolved to nothing, `state`
  * says which of the two opposite reasons applies. Reading `value ??
@@ -54,7 +55,7 @@ function rowDisplay(input: RunViewDerivedInput): { text: string; tone: string } 
   const stated = derivedInputStateDisplay(input.state);
   if (stated) return stated;
   const display = input.value ?? input.contribution;
-  if (display != null) return { text: display, tone: "text-foreground" };
+  if (display != null) return { text: signalingAnswerWords(display), tone: "text-foreground" };
   return { text: qa.derivedInputNotAnswered, tone: "text-warning" };
 }
 

@@ -22,6 +22,7 @@ import { RunFormSkeleton } from "@/components/runs/RunScreenSkeleton";
 import { OverallJudgmentBanner } from "@/components/assessment/OverallJudgmentBanner";
 import { QASectionAccordion } from "@/components/assessment/QASectionAccordion";
 import { RunScreenShell } from "@/components/runs/RunScreenShell";
+import { QAFoundNothing } from "@/components/assessment/QAFoundNothing";
 import { SectionNavLayout, type SectionNavHandle } from "@/components/runs/SectionNavLayout";
 import {
   RunReviewerComparison,
@@ -342,7 +343,8 @@ export default function QualityAssessmentFullScreen() {
       ) : null}
 
       {showForm && template && session && !lifecycle.compare.active ? (
-        <SectionNavLayout ref={sectionNavRef} items={sectionNav.items} activeId={sectionNav.activeId} questions={sectionNav.questions} onSelect={sectionNav.scrollToSection} onActivate={sectionNav.activateSection}>
+        <SectionNavLayout ref={sectionNavRef} items={sectionNav.items} activeId={sectionNav.activeId} questions={sectionNav.questions} onSelect={sectionNav.scrollToSection} onActivate={sectionNav.activateSection}
+          toolbar={<QAFoundNothing questions={sectionNav.questions} values={values} suggestions={aiSuggestions} goToNext={(isGap) => sectionNavRef.current?.goToNextGap(isGap)} />}>
           <div className="space-y-3">
             {template.description ? (
               <p className="text-sm text-muted-foreground">
