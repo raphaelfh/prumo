@@ -31,7 +31,6 @@ import {useCurrentUser} from '@/hooks/useCurrentUser';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {useRunSession} from '@/hooks/runs/useRunSession';
 import {useFinalizedExtractionRun} from '@/hooks/extraction/useFinalizedExtractionRun';
-import {useExtractionProgress} from '@/hooks/extraction/useExtractionProgress';
 import {useAISuggestions} from '@/hooks/extraction/ai/useAISuggestions';
 import {useRunAIExtraction} from '@/hooks/extraction/ai/useRunAIExtraction';
 import {useAddEntry} from '@/hooks/extraction/useAddEntry';
@@ -47,6 +46,8 @@ import {
 } from '@/hooks/runs/useRunLifecycleScreen';
 
 import {DEFAULT_ENTRY_NOUN, displayEntryKey, entryKeyOf, keyFieldOf} from '@/lib/extraction/entryKey';
+import {formQuestions} from '@/lib/extraction/formQuestions';
+import {computeProgress, entriesByType} from '@/lib/extraction/progress';
 import {entrySlotKey, entrySlotsShowing} from '@/lib/extraction/entrySlots';
 import {entityTypesFromRunView, instancesFromRunView} from '@/lib/extraction/runViewAdapters';
 import {resolveExtractionViewState} from '@/lib/extraction/extractionViewState';
@@ -54,7 +55,7 @@ import {withReviewDecisionStatus} from '@/lib/extraction/proposalDecisionState';
 import {countActionableSuggestions} from '@/lib/ai-extraction/suggestionUtils';
 import {isRunEditable, mayAnswer} from '@/lib/runs/editability';
 import {noFormText} from '@/lib/runs/openFailure';
-import {emptyQuestions, requiredCoordKeys} from '@/lib/runs/requiredCoords';
+import {requiredCoordKeys} from '@/lib/runs/requiredCoords';
 import {firstPendingInstanceId} from '@/lib/runs/suggestionLocate';
 import {t} from '@/lib/copy';
 import type {ExtractionRunStage} from '@/types/ai-extraction';
@@ -165,10 +166,7 @@ export default function ExtractionFullScreen() {
     enabled: !!articleId && !!template?.id && (!activeRunId || isFinalized),
   });
 
-  // Progress over the materialised instances, so optional cardinality='many'
-  // entities with no instances don't strand the form below the gate.
-  const { completedFields, totalFields, completionPercentage } =
-    useExtractionProgress(values, entityTypes, instances);
+  const progress = computeProgress(values, entityTypes, entriesByType(instances));
 
   // AI suggestions over the run's own instances. A rejected suggestion clears
   // the field and autosave persists the clear.
@@ -193,10 +191,15 @@ export default function ExtractionFullScreen() {
     runDetail && !permissions.loading ? !!reviewTable : null,
   );
 
+  // Which entry each rendered group is showing. Held here, not inside the
+  // sections, because the nav rail scopes a nested section's progress to the
+  // entry the form is showing.
+  const [activeEntries, setActiveEntries] = useState<Record<string, string>>({});
+
   const lifecycle = useRunLifecycleScreen({
     kind: 'extraction',
-    ownLeft: totalFields - completedFields,
-    empty: emptyQuestions(instances, entityTypes, values),
+    ownLeft: progress.requiredLeft,
+    questions: formQuestions({articleId: articleId ?? '', entityTypes, instances, values, activeEntries}),
     projectId,
     runId: activeRunId,
     runDetail,
@@ -265,10 +268,6 @@ export default function ExtractionFullScreen() {
     }
   }, [dataError, projectId, navigate, exitRoute]);
 
-  // Which entry each rendered group is showing. Held here, not inside the
-  // sections, because the nav rail scopes a nested section's progress to the
-  // entry the form is showing.
-  const [activeEntries, setActiveEntries] = useState<Record<string, string>>({});
   const setActiveEntry = (slot: string, entryId: string) =>
     setActiveEntries((prev) => (prev[slot] === entryId ? prev : {...prev, [slot]: entryId}));
 
@@ -487,7 +486,7 @@ export default function ExtractionFullScreen() {
         projectId={projectId || ''}
         articleId={articleId || ''}
         title={article?.title ?? ''}
-        progress={{ completed: completedFields, total: totalFields, pct: completionPercentage }}
+        progress={{ completed: progress.requiredTotal - progress.requiredLeft, total: progress.requiredTotal }}
         values={runValues}
         ai={{
           pendingCount: isFinalized ? 0 : aiPendingCount,

@@ -83,14 +83,14 @@ interface HarnessProps {
   view: RunViewResponse;
   permissions: typeof BLIND_PERMISSIONS;
   worklist: RunWorklist;
-  progress: { completed: number; total: number; pct: number };
+  progress: { completed: number; total: number };
 }
 
 function Harness({ kind, view, permissions, worklist, progress, values }: HarnessProps) {
   const kindTerms = kind === "extraction" ? ({ kind, ownLeft: 0 } as const) : ({ kind, unanswered: 0 } as const);
   const lifecycle = useRunLifecycleScreen({
     ...kindTerms,
-    empty: [],
+    questions: [],
     unkept: [],
     keepPublished: async () => true,
     goToNextGap: () => null,
@@ -153,7 +153,7 @@ function renderShell(
     view = makeRunView(),
     permissions = BLIND_PERMISSIONS,
     worklist = makeWorklist(),
-    progress = { completed: 0, total: 0, pct: 0 },
+    progress = { completed: 0, total: 0 },
     values = noValues,
   }: Partial<HarnessProps> = {},
 ) {
@@ -390,7 +390,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
 });
 
 describe("RunScreenShell — the status chip", () => {
-  const progress = { completed: 21, total: 33, pct: 64 };
+  const progress = { completed: 21, total: 33 };
   const decisions = [
     makeDecision({ id: "dec-a", reviewer_id: "peer-a", value: { value: "Yes" } }),
     makeDecision({ id: "dec-b", reviewer_id: "peer-b", value: { value: "No" } }),

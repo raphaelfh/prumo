@@ -115,7 +115,7 @@ export function FieldInput(props: FieldInputProps) {
   const hasManualValue = !isEmptyValue(value) && (!hasAIAccepted || !isValueEqualToAccepted);
 
     // A required field the reviewer has not answered yet. `isEmptyValue` is the
-    // shared oracle `computeRequiredFieldProgress` counts with, so this accent and
+    // shared oracle `computeProgress` counts with, so this accent and
     // the rail's "N required left" can never disagree — and a resolved ADR-0016
     // marker reads as answered, so recording "Not reported" quiets the field.
     // Suppressed on read-only runs: a fill-completion CTA is noise on a published

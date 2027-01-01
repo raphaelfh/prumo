@@ -414,11 +414,11 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
   });
 
   it("qa: finishing with own questions left asks once, and never refuses", async () => {
-    const { result } = renderLifecycle("qa", { empty: [gap("f1")] });
+    const { result } = renderLifecycle("qa", { questions: [gap("f1"), gap("note", "optional")] });
     expect(result.current.transition?.gate.ok).toBe(true);
     await act(() => result.current.transition!.onAdvance());
     expect(posted("ready")).toBeUndefined();
-    expect(result.current.question).toMatchObject({ title: "finishTitle", lines: ["finishEmptyOne", "finishEffect"] });
+    expect(result.current.question).toMatchObject({ title: "finishTitle", lines: [{ text: "finishEmptyOne" }, "finishEffect"] });
     await act(() => result.current.question!.onConfirm());
     expect(posted("ready")).toBeDefined();
   });

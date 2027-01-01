@@ -36,7 +36,7 @@ function Harness({saving = false, pendingDecision = null, conflicted = false, er
     decisions: externalDecisions ?? {saving, pendingDecision, conflicted, error, canUndo, undoTarget: canUndo ? {instanceId: 'i', fieldId: 'a', id: 'd', expectedId: 'd', predecessorId: null, predecessor: {value: null}, predecessorLink: null, value: {value: 'x'}, proposalRecordId: null} : null, canRedo: false, redoTarget: null, redoLatestLocalDecision: redo, acceptProposal: accept, undoLatestLocalDecision: undo, acceptedProposalIdFor: () => 'old', isAccepted: p => p.id === 'old' && p.value === older.value},
   };
   const suggestions = {i_a: latest, i_b: {...newer, id: 'b-new', value: 'B proposal'}};
-  return <SectionNavLayout items={[{id: 's', label: 'Study', requiredFilled: 1, requiredTotal: 2, state: 'in_progress', level: 0}]} activeId="s" onSelect={() => {}} questions={rows} guideOpen={guideOpen} onGuideOpenChange={setGuideOpen} toolbar={<ReviewQuickActions review={review} rows={rows} suggestions={suggestions} guideOpen={guideOpen} onToggleGuide={() => setGuideOpen(!guideOpen)}/>}>
+  return <SectionNavLayout items={[{id: 's', label: 'Study', progress: progressOf(1, 2), state: 'in_progress', level: 0}]} activeId="s" onSelect={() => {}} questions={rows} guideOpen={guideOpen} onGuideOpenChange={setGuideOpen} toolbar={<ReviewQuickActions review={review} rows={rows} suggestions={suggestions} guideOpen={guideOpen} onToggleGuide={() => setGuideOpen(!guideOpen)}/>}>
     <ExtractionReviewTable instanceId="i" fields={fields} values={displayedValues} onValueChange={(id, value) => {const key = `i_${id}`; setValues(previous => ({...previous, [key]: value}));}} aiSuggestions={suggestions} getSuggestionsHistory={getHistory} review={review}/>
   </SectionNavLayout>;
 }
@@ -287,6 +287,7 @@ import {parseCoordKey} from '@/lib/runs/coord';
 import {makeRunView} from '../helpers/runScreenFixtures';
 import type {ReviewerDecisionResponse} from '@/hooks/runs/types';
 import type {components} from '@/types/api/schema';
+import { progressOf } from '@/test/helpers/formProgress';
 vi.mock('sonner', () => ({toast: {error: vi.fn(), success: vi.fn(), info: vi.fn()}}));
 vi.mock('@/integrations/supabase/client', () => ({supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test'}}}))}}}));
 const baseline = {i_a: 'Original A'};

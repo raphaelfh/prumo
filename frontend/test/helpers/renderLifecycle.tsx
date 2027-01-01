@@ -36,7 +36,7 @@ export interface Options {
   saveNow?: () => Promise<unknown>;
   finalizedRunId?: string | null;
   ownLeft?: number;
-  empty?: UseRunLifecycleScreenArgs["empty"];
+  questions?: UseRunLifecycleScreenArgs["questions"];
   unkept?: UseRunLifecycleScreenArgs["unkept"];
   unanswered?: number;
   values?: Record<string, unknown>;
@@ -81,7 +81,7 @@ export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
       : { kind, unanswered: opts.unanswered ?? 0 };
   const args = {
     ...kindTerms,
-    empty: opts.empty ?? [],
+    questions: opts.questions ?? [],
     unkept: opts.unkept ?? [],
     projectId: "p1",
     runId: view ? view.run.id : null,
@@ -107,7 +107,9 @@ export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   return { result, invalidate, change, unmount, ...spies };
 }
 
-export const gap = (fieldId: string, kind: "required" | "optional" = "required") => ({ instanceId: "i1", fieldId, gap: kind });
+/** A question of the form with no answer. */
+export const gap = (fieldId: string, kind: "required" | "optional" = "required") =>
+  ({ instanceId: "i1", fieldId, sectionId: "s1", label: fieldId, place: "Section", gap: kind });
 export const coord = (fieldId: string) => ({ instanceId: "i1", fieldId });
 
 export const posted = (action: string) =>

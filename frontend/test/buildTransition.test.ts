@@ -4,7 +4,7 @@ import { extraction, qa } from '@/lib/copy';
 import { runs } from '@/lib/copy/runs';
 
 const noop = () => {};
-const OWN = { isReady: false, hasAnswers: false, left: 0 };
+const OWN = { isReady: false, hasAnswers: false, left: 0, toKeep: 0 };
 const SETTLED = { nothingRecorded: false, conflictCount: 0, requiredGapCount: 0 };
 
 const makeArgs = (overrides: Partial<BuildTransitionArgs> = {}): BuildTransitionArgs => ({
@@ -134,7 +134,7 @@ it('Finish waits for the required fields, and the click goes to the next one', (
 it.each(['extraction', 'qa'] as const)('alone, Finish publishes too, and nothing starts a consensus (%s)', (kind) => {
   const onFinish = vi.fn();
   for (const isReady of [false, true]) {
-    const r = buildTransition(makeArgs({ kind, others: 'none', canResolveConflicts: true, own: { ...OWN, isReady }, readyCount: 1, onFinish }));
+    const r = buildTransition(makeArgs({ kind, others: 'none', canResolveConflicts: true, own: { ...OWN, isReady, hasAnswers: true }, readyCount: 1, onFinish }));
     expect(r).toMatchObject({ label: runs.finishAndPublish, tooltip: runs.finishAndPublishTooltip, gate: { ok: true } });
     expect(r!.onAdvance).toBe(onFinish);
   }

@@ -28,6 +28,8 @@ export interface BuildTransitionArgs {
     hasAnswers: boolean;
     /** Required fields still empty. Always 0 for quality assessment: its questions never block Finish. */
     left: number;
+    /** Published before a reopen and not on the form: Finish offers to keep them. */
+    toKeep: number;
   };
   /** How many reviewers finished. */
   readyCount: number;
@@ -64,6 +66,9 @@ function finish({ kind, own, others, onFinish, onFinishBlocked }: BuildTransitio
   // `to` names the display node only: finishing never advances the run.
   if (own.left > 0) {
     return { to: 'consensus', label, gate: { ok: false, reason: count(t('runs', 'finishBlocked'), own.left) }, onAdvance: onFinishBlocked };
+  }
+  if (alone && !own.hasAnswers && own.toKeep === 0) {
+    return { to: 'consensus', label, gate: { ok: false, reason: t('runs', 'publishNothing') }, onAdvance: onFinishBlocked };
   }
   const tooltip = alone ? t('runs', 'finishAndPublishTooltip') : own.isReady ? t('runs', 'finishedTooltip') : t('runs', 'finishTooltip');
   return { to: 'consensus', label, tooltip, gate: { ok: true }, onAdvance: onFinish };

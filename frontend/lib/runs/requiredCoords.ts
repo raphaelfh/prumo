@@ -1,23 +1,10 @@
-/** What a run's form asks: the required coordinates, those with no answer, and the run's answers. */
-import { isValueEmpty, isValueFilled } from '@/lib/extraction/valueSemantics';
-import { coordKey, type Coord } from '@/lib/runs/coord';
-import type { FormQuestion } from '@/lib/runs/nextGap';
+/** What a run's form asks: the required coordinates, and the run's answers. */
+import { isValueFilled } from '@/lib/extraction/valueSemantics';
+import { coordKey } from '@/lib/runs/coord';
 import type { RunDetailResponse } from '@/hooks/runs/types';
 
 type Entries = ReadonlyArray<{ id: string; entity_type_id: string }>;
 type Sections = ReadonlyArray<{ id: string; fields: ReadonlyArray<{ id: string; is_required: boolean }> }>;
-
-/** Every question of the materialised form with no answer in `values`. */
-export function emptyQuestions(
-  instances: Entries,
-  sections: Sections,
-  values: Readonly<Record<string, unknown>>,
-): (Coord & { gap: FormQuestion['gap'] })[] {
-  return instances.flatMap((entry) =>
-    (sections.find((section) => section.id === entry.entity_type_id)?.fields ?? [])
-      .filter((field) => isValueEmpty(values[coordKey(entry.id, field.id)]))
-      .map((field) => ({ instanceId: entry.id, fieldId: field.id, gap: field.is_required ? 'required' : 'optional' })));
-}
 
 /** `coordKey`s of every required field on the materialised form. */
 export function requiredCoordKeys(

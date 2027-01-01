@@ -4,13 +4,14 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SectionNavRail from '@/components/extraction/SectionNavRail';
 import type { SectionNavItem } from '@/lib/extraction/sectionRegistry';
+import { progressOf } from '@/test/helpers/formProgress';
 
 vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
 
 const items: SectionNavItem[] = [
-  { id: 's1', label: 'Source of data', requiredTotal: 1, requiredFilled: 1, state: 'complete', level: 0 },
-  { id: 's2', label: 'Participants', requiredTotal: 12, requiredFilled: 3, state: 'in_progress', level: 0 },
-  { id: 'cs', label: 'Predictors', requiredTotal: 6, requiredFilled: 0, state: 'empty', level: 1 },
+  { id: 's1', label: 'Source of data', progress: progressOf(1, 1), state: 'complete', level: 0 },
+  { id: 's2', label: 'Participants', progress: progressOf(3, 12), state: 'in_progress', level: 0 },
+  { id: 'cs', label: 'Predictors', progress: progressOf(0, 6), state: 'empty', level: 1 },
 ];
 
 describe('SectionNavRail', () => {
@@ -26,6 +27,14 @@ describe('SectionNavRail', () => {
     render(<SectionNavRail items={items} activeId="s1" onSelect={onSelect} />);
     fireEvent.click(screen.getByRole('button', { name: /Predictors/ }));
     expect(onSelect).toHaveBeenCalledWith('cs');
+  });
+
+  it('a section with nothing to count has no figure, and a form that requires nothing says so', () => {
+    const bare = items.map((item) => ({ ...item, progress: { ...progressOf(0, 0), total: item.id === 's2' ? 4 : 0 } }));
+    render(<SectionNavRail items={bare} activeId="s1" onSelect={() => {}} />);
+    expect(screen.queryByText('0/0')).toBeNull();
+    expect(screen.getByText('0/4')).toBeInTheDocument();
+    expect(screen.getByText('sectionNavNoneRequired')).toBeInTheDocument();
   });
 
   it('shows global required-left in the footer', () => {

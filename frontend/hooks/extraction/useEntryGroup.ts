@@ -23,7 +23,7 @@ import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 import {entrySlotKey, resolveEntryGroup, writeStoredEntry} from '@/lib/extraction/entrySlots';
 import {
   type ProgressEntityProjection,
-  computeRequiredFieldProgress,
+  computeProgress,
 } from '@/lib/extraction/progress';
 import type {
   ExtractionEntityTypeWithFields,
@@ -109,7 +109,7 @@ export function useEntryGroup(args: UseEntryGroupArgs): UseEntryGroupReturn {
   const entryCards = useMemo(
     () =>
       entries.map((entry) => {
-        const progress = computeRequiredFieldProgress(
+        const progress = computeProgress(
           values,
           entityTypes as unknown as ProgressEntityProjection[],
           subtreeInstanceIds(instances, entry.id),
@@ -117,11 +117,7 @@ export function useEntryGroup(args: UseEntryGroupArgs): UseEntryGroupReturn {
         return {
           instanceId: entry.id,
           entryName: entry.label ?? '',
-          progress: {
-            completed: progress.completedFields,
-            total: progress.totalFields,
-            percentage: progress.completionPercentage,
-          },
+          progress,
         } satisfies Entry;
       }),
     [entries, values, entityTypes, instances],

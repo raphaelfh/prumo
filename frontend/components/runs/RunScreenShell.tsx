@@ -63,7 +63,7 @@ export interface RunScreenShellProps {
   /** The breadcrumb identity, and any chips that follow it. */
   title: string;
   titleAdornment?: ReactNode;
-  progress: { completed: number; total: number; pct: number };
+  progress: { completed: number; total: number };
   /** The form's values: their save state, and what was published before a reopen. */
   values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
   ai: {

@@ -230,7 +230,7 @@ export default function QualityAssessmentFullScreen() {
 
   const lifecycle = useRunLifecycleScreen({
     kind: "qa",
-    empty: sectionNav.questions.filter((question) => question.gap === "required"),
+    questions: sectionNav.questions,
     unanswered: unansweredRequired,
     projectId,
     runId: session?.runId ?? null,
@@ -450,7 +450,7 @@ export default function QualityAssessmentFullScreen() {
         </Badge>
       }
       // Signaling questions are optional: no completeness metric.
-      progress={{ completed: 0, total: 0, pct: 0 }}
+      progress={{ completed: 0, total: 0 }}
       values={runValues}
       ai={{
         pendingCount: lifecycle.finalized ? 0 : countActionableSuggestions(aiSuggestions),

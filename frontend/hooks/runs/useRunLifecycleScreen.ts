@@ -163,12 +163,8 @@ type KindTerms =
     };
 
 export type UseRunLifecycleScreenArgs = KindTerms & {
-  /**
-   * The caller's questions with no answer, as Finish counts them: every one of
-   * an extraction form, and the required ones of a quality assessment, whose
-   * other fields are notes.
-   */
-  empty: readonly (Coord & { gap: FormQuestion['gap'] })[];
+  /** Every question of the caller's form, in its order. */
+  questions: readonly FormQuestion[];
   projectId: string | undefined;
   runId: string | null;
   runDetail: RunViewResponse | undefined;
@@ -292,9 +288,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const dropped = unkeptPublished(publishedBefore, (key) => reviewerSummary.filledCoords.has(key) || settled.has(key));
   const unkeptKeys = new Set(args.unkept.map((c) => coordKey(c.instanceId, c.fieldId)));
   const isUnkept = (q: Coord) => unkeptKeys.has(coordKey(q.instanceId, q.fieldId));
-  // Required, empty, and published before: keeping the published answers fills them.
-  const requiredToKeep = args.empty.filter((q) => q.gap === 'required' && isUnkept(q)).length;
-  const ownOwed = args.kind === 'extraction' ? args.ownLeft - requiredToKeep : 0;
+  // Required, empty, and published before: keeping the published answers fills them, and only an answer
+  // does. Quality assessment has no gate on its questions (ADR-0018).
+  const requiredToKeep = kind === 'qa' ? [] : args.questions.filter((q) => q.gap === 'required' && isUnkept(q));
+  const ownOwed = args.kind === 'extraction' ? args.ownLeft - requiredToKeep.length : 0;
+  const hasAnswers = Object.values(args.values).some((v) => !isValueEmpty(v));
   const readyCount = runDetail?.ready_count ?? 0;
   const reviewersHeader: RunHeaderValue['reviewers'] = {
     count: reviewerSummary.reviewers.length,
@@ -434,22 +432,26 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // The compare view covers the form: close it first, so the question is there to go to.
   const showForm = () => flushSync(() => setCompareChosen(false));
   const askFinish = (): void | Promise<void> => {
-    const empty = args.empty.filter((q) => !isUnkept(q));
-    const left = { unkept: args.unkept.length, empty: empty.length };
-    const text = isReady && !alone ? null : finishQuestion(left, alone);
+    // A quality assessment's questions that are not required are notes.
+    const empty = args.questions.filter((q) => !isUnkept(q) && (kind === 'qa' ? q.gap === 'required' : q.gap !== null));
+    const unkept = args.questions.filter(isUnkept);
+    const nothing = alone && !hasAnswers;
+    const text = isReady && !alone ? null
+      : finishQuestion({ unkept, unkeptCount: args.unkept.length, required: requiredToKeep, empty, nothing }, alone);
     if (!text) return finish({ drop: 0 });
     const choices: RunQuestion['others'] = [];
-    // A required question stays owed without them, and nothing publishes then.
-    if (left.unkept > 0 && (kind === 'qa' || requiredToKeep === 0)) {
+    // A required question stays owed without them, and a form without answers publishes nothing.
+    if (args.unkept.length > 0 && requiredToKeep.length === 0 && !nothing) {
       choices.push({
         label: alone ? t('runs', 'publishWithout') : t('runs', 'finishWithout'),
-        onSelect: () => finish({ drop: left.unkept }),
+        onSelect: () => finish({ drop: args.unkept.length }),
       });
     }
-    if (left.empty > 0) {
+    const leftOut = requiredToKeep.length > 0 ? requiredToKeep : args.questions.filter((q) => unkept.includes(q) || empty.includes(q));
+    if (leftOut.length > 0) {
       const show = () => {
         showForm();
-        args.goToFirst(empty);
+        args.goToFirst(leftOut);
       };
       choices.push({ label: t('runs', 'showFirstEmpty'), onSelect: show, shows: true });
     }
@@ -512,8 +514,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const onFinishBlocked = () => {
     showForm();
     const gap = args.goToNextGap();
-    const left = t('runs', 'finishBlocked').replace('{{count}}', String(ownOwed));
-    toast.info(left, gap ? { description: t('runs', 'nextGap').replace('{{field}}', gap.label).replace('{{place}}', gap.place) } : undefined);
+    const why = ownOwed > 0 ? t('runs', 'finishBlocked').replace('{{count}}', String(ownOwed)) : t('runs', 'publishNothing');
+    toast.info(why, gap ? { description: t('runs', 'nextGap').replace('{{field}}', gap.label).replace('{{place}}', gap.place) } : undefined);
   };
 
   // POST /ready and /reopen need the reviewer capability, which every role but
@@ -530,7 +532,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     canResolveConflicts: permissions.canResolveConflicts,
     canReview,
     others,
-    own: { isReady, hasAnswers: Object.values(args.values).some((v) => !isValueEmpty(v)), left: ownOwed },
+    own: { isReady, hasAnswers, left: ownOwed, toKeep: args.unkept.length },
     readyCount,
     consensus: {
       // Nothing filled and nothing resolved: approve-finalize would 400.

@@ -283,6 +283,7 @@ export const extraction = {
     // Section navigation rail
     sectionNavRequiredLeft: '{{count}} required left',
     sectionNavComplete: 'All required questions are answered',
+    sectionNavNoneRequired: 'No question is required',
     sectionNavAria: 'Section navigation',
     sectionNavJumpNext: 'Next unanswered',
     sectionNavJumpNextHint: 'Goes to the next question with no answer, the required ones first.',

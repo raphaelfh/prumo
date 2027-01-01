@@ -25,7 +25,7 @@ export interface RunHeaderValue {
   isBlind: boolean;
   canReveal: boolean;
   onReveal?: () => void;
-  progress: { completed: number; total: number; pct: number };
+  progress: { completed: number; total: number };
   reviewers: {
     count: number;
     required: number;
