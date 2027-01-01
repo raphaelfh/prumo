@@ -19,7 +19,12 @@ export function useDocumentLoader({source, engine = pdfJsEngine}: UseDocumentLoa
 
   useEffect(() => {
     if (!source) {
-      storeApi.getState().actions.setSource(null);
+      // The store outlives the article: the last article's pages must not stay beside the next one.
+      const {actions, source: last} = storeApi.getState();
+      if (!last) return;
+      actions.setSource(null);
+      actions.setDocument(null);
+      actions.setLoadStatus('idle');
       return;
     }
 
