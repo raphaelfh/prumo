@@ -97,7 +97,7 @@ marker-aware readers (#458), Phase 1 write contract + AI marker (#460), Phases
 with read-shim removal (#462), Phase 4 export/reviewer-compare/UX (#466);
 Phase 5 docs closes with this amendment (constitution §IX amended, v2.2.0).
 Full design, per-layer detail, and test strategy:
-[`docs/superpowers/specs/2026-06-30-no-information-representation-design.md`](../superpowers/specs/2026-06-30-no-information-representation-design.md).
+[`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-30-no-information-representation-design.md`](../superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-30-no-information-representation-design.md).
 
 ### Consequences
 
@@ -190,8 +190,8 @@ judges found values only. A bare null or a `no_information` marker cites none.
 
 ## More Information
 
-- Amendment design: `docs/superpowers/specs/2026-08-26-probast-ai-scope-coherence-design.md`
-- Design spec: `docs/superpowers/specs/2026-06-30-no-information-representation-design.md`
+- Amendment design: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-26-probast-ai-scope-coherence-design.md`
+- Design spec: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-06-30-no-information-representation-design.md`
 - Constitution §IX: `docs/reference/constitution.md`
 - Emptiness oracle: `backend/app/services/value_semantics.py`
 - Finalize gate: `backend/app/services/run_lifecycle_service.py`

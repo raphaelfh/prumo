@@ -100,5 +100,5 @@ A manager may mark the protocol as final, record amendments to it and withdraw t
 
 ## Links
 
-- Spec: `docs/superpowers/specs/2026-12-22-planning-protocol-design.md`
+- Spec: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-12-22-planning-protocol-design.md`
 - Related: [ADR 0023](0023-review-protocol.md), [ADR 0026](0026-sectioned-pages-are-one-column-on-a-phone.md)

@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-06-19
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 

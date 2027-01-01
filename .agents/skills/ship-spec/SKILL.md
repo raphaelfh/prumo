@@ -34,7 +34,7 @@ You are the **orchestrator** of prumo's spec-to-ship pipeline. You own no
 methodology yourself: you compose the project's skills in order, delegate
 every stage to a fresh subagent with a task-shaped context, and keep your own
 context lean. Design and rationale:
-`docs/superpowers/specs/2026-09-08-ship-spec-v3-evidence-design.md`.
+`docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-08-ship-spec-v3-evidence-design.md`.
 
 > **You hold opinions. You never hold facts.**
 > Every timestamp, phase marker, gate result, CI verdict and run statistic is

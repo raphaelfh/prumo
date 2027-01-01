@@ -10,7 +10,7 @@ import {t} from '@/lib/copy';
 
 export function useZoteroImport() {
   const [collections, setCollections] = useState<ZoteroCollection[]>([]);
-  const [loadingCollections, setLoadingCollections] = useState(false);
+  const [collectionsRead, setCollectionsRead] = useState<'reading' | 'failed' | 'done'>('reading');
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
@@ -20,16 +20,11 @@ export function useZoteroImport() {
    * IO + try/catch/finally relocated to zoteroImportService.listZoteroCollections
    */
   const listCollections = async () => {
-    setLoadingCollections(true);
+    setCollectionsRead('reading');
     const result = await listZoteroCollections();
-    setLoadingCollections(false);
-    if (result.ok) {
-      setCollections(result.data);
-      return result.data;
-    }
-    console.error('Error listing collections:', result.error);
-    toast.error(result.error.message || t('extraction', 'errors_zoteroFetch'));
-    return [];
+    if (result.ok) setCollections(result.data);
+    else console.error('Error listing collections:', result.error);
+    setCollectionsRead(result.ok ? 'done' : 'failed');
   };
 
   /**
@@ -149,7 +144,7 @@ export function useZoteroImport() {
 
   return {
     collections,
-    loadingCollections,
+    collectionsRead,
     importing,
     progress,
     currentJobId,

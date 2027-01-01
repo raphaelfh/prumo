@@ -13,13 +13,18 @@ import {ZoteroIntegrationSection} from '@/components/project/settings/ZoteroInte
 import {PersonalAccessTokensGroup} from '@/components/user/PersonalAccessTokensGroup';
 import {ConnectedAppsGroup} from '@/components/user/ConnectedAppsGroup';
 import {McpClientConfigCard} from '@/components/user/McpClientConfigCard';
+import {useWayBack} from '@/hooks/useWayBack';
 import {t} from '@/lib/copy';
 
 export function IntegrationsSection() {
+  // Who came to connect Zotero finds it first, not below the other groups.
+  const way = useWayBack();
+  const importFrom = way?.toDo === 'zoteroImport' ? way.returnTo : null;
   return (
     <SettingsPage intro={t('user', 'tabIntegrationsDesc')}>
+      {importFrom && <ZoteroIntegrationSection importFrom={importFrom}/>}
       <AiConnectionsSection/>
-      <ZoteroIntegrationSection/>
+      {!importFrom && <ZoteroIntegrationSection/>}
       <PersonalAccessTokensGroup/>
       <ConnectedAppsGroup/>
       <McpClientConfigCard/>

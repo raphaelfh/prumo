@@ -24,13 +24,15 @@ type Body = {first_index: number; sync_run_id?: string; file?: {import_id: strin
 const RIS = (n: number) =>
   Array.from({length: n}, (_, i) => `TY  - JOUR\nTI  - Study ${i + 1}\nDO  - 10.1/${i}\nER  - \n`).join('\n');
 
+const onPubmedFile = vi.fn();
+
 function setup(onImportComplete = vi.fn(), onOpenChange = vi.fn()) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const dialog = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/projects/p1']}>
-        <RISImportDialog open={open} onOpenChange={onOpenChange} projectId="p1" onImportComplete={onImportComplete}/>
+        <RISImportDialog open={open} onOpenChange={onOpenChange} projectId="p1" onImportComplete={onImportComplete} onPubmedFile={onPubmedFile}/>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -456,10 +458,36 @@ describe('RISImportDialog telling what went in', () => {
     setup();
     await upload(risFile('TI  - Lost\nDO  - 10.1/x\n'));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No RIS records found in the file.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No references found in this file.');
     expect(screen.getByText('2 line(s) could not be read')).toBeInTheDocument();
     expect(screen.getByText('Line 1: TI  - Lost', {normalizer: (s) => s})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /^Import 0/})).toBeDisabled();
+  });
+
+  it('greys no file out, so each one is read or explained', () => {
+    setup();
+    expect(fileInput()).not.toHaveAttribute('accept');
+  });
+
+  it('hands a PubMed file over and starts empty again', async () => {
+    setup();
+    const nbib = risFile('PMID- 1\nTI  - A\n', 'set.nbib');
+    await upload(nbib);
+    await waitFor(() => expect(onPubmedFile).toHaveBeenCalledWith(nbib));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('set.nbib')).toBeNull();
+  });
+
+  it.each([
+    ['refs.bib', '@article{a,\n title = {A}\n}', 'This file is BibTeX (.bib). prumo cannot read it.', 'EndNote: File > Export'],
+    ['paper.pdf', '%PDF-1.7\nbinary', 'This file is a PDF, not a list of references.', 'Import the references first.'],
+  ])('says what %s is and what to do, without its raw lines', async (name, text, what, how) => {
+    setup();
+    await upload(risFile(text, name));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(what);
+    expect(alert).toHaveTextContent(how);
+    expect(screen.queryByText(/could not be read$/)).toBeNull();
   });
 
   it('adds the results of all batches', async () => {

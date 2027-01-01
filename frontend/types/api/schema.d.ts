@@ -17672,22 +17672,13 @@ export interface components {
         };
         /**
          * TestConnectionResponse
-         * @description Connection test response.
+         * @description Whether the saved credentials can read the saved library, and if not, why.
          */
         TestConnectionResponse: {
-            /**
-             * Access
-             * @default {}
-             */
-            access: {
-                [key: string]: unknown;
-            };
-            /** Error */
-            error?: string | null;
+            /** Problem */
+            problem?: ("not_configured" | "key_refused" | "other_user" | "no_library_access" | "no_answer") | null;
             /** Success */
             success: boolean;
-            /** User Id */
-            user_id?: string | null;
             /** User Name */
             user_name?: string | null;
         };

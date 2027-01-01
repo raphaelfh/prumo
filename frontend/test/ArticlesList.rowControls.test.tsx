@@ -30,7 +30,7 @@ vi.mock("@/services/externalSelectionService", () => ({
 }));
 
 vi.mock("@/hooks/useZoteroIntegration", () => ({
-    useZoteroIntegration: () => ({isConfigured: true}),
+    useZoteroIntegration: () => ({data: {id: 'z1'}}),
 }));
 
 // The real hook reads project_members through Supabase.

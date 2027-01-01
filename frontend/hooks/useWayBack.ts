@@ -13,17 +13,19 @@ import {t} from '@/lib/copy';
 interface ReturnState {
   /** An address of this app, as `useLocation` gave it. */
   returnTo: string;
+  /** What the person was about to do there, for a page that shows its part first. */
+  toDo?: 'zoteroImport';
 }
 
-const returnAddress = (state: unknown): string | null => (state as Partial<ReturnState> | null)?.returnTo ?? null;
+const readState = (state: unknown): Partial<ReturnState> => (state as Partial<ReturnState> | null) ?? {};
 
 /** For the `state` of a link to a settings page. Sent on from one settings page to another, it stays the first place. */
-export function useReturnState(): ReturnState {
+export function useReturnState(toDo?: ReturnState['toDo']): ReturnState {
   const {pathname, search, state} = useLocation();
-  return {returnTo: returnAddress(state) ?? pathname + search};
+  return {returnTo: readState(state).returnTo ?? pathname + search, toDo};
 }
 
-export interface WayBack {
+export interface WayBack extends ReturnState {
   goBack: () => void;
   /** The project the person came from, when it was one. */
   projectId: string | null;
@@ -33,10 +35,10 @@ export interface WayBack {
 export function useWayBack(): WayBack | null {
   const {state} = useLocation();
   const navigate = useNavigate();
-  const returnTo = returnAddress(state);
-  if (returnTo === null) return null;
+  const {returnTo, toDo} = readState(state);
+  if (returnTo === undefined) return null;
   const match = matchPath({path: '/projects/:projectId', end: false}, returnTo.split('?')[0]);
-  return {goBack: () => navigate(returnTo), projectId: match?.params.projectId ?? null};
+  return {returnTo, toDo, goBack: () => navigate(returnTo), projectId: match?.params.projectId ?? null};
 }
 
 /** Draws the way back in the top bar while the calling page is on screen. */

@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-06-20
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
@@ -27,8 +27,7 @@ Rather than grow the 008 skeleton, the team **absorbed the HITL workflow into th
 extraction stack and dropped 008**. Extraction already held the production data
 and the richer model, so unifying there avoided a data migration and a second
 modelling vocabulary. This is the root reason the codebase has one extraction
-stack instead of two evaluation systems — and why `evaluation_*` survives only as
-pre-rename vocabulary in a few places (for example the observability catalogue).
+stack instead of two evaluation systems.
 
 ## Quality Assessment as a `kind`, not a parallel stack
 
@@ -40,23 +39,34 @@ load-bearing shape decision in the schema — see
 
 ## How HITL actually gates (and what is inert)
 
-The workflow is proposal → review → consensus → finalize, but the *enforcement*
-is deliberately thin. Finalize requires at least one consensus decision
-([ADR-0009](../adr/0009-extraction-finalize-completeness-gate.md)) plus, for
-extraction, that every required field is resolved. Reviewer count and the
+The workflow is extract → consensus → finalized, the same for both kinds. The AI
+proposes and people decide in one `extract` stage: an earlier split into
+`proposal` and `review` modelled an activity, not a position of the run, and
+needed an automatic advance that raced
+([ADR-0014](../adr/0014-collapse-extract-stage.md)). Quality assessment first
+published in one click and now takes the same steps
+([ADR-0018](../adr/0018-qa-mirrors-extraction-staged-consensus.md)).
+
+The *enforcement* is deliberately thin. Finalize requires at least one consensus
+decision plus, for extraction, that every required field is resolved. "Approve &
+finalize" publishes what everybody agreed on and advances in one transaction, so a
+complete run without divergence is never stuck
+([ADR-0015](../adr/0015-finalize-via-approve-publish.md)). A run in consensus can go
+back to `extract` in place ([ADR-0017](../adr/0017-reopen-consensus-to-extract.md)).
+Reviewer count and the
 consensus rule are **stored for display and config but not enforced** as a
 quorum — a single user can drive a run to finalized. Divergence ("needs
-consensus") is a frontend-computed signal. The review stage
-([ADR-0010](../adr/0010-extraction-review-stage-for-collaboration.md)) and
-manager blind-review with reveal
-([ADR-0012](../adr/0012-manager-blind-review-and-reveal.md)) layer on top.
+consensus") is computed for the screen. Manager blind-review with reveal
+([ADR-0012](../adr/0012-manager-blind-review-and-reveal.md)) layers on top.
 
 ## Pointers
 
 - **Current state (what):** [extraction-hitl-architecture.md](../reference/extraction-hitl-architecture.md)
 - **Decisions (why):** [ADR-0003](../adr/0003-kind-discriminator-for-hitl.md) ·
-  [ADR-0009](../adr/0009-extraction-finalize-completeness-gate.md) ·
-  [ADR-0010](../adr/0010-extraction-review-stage-for-collaboration.md) ·
-  [ADR-0012](../adr/0012-manager-blind-review-and-reveal.md)
+  [ADR-0012](../adr/0012-manager-blind-review-and-reveal.md) ·
+  [ADR-0014](../adr/0014-collapse-extract-stage.md) ·
+  [ADR-0015](../adr/0015-finalize-via-approve-publish.md) ·
+  [ADR-0017](../adr/0017-reopen-consensus-to-extract.md) ·
+  [ADR-0018](../adr/0018-qa-mirrors-extraction-staged-consensus.md)
 - **Original design spec (historical, verbatim):** under
   `docs/superpowers/specs/archive/2026-06-20-governance-sweep/`.

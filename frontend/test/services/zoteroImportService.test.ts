@@ -8,7 +8,8 @@ vi.mock('@/integrations/supabase/client', () => {
     return {supabase: mock};
 });
 
-import {ZoteroImportService} from '@/services/zoteroImportService';
+import {supabase} from '@/integrations/supabase/client';
+import {disconnectZotero, loadZoteroIntegration, ZoteroImportService} from '@/services/zoteroImportService';
 import {t} from '@/lib/copy';
 import type {ImportOptions, ImportProgress, ZoteroSyncStatus} from '@/types/zotero';
 
@@ -211,5 +212,29 @@ describe('ZoteroImportService startSync and the search', () => {
 
     it('has no search key without one', async () => {
         expect(await sentBody()).toStrictEqual(body);
+    });
+});
+
+describe('the saved credentials', () => {
+    /** A PostgREST chain that ends in `answer`. */
+    function serveRows(answer: {data: unknown; error: unknown}) {
+        vi.mocked(supabase.auth.getUser).mockResolvedValue({data: {user: {id: 'u1'}}} as never);
+        const chain: Record<string, unknown> = {maybeSingle: async () => answer, then: (done: (a: unknown) => void) => done(answer)};
+        for (const step of ['select', 'update', 'eq']) chain[step] = () => chain;
+        vi.mocked(supabase.from).mockReturnValue(chain as never);
+    }
+
+    it('a read that failed is an error, never "no account"', async () => {
+        serveRows({data: null, error: {message: 'timeout'}});
+        expect((await loadZoteroIntegration()).ok).toBe(false);
+        serveRows({data: null, error: null});
+        expect(await loadZoteroIntegration()).toEqual({ok: true, data: null});
+    });
+
+    it('a disconnect that changed no row is a failure', async () => {
+        serveRows({data: [], error: null});
+        expect((await disconnectZotero()).ok).toBe(false);
+        serveRows({data: [{id: 'z1'}], error: null});
+        expect((await disconnectZotero()).ok).toBe(true);
     });
 });

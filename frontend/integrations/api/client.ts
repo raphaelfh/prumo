@@ -81,7 +81,7 @@ export class ApiError extends Error {
 /**
  * Client for FastAPI requests.
  *
- * @param endpoint - Endpoint path (e.g. "/api/v1/extraction/models")
+ * @param endpoint - Endpoint path (e.g. "/api/v1/extraction/sections")
  * @param options - Request options
  * @returns Promise with typed response
  * @throws ApiError if the request fails
@@ -90,7 +90,7 @@ export class ApiError extends Error {
  * ```typescript
  * // POST request
  * const result = await apiClient<ExtractionResult>(
- *   '/api/v1/extraction/models',
+ *   '/api/v1/extraction/sections',
  *   {
  *     method: 'POST',
  *     body: { projectId: '...', articleId: '...' },

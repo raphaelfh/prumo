@@ -108,6 +108,7 @@ export const search = {
     tooManySplit:
         'Split it by publication date: add AND 1800:2015[dp] to one part and AND 2016:3000[dp] to the next, and run them one by one.',
     errUnavailable: 'Searching is not available now. Nothing was saved.',
+    errCheckUnavailable: 'Searching is not available now. Try again later.',
     errTryLater: 'Too many requests. Try again in a minute.',
     errPubmed: 'PubMed did not answer. Nothing was saved.',
     errGeneric: 'That did not work. Try again.',

@@ -1,6 +1,7 @@
 import {Fragment} from "react";
 import {Navigate, useLocation} from "react-router";
 import {useAuth} from "@/contexts/AuthContext";
+import {emailLinkAnswer} from "@/lib/auth/emailLink";
 import {t} from "@/lib/copy";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -19,11 +20,14 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) {
+    // A confirmation link comes back to "/". Its answer is for the sign-in page to
+    // say, and is no address to return to.
+    const emailLink = location.pathname === "/" ? emailLinkAnswer(location) : null;
     return (
       <Navigate
         to="/auth"
         replace
-        state={{from: `${location.pathname}${location.search}${location.hash}`}}
+        state={emailLink ? {emailLink} : {from: `${location.pathname}${location.search}${location.hash}`}}
       />
     );
   }

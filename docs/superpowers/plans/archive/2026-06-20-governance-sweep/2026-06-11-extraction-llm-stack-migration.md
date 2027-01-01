@@ -11,7 +11,7 @@ owner: '@raphaelfh'
 
 **Goal:** Replace the hand-rolled OpenAI-over-httpx extraction call layer with a typed Pydantic AI v1 call layer (`backend/app/llm/`), versioned prompts, and Logfire observability — then delete the legacy layer entirely.
 
-**Architecture:** A new bounded module `backend/app/llm/` becomes the single doorway to LLMs (provider resolution, runtime schema building from `extraction_fields` rows, typed extraction calls with semantic reask, versioned prompts, observability bootstrap). The two extraction services keep their public APIs, DB writes, API envelopes, and structlog events unchanged; only their internals migrate. Spec: `docs/superpowers/specs/2026-06-11-extraction-llm-stack-design.md`.
+**Architecture:** A new bounded module `backend/app/llm/` becomes the single doorway to LLMs (provider resolution, runtime schema building from `extraction_fields` rows, typed extraction calls with semantic reask, versioned prompts, observability bootstrap). The two extraction services keep their public APIs, DB writes, API envelopes, and structlog events unchanged; only their internals migrate. Spec: `docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-06-11-extraction-llm-stack-design.md`.
 
 **Tech Stack:** Python 3.11, FastAPI, Celery (async bridge via `app.worker._runner.run_task`), SQLAlchemy 2.0 async, Pydantic v2, `pydantic-ai-slim[openai]` (pinned `<2`), `logfire[fastapi,celery]`, pytest (asyncio auto mode), uv.
 

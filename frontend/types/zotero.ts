@@ -4,14 +4,12 @@ import type {components} from '@/types/api/schema';
 
 export interface ZoteroIntegration {
   id: string;
-  user_id: string;
   zotero_user_id: string;
-  library_type: string;
-  is_active: boolean;
-  last_sync_at: string | null;
-  created_at: string;
-  updated_at: string;
+  library_type: 'user' | 'group';
 }
+
+/** Zotero's answer about the saved credentials. */
+export type ZoteroConnection = components['schemas']['TestConnectionResponse'];
 
 export interface ZoteroCredentialsInput {
   zoteroUserId: string;
@@ -128,16 +126,3 @@ export interface ZoteroSyncStatus
     completedAt?: string | null;
     traceId: string;
 }
-
-// =================== MAPEAMENTO DE ARTIGOS ===================
-
-
-// =================== RESPOSTAS DA API ===================
-
-
-export interface ZoteroTestConnectionResult {
-  success: boolean;
-  userName?: string;
-  error?: string;
-}
-

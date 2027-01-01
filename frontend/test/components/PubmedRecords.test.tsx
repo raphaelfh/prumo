@@ -401,7 +401,7 @@ describe('records that do not come', () => {
   ])('an older server says it is not available: %s', async (_, answer) => {
     start((p) => (p.recordsAnswer = answer));
     await pressBest();
-    expect(await list().findByText('Searching is not available now. Nothing was saved.')).toBeInTheDocument();
+    expect(await list().findByText('Searching is not available now. Try again later.')).toBeInTheDocument();
     expect(screen.getByText(sentence(/^1,234 records on/))).toBeInTheDocument();
   });
 

@@ -2,8 +2,8 @@
 
 Moons et al., BMJ 2025 (Suppl. Table 3 fillable tool + E&E Light), mapped
 item-by-item in ``docs/reference/templates/probast-ai-instrument.md``; design
-in ``docs/superpowers/specs/2026-08-22-probast-ai-derived-domain-judgments-design.md``
-and ``docs/superpowers/specs/2026-08-26-probast-ai-scope-coherence-design.md``.
+in ``docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-22-probast-ai-derived-domain-judgments-design.md``
+and ``docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-08-26-probast-ai-scope-coherence-design.md``.
 
 Kept in its own module because ``app.seed`` is at its file-size ratchet cap and
 this definition is large. Shares every helper with ``app.seed`` so the field

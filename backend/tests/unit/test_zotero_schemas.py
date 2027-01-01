@@ -435,9 +435,8 @@ class TestResponseDTOs:
 
     def test_test_connection_response_defaults(self) -> None:
         resp = TestConnectionResponse.model_validate({"success": True})
-        assert resp.access == {}
         assert resp.user_name is None
-        assert resp.error is None
+        assert resp.problem is None
 
     def test_list_collections_response(self) -> None:
         resp = ListCollectionsResponse.model_validate({"collections": [{"key": "C"}]})

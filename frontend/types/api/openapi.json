@@ -32569,39 +32569,29 @@
         "type": "object"
       },
       "TestConnectionResponse": {
-        "description": "Connection test response.",
+        "description": "Whether the saved credentials can read the saved library, and if not, why.",
         "properties": {
-          "access": {
-            "additionalProperties": true,
-            "default": {},
-            "title": "Access",
-            "type": "object"
-          },
-          "error": {
+          "problem": {
             "anyOf": [
               {
+                "enum": [
+                  "not_configured",
+                  "key_refused",
+                  "other_user",
+                  "no_library_access",
+                  "no_answer"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Error"
+            "title": "Problem"
           },
           "success": {
             "title": "Success",
             "type": "boolean"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id"
           },
           "user_name": {
             "anyOf": [

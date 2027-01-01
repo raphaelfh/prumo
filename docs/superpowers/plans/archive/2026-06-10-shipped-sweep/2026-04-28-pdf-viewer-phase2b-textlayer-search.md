@@ -20,7 +20,7 @@ sites to `@prumo/pdf-viewer`, deleting the legacy code.
 
 **Predecessor:** Phase 2a. **Successor:** Phase 3 (Citation API) — blocked
 on the database schema items in
-[`docs/superpowers/specs/2026-04-28-pdf-viewer-database-requirements.md`](../specs/2026-04-28-pdf-viewer-database-requirements.md).
+[`docs/superpowers/specs/archive/2026-06-20-governance-sweep/2026-04-28-pdf-viewer-database-requirements.md`](../../../specs/archive/2026-06-20-governance-sweep/2026-04-28-pdf-viewer-database-requirements.md).
 
 ---
 

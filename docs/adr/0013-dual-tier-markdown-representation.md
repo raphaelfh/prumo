@@ -238,9 +238,9 @@ contract (blocks own anchoring; markdown is a projection) and kills the
   the `article_text_blocks` substrate is its decision, this ADR only projects
   from it.
 - Implementation plans:
-  `docs/superpowers/plans/2026-06-19-structured-pdf-parsing-at-ingest.md`
+  `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-19-structured-pdf-parsing-at-ingest.md`
   (parser emits markdown as a co-product) and
-  `docs/superpowers/plans/2026-06-19-grounded-extraction-and-hitl-highlight.md`
+  `docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-19-grounded-extraction-and-hitl-highlight.md`
   (renderer, storage, endpoint, viewer + sanitizer).
 - Empirical basis: `docs/superpowers/quality-runs/2026-06-19-parsing-bakeoff-pilot.md`
   (the 8-paper PyMuPDF/Docling/MarkItDown run — the full bake-off scoreboard and

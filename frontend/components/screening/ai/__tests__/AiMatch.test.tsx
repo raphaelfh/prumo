@@ -10,6 +10,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => ({role: 'manager', isManager: true, loading: false, reload: () => {}})}));
 
 import {config, MANAGER, REVIEWER, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {AiMatch} from '@/components/screening/ai/AiMatch';
@@ -138,7 +139,7 @@ describe('the reading', () => {
     const ai = serveAi({state: 'stopped', why: 'key_lost'});
     ai.refuseOffer = () => refused('LLM_ENGINE_RETIRED');
     show();
-    expect(await screen.findByRole('link', {name: 'AI settings'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'Choose an AI engine'})).toHaveAttribute(
       'href',
       '/projects/p1?tab=settings&section=ai-engine',
     );

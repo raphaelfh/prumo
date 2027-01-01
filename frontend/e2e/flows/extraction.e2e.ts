@@ -58,7 +58,7 @@ test.describe("Extraction flow (UI + API)", () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${env.projectId}/extraction/${env.articleId}`));
   });
 
-  test("runs model and section extraction through API", async ({ request, page }) => {
+  test("runs section extraction through API", async ({ request, page }) => {
     test.skip(!process.env.E2E_RUN_LLM_TESTS, "LLM extraction is opt-in: set E2E_RUN_LLM_TESTS=1 (and OPENAI_API_KEY) to run.");
     const env = loadE2EEnv();
     const required = missingEnvKeys(["E2E_PROJECT_ID", "E2E_ARTICLE_ID"]);
@@ -68,20 +68,6 @@ test.describe("Extraction flow (UI + API)", () => {
     const traceId = createTraceId("e2e-extraction");
     const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
     const entityTypeId = await resolveLeafSectionEntityTypeId(templateId);
-
-    const modelResponse = await request.post(`${env.apiUrl}/api/v1/extraction/models`, {
-      headers: authHeaders(token, traceId),
-      data: {
-        projectId: env.projectId,
-        articleId: env.articleId,
-        templateId,
-      },
-      timeout: 180000,
-    });
-    expect(modelResponse.ok()).toBeTruthy();
-    const modelBody = await parseEnvelope<{ extractionRunId: string }>(modelResponse);
-    expect(modelBody.ok).toBeTruthy();
-    expect(modelBody.data.extractionRunId).toBeTruthy();
 
     const sectionResponse = await request.post(`${env.apiUrl}/api/v1/extraction/sections`, {
       headers: authHeaders(token, traceId),

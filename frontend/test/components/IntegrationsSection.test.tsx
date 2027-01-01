@@ -13,7 +13,9 @@ vi.mock('@/services/llmConnectionsService', () => ({
   deleteMyConnection: vi.fn(),
   verifyMyConnection: vi.fn(),
 }));
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: vi.fn()}));
+vi.mock('@/services/zoteroImportService', () => ({
+  loadZoteroIntegration: vi.fn(async () => ({ok: true, data: null})),
+}));
 vi.mock('@/hooks/useProjectsQuery', () => ({
   useProjectsQuery: () => ({isPending: false, isError: false, isSuccess: true, data: [], refetch: vi.fn()}),
 }));
@@ -31,7 +33,6 @@ vi.mock('@/services/oauthConnectionsService', () => ({
 import * as svc from '@/services/llmConnectionsService';
 import * as patSvc from '@/services/personalAccessTokenService';
 import * as oauthSvc from '@/services/oauthConnectionsService';
-import {useZoteroIntegration} from '@/hooks/useZoteroIntegration';
 import {IntegrationsSection} from '@/components/user/IntegrationsSection';
 
 beforeEach(() => {
@@ -40,18 +41,29 @@ beforeEach(() => {
   vi.mocked(svc.fetchProviders).mockResolvedValue({ok: true, data: []});
   vi.mocked(patSvc.fetchMyTokens).mockResolvedValue({ok: true, data: []});
   vi.mocked(oauthSvc.fetchMyConnections).mockResolvedValue({ok: true, data: []});
-  vi.mocked(useZoteroIntegration).mockReturnValue({
-    integration: null, isConfigured: false, loading: false, testing: false,
-    loadIntegration: vi.fn(), saveCredentials: vi.fn(), testConnection: vi.fn(), disconnect: vi.fn(),
-  } as unknown as ReturnType<typeof useZoteroIntegration>);
 });
 
+function renderSection(state?: unknown) {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[{pathname: '/settings', search: '?tab=integrations', state}]}>
+        <TooltipProvider><IntegrationsSection /></TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 describe('IntegrationsSection', () => {
+  it('puts Zotero first, for who came from an import', async () => {
+    renderSection({returnTo: '/projects/p1?tab=articles', toDo: 'zoteroImport'});
+    expect(screen.getAllByRole('heading', {level: 2})[0]).toHaveTextContent('Zotero');
+    expect(screen.getAllByRole('heading', {level: 2})).toHaveLength(5);
+    expect(await screen.findByText(t('project', 'zoteroImportNeedsKey'))).toBeInTheDocument();
+  });
+
   it('renders one SettingsPage whose body holds exactly the five groups', () => {
-    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
-    const {container} = render(
-      <MemoryRouter><QueryClientProvider client={client}><TooltipProvider><IntegrationsSection /></TooltipProvider></QueryClientProvider></MemoryRouter>,
-    );
+    const {container} = renderSection();
     expect(container.firstElementChild).toHaveClass('max-w-3xl');
     const body = container.querySelector('[class~="@container/settings"]');
     expect(body).not.toBeNull();
