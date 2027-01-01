@@ -128,7 +128,8 @@ export function SectionNavLayout({ items, activeId, onSelect, onActivate, questi
       setNarrowRailOpen(false);
     });
     lastRowId.current = questionRowId(question);
-    landOnQuestion(question, focus);
+    // The rail stays on this section through the second scroll too.
+    landOnQuestion(question, focus, () => onActivate?.(question.sectionId));
   };
   const goToNextGap = (isGap?: (question: FormQuestion) => boolean) => {
     const last = questions.find((question) => questionRowId(question) === lastRowId.current) ?? null;

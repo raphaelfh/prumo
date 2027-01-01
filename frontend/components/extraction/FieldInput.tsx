@@ -235,7 +235,7 @@ export function FieldInput(props: FieldInputProps) {
               <div className="space-y-2 min-w-0">
                   {/* Input with badge + history on the right */}
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex-1 min-w-0 overflow-hidden">
+          <div className="flex-1 min-w-0">
             {renderInput()}
           </div>
           
