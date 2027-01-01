@@ -36,7 +36,7 @@ export interface Options {
   saveNow?: () => Promise<unknown>;
   finalizedRunId?: string | null;
   ownLeft?: number;
-  empty?: UseRunLifecycleScreenArgs["empty"];
+  questions?: UseRunLifecycleScreenArgs["questions"];
   unkept?: UseRunLifecycleScreenArgs["unkept"];
   unanswered?: number;
   values?: Record<string, unknown>;
@@ -45,13 +45,22 @@ export interface Options {
   requiredCoords?: string[];
 }
 
+/** The moves of the list, with the article it names next: null when nothing is left, undefined when it cannot tell. */
+export const makeMoves = (next: string | null | undefined) => ({
+  findNextToDo: vi.fn(async (): Promise<{ id: string; title: string } | null | undefined> =>
+    (next == null ? next : { id: next, title: `Title ${next}` })),
+  goToArticle: vi.fn(),
+  goToOverview: vi.fn(),
+  exit: vi.fn(),
+});
+
 export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 60_000 }, mutations: { retry: false } },
   });
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const spies = {
-    goToNextArticle: vi.fn((): { title: string | null } | null => ({ title: "Article 2" })),
+    worklist: makeMoves("art-2"),
     refetchSession: vi.fn(async () => undefined),
     refreshReaders: vi.fn(async () => undefined),
     keepPublished: vi.fn(async () => {
@@ -74,7 +83,7 @@ export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
       : { kind, unanswered: opts.unanswered ?? 0 };
   const args = {
     ...kindTerms,
-    empty: opts.empty ?? [],
+    questions: opts.questions ?? [],
     unkept: opts.unkept ?? [],
     projectId: "p1",
     runId: view ? view.run.id : null,
@@ -100,7 +109,9 @@ export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   return { result, invalidate, change, unmount, ...spies };
 }
 
-export const gap = (fieldId: string, kind: "required" | "optional" = "required") => ({ instanceId: "i1", fieldId, gap: kind });
+/** A question of the form with no answer. */
+export const gap = (fieldId: string, kind: "required" | "optional" = "required") =>
+  ({ instanceId: "i1", fieldId, sectionId: "s1", label: fieldId, place: "Section", gap: kind });
 export const coord = (fieldId: string) => ({ instanceId: "i1", fieldId });
 
 export const posted = (action: string) =>

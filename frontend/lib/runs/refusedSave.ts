@@ -7,7 +7,7 @@ export const isEntryRemoved = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'ENTRY_REMOVED';
 
 /** The article was removed as a duplicate before any work on it was stored: it takes none (the run view's
- * `article_removed` says the same, and closes the form). */
+ * `removed_duplicate` says the same, and closes the form). */
 export const isArticleRemoved = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'ARTICLE_REMOVED_DUPLICATE';
 

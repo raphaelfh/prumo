@@ -40,7 +40,12 @@ export function RunQuestionDialog({ question, onClose }: { question: RunQuestion
         <AlertDialogHeader>
           <AlertDialogTitle>{shown?.title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
-            <div className="space-y-2">{shown?.lines.map((line) => <p key={line}>{line}</p>)}</div>
+            <div className="space-y-2">{shown?.lines.map((line) => (typeof line === 'string' ? <p key={line}>{line}</p> : (
+              <div key={line.text}>
+                <p>{line.text}</p>
+                <ul className="list-disc pl-5 text-foreground">{line.names.map((name, i) => <li key={`${i} ${name}`}>{name}</li>)}</ul>
+              </div>
+            )))}</div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         {/* Three ways on or more do not fit one row in plain words. */}

@@ -323,6 +323,14 @@ describe("HITLExportDialog", () => {
         );
     });
 
+    it("tells a member without answers of their own only that, never that nobody gave any", async () => {
+        useEligibleReviewersMock.mockReturnValue({data: [], isLoading: false});
+        const user = userEvent.setup();
+        renderDialog({isManager: false});
+        await user.click(screen.getByLabelText(/one person/i));
+        expect(screen.getByTestId("extraction-export-reviewer-empty")).toHaveTextContent(/^You have given no answers in this form/);
+    });
+
     it("blocks Single-user export with an empty-state when no reviewer has decisions", async () => {
         useEligibleReviewersMock.mockReturnValue({data: [], isLoading: false});
         const user = userEvent.setup();

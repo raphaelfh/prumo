@@ -7,7 +7,7 @@ vi.mock('@/lib/copy', () => ({ t: (_n: string, k: string) => k }));
 const base = {
   kind: 'extraction' as const, stage: 'extract' as const, isRevision: false,
   role: 'manager' as const, alone: false, isBlind: false, canReveal: false,
-  progress: { completed: 3, total: 30, pct: 10 }, reviewers: { count: 0, required: 0, unresolved: 0, toResolve: 0 },
+  progress: { completed: 3, total: 30 }, reviewers: { count: 0, required: 0, unresolved: 0, toResolve: 0 },
 };
 
 describe('RunHeader.PrimaryAction', () => {
@@ -20,6 +20,12 @@ describe('RunHeader.PrimaryAction', () => {
     expect(btn).not.toBeDisabled();
     await userEvent.click(btn);
     expect(onAdvance).toHaveBeenCalledOnce();
+  });
+  it('a narrow label is for the eye only: the name stays the whole one', () => {
+    render(<RunHeader value={{ ...base, transition: { to: 'consensus', label: 'Finish extraction', narrowLabel: 'Finish', gate: { ok: true }, onAdvance: vi.fn() } }}>
+      <RunHeader.Right><RunHeader.PrimaryAction /></RunHeader.Right>
+    </RunHeader>);
+    expect(screen.getByRole('button', { name: 'Finish extraction' })).toBeInTheDocument();
   });
   it('when gated, says the reason in the tooltip and to screen readers, and still runs onAdvance on click', async () => {
     const onAdvance = vi.fn();

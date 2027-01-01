@@ -68,6 +68,8 @@ async def open_hitl_session(
 
     A member who can only read gets what is there and creates nothing: 200 with
     the run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.
+
+    An article that is not in the project answers 404 ``ARTICLE_NOT_IN_PROJECT``.
     """
     await ensure_project_member(db, body.project_id, current_user_sub)
     service = HITLSessionService(db)

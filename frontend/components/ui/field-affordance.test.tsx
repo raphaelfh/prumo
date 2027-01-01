@@ -67,12 +67,13 @@ describe('size axis', () => {
     expect(b).toEqual(expect.arrayContaining(['h-8', 'px-2.5', 'text-[13px]', 'md:text-[13px]']));
     expect(b).not.toContain('h-10');
   });
-  it.each([
-    ['Input', 'min-h-11', <Input key="i" size="sm" aria-label="A" />],
+  const COMPACT = 'h-7 min-h-8 py-1 text-[13px]';
+  it.each((['default', 'sm'] as const).flatMap((size) => [
+    ['Input', size, 'min-h-11', <Input key="i" size={size} className={COMPACT} aria-label="A" />] as const,
     // By its padding: a height would undo the one a taller field asks for.
-    ['Textarea', 'py-2.5', <Textarea key="t" size="sm" aria-label="A" />],
-    ['SelectTrigger', 'min-h-11', <Select key="s"><SelectTrigger size="sm" aria-label="A" /></Select>],
-  ])('%s: on touch sm is 44px high, at the 16px under which an iPhone zooms the page', (_, high, field) => {
+    ['Textarea', size, 'py-2.5', <Textarea key="t" size={size} className={COMPACT} aria-label="A" />] as const,
+    ['SelectTrigger', size, 'min-h-11', <Select key="s"><SelectTrigger size={size} className={COMPACT} aria-label="A" /></Select>] as const,
+  ]))('%s %s: on touch 44px high at 16px, whatever the caller asks (an iPhone zooms the page to a smaller box)', (_, _size, high, field) => {
     render(field);
     expect(classesOf(screen.getByLabelText('A'))).toEqual(
       expect.arrayContaining([`[@media(pointer:coarse)]:${high}`, '[@media(pointer:coarse)]:text-base']),

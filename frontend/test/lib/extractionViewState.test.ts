@@ -23,7 +23,6 @@ function base(overrides: Partial<Input> = {}): Input {
   return {
     bootstrapLoading: false,
     hasTemplate: true,
-    listed: true,
     runDetailLoaded: true,
     sessionError: null,
     noForm: null,
@@ -44,15 +43,13 @@ describe('resolveExtractionViewState', () => {
     ).toEqual({kind: 'loading'});
   });
 
-  it('shows the load-error without a template, and for an article that is not listed and does not open', () => {
+  it('shows the load-error without a template', () => {
     expect(resolveExtractionViewState(base({hasTemplate: false}))).toEqual({kind: 'load-error'});
-    expect(resolveExtractionViewState(base({listed: false, runDetailLoaded: false, sessionError: 'Not found'}))).toEqual({kind: 'load-error'});
   });
 
-  it('an article removed as a duplicate is not listed: its run stays open, or the page says why there is none', () => {
-    expect(resolveExtractionViewState(base({listed: false}))).toEqual({kind: 'ready'});
-    expect(resolveExtractionViewState(base({listed: false, runDetailLoaded: false, sessionError: 'Removed', noForm: 'removed'})))
-      .toEqual({kind: 'no-form', reason: 'removed'});
+  it.each(['removed', 'gone'] as const)('says why an article has no form to open (%s), which is no error', (reason) => {
+    expect(resolveExtractionViewState(base({runDetailLoaded: false, sessionError: 'Refused', noForm: reason})))
+      .toEqual({kind: 'no-form', reason});
   });
 
   it('shows run-error (NOT no-fields) when the session-open failed and runDetail is absent', () => {

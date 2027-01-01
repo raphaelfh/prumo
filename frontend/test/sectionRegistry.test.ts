@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSectionRegistry,
-  globalProgressFromRegistry,
+  globalProgress,
   type BuildSectionRegistryArgs,
 } from '@/lib/extraction/sectionRegistry';
 import { entrySlotKey } from '@/lib/extraction/entrySlots';
 import type { ExtractionEntityTypeWithFields, ExtractionInstance } from '@/types/extraction';
+import { progressOf } from '@/test/helpers/formProgress';
 
 function field(id: string, required: boolean) {
   return {
@@ -48,7 +49,7 @@ describe('buildSectionRegistry', () => {
       values: { i1_f1: 'x', i1_f2: 'y' }, activeEntries: {},
     };
     const [item] = buildSectionRegistry(args);
-    expect(item).toMatchObject({ id: 's1', label: 'Label s1', requiredTotal: 2, requiredFilled: 2, state: 'complete', level: 0 });
+    expect(item).toMatchObject({ id: 's1', label: 'Label s1', progress: progressOf(2, 2), state: 'complete', level: 0 });
   });
 
   it('marks in_progress when partially filled and empty when none filled', () => {
@@ -93,7 +94,7 @@ describe('buildSectionRegistry', () => {
     // No stored selection → the first entry, which has two child entries.
     const first = buildSectionRegistry({ ...args, activeEntries: {} });
     expect(first.map(i => [i.id, i.level])).toEqual([['s1', 0], ['mc', 0], ['cs', 1]]);
-    expect(first.find(i => i.id === 'cs')).toMatchObject({ requiredTotal: 2 });
+    expect(first.find(i => i.id === 'cs')).toMatchObject({ progress: progressOf(0, 2) });
 
     // Switch: the SAME nested section now describes m2's single entry. A
     // registry that ignored the active entry would report 3 (all of them)
@@ -102,17 +103,10 @@ describe('buildSectionRegistry', () => {
       ...args,
       activeEntries: showing('m2'),
     });
-    expect(second.find(i => i.id === 'cs')).toMatchObject({ requiredTotal: 1 });
+    expect(second.find(i => i.id === 'cs')).toMatchObject({ progress: progressOf(0, 1) });
   });
 
   it('counts filled values from the scoped entry ONLY', () => {
-    // Inverted from the behaviour this test used to pin. The scoping lives in
-    // `computeRequiredFieldProgress` (shared with the article list and the
-    // dashboard), not in the registry: `instanceIdsByEntityType` used to narrow
-    // the DENOMINATOR only, while the completed loop walked every value and
-    // checked the field's entity type alone — so a section could read complete
-    // while the entry on screen was empty, and `requiredFilled` could exceed
-    // `requiredTotal`. It now narrows both sides.
     const group = entity('mc', 'many', []);
     const child = entity('cs', 'many', [field('cf', true)], 'mc');
     const args = {
@@ -131,7 +125,7 @@ describe('buildSectionRegistry', () => {
       activeEntries: showing('m2'),
     });
     expect(onM2.find(i => i.id === 'cs')).toMatchObject({
-      requiredTotal: 1, requiredFilled: 0, state: 'empty',
+      progress: progressOf(0, 1), state: 'empty',
     });
 
     // Switching back to m1 shows the value that IS in scope — the guard against
@@ -141,7 +135,7 @@ describe('buildSectionRegistry', () => {
       activeEntries: showing('m1'),
     });
     expect(onM1.find(i => i.id === 'cs')).toMatchObject({
-      requiredTotal: 1, requiredFilled: 1, state: 'complete',
+      progress: progressOf(1, 1), state: 'complete',
     });
   });
 
@@ -159,11 +153,11 @@ describe('buildSectionRegistry', () => {
     expect(items.map(i => [i.id, i.level])).toEqual([['g1', 0], ['g2', 1], ['leaf', 2]]);
   });
 
-  it('globalProgressFromRegistry sums required and computes left + percentage', () => {
+  it('globalProgress adds the sections up', () => {
     const items = [
-      { id: 'a', label: 'A', requiredTotal: 2, requiredFilled: 2, state: 'complete' as const, level: 0 as const },
-      { id: 'b', label: 'B', requiredTotal: 6, requiredFilled: 0, state: 'empty' as const, level: 0 as const },
+      { id: 'a', label: 'A', progress: progressOf(2, 2), state: 'complete' as const, level: 0 as const },
+      { id: 'b', label: 'B', progress: progressOf(0, 6), state: 'empty' as const, level: 0 as const },
     ];
-    expect(globalProgressFromRegistry(items)).toEqual({ requiredFilled: 2, requiredTotal: 8, requiredLeft: 6, percentage: 25 });
+    expect(globalProgress(items)).toEqual(progressOf(2, 8));
   });
 });

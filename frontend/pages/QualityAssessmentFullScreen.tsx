@@ -21,6 +21,7 @@ import { RunFormSkeleton } from "@/components/runs/RunScreenSkeleton";
 
 import { OverallJudgmentBanner } from "@/components/assessment/OverallJudgmentBanner";
 import { QASectionAccordion } from "@/components/assessment/QASectionAccordion";
+import { NoFormNote } from "@/components/runs/NoFormNote";
 import { RunScreenShell } from "@/components/runs/RunScreenShell";
 import { QAFoundNothing } from "@/components/assessment/QAFoundNothing";
 import { SectionNavLayout, type SectionNavHandle } from "@/components/runs/SectionNavLayout";
@@ -33,7 +34,6 @@ import { Badge } from "@/components/ui/badge";
 import { useQASectionNav } from "@/hooks/qa/useQASectionNav";
 import { useProjectQATemplate } from "@/hooks/qa/useProjectQATemplate";
 import { useQATemplateResolution } from "@/hooks/qa/useQATemplateResolution";
-import { useQAAssessmentSession } from "@/hooks/qa/useQAAssessmentSession";
 import { useAISuggestions } from "@/hooks/extraction/ai/useAISuggestions";
 import { useRunAIExtraction } from "@/hooks/extraction/ai/useRunAIExtraction";
 import { useRefetchOnSave } from "@/hooks/runs";
@@ -43,6 +43,7 @@ import {
   useRunView,
   useRunWorklist,
 } from "@/hooks/runs/useRunLifecycleScreen";
+import { useRunSession } from "@/hooks/runs/useRunSession";
 import { useRunValues } from "@/hooks/runs/useRunValues";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useProjectMemberRole } from "@/hooks/useProjectMemberRole";
@@ -54,7 +55,6 @@ import { rationaleGapCoords } from "@/lib/qa/rationaleGaps";
 import { outOfScopeSectionsOnForm } from "@/lib/qa/studyTypeScope";
 import { coordKey } from "@/lib/runs/coord";
 import { isRunEditable, mayAnswer } from "@/lib/runs/editability";
-import { noFormText } from "@/lib/runs/openFailure";
 import { runAnswers } from "@/lib/runs/requiredCoords";
 import { firstPendingInstanceId } from "@/lib/runs/suggestionLocate";
 
@@ -75,15 +75,14 @@ export default function QualityAssessmentFullScreen() {
     error: sessionError,
     noForm,
     refetch: refetchSession,
-  } = useQAAssessmentSession({
+  } = useRunSession({
+    kind: "quality_assessment",
     projectId,
     articleId,
     globalTemplateId:
       resolvedTemplate?.kind === "global" ? resolvedTemplate.id : undefined,
     projectTemplateId:
       resolvedTemplate?.kind === "project" ? resolvedTemplate.id : undefined,
-    enabled: resolvedTemplate?.kind === "global"
-      || resolvedTemplate?.kind === "project",
   });
 
   const {
@@ -99,9 +98,9 @@ export default function QualityAssessmentFullScreen() {
   const { data: runDetail, refetch: refetchRun } = useRunView(session?.runId);
 
   // The one AI kickoff gate, computed here and threaded down: hidden while
-  // the role loads, when no membership was found, and for whoever may not answer.
+  // the role loads, when no membership was found, for a viewer, and on a removed duplicate, which the review does not use.
   const { role, loading: roleLoading } = useProjectMemberRole(projectId ?? "");
-  const canRunAI = !roleLoading && role !== null && mayAnswer(runDetail, role);
+  const canRunAI = !roleLoading && role !== null && role !== "viewer" && !runDetail?.removed_duplicate;
 
   // The :templateId segment is carried through verbatim — it may name either
   // a project or a global template, so reconstructing it from the resolved
@@ -231,7 +230,7 @@ export default function QualityAssessmentFullScreen() {
 
   const lifecycle = useRunLifecycleScreen({
     kind: "qa",
-    empty: sectionNav.questions.filter((question) => question.gap === "required"),
+    questions: sectionNav.questions,
     unanswered: unansweredRequired,
     projectId,
     runId: session?.runId ?? null,
@@ -242,7 +241,7 @@ export default function QualityAssessmentFullScreen() {
     unkept: runValues.unkept,
     keepPublished: runValues.keepPublished,
     saveNow,
-    goToNextArticle: worklist.goToNextArticle,
+    worklist,
     goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
     goToFirst: (questions) => sectionNavRef.current?.goToFirst(questions),
     // Owed override rationales, and what strands the run without them: see
@@ -322,10 +321,7 @@ export default function QualityAssessmentFullScreen() {
   const formPanel = (
     <div className="space-y-3 p-4" data-testid="qa-form-panel">
       {noForm ? (
-        <div className="space-y-1 py-8 text-center text-sm" data-testid={noForm}>
-          <p className="font-medium">{noFormText(noForm).title}</p>
-          <p className="text-muted-foreground">{noFormText(noForm).desc}</p>
-        </div>
+        <NoFormNote reason={noForm} />
       ) : error ? (
         <div
           className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
@@ -451,7 +447,7 @@ export default function QualityAssessmentFullScreen() {
         </Badge>
       }
       // Signaling questions are optional: no completeness metric.
-      progress={{ completed: 0, total: 0, pct: 0 }}
+      progress={{ completed: 0, total: 0 }}
       values={runValues}
       ai={{
         pendingCount: lifecycle.finalized ? 0 : countActionableSuggestions(aiSuggestions),

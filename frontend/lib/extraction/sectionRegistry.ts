@@ -1,5 +1,5 @@
 import { resolveEntryGroup } from '@/lib/extraction/entrySlots';
-import { computeRequiredFieldProgress } from '@/lib/extraction/progress';
+import { computeProgress, type FormProgress } from '@/lib/extraction/progress';
 import type {
   ExtractionEntityTypeWithFields,
   ExtractionField,
@@ -11,8 +11,7 @@ export type SectionNavState = 'complete' | 'in_progress' | 'empty';
 export interface SectionNavItem {
   id: string;
   label: string;
-  requiredTotal: number;
-  requiredFilled: number;
+  progress: FormProgress;
   state: SectionNavState;
   /** Nesting depth. Was `0 | 1` while the tree was capped at two levels. */
   level: number;
@@ -76,14 +75,14 @@ interface NavSection {
   isRequired: boolean;
 }
 
-/** One rail entry: required-field progress scoped to the section's own instances. */
+/** One rail entry: progress scoped to the section's own instances. */
 function navItem(
   section: NavSection,
   instanceIds: Set<string>,
   values: Record<string, unknown>,
   level: number,
 ): SectionNavItem {
-  const progress = computeRequiredFieldProgress(
+  const progress = computeProgress(
     values,
     [{ id: section.id, fields: section.fields, is_required: section.isRequired }],
     new Map([[section.id, instanceIds]]),
@@ -91,9 +90,8 @@ function navItem(
   return {
     id: section.id,
     label: section.label,
-    requiredTotal: progress.totalFields,
-    requiredFilled: progress.completedFields,
-    state: toState(progress.completedFields, progress.totalFields),
+    progress,
+    state: toState(progress.completed, progress.total),
     level,
   };
 }
@@ -176,21 +174,17 @@ export function buildSectionRegistry(args: BuildSectionRegistryArgs): SectionNav
   return items;
 }
 
-export interface GlobalProgress {
-  requiredFilled: number;
-  requiredTotal: number;
-  requiredLeft: number;
-  percentage: number;
-}
-
-export function globalProgressFromRegistry(items: SectionNavItem[]): GlobalProgress {
-  let requiredTotal = 0;
-  let requiredFilled = 0;
-  for (const i of items) {
-    requiredTotal += i.requiredTotal;
-    requiredFilled += i.requiredFilled;
-  }
-  const requiredLeft = Math.max(0, requiredTotal - requiredFilled);
-  const percentage = requiredTotal > 0 ? Math.round((requiredFilled / requiredTotal) * 100) : 0;
-  return { requiredFilled, requiredTotal, requiredLeft, percentage };
+/** The sections of the rail together. */
+export function globalProgress(items: readonly SectionNavItem[]): FormProgress {
+  const sum = (of: 'completed' | 'total' | 'requiredTotal' | 'requiredLeft') =>
+    items.reduce((all, item) => all + item.progress[of], 0);
+  const completed = sum('completed');
+  const total = sum('total');
+  return {
+    completed,
+    total,
+    percentage: total > 0 ? Math.round((completed / total) * 100) : 0,
+    requiredTotal: sum('requiredTotal'),
+    requiredLeft: sum('requiredLeft'),
+  };
 }

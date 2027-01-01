@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 import {MemoryRouter, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {ids} = vi.hoisted(() => ({ids: {included: ['a1', 'a3'] as string[], failIncluded: false}}));
+const {ids, progress} = vi.hoisted(() => ({progress: vi.fn(), ids: {included: ['a1', 'a3'] as string[], failIncluded: false}}));
 
 vi.mock('@/services/articlesService', () => ({
   fetchProjectArticles: async () => ({
@@ -14,6 +14,7 @@ vi.mock('@/services/articlesService', () => ({
     })),
   }),
 }));
+vi.mock('@/services/articleProgressService', () => ({getArticleProgress: progress}));
 vi.mock('@/services/articleScopeService', () => ({
   fetchArticleScope: async (_p: string, scope: string) => {
     if (scope === 'included' && ids.failIncluded) return {ok: false, error: new Error('scope read failed')};
@@ -24,6 +25,9 @@ vi.mock('@/services/articleScopeService', () => ({
 
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {useRunWorklist} from '@/hooks/runs/useRunLifecycleScreen';
+
+const own = (article_id: string, finished_by_caller: boolean) =>
+  ({article_id, stage: 'extract', finished_by_caller, ready_to_compare: null, others: null, instances: [], values: []});
 
 function setup(search: string, articleId = 'a1') {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -57,11 +61,24 @@ describe('useRunWorklist scope', () => {
     await waitFor(() => expect(result.current.wl.articles.map((a) => a.id)).toEqual(['a1', 'a3']));
   });
 
-  it('next article skips a report outside the scope and keeps ?scope= in the URL', async () => {
+  it('the next article is the next one of the scope that waits for this person, and its URL keeps ?scope=', async () => {
+    ids.included = ['a1', 'a2', 'a3'];
+    progress.mockResolvedValue({articles: [own('a1', true), own('a2', true)]});
+    const {result} = setup('?scope=included');
+    await waitFor(() => expect(result.current.wl.articles).toHaveLength(3));
+    const next = await act(() => result.current.wl.findNextToDo('t1', 'u1'));
+    expect(next).toEqual({id: 'a3', title: 'Title a3'});
+    act(() => result.current.wl.goToArticle(next!.id));
+    expect(result.current.loc.pathname + result.current.loc.search).toBe('/projects/p1/extraction/a3?scope=included');
+  });
+
+  it('tells "nothing left" apart from "it could not be read"', async () => {
+    progress.mockResolvedValue({articles: [own('a1', true), own('a3', true)]});
     const {result} = setup('?scope=included');
     await waitFor(() => expect(result.current.wl.articles).toHaveLength(2));
-    act(() => result.current.wl.goToNextArticle());
-    expect(result.current.loc.pathname + result.current.loc.search).toBe('/projects/p1/extraction/a3?scope=included');
+    expect(await act(() => result.current.wl.findNextToDo('t1', 'u1'))).toBeNull();
+    progress.mockRejectedValue(new Error('offline'));
+    expect(await act(() => result.current.wl.findNextToDo('t1', 'u1'))).toBeUndefined();
   });
 
   it('end of queue exits to the project tab and keeps an explicit scope', async () => {
@@ -78,12 +95,12 @@ describe('useRunWorklist scope', () => {
     expect(result.current.wl.exitRoute).toBe('/projects/p1?tab=extraction');
   });
 
-  it('an article outside the scope still resolves, with no pager, and next leaves to the project tab', async () => {
+  it('an article outside the scope still resolves, with no pager, and going on leaves to the project tab', async () => {
     const {result} = setup('?scope=included', 'a2');
     await waitFor(() => expect(result.current.wl.isLoading).toBe(false));
     expect(result.current.wl.articles.map((a) => a.id)).toEqual(['a1', 'a3']);
     expect(result.current.wl.currentArticle?.id).toBe('a2');
-    act(() => result.current.wl.goToNextArticle());
+    act(() => result.current.wl.exit());
     expect(result.current.loc.pathname + result.current.loc.search).toBe('/projects/p1?tab=extraction&scope=included');
   });
 

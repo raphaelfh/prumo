@@ -9,7 +9,7 @@ import type { RunHeaderValue } from '../RunHeaderContext';
 const base = makeRunHeaderValue({
   role: 'reviewer',
   isBlind: true,
-  progress: { completed: 3, total: 30, pct: 10 },
+  progress: { completed: 3, total: 30 },
   reviewers: { count: 2, required: 2, unresolved: 0, toResolve: 0 },
 });
 
@@ -53,7 +53,7 @@ describe('RunStatus chip', () => {
 });
 
 describe('RunStatus chip figure', () => {
-  const PROGRESS = { completed: 21, total: 33, pct: 64 };
+  const PROGRESS = { completed: 21, total: 33 };
   const READY = { count: 2, required: 2, unresolved: 0, toResolve: 0, ready: 2, readyTotal: 2 };
   const chip = () => screen.getByTestId('run-stage-current');
   const classes = (text: string) => screen.getByText(text).className.split(/\s+/);
@@ -68,7 +68,7 @@ describe('RunStatus chip figure', () => {
   });
 
   it('pads the digits, so the chip keeps its width while the form is filled', () => {
-    renderStatus({ progress: { completed: 3, total: 33, pct: 9 } });
+    renderStatus({ progress: { completed: 3, total: 33 } });
     expect(chip().textContent).toContain('\u20073 of 33');
     // The padding is visual: the name reads the plain number.
     expect(chip()).toHaveAccessibleName('Status: Extraction, 3 of 33 required questions, 2 of 2 reviewers');
@@ -158,7 +158,7 @@ describe('RunStatus popover', () => {
     expect(pop).not.toHaveTextContent(/\d differ/);
   });
   it('hides the progress row when there is no per-field completeness (QA)', async () => {
-    renderStatus({ kind: 'qa', progress: { completed: 0, total: 0, pct: 0 } });
+    renderStatus({ kind: 'qa', progress: { completed: 0, total: 0 } });
     await userEvent.click(screen.getByTestId('run-stage-current'));
     expect(await screen.findByTestId('run-status-popover')).not.toHaveTextContent('required fields');
   });
@@ -195,7 +195,7 @@ describe('RunStatus popover', () => {
 });
 
 it('somebody who works alone reads nothing about consensus or the others', async () => {
-  renderStatus({ role: 'manager', alone: true, canReveal: true, reviewers: { count: 1, required: 1, unresolved: 0, toResolve: 0 } });
+  renderStatus({ role: 'manager', alone: true, isBlind: true, canReveal: true, reviewers: { count: 1, required: 1, unresolved: 0, toResolve: 0 } });
   await userEvent.click(screen.getByTestId('run-stage-current'));
   expect(screen.getByText(runs.stageExplainExtractAlone)).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(/consensus|compare|reviewer/i);

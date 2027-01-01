@@ -87,7 +87,7 @@ export function useComparisonPermissions(
   // it a slow stale response overwrites a newer one — e.g. the mount fetch
   // (still blind) resolving after the `refresh()` a manager's Reveal fires
   // (`onReveal` → setManagerReviewVisibility → refresh), reverting the screen
-  // to blind mode despite a successful reveal. Mirrors useQAAssessmentSession.
+  // to blind mode despite a successful reveal. Mirrors useRunSession.
   const generationRef = useRef(0);
 
   // A `refresh` handed out for earlier ids (a Reveal still in flight while the

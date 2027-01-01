@@ -32,8 +32,6 @@ export interface ExtractionViewStateInput {
   bootstrapLoading: boolean;
   /** Bootstrap found the project's form. */
   hasTemplate: boolean;
-  /** The article is in the project's list. One removed as a duplicate is not, and its run may still open. */
-  listed: boolean;
   /** The RunView (``runDetail``) is present — the run has loaded. */
   runDetailLoaded: boolean;
   /** Session-open error message, if the open() call failed. */
@@ -64,7 +62,6 @@ export function resolveExtractionViewState(
   if (!input.runDetailLoaded) {
     if (input.noForm) return {kind: 'no-form', reason: input.noForm};
     if (input.sessionError || input.runError) {
-      if (!input.listed) return {kind: 'load-error'};
       return {kind: 'run-error', message: input.sessionError ?? input.runErrorMessage ?? null};
     }
     return {kind: 'loading'};

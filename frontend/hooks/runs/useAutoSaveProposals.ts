@@ -92,8 +92,6 @@ export interface UseAutoSaveProposalsProps {
   scopeKey?: object;
   /** Try a failed save again without the person (default true). */
   retryFailed?: boolean;
-  /** Told of unsaved answers that left ``values``: nothing can save them any more. */
-  onDropped?: (keys: string[]) => void;
 }
 
 export interface UseAutoSaveProposalsReturn {
@@ -212,17 +210,6 @@ export function useAutoSaveProposals(
   // What this client wrote, read by the sync below; ``acksFor`` hands it out per run.
   const ackRef = useRef<AckCache>({ runId, scopeKey: props.scopeKey, byKey: {} });
   useEffect(() => {
-    // The refs still hold the last commit: what was unsaved there and is gone now.
-    const before = valuesRef.current;
-    const sameRun = runIdRef.current === runId && scopeKeyRef.current === props.scopeKey;
-    if (sameRun && enabledRef.current && isWritableStage(stageRef.current) && Object.keys(before).some((key) => !(key in values))) {
-      const ack = ackRef.current;
-      const acks = ack.runId === runId && ack.scopeKey === props.scopeKey ? ack.byKey : NO_ACKS;
-      const dropped = selectDirtyEntries(before, acks, baselineRef.current, linkByKeyRef.current)
-        .map(([key]) => key)
-        .filter((key) => !(key in values));
-      if (dropped.length > 0) props.onDropped?.(dropped);
-    }
     valuesRef.current = values;
     runIdRef.current = runId;
     scopeKeyRef.current = props.scopeKey;

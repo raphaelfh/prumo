@@ -103,38 +103,3 @@ export function fetchGlobalTemplates(kind: ReviewKind): Promise<ErrorResult<Glob
     'qaTemplateService.fetchGlobalTemplates',
   );
 }
-
-// ---------------------------------------------------------------------------
-// useQAAssessmentSession: open or resume a QA session
-// ---------------------------------------------------------------------------
-
-export interface OpenQASessionBody {
-  project_id: string;
-  article_id: string;
-  global_template_id?: string;
-  project_template_id?: string;
-}
-
-export interface OpenQASessionResponse {
-  run_id: string;
-  project_template_id: string;
-  instances_by_entity_type: Record<string, string>;
-}
-
-/**
- * POST /api/v1/hitl/sessions with kind=quality_assessment to open or
- * resume a QA assessment session.
- *
- * NOTE: error messages are stored in hook state, not shown as toasts.
- */
-export function openQASession(
-  body: OpenQASessionBody,
-): Promise<ErrorResult<OpenQASessionResponse>> {
-  return toResult(async () => {
-    const data = await apiClient<OpenQASessionResponse>('/api/v1/hitl/sessions', {
-      method: 'POST',
-      body: {kind: 'quality_assessment', ...body},
-    });
-    return data;
-  }, 'qaTemplateService.openQASession');
-}

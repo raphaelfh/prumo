@@ -27,7 +27,7 @@ const BASE_RUN_HEADER_VALUE: RunHeaderValue = {
   isRevision: false,
   alone: false, isBlind: false,
   canReveal: false,
-  progress: { completed: 0, total: 0, pct: 0 },
+  progress: { completed: 0, total: 0 },
   reviewers: { count: 0, required: 0, unresolved: 0, toResolve: 0 },
   transition: null,
 };

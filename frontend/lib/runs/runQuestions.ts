@@ -7,12 +7,19 @@
  * Literal t() calls throughout: the copy-key gate only sees literals.
  */
 import { t } from '@/lib/copy';
+import type { FormQuestion } from '@/lib/runs/nextGap';
 import type { RunScreenKind } from '@/lib/runs/runScreenKind';
+
+/** A sentence and the questions it speaks of, by name. */
+export interface NamedLine {
+  text: string;
+  names: string[];
+}
 
 export interface RunQuestion {
   title: string;
   /** One short paragraph each. */
-  lines: string[];
+  lines: (string | NamedLine)[];
   confirmLabel: string;
   /** The way out, where "Cancel" would not say what then stands. */
   cancelLabel?: string;
@@ -40,33 +47,57 @@ export function reopenRevisionQuestion(): QuestionText {
   };
 }
 
-/** What one person's Finish leaves open on their own form. */
+type Named = Pick<FormQuestion, 'label' | 'place'>;
+
+const NAMED_AT_MOST = 5;
+
+/** `count` can be more than the questions at hand: an entry that held a published answer may be gone. */
+function named(text: string, questions: readonly Named[], count: number): NamedLine {
+  const names = questions.slice(0, NAMED_AT_MOST)
+    .map((q) => t('runs', 'questionAt').replace('{{field}}', q.label).replace('{{place}}', q.place));
+  const more = count - names.length;
+  return { text, names: more > 0 && names.length > 0 ? [...names, t('runs', 'andMore').replace('{{count}}', String(more))] : names };
+}
+
+/** What one person's Finish leaves open on their own form, in the order of the form. */
 export interface FinishGaps {
   /** Published before the reopen, and with no answer on the form now. */
-  unkept: number;
+  unkept: readonly Named[];
+  unkeptCount: number;
+  /** Those of them that must have an answer: nothing goes on without it. */
+  required: readonly Named[];
   /** Questions with no answer, those left out. */
-  empty: number;
+  empty: readonly Named[];
+  /** The form holds no answer at all, and this click would publish. */
+  nothing: boolean;
 }
 
 /** The words of Finish; `publishes` when the same click publishes (a person alone). On a team a colleague
  * may still answer what is left out. Null when nothing is open. */
-export function finishQuestion({ unkept, empty }: FinishGaps, publishes: boolean): QuestionText | null {
-  if (unkept === 0 && empty === 0) return null;
-  const lines: string[] = [];
-  if (unkept > 0) lines.push(counted(unkept, t('runs', 'finishUnkeptOne'), t('runs', 'finishUnkept')));
-  if (empty > 0) {
-    lines.push(unkept > 0
-      ? counted(empty, t('runs', 'finishEmptyTooOne'), t('runs', 'finishEmptyToo'))
-      : counted(empty, t('runs', 'finishEmptyOne'), t('runs', 'finishEmpty')));
+export function finishQuestion({ unkept, unkeptCount, required, empty, nothing }: FinishGaps, publishes: boolean): QuestionText | null {
+  if (unkeptCount === 0 && empty.length === 0) return null;
+  const lines: RunQuestion['lines'] = [];
+  if (unkeptCount > 0) {
+    lines.push(named(counted(unkeptCount, t('runs', 'finishUnkeptOne'), t('runs', 'finishUnkept')), unkept, unkeptCount));
   }
-  if (unkept > 0) lines.push(publishes ? t('runs', 'finishUnkeptEffect') : t('runs', 'finishUnkeptTeamEffect'));
+  if (empty.length > 0) {
+    lines.push(named(unkeptCount > 0
+      ? counted(empty.length, t('runs', 'finishEmptyTooOne'), t('runs', 'finishEmptyToo'))
+      : counted(empty.length, t('runs', 'finishEmptyOne'), t('runs', 'finishEmpty')), empty, empty.length));
+  }
+  if (required.length > 0) {
+    lines.push(named(publishes
+      ? counted(required.length, t('runs', 'publishRequiredOne'), t('runs', 'publishRequired'))
+      : counted(required.length, t('runs', 'finishRequiredOne'), t('runs', 'finishRequired')), required, required.length));
+  } else if (nothing) lines.push(t('runs', 'publishNothing'));
+  else if (unkeptCount > 0) lines.push(publishes ? t('runs', 'finishUnkeptEffect') : t('runs', 'finishUnkeptTeamEffect'));
   else lines.push(publishes ? t('runs', 'finishPublishEffect') : t('runs', 'finishEffect'));
   const keep = publishes ? t('runs', 'publishKeep') : t('runs', 'finishKeep');
   const anyway = publishes ? t('runs', 'publishAnyway') : t('runs', 'finishAnyway');
   return {
     title: publishes ? t('runs', 'finishPublishTitle') : t('runs', 'finishTitle'),
     lines,
-    confirmLabel: unkept > 0 ? keep : anyway,
+    confirmLabel: unkeptCount > 0 ? keep : anyway,
   };
 }
 

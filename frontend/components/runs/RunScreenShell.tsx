@@ -15,6 +15,7 @@ import { History } from 'lucide-react';
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
 import { HITLPublishedBanner } from '@/components/runs/HITLStatusBadges';
+import { NoFormNote } from '@/components/runs/NoFormNote';
 import { PublishedBeforeProvider } from '@/components/runs/PublishedBefore';
 import { RunEditabilityProvider } from '@/components/runs/RunEditabilityContext';
 import { RunPdfContent } from '@/components/runs/RunPdfContent';
@@ -42,7 +43,7 @@ import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissi
 import { t } from '@/lib/copy';
 import { currentValuesToValuesMap } from '@/lib/extraction/publishedValues';
 import { coordKey } from '@/lib/runs/coord';
-import { mayAnswer } from '@/lib/runs/editability';
+import { answersWithheld, mayAnswer } from '@/lib/runs/editability';
 import { sameAnswer } from '@/lib/runs/valueEquality';
 import { runScreenSpec } from '@/lib/runs/runScreenKind';
 
@@ -65,7 +66,7 @@ export interface RunScreenShellProps {
   /** The breadcrumb identity, and any chips that follow it. */
   title: string;
   titleAdornment?: ReactNode;
-  progress: { completed: number; total: number; pct: number };
+  progress: { completed: number; total: number };
   /** The form's values: their save state, and what was published before a reopen. */
   values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
   ai: {
@@ -100,6 +101,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
     setPaletteOpen(true);
   };
   const [statusOpen, setStatusOpen] = useState(false);
+  const withheld = answersWithheld(runDetail, permissions.userRole);
 
   // Every run-screen binding ([ / ], ⌘K, Escape) lives in the one shared hook,
   // which owns the not-while-typing / no-modifier / end-of-list guards. ⌘B is
@@ -162,10 +164,10 @@ export function RunScreenShell(props: RunScreenShellProps) {
           // Until a read succeeds the hook reports `reviewer`, which is a guess.
           role: permissions.roleKnown ? permissions.userRole : undefined,
           alone: lifecycle.alone,
-          isBlind: permissions.isBlindMode,
+          isBlind: !lifecycle.showPeerIdentity,
           canReveal: reveal.canReveal,
           onReveal: reveal.onReveal,
-          progress: props.progress,
+          progress: withheld ? { completed: 0, total: 0 } : props.progress,
           reviewers: lifecycle.reviewers.header,
           transition: lifecycle.transition,
           submitting: lifecycle.submitting,
@@ -188,7 +190,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
             lastSavedAt={values.lastSavedAt}
             // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
             onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
-            hidden={stage === null || lifecycle.finalized || !!runDetail?.article_removed}
+            hidden={stage === null || lifecycle.finalized || runDetail?.removed_duplicate?.takes_answers === false}
           />
         </RunHeader.Left>
 
@@ -277,8 +279,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
             .map((field) => coordKey(entry.id, field.id)))
       : [],
   );
-  const formPanel =
-    runDetail && consensusInputs ? (
+  const formPanel = withheld ? <NoFormNote reason="not-published" />
+    : runDetail && consensusInputs ? (
       <div className="h-full min-h-0 overflow-y-auto" data-testid={`${kind}-consensus-area`}>
         <ConsensusResolutionPanel
           summary={lifecycle.reviewers.summary}
@@ -332,7 +334,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
           onReopen={reopen.reopenRevision}
           reopening={reopen.reopening}
           lockedByConsensus={lifecycle.lockedByConsensus}
-          articleRemoved={!!runDetail?.article_removed}
+          removed={runDetail?.removed_duplicate}
+          onGoToArticle={worklist.goToArticle}
         />
         </>
       }

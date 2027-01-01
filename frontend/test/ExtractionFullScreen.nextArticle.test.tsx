@@ -2,9 +2,9 @@
  * Where an extraction screen sends you when you are done with it (2026-08-22).
  *
  * Finishing a form — the reviewer's advisory mark-ready AND the arbitrator's
- * terminal Publish — opens the NEXT article in the worklist, so a
- * queue of articles can be worked through without a detour via the project
- * page. At end-of-queue there is nothing to open, so both fall back to the
+ * terminal Publish — opens the next article of the worklist that still waits
+ * for this person, so a queue of articles can be worked through without a
+ * detour via the project page. With nothing left, both fall back to the
  * project's extraction tab (the same place the back arrow goes).
  *
  * Harness cloned from ExtractionFullScreen.readonly.test.tsx.
@@ -111,11 +111,20 @@ import {
 const mockedPermissions = vi.mocked(useComparisonPermissions);
 
 function mockRun(view: ReturnType<typeof runView>) {
-  vi.mocked(apiClient).mockImplementation(extractionApi({ view: () => view }));
+  vi.mocked(apiClient).mockImplementation(extractionApi({
+    view: () => view,
+    routes: (url) => (url.includes("/article-progress") ? { articles: finished.map(finishedRow) } : undefined),
+  }));
 }
+
+/** The articles this person has finished, as the server tells it. */
+let finished: string[] = [];
+const finishedRow = (article_id: string) =>
+  ({ article_id, stage: "extract", finished_by_caller: true, ready_to_compare: null, others: null, instances: [], values: [] });
 
 describe("ExtractionFullScreen — worklist navigation", () => {
   beforeEach(() => {
+    finished = [];
     mockedPermissions.mockReturnValue(BLIND_PERMISSIONS);
     mockRun(runView());
     // The finalize soft-gate confirm is not what these tests are about.
@@ -140,7 +149,8 @@ describe("ExtractionFullScreen — worklist navigation", () => {
     );
   });
 
-  it("Finish extraction on the LAST article falls back to the extraction tab", async () => {
+  it("Finish extraction with nothing left falls back to the extraction tab", async () => {
+    finished = ["a1", "a2"];
     renderExtractionPage("/projects/p1/extraction/a2");
     const button = await screen.findByRole("button", {
       name: /finish extraction/i,
@@ -175,7 +185,8 @@ describe("ExtractionFullScreen — worklist navigation", () => {
     );
   });
 
-  it("Publish on the LAST article falls back to the extraction tab", async () => {
+  it("Publish with nothing left falls back to the extraction tab", async () => {
+    finished = ["a1", "a2"];
     mockedPermissions.mockReturnValue(ARBITRATOR);
     mockRun(
       runView({

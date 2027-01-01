@@ -1,6 +1,6 @@
 /**
  * The run lifecycle endpoints (`/api/v1/runs/{runId}/...`) both run screens
- * drive: the run view read and the stage commands (ready, advance, consensus,
+ * drive: opening the form, the run view read and the stage commands (ready, advance, consensus,
  * approve-finalize, reopen, reopen-extraction).
  *
  * Every call returns `ErrorResult<T>` — never throws across the boundary,
@@ -21,6 +21,7 @@ import type {
   RunSummaryResponse,
   RunViewResponse,
 } from '@/hooks/runs/types';
+import type { components } from '@/types/api/schema';
 
 const runPath = (runId: string, action: string) => `/api/v1/runs/${runId}/${action}`;
 
@@ -28,6 +29,18 @@ function post<T>(runId: string, action: string, body?: object): Promise<ErrorRes
   return toResult(
     () => apiClient<T>(runPath(runId, action), body === undefined ? { method: 'POST' } : { method: 'POST', body }),
     `runLifecycleService.${action}`,
+  );
+}
+
+export type OpenRunSessionBody = components['schemas']['OpenHITLSessionRequest'];
+
+/** POST /hitl/sessions: opens or resumes the article's form, and returns its run view. */
+export function openRunSession(
+  body: OpenRunSessionBody,
+): Promise<ErrorResult<components['schemas']['OpenHITLSessionResponse']>> {
+  return toResult(
+    () => apiClient<components['schemas']['OpenHITLSessionResponse']>('/api/v1/hitl/sessions', { method: 'POST', body }),
+    'runLifecycleService.openRunSession',
   );
 }
 

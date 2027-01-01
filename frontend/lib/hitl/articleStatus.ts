@@ -26,6 +26,13 @@ export function articleStatus(facts: StatusFacts | undefined): ArticleStatus {
   return facts.values.length > 0 ? 'in_progress' : 'todo';
 }
 
+/** Whether the caller's own next step is on this article: their part, or, for whoever may start consensus, what comes after everybody's. */
+export function waitsForCaller(facts: StatusFacts | undefined): boolean {
+  const status = articleStatus(facts);
+  return status === 'todo' || status === 'in_progress' || status === 'ready'
+    || (status === 'consensus' && facts?.ready_to_compare !== null);
+}
+
 /** The statuses the caller can meet: "ready" only where the server tells it. */
 export function offeredStatuses(all: Iterable<Pick<StatusFacts, 'ready_to_compare'>>): readonly ArticleStatus[] {
   const told = [...all].some((facts) => facts.ready_to_compare !== null);

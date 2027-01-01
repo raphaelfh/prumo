@@ -38,7 +38,7 @@ beforeEach(() => {
   );
 });
 
-const SAID = 'This entry was removed by someone in your team. Your answer in it was not saved.';
+const SAID = ['Someone in your team removed the entry “Model Y”. Your answers in it were removed too.', {duration: Infinity}];
 
 let queryClient: QueryClient;
 function render(initial: RunViewResponse) {
@@ -49,7 +49,7 @@ function render(initial: RunViewResponse) {
 }
 
 describe('an entry removed from the run', () => {
-  const viewOf = (...ids: string[]) => makeRunView({run: {id: 'run'}, instances: ids.map(id => ({id})) as unknown as RunViewResponse['instances']});
+  const viewOf = (...ids: string[]) => makeRunView({run: {id: 'run'}, instances: ids.map(id => ({id, label: 'Model Y'})) as unknown as RunViewResponse['instances']});
 
   it('takes its answers and its undo steps along, so nothing is written to it any more', async () => {
     const view = render(viewOf('i', 'kept'));
@@ -86,7 +86,7 @@ describe('an entry removed from the run', () => {
       act(() => view.result.current.updateValue('i', 'b', 'two'));
       await act(async () => {await view.result.current.saveNow();});
       // Two answers in one entry share one toast.
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
       expect(reread).toHaveBeenCalledWith({queryKey: runsKeys.detail('run')});
       expect(view.result.current).toMatchObject({error: null, conflicted: false});
       expect(useLeaveGuardStore.getState().pages).toEqual([]);
@@ -96,7 +96,7 @@ describe('an entry removed from the run', () => {
       const view = render(viewOf('i', 'kept'));
       removed();
       await act(async () => {await view.result.current.acceptProposal({instanceId: 'i', fieldId: 'a', id: 'p', value: 'x'});});
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
       expect(view.result.current.error).toBeNull();
     });
   });
@@ -109,7 +109,7 @@ describe('an entry removed from the run', () => {
       act(() => view.result.current.updateValue('i', 'a', 'one'));
       act(() => view.result.current.updateValue('i', 'b', 'two'));
       gone(view);
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
       await act(async () => {await view.result.current.saveNow();});
       expect(requests).toEqual([]);
       expect(toast.error).toHaveBeenCalledOnce();
@@ -123,7 +123,7 @@ describe('an entry removed from the run', () => {
       expect(view.result.current.saveState).toBe('error');
       vi.mocked(toast.error).mockClear();
       gone(view);
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
       await act(async () => {await view.result.current.saveNow();});
       expect(view.result.current).toMatchObject({error: null, saveState: 'idle'});
       expect(useLeaveGuardStore.getState().pages).toEqual([]);
@@ -137,7 +137,7 @@ describe('an entry removed from the run', () => {
       await act(async () => {await view.result.current.saveNow();});
       act(() => view.result.current.updateValue('i', 'b', 'typed since'));
       gone(view);
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
     });
 
     it('says it once when the refusal comes after the run was read again', async () => {
@@ -155,22 +155,22 @@ describe('an entry removed from the run', () => {
       await act(() => asked);
       gone(view);
       await act(async () => {refuse(); await saving;});
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
     });
 
     it('speaks once for an entry and the sections inside it', async () => {
       const nested = (...instances: object[]) => makeRunView({run: {id: 'run'},
         entity_types: [{id: 'models', cardinality: 'many', fields: []}, {id: 'sample', cardinality: 'one', fields: []}] as unknown as RunViewResponse['entity_types'],
         instances: instances as unknown as RunViewResponse['instances']});
-      const model = {id: 'm', entity_type_id: 'models', parent_instance_id: null};
-      const inModel = (id: string) => ({id, entity_type_id: 'sample', parent_instance_id: 'm'});
+      const model = {id: 'm', label: 'Model Y', entity_type_id: 'models', parent_instance_id: null};
+      const inModel = (id: string) => ({id, label: 'Sample', entity_type_id: 'sample', parent_instance_id: 'm'});
       const type = (view: ReturnType<typeof render>) => {
         for (const id of ['m', 's1', 's2']) act(() => view.result.current.updateValue(id, 'a', 'typed'));
       };
       const seen = render(nested(model, inModel('s1'), inModel('s2')));
       type(seen);
       gone(seen, nested());
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
 
       vi.mocked(toast.error).mockClear();
       const refused = render(nested(model, inModel('s1'), inModel('s2')));
@@ -179,17 +179,34 @@ describe('an entry removed from the run', () => {
       type(refused);
       await act(async () => {await refused.result.current.saveNow();});
       gone(refused, nested());
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
     });
 
-    it('says nothing when every answer in it was saved, or none was given', async () => {
-      const view = render(viewOf('i', 'empty', 'kept'));
+    it('says that stored answers went with it, also to somebody who works elsewhere on the page', async () => {
+      const view = render(viewOf('i', 'kept'));
       act(() => view.result.current.updateValue('i', 'a', 'one'));
       await act(async () => {await view.result.current.saveNow();});
       act(() => view.result.current.updateValue('kept', 'a', 'unsaved elsewhere'));
       gone(view);
       expect(view.result.current.values).toEqual({kept_a: 'unsaved elsewhere'});
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
+    });
+
+    it('says nothing of an entry without an answer of theirs', () => {
+      const view = render(viewOf('empty', 'kept'));
+      act(() => view.result.current.updateValue('empty', 'a', 'typed'));
+      act(() => view.result.current.updateValue('empty', 'a', ''));
+      gone(view);
       expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('an entry without a name is told too', () => {
+      const view = render(viewOf('kept', 'i'));
+      act(() => view.result.current.updateValue('n', 'a', 'typed'));
+      const unnamed = makeRunView({run: {id: 'run'}, instances: [{id: 'n', label: ' '}, {id: 'kept'}] as unknown as RunViewResponse['instances']});
+      gone(view, unnamed);
+      gone(view);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Someone in your team removed an entry. Your answers in it were removed too.', {duration: Infinity});
     });
   });
 
@@ -207,7 +224,7 @@ describe('an entry removed from the run', () => {
       act(() => view.result.current.updateValue('i', 'a', 'one'));
       act(() => view.result.current.leaveEntries(['i'])());
       view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAID);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
     });
   });
 });
