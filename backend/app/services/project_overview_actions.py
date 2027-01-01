@@ -52,7 +52,8 @@ class StageFacts:
     """The active forms or tools that ask something."""
     published: int
     to_publish: int
-    """Being compared, or finished by everybody; the second is told only to who may compare."""
+    """Being compared, finished by everybody, or finished by the caller who works on it alone; the
+    last two are told only to who may compare."""
     yours: int
     """In neither count, and not finished by the caller."""
     unpublished_form: bool

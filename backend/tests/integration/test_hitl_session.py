@@ -1505,3 +1505,33 @@ async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
     for response in (refused, manual):
         assert response.status_code == 409, response.text
         assert response.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"
+
+
+@pytest.mark.asyncio
+async def test_a_form_open_on_a_removed_duplicate_reads_as_closed_and_cannot_be_finished(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_seed_primary: UUID,  # noqa: ARG001
+) -> None:
+    """Somebody has the form open while the article is removed: nothing is answered in it yet."""
+    article_id = await make_article(db_session, SEED.primary_project, "open in a tab")
+    opened = await db_client.post(
+        _SESSION_URL,
+        json={
+            "kind": "extraction",
+            "project_id": str(SEED.primary_project),
+            "article_id": str(article_id),
+            "project_template_id": str(SEED.primary_template),
+        },
+    )
+    assert opened.status_code == 201, opened.text
+    assert opened.json()["data"]["run_view"]["article_removed"] is False
+    run = f"/api/v1/runs/{opened.json()['data']['run_id']}"
+    await remove_as_duplicate(db_session, SEED.primary_project, article_id)
+
+    view = await db_client.get(f"{run}/view")
+    assert view.json()["data"]["article_removed"] is True
+    for door, body in (("ready", {"ready": True}), ("finish-and-publish", {})):
+        refused = await db_client.post(f"{run}/{door}", json=body)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"

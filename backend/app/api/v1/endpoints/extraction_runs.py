@@ -256,6 +256,7 @@ async def create_decision(
             proposal_record_id=body.proposal_record_id,
             value=body.value,
             rationale=body.rationale,
+            guarded="expected_current_decision_id" in body.model_fields_set,
             expected_current_decision_id=body.expected_current_decision_id,
         )
     except RunWriteError as e:
@@ -571,11 +572,11 @@ async def finish_and_publish_run(
     body: PublishRequest | None = None,
     current_user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ApproveFinalizeResponse]:
-    """Finish and publish in one step, for the only person in the project who can answer.
+    """Finish and publish in one step, for somebody who has the article to themselves.
 
     The three steps of a team (ready, consensus, approve) in one transaction, with the same
     gates and the same role as ``/approve-finalize``. 409 ``NOT_ALONE`` when somebody else can
-    answer; any refusal leaves the article as it was.
+    answer, or did before they left (the run view's ``others``); any refusal leaves the article as it was.
     """
     run_summary = await load_run_for_member(db, run_id, current_user_sub)
     await ensure_project_arbitrator(db, run_summary.project_id, current_user_sub)

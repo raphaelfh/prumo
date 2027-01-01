@@ -53,7 +53,8 @@ import { withReviewDecisionStatus } from "@/lib/extraction/proposalDecisionState
 import { rationaleGapCoords } from "@/lib/qa/rationaleGaps";
 import { outOfScopeSectionsOnForm } from "@/lib/qa/studyTypeScope";
 import { coordKey } from "@/lib/runs/coord";
-import { isRunEditable } from "@/lib/runs/editability";
+import { isRunEditable, mayAnswer } from "@/lib/runs/editability";
+import { noFormText } from "@/lib/runs/openFailure";
 import { runAnswers } from "@/lib/runs/requiredCoords";
 import { firstPendingInstanceId } from "@/lib/runs/suggestionLocate";
 
@@ -64,11 +65,6 @@ export default function QualityAssessmentFullScreen() {
     templateId: string;
   }>();
 
-  // The one AI kickoff gate, computed here and threaded down: hidden while
-  // the role loads, when no membership was found, and for a viewer.
-  const { role, loading: roleLoading } = useProjectMemberRole(projectId ?? "");
-  const canRunAI = !roleLoading && role !== null && role !== "viewer";
-
   // The ``:templateId`` segment names the project's QA template or a
   // catalogue one; the session-open request takes each in its own field.
   const { resolution: resolvedTemplate } = useQATemplateResolution(projectId, templateId);
@@ -77,7 +73,7 @@ export default function QualityAssessmentFullScreen() {
     session,
     loading: sessionLoading,
     error: sessionError,
-    notStarted,
+    noForm,
     refetch: refetchSession,
   } = useQAAssessmentSession({
     projectId,
@@ -101,6 +97,11 @@ export default function QualityAssessmentFullScreen() {
   });
 
   const { data: runDetail, refetch: refetchRun } = useRunView(session?.runId);
+
+  // The one AI kickoff gate, computed here and threaded down: hidden while
+  // the role loads, when no membership was found, and for whoever may not answer.
+  const { role, loading: roleLoading } = useProjectMemberRole(projectId ?? "");
+  const canRunAI = !roleLoading && role !== null && mayAnswer(runDetail, role);
 
   // The :templateId segment is carried through verbatim — it may name either
   // a project or a global template, so reconstructing it from the resolved
@@ -126,7 +127,7 @@ export default function QualityAssessmentFullScreen() {
   const runValues = useRunValues({
     runDetail,
     currentUserId: userId,
-    enabled: permissions.userRole !== "viewer",
+    enabled: mayAnswer(runDetail, permissions.userRole),
   });
   const { values, updateValue, lastSavedAt, saveNow } = runValues;
 
@@ -149,7 +150,7 @@ export default function QualityAssessmentFullScreen() {
   // While the reviewer can write, their confirmed decisions own which
   // suggestion is accepted (the server's caller-scoped status cannot express
   // a reversal) — the same reading extraction's review table makes.
-  const editable = !!runDetail && isRunEditable(runDetail.run.stage) && permissions.userRole !== "viewer";
+  const editable = !!runDetail && isRunEditable(runDetail.run.stage) && mayAnswer(runDetail, permissions.userRole);
   const aiSuggestions = editable
     ? withReviewDecisionStatus(loadedSuggestions, runValues.isAccepted)
     : loadedSuggestions;
@@ -243,6 +244,7 @@ export default function QualityAssessmentFullScreen() {
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
     goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
+    goToFirst: (questions) => sectionNavRef.current?.goToFirst(questions),
     // Owed override rationales, and what strands the run without them: see
     // lib/qa/rationaleGaps.
     requiredCoords: rationaleGapCoords(runDetail?.derived_judgments, session?.instancesByEntityType),
@@ -319,10 +321,10 @@ export default function QualityAssessmentFullScreen() {
 
   const formPanel = (
     <div className="space-y-3 p-4" data-testid="qa-form-panel">
-      {notStarted ? (
-        <div className="space-y-1 py-8 text-center text-sm" data-testid="not-started">
-          <p className="font-medium">{t('extraction', 'notStartedTitle')}</p>
-          <p className="text-muted-foreground">{t('extraction', 'notStartedDesc')}</p>
+      {noForm ? (
+        <div className="space-y-1 py-8 text-center text-sm" data-testid={noForm}>
+          <p className="font-medium">{noFormText(noForm).title}</p>
+          <p className="text-muted-foreground">{noFormText(noForm).desc}</p>
         </div>
       ) : error ? (
         <div

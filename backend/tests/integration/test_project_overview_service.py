@@ -389,6 +389,39 @@ async def test_published_counts_included_reports_with_a_finalized_run(
     assert (view.quality.active_templates, view.quality.published) == (0, 0)
 
 
+async def _runs_of(
+    db: AsyncSession, project_id: UUID, articles: list[UUID], kind: TemplateKind
+) -> list[ExtractionRun]:
+    """The project's template of this kind, and a run of each report on it, open for answers."""
+    extraction = kind == TemplateKind.EXTRACTION
+    tool = await clone_template(
+        db,
+        project_id=project_id,
+        global_template_id=CHARMS_GLOBAL_ID if extraction else GLOBAL_PROBAST_ID,
+        user_id=MANAGER,
+        kind=kind,
+    )
+    made = [
+        await make_run(
+            db,
+            project_id=project_id,
+            article_id=article,
+            template_id=tool.project_template_id,
+            profile_id=MANAGER,
+            kind=kind,
+        )
+        for article in articles
+    ]
+    await _move(db, made, ExtractionRunStage.EXTRACT)
+    return made
+
+
+async def _move(db: AsyncSession, runs: list[ExtractionRun], stage: ExtractionRunStage) -> None:
+    for run in runs:
+        run.stage = stage.value
+    await db.flush()
+
+
 async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
@@ -403,39 +436,9 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
         action = (await _overview(db, user, project_id)).next_action
         return action and (action.label_key, action.count)
 
-    async def runs(global_template_id: UUID, kind: TemplateKind) -> list[ExtractionRun]:
-        """The project's template of this kind, and a run of each report on it."""
-        tool = await clone_template(
-            db,
-            project_id=project_id,
-            global_template_id=global_template_id,
-            user_id=MANAGER,
-            kind=kind,
-        )
-        made = [
-            await make_run(
-                db,
-                project_id=project_id,
-                article_id=article,
-                template_id=tool.project_template_id,
-                profile_id=MANAGER,
-                kind=kind,
-            )
-            for article in articles
-        ]
-        for run in made:
-            run.stage = ExtractionRunStage.EXTRACT.value
-        await db.flush()
-        return made
-
-    async def publish(made: list[ExtractionRun]) -> None:
-        for run in made:
-            run.stage = ExtractionRunStage.FINALIZED.value
-        await db.flush()
-
     assert (await step(MANAGER), await step(reviewer)) == (("set_up_extraction", 2), None)
 
-    extraction = await runs(CHARMS_GLOBAL_ID, TemplateKind.EXTRACTION)
+    extraction = await _runs_of(db, project_id, articles, TemplateKind.EXTRACTION)
     assert await step(MANAGER) == ("extract_reports", 2)
     assert await step(reviewer) == ("extract_reports", 2)
     # A colleague's mark moves nothing of a reviewer's; their own does.
@@ -463,13 +466,42 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     # A manager is asked to answer only where nobody else does.
     assert (await step(MANAGER), await step(reviewer)) == (("publish_extraction", 2), None)
 
-    await publish(extraction)
+    await _move(db, extraction, ExtractionRunStage.FINALIZED)
     assert (await step(MANAGER), await step(reviewer)) == (("choose_quality_tool", 2), None)
-    quality = await runs(GLOBAL_PROBAST_ID, TemplateKind.QUALITY_ASSESSMENT)
+    quality = await _runs_of(db, project_id, articles, TemplateKind.QUALITY_ASSESSMENT)
     assert await step(MANAGER) == ("assess_reports", 2)
     assert await step(reviewer) == ("assess_reports", 2)
-    await publish(quality)
+    await _move(db, quality, ExtractionRunStage.FINALIZED)
     assert await step(MANAGER) == await step(reviewer) == ("open_reporting", 2)
+
+
+async def test_somebody_alone_is_sent_to_publish_what_they_finished(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="one_person", full_text="none")
+    await _adults_only(db, project_id)
+    articles = [await make_screening_article(db, project_id, title=f"R{n}") for n in range(2)]
+    for assignment in await enroll_articles(db, project_id, articles, by=MANAGER):
+        await add_decision(db, assignment, MANAGER, "include")
+    ready = ExtractionReviewerReadyRepository(db)
+
+    async def step() -> tuple[str, int | None] | None:
+        action = (await _overview(db, MANAGER, project_id)).next_action
+        return action and (action.label_key, action.count)
+
+    for kind, answer, publish in (
+        (TemplateKind.EXTRACTION, "extract_reports", "publish_extraction"),
+        (TemplateKind.QUALITY_ASSESSMENT, "assess_reports", "publish_quality"),
+    ):
+        runs = await _runs_of(db, project_id, articles, kind)
+        assert await step() == (answer, 2)
+        await ready.upsert(run_id=runs[0].id, reviewer_id=MANAGER, is_ready=True)
+        assert await step() == (publish, 1)
+        await _move(db, runs[:1], ExtractionRunStage.FINALIZED)
+        assert await step() == (answer, 1)
+        await _move(db, runs, ExtractionRunStage.FINALIZED)
 
 
 async def test_a_form_nobody_published_is_published_before_anybody_extracts(

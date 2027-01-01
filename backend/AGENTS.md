@@ -154,9 +154,10 @@ guard that drifted or was never made.
 - **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
   a value, or one was published. A form only opened, or an entry without an answer, is none; never
   ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,
-  and whatever writes the first answer, proposal or final answer through `hold_run_for_work`, before
-  any other lock (ADR 0029). The AI asks the same before it reads the PDF and before each paid
-  step (`Pipeline.before_external_work`): a removed duplicate ends the attempt, never one section.
+  and whatever writes the first answer, proposal or final answer, or finishes, through
+  `hold_run_for_work`, before any other lock (ADR 0029). The AI asks the same before it reads the
+  PDF and before each paid step (`Pipeline.before_external_work`): a removed duplicate ends the
+  attempt, never one section.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,
@@ -341,6 +342,10 @@ guard that drifted or was never made.
   `GET /runs/{id}/reviewers`). "Ready to compare" is
   `article_progress_service.articles_ready_to_compare`, None for anybody who may not start
   consensus; a count of it asks that function.
+- **"Does this person have the article to themselves"** →
+  `ExtractionReviewerReadyService.others_on_runs`, per run; finish-and-publish refuses by it. It tells
+  that somebody answered, so only whoever may start consensus is told (the run view, and
+  `article_progress_service.others_told` for a list and the Overview).
 - **Who may move an article on** (`POST /runs/{id}/advance`): to `extract`, whoever can review;
   to any later step, whoever may settle differences (`ensure_project_arbitrator`).
 - **Opening an article** (`POST /hitl/sessions`): whoever can review opens or resumes its run;

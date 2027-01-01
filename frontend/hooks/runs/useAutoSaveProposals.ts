@@ -15,7 +15,7 @@
  *     browser is back online, and by itself after a growing delay. ``unsaved``
  *     stays true from the failure until a save succeeds, so the leave guard
  *     does not let go while a retry is in flight. Not retried when the
- *     refusal is final (``isFinal``). An answer in an entry that somebody
+ *     refusal is final (``isFinalRefusal``). An answer in an entry that somebody
  *     removed is no failure: it is given up, and the others go on.
  *
  * Survivability:
@@ -44,13 +44,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { ApiError } from '@/integrations/api/client';
 import type { WriteProposalParams } from '@/services/extractionRunService';
 import { t } from '@/lib/copy';
 import { extractValueForSave } from '@/lib/validations/selectOther';
 import { fingerprintCoord, selectDirtyEntries, type Baseline, type Written } from '@/lib/extraction/autosaveDirty';
 import { coordKey, parseCoordKey } from '@/lib/runs/coord';
-import { finalSaveText, isEntryRemoved } from '@/lib/runs/refusedSave';
+import { finalSaveText, isArticleRemoved, isEntryRemoved, isFinalRefusal } from '@/lib/runs/refusedSave';
 
 /** A write that trying again cannot mend; its message is the sentence the person reads. */
 export class SaveRefused extends Error {}
@@ -152,15 +151,11 @@ interface SaveStatus {
   error: string | null;
   /** Failures in a row since the last save that worked. */
   failures: number;
-  /** The last failure cannot be mended by trying again (``isFinal``). */
+  /** The last failure cannot be mended by trying again (``isFinalRefusal``). */
   final?: boolean;
+  /** The article itself is closed: there is nothing to save any more, and nobody to hold back. */
+  closed?: boolean;
 }
-
-/** The person may not write here any more (403: they left the project, or are a viewer now), or the run
- * is gone (404): no later try of ANY answer can work. What ends one answer alone (``isEntryRemoved``) is
- * not in here; every other status is tried again. */
-const isFinal = (error: unknown): boolean =>
-  error instanceof ApiError && (error.status === 403 || error.status === 404);
 
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
@@ -405,7 +400,7 @@ export function useAutoSaveProposals(
         if (failures.length > 0) {
           const reasons = failures.map((f): unknown => f.reason);
           const first =
-            reasons.find(isFinal) ?? reasons.find((reason) => reason instanceof SaveRefused) ?? reasons[0];
+            reasons.find(isFinalRefusal) ?? reasons.find((reason) => reason instanceof SaveRefused) ?? reasons[0];
           throw first instanceof Error ? first : new Error(String(first ?? 'unknown'));
         }
 
@@ -421,13 +416,13 @@ export function useAutoSaveProposals(
           const message = err instanceof Error ? err.message : String(err);
           console.error('Auto-save error:', err);
           if (isCurrent()) {
-            const final = isFinal(err);
+            const final = isFinalRefusal(err);
             const told =
               err instanceof SaveRefused ? message : final ? finalSaveText(err) : t('extraction', 'errors_autoSaveFailed');
             if (asked || failuresRef.current === 0 || told !== toldRef.current) promiseRef.current = toast.error(told);
             toldRef.current = told;
             failuresRef.current += 1;
-            patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current, final });
+            patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current, final, closed: isArticleRemoved(err) });
           } else {
             // The flush of an article already left: nothing on screen shows it.
             takeBackPromise();
@@ -583,7 +578,7 @@ export function useAutoSaveProposals(
   // Re-evaluate the dirty diff whenever ``values`` changes (user typed)
   // or a save acknowledges (``ackState`` advances). Computed from
   // render-safe state — never from the mutable refs.
-  const hasUnsavedChanges =
+  const hasUnsavedChanges = !status.closed &&
     selectDirtyEntries(
       values,
       acks,
@@ -619,7 +614,7 @@ export function useAutoSaveProposals(
     lastSavedAt: status.lastSavedAt,
     error: status.error,
     // A published article shows what was published: the edit is no longer there to lose.
-    unsaved: status.failures > 0 && stage !== 'finalized',
+    unsaved: status.failures > 0 && !status.closed && stage !== 'finalized',
     discard: () => {
       discardedRef.current = valuesRef.current;
       takeBackPromise();

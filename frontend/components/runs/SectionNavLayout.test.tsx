@@ -241,6 +241,19 @@ describe('SectionNavLayout, going to the next gap', () => {
     expect(screen.getByLabelText('a')).toHaveFocus();
   });
 
+  it('goes to the first of the named questions in the form, wherever the person was', () => {
+    const nav = createRef<SectionNavHandle>();
+    const ids = ['a', 'b', 'c'];
+    render(
+      <SectionNavLayout ref={nav} items={items} activeId="s1" onSelect={vi.fn()} questions={ids.map((id) => question('s1', id))}>
+        {ids.map((id) => <div key={id} id={rowId(id)} tabIndex={-1} data-field-row><input aria-label={id} /></div>)}
+      </SectionNavLayout>,
+    );
+    act(() => screen.getByLabelText('b').focus());
+    act(() => nav.current?.goToFirst([question('s1', 'c'), question('s1', 'b')]));
+    expect(screen.getByLabelText('b')).toHaveFocus();
+  });
+
   it('answers null when nothing is missing', () => {
     const nav = createRef<SectionNavHandle>();
     render(

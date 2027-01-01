@@ -384,7 +384,7 @@ describe('RunReviewerComparison — resolve mode', () => {
 
 describe('RunReviewerComparison — published before, not in this version', () => {
   const dropped = (shown: number, coords = [{ instanceId: 'inst-1', fieldId: 'field-1' }]) =>
-    ({ before: { 'inst-1_field-1': 'Old answer' }, coords, shown });
+    ({ before: { 'inst-1_field-1': 'Old answer' }, coords, leftEmptyBy: new Map([['inst-1_field-1', ['user-a']]]), shown });
   const nothingAnswered = { divergentCoords: new Set<string>(), decisionCount: 0 };
   const table = (resolution: ComparisonResolution) => (
     <RunReviewerComparison
@@ -408,6 +408,18 @@ describe('RunReviewerComparison — published before, not in this version', () =
     rerender(table({ ...resolution, dropped: dropped(1) }));
     expect(screen.getByTestId('consensus-filter-dropped')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toHaveFocus();
+  });
+
+  it('says which reviewer left it empty, once the reviewers are revealed', () => {
+    const said = (peersRevealed: boolean) => {
+      const { unmount } = render(table({ ...buildResolution(nothingAnswered), peersRevealed, dropped: dropped(0) }));
+      fireEvent.click(screen.getByTestId('consensus-filter-dropped'));
+      const cells = within(screen.getByTestId('consensus-coord-inst-1_field-1')).queryAllByText('leftEmptyBy').length;
+      unmount();
+      return cells;
+    };
+    expect(said(false)).toBe(0);
+    expect(said(true)).toBe(1);
   });
 
   it('puts the published answer back with one click, and the filter goes with the last one', () => {

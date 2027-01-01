@@ -97,11 +97,13 @@ export interface ConsensusTraceContext {
   currentUserId: string | null;
 }
 
-/** Answers published before the reopen that nobody gave again. */
+/** Answers published before the reopen, with no answer in their place now. */
 export interface DroppedPublished {
   /** Every value published before, by `coordKey`. */
   before: Record<string, unknown>;
   coords: Coord[];
+  /** Who cleared their answer, by `coordKey`. */
+  leftEmptyBy: ReadonlyMap<string, readonly string[]>;
   /** Counts the asks to see them: each one shows them and goes to the first. */
   shown: number;
 }

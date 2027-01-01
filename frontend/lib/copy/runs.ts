@@ -54,7 +54,7 @@ export const runs = {
   reopenRevisionTitle: 'Reopen this article?',
   reopenRevisionEffect: 'The article leaves the export until it is published again.',
   reopenRevisionKeep: 'The form starts empty. Each question shows what was published, and you can keep all of it with one click.',
-  reopenRevisionDrop: 'What you do not keep or answer again leaves the article when you publish it again.',
+  reopenRevisionDrop: 'What nobody keeps or answers again leaves the article when it is published again.',
   finishTitle: 'Finish this article?',
   finishPublishTitle: 'Publish this article?',
   finishUnkept: '{{count}} published answers are not in your revision.',
@@ -64,6 +64,7 @@ export const runs = {
   finishEmptyToo: '{{count}} other questions have no answer.',
   finishEmptyTooOne: '1 other question has no answer.',
   finishUnkeptEffect: 'What you leave out is no longer part of the article when it is published.',
+  finishUnkeptTeamEffect: 'If nobody answers them, they leave the article when it is published.',
   finishEffect: 'You can still come back and answer until the answers are compared.',
   finishPublishEffect: 'You can reopen the article later to change your answers.',
   finishKeep: 'Keep them and finish',
@@ -77,10 +78,11 @@ export const runs = {
   // What comes after finishing, and who does it
   afterFinishYou: 'When everybody has finished, open this article again and start consensus.',
   afterFinishManager: 'When everybody has finished, a manager compares the answers and publishes.',
-  // Publishing alone, but somebody who left had answered
-  answersDifferTitle: 'Somebody else answered this article too',
-  answersDifferEffect: 'Some of their answers are different from yours. Choose the final answers, then publish.',
-  answersDifferConfirm: 'Choose the final answers',
+  // A step refused when the person had already opened another article
+  stepFailedElsewhere: 'The last step in the article you left did not go through. Open it again to go on.',
+  // Nobody else can answer now, but somebody did
+  othersLeftTitle: 'Somebody else worked on this article too',
+  othersLeftEffect: 'They can no longer answer here, but their work is kept. Compare it with yours, choose the final answers, then publish.',
   startConsensusTitle: 'Start consensus now?',
   startConsensusReady: 'Finished: {{ready}} of {{total}} reviewers.',
   startConsensusEffect: 'Nobody can change their answers after this, unless you reopen the form.',
@@ -170,6 +172,7 @@ export const runs = {
   reopening: 'Reopening…',
   // Reopened article: what was published, beside each question
   publishedBefore: 'Published before: {{value}}',
+  leftEmptyBy: 'Left empty by {{names}}',
   publishedKeep: 'Keep',
   publishedKeepLabel: 'Keep the published answer: {{question}}',
   publishedKeepAll: 'Keep all published answers ({{count}})',

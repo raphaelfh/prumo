@@ -93,6 +93,7 @@ class ExtractionReviewService:
         value: dict[str, Any] | None = None,
         rationale: str | None = None,
         enforce_contract: bool = True,
+        guarded: bool = False,
         expected_current_decision_id: UUID | None = None,
     ) -> ExtractionReviewerDecision:
         """Append one reviewer decision (and re-point the ReviewerState).
@@ -102,6 +103,12 @@ class ExtractionReviewService:
         (``ValueContractError``, 422). Only a system carry-over of an
         ALREADY-STORED value turns it off, so a template that changed after
         the fact cannot strand its own history.
+
+        ``guarded`` refuses to replace an answer its writer has not seen: the
+        reviewer's latest decision must be ``expected_current_decision_id``, and
+        None says that there is none yet. An answer that is stored already is
+        returned whatever was expected, so a retry whose reply got lost is none
+        the wiser.
         """
         if enforce_contract:
             # A carry-over copies a stored value, so the article has work already.
@@ -175,19 +182,16 @@ class ExtractionReviewService:
         latest = await self._decisions.get_latest_for_coord(
             run_id, reviewer_id, instance_id, field_id
         )
-        # A conditional write must match even when its payload would deduplicate.
-        # The run lock keeps this check and the append in one atomic transaction.
-        if expected_current_decision_id is not None and (
-            latest is None or latest.id != expected_current_decision_id
-        ):
-            raise DecisionConflictError()
-        if (
-            latest is not None
-            and latest.decision == decision_value
-            and latest.value == value
-            and latest.proposal_record_id == proposal_record_id
-        ):
+        same_answer = (
+            latest is not None and latest.decision == decision_value and latest.value == value
+        )
+        if latest is not None and same_answer and latest.proposal_record_id == proposal_record_id:
             return latest
+        # The run lock keeps this check and the append in one atomic transaction.
+        if guarded and (latest.id if latest else None) != expected_current_decision_id:
+            if latest is not None and same_answer and value is not None:
+                return latest
+            raise DecisionConflictError()
 
         record = ExtractionReviewerDecision(
             run_id=run_id,

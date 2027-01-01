@@ -41,6 +41,7 @@ const summary: ReviewerSummary = {
   divergentCoords: new Set(['inst-1_field-1']),
   filledCoords: new Set(['inst-1_field-1']),
   touchedCoords: new Set(['inst-1_field-1']),
+  leftEmptyBy: new Map(),
 };
 
 const entityTypes = [

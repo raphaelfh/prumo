@@ -322,19 +322,24 @@ describe('useExtractionSession', () => {
     });
   });
 
-  it('tells a reader whose article nobody has started apart from a failed open', async () => {
+  it('tells an article nobody has started, and one removed as a duplicate, apart from a failed open', async () => {
     const open = () => renderHook(
       () => useExtractionSession({projectId: 'proj-1', articleId: 'art-1', projectTemplateId: 'tpl-1'}),
       {wrapper: createWrapper().wrapper},
     );
     apiClientMock.mockRejectedValue(new ApiError('RUN_NOT_STARTED', 'Nobody has started.', 404));
     const reader = open();
-    await waitFor(() => expect(reader.result.current.notStarted).toBe(true));
+    await waitFor(() => expect(reader.result.current.noForm).toBe('not-started'));
     reader.unmount();
+
+    apiClientMock.mockRejectedValue(new ApiError('ARTICLE_REMOVED_DUPLICATE', 'Removed.', 409));
+    const removed = open();
+    await waitFor(() => expect(removed.result.current.noForm).toBe('removed'));
+    removed.unmount();
 
     apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'Gone', 404));
     const failed = open();
     await waitFor(() => expect(failed.result.current.error).toBe('Gone'));
-    expect(failed.result.current.notStarted).toBe(false);
+    expect(failed.result.current.noForm).toBeNull();
   });
 });

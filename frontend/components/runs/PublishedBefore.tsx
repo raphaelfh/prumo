@@ -19,7 +19,7 @@ interface PublishedBeforeValue {
   before: Record<string, unknown>;
   /** The caller's form, by `coordKey`. */
   values: Record<string, unknown>;
-  /** Those this person has neither kept, changed nor cleared. */
+  /** Those with no answer on the form now. */
   unkept: Coord[];
   /** Records the named values as the caller's own answers. */
   keep: (coordinates: Coord[]) => unknown;
@@ -67,7 +67,7 @@ export function PublishedBefore({ instanceId, field }: {
   );
 }
 
-/** One click for every published answer nobody has dealt with yet. Hidden when none is left. */
+/** One click for every published answer with no answer in its place. Hidden when none is left. */
 export function KeepAllPublished() {
   const context = useContext(PublishedBeforeCtx);
   const { readOnly } = useRunEditability();

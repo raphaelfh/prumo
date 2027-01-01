@@ -1,6 +1,7 @@
 """Run lifecycle service: create + advance stage with precondition checks."""
 
 import json
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -27,8 +28,11 @@ from app.models.extraction_workflow import (
     ExtractionReviewerDecision,
     ExtractionReviewerState,
 )
-from app.repositories.project_repository import ProjectMemberRepository
-from app.services.article_read_service import ArticleNotFoundError, hold_for_extraction
+from app.services.article_read_service import (
+    ArticleNotFoundError,
+    hold_for_extraction,
+    hold_run_for_work,
+)
 from app.services.extraction_consensus_service import ExtractionConsensusService
 from app.services.extraction_review_service import ExtractionReviewService
 from app.services.extraction_reviewer_ready_service import ExtractionReviewerReadyService
@@ -104,12 +108,6 @@ class DivergenceRationaleError(InvalidStageTransitionError):
     """A published judgment overrides its derived default with no rationale."""
 
 
-class AnswersDifferError(InvalidStageTransitionError):
-    """Reviewers gave different answers to a question and nobody settled it."""
-
-    CODE = "ANSWERS_DIFFER"
-
-
 class PublishedValuesDroppedError(InvalidStageTransitionError):
     """The revision would leave published answers out, more than the person agreed to.
 
@@ -128,7 +126,7 @@ class PublishedValuesDroppedError(InvalidStageTransitionError):
 
 
 class NotAloneError(InvalidStageTransitionError):
-    """``finish_and_publish`` in a project where somebody else can answer too."""
+    """``finish_and_publish`` on an article somebody else can answer, or did."""
 
     CODE = "NOT_ALONE"
     STATUS = 409
@@ -285,8 +283,9 @@ class RunLifecycleService:
             # authoritative side. Quality-assessment runs keep the
             # consensus-only rule above — their finalize semantics are out of
             # scope for this decision. See ADR 0009.
+            answered = await self._filled_coords(run.id)
             if run.kind == TemplateKind.EXTRACTION.value:
-                missing = await self._find_unfilled_required_coords(run)
+                missing = await self._find_unfilled_required_coords(run, answered)
                 if missing:
                     raise IncompleteFinalizeError(
                         "Not published. Required questions without a final answer: "
@@ -295,7 +294,7 @@ class RunLifecycleService:
             # Kind-neutral by construction: a template with no derived spec exits first.
             if blocked := await divergence_rationale_failure(self.db, run):
                 raise DivergenceRationaleError(blocked)
-            dropped = await dropped_published_count(self.db, run)
+            dropped = await dropped_published_count(self.db, run, answered=answered)
             if dropped > drop_published:
                 raise PublishedValuesDroppedError(dropped)
         run.stage = target
@@ -310,26 +309,29 @@ class RunLifecycleService:
     async def finish_and_publish(
         self, *, run_id: UUID, user_id: UUID, drop_published: int = 0
     ) -> tuple[ExtractionRun, int]:
-        """Mark ready, consensus and publish in one step, for the only person who can answer.
+        """Mark ready, consensus and publish in one step, for somebody who works on it alone.
 
         The same three steps with the same gates: a refusal of any of them leaves the run as
-        it was. Refused while somebody else in the project can answer, whether or not they did:
-        their work is compared first.
+        it was. Refused while somebody else can answer, or did before they left
+        (``others_on_runs``): their work is compared first.
         """
+        await hold_run_for_work(self.db, run_id)
         run = await load_run_for_update(self.db, run_id)
         if run is None:
             raise ValueError(RUN_NOT_FOUND_MESSAGE)
         if run.stage != ExtractionRunStage.EXTRACT.value:
             raise InvalidStageTransitionError(moved_on_message(run.stage))
-        if await ProjectMemberRepository(self.db).count_reviewer_capable(run.project_id) != 1:
+        ready = ExtractionReviewerReadyService(self.db)
+        others = await ready.others_on_runs(
+            project_id=run.project_id, user_id=user_id, run_ids=[run_id]
+        )
+        if others[run_id] != "none":
             raise NotAloneError(
-                "Somebody else can answer in this project too. Finish your part, "
-                "and the answers are compared before they are published."
+                "Not published. Somebody else works on this article too, or did before, "
+                "so the answers are compared first."
             )
         async with self.db.begin_nested():
-            await ExtractionReviewerReadyService(self.db).mark_ready(
-                run_id=run_id, reviewer_id=user_id, is_ready=True
-            )
+            await ready.mark_ready(run_id=run_id, reviewer_id=user_id, is_ready=True)
             await self.advance_stage(
                 run_id=run_id, target_stage=ExtractionRunStage.CONSENSUS, user_id=user_id
             )
@@ -362,7 +364,7 @@ class RunLifecycleService:
             raise InvalidStageTransitionError(moved_on_message(run.stage))
         to_publish, unresolved = await self._agreed_unpublished_values(run)
         if unresolved:
-            raise AnswersDifferError(
+            raise InvalidStageTransitionError(
                 "Not published. Questions with different answers still to settle: "
                 f"{len(unresolved)}. Settle each one, then publish."
             )
@@ -435,7 +437,9 @@ class RunLifecycleService:
                 unresolved.add(coord)
         return to_publish, list(unresolved)
 
-    async def _find_unfilled_required_coords(self, run: ExtractionRun) -> list[tuple[UUID, UUID]]:
+    async def _find_unfilled_required_coords(
+        self, run: ExtractionRun, filled: Collection[tuple[UUID, UUID]]
+    ) -> list[tuple[UUID, UUID]]:
         """Return ``(instance_id, field_id)`` for every required field that
         lacks a resolved value on this run.
 
@@ -467,8 +471,6 @@ class RunLifecycleService:
                 )
             )
         ).all()
-
-        filled = await self._filled_coords(run.id)
 
         missing: list[tuple[UUID, UUID]] = []
         for instance_id, entity_type_id in instance_rows:

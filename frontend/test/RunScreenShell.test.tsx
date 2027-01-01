@@ -38,6 +38,7 @@ vi.mock("@prumo/pdf-viewer", async () => {
 
 import { apiClient } from "@/integrations/api";
 import { setManagerReviewVisibility } from "@/services/hitlConfigService";
+import { useRunEditability } from "@/components/runs/RunEditabilityContext";
 import { RunScreenShell } from "@/components/runs/RunScreenShell";
 import { SidebarProvider } from "@/contexts/SidebarContext";
 import { useRunLifecycleScreen, type RunWorklist } from "@/hooks/runs/useRunLifecycleScreen";
@@ -93,6 +94,7 @@ function Harness({ kind, view, permissions, worklist, progress, values }: Harnes
     unkept: [],
     keepPublished: async () => true,
     goToNextGap: () => null,
+    goToFirst: () => undefined,
     projectId: "p1",
     runId: view.run.id,
     runDetail: view,
@@ -120,10 +122,14 @@ function Harness({ kind, view, permissions, worklist, progress, values }: Harnes
       progress={progress}
       values={values}
       ai={{ pendingCount: 0, canExtract: false, extracting: false, onExtract: vi.fn(), onOpenSuggestions: vi.fn() }}
-      formPanel={<div data-testid="form-panel" />}
+      formPanel={<FormProbe />}
       consensus={null}
     />
   );
+}
+
+function FormProbe() {
+  return <div data-testid="form-panel" data-readonly={useRunEditability().readOnly} />;
 }
 
 function makeWorklist(currentId = "art-2", articles = ARTICLES): RunWorklist {
@@ -255,6 +261,14 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     it("a reviewer whose form got locked reads why and by what step", () => {
       renderShell(kind, { view: makeRunView({ run: { stage: "consensus" } }) });
       expect(screen.getByTestId(`${kind}-locked-notice`)).toHaveTextContent(/^Consensus has started, so your answers are locked/);
+    });
+
+    it("an article removed as a duplicate says why nothing can be typed, and offers no step", () => {
+      renderShell(kind, { view: makeRunView({ article_removed: true, others: "team" }), permissions: ARBITRATOR,
+        values: { ...noValues, saveState: "error" as const } });
+      expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/^This article was removed as a duplicate, so it takes no answers/);
+      expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", "true");
+      expect(screen.queryByRole("button", { name: /^(finish|start consensus|try again)/i })).toBeNull();
     });
 
     it("the published banner's Reopen asks first and says the article leaves the export", async () => {

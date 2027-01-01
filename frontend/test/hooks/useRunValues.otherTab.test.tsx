@@ -39,6 +39,12 @@ const store = (field: string, value: Record<string, unknown>, instance = 'i') =>
   stored.push(decision);
   return decision;
 };
+/** As the server keeps it: a typed number is the number, its unit beside it. */
+const canon = (value: Record<string, unknown>) => {
+  const inner = value.value as {value: unknown; unit: string} | string | null;
+  const [typed, rest] = inner && typeof inner === 'object' && 'unit' in inner ? [inner.value, {unit: inner.unit}] : [inner, {}];
+  return {...value, ...rest, value: typeof typed === 'string' && /^\d+$/.test(typed) ? Number(typed) : typed};
+};
 const headOf = (body: Body) => stored.filter(d => d.instance_id === body.instance_id && d.field_id === body.field_id).at(-1);
 
 beforeEach(() => {
@@ -51,10 +57,13 @@ beforeEach(() => {
       requests.push(body);
       if (network === 'down') return HttpResponse.json({ok: false, error: {code: 'X', message: 'no'}}, {status: 503});
       if (stage !== 'extract') return HttpResponse.json({ok: false, error: {code: 'BAD_REQUEST', message: 'stage'}}, {status: 400});
-      if (body.expected_current_decision_id && body.expected_current_decision_id !== headOf(body)?.id) {
+      const head = headOf(body);
+      const value = canon(body.value!);
+      const same = !!head && JSON.stringify(head.value) === JSON.stringify(value);
+      if (!same && body.expected_current_decision_id !== undefined && body.expected_current_decision_id !== (head?.id ?? null)) {
         return HttpResponse.json({ok: false, error: {code: 'DECISION_CONFLICT', message: 'changed'}}, {status: 409});
       }
-      const decision = store(body.field_id, body.value!, body.instance_id);
+      const decision = same ? head : store(body.field_id, value, body.instance_id);
       return network === 'answer lost' ? HttpResponse.error() : HttpResponse.json({ok: true, data: decision});
     }),
   );
@@ -143,6 +152,16 @@ describe('a newer answer from another tab', () => {
     expect(form.result.current.conflicted).toBe(true);
   });
 
+  it('nor where this page never heard of it: a first answer given in both tabs', async () => {
+    const form = open();
+    store('a', {value: 'from tab B'});
+    form.type('from tab A');
+    await waitFor(() => expect(form.result.current.saveState).toBe('error'));
+    expect(answers()).toEqual(['from tab B']);
+    expect(form.result.current.conflicted).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(extraction.reviewDecisionConflict);
+  });
+
   it('typing the old answer back is still not the newer one: the person is asked', async () => {
     store('a', {value: 'old'});
     const form = open(read(), 60_000);
@@ -178,6 +197,55 @@ describe('a newer answer from another tab', () => {
     });
     await act(async () => {await form.result.current.saveNow();});
     expect(requests.map(r => `${r.instance_id}_${r.field_id}`).sort()).toEqual(['added_a', 'kept_b']);
+  });
+});
+
+describe('a step on an answer that another tab changed', () => {
+  const ai = {id: 'p1', instanceId: 'i', fieldId: 'a', value: 'AI'};
+  /** The screen reads the run again on its own; here it is fed what the server holds. */
+  const taken = async (form: ReturnType<typeof open>, step: () => Promise<boolean>) => {
+    vi.mocked(toast.error).mockClear();
+    await act(async () => {expect(await step()).toBe(false);});
+    await form.refetch();
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[extraction.reviewAnswerNewer]]);
+    expect(form.result.current).toMatchObject({conflicted: false, error: null});
+    expect(form.result.current.values.i_a).toBe('newer');
+  };
+
+  it('Undo shows the newer answer, forgets its steps, and the one before on another question still works', async () => {
+    const form = open();
+    form.type('other', 'b');
+    await settle();
+    for (const typed of ['one', 'two']) {
+      form.type(typed);
+      await settle();
+    }
+    store('a', {value: 'newer'});
+    await taken(form, () => form.result.current.undoLatestLocalDecision());
+    expect(form.result.current.undoTarget?.fieldId).toBe('b');
+    await act(async () => {expect(await form.result.current.undoLatestLocalDecision()).toBe(true);});
+    form.type('after it');
+    await settle();
+    expect(answers()).toEqual(['other', 'one', 'two', 'newer', null, 'after it']);
+  });
+
+  it('Redo does the same', async () => {
+    const form = open();
+    form.type('one');
+    await settle();
+    await act(async () => {await form.result.current.undoLatestLocalDecision();});
+    store('a', {value: 'newer'});
+    await taken(form, () => form.result.current.redoLatestLocalDecision());
+    expect(form.result.current).toMatchObject({canRedo: false, canUndo: false});
+  });
+
+  it.each([true, false])('Accept does the same, known or not that there was an answer (%s), and works the next time', async known => {
+    if (known) store('a', {value: 'old'});
+    const form = open();
+    store('a', {value: 'newer'});
+    await taken(form, () => form.result.current.acceptProposal(ai));
+    await act(async () => {expect(await form.result.current.acceptProposal(ai)).toBe(true);});
+    expect(answers()).toEqual([...(known ? ['old'] : []), 'newer', 'AI']);
   });
 });
 
@@ -223,6 +291,39 @@ describe('a refetch around this tab\'s own writes', () => {
     expect(answers()).toEqual(['old', 'typed', 'typed on']);
   });
 
+  it.each([
+    ['a number', '5', 5],
+    ['a number with its unit', {value: '5', unit: 'mg'}, 5],
+    ['a cleared answer', null, null],
+  ])('%s stored without its answer arriving is no conflict either', async (_what, typed, kept) => {
+    store('a', {value: 3});
+    const form = open();
+    network = 'answer lost';
+    form.type(typed);
+    await waitFor(() => expect(form.result.current.saveState).toBe('error'));
+    network = 'up';
+    await act(async () => {await form.result.current.saveNow();});
+    expect(answers()).toEqual([3, kept]);
+    expect(form.result.current.conflicted).toBe(false);
+  });
+
+  it.each([false, true])('typing on after a save whose answer was lost is no conflict (the run re-read: %s)', async reread => {
+    const form = open();
+    network = 'answer lost';
+    form.type('5');
+    await waitFor(() => expect(form.result.current.saveState).toBe('error'));
+    network = 'up';
+    if (reread) await form.refetch();
+    form.type('52');
+    await act(async () => {await form.result.current.saveNow();});
+    expect(answers()).toEqual([5, 52]);
+    expect(form.result.current.conflicted).toBe(false);
+    form.type('7');
+    store('a', {value: 'from tab B'});
+    await act(async () => {await expect(form.result.current.saveNow()).rejects.toThrow();});
+    expect(answers()).toEqual([5, 52, 'from tab B']);
+  });
+
   it('a save whose answer was lost is settled once the refetch shows it stored', async () => {
     const form = open();
     network = 'answer lost';
@@ -234,6 +335,14 @@ describe('a refetch around this tab\'s own writes', () => {
     expect(answers()).toEqual(['typed']);
     expect(useLeaveGuardStore.getState().pages).toEqual([]);
   });
+});
+
+it('an accept after the article moved on stops all saving, and that reads as not saved', async () => {
+  const form = open();
+  stage = 'consensus';
+  await act(async () => {expect(await form.result.current.acceptProposal({id: 'p1', instanceId: 'i', fieldId: 'a', value: 'AI'})).toBe(false);});
+  expect(form.result.current).toMatchObject({conflicted: true, saveState: 'error', error: extraction.reviewDecisionTooLate});
+  expect(vi.mocked(toast.error).mock.calls).toEqual([[extraction.reviewDecisionTooLate]]);
 });
 
 describe('leaving, and an article that moved on', () => {

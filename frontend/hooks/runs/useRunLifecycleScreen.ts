@@ -22,7 +22,6 @@ import { toast } from 'sonner';
 
 import { useReviewerSummary, type ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
 import { useRunReviewers } from '@/hooks/runs/useRunReviewers';
-import { useProjectMembers } from '@/hooks/hitl/useProjectMembers';
 import { useProjectWorklist } from '@/hooks/shared/useProjectArticlesQuery';
 import { useScopeSelection } from '@/hooks/shared/useScopeSelection';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
@@ -41,7 +40,6 @@ import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
 import { unkeptPublished } from '@/lib/runs/unkeptPublished';
 import { nextStepFor } from '@/lib/runs/nextStep';
 import {
-  answersDifferQuestion,
   finalizeQuestion,
   reopenRevisionQuestion,
   reopenToExtractQuestion,
@@ -49,7 +47,6 @@ import {
   startConsensusQuestion,
   type RunQuestion,
 } from '@/lib/runs/runQuestions';
-import { projectKeys } from '@/lib/query-keys';
 import { runScreenSpec, type RunScreenKind } from '@/lib/runs/runScreenKind';
 import { fetchRunView, runLifecycleService } from '@/services/runLifecycleService';
 import { setManagerReviewVisibility } from '@/services/hitlConfigService';
@@ -173,9 +170,9 @@ export type UseRunLifecycleScreenArgs = KindTerms & {
   currentUserId: string;
   /** The caller's form, by `coordKey`. */
   values: Record<string, unknown>;
-  /** Published before the reopen, and neither kept, changed nor cleared by the caller. */
+  /** Published before the reopen, and with no answer on the caller's form. */
   unkept: Coord[];
-  /** Records published values as the caller's own answers; false when that failed. */
+  /** Records published values as the caller's own answers; false when that failed, which it says itself. */
   keepPublished: (coordinates: Coord[]) => Promise<boolean>;
   /** Flush pending autosave; rejects when the flush failed. */
   saveNow: () => Promise<unknown>;
@@ -193,6 +190,8 @@ export type UseRunLifecycleScreenArgs = KindTerms & {
   finalizedRunId?: string | null;
   /** Goes to the next question with no answer, the required ones first, and names it. */
   goToNextGap: () => RunGap | null;
+  /** Goes to the first of these questions, in the order of the form. */
+  goToFirst: (questions: readonly Coord[]) => void;
 };
 
 /**
@@ -266,9 +265,10 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // as far as the caller may know it. Somebody who answered and then left the
   // project is no longer waited for, and still took part.
   const expectedReviewerCount = runDetail?.reviewer_count ?? 0;
-  const nextStep = nextStepFor(useProjectMembers(projectId).data, currentUserId);
-  // Finishing and publishing are one step for somebody nobody else works with.
-  const alone = nextStep === 'publish' && permissions.canResolveConflicts;
+  const others = runDetail?.others;
+  const nextStep = nextStepFor(others);
+  // Finishing and publishing are one step where nobody else works, or worked.
+  const alone = others === 'none';
   // Where every coordinate stands: the one source of each count below.
   const resolution = deriveConsensusResolution({
     consensusDecisions: runDetail?.consensus_decisions ?? [],
@@ -278,11 +278,12 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     participantCount: reviewerSummary.reviewers.length,
     requiredCoords,
   });
-  // What a reopened article had published, and nobody answered or settled since:
-  // publishing now would drop it.
+  // What a reopened article had published and no answer holds now: publishing would drop it.
+  // The server counts the same (`published_dropped_gate.py`).
   const publishedBefore = runDetail && inConsensusStage ? publishedBeforeMap(runDetail) : {};
-  const dropped = unkeptPublished(publishedBefore, (key) =>
-    reviewerSummary.decisionsByCoord.has(key) || resolution.resolvedByCoord.has(key));
+  const settled = new Set((runDetail?.published_states ?? [])
+    .filter((p) => !isValueEmpty(p.value)).map((p) => coordKey(p.instance_id, p.field_id)));
+  const dropped = unkeptPublished(publishedBefore, (key) => reviewerSummary.filledCoords.has(key) || settled.has(key));
   const unkeptKeys = new Set(args.unkept.map((c) => coordKey(c.instanceId, c.fieldId)));
   const isUnkept = (q: Coord) => unkeptKeys.has(coordKey(q.instanceId, q.fieldId));
   // Required, empty, and published before: keeping the published answers fills them.
@@ -294,7 +295,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     required: Math.max(expectedReviewerCount, reviewerSummary.reviewers.length),
     unresolved: resolution.conflictCount,
     toResolve: resolution.needsAttentionCount,
-    ...(stage === 'extract' && !alone ? { ready: readyCount, readyTotal: expectedReviewerCount } : {}),
+    ...(stage === 'extract' && !alone && others !== 'left' ? { ready: readyCount, readyTotal: expectedReviewerCount } : {}),
   };
   // The caller already flagged themselves ready.
   const isReady = (runDetail?.reviewers_ready ?? []).includes(currentUserId);
@@ -320,9 +321,12 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // A refetch failure after a successful command is not the command's failure.
   const reread = () =>
     Promise.all([invalidateRun(), refreshReaders?.()]).catch(() => undefined);
-  // A step refused: say the server's reason, and show the run as it is now.
+  // The person went to another article, or closed the page, while a step ran.
+  const wentElsewhere = () => currentScreen()?.runId !== runId;
+  // A step refused: say the server's reason, and show the run as it is now. On
+  // another article the reason would read as that article's.
   const toastFailure = (fallback: string) => async (err: unknown) => {
-    toast.error(errorMessage(err, fallback));
+    toast.error(wentElsewhere() ? t('runs', 'stepFailedElsewhere') : errorMessage(err, fallback));
     await reread();
     return false;
   };
@@ -332,20 +336,23 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const [compareChosen, setCompareChosen] = useState(false);
 
   // ---- The question before a step other people feel ----
-  const [question, setQuestion] = useState<RunQuestion | null>(null);
+  const [asked, setAsked] = useState<{ runId: string | null; question: RunQuestion } | null>(null);
   const ask = (
     text: Omit<RunQuestion, 'onConfirm'> | null,
     onConfirm: () => void | Promise<void>,
   ): void | Promise<void> => {
     if (!text) return onConfirm();
     const closing = (act: () => void | Promise<void>) => () => {
-      setQuestion(null);
+      setAsked(null);
       return act();
     };
-    setQuestion({
-      ...text,
-      onConfirm: closing(onConfirm),
-      others: text.others?.map((other) => (other.shows ? other : { ...other, onSelect: closing(other.onSelect) })),
+    setAsked({
+      runId,
+      question: {
+        ...text,
+        onConfirm: closing(onConfirm),
+        others: text.others?.map((other) => (other.shows ? other : { ...other, onSelect: closing(other.onSelect) })),
+      },
     });
     return undefined;
   };
@@ -389,27 +396,20 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       return;
     }
     const droppedNow = droppedCount(failure.err);
-    if (droppedNow !== null) {
-      await reread();
-      const text = finalizeQuestion({ participants: 0, expected: 0, singleFiller: 0, unanswered: 0, dropped: droppedNow });
-      void ask(text, () => exclusive(() => publish(call, droppedNow)));
-    } else if (failure.err instanceof ApiError && failure.err.code === 'ANSWERS_DIFFER' && stage === 'extract') {
-      void ask(answersDifferQuestion(), () => exclusive(openConsensus));
-    } else {
-      // Somebody may have joined since the team was read.
-      void queryClient.invalidateQueries({ queryKey: projectKeys.members(projectId ?? '') });
+    if (droppedNow !== null) await reread();
+    if (droppedNow === null || wentElsewhere()) {
       await toastFailure(t('extraction', 'errors_advanceFailed'))(failure.err);
+      return;
     }
+    const text = finalizeQuestion({ participants: 0, expected: 0, singleFiller: 0, unanswered: 0, dropped: droppedNow });
+    void ask(text, () => exclusive(() => publish(call, droppedNow)));
   };
 
   /** Finishes, keeping the published answers or leaving `drop` of them out. */
   const finish = (choice: { keep: Coord[] } | { drop: number }) =>
     exclusive(async () => {
       if (!runId || !(await flushed())) return;
-      if ('keep' in choice && choice.keep.length > 0 && !(await args.keepPublished(choice.keep))) {
-        toast.error(t('extraction', 'reviewDecisionSaveFailed'));
-        return;
-      }
+      if ('keep' in choice && choice.keep.length > 0 && !(await args.keepPublished(choice.keep))) return;
       if (!alone) {
         await markReady(runId);
         return;
@@ -419,25 +419,29 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
         'drop' in choice ? choice.drop : 0,
       );
     });
-  const showNextGap = () => {
-    // The compare view covers the form: close it first, so the question is there to go to.
-    flushSync(() => setCompareChosen(false));
-    return args.goToNextGap();
-  };
+  // The compare view covers the form: close it first, so the question is there to go to.
+  const showForm = () => flushSync(() => setCompareChosen(false));
   const askFinish = (): void | Promise<void> => {
-    const left = { unkept: args.unkept.length, empty: args.empty.filter((q) => !isUnkept(q)).length };
+    const empty = args.empty.filter((q) => !isUnkept(q));
+    const left = { unkept: args.unkept.length, empty: empty.length };
     const text = isReady && !alone ? null : finishQuestion(left, alone);
     if (!text) return finish({ drop: 0 });
-    const others: RunQuestion['others'] = [];
+    const choices: RunQuestion['others'] = [];
     // A required question stays owed without them, and nothing publishes then.
     if (left.unkept > 0 && (kind === 'qa' || requiredToKeep === 0)) {
-      others.push({
+      choices.push({
         label: alone ? t('runs', 'publishWithout') : t('runs', 'finishWithout'),
         onSelect: () => finish({ drop: left.unkept }),
       });
     }
-    if (left.empty > 0) others.push({ label: t('runs', 'showFirstEmpty'), onSelect: () => void showNextGap(), shows: true });
-    return ask({ ...text, others }, () => finish({ keep: args.unkept }));
+    if (left.empty > 0) {
+      const show = () => {
+        showForm();
+        args.goToFirst(empty);
+      };
+      choices.push({ label: t('runs', 'showFirstEmpty'), onSelect: show, shows: true });
+    }
+    return ask({ ...text, others: choices }, () => finish({ keep: args.unkept }));
   };
 
   // "Start consensus" (arbitrator): EXTRACT → CONSENSUS, at will (ADR-0015);
@@ -456,7 +460,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   const startConsensus = () =>
     ask(
-      startConsensusQuestion({ ready: readyCount, expected: expectedReviewerCount }),
+      startConsensusQuestion({ ready: readyCount, expected: expectedReviewerCount, othersLeft: others === 'left' }),
       () => exclusive(openConsensus),
     );
 
@@ -472,10 +476,10 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       unanswered: args.kind === 'qa' ? args.unanswered : 0,
       dropped: dropped.length,
     });
-    const others = dropped.length > 0
+    const choices = dropped.length > 0
       ? [{ label: t('runs', 'finalizeShowDropped'), onSelect: () => setDroppedShown((n) => n + 1), shows: true }]
       : undefined;
-    return ask(text && { ...text, others }, () =>
+    return ask(text && { ...text, others: choices }, () =>
       exclusive(async () => {
         if (!runId) return;
         await publish((drop) => runLifecycleService.approveFinalize(runId, { drop_published: drop }), dropped.length);
@@ -494,7 +498,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   };
 
   const onFinishBlocked = () => {
-    const gap = showNextGap();
+    showForm();
+    const gap = args.goToNextGap();
     const left = t('runs', 'finishBlocked').replace('{{count}}', String(ownOwed));
     toast.info(left, gap ? { description: t('runs', 'nextGap').replace('{{field}}', gap.label).replace('{{place}}', gap.place) } : undefined);
   };
@@ -502,15 +507,16 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // POST /ready and /reopen need the reviewer capability, which every role but
   // viewer has. Nothing is offered before the first permissions read settles;
   // after a failed one the server decides, so a reviewer can still finish.
+  const closed = !!runDetail?.article_removed;
   const canReview = permissions.roleKnown
     ? permissions.userRole !== 'viewer'
     : permissions.error !== null;
-  const transition: StageTransition | null = buildTransition({
+  const transition: StageTransition | null = closed ? null : buildTransition({
     kind,
     stage,
     canResolveConflicts: permissions.canResolveConflicts,
     canReview,
-    alone,
+    others,
     own: { isReady, hasAnswers: Object.values(args.values).some((v) => !isValueEmpty(v)), left: ownOwed },
     readyCount,
     consensus: {
@@ -574,6 +580,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     permissions.userRole === 'manager' &&
     permissions.isBlindMode &&
     stage === 'extract' &&
+    !alone &&
     !runDetail?.peers_revealed;
   const onReveal = () => {
     void setManagerReviewVisibility(projectId ?? '', spec.reviewKind, true)
@@ -591,8 +598,10 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // caller may see peers AND peers exist. The consensus stage's resolve table
   // is the only compare surface there, so the toggle would be a dead control.
   const showPeerIdentity = !!runDetail?.peers_revealed || permissions.canSeeOthers;
-  const compareAvailable =
-    showPeerIdentity && reviewerSummary.decisionsByCoord.size > 0 && !inConsensusStage;
+  // On a published article a person's own answers stand beside the published ones.
+  const answers = [...reviewerSummary.decisionsByCoord.values()].flat();
+  const somethingToCompare = answers.some((d) => d.reviewer_id !== currentUserId) || (finalized && !alone && answers.length > 0);
+  const compareAvailable = showPeerIdentity && somethingToCompare && !inConsensusStage;
 
   return {
     kind,
@@ -605,13 +614,13 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     showPeerIdentity,
     transition,
     /** The step waiting for an answer, or null. */
-    question,
-    dismissQuestion: () => setQuestion(null),
+    question: asked && asked.runId === runId ? asked.question : null,
+    dismissQuestion: () => setAsked(null),
     /** Nobody else works on this article: no word about the others, or about comparing. */
     alone,
     /** Set while the arbitrator may start consensus and the header's primary is something else. */
     startConsensus:
-      stage === 'extract' && !alone && permissions.canResolveConflicts && transition?.onAdvance !== startConsensus
+      stage === 'extract' && !alone && !closed && permissions.canResolveConflicts && transition?.onAdvance !== startConsensus
         ? () => void startConsensus()
         : undefined,
     /** Consensus runs without this caller: their answers are locked, and the screen says why. */
@@ -628,8 +637,8 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     },
     consensus: {
       resolution,
-      /** What was published before the reopen and nobody's answer holds now; `shown` counts the asks to see it. */
-      dropped: { before: publishedBefore, coords: dropped, shown: droppedShown },
+      /** What was published before the reopen and no answer holds now, and who left it empty; `shown` counts the asks to see it. */
+      dropped: { before: publishedBefore, coords: dropped, leftEmptyBy: reviewerSummary.leftEmptyBy, shown: droppedShown },
       onSelectExisting: (p: { instanceId: string; fieldId: string; decisionId: string }) =>
         resolve({
           instance_id: p.instanceId,

@@ -6,11 +6,22 @@ import { t } from '@/lib/copy';
 export const isEntryRemoved = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'ENTRY_REMOVED';
 
+/** The article was removed as a duplicate before any work on it was stored: it takes none (the run view's
+ * `article_removed` says the same, and closes the form). */
+export const isArticleRemoved = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'ARTICLE_REMOVED_DUPLICATE';
+
+/** No later try of ANY answer can work: the person may not write here any more (403: they left the project,
+ * or are a viewer now), the run is gone (404), or its article was removed. What ends one answer alone
+ * (`isEntryRemoved`) is not in here; every other refusal is tried again. */
+export const isFinalRefusal = (error: unknown): boolean =>
+  isArticleRemoved(error) || (error instanceof ApiError && (error.status === 403 || error.status === 404));
+
 /** What `ensure_project_reviewer` answers a member who may only read. The refusal has no code of its own. */
 const VIEWER_REFUSAL = 'Reviewer role required';
 
-/** Says what is known: the role changed, or, for any other refusal, each thing it can be. */
+/** Says what is known: the article or the role, or, for any other refusal, each thing it can be. */
 export const finalSaveText = (error: unknown): string =>
-  t('extraction', error instanceof ApiError && error.status === 403 && error.message === VIEWER_REFUSAL
+  isArticleRemoved(error) ? t('extraction', 'errors_articleRemoved') : t('extraction', error instanceof ApiError && error.status === 403 && error.message === VIEWER_REFUSAL
     ? 'errors_saveViewerNow'
     : 'errors_saveNoLongerPossible');

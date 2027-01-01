@@ -97,16 +97,24 @@ async def hold_for_extraction(db: AsyncSession, *, project_id: UUID, article_id:
     """
     await ProjectRepository(db).settings_for_share(project_id)
     await owned_article(db, project_id=project_id, article_id=article_id)
-    if await DuplicateRepository(db).removed_without_extraction_work(
-        project_id=project_id, article_ids=[article_id]
-    ):
+    if await closed_as_duplicate(db, project_id=project_id, article_id=article_id):
         raise ArticleRemovedDuplicateError()
+
+
+async def closed_as_duplicate(db: AsyncSession, *, project_id: UUID, article_id: UUID) -> bool:
+    """Whether the article was removed as a duplicate before work on it began: it takes none."""
+    return bool(
+        await DuplicateRepository(db).removed_without_extraction_work(
+            project_id=project_id, article_ids=[article_id]
+        )
+    )
 
 
 async def hold_run_for_work(db: AsyncSession, run_id: UUID) -> None:
     """:func:`hold_for_extraction` for the article of a run, before the run itself is locked.
 
-    Every writer of an answer, a proposal or a final answer calls it: that is when work starts.
+    Every writer of an answer, a proposal or a final answer calls it, and so does finishing: that is
+    when work starts.
     A missing run is left to ``open_run_for_write``, which refuses it.
     """
     at = (

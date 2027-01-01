@@ -28,7 +28,7 @@ import type {ListScope} from '@/lib/scope';
 
 const IDS = ['todo', 'opened', 'wip', 'mine', 'consensus', 'pub1', 'pub2', 'pub3'];
 const facts = (stage: string | null, values: unknown[] = [], finished = false, ready: boolean | null = null) =>
-  ({stage, finished_by_caller: finished, ready_to_compare: ready, instances: [{id: 'i'}], values});
+  ({stage, finished_by_caller: finished, ready_to_compare: ready, others: null, instances: [{id: 'i'}], values});
 const read = (over: object = {}) => ({
   valuesByArticle: new Map([
     ['opened', facts('extract')],
