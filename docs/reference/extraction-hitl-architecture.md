@@ -784,6 +784,10 @@ Both flows open a session through the unified
 - `kind=extraction` with `project_template_id` → no clone, just opens
   or resumes a Run on the existing project template.
 
+That is for whoever can review. A viewer opens the same address and creates
+nothing: 200 with the run that stands, or a typed 404 `RUN_NOT_STARTED` while
+nobody has started the article (`HITLSessionService.read_existing`).
+
 Every field change becomes a per-user `edit` `ReviewerDecision`, as in
 extraction. As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage
 flow instead of a one-shot publish: reviewers signal readiness ("Finish

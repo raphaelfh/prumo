@@ -334,6 +334,9 @@ guard that drifted or was never made.
   consensus; a count of it asks that function.
 - **Who may move an article on** (`POST /runs/{id}/advance`): to `extract`, whoever can review;
   to any later step, whoever may settle differences (`ensure_project_arbitrator`).
+- **Opening an article** (`POST /hitl/sessions`): whoever can review opens or resumes its run;
+  a viewer reads the run that stands (`HITLSessionService.read_existing`, 404 `RUN_NOT_STARTED`
+  when there is none) and creates nothing.
 - **Whether an article takes entry changes now** → `extraction_run_write.hold_open_for_entries`:
   adding and renaming an entry answer one 409 `ENTRIES_CLOSED` while its run is being compared,
   published or cancelled, for everybody, under the run lock.

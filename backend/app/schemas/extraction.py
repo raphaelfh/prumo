@@ -436,6 +436,8 @@ class ExtractionErrorCode(str, Enum):
     - ``ENTRY_REMOVED``    — an answer was sent for an entry that is no longer
       in the article (``EntryRemovedError``, 409). It was not saved, and
       sending it again cannot save it.
+    - ``RUN_NOT_STARTED``  — somebody who can only read opened an article that
+      has no run yet (``RunNotStartedError``, 404). Nothing was created.
     - ``RUN_BUSY``         — the coordinate's live run is in consensus, which
       accepts no new AI proposals (``RunWriteError.run_busy``; enqueue-time
       refusal is a 409 ``RunBusyError``), e.g. the run reached consensus
@@ -455,6 +457,7 @@ class ExtractionErrorCode(str, Enum):
     ENTRY_KEY_DUPLICATE = "ENTRY_KEY_DUPLICATE"
     ENTRIES_CLOSED = "ENTRIES_CLOSED"
     ENTRY_REMOVED = "ENTRY_REMOVED"
+    RUN_NOT_STARTED = "RUN_NOT_STARTED"
     RUN_BUSY = "RUN_BUSY"
     RUN_FINALIZED = "RUN_FINALIZED"
     EXTRACTION_FAILED = "EXTRACTION_FAILED"

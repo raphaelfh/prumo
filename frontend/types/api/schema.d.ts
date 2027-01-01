@@ -520,6 +520,9 @@ export interface paths {
          *     Re-calling reuses the existing in-flight Run instead of forking a new
          *     one. A finalized Run is returned read-only — the client should call the
          *     reopen endpoint to start a revision.
+         *
+         *     A member who can only read gets what is there and creates nothing: 200 with
+         *     the run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.
          */
         post: operations["open_hitl_session_api_v1_hitl_sessions_post"];
         delete?: never;
@@ -8674,6 +8677,8 @@ export interface components {
          *     - ``ENTRY_REMOVED``    — an answer was sent for an entry that is no longer
          *       in the article (``EntryRemovedError``, 409). It was not saved, and
          *       sending it again cannot save it.
+         *     - ``RUN_NOT_STARTED``  — somebody who can only read opened an article that
+         *       has no run yet (``RunNotStartedError``, 404). Nothing was created.
          *     - ``RUN_BUSY``         — the coordinate's live run is in consensus, which
          *       accepts no new AI proposals (``RunWriteError.run_busy``; enqueue-time
          *       refusal is a 409 ``RunBusyError``), e.g. the run reached consensus
@@ -8685,7 +8690,7 @@ export interface components {
          *     - ``EXTRACTION_FAILED``— generic catch-all for everything else.
          * @enum {string}
          */
-        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "ENTRY_REMOVED" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
+        ExtractionErrorCode: "PDF_NOT_FOUND" | "MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "MISSING_ENTITY_KEY" | "ENTRY_KEY_DUPLICATE" | "ENTRIES_CLOSED" | "ENTRY_REMOVED" | "RUN_NOT_STARTED" | "RUN_BUSY" | "RUN_FINALIZED" | "EXTRACTION_FAILED";
         /**
          * ExtractionExportCancelResponse
          * @description Cancel endpoint payload.
