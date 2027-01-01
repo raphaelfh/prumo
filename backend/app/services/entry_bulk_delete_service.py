@@ -19,13 +19,14 @@ from uuid import UUID
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.extraction import ExtractionEntityType, ExtractionRun, ExtractionRunStage
+from app.models.extraction import ExtractionEntityType, ExtractionRunStage
 from app.models.extraction_instance import ExtractionInstance
 from app.models.extraction_workflow import (
     ExtractionProposalRecord,
     ExtractionReviewerDecision,
 )
 from app.repositories.extraction_repository import ExtractionInstanceRepository
+from app.services.extraction_run_write import lock_runs_at
 
 
 class EntryNotFoundError(Exception):
@@ -61,30 +62,22 @@ class EntryNotYoursToRemoveError(Exception):
 
 
 async def _assert_own_unanswered(
-    db: AsyncSession, *, entries: list[ExtractionInstance], user_id: UUID
+    db: AsyncSession,
+    *,
+    entries: list[ExtractionInstance],
+    project_id: UUID,
+    article_id: UUID,
+    template_id: UUID,
+    user_id: UUID,
 ) -> None:
     """``user_id`` added every entry and nobody else has put anything in them.
 
-    Every answer is written under the run's row lock (``open_run_for_write``),
-    so holding it here means no colleague's answer can land between this check
-    and the delete.
+    Every answer is written, and every entry added, under the run's row lock
+    (``open_run_for_write``, ``lock_runs_at``), so holding it here means nothing
+    of a colleague's can land between this check and the delete.
     """
-    first = entries[0]
-    stages = (
-        (
-            await db.execute(
-                select(ExtractionRun.stage)
-                .where(
-                    ExtractionRun.project_id == first.project_id,
-                    ExtractionRun.article_id == first.article_id,
-                    ExtractionRun.template_id == first.template_id,
-                )
-                .order_by(ExtractionRun.id)
-                .with_for_update()
-            )
-        )
-        .scalars()
-        .all()
+    stages = await lock_runs_at(
+        db, project_id=project_id, article_id=article_id, template_id=template_id
     )
     open_for_answers = ExtractionRunStage.EXTRACT.value in stages
     if not open_for_answers or any(entry.created_by != user_id for entry in entries):
@@ -194,7 +187,14 @@ async def delete_entries(
             )
 
     if only_own_of is not None:
-        await _assert_own_unanswered(db, entries=found, user_id=only_own_of)
+        await _assert_own_unanswered(
+            db,
+            entries=found,
+            project_id=project_id,
+            article_id=article_id,
+            template_id=template_id,
+            user_id=only_own_of,
+        )
 
     await db.execute(delete(ExtractionInstance).where(ExtractionInstance.id.in_(instance_ids)))
     await db.flush()
