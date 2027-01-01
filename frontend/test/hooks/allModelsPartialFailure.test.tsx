@@ -10,7 +10,7 @@
  * refreshed instances as if suggestions had been created.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -33,6 +33,8 @@ vi.mock('@/hooks/extraction/helpers/processSectionsInChunks', () => ({
 }));
 
 import { useBatchAllModelsSectionsExtraction } from '@/hooks/extraction/useBatchAllModelsSectionsExtraction';
+import { APIError } from '@/lib/ai-extraction/errors';
+import { useEngineProblemStore } from '@/stores/engineProblem';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -67,5 +69,26 @@ describe('useBatchAllModelsSectionsExtraction — onSuccess needs a success (#33
     });
     expect(h.toast.success).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('a run refused for its engine stops at the first entry and is explained once', async () => {
+    h.getModelChildSections.mockResolvedValue([{ id: 's1' }]);
+    h.processSectionsInChunks.mockRejectedValue(new APIError('no key', 409, undefined, 'MISSING_API_KEY'));
+    const { result } = renderHook(() => useBatchAllModelsSectionsExtraction());
+    await act(() =>
+      result.current
+        .extractAllSectionsForAllModels({
+          projectId: 'p1',
+          articleId: 'a1',
+          templateId: 't1',
+          runId: 'r1',
+          models: [{ instanceId: 'i1', entryName: 'CatBoost' }, { instanceId: 'i2', entryName: 'Cox' }] as never,
+        })
+        .catch(() => {}),
+    );
+    expect(h.processSectionsInChunks).toHaveBeenCalledOnce();
+    expect(useEngineProblemStore.getState().asked).toEqual({ problem: 'MISSING_API_KEY', projectId: 'p1' });
+    expect(h.toast.warning).not.toHaveBeenCalled();
+    expect(h.toast.error).not.toHaveBeenCalled();
   });
 });

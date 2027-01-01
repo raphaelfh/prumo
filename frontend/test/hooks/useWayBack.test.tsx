@@ -56,7 +56,7 @@ const mount = (path: string) =>
   );
 
 const RUN = '/projects/p1/extraction/a1?section=methods';
-const back = () => screen.queryByRole('button', {name: 'Back to your project'});
+const back = () => screen.queryByRole('button', {name: 'Back to your work'});
 
 describe('the way back from settings', () => {
   it('leads to the exact address the person left', async () => {

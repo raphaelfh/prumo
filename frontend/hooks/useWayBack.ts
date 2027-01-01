@@ -42,5 +42,5 @@ export function useWayBack(): WayBack | null {
 /** Draws the way back in the top bar while the calling page is on screen. */
 export function useShowWayBack(): void {
   const way = useWayBack();
-  useSetHeaderBack(way && {label: t('layout', 'backToProject'), onBack: way.goBack});
+  useSetHeaderBack(way && {label: t('layout', 'backToWork'), onBack: way.goBack});
 }

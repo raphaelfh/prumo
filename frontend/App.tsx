@@ -11,6 +11,7 @@ import {ThemeProvider} from "./contexts/ThemeContext";
 import {ProtectedRoute} from "./components/ProtectedRoute";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import {AppShell} from "./components/layout/AppShell";
+import {EngineProblemDialog} from "./components/ai/EngineProblemDialog";
 import {LeaveGuardDialog} from "./components/layout/LeaveGuardDialog";
 import {OldLinks} from "./components/navigation/OldLinks";
 import {RunWorkspaceShell} from "@/components/runs/RunWorkspaceShell";
@@ -70,6 +71,7 @@ const App = () => {
                   <Suspense fallback={<PageLoader />}>
                     <GlobalShortcuts>
                     <LeaveGuardDialog />
+                    <EngineProblemDialog />
                     <SidebarProvider>
                     <Routes>
                   <Route path="/auth" element={<Auth />} />

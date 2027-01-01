@@ -24,7 +24,8 @@ import {ScrollArea} from '@/components/ui/scroll-area';
 import {Progress} from '@/components/ui/progress';
 import {countUnreadJobs, selectRecentJobs, useBackgroundJobs} from '@/stores/useBackgroundJobs';
 import {useBackgroundJobPolling} from '@/hooks/useBackgroundJobPolling';
-import {agentOriginLabel, isEngineStop, stopCodeMessage} from '@/components/extraction/batch/aiBatchCopy';
+import {agentOriginLabel, stopCodeMessage} from '@/components/extraction/batch/aiBatchCopy';
+import {engineProblemAction} from '@/stores/engineProblem';
 import {useAiBatchJobSync} from '@/hooks/useAiBatchJobSync';
 import {useCancelBatch} from '@/hooks/extraction/useExtractionBatches';
 import {BatchDetailsSheet} from '@/components/extraction/batch/BatchDetailsSheet';
@@ -208,13 +209,8 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
     },
     onJobFailed: (job) => {
       if (job.type === 'ai-batch') {
-        const {stopCode} = (job as AiBatchJob).metadata;
-        toast.error(stopCodeMessage(stopCode), {
-          duration: 7000,
-          action: isEngineStop(stopCode)
-            ? {label: t('aiBatch', 'startEngineAction'), onClick: () => navigate('/settings?tab=integrations')}
-            : undefined,
-        });
+        const {stopCode, projectId} = (job as AiBatchJob).metadata;
+        toast.error(stopCodeMessage(stopCode), {duration: 7000, action: engineProblemAction(stopCode, projectId)});
         return;
       }
       if (job.type === 'extraction-export') {

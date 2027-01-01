@@ -1,5 +1,6 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, within} from '@testing-library/react';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {t} from '@/lib/copy';
@@ -8,7 +9,7 @@ vi.mock('@/services/llmConnectionsService', () => ({
   fetchMyConnections: vi.fn(),
   fetchProviders: vi.fn(),
   fetchProjectConnections: vi.fn(),
-  createMyConnection: vi.fn(),
+  addConnection: vi.fn(),
   deleteMyConnection: vi.fn(),
   verifyMyConnection: vi.fn(),
 }));
@@ -49,7 +50,7 @@ describe('IntegrationsSection', () => {
   it('renders one SettingsPage whose body holds exactly the five groups', () => {
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
     const {container} = render(
-      <QueryClientProvider client={client}><TooltipProvider><IntegrationsSection /></TooltipProvider></QueryClientProvider>,
+      <MemoryRouter><QueryClientProvider client={client}><TooltipProvider><IntegrationsSection /></TooltipProvider></QueryClientProvider></MemoryRouter>,
     );
     expect(container.firstElementChild).toHaveClass('max-w-3xl');
     const body = container.querySelector('[class~="@container/settings"]');
@@ -57,7 +58,7 @@ describe('IntegrationsSection', () => {
     const groups = Array.from(body!.children);
     expect(groups).toHaveLength(5);
     groups.forEach((g) => expect(g).toHaveClass('border-t'));
-    expect(within(groups[0] as HTMLElement).getByRole('heading', {level: 2, name: t('llmConnections', 'integrationsTitle')})).toBeInTheDocument();
+    expect(within(groups[0] as HTMLElement).getByRole('heading', {level: 2, name: t('aiKey', 'mineTitle')})).toBeInTheDocument();
     expect(within(groups[1] as HTMLElement).getByRole('heading', {level: 2, name: t('user', 'integrationsZoteroTitle')})).toBeInTheDocument();
     expect(within(groups[2] as HTMLElement).getByRole('heading', {level: 2, name: t('personalAccessTokens', 'groupTitle')})).toBeInTheDocument();
     expect(within(groups[3] as HTMLElement).getByRole('heading', {level: 2, name: t('connectedApps', 'groupTitle')})).toBeInTheDocument();
