@@ -1,5 +1,5 @@
 /** The articles a person selected in a list, compared as one group. Real English copy; MSW for the API. */
-import {screen, waitFor} from '@testing-library/react';
+import {act, screen, waitFor} from '@testing-library/react';
 import {http} from 'msw';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -29,7 +29,7 @@ const ADDRESS = {
 const heading = () => screen.findByRole('heading', {level: 2, name: 'Articles you selected'});
 
 /** `read` answers the read of the selected articles. */
-function serveChosen(read: () => Response) {
+function serveChosen(read: () => Response | Promise<Response>) {
   const api = serve([]);
   const asked: string[][] = [];
   server.use(
@@ -75,6 +75,33 @@ describe('DuplicatesView: articles a person selected', () => {
     await screen.findByText('Your answer is saved.');
     button(/^Back to the list/).click();
     await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('?tab=articles'));
+  });
+
+  it('Undo waits for them, and never says that they cannot be compared', async () => {
+    let gate: Promise<void> | null = null;
+    let isBack = () => {};
+    const chosen = group('k1', ['a1']);
+    const {api, asked} = serveChosen(async () => {
+      // Removed by the answer until it is taken back.
+      if (api.answers.length > api.undos.length) return fail(409, 'ARTICLE_REMOVED_DUPLICATE');
+      if (gate) await gate;
+      return ok({total: 1, offset: 0, groups: [chosen]});
+    });
+    show(check(), ADDRESS);
+    await screen.findByRole('group', {name: /^Kept/});
+    quiet();
+    press('s');
+    await screen.findByText('Your answer is saved.');
+    await waitFor(() => expect(asked.length).toBeGreaterThan(1));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+
+    gate = new Promise((done) => (isBack = done));
+    press('u');
+    await waitFor(() => expect(api.undos).toHaveLength(1));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.queryByText('These articles cannot be compared')).toBeNull();
+    isBack();
+    expect(await screen.findByRole('group', {name: /^Kept/})).toBeInTheDocument();
   });
 
   it('says of no copy that it is asked next: an unticked one is not', async () => {

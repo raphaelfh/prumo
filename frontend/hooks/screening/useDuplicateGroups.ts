@@ -244,7 +244,11 @@ export function useChosenGroup(projectId: string, chosen: readonly string[]): Gr
     onSuccess: () => setAnswered(true),
     onSettled: () => void invalidateScreening(queryClient, projectId),
   });
-  const undo = useDuplicateUndo(projectId, () => setAnswered(false));
+  const undo = useDuplicateUndo(projectId, () => {
+    // Read after the answer, they were refused: one was removed then.
+    void queryClient.resetQueries({queryKey: screeningKeys.duplicateGroups(projectId, request), exact: true});
+    setAnswered(false);
+  });
 
   return {
     // A read that failed says that one of them cannot be compared any more.
