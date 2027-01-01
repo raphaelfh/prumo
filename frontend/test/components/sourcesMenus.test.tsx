@@ -520,15 +520,23 @@ describe('an empty Articles list', () => {
     expect(runs.bodies).toEqual([]);
   });
 
-  it.each([
-    ['nothing planned', 'manager', protocolNaming()],
-    ['a viewer', 'viewer', protocolNaming('PubMed')],
-  ])('%s: no such button', async (_name, role, protocol) => {
-    member.role = role;
+  it('nothing planned: no such button', async () => {
+    const protocol = protocolNaming();
     await open({protocol});
     await screen.findByRole('button', {name: 'Import references'});
-    await waitFor(() => expect(protocol.query.gets).toBe(role === 'viewer' ? 0 : 1));
+    await waitFor(() => expect(protocol.query.gets).toBe(1));
     await settle();
+    expect(screen.queryByRole('button', {name: PLANNED})).toBeNull();
+  });
+
+  it('a viewer is offered nothing, and told who adds the references', async () => {
+    member.role = 'viewer';
+    const protocol = protocolNaming('PubMed');
+    await open({protocol});
+    await screen.findByText('A manager or a reviewer adds the references. They will show here.');
+    await settle();
+    expect(protocol.query.gets).toBe(0);
+    expect(screen.queryByRole('button', {name: 'Import references'})).toBeNull();
     expect(screen.queryByRole('button', {name: PLANNED})).toBeNull();
   });
 
