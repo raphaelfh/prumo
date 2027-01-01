@@ -18,6 +18,8 @@ export const articles = {
     risImportCount: 'Import {{n}} references',
     risImportCountOne: 'Import 1 reference',
     risImporting: 'Importing…',
+    risResultSource: '{{source}} recorded as the source of {{n}} references',
+    risResultSourceOne: '{{source}} recorded as the source of 1 reference',
     risResultCreated: '{{n}} imported',
     risResultLeftOut: '{{n}} imported without text that was too long: {{fields}}',
     risResultSkippedOne: '1 copy left out: its study is already in the project or earlier in this file',
