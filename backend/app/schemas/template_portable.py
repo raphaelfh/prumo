@@ -26,7 +26,14 @@ from __future__ import annotations
 
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from app.llm.claim_value import choice_without_options, normalize_options
 from app.schemas.analysis_roles import AnalysisRole
@@ -50,6 +57,10 @@ PORTABLE_FORMAT_VERSION: Literal[1] = 1
 MAX_SECTIONS_PER_LEVEL = 100
 MAX_FIELDS_PER_SECTION = 200
 MAX_TOTAL_FIELDS = 2000
+
+
+#: The validation context of a file that is imported.
+IMPORTING = "importing"
 
 
 class PortableField(BaseModel):
@@ -100,8 +111,12 @@ class PortableField(BaseModel):
         return normalize_options(raw)
 
     @model_validator(mode="after")
-    def _choice_has_options(self) -> PortableField:
-        if choice_without_options(self.field_type, self.allowed_values):
+    def _choice_has_options(self, info: ValidationInfo) -> PortableField:
+        # Only a file coming in: an import is published at once. Export reads the
+        # live draft, where such a question is one still being written.
+        if info.context == IMPORTING and choice_without_options(
+            self.field_type, self.allowed_values
+        ):
             raise ValueError("a choice question needs at least one option")
         return self
 

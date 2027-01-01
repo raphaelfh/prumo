@@ -62,13 +62,13 @@ function ToolChoice({projectId}: {projectId: string}) {
 
   return (
     <section className="mx-auto w-full max-w-2xl space-y-4 py-6" data-testid="choose-quality-tool">
-      <header className="space-y-1">
+      <div className="space-y-1">
         <h2 className="text-base font-medium">{t('qa', 'chooseToolTitle')}</h2>
         <p className="text-[13px] text-muted-foreground">{t('qa', 'chooseToolBody')}</p>
         {reviewType !== null && !someFit && (
           <p className="text-[13px] text-muted-foreground">{t('qa', 'chooseToolNoneFits')}</p>
         )}
-      </header>
+      </div>
       {tools.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t('qa', 'configEmptyGlobals')}</p>
       ) : (

@@ -14,7 +14,6 @@ export const layout = {
     signOut: 'Sign out',
     signOutFailed: 'Could not sign out. Try again.',
     profile: 'Profile',
-    inviteMembers: 'Invite members',
     reportOrSuggest: 'Report a problem or suggest an idea',
     citeOrContribute: 'Cite or contribute',
     openSourceOnGitHub: 'Open source on GitHub',

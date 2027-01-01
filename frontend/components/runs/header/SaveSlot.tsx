@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/copy';
 import type { SaveState } from '@/hooks/runs';
@@ -12,9 +13,9 @@ const FADE_MS = 300;
  *  - "Saving…" while a write is in flight,
  *  - a brief "✓ Saved" that stays for SAVED_VISIBLE_MS then fades to opacity-0
  *    (kept mounted through the FADE_MS transition so it really fades),
- *  - "Save failed" persists (red) until the next save attempt.
+ *  - "Not saved" persists (red), with a button that tries again.
  */
-export function SaveSlot({ state, lastSavedAt, hidden }: { state: SaveState; lastSavedAt: Date | null; hidden?: boolean }) {
+export function SaveSlot({ state, lastSavedAt, hidden, onRetry }: { state: SaveState; lastSavedAt: Date | null; hidden?: boolean; onRetry: () => void }) {
   // The "Saved" pill is keyed by the timestamp of the save it represents, so a
   // NEW save restarts the show→fade→gone lifecycle.
   const savedKey = state === 'saved' && lastSavedAt ? lastSavedAt.getTime() : null;
@@ -49,7 +50,7 @@ export function SaveSlot({ state, lastSavedAt, hidden }: { state: SaveState; las
   if (!saving && !failed && !showSaved) return null;
 
   const label = saving ? t('runs', 'saving') : failed ? t('runs', 'saveFailed') : t('runs', 'saved');
-  return (
+  const status = (
     <span
       role="status"
       aria-live={failed ? 'assertive' : 'polite'}
@@ -70,11 +71,20 @@ export function SaveSlot({ state, lastSavedAt, hidden }: { state: SaveState; las
         <Check className="h-3 w-3 text-success" strokeWidth={1.5} aria-hidden="true" />
       )}
       {/* Compact tier (phone): keep only the status glyph; the word collapses to
-          sr-only below 34rem. Kept at 34rem (not pushed wider) so the "Save
-          failed" WORD stays visible on tablet/mid widths — the aria-live region
+          sr-only below 34rem. Kept at 34rem (not pushed wider) so the "Not
+          saved" WORD stays visible on tablet/mid widths — the aria-live region
           is the only other failure signal and (being conditionally mounted) is an
           unreliable SR announcement, so the visible word must not fold early. */}
       <span className="whitespace-nowrap sr-only @[34rem]/headerbar:not-sr-only">{label}</span>
+    </span>
+  );
+  if (!failed) return status;
+  return (
+    <span className="flex shrink-0 items-center gap-1.5">
+      {status}
+      <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+        {t('runs', 'saveRetry')}
+      </Button>
     </span>
   );
 }

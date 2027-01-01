@@ -84,8 +84,8 @@ vi.mock('@/hooks/useProjectsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useProjectsQuery')>()),
   useProjectsQuery: () => ({
     data: [
-      {id: 'p1', name: 'Alpha', is_active: true},
-      {id: 'p2', name: 'Beta', is_active: true},
+      {id: 'p1', name: 'Alpha', is_active: true, project_members: []},
+      {id: 'p2', name: 'Beta', is_active: true, project_members: []},
     ],
     isLoading: false,
     isError: false,

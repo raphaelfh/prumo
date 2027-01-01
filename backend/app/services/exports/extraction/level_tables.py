@@ -134,7 +134,7 @@ def _headers(keys: list[str], columns: Sequence[Column], publication: bool) -> l
     if not publication:
         return [*keys, *(h for _, f in columns for h in _field_headers(f, publication))]
     labels = [(s.label, publication_header(f)) for s, f in columns]
-    shared = Counter(label for _, label in labels)
+    shared = Counter(label for _, label in set(labels))
     return [
         *keys,
         *_dedupe(

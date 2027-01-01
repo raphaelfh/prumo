@@ -293,6 +293,11 @@ class TestRunExportFileScope:
         assert fname == "articles_export.csv"
         assert b"T1" in content
 
+    def test_text_that_looks_like_a_formula_stays_text(self) -> None:
+        art = make_article(title='=HYPERLINK("http://x","y")')
+        row = _build_csv([art]).decode("utf-8-sig").splitlines()[1]
+        assert row.startswith("\"'=HYPERLINK(")
+
     @pytest.mark.asyncio
     async def test_single_ris_format_returns_ris(self) -> None:
         svc = make_service()

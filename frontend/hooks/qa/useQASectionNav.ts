@@ -1,5 +1,9 @@
 import { useActiveSection } from '@/hooks/extraction/useActiveSection';
+import { isJudgmentField } from '@/lib/extraction/judgmentFields';
 import { buildFlatSectionRegistry } from '@/lib/extraction/sectionRegistry';
+import { isValueEmpty } from '@/lib/extraction/valueSemantics';
+import { coordKey } from '@/lib/runs/coord';
+import type { FormQuestion } from '@/lib/runs/nextGap';
 import type { QADomain } from '@/types/qa';
 
 /** A copy whose fields are all optional; the template's own domains stay untouched. */
@@ -10,13 +14,14 @@ function notOwed(domain: QADomain): QADomain {
 /**
  * The QA form's section rail: the domains the form renders (those with a session
  * instance), their rail entries — counted by the same builder as extraction's —
- * and the scroll-spy that tracks and scrolls to them.
+ * the questions in the order the form shows them, and the scroll-spy that
+ * tracks and scrolls to them.
  *
  * `outOfScope` (`outOfScopeSectionsOnForm`) applies first, the way the worklist's
  * `scopedRowProgress` drops those sections before measuring: nothing in an
  * out-of-scope domain is owed, so its fields stop being required. The form renders
- * these same domains, so the rail entry (0/0, never pending) and the rows (no
- * pending accent, so no jump target) cannot disagree. Input stays open.
+ * these same domains, so the rail entry (0/0, never pending), the questions and
+ * the rows (no pending accent) cannot disagree. Input stays open.
  */
 export function useQASectionNav(
   domains: QADomain[],
@@ -39,6 +44,19 @@ export function useQASectionNav(
     })),
     values,
   );
+  const questions: FormQuestion[] = renderedDomains.flatMap(({ domain, instanceId }) => {
+    const place = domain.entityType.label || domain.entityType.name;
+    // A domain shows its judgments after its questions.
+    const inFormOrder = [...domain.fields.filter((f) => !isJudgmentField(f)), ...domain.fields.filter(isJudgmentField)];
+    return inFormOrder.map((field) => ({
+      instanceId,
+      fieldId: field.id,
+      sectionId: domain.entityType.id,
+      label: field.label,
+      place,
+      pending: field.is_required && isValueEmpty(values[coordKey(instanceId, field.id)]),
+    }));
+  });
   const { activeId, registerSection, scrollToSection, activateSection } = useActiveSection(items.map((s) => s.id));
-  return { renderedDomains, items, activeId, registerSection, scrollToSection, activateSection };
+  return { renderedDomains, items, questions, activeId, registerSection, scrollToSection, activateSection };
 }

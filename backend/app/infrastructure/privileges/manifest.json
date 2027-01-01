@@ -71,13 +71,6 @@
       "authenticated": [],
       "public": []
     },
-    "find_user_id_by_email(text,uuid)": {
-      "anon": [],
-      "authenticated": [
-        "EXECUTE"
-      ],
-      "public": []
-    },
     "get_project_members(uuid)": {
       "anon": [],
       "authenticated": [
@@ -507,13 +500,15 @@
       ],
       "public": []
     },
+    "project_invitations": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "project_members": {
       "anon": [],
       "authenticated": [
-        "DELETE",
-        "INSERT",
-        "SELECT",
-        "UPDATE"
+        "SELECT"
       ],
       "public": []
     },

@@ -60,7 +60,8 @@ export function useAddConnection(projectId: string | null) {
       if (!result.ok) throw result.error;
       return result.data;
     },
-    onSuccess: keysChanged,
+    // Also after a failure: an answer that was lost may have stored the key.
+    onSettled: keysChanged,
   });
 }
 

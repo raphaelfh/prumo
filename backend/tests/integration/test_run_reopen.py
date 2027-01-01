@@ -14,11 +14,11 @@ endpoints:
 """
 
 from collections.abc import AsyncGenerator
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -312,3 +312,127 @@ async def test_reopen_again_after_child_finalized_forks_fresh_run(
     assert grandchild["id"] != child_id, "must not return the finalized child"
     assert grandchild["stage"] == "extract", "the forked revision must be editable"
     assert grandchild["parameters"]["parent_run_id"] == old_run_id
+
+
+# ===================== Keep what was published =====================
+
+
+async def _reopened_run(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> tuple[str, str, str, str]:
+    """A reopened run with one value published before: (parent, run, instance, field)."""
+    fx = await _pick_fixtures(db_session)
+    if fx is None:
+        pytest.skip("Need projects + articles + template + instance/field fixture")
+    project_id, article_id, template_id, instance_id, field_id = fx
+    parent = await _drive_run_to_finalized(
+        db_client, project_id, article_id, template_id, instance_id, field_id
+    )
+    res = await db_client.post(f"/api/v1/runs/{parent}/reopen")
+    assert res.status_code == 201, res.text
+    return parent, res.json()["data"]["id"], instance_id, field_id
+
+
+async def _keep(db_client: AsyncClient, run_id: str, *coords: tuple[str, str]) -> Response:
+    return await db_client.post(
+        f"/api/v1/runs/{run_id}/decisions/keep-published",
+        json={"coordinates": [{"instance_id": i, "field_id": f} for i, f in coords]},
+    )
+
+
+@pytest.mark.asyncio
+async def test_kept_value_is_the_callers_own_decision_and_survives_publishing(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_profile: UUID,
+) -> None:
+    parent, run_id, instance_id, field_id = await _reopened_run(db_client, db_session)
+
+    # Nobody's answer before the click: a reopened run carries no decision.
+    view = (await db_client.get(f"/api/v1/runs/{run_id}/view")).json()["data"]
+    assert view["decisions"] == []
+    assert view["current_values"] == []
+
+    res = await _keep(db_client, run_id, (instance_id, field_id))
+    assert res.status_code == 201, res.text
+    (kept,) = res.json()["data"]["decisions"]
+    assert kept["reviewer_id"] == str(auth_as_profile)
+    assert kept["decision"] == "edit"
+    assert kept["value"] == {"value": 11}
+    # Not an AI answer, so no proposal link; where it came from is in the rationale.
+    assert kept["proposal_record_id"] is None
+    assert parent in kept["rationale"]
+
+    view = (await db_client.get(f"/api/v1/runs/{run_id}/view")).json()["data"]
+    assert [v["value"] for v in view["current_values"]] == [{"value": 11}]
+
+    adv = await db_client.post(f"/api/v1/runs/{run_id}/advance", json={"target_stage": "consensus"})
+    assert adv.status_code == 200, adv.text
+    done = await db_client.post(f"/api/v1/runs/{run_id}/approve-finalize")
+    assert done.status_code == 200, done.text
+    view = (await db_client.get(f"/api/v1/runs/{run_id}/view")).json()["data"]
+    assert [p["value"] for p in view["published_states"]] == [{"value": 11}]
+
+
+@pytest.mark.asyncio
+async def test_keep_published_never_replaces_an_answer_given_meanwhile(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_profile: UUID,  # noqa: ARG001
+) -> None:
+    _, run_id, instance_id, field_id = await _reopened_run(db_client, db_session)
+    typed = await db_client.post(
+        f"/api/v1/runs/{run_id}/decisions",
+        json={
+            "instance_id": instance_id,
+            "field_id": field_id,
+            "decision": "edit",
+            "value": {"value": 12},
+        },
+    )
+    assert typed.status_code == 201, typed.text
+
+    res = await _keep(db_client, run_id, (instance_id, field_id))
+    assert res.status_code == 201, res.text
+    assert res.json()["data"]["decisions"] == []
+
+    # A cleared answer is no answer: the person may take the published one again.
+    cleared = await db_client.post(
+        f"/api/v1/runs/{run_id}/decisions",
+        json={
+            "instance_id": instance_id,
+            "field_id": field_id,
+            "decision": "edit",
+            "value": {"value": None},
+        },
+    )
+    assert cleared.status_code == 201, cleared.text
+    res = await _keep(db_client, run_id, (instance_id, field_id))
+    assert [d["value"] for d in res.json()["data"]["decisions"]] == [{"value": 11}]
+
+
+@pytest.mark.asyncio
+async def test_keep_published_refuses_a_question_that_was_not_published(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_profile: UUID,  # noqa: ARG001
+) -> None:
+    _, run_id, instance_id, field_id = await _reopened_run(db_client, db_session)
+    res = await _keep(db_client, run_id, (instance_id, field_id), (instance_id, str(uuid4())))
+    assert res.status_code == 400, res.text
+    # One request, one transaction: the valid coordinate was not kept either.
+    view = (await db_client.get(f"/api/v1/runs/{run_id}/view")).json()["data"]
+    assert view["decisions"] == []
+
+
+@pytest.mark.asyncio
+async def test_keep_published_is_refused_once_consensus_started(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_profile: UUID,  # noqa: ARG001
+) -> None:
+    _, run_id, instance_id, field_id = await _reopened_run(db_client, db_session)
+    adv = await db_client.post(f"/api/v1/runs/{run_id}/advance", json={"target_stage": "consensus"})
+    assert adv.status_code == 200, adv.text
+    res = await _keep(db_client, run_id, (instance_id, field_id))
+    assert res.status_code == 400, res.text

@@ -6,16 +6,18 @@
  * (ADR-0015), Reopen for revision and Reopen to extract (ADR-0017) — plus the
  * blind-review reveal (ADR-0012) and the compare view.
  *
- * Each command runs the same way, once: flush pending autosave (where the
- * command reads the reviewer's values) → call `runLifecycleService` →
- * invalidate the run's cache family and re-read the screen's own readers.
- * The kind-specific terms (copy, the transition gate, the extraction soft-warn)
- * come from `runScreenSpec` and `buildTransition`; a screen never restates them.
+ * Each command runs the same way, once: ask when other people feel it
+ * (`question`, worded in `lib/runs/runQuestions`) → flush pending autosave
+ * (where the command reads the reviewer's values) → call `runLifecycleService`
+ * → invalidate the run's cache family and re-read the screen's own readers.
+ * The kind-specific terms (copy, the transition gate) come from
+ * `runScreenSpec` and `buildTransition`; a screen never restates them.
  */
 
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
 import { useProjectMembers } from '@/hooks/hitl/useProjectMembers';
@@ -25,14 +27,24 @@ import { useRunReviewers } from '@/hooks/runs/useRunReviewers';
 import { useProjectWorklist } from '@/hooks/shared/useProjectArticlesQuery';
 import { useScopeSelection } from '@/hooks/shared/useScopeSelection';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
+import { useGuardedNavigate } from '@/hooks/useLeaveGuard';
 import { t } from '@/lib/copy';
 import type { ErrorResult } from '@/lib/error-utils';
 import { deriveCanReopenExtraction } from '@/lib/extraction/reopenExtraction';
-import { toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
+import { isValueEmpty, toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
 import { nextArticleTarget } from '@/lib/extraction/worklistNav';
 import { parseScopeParam, SCOPE_PARAM, withScopeParam } from '@/lib/scope';
-import { buildTransition, type TransitionGate } from '@/lib/runs/buildTransition';
-import { assessExtractionFinalize } from '@/lib/runs/extractionFinalizeGate';
+import { buildTransition } from '@/lib/runs/buildTransition';
+import type { RunGap } from '@/lib/runs/nextGap';
+import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
+import {
+  finalizeQuestion,
+  reopenRevisionQuestion,
+  reopenToExtractQuestion,
+  finishQuestion,
+  startConsensusQuestion,
+  type RunQuestion,
+} from '@/lib/runs/runQuestions';
 import { runScreenSpec, type RunScreenKind } from '@/lib/runs/runScreenKind';
 import { fetchRunView, runLifecycleService } from '@/services/runLifecycleService';
 import { setManagerReviewVisibility } from '@/services/hitlConfigService';
@@ -75,7 +87,8 @@ export function useRunWorklist(p: {
   articleId: string | undefined;
   articleRoute: (articleId: string) => string;
 }) {
-  const navigate = useNavigate();
+  // An edit whose save failed asks before the article changes (useRunValues).
+  const navigate = useGuardedNavigate();
   const [searchParams] = useSearchParams();
   // The scope the list the user came from showed (`?scope=`): the pager pages
   // through it, and every route this hook builds keeps it. Without a param the
@@ -101,9 +114,11 @@ export function useRunWorklist(p: {
     currentId,
     exitRoute,
     goToArticle: (articleId: string) => navigate(keep(p.articleRoute(articleId))),
+    /** Opens the next article, or the project tab after the last one. Returns where it went. */
     goToNextArticle: () => {
-      const nextId = nextArticleTarget(scoped.worklist, currentId);
-      navigate(nextId ? keep(p.articleRoute(nextId)) : exitRoute);
+      const next = nextArticleTarget(scoped.worklist, currentId);
+      navigate(next ? keep(p.articleRoute(next.id)) : exitRoute);
+      return next;
     },
     exit: () => navigate(exitRoute),
   };
@@ -126,23 +141,31 @@ interface CommandVariables {
   call: () => Promise<ErrorResult<unknown>>;
 }
 
-/** The term only one kind has: extraction gates on its form's completeness. */
+/** The term only one kind has. */
 type KindTerms =
+  | { kind: 'extraction' }
   | {
-      kind: 'extraction';
-      formProgress: { isComplete: boolean; completed: number; total: number };
-    }
-  | { kind: 'qa' };
+      kind: 'qa';
+      /** Required questions in scope that nobody answered: publishing asks first, and never refuses (ADR-0018). */
+      unanswered: number;
+    };
 
 export type UseRunLifecycleScreenArgs = KindTerms & {
+  /**
+   * Required questions still empty on the caller's form. Finish waits for them
+   * in extraction, whose publish does too; in quality assessment it asks.
+   */
+  ownLeft: number;
   projectId: string | undefined;
   runId: string | null;
   runDetail: RunViewResponse | undefined;
   permissions: ComparisonPermissions;
   currentUserId: string;
+  /** The caller's form, by `coordKey`. */
+  values: Record<string, unknown>;
   /** Flush pending autosave; rejects when the flush failed. */
   saveNow: () => Promise<unknown>;
-  goToNextArticle: () => void;
+  goToNextArticle: () => { title: string | null } | null;
   /**
    * Coords the consensus panel names as owed — extraction's required fields
    * (also its finalize gate), QA's missing override rationales.
@@ -154,8 +177,8 @@ export type UseRunLifecycleScreenArgs = KindTerms & {
   refreshReaders?: () => Promise<unknown>;
   /** A finalized run found by a separate lookup — the reopen target when the open run is not it. */
   finalizedRunId?: string | null;
-  /** Extra affordance on a blocked primary click (the toast is shared). */
-  onBlocked?: () => void;
+  /** Blocked Finish: goes to the next empty required field and names it. */
+  goToNextGap?: () => RunGap | null;
 };
 
 const SUBMITTING_OPS: ReadonlySet<LifecycleOp> = new Set(['ready', 'advance', 'approve-finalize']);
@@ -186,18 +209,22 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // Until the members are read the expected count is only the participants, so
   // a ready count over it would mislead ("1/1 ready").
   const membersRead = useProjectMembers(projectId).data !== undefined;
-  const resolvedCoordKeys = new Set(
-    (runDetail?.consensus_decisions ?? []).map((c) => coordKey(c.instance_id, c.field_id)),
-  );
-  // Diverging coords without a consensus decision (none on a no-divergence run).
-  const unresolved = [...reviewerSummary.divergentCoords].filter((c) => !resolvedCoordKeys.has(c)).length;
-  const divergencesResolved = unresolved === 0;
+  // Where every coordinate stands: the one source of each count below.
+  const resolution = deriveConsensusResolution({
+    consensusDecisions: runDetail?.consensus_decisions ?? [],
+    publishedCoords: new Set((runDetail?.published_states ?? []).map((p) => coordKey(p.instance_id, p.field_id))),
+    divergentCoords: reviewerSummary.divergentCoords,
+    decisionCountByCoord: new Map([...reviewerSummary.decisionsByCoord].map(([key, rows]) => [key, rows.length])),
+    participantCount: reviewerSummary.reviewers.length,
+    requiredCoords,
+  });
   const readyCount = runDetail?.ready_count ?? 0;
   const reviewersHeader: RunHeaderValue['reviewers'] = {
     count: reviewerSummary.reviewers.length,
     required: expectedReviewerCount,
-    unresolved,
-    ...(spec.readyHint && stage === 'extract' && runDetail && membersRead
+    unresolved: resolution.conflictCount,
+    toResolve: resolution.needsAttentionCount,
+    ...(stage === 'extract' && runDetail && membersRead
       ? { ready: readyCount, readyTotal: Math.max(expectedReviewerCount, readyCount) }
       : {}),
   };
@@ -217,10 +244,11 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const run = (op: LifecycleOp, call: () => Promise<ErrorResult<unknown>>) =>
     command.mutateAsync({ op, call });
   const flushed = () => saveNow().then(() => true).catch(() => false);
-  // Exact: the run's reviewers list sits under this key and no command but
-  // Mark ready changes it.
+  // The whole family: the run's reviewers sit under this key, and who the
+  // caller may see changes with the stage (a manager's "Reviewer" columns get
+  // their names when consensus starts).
   const invalidateRun = (id: string | null = runId) =>
-    id ? queryClient.invalidateQueries({ queryKey: runsKeys.detail(id), exact: true }) : Promise.resolve();
+    id ? queryClient.invalidateQueries({ queryKey: runsKeys.detail(id) }) : Promise.resolve();
   // A refetch failure after a successful command is not the command's failure.
   const reread = () =>
     Promise.all([invalidateRun(), refreshReaders?.()]).catch(() => undefined);
@@ -230,23 +258,50 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     return false;
   };
 
+  const [compareChosen, setCompareChosen] = useState(false);
+
+  // ---- The question before a step other people feel ----
+  const [question, setQuestion] = useState<RunQuestion | null>(null);
+  const ask = (text: Omit<RunQuestion, 'onConfirm'> | null, onConfirm: () => Promise<void>) => {
+    if (!text) return onConfirm();
+    setQuestion({
+      ...text,
+      onConfirm: () => {
+        setQuestion(null);
+        return onConfirm();
+      },
+    });
+    return undefined;
+  };
+
+  // The article is settled for this person: open the next one, and say so.
+  const moveOn = (done: string) => {
+    const next = goToNextArticle();
+    toast.success(done, {
+      description: next
+        ? t('runs', 'nextArticle').replace('{{title}}', next.title ?? t('runs', 'untitledArticle'))
+        : t('runs', 'backToList'),
+    });
+  };
+
   // "Finish" (reviewer): the advisory ready flag — the run stays in EXTRACT and
   // re-editing stays possible; then the next article opens.
-  const onMarkReady = async () => {
+  const markReady = async () => {
     if (!runId || !(await flushed())) return;
     const ok = await run('ready', () => runLifecycleService.markReady(runId, { ready: true }))
       .then(() => true)
       .catch(toastFailure(t('extraction', 'errors_markReadyFailed')));
     if (!ok) return;
-    await Promise.all([reread(), queryClient.invalidateQueries({ queryKey: runsKeys.reviewers(runId) })]);
-    if (spec.markReadySuccess) toast.success(spec.markReadySuccess);
-    goToNextArticle();
+    await reread();
+    moveOn(spec.markReadySuccess);
   };
+  const onMarkReady = () => ask(isReady ? null : finishQuestion({ left: args.ownLeft }), markReady);
 
-  // "Start consensus" (arbitrator): EXTRACT → CONSENSUS. The backend
+  // "Start consensus" (arbitrator): EXTRACT → CONSENSUS, at will (ADR-0015);
+  // asks when someone has not finished. The backend
   // materializes reviewer decisions and auto-reveals a blind manager
   // (run-scoped), surfaced through peers_revealed on the re-read.
-  const onOpenConsensus = async () => {
+  const openConsensus = async () => {
     if (!runId || !(await flushed())) return;
     const ok = await run('advance', () =>
       runLifecycleService.advance(runId, { target_stage: 'consensus' }),
@@ -256,25 +311,34 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     if (ok) await reread();
   };
 
-  const finalizeGate =
-    kind === 'extraction'
-      ? assessExtractionFinalize({ runDetail, reviewerSummary, requiredCoords, expectedReviewerCount })
-      : null;
+  const startConsensus = () =>
+    ask(
+      startConsensusQuestion({ ready: readyCount, expected: Math.max(expectedReviewerCount, readyCount) }),
+      openConsensus,
+    );
 
   // "Approve & finalize" (arbitrator): publish every agreed value, then
-  // consensus → finalized, backend-atomic. Gate refusals toast; extraction
-  // first confirms its soft-warn.
-  const onApproveFinalize = async () => {
+  // consensus → finalized, backend-atomic. Asks when something is missing that
+  // the server lets through; a gate refusal toasts.
+  const approveFinalize = async () => {
     if (!runId) return;
-    if (finalizeGate?.warning.shouldWarn && !window.confirm(finalizeGate.warning.confirmMessage)) return;
     const ok = await run('approve-finalize', () => runLifecycleService.approveFinalize(runId))
       .then(() => true)
       .catch(toastFailure(t('extraction', 'errors_advanceFailed')));
     if (!ok) return;
     await reread();
-    toast.success(spec.finalizeSuccess);
-    goToNextArticle();
+    moveOn(spec.finalizeSuccess);
   };
+  const onApproveFinalize = () =>
+    ask(
+      finalizeQuestion({
+        participants: reviewerSummary.reviewers.length,
+        expected: expectedReviewerCount,
+        singleFiller: resolution.singleFillerCount,
+        unanswered: args.kind === 'qa' ? args.unanswered : 0,
+      }),
+      approveFinalize,
+    );
 
   // Consensus resolution toasts the refusal (e.g. a value-contract 422) and
   // rejects, so the panel keeps its editor open.
@@ -284,26 +348,17 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       toast.error(errorMessage(err, t('consensus', 'overridePublishFailed')));
       throw err;
     });
-    await invalidateRun();
+    await queryClient.invalidateQueries({ queryKey: runsKeys.detail(runId), exact: true });
   };
 
-  const onGuide = (message?: string) => {
-    args.onBlocked?.();
-    toast[spec.guideTone](message ?? spec.guideFallback);
+  const onFinishBlocked = () => {
+    // The compare view covers the form: close it first, so the field is there to go to.
+    flushSync(() => setCompareChosen(false));
+    const gap = args.goToNextGap?.();
+    const left = t('runs', 'finishBlocked').replace('{{count}}', String(args.ownLeft));
+    toast.info(left, gap ? { description: t('runs', 'nextGap').replace('{{field}}', gap.label).replace('{{place}}', gap.place) } : undefined);
   };
 
-  const gate: TransitionGate =
-    args.kind === 'extraction'
-      ? {
-          kind: 'extraction',
-          ...args.formProgress,
-          consensusComplete: finalizeGate?.requiredFieldsResolved ?? false,
-        }
-      : {
-          kind: 'qa',
-          // Nothing filled and nothing resolved: approve-finalize would 400.
-          nothingRecorded: reviewerSummary.filledCoords.size === 0 && resolvedCoordKeys.size === 0,
-        };
   // POST /ready and /reopen need the reviewer capability, which every role but
   // viewer has. Nothing is offered before the first permissions read settles;
   // after a failed one the server decides, so a reviewer can still finish.
@@ -311,16 +366,23 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     ? permissions.userRole !== 'viewer'
     : permissions.error !== null;
   const transition: StageTransition | null = buildTransition({
+    kind,
     stage,
     canResolveConflicts: permissions.canResolveConflicts,
     canReview,
-    divergencesResolved,
-    isReady,
-    gate,
+    own: { isReady, hasAnswers: Object.values(args.values).some((v) => !isValueEmpty(v)), left: args.kind === 'extraction' ? args.ownLeft : 0 },
+    readyCount,
+    consensus: {
+      // Nothing filled and nothing resolved: approve-finalize would 400.
+      nothingRecorded: reviewerSummary.filledCoords.size === 0 && resolution.resolvedCount === 0,
+      conflictCount: resolution.conflictCount,
+      requiredGapCount: resolution.requiredGapCount,
+    },
     onMarkReady,
-    onOpenConsensus,
+    onStartConsensus: startConsensus,
     onApproveFinalize,
-    onGuide,
+    onFinishBlocked,
+    onApproveBlocked: (reason) => toast.info(reason),
   });
 
   // ---- Reopen ----
@@ -331,7 +393,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const reopenTargetId = args.finalizedRunId ?? (finalized ? runId : null);
   const published = finalized || (!runId && !!args.finalizedRunId);
   const [reopening, setReopening] = useState(false);
-  const reopenRevision = async () => {
+  const forkRevision = async () => {
     if (!reopenTargetId) return;
     setReopening(true);
     await run('reopen', () => runLifecycleService.reopen(reopenTargetId))
@@ -348,19 +410,21 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     setReopening(false);
   };
 
+  const reopenRevision = () => void ask(reopenRevisionQuestion(), forkRevision);
+
   // To extract (arbitrator, consensus only): the SAME run goes back to extract,
-  // its consensus work discarded server-side. The caller confirms first.
-  const [confirmReopenToExtract, setConfirmReopenToExtract] = useState(false);
-  const reopenToExtract = () => {
+  // its consensus work discarded server-side.
+  const sendBackToExtract = async () => {
     if (!runId) return;
-    void run('reopen-extraction', () => runLifecycleService.reopenExtraction(runId))
+    await run('reopen-extraction', () => runLifecycleService.reopenExtraction(runId))
       .then(async () => {
         await reread();
-        setConfirmReopenToExtract(false);
         toast.success(spec.reopenToExtractSuccess);
       })
       .catch(toastFailure(spec.reopenError));
   };
+  const reopenToExtract = () =>
+    void ask(reopenToExtractQuestion(kind, resolution.resolvedCount), sendBackToExtract);
 
   // ---- Reveal (ADR-0012) ----
   // The persistent project toggle, offered only to a blind manager DURING
@@ -385,7 +449,6 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // Peer values come from the server-blinded run view — offered only when the
   // caller may see peers AND peers exist. The consensus stage's resolve table
   // is the only compare surface there, so the toggle would be a dead control.
-  const [compareChosen, setCompareChosen] = useState(false);
   const showPeerIdentity = !!runDetail?.peers_revealed || permissions.canSeeOthers;
   const peersVisible = spec.compareHonoursRunReveal ? showPeerIdentity : permissions.canSeeOthers;
   const compareAvailable =
@@ -401,6 +464,16 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     /** Identity-visible callers see "Run by {name}"; blind reviewers stay timestamp-only. */
     showPeerIdentity,
     transition,
+    /** The step waiting for an answer, or null. */
+    question,
+    dismissQuestion: () => setQuestion(null),
+    /** Set while the arbitrator may start consensus and the header's primary is something else. */
+    startConsensus:
+      stage === 'extract' && permissions.canResolveConflicts && transition?.onAdvance !== startConsensus
+        ? () => void startConsensus()
+        : undefined,
+    /** Consensus runs without this caller: their answers are locked, and the screen says why. */
+    lockedByConsensus: inConsensusStage && canReview && permissions.roleKnown && !permissions.canResolveConflicts,
     /** Any primary command in flight (the header PrimaryAction spinner). */
     submitting: pendingOp !== null && SUBMITTING_OPS.has(pendingOp),
     reviewers: { summary: reviewerSummary, profiles: reviewerProfiles, header: reviewersHeader },
@@ -412,8 +485,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       jumpToDivergence: compareAvailable ? () => setCompareChosen(true) : undefined,
     },
     consensus: {
-      requiredCoords,
-      resolvedCount: resolvedCoordKeys.size,
+      resolution,
       onSelectExisting: (p: { instanceId: string; fieldId: string; decisionId: string }) =>
         resolve({
           instance_id: p.instanceId,
@@ -429,9 +501,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
           value: toConsensusValueEnvelope(p.value),
           rationale: p.rationale,
         }),
-      onApproveFinalize,
       resolving: pendingOp === 'consensus',
-      finalizing: pendingOp === 'approve-finalize' || pendingOp === 'advance',
     },
     reveal: { canReveal, onReveal },
     reopen: {
@@ -441,10 +511,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       reopening,
       reopenRevision,
       canReopenToExtract: deriveCanReopenExtraction(permissions.canResolveConflicts, stage),
-      confirmOpen: confirmReopenToExtract,
-      setConfirmOpen: setConfirmReopenToExtract,
       reopenToExtract,
-      reopenToExtractPending: pendingOp === 'reopen-extraction',
     },
   };
 }

@@ -15,7 +15,7 @@ import copy
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -31,7 +31,6 @@ from app.models.extraction_workflow import (
     ExtractionProposalSource,
     ExtractionPublishedState,
     ExtractionReviewerDecision,
-    ExtractionReviewerState,
 )
 from app.models.project import ProjectMemberRole
 from app.models.user import Profile
@@ -43,6 +42,9 @@ from app.repositories.extraction_proposal_repository import (
 )
 from app.repositories.extraction_reviewer_decision_repository import (
     ExtractionReviewerDecisionRepository,
+)
+from app.repositories.extraction_reviewer_state_repository import (
+    ExtractionReviewerStateRepository,
 )
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
 from app.schemas.extraction_run import (
@@ -285,18 +287,15 @@ async def resolve_caller_current_values(
     run_id: UUID,
     *,
     caller_id: UUID,
-    include_system_seeds: bool = False,
 ) -> list[RunViewCurrentValue]:
     """The caller's current value per (instance, field) coordinate.
 
     Mirrors the frontend ``loadValuesForUser`` it replaces, value-for-value:
-      Layer 1 (base): the caller's own human proposals — plus, for QA runs
-        only (``include_system_seeds``), ``system``-seeded proposals (reopen
-        seeding; not reviewer-attributable, visible to every caller). QA's
-        publish path flows FROM the form, so hydrated seeds survive; on
-        extraction the post-extract stages read decisions only, so hydrating
-        seeds there would render values that silently vanish at consensus —
-        extraction keeps its pre-D8 behavior (seeds not hydrated);
+      Layer 1 (base): the caller's own human proposals. The ``system`` rows of
+        a reopened run (what was published before) are nobody's answer: the
+        later stages read decisions only, so the form offers them next to the
+        question and ``ExtractionReviewService.keep_published`` records the
+        caller's decision;
       Layer 2 (override): the caller's current reviewer decision per coord,
         resolved through the materialized ``extraction_reviewer_states`` pointer
         (``current_decision_id`` -> the live ``extraction_reviewer_decisions`` row).
@@ -322,25 +321,17 @@ async def resolve_caller_current_values(
     """
     merged: dict[tuple[UUID, UUID], RunViewCurrentValue] = {}
 
-    # Layer 1 — the caller's own human proposals (plus, for QA runs, the
-    # system-seeded reopen values; system rows have no author, so surfacing
-    # them to every caller leaks no peer data), newest-first across the
-    # admitted sources; first-per-coord wins (ties on created_at are skipped
-    # by the `key in merged` guard below).
-    layer1_sources = and_(
-        ExtractionProposalRecord.source == ExtractionProposalSource.HUMAN.value,
-        ExtractionProposalRecord.source_user_id == caller_id,
-    )
-    if include_system_seeds:
-        layer1_sources = or_(
-            layer1_sources,
-            ExtractionProposalRecord.source == ExtractionProposalSource.SYSTEM.value,
-        )
+    # Layer 1 — the caller's own human proposals, newest-first; first-per-coord
+    # wins (ties on created_at are skipped by the `key in merged` guard below).
     proposal_rows = (
         (
             await db.execute(
                 select(ExtractionProposalRecord)
-                .where(ExtractionProposalRecord.run_id == run_id, layer1_sources)
+                .where(
+                    ExtractionProposalRecord.run_id == run_id,
+                    ExtractionProposalRecord.source == ExtractionProposalSource.HUMAN.value,
+                    ExtractionProposalRecord.source_user_id == caller_id,
+                )
                 .order_by(ExtractionProposalRecord.created_at.desc())
             )
         )
@@ -355,34 +346,16 @@ async def resolve_caller_current_values(
             instance_id=p.instance_id,
             field_id=p.field_id,
             value=p.proposed_value,
-            decision=(
-                "system_proposal"
-                if p.source == ExtractionProposalSource.SYSTEM.value
-                else "human_proposal"
-            ),
+            decision="human_proposal",
         )
 
     # Layer 2 — caller's current reviewer decision per coord (overrides Layer 1).
-    state_rows = (
-        await db.execute(
-            select(ExtractionReviewerState, ExtractionReviewerDecision)
-            .join(
-                ExtractionReviewerDecision,
-                and_(
-                    ExtractionReviewerDecision.run_id == ExtractionReviewerState.run_id,
-                    ExtractionReviewerDecision.id == ExtractionReviewerState.current_decision_id,
-                ),
-            )
-            .where(
-                ExtractionReviewerState.run_id == run_id,
-                ExtractionReviewerState.reviewer_id == caller_id,
-            )
-        )
-    ).all()
-    for state, decision in state_rows:
-        merged[(state.instance_id, state.field_id)] = RunViewCurrentValue(
-            instance_id=state.instance_id,
-            field_id=state.field_id,
+    for decision in await ExtractionReviewerStateRepository(db).current_decisions(
+        run_id, caller_id
+    ):
+        merged[(decision.instance_id, decision.field_id)] = RunViewCurrentValue(
+            instance_id=decision.instance_id,
+            field_id=decision.field_id,
             value=decision.value,
             decision=decision.decision,
         )
@@ -420,7 +393,6 @@ async def build_run_view(
             db,
             run_id,
             caller_id=caller_id,
-            include_system_seeds=detail.run.kind == TemplateKind.QUALITY_ASSESSMENT.value,
         )
         if detail.run.stage in ExtractionRunStage.with_current_values()
         else []

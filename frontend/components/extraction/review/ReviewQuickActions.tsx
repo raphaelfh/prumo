@@ -22,7 +22,7 @@ export function ReviewQuickActions({review, rows, suggestions, guideOpen, onTogg
     {type: 'chord', key: 'a', handler: accept},
     {type: 'chord', key: 'f', handler: nav.toggleFocus},
     {type: 'chord', key: 'ArrowLeft', shift: true, handler: nav.previous},
-    {type: 'chord', key: 'ArrowRight', shift: true, handler: nav.next},
+    {type: 'chord', key: 'ArrowRight', shift: true, handler: () => nav.next()},
     // Off inside a field, where ⌘Z must stay the editor's own text undo.
     {type: 'chord', key: 'z', mod: true, allowInInputs: false, handler: undo},
     {type: 'chord', key: 'z', mod: true, shift: true, allowInInputs: false, handler: redo},
@@ -39,7 +39,7 @@ export function ReviewQuickActions({review, rows, suggestions, guideOpen, onTogg
       <span className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground">{current?.label ?? t('extraction', 'reviewQuestionCount').replace('{{count}}', String(rows.length))}</span>
       <IconButton label={t('extraction', nav.focused ? 'reviewLeaveFocus' : 'reviewFocusQuestion')} icon={nav.focused ? <Minimize/> : <Focus/>} shortcut={['F']} onClick={nav.toggleFocus} disabled={!current} aria-pressed={nav.focused} className={cn(nav.focused && 'text-foreground')}/>
       <IconButton label={t('extraction', 'reviewPreviousQuestion')} hint={!nav.canPrevious ? t('extraction', 'reviewNoPreviousQuestion') : undefined} icon={<ChevronLeft/>} shortcut={['shift', '←']} onClick={nav.previous} disabled={!nav.canPrevious}/>
-      <IconButton label={t('extraction', 'reviewNextPendingQuestion')} hint={!nav.canNext ? t('extraction', 'reviewNoPendingQuestion') : undefined} icon={<ChevronRight/>} shortcut={['shift', '→']} onClick={nav.next} disabled={!nav.canNext}/>
+      <IconButton label={t('extraction', 'reviewNextPendingQuestion')} hint={!nav.canNext ? t('extraction', 'reviewNoPendingQuestion') : undefined} icon={<ChevronRight/>} shortcut={['shift', '→']} onClick={() => nav.next()} disabled={!nav.canNext}/>
       <IconButton label={t('extraction', 'reviewResetWidths')} icon={<RotateCcw/>} onClick={review.columns.resetWidths} className="hidden @[600px]/review:inline-flex"/>
       <IconButton label={t('extraction', 'reviewUndoDecision')} hint={hintFor(decisions.undoTarget, 'reviewUndoTarget', 'reviewNoUndoDecision')} icon={<Undo2/>} shortcut={['mod', 'Z']} onClick={undo} disabled={!decisions.canUndo || blocked}/>
       <IconButton label={t('extraction', 'reviewRedoDecision')} hint={hintFor(decisions.redoTarget, 'reviewRedoTarget', 'reviewNoRedoDecision')} icon={<Redo2/>} shortcut={['mod', 'shift', 'Z']} onClick={redo} disabled={!decisions.canRedo || blocked}/>

@@ -35,6 +35,7 @@ export const aiKey = {
   save: 'Save key',
   checking: 'Checking the key…',
   refused: '{{company}} did not accept this key, so it was not saved. Copy the whole key and try again.',
+  refusedKept: '{{company}} did not accept this key, and prumo could not remove it. Remove it from the list, then try again.',
   notSaved: 'The key was not saved: {{reason}}',
   works: 'The {{company}} key is saved, and {{company}} accepted it.',
   unchecked: 'The {{company}} key is saved, but prumo could not check it now.',
