@@ -71,7 +71,7 @@ export const articles = {
     fileCsv: 'a table without PMIDs (.csv)',
     fileExcel: 'an Excel table',
     fileExportRis:
-        'Export the same references as RIS. EndNote: File > Export, output style "RefMan (RIS) Export". Mendeley: File > Export All, RIS. Zotero: File > Export Library, format RIS.',
+        'Export it as RIS. EndNote: File > Export, style "RefMan (RIS) Export". Mendeley: File > Export All. Zotero: File > Export Library.',
     filePdf: 'This file is a PDF, not a list of references.',
     filePdfHow: 'Import the references first. Then open an article in the list and add its PDF.',
     filePubmedText: 'This text file from PubMed cannot be read by prumo.',
@@ -247,7 +247,11 @@ export const articles = {
     zoteroCancelImport: 'Cancel import',
     zoteroImportContinuing: 'Import continuing in background. You will be notified when it completes.',
     zoteroImportError: 'Import error',
-    zoteroNoCollectionsFound: 'No collections found in your Zotero library.',
+    zoteroNoCollectionsFound:
+      'Your Zotero library has no collections. prumo imports one collection at a time: in Zotero, put the references in a collection, then try again.',
+    zoteroCollectionsFailed: 'prumo could not read your Zotero collections.',
+    zoteroTryAgain: 'Try again',
+    zoteroCheckConnection: 'Check your Zotero connection',
     zoteroStep2Desc: 'Configure how articles should be imported.',
     zoteroUpdateExisting: 'Update existing articles',
     zoteroUpdateExistingDesc: 'If an article with the same DOI already exists, update its metadata',

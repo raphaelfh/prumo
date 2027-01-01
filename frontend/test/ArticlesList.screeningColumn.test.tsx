@@ -23,7 +23,7 @@ vi.mock('@/services/externalSelectionService', () => ({
     fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
 }));
 
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: true})}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({data: {id: 'z1'}})}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({role: 'reviewer', isManager: false, loading: false}),
 }));

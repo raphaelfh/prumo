@@ -17,7 +17,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({role: 'manager', isManager: true, loading: false}),
 }));
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: true})}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({data: {id: 'z1'}})}));
 
 import {OverviewTab} from '@/components/overview/OverviewTab';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';

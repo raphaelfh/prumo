@@ -17,11 +17,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import LoggerMixin
 from app.core.security import derive_encryption_key
 from app.repositories.integration_repository import ZoteroIntegrationRepository
+from app.schemas.zotero import ZoteroConnectionProblem
 
 ZOTERO_API_BASE = "https://api.zotero.org"
 ZOTERO_API_VERSION = "3"
 # The most raw entries Zotero returns in one page.
 ZOTERO_PAGE_SIZE = 100
+
+# How Zotero says no: to the key itself, or to a library the key does not reach.
+ZOTERO_REFUSALS = frozenset({401, 403, 404})
 
 # A collection holds more than bibliographic records: notes and attachments are
 # items of their own. Neither carries a ``title``, so normalization falls back
@@ -35,6 +39,16 @@ NON_ARTICLE_ITEM_TYPES = frozenset({"attachment", "note"})
 def is_article_item(item: dict[str, Any]) -> bool:
     """True when a Zotero item is a bibliographic record, not a note/attachment."""
     return (item.get("data") or {}).get("itemType") not in NON_ARTICLE_ITEM_TYPES
+
+
+def _library_prefix(credentials: dict[str, Any]) -> str:
+    """The path of the saved library, a person's or a group's."""
+    kind = "users" if credentials["library_type"] == "user" else "groups"
+    return f"/{kind}/{credentials['zotero_user_id']}"
+
+
+def _not_connected(problem: ZoteroConnectionProblem) -> dict[str, Any]:
+    return {"success": False, "problem": problem}
 
 
 class ZoteroService(LoggerMixin):
@@ -184,50 +198,52 @@ class ZoteroService(LoggerMixin):
 
     async def test_connection(self) -> dict[str, Any]:
         """
-        Test Zotero connection.
+        Tell whether the saved credentials can read the saved library.
+
+        A key Zotero accepts is not enough: it may belong to somebody else, or
+        not reach the library. So the library itself is read too, as
+        ``list_collections`` reads it.
 
         Returns:
-            Dict with connection status and user info.
+            Dict with ``success``, and either ``user_name`` or the ``problem``.
         """
         try:
             credentials = await self._get_credentials()
+        except ValueError:
+            return _not_connected("not_configured")
 
+        headers = {
+            "Zotero-API-Key": credentials["api_key"],
+            "Zotero-API-Version": ZOTERO_API_VERSION,
+        }
+        try:
             async with httpx.AsyncClient() as client:
-                response = await client.get(
-                    f"{ZOTERO_API_BASE}/keys/current",
-                    headers={
-                        "Zotero-API-Key": credentials["api_key"],
-                        "Zotero-API-Version": ZOTERO_API_VERSION,
-                    },
+                key = await client.get(
+                    f"{ZOTERO_API_BASE}/keys/current", headers=headers, timeout=10.0
+                )
+                if key.status_code in ZOTERO_REFUSALS:
+                    return _not_connected("key_refused")
+                if not key.is_success:
+                    return _not_connected("no_answer")
+                key_info = key.json()
+
+                library = await client.get(
+                    f"{ZOTERO_API_BASE}{_library_prefix(credentials)}/collections",
+                    params={"limit": "1"},
+                    headers=headers,
                     timeout=10.0,
                 )
+        except (httpx.HTTPError, ValueError):
+            return _not_connected("no_answer")
 
-                if response.status_code == 403:
-                    return {
-                        "success": False,
-                        "error": "Invalid API key or missing permissions.",
-                    }
-
-                if not response.is_success:
-                    return {
-                        "success": False,
-                        "error": f"Zotero API error: {response.status_code}",
-                    }
-
-                key_info = response.json()
-
-                # Update last_sync_at via repository
-                await self._repo.update_last_sync(self.user_id)
-
-                return {
-                    "success": True,
-                    "user_name": key_info.get("username"),
-                    "user_id": str(key_info.get("userID")),
-                    "access": key_info.get("access", {}),
-                }
-
-        except ValueError as e:
-            return {"success": False, "error": str(e)}
+        if library.status_code in ZOTERO_REFUSALS:
+            other_user = credentials["library_type"] == "user" and (
+                str(key_info.get("userID")) != credentials["zotero_user_id"]
+            )
+            return _not_connected("other_user" if other_user else "no_library_access")
+        if not library.is_success:
+            return _not_connected("no_answer")
+        return {"success": True, "user_name": key_info.get("username")}
 
     async def list_collections(self) -> dict[str, Any]:
         """
@@ -238,14 +254,8 @@ class ZoteroService(LoggerMixin):
         """
         credentials = await self._get_credentials()
 
-        library_prefix = (
-            f"/users/{credentials['zotero_user_id']}"
-            if credentials["library_type"] == "user"
-            else f"/groups/{credentials['zotero_user_id']}"
-        )
-
         result = await self._make_zotero_request(
-            f"{library_prefix}/collections",
+            f"{_library_prefix(credentials)}/collections",
             credentials,
             {"format": "json"},
         )
@@ -272,14 +282,8 @@ class ZoteroService(LoggerMixin):
         """
         credentials = await self._get_credentials()
 
-        library_prefix = (
-            f"/users/{credentials['zotero_user_id']}"
-            if credentials["library_type"] == "user"
-            else f"/groups/{credentials['zotero_user_id']}"
-        )
-
         result = await self._make_zotero_request(
-            f"{library_prefix}/collections/{collection_key}/items",
+            f"{_library_prefix(credentials)}/collections/{collection_key}/items",
             credentials,
             {
                 "format": "json",
@@ -310,14 +314,8 @@ class ZoteroService(LoggerMixin):
         """
         credentials = await self._get_credentials()
 
-        library_prefix = (
-            f"/users/{credentials['zotero_user_id']}"
-            if credentials["library_type"] == "user"
-            else f"/groups/{credentials['zotero_user_id']}"
-        )
-
         result = await self._make_zotero_request(
-            f"{library_prefix}/items/{item_key}/children",
+            f"{_library_prefix(credentials)}/items/{item_key}/children",
             credentials,
             {"format": "json", "itemType": "attachment"},
         )
@@ -336,13 +334,7 @@ class ZoteroService(LoggerMixin):
         """
         credentials = await self._get_credentials()
 
-        library_prefix = (
-            f"/users/{credentials['zotero_user_id']}"
-            if credentials["library_type"] == "user"
-            else f"/groups/{credentials['zotero_user_id']}"
-        )
-
-        url = f"{ZOTERO_API_BASE}{library_prefix}/items/{attachment_key}/file"
+        url = f"{ZOTERO_API_BASE}{_library_prefix(credentials)}/items/{attachment_key}/file"
 
         max_bytes = 50 * 1024 * 1024  # 50 MB
 

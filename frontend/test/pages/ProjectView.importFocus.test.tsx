@@ -2,7 +2,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {MemoryRouter, Route, Routes} from 'react-router';
+import {MemoryRouter, Route, Routes, useLocation} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), warning: vi.fn()}}));
@@ -13,12 +13,12 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
 }));
 vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => ({role: 'manager', isLoading: false})}));
 vi.mock('@/hooks/useZoteroIntegration', () => ({
-  useZoteroIntegration: () => ({isConfigured: true, listCollections: async () => []}),
+  useZoteroIntegration: () => ({data: {id: 'z1'}}),
 }));
 vi.mock('@/hooks/useZoteroImport', () => ({
   useZoteroImport: () => ({
     collections: [],
-    loadingCollections: false,
+    collectionsRead: 'done',
     listCollections: vi.fn(),
     currentJobId: null,
     importing: false,
@@ -42,6 +42,7 @@ vi.mock('@/components/articles/ArticlesList', async () => {
 
 import ProjectView from '@/pages/ProjectView';
 import {ProjectProvider} from '@/contexts/ProjectContext';
+import {OPEN_ZOTERO_IMPORT} from '@/lib/zoteroLinks';
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
 
 vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
@@ -51,21 +52,36 @@ beforeEach(() => {
   vi.mocked(loadProjectArticles).mockResolvedValue({ok: true, data: []} as never);
 });
 
-function renderAt(tab: string) {
+function Entry() {
+  return <output data-testid="state">{JSON.stringify(useLocation().state)}</output>;
+}
+
+function renderAt(tab: string, state?: unknown) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/projects/p1?tab=${tab}`]}>
+      <MemoryRouter initialEntries={[{pathname: '/projects/p1', search: `?tab=${tab}`, state}]}>
         <ProjectProvider>
           <Routes>
             <Route path="/projects/:projectId" element={<ProjectView/>}/>
           </Routes>
+          <Entry/>
         </ProjectProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
   return userEvent.setup();
 }
+
+describe('coming back from the Zotero settings', () => {
+  it('goes on with the Zotero import, once', async () => {
+    const user = renderAt('articles', OPEN_ZOTERO_IMPORT);
+    await screen.findByRole('dialog', {name: 'Import from Zotero'});
+    expect(screen.getByTestId('state')).toHaveTextContent('null');
+    await user.keyboard('{Escape}');
+    await closed();
+  });
+});
 
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 

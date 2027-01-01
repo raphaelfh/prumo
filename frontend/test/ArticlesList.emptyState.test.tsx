@@ -18,7 +18,7 @@ vi.mock('@/services/articlesService', () => ({
   fetchArticlePdfSignedUrl: vi.fn(),
 }));
 
-const zotero = vi.hoisted(() => ({isConfigured: true}));
+const zotero = vi.hoisted(() => ({data: {id: 'z1'} as {id: string} | null}));
 vi.mock('@/services/externalSelectionService', () => ({
     fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
 }));
@@ -53,7 +53,7 @@ function renderList(articles: Article[]) {
 }
 
 beforeEach(() => {
-  zotero.isConfigured = true;
+  zotero.data = {id: 'z1'};
 });
 
 describe('ArticlesList empty project', () => {
@@ -92,7 +92,7 @@ describe('ArticlesList empty project', () => {
   });
 
   it('routes Zotero to settings when it is not configured', async () => {
-    zotero.isConfigured = false;
+    zotero.data = null;
     const {onOpenImport} = renderList([]);
     await userEvent.click(screen.getByRole('button', {name: 'Import references'}));
     await userEvent.click(await screen.findByRole('menuitem', {name: 'Zotero library'}));

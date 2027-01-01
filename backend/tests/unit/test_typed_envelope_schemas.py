@@ -87,10 +87,10 @@ class TestZoteroActionWire:
 
     def test_connection_failure_shape(self) -> None:
         wire = TestConnectionResponse.model_validate(
-            {"success": False, "error": "401"}
+            {"success": False, "problem": "key_refused"}
         ).model_dump()
         assert wire["success"] is False
-        assert wire["error"] == "401"
+        assert wire["problem"] == "key_refused"
 
     def test_download_attachment_shape(self) -> None:
         wire = DownloadAttachmentResponse.model_validate(

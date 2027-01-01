@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {Link, useParams, useSearchParams} from "react-router";
+import {Link, useLocation, useNavigate, useParams, useSearchParams} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {loadProjectById, ProjectReadError, type ProjectReadFailure} from "@/services/projectsService";
 import {OverviewTab} from "@/components/overview/OverviewTab";
@@ -29,6 +29,7 @@ import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener
 import {ARTICLES_VIEW_PARAM, articlesViewOf, FOCUS_SOURCES} from "@/lib/protocol/view";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
+import {opensZoteroImport} from "@/lib/zoteroLinks";
 
 type ProjectLoad =
   | {status: 'loading'}
@@ -38,6 +39,8 @@ type ProjectLoad =
 export default function ProjectView() {
   const { projectId } = useParams<{ projectId: string }>();
     const [searchParams, setSearchParams] = useSearchParams();
+    const location = useLocation();
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
 
     // Use context for project state and navigation
@@ -54,7 +57,13 @@ export default function ProjectView() {
   const projectLoadRef = useRef(0);
     // Which import dialog is open; they are mounted below. Declared
     // above the early returns (rules of hooks).
-    const [importDialog, setImportDialog] = useState<ImportMethod | null>(null);
+    // The Zotero settings lead back here with the import they interrupted.
+    const resumesZotero = opensZoteroImport(location.state);
+    const [importDialog, setImportDialog] = useState<ImportMethod | null>(resumesZotero ? 'zotero' : null);
+    useEffect(() => {
+        // Asked once: a reload, or Back to this page, does not open it again.
+        if (resumesZotero) void navigate({pathname: location.pathname, search: location.search}, {replace: true});
+    }, [resumesZotero, navigate, location.pathname, location.search]);
     const importOpener = useRef<HTMLElement | null>(null);
     // The tab's content is always there to take the focus when the opener is not.
     const content = useRef<HTMLDivElement>(null);
