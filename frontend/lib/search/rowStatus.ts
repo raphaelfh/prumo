@@ -31,6 +31,12 @@ export function notRead(source: string, count: number): string {
     : fill(t('search', 'statusUnreadable'), {source, n: number(count)});
 }
 
+/** Why Reporting counts fewer records than came in. An earlier server does not send the figure. */
+export function repeatedNotes({repeated = 0}: {repeated?: number}): string[] {
+  if (repeated === 0) return [];
+  return [repeated === 1 ? t('search', 'statusRepeatedOne') : fill(t('search', 'statusRepeated'), {n: number(repeated)})];
+}
+
 /** The words and their tone, decided together so that the two never part. */
 function statusOf(row: SearchRow): Omit<RowStatus, 'notes'> {
   const run = row.import_run;
@@ -80,7 +86,8 @@ export function rowStatus(row: SearchRow): RowStatus {
   const {text, tone} = statusOf(row);
   // An import under way or stopped says more than its notes.
   const asks = notes.length > 0 && tone !== 'running' && tone !== 'failed';
-  return {text, notes, tone: asks ? 'attention' : tone};
+  // Copies are no fault of the import: they change no colour.
+  return {text, notes: [...repeatedNotes(row), ...notes], tone: asks ? 'attention' : tone};
 }
 
 /** The row shows its import queued, running or finished. */

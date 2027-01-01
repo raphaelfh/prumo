@@ -28633,6 +28633,11 @@
           "refused": {
             "title": "Refused",
             "type": "integer"
+          },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
           }
         },
         "required": [
@@ -29153,6 +29158,11 @@
             ],
             "description": "Only for a search run on ClinicalTrials.gov."
           },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
+          },
           "searched_on": {
             "format": "date",
             "title": "Searched On",
@@ -29438,6 +29448,11 @@
               }
             ],
             "description": "Only for a search run on ClinicalTrials.gov."
+          },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
           },
           "reported_count": {
             "anyOf": [

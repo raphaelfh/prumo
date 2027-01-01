@@ -16273,6 +16273,11 @@ export interface components {
             last_import: string;
             /** Refused */
             refused: number;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
         };
         /**
          * SearchImportRead
@@ -16508,6 +16513,11 @@ export interface components {
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
             /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
+            /**
              * Searched On
              * Format: date
              */
@@ -16619,6 +16629,11 @@ export interface components {
             refused: number;
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
             /** Reported Count */
             reported_count: number | null;
             /**
