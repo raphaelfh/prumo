@@ -18,11 +18,12 @@ from app.services.exports.descriptors import (
     EntryColumn,
     all_instances_of,
     build_columns,
+    entry_names,
     instance_for,
     instance_in_record,
     iter_records,
     level_of,
-    record_label,
+    record_labels,
     root_instance,
     walk_sections,
 )
@@ -314,29 +315,57 @@ def test_records_for_a_nested_group_name_both_levels() -> None:
     )
 
 
-def test_record_label_prefers_the_trimmed_label_of_a_keyed_instance() -> None:
-    g = _labelled(uuid4(), many=True, noun="model")
-    e1, e2 = uuid4(), uuid4()
-    art = replace(_article({(g.entity_type_id, None): (e1, e2)}), keyed_labels={e1: "XGBoost"})
-
-    assert record_label(g, art, e1, 1) == "XGBoost"
-    assert record_label(g, art, e2, 2) == "Model 2"
-
-
-def test_blank_keyed_label_falls_back_to_position() -> None:  # Review Focus 3
-    g = _labelled(uuid4(), many=True, noun="model")
-    e1 = uuid4()
-    art = replace(_article({(g.entity_type_id, None): (e1,)}), keyed_labels={e1: ""})
-
-    assert record_label(g, art, e1, 1) == "Model 1"
+def _named(*names: str):
+    g = _labelled(uuid4(), many=True, noun="arm")
+    ids = tuple(uuid4() for _ in names)
+    art = replace(
+        _article({(g.entity_type_id, None): ids}), entry_labels=dict(zip(ids, names, strict=True))
+    )
+    return g, art, ids
 
 
-def test_records_carry_the_keyed_label_in_the_chain() -> None:
-    g = _labelled(uuid4(), many=True, noun="model")
-    e1, e2 = uuid4(), uuid4()
-    art = replace(_article({(g.entity_type_id, None): (e1, e2)}), keyed_labels={e2: "XGBoost"})
+def test_an_entry_is_called_by_the_name_it_was_given() -> None:
+    g, art, ids = _named("Aspirin", "Placebo")
 
-    assert iter_records(g, art, (g,)) == ((e1, ((e1, "Model 1"),)), (e2, ((e2, "XGBoost"),)))
+    assert record_labels(g, art, ids) == ("Aspirin", "Placebo")
+    assert iter_records(g, art, (g,)) == (
+        (ids[0], ((ids[0], "Aspirin"),)),
+        (ids[1], ((ids[1], "Placebo"),)),
+    )
+
+
+def test_an_entry_without_a_name_is_called_by_its_position() -> None:
+    g, art, ids = _named("", "Placebo")
+
+    assert record_labels(g, art, ids) == ("Arm 1", "Placebo")
+
+
+def test_entries_that_share_a_name_are_told_apart_by_their_position() -> None:
+    g, art, ids = _named("Aspirin", "Placebo", "aspirin")
+
+    assert record_labels(g, art, ids) == ("Aspirin (1)", "Placebo", "aspirin (3)")
+
+
+def test_the_same_name_under_two_parents_needs_no_number() -> None:
+    g = _labelled(uuid4(), many=True, noun="arm")
+    nested = _labelled(uuid4(), parent=g.entity_type_id, many=True, noun="time point")
+    e1, e2, t1, t2 = (uuid4() for _ in range(4))
+    art = replace(
+        _article(
+            {
+                (g.entity_type_id, None): (e1, e2),
+                (nested.entity_type_id, e1): (t1,),
+                (nested.entity_type_id, e2): (t2,),
+            }
+        ),
+        entry_labels={e1: "Aspirin", e2: "Placebo", t1: "30 days", t2: "30 days"},
+    )
+
+    assert entry_names(nested, art) == {t1: "30 days", t2: "30 days"}
+    assert [chain[-1][1] for _, chain in iter_records(nested, art, (g, nested))] == [
+        "30 days",
+        "30 days",
+    ]
 
 
 def _fielded(s):

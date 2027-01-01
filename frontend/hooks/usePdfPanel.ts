@@ -10,6 +10,8 @@ export interface UsePdfPanelResult {
   toggleExpanded: () => void;
   /** Back to the split view, leaving the panel open (Escape, and the run header's own toggle). */
   collapse: () => void;
+  /** Phone width: the form and the article take turns, and never stand side by side. */
+  compact: boolean;
 }
 
 /**
@@ -58,8 +60,10 @@ export function usePdfPanel(opts?: {
     });
   const collapse = () => setIsExpanded(false);
 
-  if (opts?.compact) {
+  const compact = opts?.compact ?? false;
+  if (compact) {
     return {
+      compact,
       isOpen,
       open,
       close,
@@ -69,5 +73,5 @@ export function usePdfPanel(opts?: {
       collapse: close,
     };
   }
-  return { isOpen, open, close, toggle, isExpanded, toggleExpanded, collapse };
+  return { isOpen, open, close, toggle, isExpanded, toggleExpanded, collapse, compact };
 }

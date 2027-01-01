@@ -44,7 +44,7 @@ import { reviewerName } from '@/lib/runs/reviewerName';
 import type { AISuggestion, AISuggestionHistoryItem } from '@/types/ai-extraction';
 import { t } from '@/lib/copy';
 import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
-import { unwrapValueEnvelope } from '@/lib/extraction/valueSemantics';
+import { toFormValue } from '@/lib/extraction/valueSemantics';
 
 export interface ComparisonField {
   id: string;
@@ -595,12 +595,12 @@ function ResolveRow({
         })()
       : null;
 
-  // Seed for "Change" on a manual override: unwrap the stored envelope back to
+  // Seed for "Change" on a manual override: the stored envelope read back to
   // the form shape. A coded marker seeds empty (the editor's marker toggle can
   // re-select it) so a re-save can't materialize the label as an in-band string.
   const overrideSeed =
     resolved?.mode === 'manual_override' && absentReasonLabel(resolved.value) === null
-      ? unwrapValueEnvelope(resolved.value)
+      ? toFormValue(resolved.value)
       : undefined;
 
   return (

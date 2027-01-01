@@ -26,6 +26,12 @@ describe('decisionMatchesVersion', () => {
     ).toBe(true);
   });
 
+  it('matches the flat unit envelope the server stores, and tells units apart', () => {
+    expect(decisionMatchesVersion({value: 5, unit: 'g'}, {value: 5, unit: 'g'})).toBe(true);
+    expect(decisionMatchesVersion({value: 5, unit: 'g'}, {value: 5, unit: 'mg'})).toBe(false);
+    expect(decisionMatchesVersion({value: 5, unit: 'g'}, 5)).toBe(false);
+  });
+
   it('matches an absent_reason marker on both sides', () => {
     const marker = {value: null, absent_reason: 'no_information'};
     expect(decisionMatchesVersion(marker, marker)).toBe(true);
