@@ -8,7 +8,7 @@
  */
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {downloadCsv, triggerDownload} from './download';
+import {downloadCsv, downloadFromUrl, triggerDownload} from './download';
 
 // jsdom implements neither half of the object-URL API.
 const createObjectURL = vi.fn();
@@ -51,6 +51,21 @@ describe('triggerDownload', () => {
 
     expect(revokeObjectURL).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url'));
+  });
+});
+
+describe('downloadFromUrl', () => {
+  it.each([
+    ['a_b.zip', 'https://s.test/f/1.zip?token=t&download=a_b.zip'],
+    [undefined, 'https://s.test/f/1.zip?token=t&download='],
+  ])('asks the storage for an attachment named %s, in this window', (filename, href) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    downloadFromUrl('https://s.test/f/1.zip?token=t', filename);
+
+    const anchor = click.mock.contexts[0] as HTMLAnchorElement;
+    expect(anchor.href).toBe(href);
+    expect(anchor.target).toBe('');
   });
 });
 
