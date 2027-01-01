@@ -43,6 +43,8 @@ export const runs = {
   finishAndPublish: 'Finish and publish',
   finishAndPublishTooltip: 'Publish your answers for this article, and open the next one.',
   finishedTooltip: 'You finished this article. You can still change your answers. Click to open the next article.',
+  finishShort: 'Finish',
+  finishedShort: 'Finished',
   finishBlocked: 'Required questions still empty: {{count}}.',
   nextGap: 'Next: {{field}}, in {{place}}',
   approveNothingRecorded: 'Nobody has answered yet, so there is nothing to publish. Use More options to reopen the form.',
@@ -108,7 +110,6 @@ export const runs = {
   reviewersOfExpected: '{{count}} of {{required}} reviewers',
   // Status popover (role / blind reveal)
   blindSuffix: 'blind',
-  revealedSuffix: 'revealed',
   reveal: 'Reveal reviewers',
   blindExplainer: 'You do not see the answers of other reviewers.',
   // PanelToggle

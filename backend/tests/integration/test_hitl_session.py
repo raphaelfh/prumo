@@ -709,7 +709,7 @@ async def test_session_rejects_article_from_another_project(
     by project P_B. The endpoint enforces membership for ``project_id`` but
     never validated that ``article_id`` belongs to that project — letting a
     legitimate manager of one project create instances/runs that reference
-    another project's article. Must surface as a 400.
+    another project's article. It answers as a missing article does.
     """
     profile_id, home_project_id, _home_article_id, home_template, _ = home_project_fixture
 
@@ -732,8 +732,8 @@ async def test_session_rejects_article_from_another_project(
                 "project_template_id": str(home_template),
             },
         )
-        assert res.status_code == 400, res.text
-        assert "article" in _err_message(res.json()).lower()
+        assert res.status_code == 404, res.text
+        assert res.json()["error"]["code"] == "ARTICLE_NOT_IN_PROJECT"
     finally:
         await db_session.execute(
             text("DELETE FROM public.articles WHERE id = :aid"),

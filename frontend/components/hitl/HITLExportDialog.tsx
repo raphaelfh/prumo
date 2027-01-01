@@ -483,7 +483,7 @@ export function HITLExportDialog({
                                     className="text-sm text-muted-foreground"
                                     data-testid="extraction-export-reviewer-empty"
                                 >
-                                    {t("extraction", "exportReviewerEmptyState")}
+                                    {t("extraction", isManager ? "exportReviewerEmptyState" : "exportReviewerNoneOwn")}
                                 </p>
                             ) : isManager ? (
                                 <Select

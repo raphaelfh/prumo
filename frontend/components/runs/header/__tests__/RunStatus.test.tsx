@@ -195,7 +195,7 @@ describe('RunStatus popover', () => {
 });
 
 it('somebody who works alone reads nothing about consensus or the others', async () => {
-  renderStatus({ role: 'manager', alone: true, canReveal: true, reviewers: { count: 1, required: 1, unresolved: 0, toResolve: 0 } });
+  renderStatus({ role: 'manager', alone: true, isBlind: true, canReveal: true, reviewers: { count: 1, required: 1, unresolved: 0, toResolve: 0 } });
   await userEvent.click(screen.getByTestId('run-stage-current'));
   expect(screen.getByText(runs.stageExplainExtractAlone)).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(/consensus|compare|reviewer/i);

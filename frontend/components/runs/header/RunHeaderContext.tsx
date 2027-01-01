@@ -4,15 +4,20 @@ import type { UserRole } from '@/lib/comparison/permissions';
 
 type RunKind = 'extraction' | 'qa';
 
+interface TransitionBase {
+  to: string;
+  label: string;
+  /** What a phone shows of a label that leaves the status no room; assistive technology reads `label`. */
+  narrowLabel?: string;
+  onAdvance: () => void | Promise<void>;
+}
+
 export type StageTransition =
-  | { to: string; label: string; tooltip?: string; gate: { ok: true }; onAdvance: () => void | Promise<void> }
-  | {
-      to: string;
-      label: string;
+  | (TransitionBase & { tooltip?: string; gate: { ok: true } })
+  | (TransitionBase & {
       /** `reason` says what is missing and how much; it is the tooltip and the toast. */
       gate: { ok: false; reason: string };
-      onAdvance: () => void | Promise<void>;
-    };
+    });
 
 export interface RunHeaderValue {
   kind: RunKind;
@@ -22,6 +27,7 @@ export interface RunHeaderValue {
   role?: UserRole;
   /** Nobody else works on this article: no word about the others, or about comparing. */
   alone: boolean;
+  /** This run keeps the others' answers from the caller: never once it is published. */
   isBlind: boolean;
   canReveal: boolean;
   onReveal?: () => void;

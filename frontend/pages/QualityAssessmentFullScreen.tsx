@@ -21,6 +21,7 @@ import { RunFormSkeleton } from "@/components/runs/RunScreenSkeleton";
 
 import { OverallJudgmentBanner } from "@/components/assessment/OverallJudgmentBanner";
 import { QASectionAccordion } from "@/components/assessment/QASectionAccordion";
+import { NoFormNote } from "@/components/runs/NoFormNote";
 import { RunScreenShell } from "@/components/runs/RunScreenShell";
 import { QAFoundNothing } from "@/components/assessment/QAFoundNothing";
 import { SectionNavLayout, type SectionNavHandle } from "@/components/runs/SectionNavLayout";
@@ -54,7 +55,6 @@ import { rationaleGapCoords } from "@/lib/qa/rationaleGaps";
 import { outOfScopeSectionsOnForm } from "@/lib/qa/studyTypeScope";
 import { coordKey } from "@/lib/runs/coord";
 import { isRunEditable, mayAnswer } from "@/lib/runs/editability";
-import { noFormText } from "@/lib/runs/openFailure";
 import { runAnswers } from "@/lib/runs/requiredCoords";
 import { firstPendingInstanceId } from "@/lib/runs/suggestionLocate";
 
@@ -321,10 +321,7 @@ export default function QualityAssessmentFullScreen() {
   const formPanel = (
     <div className="space-y-3 p-4" data-testid="qa-form-panel">
       {noForm ? (
-        <div className="space-y-1 py-8 text-center text-sm" data-testid={noForm}>
-          <p className="font-medium">{noFormText(noForm).title}</p>
-          <p className="text-muted-foreground">{noFormText(noForm).desc}</p>
-        </div>
+        <NoFormNote reason={noForm} />
       ) : error ? (
         <div
           className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"

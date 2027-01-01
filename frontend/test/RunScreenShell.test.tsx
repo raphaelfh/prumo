@@ -459,6 +459,27 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell — nothing the ser
     expect(finish()).toBeInTheDocument();
   });
 
+  it("a viewer reads that an unpublished article shows its answers later, and no empty form", async () => {
+    renderShell(kind, { permissions: VIEWER, progress: { completed: 0, total: 4 } });
+    expect(screen.getByTestId("not-published")).toHaveTextContent("The answers are shown here once the article is published.");
+    expect(screen.queryByTestId("form-panel")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("run-stage-current"));
+    expect(await screen.findByTestId("run-status-popover")).not.toHaveTextContent(/required/i);
+  });
+
+  it("a viewer who gave answers before their role changed still reads them", () => {
+    renderShell(kind, { view: makeRunView({ current_values: [{ instance_id: "i", field_id: "f", decision: "edit", value: { value: "Yes" } }] as never }), permissions: VIEWER });
+    expect(screen.queryByTestId("not-published")).not.toBeInTheDocument();
+    expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", "true");
+  });
+
+  it("nobody reads that answers are hidden once they are published", async () => {
+    renderShell(kind, { view: makeRunView({ run: { stage: "finalized" }, peers_revealed: true }) });
+    await userEvent.click(screen.getByTestId("run-stage-current"));
+    const popover = await screen.findByTestId("run-status-popover");
+    expect(popover).not.toHaveTextContent(/blind|answers of other reviewers/i);
+  });
+
   it("a viewer reads a published run and is offered no Reopen, in banner, menu or palette", async () => {
     renderShell(kind, { view: finalized(), permissions: VIEWER });
     expect(screen.getByTestId(`${kind}-finalized-badge`)).toBeInTheDocument();

@@ -171,6 +171,17 @@ describe("QualityAssessmentFullScreen", () => {
     vi.mocked(apiClient).mockImplementation(answerByDefault as typeof apiClient);
   });
 
+  it("says so when the article is not in the project any more, and not as an error", async () => {
+    vi.mocked(apiClient).mockImplementation(async (url: string) => {
+      if (url === "/api/v1/hitl/sessions") throw new ApiError("ARTICLE_NOT_IN_PROJECT", "From the server", 404);
+      return answerByDefault(url);
+    });
+    renderQaPage();
+    expect(await screen.findByTestId("gone")).toHaveTextContent("This article is no longer in the project");
+    expect(screen.queryByTestId("qa-error")).not.toBeInTheDocument();
+    vi.mocked(apiClient).mockImplementation(answerByDefault as typeof apiClient);
+  });
+
   it("renders form-panel container", async () => {
     renderQaPage();
     expect(screen.getByTestId("qa-form-panel")).toBeInTheDocument();

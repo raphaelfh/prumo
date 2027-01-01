@@ -807,6 +807,8 @@ Both flows open a session through the unified
 That is for whoever can review. A viewer opens the same address and creates
 nothing: 200 with the run that stands, or a typed 404 `RUN_NOT_STARTED` while
 nobody has started the article (`HITLSessionService.read_existing`).
+For everybody, an article that is not in the project answers 404
+`ARTICLE_NOT_IN_PROJECT`.
 
 Every field change becomes a per-user `edit` `ReviewerDecision`, as in
 extraction. As of 2026-07-09 (ADR-0018) QA mirrors the extraction stage

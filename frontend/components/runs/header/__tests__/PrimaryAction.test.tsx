@@ -21,6 +21,12 @@ describe('RunHeader.PrimaryAction', () => {
     await userEvent.click(btn);
     expect(onAdvance).toHaveBeenCalledOnce();
   });
+  it('a narrow label is for the eye only: the name stays the whole one', () => {
+    render(<RunHeader value={{ ...base, transition: { to: 'consensus', label: 'Finish extraction', narrowLabel: 'Finish', gate: { ok: true }, onAdvance: vi.fn() } }}>
+      <RunHeader.Right><RunHeader.PrimaryAction /></RunHeader.Right>
+    </RunHeader>);
+    expect(screen.getByRole('button', { name: 'Finish extraction' })).toBeInTheDocument();
+  });
   it('when gated, says the reason in the tooltip and to screen readers, and still runs onAdvance on click', async () => {
     const onAdvance = vi.fn();
     render(<RunHeader value={{ ...base, transition: { to: 'consensus', label: 'Reconcile', gate: { ok: false, reason: 'r' }, onAdvance } }}>

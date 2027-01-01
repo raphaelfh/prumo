@@ -13,6 +13,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {Link, useNavigate, useParams} from 'react-router';
 import {toast} from 'sonner';
+import {NoFormNote} from '@/components/runs/NoFormNote';
 import {RunScreenSkeleton} from '@/components/runs/RunScreenSkeleton';
 
 import {Button} from '@/components/ui/button';
@@ -54,7 +55,6 @@ import {resolveExtractionViewState} from '@/lib/extraction/extractionViewState';
 import {withReviewDecisionStatus} from '@/lib/extraction/proposalDecisionState';
 import {countActionableSuggestions} from '@/lib/ai-extraction/suggestionUtils';
 import {isRunEditable, mayAnswer} from '@/lib/runs/editability';
-import {noFormText} from '@/lib/runs/openFailure';
 import {requiredCoordKeys} from '@/lib/runs/requiredCoords';
 import {firstPendingInstanceId} from '@/lib/runs/suggestionLocate';
 import {t} from '@/lib/copy';
@@ -328,7 +328,6 @@ export default function ExtractionFullScreen() {
   const viewState = resolveExtractionViewState({
     bootstrapLoading: loading,
     hasTemplate: !!template,
-    listed: !!article,
     runDetailLoaded: !!runDetail,
     sessionError: sessionResult.error,
     noForm: sessionResult.noForm,
@@ -353,14 +352,10 @@ export default function ExtractionFullScreen() {
   }
 
   if (viewState.kind === 'no-form') {
-    const text = noFormText(viewState.reason);
     return (
-      <div className="h-full flex items-center justify-center p-4" data-testid={viewState.reason}>
-        <div className="text-center space-y-4 max-w-md">
-          <div className="space-y-2">
-            <h3 className="text-lg font-semibold">{text.title}</h3>
-            <p className="text-muted-foreground">{text.desc}</p>
-          </div>
+      <div className="h-full flex items-center justify-center p-4">
+        <div className="text-center">
+          <NoFormNote reason={viewState.reason} />
           <Button variant="outline" onClick={worklist.exit}>{t('common', 'back')}</Button>
         </div>
       </div>
