@@ -109,8 +109,26 @@ async def test_the_csv_tells_where_each_article_stands(
         "removed_duplicate",
         "to_screen",
     ]
-    assert (rows[0]["volume"], rows[0]["pages"]) == ("22", "220-228")
+    assert (rows[0]["volume"], rows[0]["pages"]) == ("22", "220–228")
     assert "pdf_file" not in rows[0]
+
+
+async def test_the_csv_tells_a_kept_article_from_one_nobody_screened(
+    db_session: AsyncSession, project: dict[str, Any]
+) -> None:
+    db = db_session
+    kept, unscreened, copy, _ = project["articles"]
+    await set_policy(db, project["id"], title_abstract="one_person", full_text="one_person")
+    [first] = await enroll_articles(db, project["id"], [kept], by=MANAGER)
+    await add_decision(db, first, MANAGER, "include")
+    content, *_ = await _service(db).run_export(
+        project["id"], [kept, unscreened, copy], ["csv"], "none"
+    )
+    assert [(r["screening_phase"], r["screening_status"]) for r in _table(content)] == [
+        ("full_text", "to_screen"),
+        ("title_abstract", "to_screen"),
+        ("", "removed_duplicate"),
+    ]
 
 
 async def test_before_screening_only_a_removed_duplicate_has_a_status(
@@ -119,8 +137,9 @@ async def test_before_screening_only_a_removed_duplicate_has_a_status(
     content, *_ = await _service(db_session).run_export(
         project["id"], project["articles"], ["csv"], "none"
     )
-    statuses = [r["screening_status"] for r in _table(content)]
-    assert statuses == ["", "", "removed_duplicate", ""]
+    rows = _table(content)
+    assert [r["screening_status"] for r in rows] == ["", "", "removed_duplicate", ""]
+    assert {r["screening_phase"] for r in rows} == {""}
 
 
 async def test_each_pdf_of_the_zip_leads_to_its_article(

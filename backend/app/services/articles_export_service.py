@@ -80,8 +80,9 @@ def _is_main(file: ArticleFile) -> bool:
 
 
 def _screening_status(row: ScreeningRecordRow) -> str:
-    """The status as the Articles list tells it (``articleStage.ts``): what the AI decided alone
-    is not told as a person's answer."""
+    """The status as the Articles list tells it (``articleStage.ts``), which puts the step
+    before an open one: here it has its own column. What the AI decided alone is not told as a
+    person's answer."""
     if row.outcome_kind == "ai" and row.outcome:
         return "excluded_by_ai" if row.outcome == "exclude" else "kept_by_ai"
     if row.held_as_duplicate and row.status == "to_screen":
@@ -136,21 +137,22 @@ class ArticlesExportService(LoggerMixin):
         removed = await ScreeningRepository(self.db).removed_among(
             project_id=project_id, article_ids=[a.id for a in articles]
         )
-        statuses: dict[UUID, str] = {}
+        stands: dict[UUID, ScreeningRecordRow] = {}
         if with_status:
             read = await ScreeningReviewService(self.db).records(
                 project_id, UUID(self.user_id), phase=None
             )
             # Until somebody chose who decides, every record waits and the list says nothing.
             if read.reviewer_count is not None:
-                statuses = {row.article_id: _screening_status(row) for row in read.rows}
+                stands = {row.article_id: row for row in read.rows}
         return [
             ExportedArticle(
                 article=a,
-                screening_status=statuses.get(a.id),
+                screening_status=_screening_status(row) if row else None,
+                screening_phase=row.phase if row else None,
                 removed_duplicate=a.id in removed,
             )
-            for a in articles
+            for a, row in ((a, stands.get(a.id)) for a in articles)
         ]
 
     async def _add_files(
