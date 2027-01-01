@@ -6,7 +6,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/services/articlesService', () => ({selectAllProjectArticles: vi.fn()}));
 
 import {selectAllProjectArticles} from '@/services/articlesService';
-import type {LibraryArticle} from '@/lib/libraryArticle';
+import type {ArticleExtras, LibraryArticle} from '@/lib/libraryArticle';
 import {loadArticleExtras, loadProjectArticles} from '@/services/projectsService';
 
 const selectAll = vi.mocked(selectAllProjectArticles);
@@ -33,11 +33,12 @@ describe('loadProjectArticles', () => {
   });
 
   it('reads the columns it left out, by id, when asked', async () => {
-    selectAll.mockResolvedValue([{id: 'a1', abstract: 'Text'}]);
+    const extras: ArticleExtras[] = [{id: 'a1', abstract: 'Text'}];
+    selectAll.mockResolvedValue(extras);
 
     const result = await loadArticleExtras('p1', ['abstract', 'mesh_terms']);
 
-    expect(result).toEqual({ok: true, data: [{id: 'a1', abstract: 'Text'}]});
+    expect(result).toEqual({ok: true, data: extras});
     expect(selectAll).toHaveBeenCalledWith('p1', 'id, abstract, mesh_terms');
   });
 

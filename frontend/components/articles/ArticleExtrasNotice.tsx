@@ -22,7 +22,7 @@ export function ArticleExtrasNotice({searching, reading, failed, onRetry}: Artic
             {failed && (
                 <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 text-[13px] text-destructive">
                     {t('articles', searching ? 'listSearchAbstractsFailed' : 'listColumnsFailed')}
-                    <Button size="sm" variant="outline" onClick={onRetry}>{t('common', 'tryAgain')}</Button>
+                    <Button size="sm" variant="outline" className="text-foreground" onClick={onRetry}>{t('common', 'tryAgain')}</Button>
                 </div>
             )}
         </>

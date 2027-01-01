@@ -335,7 +335,7 @@ describe('BatchPdfAttachDialog', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not match the files');
-    expect(alert).toHaveTextContent('Matching is down');
+    expect(alert).toHaveTextContent('prumo could not answer. Try again in a moment.');
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('button', {name: /^Add \d|^Add PDFs/})).toBeDisabled();
 
