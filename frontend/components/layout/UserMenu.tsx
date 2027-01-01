@@ -1,7 +1,7 @@
 /**
- * Sidebar footer user menu: avatar + dropdown with Profile/Settings/Invite, the ways to
- * report, cite and contribute, and Sign out.
- * Placeholder items show a toast until backed by real flows.
+ * Sidebar footer user menu: avatar + dropdown with Profile/Settings, the way to the Team page for
+ * a manager inside a project, the ways to report, cite and contribute, and Sign out.
+ * Profile shows a toast until a real flow backs it.
  */
 import React, {useRef, useState} from 'react';
 import {ArrowUpRight, ChevronDown, CodeXml, Folder, LogOut, MessageSquare, Quote, Settings, UserPlus, User as UserIcon} from 'lucide-react';
@@ -21,7 +21,10 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {useUserProfile} from '@/hooks/useNavigation';
+import {useProjectsQuery} from '@/hooks/useProjectsQuery';
+import {useShellLocation} from '@/hooks/useShellLocation';
 import {t} from '@/lib/copy';
+import {isProjectManager} from '@/types/project';
 
 interface UserMenuProps {
   collapsed?: boolean;
@@ -31,6 +34,8 @@ interface UserMenuProps {
 
 export const UserMenu: React.FC<UserMenuProps> = ({collapsed, onNavigate}) => {
   const {user} = useUserProfile();
+  const {projectId} = useShellLocation();
+  const {data: projects} = useProjectsQuery();
   const navigate = useGuardedNavigate();
   const handleSignOut = useSignOut();
   // Outside the menu's content, so that the form outlives the closing menu.
@@ -39,6 +44,9 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed, onNavigate}) => {
   const feedbackAsked = useRef(false);
 
   if (!user) return null;
+
+  const project = projects?.find(({id}) => id === projectId);
+  const canInvite = project !== undefined && isProjectManager(project, user.id);
 
   // The form opens once the menu has closed and the trigger has focus again:
   // a dialog gives focus back to whatever had it when it opened.
@@ -98,10 +106,12 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed, onNavigate}) => {
           <span className="flex-1">{t('layout', 'settings')}</span>
           <KbdBadge keys={['mod', ',']} />
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => showPlaceholder(t('layout', 'inviteMembers'))} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
-          <UserPlus className="mr-2 h-4 w-4" strokeWidth={1.5} />
-          {t('layout', 'inviteMembers')}
-        </DropdownMenuItem>
+        {canInvite && (
+          <DropdownMenuItem onClick={() => navigate(`/projects/${projectId}?tab=settings&section=team`, undefined, onNavigate)} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+            <UserPlus className="mr-2 h-4 w-4" strokeWidth={1.5} />
+            {t('invitations', 'formTitle')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator className="bg-border/30" />
         <DropdownMenuItem onClick={() => { feedbackAsked.current = true; }} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
           <MessageSquare className="mr-2 h-4 w-4 shrink-0" strokeWidth={1.5} />

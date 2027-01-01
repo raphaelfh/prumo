@@ -11,6 +11,7 @@ import {hitl} from './hitl';
 import {articles} from './articles';
 import {itemTypes} from './itemTypes';
 import {project} from './project';
+import {invitations} from './invitations';
 import {consensus} from './consensus';
 import {user} from './user';
 import {navigation} from './navigation';
@@ -85,6 +86,7 @@ const copy = {
     articles,
     itemTypes,
     project,
+    invitations,
     consensus,
     user,
     navigation,

@@ -4,12 +4,11 @@ import {AcceptCheck} from './AcceptCheck';
 import {AISuggestionEvidence, citationLocateArgs} from '../ai/AISuggestionEvidence';
 import {GenerationDetailsContent} from '../ai/shared/GenerationDetailsContent';
 import {useReaderLocate} from '@/hooks/extraction/useReaderLocate';
-import {formatFullSuggestionValue, valuelessProposalLabel} from '@/lib/ai-extraction/suggestionUtils';
-import type {AnswerField} from '@/lib/extraction/answerText';
+import {formatFullSuggestionValue, valuelessProposalLabel, type SuggestionField} from '@/lib/ai-extraction/suggestionUtils';
 import {t} from '@/lib/copy';
 import type {AISuggestion} from '@/types/ai-extraction';
 
-interface ProposalCardProps extends AnswerField {
+interface ProposalCardProps extends SuggestionField {
   proposal: AISuggestion;
   ordinal: number;
   latest: boolean;

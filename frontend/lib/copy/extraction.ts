@@ -78,7 +78,7 @@ export const extraction = {
     // ExtractionInterface loading & error
     errorLoadTemplates: 'The form could not be loaded',
     progressUnavailable: 'Progress is unavailable without a signed-in user',
-    errors_autoSaveFailed: 'Error saving data automatically',
+    errors_autoSaveFailed: 'Your last change is not saved yet. prumo tries again by itself.',
     errors_advanceFailed: 'Could not advance the extraction stage',
     errors_markReadyFailed: 'Could not update your ready signal',
     // useSectionExtraction toasts
@@ -256,15 +256,14 @@ export const extraction = {
     noModelsAdded: 'No {{noun}} added yet',
     // RunHeader (extraction-specific keys — shared header keys now live in the runs namespace)
     runHeaderFinishExtraction: 'Finish extraction',
-    runHeaderFinishExtractionTooltip: 'Signal that you are done extracting this article and open the next one.',
     runHeaderExtractionFinished: 'Extraction finished',
     runHeaderStartConsensus: 'Start consensus',
     runHeaderStartConsensusTooltip: 'Move this article into consensus for review and publishing.',
     runHeaderApproveFinalize: 'Approve & finalize',
     runHeaderApproveFinalizeTooltip: 'Publish every agreed value and finalize this article.',
-    runHeaderApproveBlocked: 'Resolve every diverging field and fill all required fields first',
+    approveRequiredGaps: 'Required fields nobody filled: {{count}}.',
+    markReadySuccess: 'Extraction finished.',
     runHeaderFinalizeTooltip: 'Lock and publish the agreed values.',
-    runHeaderGateBlocked: 'Complete the required fields first',
     runHeaderCompareToggle: 'Compare reviewers',
     runHeaderReopenForRevision: 'Reopen for revision',
     runHeaderReopening: 'Reopening…',
@@ -583,6 +582,7 @@ export const extraction = {
     markNotReportedTitle: 'Mark {{n}} questions as not reported?',
     markNotReportedDesc: 'In “{{section}}”, your answer to each question below becomes “Not reported”. You can change any of them later.',
     markNotReportedLeftOut: 'Left out: {{n}} with an AI answer to check.',
+    markNotReportedPublished: 'Left out: {{n}} with an answer published before.',
     markNotReportedConfirm: 'Mark as not reported',
     // Template builder — the two opt-in disposition flags. "Not reported"
     // became per-field too (migration 0062) but is not edited here: it

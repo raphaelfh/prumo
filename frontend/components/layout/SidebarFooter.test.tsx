@@ -12,6 +12,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 vi.mock('@/hooks/useNavigation', () => ({
   useUserProfile: () => ({user: {name: 'Raphael', email: 'r@x.dev', avatar: '', initials: 'R'}}),
 }));
+vi.mock('@/hooks/useProjectsQuery', () => ({useProjectsQuery: () => ({data: []})}));
 vi.mock('@/hooks/useFeedback', () => ({
   useFeedback: () => ({submitFeedback: vi.fn(), submitting: false, error: null}),
 }));

@@ -36,7 +36,7 @@ import {
 import { SelectWithOther } from '@/components/ui/SelectWithOther';
 import { MultiSelectWithOther } from '@/components/ui/MultiSelectWithOther';
 import { readableOptions, type OptionItem } from '@/lib/extraction/options';
-import { answerText } from '@/lib/extraction/answerText';
+import { answerText } from '@/lib/runs/answerText';
 import { isValueEmpty, valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { extractUnit, extractValue } from '@/lib/ai-extraction/valueParser';
 import { cn } from '@/lib/utils';

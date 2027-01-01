@@ -6,7 +6,7 @@
 
 import type {AISuggestion} from '@/types/ai-extraction';
 import {isValueEmpty, valueAbsentReason} from '@/lib/extraction/valueSemantics';
-import {answerText, type AnswerField} from '@/lib/extraction/answerText';
+import {answerText} from '@/lib/runs/answerText';
 import {absentReasonLabel} from '@/lib/extraction/absentReasonLabel';
 import {t} from '@/lib/copy';
 
@@ -22,14 +22,20 @@ export function calculateConfidencePercent(confidence: number): number {
 
 const EMPTY_VALUE = '(empty)';
 
+/** What the field behind an AI answer contributes to reading it. */
+export interface SuggestionField {
+  fieldType?: string | null;
+  allowedValues?: unknown;
+}
+
 /** An AI answer in words, cut to `maxLength`; the whole text is `formatFullSuggestionValue`. */
-export function formatSuggestionValue(value: unknown, maxLength = 40, field?: AnswerField): string {
-  const text = value === '' ? EMPTY_VALUE : formatFullSuggestionValue(value, field);
+export function formatSuggestionValue(value: unknown, maxLength = 40, field?: SuggestionField): string {
+  const text = formatFullSuggestionValue(value, field);
   return text.length > maxLength ? `${text.substring(0, maxLength)}...` : text;
 }
 
-export function formatFullSuggestionValue(value: unknown, field?: AnswerField): string {
-  return value === null || value === undefined ? EMPTY_VALUE : answerText(value, field);
+export function formatFullSuggestionValue(value: unknown, field?: SuggestionField): string {
+  return answerText(value, {field_type: field?.fieldType, allowed_values: field?.allowedValues}) ?? EMPTY_VALUE;
 }
 
 /**

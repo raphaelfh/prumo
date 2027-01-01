@@ -44,6 +44,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ i1_f1: 'Retrospective cohort' }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
       />,
@@ -72,6 +73,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ i1_f1: { value: 'Retrospective cohort' } }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice', rB: 'Bob' }}
         reviewerAvatarById={{}}
       />,
@@ -93,6 +95,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={[{ id: 'e1', label: 'Source of Data', fields: [field] }]}
         instances={instances}
         ownValues={{ i1_f1: 'Y' }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
       />,
@@ -109,6 +112,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ i1_f1: { value: 5, unit: 'mg' } }}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
       />,
@@ -127,6 +131,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{ rA: 'Alice' }}
         reviewerAvatarById={{}}
       />,
@@ -141,6 +146,7 @@ describe('RunReviewerComparison', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
       />,

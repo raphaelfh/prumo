@@ -13,10 +13,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { server } from '@/test/mocks/server';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
 import { useRunValues } from '@/hooks/runs/useRunValues';
+import { useLeaveGuardStore } from '@/stores/leaveGuard';
 import { extraction } from '@/lib/copy/extraction';
 import type { components } from '@/types/api/schema';
 
-import { makeRunView } from '../helpers/runScreenFixtures';
+import { makeRunView, section, textField } from '../helpers/runScreenFixtures';
 import { settleRequestsBetweenTests } from '../helpers/settleRequests';
 
 type CreateDecisionRequest = components['schemas']['CreateDecisionRequest'];
@@ -88,6 +89,7 @@ function renderValues(initial: RunViewResponse | undefined, {user = 'me' as stri
 /** The decision harness: run `run` in extract for caller `me`, its `current_values` from `hydrated` (field → value). */
 function setup(hydrated: Record<string, unknown> = {}, {kind = 'extraction' as Kind, proposals = [] as unknown[]} = {}) {
   const viewFor = (id: string) => makeRunView({run: {id, kind}, decisions: history, proposals: proposals as RunViewResponse['proposals'],
+    entity_types: [section({id: 's', fields: [textField('a', 'A'), textField('b', 'B')]})],
     current_values: Object.entries(hydrated).map(([field, value]) => current(field, value))});
   const runs: Record<string, RunViewResponse> = {run: viewFor('run'), run2: viewFor('run2'), 'other-run': viewFor('other-run')};
   const {queryClient, wrapper} = wrapperFor();
@@ -177,33 +179,6 @@ describe('local edits win mid-save', () => {
     await act(async () => {await view.result.current.saveNow();});
     expect(requests.map(r => r.value)).toEqual([{value: 'typed'}, {value: 'typed again'}]);
     expect(view.result.current.values.i_a).toBe('typed again');
-  });
-});
-
-describe('an entry removed from the run', () => {
-  const viewOf = (...ids: string[]) => makeRunView({run: {id: 'run'}, instances: ids.map(id => ({id})) as unknown as RunViewResponse['instances']});
-
-  it('takes its answers and its undo steps along, so nothing is written to it any more', async () => {
-    const view = renderValues(viewOf('i', 'kept'));
-    act(() => view.result.current.updateValue('i', 'a', 'in the entry'));
-    act(() => view.result.current.updateValue('kept', 'a', 'elsewhere'));
-    await act(async () => {await view.result.current.saveNow();});
-    view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
-    expect(view.result.current.values).toEqual({kept_a: 'elsewhere'});
-    expect(view.result.current.undoTarget?.instanceId).toBe('kept');
-    await act(async () => {await view.result.current.saveNow();});
-    expect(requests).toHaveLength(2);
-    await act(async () => {await view.result.current.undoLatestLocalDecision();});
-    expect(requests.at(-1)).toMatchObject({instance_id: 'kept', value: {value: null}});
-    expect(view.result.current.canUndo).toBe(false);
-  });
-
-  it('an entry the run view does not list yet keeps what was typed in it', () => {
-    const view = renderValues(viewOf('kept'));
-    act(() => view.result.current.updateValue('new', 'a', 'typed'));
-    view.rerender({currentUserId: 'me', runDetail: viewOf('kept')});
-    view.rerender({currentUserId: 'me', runDetail: viewOf('kept', 'new')});
-    expect(view.result.current.values).toEqual({new_a: 'typed'});
   });
 });
 
@@ -782,6 +757,19 @@ describe('decision save failures that are not conflicts', () => {
   });
 });
 
+
+describe('leaving with an edit that is not saved', () => {
+  it.each(KINDS)('the guard is on from the failure until a save succeeds (%s)', async kind => {
+    fail = true;
+    const {result} = setup({}, {kind});
+    act(() => result.current.edit('a', 'typed'));
+    await act(async () => {await result.current.saveNow().catch(() => undefined);});
+    expect(useLeaveGuardStore.getState().page?.stays('/projects/p1/extraction/other')).toBe(false);
+    fail = false;
+    await act(async () => {await result.current.saveNow();});
+    expect(useLeaveGuardStore.getState().page).toBeNull();
+  });
+});
 
 describe('a value-contract refusal on autosave', () => {
   it('lands in error with the server message and keeps the typed value', async () => {

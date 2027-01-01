@@ -2,12 +2,11 @@ import {History} from 'lucide-react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {AcceptCheck} from './AcceptCheck';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
-import {formatFullSuggestionValue, valuelessProposalLabel} from '@/lib/ai-extraction/suggestionUtils';
-import type {AnswerField} from '@/lib/extraction/answerText';
+import {formatFullSuggestionValue, valuelessProposalLabel, type SuggestionField} from '@/lib/ai-extraction/suggestionUtils';
 import {t} from '@/lib/copy';
 import type {AISuggestion} from '@/types/ai-extraction';
 
-interface ProposalPreviewProps extends AnswerField {
+interface ProposalPreviewProps extends SuggestionField {
   latest: AISuggestion;
   count: number;
   expanded: boolean;

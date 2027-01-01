@@ -11,7 +11,10 @@
  *   - ``dirty``   user typed (or adopted an AI version); debounce armed
  *   - ``saving``  POST(s) in flight to /decisions
  *   - ``saved``   last save acknowledged; ``lastSavedAt`` updated
- *   - ``error``   last save failed; retries on next keystroke
+ *   - ``error``   last save failed; retries on the next keystroke, when the
+ *     browser is back online, and by itself after a growing delay. ``unsaved``
+ *     stays true from the failure until a save succeeds, so the leave guard
+ *     does not let go while a retry is in flight.
  *
  * Survivability:
  *   - ``useEffect`` cleanup on unmount fires ``performSave`` so a
@@ -90,6 +93,8 @@ export interface UseAutoSaveProposalsProps {
   writeValue: (params: WriteProposalParams) => Promise<string | null>;
   /** Optional authenticated workspace lifetime; never sent to the API. */
   scopeKey?: object;
+  /** Try a failed save again without the person (default true). */
+  retryFailed?: boolean;
 }
 
 export interface UseAutoSaveProposalsReturn {
@@ -97,6 +102,8 @@ export interface UseAutoSaveProposalsReturn {
   lastSavedAt: Date | null;
   error: string | null;
   hasUnsavedChanges: boolean;
+  /** A save failed and nothing succeeded since: leaving the article would lose the edit. */
+  unsaved: boolean;
   /** Cancel any pending debounce and POST every dirty coord immediately. */
   saveNow: (scope?: { instanceId: string; fieldId: string }) => Promise<void>;
   /** Explicit decisions share autosave's queue, including lifecycle flushes. */
@@ -133,15 +140,42 @@ interface AckCache {
 
 const NO_ACKS: Record<string, string> = {};
 
+/** How the saving of ONE run stands, tagged like ``AckCache``: another run's failure is not this one's. */
+interface SaveStatus {
+  scopeKey?: object;
+  runId: string | null | undefined;
+  state: SaveState;
+  lastSavedAt: Date | null;
+  error: string | null;
+  /** Failures in a row since the last save that worked. */
+  failures: number;
+}
+
+const RETRY_FIRST_MS = 5_000;
+const RETRY_MAX_MS = 60_000;
+
 export function useAutoSaveProposals(
   props: UseAutoSaveProposalsProps,
 ): UseAutoSaveProposalsReturn {
-  const { runId, values, enabled = true, debounceMs = 600, stage, baselineValues, linkByKey, baselineLinkByKey, writeValue: write } =
+  const { runId, values, enabled = true, debounceMs = 600, stage, baselineValues, linkByKey, baselineLinkByKey, writeValue: write, retryFailed = true } =
     props;
 
-  const [saveState, setSaveState] = useState<SaveState>('idle');
-  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const fresh: SaveStatus = { runId, scopeKey: props.scopeKey, state: 'idle', lastSavedAt: null, error: null, failures: 0 };
+  const [filedStatus, setStatus] = useState<SaveStatus>(fresh);
+  const status = filedStatus.runId === runId && filedStatus.scopeKey === props.scopeKey ? filedStatus : fresh;
+  const patchStatus = (
+    run: Pick<SaveStatus, 'runId' | 'scopeKey'>,
+    patch: Partial<Omit<SaveStatus, 'runId' | 'scopeKey'>>,
+  ) =>
+    setStatus((prev) => ({
+      ...(prev.runId === run.runId && prev.scopeKey === run.scopeKey
+        ? prev
+        : { state: 'idle', lastSavedAt: null, error: null, failures: 0 }),
+      ...run,
+      ...patch,
+    }));
+  // The same count, readable when a save ends: only the first failure is told.
+  const failuresRef = useRef(0);
 
   // Refs mirror the latest props so lifecycle handlers (pagehide,
   // unmount cleanup) read fresh values without closing over a stale
@@ -206,7 +240,8 @@ export function useAutoSaveProposals(
       baselineLinkRef.current,
     );
 
-  const performSave = (scope?: { instanceId: string; fieldId: string }): Promise<boolean> => {
+  /** ``asked``: a person waits for the result, so a failure is told again. */
+  const performSave = (scope?: { instanceId: string; fieldId: string }, asked = false): Promise<boolean> => {
     const revisions = { ...revisionsRef.current };
     // Capture the save context SYNCHRONOUSLY at invocation. The run-switch
     // flush below runs in an effect cleanup; by the time the deferred
@@ -217,6 +252,7 @@ export function useAutoSaveProposals(
     // ``runAcks`` below.
     const currentRunId = runIdRef.current;
     const currentScopeKey = scopeKeyRef.current;
+    const currentRun = { runId: currentRunId, scopeKey: currentScopeKey };
     const isCurrent = () => runIdRef.current === currentRunId && scopeKeyRef.current === currentScopeKey;
     const currentEnabled = enabledRef.current;
     const currentStage = stageRef.current;
@@ -258,12 +294,16 @@ export function useAutoSaveProposals(
       const scopedDirty = dirty.filter(([key]) =>
         (!scope || key === coordKey(scope.instanceId, scope.fieldId)) &&
         (revisions[key] ?? 0) === (revisionsRef.current[key] ?? 0));
-      if (scopedDirty.length === 0) return true;
-
-      if (isCurrent()) {
-        setSaveState('saving');
-        setError(null);
+      if (scopedDirty.length === 0) {
+        // The edit that failed was taken back: nothing is owed any more.
+        if (dirty.length === 0 && isCurrent() && failuresRef.current > 0) {
+          failuresRef.current = 0;
+          patchStatus(currentRun, { state: 'idle', error: null, failures: 0 });
+        }
+        return true;
       }
+
+      if (isCurrent()) patchStatus(currentRun, { state: 'saving', error: null });
 
       // ``Promise.allSettled`` so a single failed write does not abort the
       // others mid-flight; otherwise their ``runAcks`` updates race the
@@ -317,7 +357,7 @@ export function useAutoSaveProposals(
         // up in the computed overall. The error surface is untouched —
         // SaveStatusBadge returns on `saveState === 'error'` before it reads
         // the timestamp.
-        if (isCurrent() && results.some((r) => r.status === 'fulfilled')) setLastSavedAt(new Date());
+        if (isCurrent() && results.some((r) => r.status === 'fulfilled')) patchStatus(currentRun, { lastSavedAt: new Date() });
 
         const failures = results.filter(
           (r): r is PromiseRejectedResult => r.status === 'rejected',
@@ -329,7 +369,10 @@ export function useAutoSaveProposals(
           throw new Error(message);
         }
 
-        if (isCurrent()) setSaveState('saved');
+        if (isCurrent()) {
+          failuresRef.current = 0;
+          patchStatus(currentRun, { state: 'saved', failures: 0 });
+        }
       });
 
       return batchPromise.then(
@@ -341,9 +384,13 @@ export function useAutoSaveProposals(
               : t('extraction', 'errors_autoSaveFailed');
           console.error('Auto-save error:', err);
           if (isCurrent()) {
-            setError(message);
-            setSaveState('error');
-            toast.error(t('extraction', 'errors_autoSaveFailed'));
+            const first = failuresRef.current === 0;
+            failuresRef.current += 1;
+            patchStatus(currentRun, { error: message, state: 'error', failures: failuresRef.current });
+            if (first || asked) toast.error(t('extraction', 'errors_autoSaveFailed'));
+          } else {
+            // The flush of an article already left: nothing on screen shows it.
+            toast.error(t('runs', 'saveFailedElsewhere'));
           }
           // Resolve to `false` (not reject) so fire-and-forget callers
           // (debounce / unmount / pagehide) never raise an unhandled
@@ -394,7 +441,7 @@ export function useAutoSaveProposals(
         baselineLinkByKey ?? {},
       ).length > 0
     ) {
-      setSaveState('dirty');
+      patchStatus({ runId, scopeKey: props.scopeKey }, { state: 'dirty' });
     }
   }
 
@@ -439,6 +486,26 @@ export function useAutoSaveProposals(
     };
   }, [performSave, runId, props.scopeKey]);
 
+  // Failures are counted per run.
+  useEffect(() => {
+    failuresRef.current = 0;
+  }, [runId, props.scopeKey]);
+
+  // (2b) A failed save is tried again without the person: when the browser is
+  // back online, and after a delay that doubles up to a minute.
+  const failed = retryFailed && status.state === 'error';
+  useEffect(() => {
+    if (!failed) return undefined;
+    const retry = () => void performSave();
+    const delay = Math.min(RETRY_FIRST_MS * 2 ** (status.failures - 1), RETRY_MAX_MS);
+    const timer = setTimeout(retry, delay);
+    window.addEventListener('online', retry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [failed, status.failures, performSave]);
+
   // (3) Survive tab close + mobile background. ``pagehide`` is the
   // cross-platform unload signal; ``beforeunload`` is unreliable on
   // iOS Safari and bfcache-eligible pages. ``visibilitychange`` -> hidden
@@ -463,7 +530,7 @@ export function useAutoSaveProposals(
       clearTimeout(debounceRef.current);
       debounceRef.current = undefined;
     }
-    const ok = await performSave(scope);
+    const ok = await performSave(scope, true);
     if (!ok) {
       // Reject so callers that gate a run-stage advance on a successful flush
       // (onMarkReady / onOpenConsensus `.catch(() => false)`) actually block
@@ -493,7 +560,7 @@ export function useAutoSaveProposals(
     if (link) linkByKeyRef.current[key] = link;
     else delete linkByKeyRef.current[key];
     setAckState({runId, scopeKey: props.scopeKey, byKey: {...byKey}});
-    setLastSavedAt(new Date());
+    patchStatus({ runId, scopeKey: props.scopeKey }, { lastSavedAt: new Date() });
   };
 
   const runExclusive = (operation: () => Promise<void>): Promise<void> => {
@@ -507,5 +574,14 @@ export function useAutoSaveProposals(
     return result;
   };
 
-  return { saveState, lastSavedAt, error, hasUnsavedChanges, saveNow, acknowledge, runExclusive };
+  return {
+    saveState: status.state,
+    lastSavedAt: status.lastSavedAt,
+    error: status.error,
+    unsaved: status.failures > 0,
+    hasUnsavedChanges,
+    saveNow,
+    acknowledge,
+    runExclusive,
+  };
 }

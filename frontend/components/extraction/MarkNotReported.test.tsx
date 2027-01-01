@@ -5,6 +5,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {RunEditabilityProvider} from '@/components/runs/RunEditabilityContext';
 import type {AISuggestion} from '@/types/ai-extraction';
 import type {ExtractionField} from '@/types/extraction';
+import {PublishedBeforeProvider} from '@/components/runs/PublishedBefore';
 import {MarkNotReported} from './MarkNotReported';
 
 const question = (id: string, field: Partial<ExtractionField> = {}, value: unknown = '') => ({
@@ -41,5 +42,19 @@ describe('MarkNotReported', () => {
     expect(container).toBeEmptyDOMElement();
     rerender(<RunEditabilityProvider stage="finalized"><MarkNotReported sectionLabel="S" questions={[question('a'), question('b')]} onMark={vi.fn()}/></RunEditabilityProvider>);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('leaves out a question with an answer published before, and says so', async () => {
+    const user = userEvent.setup();
+    const onMark = vi.fn();
+    render(
+      <PublishedBeforeProvider value={{before: {i_old: 'Cohort'}, values: {}, keep: vi.fn(), busy: false}}>
+        <MarkNotReported sectionLabel="S" questions={[question('a'), question('b'), question('old')]} onMark={onMark}/>
+      </PublishedBeforeProvider>,
+    );
+    await user.click(screen.getByRole('button'));
+    expect(screen.getByText('Left out: 1 with an answer published before.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Mark as not reported'}));
+    expect(onMark.mock.calls.map(([, id]) => id)).toEqual(['a', 'b']);
   });
 });

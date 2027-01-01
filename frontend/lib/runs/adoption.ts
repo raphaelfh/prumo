@@ -10,6 +10,7 @@
  */
 
 import type {ReviewerDecisionResponse} from '@/hooks/runs/types';
+import {reviewerName} from '@/lib/runs/reviewerName';
 import {decisionMatchesVersion} from '@/lib/runs/valueEquality';
 
 /**
@@ -67,7 +68,7 @@ export function buildPeerAdoptionMap(
     if (opts?.excludeReviewerId && d.reviewer_id === opts.excludeReviewerId) continue;
     if (opts && 'onlyReviewerId' in opts && d.reviewer_id !== opts.onlyReviewerId) continue;
     const mark: PeerAdoptionMark = {
-      reviewerLabel: labelById[d.reviewer_id] ?? d.reviewer_id,
+      reviewerLabel: reviewerName(labelById, d.reviewer_id),
       decisionValue: d.value,
       decisionKind: d.decision,
     };

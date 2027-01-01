@@ -48,22 +48,17 @@ async def test_current_values_empty_when_no_caller_rows(
 
 
 @pytest.mark.asyncio
-async def test_current_values_include_system_seeded_proposals(
+async def test_published_before_values_are_nobodys_current_value(
     db_session: AsyncSession,
 ) -> None:
-    """Reopen support (D8): a reopened QA run is seeded with ``source='system'``
-    proposals carrying the finalized parent's values. With
-    ``include_system_seeds`` (build_run_view passes it for QA runs — the QA
-    publish path flows from the form, so hydrated seeds survive) Layer 1
-    surfaces them to EVERY caller (system rows are not reviewer-attributable,
-    so there is no blind concern), while a caller's own decision still
-    overrides (Layer 2). Without the flag — extraction runs, whose
-    post-extract stages read decisions only — system rows stay hidden, so a
-    seed can never render as a value that silently vanishes at consensus."""
+    """A reopened run carries the published values as ``source='system'``
+    proposals. They are no one's answer, in either run kind: consensus and
+    publishing read decisions only, so a form that showed them as answers would
+    lose them there. A reviewer keeps one with ``keep_published``."""
     built = await _build_two_reviewer_review_run(db_session)
     if built is None:
         pytest.skip("Seed graph incomplete")
-    run_id, reviewer_a, _reviewer_b = built
+    run_id, _reviewer_a, _reviewer_b = built
 
     coord = (
         await db_session.execute(
@@ -75,8 +70,6 @@ async def test_current_values_include_system_seeded_proposals(
         )
     ).first()
     assert coord is not None
-    instance_id, field_id = coord
-
     await db_session.execute(
         text(
             "INSERT INTO public.extraction_proposal_records "
@@ -85,33 +78,13 @@ async def test_current_values_include_system_seeded_proposals(
         ),
         {
             "rid": str(run_id),
-            "iid": str(instance_id),
-            "fid": str(field_id),
+            "iid": str(coord.instance_id),
+            "fid": str(coord.field_id),
             "val": json.dumps({"value": "SYSTEM-SEEDED"}),
         },
     )
 
-    # A fresh caller (no decisions, no human proposals) sees the seed when
-    # the QA flag is on.
-    values = await resolve_caller_current_values(
-        db_session, run_id, caller_id=uuid4(), include_system_seeds=True
-    )
-    seeded = [v for v in values if (v.instance_id, v.field_id) == (instance_id, field_id)]
-    assert len(seeded) == 1, "system-seeded proposal must hydrate for a fresh caller"
-    assert seeded[0].value == {"value": "SYSTEM-SEEDED"}
-    assert seeded[0].decision == "system_proposal"
-
-    # Reviewer A's own edit decision still overrides the seed on that coord.
-    a_values = await resolve_caller_current_values(
-        db_session, run_id, caller_id=reviewer_a, include_system_seeds=True
-    )
-    a_rows = [v for v in a_values if (v.instance_id, v.field_id) == (instance_id, field_id)]
-    assert len(a_rows) == 1
-    assert a_rows[0].value == {"value": "REVIEWER-A-SECRET"}
-
-    # Default (extraction runs): system rows stay hidden.
-    default_values = await resolve_caller_current_values(db_session, run_id, caller_id=uuid4())
-    assert default_values == [], "system seeds must not hydrate without the QA flag"
+    assert await resolve_caller_current_values(db_session, run_id, caller_id=uuid4()) == []
 
 
 @pytest.mark.asyncio

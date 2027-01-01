@@ -34,22 +34,22 @@ export const MEMBER_ROLES: Record<
 > = {
     manager: {
         label: 'Manager',
-        description: 'Manages settings, members, and has full access',
+        description: 'Changes the settings and the team, and does the work of every other role',
         variant: 'default',
     },
     reviewer: {
         label: 'Reviewer',
-        description: 'Evaluates articles and participates in the review',
+        description: 'Screens articles, extracts data and assesses quality',
         variant: 'secondary',
     },
     viewer: {
         label: 'Viewer',
-        description: 'View only, no edit permission',
+        description: 'Sees the project and changes nothing',
         variant: 'outline',
     },
     consensus: {
         label: 'Consensus',
-        description: 'Resolves conflicts between reviewers',
+        description: 'Does the work of a reviewer, and settles the answers that differ',
         variant: 'secondary',
     },
 };

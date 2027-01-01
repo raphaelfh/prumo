@@ -488,7 +488,7 @@ describe("QASectionAccordion — markers and clears are ordinary writes", () => 
   it("offers no 'Not reported' on a judgment whose scale has its own 'Unclear'", () => {
     // Two ways to say one thing would read as a disagreement in consensus (#567).
     renderV2();
-    const row = document.querySelector<HTMLElement>('[data-coord="i1_j1"]')!;
+    const row = document.querySelector<HTMLElement>('#review-question-i1_j1')!;
     expect(within(row).getByRole("combobox")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "dispositionNoInformation" })).toBeNull();
   });

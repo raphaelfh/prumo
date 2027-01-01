@@ -4,7 +4,9 @@
  *
  *  - `extract` / `consensus` — the form shows the caller-scoped current value
  *    per coordinate (`runDetail.current_values`: own decisions over own human
- *    proposals over system seeds, resolved server-side; a `reject` clears).
+ *    proposals, resolved server-side; a `reject` clears). What a reopened
+ *    article published before is `publishedBefore`, shown beside the field and
+ *    an answer only once the caller keeps it (`keepPublished`).
  *  - `finalized` — the form shows published truth (`published_states`) and
  *    nothing else (spec 2026-07-02 D3); every refetch replaces it.
  *  - any other stage, no run, or no signed-in caller — an empty form.
@@ -35,17 +37,18 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { useAutoSaveProposals } from '@/hooks/runs/useAutoSaveProposals';
 import { runsKeys, type ReviewerDecisionResponse, type RunViewResponse } from '@/hooks/runs/types';
+import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { ApiError } from '@/integrations/api/client';
 import { isEmptyValue } from '@/lib/ai-extraction/valueParser';
 import { t } from '@/lib/copy';
 import { acceptedProposal, mergeConfirmedRows, reversalPayload, reviewerCoordinateHistory, reviewerHistoriesByCoord } from '@/lib/extraction/proposalDecisionState';
-import { currentValuesToValuesMap, publishedStatesToValuesMap } from '@/lib/extraction/publishedValues';
+import { currentValuesToValuesMap, publishedBeforeMap, publishedStatesToValuesMap } from '@/lib/extraction/publishedValues';
 import { toConsensusValueEnvelope, valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { dispatchValueUpdates } from '@/lib/extraction/valueUpdates';
 import { deriveAiLinkByKey } from '@/lib/runs/aiLink';
 import { coordKey, parseCoordKey, type Coord } from '@/lib/runs/coord';
 import { decisionMatchesVersion, stableStringify } from '@/lib/runs/valueEquality';
-import { appendReviewerDecision, type WriteProposalParams } from '@/services/extractionRunService';
+import { appendReviewerDecision, keepPublishedValues, type WriteProposalParams } from '@/services/extractionRunService';
 import { fetchRunView } from '@/services/runLifecycleService';
 
 /** A draft that holds no answer: empty by the shared oracle (a no-information marker is filled), a
@@ -134,6 +137,8 @@ export function useRunValues(args: UseRunValuesArgs) {
   const form = storedForm.scope === scope && storedForm.server === server ? storedForm : hydrate(storedForm, scope, server, stage, entries);
   if (form !== storedForm) setForm(form);
   const values = form.values;
+  const publishedBefore = useMemo(
+    () => (runDetail?.run.stage === 'extract' ? publishedBeforeMap(runDetail) : EMPTY_VALUES), [runDetail]);
 
   // Newly hydrated coordinates flash in the form (useJustUpdatedValue).
   useEffect(() => {
@@ -287,7 +292,11 @@ export function useRunValues(args: UseRunValuesArgs) {
   const autosave = useAutoSaveProposals({
     runId, stage, values, baselineValues: server, linkByKey, baselineLinkByKey, writeValue,
     scopeKey: session, enabled: enabled && !!currentUserId, debounceMs: args.debounceMs,
+    // A conflict refuses every write until the caller reads the newer answer: trying again is no help.
+    retryFailed: !(state.session === session && state.conflicted),
   });
+  // Leaving the article now would lose the edit: every exit asks first.
+  useLeaveGuard(autosave.unsaved, () => false);
 
   const reconcile = (coordinate: Coord, decision: ReviewerDecisionResponse, draftAtStart: unknown) => {
     if (!isCurrent()) return;
@@ -335,6 +344,30 @@ export function useRunValues(args: UseRunValuesArgs) {
       if (!result.ok) { outcome = await settleFailure(result.error, proposal); return; }
       record(result.data, priorOf(history), true);
       reconcile(proposal, result.data, draft);
+      outcome = 'saved';
+    });
+    return outcome;
+  });
+
+  /** Record published-before values as the caller's own answers, in one request. The server copies
+   * each value and skips a coordinate the caller has answered meanwhile. */
+  const keepPublished = (coordinates: Coord[]): Promise<boolean> => transact(null, async () => {
+    await autosave.saveNow();
+    let outcome: Outcome = 'failed';
+    await autosave.runExclusive(async () => {
+      if (!isCurrent()) return;
+      const drafts = valuesRef.current;
+      const priors = new Map(coordinates.map(c => [coordKey(c.instanceId, c.fieldId), priorOf(latestHistory(c))]));
+      const result = await keepPublishedValues(runId!, {
+        coordinates: coordinates.map(c => ({instance_id: c.instanceId, field_id: c.fieldId})),
+      });
+      if (!result.ok) { outcome = await settleFailure(result.error, coordinates[0]); return; }
+      for (const decision of result.data.decisions) {
+        const coordinate = {instanceId: decision.instance_id, fieldId: decision.field_id};
+        const key = coordKey(coordinate.instanceId, coordinate.fieldId);
+        record(decision, priors.get(key) ?? priorOf([]), true);
+        reconcile(coordinate, decision, drafts[key]);
+      }
       outcome = 'saved';
     });
     return outcome;
@@ -417,6 +450,8 @@ export function useRunValues(args: UseRunValuesArgs) {
   return {
     values,
     updateValue,
+    publishedBefore,
+    keepPublished,
     acceptProposal,
     rejectProposal,
     isAccepted,

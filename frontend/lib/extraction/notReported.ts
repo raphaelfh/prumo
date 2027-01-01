@@ -19,20 +19,23 @@ export interface SectionQuestion extends Coord {
 
 /**
  * The empty questions one click may mark. Left out: the field that names the
- * entry, and a question where the AI has an answer this person has not looked
- * at yet (`withAnswer` counts those, so the dialog can say so).
+ * entry, a question where the AI has an answer this person has not looked at
+ * yet (`withAnswer`), and one with an answer published before the article was
+ * reopened (`withPublished`). The dialog says how many.
  */
 export function notReportedTargets(
   questions: SectionQuestion[],
   suggestions: Record<string, AISuggestion> | undefined,
-): {targets: SectionQuestion[]; withAnswer: number} {
-  const empty = questions.filter(
+  publishedBefore: Record<string, unknown>,
+): {targets: SectionQuestion[]; withAnswer: number; withPublished: number} {
+  const allEmpty = questions.filter(
     (q) => offersNotReported(q.field) && !q.field.is_entity_key && isValueEmpty(q.value),
   );
+  const empty = allEmpty.filter((q) => isValueEmpty(publishedBefore[coordKey(q.instanceId, q.fieldId)]));
   const hasAnswer = (q: SectionQuestion) => {
     const suggestion = suggestions?.[coordKey(q.instanceId, q.fieldId)];
     return suggestion?.status === 'pending' && valuelessProposalKind(suggestion.value) === null;
   };
   const targets = empty.filter((q) => !hasAnswer(q));
-  return {targets, withAnswer: empty.length - targets.length};
+  return {targets, withAnswer: empty.length - targets.length, withPublished: allEmpty.length - empty.length};
 }

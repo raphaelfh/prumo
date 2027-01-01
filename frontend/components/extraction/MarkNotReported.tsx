@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import {Button} from '@/components/ui/button';
+import {usePublishedBefore} from '@/components/runs/PublishedBefore';
 import {useRunEditability} from '@/components/runs/RunEditabilityContext';
 import {t} from '@/lib/copy';
 import {NOT_REPORTED, notReportedTargets, type SectionQuestion} from '@/lib/extraction/notReported';
@@ -32,7 +33,7 @@ interface MarkNotReportedProps {
 
 export function MarkNotReported({sectionLabel, questions, suggestions, onMark, disabled}: MarkNotReportedProps) {
   const {readOnly} = useRunEditability();
-  const {targets, withAnswer} = notReportedTargets(questions, suggestions);
+  const {targets, withAnswer, withPublished} = notReportedTargets(questions, suggestions, usePublishedBefore());
   // One empty question has its own chip.
   if (readOnly || targets.length < 2) return null;
   const count = String(targets.length);
@@ -60,6 +61,11 @@ export function MarkNotReported({sectionLabel, questions, suggestions, onMark, d
           {withAnswer > 0 && (
             <p className="text-muted-foreground">
               {t('extraction', 'markNotReportedLeftOut').replace('{{n}}', String(withAnswer))}
+            </p>
+          )}
+          {withPublished > 0 && (
+            <p className="text-muted-foreground">
+              {t('extraction', 'markNotReportedPublished').replace('{{n}}', String(withPublished))}
             </p>
           )}
         </AlertDialogBody>

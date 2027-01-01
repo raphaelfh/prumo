@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS auth.users (
   instance_id UUID,
   aud TEXT,
   role TEXT,
+  -- read by project_invitation_service: only a confirmed address answers an invitation
+  email_confirmed_at TIMESTAMPTZ,
   -- read by pat_service.resolve_principal: a banned or soft-deleted user's
   -- tokens stop resolving
   banned_until TIMESTAMPTZ,

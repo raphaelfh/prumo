@@ -115,7 +115,7 @@ function fieldInput(page: Page, coord: Coord) {
 /** The row of a coord: in the review table (extraction) or the form (quality). */
 function fieldRow(page: Page, coord: Coord) {
   const key = `${coord.instanceId}_${coord.fieldId}`;
-  return page.locator(`[id="review-question-${key}"], [data-coord="${key}"]`);
+  return page.locator(`[id="review-question-${key}"]`);
 }
 
 /** One /view fetch, shared by every persistence poll in this suite. */

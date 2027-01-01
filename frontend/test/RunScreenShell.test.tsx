@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/api", () => ({ apiClient: vi.fn() }));
@@ -66,7 +67,20 @@ const ARTICLES = [
   { id: "art-3", title: "Article 3" },
 ];
 
+const noValues: ComponentProps<typeof RunScreenShell>["values"] = {
+  values: {},
+  saving: false,
+  conflicted: false,
+  resumeDraftAfterConflict: vi.fn(async () => true),
+  saveState: "idle",
+  lastSavedAt: null,
+  saveNow: vi.fn(async () => undefined),
+  publishedBefore: {},
+  keepPublished: vi.fn(async () => true),
+};
+
 interface HarnessProps {
+  values: typeof noValues;
   kind: RunScreenKind;
   view: RunViewResponse;
   permissions: typeof BLIND_PERMISSIONS;
@@ -74,18 +88,17 @@ interface HarnessProps {
   progress: { completed: number; total: number; pct: number };
 }
 
-function Harness({ kind, view, permissions, worklist, progress }: HarnessProps) {
-  const kindTerms =
-    kind === "extraction"
-      ? ({ kind, formProgress: { isComplete: true, completed: 1, total: 1 } } as const)
-      : ({ kind } as const);
+function Harness({ kind, view, permissions, worklist, progress, values }: HarnessProps) {
+  const kindTerms = kind === "extraction" ? ({ kind } as const) : ({ kind, unanswered: 0 } as const);
   const lifecycle = useRunLifecycleScreen({
     ...kindTerms,
+    ownLeft: 0,
     projectId: "p1",
     runId: view.run.id,
     runDetail: view,
     permissions,
     currentUserId: "reviewer-1",
+    values: {},
     saveNow: async () => undefined,
     goToNextArticle: worklist.goToNextArticle,
     requiredCoords: [],
@@ -105,7 +118,7 @@ function Harness({ kind, view, permissions, worklist, progress }: HarnessProps) 
       title="Article title"
       titleAdornment={<span data-testid="title-adornment" />}
       progress={progress}
-      save={{ state: "idle", lastSavedAt: null }}
+      values={values}
       ai={{ pendingCount: 0, canExtract: false, extracting: false, onExtract: vi.fn(), onOpenSuggestions: vi.fn() }}
       formPanel={<div data-testid="form-panel" />}
       consensus={null}
@@ -134,6 +147,7 @@ function renderShell(
     permissions = BLIND_PERMISSIONS,
     worklist = makeWorklist(),
     progress = { completed: 0, total: 0, pct: 0 },
+    values = noValues,
   }: Partial<HarnessProps> = {},
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -141,7 +155,7 @@ function renderShell(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <SidebarProvider>
-          <Harness kind={kind} view={view} permissions={permissions} worklist={worklist} progress={progress} />
+          <Harness kind={kind} view={view} permissions={permissions} worklist={worklist} progress={progress} values={values} />
         </SidebarProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -226,6 +240,44 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
       renderShell(kind, { view: consensus() });
       await userEvent.click(screen.getByRole("button", { name: /more/i }));
       expect(screen.queryByRole("menuitem", { name: item })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("steps other people feel", () => {
+    it("the menu starts consensus while the arbitrator's own form is the primary action, and asks", async () => {
+      renderShell(kind, { permissions: ARBITRATOR });
+      expect(screen.getByRole("button", { name: /^finish (extraction|assessment)/i })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /more/i }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: /start consensus/i }));
+      expect(await screen.findByRole("alertdialog")).toHaveTextContent("Finished: 0 of 1 reviewers.");
+    });
+
+    it("a reviewer whose form got locked reads why and by what step", () => {
+      renderShell(kind, { view: makeRunView({ run: { stage: "consensus" } }) });
+      expect(screen.getByTestId(`${kind}-locked-notice`)).toHaveTextContent(/^Consensus has started, so your answers are locked/);
+    });
+
+    it("the published banner's Reopen asks first and says the article leaves the export", async () => {
+      renderShell(kind, { view: makeRunView({ run: { stage: "finalized" } }) });
+      await userEvent.click(screen.getByTestId(`${kind}-reopen-button`));
+      expect(await screen.findByRole("alertdialog")).toHaveTextContent("The article leaves the export until it is published again.");
+    });
+  });
+
+  describe("a failed save", () => {
+    it("offers to try again", async () => {
+      const values = { ...noValues, saveState: "error" as const };
+      renderShell(kind, { values });
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(values.saveNow).toHaveBeenCalledOnce();
+    });
+
+    it("in a conflict, reads the newer answer first", async () => {
+      const values = { ...noValues, saveState: "error" as const, conflicted: true };
+      renderShell(kind, { values });
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(values.resumeDraftAfterConflict).toHaveBeenCalledOnce();
+      expect(values.saveNow).not.toHaveBeenCalled();
     });
   });
 

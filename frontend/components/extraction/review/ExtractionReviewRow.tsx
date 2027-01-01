@@ -16,6 +16,8 @@ import type {ExtractionField} from '@/types/extraction';
 import type {AISuggestion} from '@/types/ai-extraction';
 import type {ExtractionReviewTableProps} from './ExtractionReviewTable';
 import {coordKey} from '@/lib/runs/coord';
+import {questionRowId} from '@/lib/runs/questionRow';
+import {PublishedBefore} from '@/components/runs/PublishedBefore';
 
 export function ExtractionReviewRow({instanceId, field, values, onValueChange, aiSuggestions, getSuggestionsHistory, review, stacked}: ExtractionReviewTableProps & {field: ExtractionField; stacked: boolean}) {
   const coordinate = {instanceId, fieldId: field.id};
@@ -55,7 +57,7 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
   const cellClass = cn('min-w-0 px-2 py-2 align-top', stacked && 'block w-full py-1');
   const disclosureId = `review-disclosure-${key}`;
   return <>
-    <tr ref={rowRef} role="row" id={`review-question-${key}`} tabIndex={-1} hidden={hidden} data-field-row data-pending-required={pending || undefined} onFocus={() => review?.navigation.activate(coordinate)} className={cn('border-b border-border/40 outline-none focus-visible:outline-2 focus-visible:outline-ring', stacked && 'block', hidden && 'hidden', focused && 'border-b-0')}>
+    <tr ref={rowRef} role="row" id={questionRowId(coordinate)} tabIndex={-1} hidden={hidden} data-field-row onFocus={() => review?.navigation.activate(coordinate)} className={cn('border-b border-border/40 outline-none focus-visible:outline-2 focus-visible:outline-ring', stacked && 'block', hidden && 'hidden', focused && 'border-b-0')}>
       <th scope="row" role="rowheader" className={cn(cellClass, 'text-left font-medium')}>
         <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="block whitespace-normal break-words rounded focus-visible:outline-2 focus-visible:outline-ring">{field.label}{field.is_required && <span className="ml-1 text-muted-foreground" aria-hidden="true">*</span>}</span></TooltipTrigger>{help && !focused && <TooltipContent className="max-h-[40vh] max-w-sm overflow-auto whitespace-pre-wrap">{help}</TooltipContent>}</Tooltip>
         {focused && help && <p className="mt-1 text-xs font-normal text-muted-foreground">{help}</p>}
@@ -63,6 +65,7 @@ export function ExtractionReviewRow({instanceId, field, values, onValueChange, a
       <td role="cell" className={cellClass}>
         <FieldValueEditor field={field} value={value} onChange={onValueChange.bind(null, field.id)} density="compact" disabled={review?.decisions.conflicted} inputClassName={pending ? 'border-warning/60' : undefined}/>
         <DispositionRow field={field} value={value} onChange={onValueChange.bind(null, field.id)} disabled={review?.decisions.conflicted}/>
+        <PublishedBefore instanceId={instanceId} field={field}/>
       </td>
       <td role="cell" className={cn(cellClass, stacked && '-mt-2 pt-0 pb-2')}>
         {latest ? <ProposalPreview latest={latest} count={Math.max(history.length, 1)} expanded={expanded} onExpand={() => open()} fieldType={field.field_type} allowedValues={field.allowed_values} accepted={isAccepted(latest)} saving={busy} pending={!!pendingProposalId && pendingProposalId === latest.id} onToggle={() => toggle(latest)} acceptedOlder={!!acceptedOlder} onOpenAccepted={() => open(acceptedOlder?.id)} disclosureId={disclosureId}/> : aiRan ? <span className={cn('block text-xs text-muted-foreground', stacked && 'px-1 pt-1')}>{t('extraction', 'aiNotRun')}</span> : null}

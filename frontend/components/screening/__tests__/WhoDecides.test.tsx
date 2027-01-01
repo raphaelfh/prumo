@@ -7,6 +7,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -87,7 +88,9 @@ function renderWho() {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
-        <WhoDecides projectId="p1" config={fixture({can_manage: true})} />
+        <MemoryRouter>
+          <WhoDecides projectId="p1" config={fixture({can_manage: true})} />
+        </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -206,6 +209,8 @@ describe('WhoDecides', () => {
     for (const name of [TA, FT]) {
       expect(await radio(name, TWO)).toBeDisabled();
       expect(await radio(name, TWO)).toHaveAccessibleDescription('Needs two members who can screen');
+      const way = within(await group(name)).getByRole('link', {name: 'Invite a colleague'});
+      expect(way).toHaveAttribute('href', expect.stringContaining('?tab=settings&section=team'));
     }
     expect(screen.queryByRole('button', {name: 'Use two people'})).toBeNull();
   });

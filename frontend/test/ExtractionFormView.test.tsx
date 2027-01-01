@@ -40,7 +40,7 @@ vi.mock('@/components/extraction/SectionAccordion', () => ({
       data-field-names={props.fields.map((f: any) => f.name).join(',')}
     >
       {props.fields.some((f: any) => f.is_required) && (
-        <div data-pending-required="">
+        <div id={questionRowId({instanceId: props.instances[0].id, fieldId: props.fields[0].id})} data-field-row="" tabIndex={-1}>
           <input aria-label={`${props.entityType.name} field`} />
         </div>
       )}
@@ -58,6 +58,7 @@ vi.mock('@/components/extraction/entries/EntrySection', () => ({
 }));
 
 import {ExtractionFormView} from '@/components/extraction/ExtractionFormView';
+import {questionRowId} from '@/lib/runs/questionRow';
 
 const STUDY = {
   id: 'study-et',

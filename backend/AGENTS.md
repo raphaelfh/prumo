@@ -69,6 +69,12 @@ guard that drifted or was never made.
   service calls the DB function directly (`SELECT public.is_project_member(...)`).
   A dependency that reads a PATH parameter delegates to the imperative
   helper; the CI gate exempts no module, `security.py` included.
+- **The team** is written only by `project_member_service` (role, removal, leaving; a manager
+  always stays, PM001 → 409 `LAST_MANAGER`); the browser holds no write grant on the table. Somebody
+  joins only by accepting an invitation: `project_invitation_service._state` is the one rule of
+  where it stands (its sender must still be a manager), and no answer to a manager may tell
+  whether an address has an account. Nobody is given
+  a project: `create_project_with_member` refuses a signed-in caller who names another owner.
 - **A run by id** → `api/deps/scope.load_run_for_member`. It resolves the
   run, then checks membership on the run's own project, so there is no
   second client id to compare. It answers 404 missing / 403 non-member:
@@ -181,7 +187,12 @@ guard that drifted or was never made.
   `{id, project_id}` predicate),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
   owner), `search.runs.owned_search_run` (a search run in its project; `for_update` for
-  writers; missing or foreign raise `NotFoundError`, answered 404)
+  writers; missing or foreign raise `NotFoundError`, answered 404),
+  `project_member_service.owned_member` (a membership in its project; missing or foreign
+  raise `NotFoundError`, answered 404),
+  `project_invitation_service.owned_invitation` (an invitation in its project, locked) and
+  `project_invitation_service.owned_by_person` (an invitation in the signed-in person whose
+  CONFIRMED `auth.users` email it names, locked; each answers one 404 for missing and foreign)
   and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
   import sync run in its requester, or in its project). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:

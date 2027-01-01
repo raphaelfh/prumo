@@ -1,57 +1,22 @@
 /**
- * Read-only list of project members for the arbitrator picker.
- *
- * Goes through the existing ``get_project_members`` Supabase RPC
- * (already used by the Team section) so we get name + avatar in a
- * single round-trip. Filtering by role is done client-side because
- * RPC arguments don't accept arrays today.
+ * Every member of a project: the Team page, the arbitrator picker and who waits for whom.
+ * One cache entry, so a change of the team reaches them all.
  */
+import {useQuery} from '@tanstack/react-query';
 
-import { useQuery } from '@tanstack/react-query';
+import {projectKeys} from '@/lib/query-keys';
+import {getProjectMembers, type ProjectMemberRow} from '@/services/projectTeamService';
 
-import { supabase } from '@/integrations/supabase/client';
-import type { MemberRole } from '@/types/project';
-
-export interface ProjectMemberSummary {
-  user_id: string;
-  role: MemberRole;
-  user_email: string | null;
-  user_full_name: string | null;
-  user_avatar_url: string | null;
-}
-
-interface RpcRow {
-  id: string;
-  user_id: string;
-  role: MemberRole;
-  user_email: string | null;
-  user_full_name: string | null;
-  user_avatar_url: string | null;
-}
-
-const projectMembersKeys = {
-  all: ['project-members'] as const,
-  byProject: (projectId: string) =>
-    [...projectMembersKeys.all, projectId] as const,
-};
+/** A member, for whoever does not change the membership itself. */
+export type ProjectMemberSummary = Omit<ProjectMemberRow, 'id'>;
 
 export function useProjectMembers(projectId: string | null | undefined) {
-  return useQuery<ProjectMemberSummary[]>({
-    queryKey: projectId
-      ? projectMembersKeys.byProject(projectId)
-      : ['project-members', 'disabled'],
+  return useQuery<ProjectMemberRow[]>({
+    queryKey: projectKeys.members(projectId ?? ''),
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_project_members', {
-        p_project_id: projectId!,
-      });
-      if (error) throw error;
-      return ((data as RpcRow[]) ?? []).map((row) => ({
-        user_id: row.user_id,
-        role: row.role,
-        user_email: row.user_email,
-        user_full_name: row.user_full_name,
-        user_avatar_url: row.user_avatar_url,
-      }));
+      const result = await getProjectMembers(projectId!);
+      if (!result.ok) throw result.error;
+      return result.data;
     },
     enabled: Boolean(projectId),
     staleTime: 30_000,

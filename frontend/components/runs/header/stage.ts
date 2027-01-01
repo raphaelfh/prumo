@@ -89,8 +89,8 @@ export function chipFigure({
   if (stage === 'extract' && reviewers.ready != null && reviewers.readyTotal) {
     return { kind: 'ready', done: reviewers.ready, total: reviewers.readyTotal };
   }
-  if (stage === 'consensus' && reviewers.unresolved > 0) {
-    return { kind: 'toResolve', count: reviewers.unresolved };
+  if (stage === 'consensus' && reviewers.toResolve > 0) {
+    return { kind: 'toResolve', count: reviewers.toResolve };
   }
   return null;
 }

@@ -34,6 +34,8 @@ from app.schemas.extraction_run import (
     CreateConsensusRequest,
     CreateDecisionRequest,
     CreateRunRequest,
+    KeepPublishedRequest,
+    KeepPublishedResponse,
     MarkReadyRequest,
     PublishedStateResponse,
     ReviewerDecisionResponse,
@@ -276,6 +278,37 @@ async def create_decision(
     return ApiResponse.success(
         ReviewerDecisionResponse.model_validate(record),
         trace_id=trace_id,
+    )
+
+
+@router.post("/{run_id}/decisions/keep-published", status_code=status.HTTP_201_CREATED)
+async def keep_published(
+    run_id: UUID,
+    body: KeepPublishedRequest,
+    request: Request,
+    db: DbSession,
+    current_user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[KeepPublishedResponse]:
+    """Keep what a reopened run published before, as the caller's own decisions.
+
+    All or nothing. An answer the caller gave meanwhile is never replaced.
+    """
+    run = await load_run_for_member(db, run_id, current_user_sub)
+    await ensure_project_reviewer(db, run.project_id, current_user_sub)
+    try:
+        kept = await ExtractionReviewService(db).keep_published(
+            run_id=run_id,
+            reviewer_id=current_user_sub,
+            coordinates=[(c.instance_id, c.field_id) for c in body.coordinates],
+        )
+    except RunWriteError as e:
+        raise HTTPException(status_code=_run_write_status(e), detail=str(e)) from e
+    except InvalidDecisionError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    await db.commit()
+    return ApiResponse.success(
+        KeepPublishedResponse(decisions=[ReviewerDecisionResponse.model_validate(d) for d in kept]),
+        trace_id=_trace(request),
     )
 
 

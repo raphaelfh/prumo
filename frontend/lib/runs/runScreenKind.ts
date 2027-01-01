@@ -17,16 +17,13 @@ export interface RunScreenSpec {
   reviewKind: ReviewKind;
   /** The project tab the screen exits to. */
   projectTab: string;
-  /** Toast after the reviewer's Mark-ready; null = none (the next article opens). */
-  markReadySuccess: string | null;
+  /** Toast after the reviewer's Mark-ready. */
+  markReadySuccess: string;
   finalizeSuccess: string;
   reopenSuccess: string;
   reopenToExtractSuccess: string;
   /** Fallback for a reopen failure without a server message. */
   reopenError: string;
-  /** Blocked-click toast: its tone and the copy when the gate names no reason. */
-  guideTone: 'info' | 'error';
-  guideFallback: string;
   menu: { reopenRevision: string; reopening: string; reopenToExtract: string };
   /** ⌘K label of the compare toggle. */
   paletteCompare: string;
@@ -34,8 +31,6 @@ export interface RunScreenSpec {
   paletteOffersReopen: boolean;
   /** Whether the run-scoped auto-reveal (peers_revealed) opens the compare view. */
   compareHonoursRunReveal: boolean;
-  /** Whether the reviewers slot shows the advisory "N/M ready" hint in extract. */
-  readyHint: boolean;
 }
 
 export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
@@ -43,13 +38,11 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
     return {
       reviewKind: 'extraction',
       projectTab: 'extraction',
-      markReadySuccess: null,
+      markReadySuccess: t('extraction', 'markReadySuccess'),
       finalizeSuccess: t('pages', 'extractionScreenFinalizeSuccess'),
       reopenSuccess: t('pages', 'extractionScreenReopenSuccess'),
       reopenToExtractSuccess: t('extraction', 'reopenExtractionToast'),
       reopenError: t('pages', 'extractionScreenReopenError'),
-      guideTone: 'info',
-      guideFallback: t('extraction', 'runHeaderGateBlocked'),
       menu: {
         reopenRevision: t('extraction', 'runHeaderReopenForRevision'),
         reopening: t('extraction', 'runHeaderReopening'),
@@ -58,7 +51,6 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
       paletteCompare: t('extraction', 'runHeaderCompareToggle'),
       paletteOffersReopen: true,
       compareHonoursRunReveal: true,
-      readyHint: true,
     };
   }
   return {
@@ -69,8 +61,6 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
     reopenSuccess: t('qa', 'reopenSuccess'),
     reopenToExtractSuccess: t('qa', 'reopenAssessmentToast'),
     reopenError: t('qa', 'reopenError'),
-    guideTone: 'error',
-    guideFallback: t('qa', 'runHeaderApproveBlocked'),
     menu: {
       reopenRevision: t('qa', 'reopenButton'),
       reopening: t('qa', 'reopenProgress'),
@@ -79,6 +69,5 @@ export function runScreenSpec(kind: RunScreenKind): RunScreenSpec {
     paletteCompare: t('runs', 'compareToggleLabel'),
     paletteOffersReopen: false,
     compareHonoursRunReveal: false,
-    readyHint: false,
   };
 }

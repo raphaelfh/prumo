@@ -29,7 +29,6 @@ describe('runs copy namespace', () => {
     expect(t('extraction', 'runHeaderFinishExtraction')).toBe('Finish extraction');
     expect(t('extraction', 'runHeaderExtractionFinished')).toBe('Extraction finished');
     expect(t('extraction', 'runHeaderStartConsensus')).toBe('Start consensus');
-    expect(t('extraction', 'runHeaderFinishExtractionTooltip')).not.toBe('');
     expect(t('extraction', 'runHeaderFinalizeTooltip')).not.toBe('');
   });
 });
