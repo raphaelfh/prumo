@@ -254,12 +254,7 @@ describe("useReviewerSummary", () => {
     expect(result.current.divergentCoords.has("i1_mv")).toBe(true);
   });
 
-  it("production-fidelity: real double-wrapped form shape diverges on unit, agrees when identical", () => {
-    // The form stores unit values double-wrapped: useAutoSaveProposals builds
-    // {value, unit}, then useRunValues' writer wraps again → decision.value =
-    // {value: {value, unit}} (hooks/runs/useRunValues.ts). Confirm decisionsAgree
-    // (via divergentCoords) handles that real shape: unit differs → divergence;
-    // identical double-wrapped envelope → agreement.
+  it("the unit the server stores beside the value: another unit diverges, the same one agrees", () => {
     const { result } = renderHook(() =>
       useReviewerSummary(
         runDetail({
@@ -268,25 +263,25 @@ describe("useReviewerSummary", () => {
               reviewer_id: "user-a",
               instance_id: "i1",
               field_id: "f1",
-              value: { value: { value: "5", unit: "mg" } },
+              value: { value: "5", unit: "mg" },
             }),
             decision({
               reviewer_id: "user-b",
               instance_id: "i1",
               field_id: "f1",
-              value: { value: { value: "5", unit: "g" } },
+              value: { value: "5", unit: "g" },
             }),
             decision({
               reviewer_id: "user-a",
               instance_id: "i1",
               field_id: "f2",
-              value: { value: { value: "5", unit: "mg" } },
+              value: { value: "5", unit: "mg" },
             }),
             decision({
               reviewer_id: "user-b",
               instance_id: "i1",
               field_id: "f2",
-              value: { value: { value: "5", unit: "mg" } },
+              value: { value: "5", unit: "mg" },
             }),
           ],
         }),

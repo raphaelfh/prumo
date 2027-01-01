@@ -5,6 +5,8 @@
  * not fork it.
  */
 
+import { toFormValue } from '@/lib/extraction/valueSemantics';
+
 /**
  * Canonical JSON with object keys sorted recursively — matches the backend's
  * `json.dumps(value, sort_keys=True)` so the two agreement checks stay in lock
@@ -25,29 +27,21 @@ export function stableStringify(value: unknown): string {
 }
 
 /**
- * A decision's `value` is an envelope (`{value: X}` or
- * `{value: null, absent_reason}` — see useRunValues' writer), while a history
- * version's `value` is the raw proposal value (which for an abstention is
- * itself marker-shaped). Wrap the version to envelope shape, then compare.
+ * True when a stored decision holds the same answer as a version or a draft.
+ * The decision is a stored envelope and the other a form value, so both are
+ * read by `toFormValue` first: comparing the raw shapes made an accepted number
+ * with a unit never read as accepted. '' and null are the same emptiness: the
+ * write path stores null for both, and a verbatim adoption of an empty version
+ * must not read "Edited by".
  */
 export function decisionMatchesVersion(
   decisionEnvelope: unknown,
   versionValue: unknown,
 ): boolean {
   if (decisionEnvelope === null || decisionEnvelope === undefined) return false;
-  // The write path normalizes '' → null before enveloping, so a decision
-  // envelope for an empty coord always holds null while a version value may
-  // hold either token (the suggestion read path keeps a bare-null proposal
-  // null, but '' still arrives from a genuine empty-string extraction) — treat
-  // the two as the same emptiness so a verbatim adoption of an empty version
-  // never reads "Edited by".
-  const normalized = versionValue === "" ? null : versionValue;
-  const wrapped =
-    normalized !== null &&
-    typeof normalized === "object" &&
-    !Array.isArray(normalized) &&
-    "absent_reason" in (normalized as Record<string, unknown>)
-      ? normalized
-      : {value: normalized};
-  return stableStringify(decisionEnvelope) === stableStringify(wrapped);
+  const form = (raw: unknown) => {
+    const value = toFormValue(raw);
+    return stableStringify(value === '' ? null : value);
+  };
+  return form(decisionEnvelope) === form(versionValue);
 }

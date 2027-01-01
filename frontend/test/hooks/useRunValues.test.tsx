@@ -308,6 +308,34 @@ describe('one accept path for both kinds', () => {
     expect(view.result.current.undoTarget).toMatchObject({id: '2', value: {value: 5}, proposalRecordId: 'p1'});
   });
 
+  it('a number keeps the unit a person chose through save, reload, edit and accept', async () => {
+    // What canonicalize_value does with the form's `{value: {value, unit}}`.
+    canon = v => {
+      const inner = v.value as {value: unknown; unit: string} | null;
+      return inner && typeof inner === 'object' && 'unit' in inner ? {value: Number(inner.value), unit: inner.unit} : v;
+    };
+    const view = setup({a: 'x'}, {proposals: [aiRow('p1')]});
+    act(() => view.result.current.edit('a', {value: '15.48', unit: 'thousands'}));
+    await act(async () => {await view.result.current.saveNow();});
+    expect(history.at(-1)?.value).toEqual({value: 15.48, unit: 'thousands'});
+
+    // Reload: the same rows, as the server serves them.
+    const reload = renderValues(makeRunView({run: {id: 'run'}, decisions: history,
+      current_values: [{instance_id: 'i', field_id: 'a', value: history.at(-1)!.value, decision: 'edit'}]}));
+    expect(reload.result.current.values).toEqual({i_a: {value: 15.48, unit: 'thousands'}});
+    const sent = requests.length;
+    await act(async () => {await reload.result.current.saveNow();});
+    expect(requests).toHaveLength(sent);
+
+    // An accepted number reads as accepted, and keeps its unit in the form.
+    const measured = {...proposal, value: {value: 9, unit: 'thousands'}};
+    await act(async () => {await reload.result.current.acceptProposal(measured);});
+    expect(reload.result.current.values).toEqual({i_a: {value: 9, unit: 'thousands'}});
+    expect(reload.result.current.isAccepted(measured)).toBe(true);
+    await act(async () => {await reload.result.current.undoLatestLocalDecision();});
+    expect(reload.result.current.values).toEqual({i_a: {value: 15.48, unit: 'thousands'}});
+  });
+
   it('guard: accept, clear, then type sends no link', async () => {
     const view = setup({}, {proposals: [aiRow('p1')]});
     await act(async () => {await view.result.current.acceptProposal(proposal);});

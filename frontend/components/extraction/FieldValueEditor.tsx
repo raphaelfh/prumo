@@ -116,9 +116,12 @@ function NumberEditor({field, value, onChange, disabled, compact, className, ans
   const [notANumber, setNotANumber] = useState(false);
   const number = extractValue(value);
   // Only units the server accepts: the configured ones (first is the
-  // default), else the field's own unit.
-  const units = field.allowed_units?.length ? field.allowed_units : field.unit ? [field.unit] : [];
-  const unit = extractUnit(value) ?? units[0];
+  // default), else the field's own unit. A stored unit the list no longer has
+  // stays readable: the default in its place would change the number's meaning.
+  const offered = field.allowed_units?.length ? field.allowed_units : field.unit ? [field.unit] : [];
+  const storedUnit = extractUnit(value);
+  const units = storedUnit && !offered.includes(storedUnit) ? [...offered, storedUnit] : offered;
+  const unit = storedUnit ?? units[0];
   const choosesUnit = units.length > 1;
   const showMessage = notANumber && !answered;
 

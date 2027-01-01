@@ -7,7 +7,7 @@
 import { t } from '@/lib/copy';
 import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
 import { optionLabelMap } from '@/lib/extraction/options';
-import { isValueEmpty, unwrapValueEnvelope } from '@/lib/extraction/valueSemantics';
+import { isValueEmpty, toFormValue } from '@/lib/extraction/valueSemantics';
 
 export interface AnswerField {
   /** Options count only on a choice: a letter typed in a text field stays a letter. */
@@ -22,15 +22,10 @@ export function answerText(raw: unknown, field?: AnswerField): string | null {
   const coded = !field?.field_type || field.field_type === 'select' || field.field_type === 'multiselect';
   const labels = optionLabelMap(coded ? field?.allowed_values : null);
   const one = (item: unknown) => labels.get(String(item)) ?? String(item);
-  // A stored number with a unit is enveloped twice; the form holds it once.
-  const outer = raw as { value?: unknown; unit?: unknown };
-  const inner = unwrapValueEnvelope(raw);
-  const measured = inner && typeof inner === 'object' && !Array.isArray(inner) && 'unit' in inner
-    ? (inner as { value?: unknown; unit?: unknown })
-    : outer && typeof outer === 'object' && 'unit' in outer ? outer : null;
-  if (measured) {
-    if (isValueEmpty(measured.value)) return null;
-    return measured.unit ? `${String(measured.value)} ${String(measured.unit)}` : String(measured.value);
+  const inner = toFormValue(raw);
+  if (inner && typeof inner === 'object' && 'unit' in inner) {
+    const measured = inner as { value?: unknown; unit?: unknown };
+    return isValueEmpty(measured.value) ? null : `${String(measured.value)} ${String(measured.unit)}`;
   }
   if (typeof inner === 'boolean') return inner ? t('extraction', 'yes') : t('extraction', 'no');
   if (Array.isArray(inner)) return inner.length ? inner.map(one).join(', ') : null;
