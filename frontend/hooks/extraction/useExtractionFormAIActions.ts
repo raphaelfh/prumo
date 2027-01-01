@@ -72,6 +72,14 @@ export function useExtractionFormAIActions(props: UseExtractionFormAIActionsProp
   // so every handler feeds the extraction on the session run (never a fork).
   const sessionRunId = runId ?? undefined;
 
+  /** The suggestions are stored whatever the first refresh does: the second still has to run. */
+  const refreshAfter = async (what: string) => {
+    await onRefreshInstances().catch((error: unknown) => {
+      console.error(`[useExtractionFormAIActions] refresh after ${what} failed:`, error);
+    });
+    onExtractionComplete?.();
+  };
+
   const {extractSection: identifyEntries, loading: identifying} = useSectionExtraction({
     params: {projectId, articleId, templateId, runId: sessionRunId, entityTypeId, parentInstanceId: parentInstanceId ?? undefined},
     onSuccess: async () => {
@@ -81,11 +89,7 @@ export function useExtractionFormAIActions(props: UseExtractionFormAIActionsProp
       // extracts the group's own fields in the same call, so the entries
       // arrive named and identified; filling their child sections stays the
       // explicit action it is labelled as.
-      onRefreshInstances()
-        .then(() => onExtractionComplete?.())
-        .catch((error: unknown) => {
-          console.error('[useExtractionFormAIActions] refresh after identification failed:', error);
-        });
+      await refreshAfter('identification');
     },
   });
 
@@ -94,13 +98,7 @@ export function useExtractionFormAIActions(props: UseExtractionFormAIActionsProp
     loading: extractingAllSections,
     progress: extractionProgress,
   } = useBatchSectionExtractionChunked({
-    onSuccess: async () => {
-      onRefreshInstances()
-        .then(() => onExtractionComplete?.())
-        .catch((error: unknown) => {
-          console.error('[useExtractionFormAIActions] refresh after section extraction failed:', error);
-        });
-    },
+    onSuccess: () => refreshAfter('section extraction'),
   });
 
   const {
@@ -108,13 +106,7 @@ export function useExtractionFormAIActions(props: UseExtractionFormAIActionsProp
     loading: extractingAllSectionsForAllModels,
     progress: allModelsProgress,
   } = useBatchAllModelsSectionsExtraction({
-    onSuccess: async () => {
-      onRefreshInstances()
-        .then(() => onExtractionComplete?.())
-        .catch((error: unknown) => {
-          console.error('[useExtractionFormAIActions] refresh after cross-model extraction failed:', error);
-        });
-    },
+    onSuccess: () => refreshAfter('cross-model extraction'),
   });
 
   const handleIdentifyEntries = async () => {
