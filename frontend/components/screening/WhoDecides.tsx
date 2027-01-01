@@ -11,6 +11,7 @@
  * the policy endpoints are a manager's.
  */
 import {useId, useState, type FormEvent, type ReactNode} from 'react';
+import {Link} from 'react-router';
 import {toast} from 'sonner';
 
 import {AppDialog} from '@/components/patterns/AppDialog';
@@ -43,7 +44,7 @@ import type {
 } from '@/services/screeningService';
 
 import {ConsentOffer} from './ai/ConsentOffer';
-import {CriteriaLink, OfferProblem} from './ai/OfferProblem';
+import {CriteriaLink, LINK, OfferProblem} from './ai/OfferProblem';
 import {LoadingState} from './ScreeningParts';
 import {useSetupPlace} from './title/setupPlace';
 
@@ -53,8 +54,18 @@ type Phase = keyof ScreeningPolicyChange;
 type Line = Decides | 'ai_first';
 
 const PHASES = {
-  title_abstract: {title: 'whoTaTitle', onePerson: 'whoOnePersonTa', options: ['one_person', 'ai_first', 'two_people', 'ai_only']},
-  full_text: {title: 'whoFtTitle', onePerson: 'whoOnePersonFt', options: ['one_person', 'two_people', 'none']},
+  title_abstract: {
+    title: 'whoTaTitle',
+    one_person: 'whoOnePersonTa',
+    two_people: 'whoTwoPeopleTa',
+    options: ['one_person', 'ai_first', 'two_people', 'ai_only'],
+  },
+  full_text: {
+    title: 'whoFtTitle',
+    one_person: 'whoOnePersonFt',
+    two_people: 'whoTwoPeopleFt',
+    options: ['one_person', 'two_people', 'none'],
+  },
 } as const;
 
 const OPTION_KEY = {
@@ -70,7 +81,7 @@ function lineAbout(phase: Phase, line: Line): string | null {
   if (line === 'none') return null;
   if (line === 'ai_only') return t('screeningAiOnly', 'about');
   if (line === 'ai_first') return t('screeningAi', 'firstAbout');
-  return t('screening', line === 'one_person' ? PHASES[phase].onePerson : 'whoTwoPeopleHint');
+  return t('screening', PHASES[phase][line]);
 }
 
 function isForbidden(error: unknown): boolean {
@@ -146,6 +157,14 @@ function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout
                   <p id={`${itemId}-note`} className="text-xs text-muted-foreground">
                     {note}
                   </p>
+                )}
+                {option === 'two_people' && reason !== null && (
+                  <div className="text-[13px]">
+                    {/* This form is a manager's, and only managers invite. */}
+                    <Link to={{search: '?tab=settings&section=team'}} className={LINK}>
+                      {t('invitations', 'formTitle')}
+                    </Link>
+                  </div>
                 )}
                 {option === 'ai_first' && reason !== null && (
                   <div className="text-[13px]">

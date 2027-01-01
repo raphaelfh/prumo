@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { runsKeys, type RunViewResponse } from "@/hooks/runs/types";
+import { t } from '@/lib/copy';
 import { openExtractionSession } from "@/services/extractionRunService";
 
 // Monotonically-increasing generation token. Each effect-driven call to
@@ -121,7 +122,7 @@ export function useExtractionSession({
       // extraction route renders its loader until the session resolves. Without this log a silent backend rejection
       // (BOLA, 401, 404) is invisible to support.
       console.error("[useExtractionSession] open() failed:", result.error);
-      setError(result.error.message || "Failed to open extraction session");
+      setError(result.error.message || t('extraction', 'errors_loadExtractionData'));
       setLoading(false);
       return;
     }

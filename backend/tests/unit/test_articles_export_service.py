@@ -136,7 +136,12 @@ def test_xml_esc(s, expected_sub) -> None:
 class TestBuildCsv:
     def test_header_row_present(self) -> None:
         content = _build_csv([])
-        assert b"title" in content and b"authors" in content
+        assert content.decode("utf-8-sig").startswith("title,authors,")
+
+    def test_excel_reads_the_accents(self) -> None:
+        content = _build_csv([make_article(title="Predição de risco")])
+        assert content.startswith(b"\xef\xbb\xbf")
+        assert "Predição de risco" in content.decode("utf-8-sig")
 
     def test_article_row_included(self) -> None:
         art = make_article(title="My Title", authors=["Alice", "Bob"])
@@ -287,6 +292,11 @@ class TestRunExportFileScope:
         assert ct == "text/csv"
         assert fname == "articles_export.csv"
         assert b"T1" in content
+
+    def test_text_that_looks_like_a_formula_stays_text(self) -> None:
+        art = make_article(title='=HYPERLINK("http://x","y")')
+        row = _build_csv([art]).decode("utf-8-sig").splitlines()[1]
+        assert row.startswith("\"'=HYPERLINK(")
 
     @pytest.mark.asyncio
     async def test_single_ris_format_returns_ris(self) -> None:

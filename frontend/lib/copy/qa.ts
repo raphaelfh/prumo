@@ -8,7 +8,24 @@
  */
 export const qa = {
   // QualityAssessmentInterface (project landing)
-  noTemplatesTitle: 'No quality-assessment templates seeded',
+  toolsErrorTitle: 'The quality tools could not be loaded',
+  // Before a tool is chosen (ChooseQualityTool)
+  noToolTitle: 'There is no tool yet',
+  noToolOthers: 'The project manager has not chosen a tool yet.',
+  chooseToolTitle: 'Choose a quality tool',
+  chooseToolBody: 'Your team uses it to judge every article. You can add another tool later, in Tool setup.',
+  chooseToolNoneFits: 'None of these tools is made for your type of review. This step is optional: you can judge the articles outside prumo.',
+  usualToolInterventional: 'The usual tools are RoB 2 for randomised trials and ROBINS-I for other studies of a treatment.',
+  usualToolPrognostic: 'The usual tool is QUIPS.',
+  usualToolQualitative: 'The usual tool is the JBI checklist for qualitative research.',
+  usualToolScoping: 'Many scoping reviews have no quality step.',
+  // What each tool is for; a tool made elsewhere shows its own description.
+  toolForProbast: 'For studies of prediction models (2019).',
+  toolForProbastAi: 'For studies of prediction models, also those made with AI (2025). It has more questions than PROBAST.',
+  toolForQuadas2: 'For studies of how well a test finds a condition (2011).',
+  toolFits: 'Fits your review type',
+  useTool: 'Use this tool',
+  useToolNamed: 'Use this tool: {{name}}',
   untitledArticle: 'Untitled article',
   tableOpenRowAria: 'Open assessment for {{title}}',
 
@@ -21,10 +38,10 @@ export const qa = {
   // requirement is the SERVER's (`rationale_required` on the run view, the
   // same rule that refuses the finalize) — the screen renders it, and must
   // never decide it, or the two can disagree.
-  derivedDefaultLabel: 'Derived default',
+  derivedDefaultLabel: 'Suggested from the answers',
   derivedDefaultIncomplete: 'Incomplete',
   derivedDefaultIncompleteHint:
-    'Not every signaling question has been answered yet, so no default is derived.',
+    'Not every signaling question has an answer yet, so there is no suggestion.',
   derivedDefaultApply: 'Apply',
   derivedExplainShow: 'From the signaling answers',
   derivedInputNotAnswered: 'Not answered',
@@ -37,7 +54,7 @@ export const qa = {
   derivedInputUnreported: 'Not reported',
   derivedInputInProgress: 'In progress',
   divergenceNeedsRationale:
-    'Overrides the derived default — write the rationale below to finalize.',
+    'This is not the judgment suggested from the answers. Write why below: without it the assessment cannot be published.',
   outOfScopeBadge: 'Out of scope for this study type',
   // The wire's third input state (`state: "out-of-scope"`) OUTRANKS the other
   // two: a section the study type takes out of play is not unfinished work.
@@ -63,26 +80,23 @@ export const qa = {
   overallExplainIncomplete:
     'A dash means at least one contributing domain has not been judged yet — an unfinished assessment is never reported as low risk. Judge the domains marked “Not judged” below to complete it.',
   overallExplainNoInformation:
-    '“No information” on a domain judgment counts as Unclear: on the Low / High / Unclear scale, “cannot determine from this article” is a judgment. Inside Evaluation D4 it means the study did not report that performance type, so it is left out instead — a study is not marked down for validation it never claimed to perform.',
+    '“Not reported” on a domain judgment counts as Unclear: on the Low / High / Unclear scale, “cannot determine from this article” is a judgment. Inside Evaluation D4 it means the study did not report that performance type, so it is left out instead — a study is not marked down for validation it never claimed to perform.',
   overallExplainInputNotJudged: 'Not judged',
 
   // Tabs
   tabAssessment: 'Assessment',
   tabDashboard: 'Dashboard',
   tabSummary: 'Summary',
-  tabConfiguration: 'Configuration',
+  tabConfiguration: 'Tool setup',
 
-  // Summary tab (consensus judgments of the reports in scope)
+  // Summary tab (consensus judgments of the articles in scope)
   summaryLoading: 'Loading the quality summary',
   summaryError: 'Could not load the quality summary',
-  summaryNoTemplate: 'No assessment template is active for this project.',
-  summaryNoTemplateManager: 'No assessment template is active. Enable one in Configuration.',
-  summaryOpenConfiguration: 'Open Configuration',
-  summaryNoReports: 'No reports with finalized assessments are in this scope.',
-  summaryReport: 'Report',
+  summaryNoReports: 'No assessment is published yet. An article appears here once its assessment is published.',
+  summaryArticle: 'Article',
   summaryTruncated:
-    'The table and plot show only the first reports in scope; the in-scope total counts all of them. Export the assessment to get every report.',
-  summaryTableLabel: 'Consensus judgments by report and domain',
+    'The table and plot show only the first articles in scope; the in-scope total counts all of them. Export the assessment to get every article.',
+  summaryTableLabel: 'Published judgments by article and domain',
   summaryDownloadSvg: 'Download SVG',
   plotTitle: 'Risk of bias traffic light plot',
   toneHigh: 'High',
@@ -90,66 +104,49 @@ export const qa = {
   toneLow: 'Low',
   toneNone: 'Not judged',
 
-  // Dashboard cards
-  dashboardAssessmentsStarted: 'Assessments started',
-  dashboardShareStarted: 'Share of articles started',
-
   // Tab descriptions
-  dashboardDesc: 'Project-level quality-assessment progress',
-  dashboardLoadError: 'Couldn’t load quality-assessment progress.',
-  configurationDesc: 'Choose which quality-assessment tools the project runs',
+  configurationDesc: 'Choose which quality assessment tools the project uses',
 
   // Configuration tab
-  configHeader: 'Quality-assessment tools',
+  configHeader: 'Quality assessment tools',
   configCountFormat: '{{enabled}}/{{total}} enabled',
   configEmptyGlobals:
-    'No quality-assessment templates available. Seed PROBAST, PROBAST+AI and QUADAS-2 first.',
+    'No quality tool is available here. Ask the person who runs this prumo server to add them.',
   configToggleEnable: 'Enable',
   configToggleDisable: 'Disable',
 
   // Manager review-visibility (per-kind blind toggle, shown in Configuration)
   managerVisibilitySectionTitle: 'Reviewer visibility',
   managerVisibilitySectionDesc:
-    'Control whether managers see other reviewers’ assessments for this project.',
+    'Choose whether managers see the assessments of other reviewers in this project.',
 
   // QualityAssessmentFullScreen — header, status, toasts
-  badge: 'Quality Assessment',
-  loadingTemplate: 'Loading template…',
-  missingRouteParams: 'Missing route parameters.',
+  loadingTemplate: 'Loading the quality tool…',
+  missingRouteParams: 'This address is not complete. Go back to the project and open the article from Quality assessment.',
   templateNotFound:
-    'Quality-Assessment template {{templateId}} not found. The link may be stale — pick a template from the list and try again.',
-  templateLoadError: 'Couldn’t load this project’s quality-assessment templates. Reload the page to try again.',
-  reopenButton: 'Reopen for revision',
-  reopenProgress: 'Reopening…',
-  finalizationSuccess: 'Assessment finalized.',
-  reopenSuccess: 'Assessment reopened for revision.',
-  reopenError: 'Failed to reopen assessment',
+    'This quality tool was not found. The link may be old. Open the article from Quality assessment again.',
+  templateLoadError: 'The quality tools of this project could not be loaded. Reload the page to try again.',
+  finalizationSuccess: 'Assessment published.',
+  reopenSuccess: 'Assessment reopened.',
+  reopenError: 'Could not reopen the assessment. Try again.',
   // Consensus -> Assessment on the SAME run (arbitrator-only, destructive):
   // ADR-0017, QA included since its 2026-09-10 amendment. The confirm labels
   // reuse the kind-neutral extraction keys.
   reopenAssessmentMenuItem: 'Reopen assessment',
-  reopenAssessmentTitle: 'Reopen for assessment?',
+  reopenAssessmentTitle: 'Reopen the assessment?',
   reopenAssessmentBodyDiscard:
-    'This discards {{count}} resolved consensus decision(s), and any evidence attached to them, and returns the article to Assessment where reviewers can edit again. This cannot be undone.',
-  reopenAssessmentBodyClean:
-    'This returns the article to Assessment so reviewers can edit again. Nothing has been resolved yet, so nothing is discarded.',
-  reopenAssessmentToast: 'Article reopened for assessment.',
-  // Run-header staged transition (extraction-parity: Mark ready / Start
-  // consensus / Approve & finalize — kind-neutral labels reuse the
+    'Reviewers can change their answers again. The judgments already chosen in consensus are deleted, with their evidence: {{count}}. This cannot be undone.',
+  // Run-header staged transition (extraction-parity: Finish / Start
+  // consensus / Publish — kind-neutral labels reuse the
   // extraction namespace keys, these carry the QA-specific wording).
   runHeaderFinishAssessment: 'Finish assessment',
-  runHeaderFinishAssessmentTooltip: 'Signal that you are done assessing this article.',
+  signalingCountOne: '1 signaling question',
+  signalingCount: '{{n}} signaling questions',
+  noDomains: 'This quality tool has no domains yet.',
   runHeaderAssessmentFinished: 'Assessment finished',
-  runHeaderApproveBlocked: 'Resolve every diverging question first',
-  runHeaderApproveNothingRecorded: 'Nothing recorded to publish — reopen the assessment to edit first',
-  markReadySuccess: 'Assessment marked as ready.',
+  approveReasonsOwed: 'Judgments changed by hand that still need a reason: {{count}}.',
+  markReadySuccess: 'Assessment finished.',
 
   // Active template bar
   activeTemplateLabel: 'Active tool:',
-  activeTemplateNone:
-    'No tool enabled — open Configuration to enable PROBAST, PROBAST+AI or QUADAS-2.',
-
-  // Empty article-table state
-  noArticlesForListTitle: 'No articles to assess',
-  noArticlesForListDesc: 'Once articles are added to the project they appear here.',
 };

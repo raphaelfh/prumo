@@ -186,8 +186,9 @@ describe('Full text, look again: the reason of an Exclude', () => {
     const {state} = backend({}, {texts: {1: SETTLED}});
     mount(TWO, 'full_text&article=art1');
     await reading('Barros');
-    expect(answers()).toEqual(['Keep Exclude', 'Not retrieved', 'Include']);
-    expect(bar()).toHaveTextContent('Agreed: Exclude, Animal study');
+    expect(answers()).toEqual(['Keep Exclude', 'Change to Not retrieved', 'Change to Include']);
+    expect(bar()).toHaveTextContent('Settled as Exclude Reason: Animal study');
+    expect(bar()).toHaveTextContent('You: Exclude, Animal studyAna: Exclude, Wrong dose');
     await userEvent.click(button('Change reason'));
     await asked();
     expect(listed()).toEqual(['1 Not met: Adults', '2 Animal study You, Current reason', '3 Wrong dose Ana', '4 Other']);
@@ -408,7 +409,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     await reading('Barros');
     expect(answers()).toEqual(['Keep Exclude', 'Not retrieved']);
     // Add PDF stands under the sentence, not in the bar.
-    const sentence = screen.getByText('There is no PDF for this record yet.');
+    const sentence = screen.getByText('There is no PDF for this article yet.');
     expect(sentence.parentElement).toContainElement(button('Add PDF'));
     key('i');
     key('e');
@@ -439,7 +440,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     expect(await screen.findByText('The PDF')).toBeInTheDocument();
     await waitFor(() => expect(heading).toHaveFocus());
     expect(answers()).toEqual(['Exclude', 'Keep Not retrieved', 'Include']);
-    expect(screen.getByText('This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.')).toBeInTheDocument();
+    expect(screen.getByText('This article has a PDF. The outcome stays Not retrieved until a reviewer changes it.')).toBeInTheDocument();
     expect(state.decisions).toEqual([]);
   });
 
@@ -492,7 +493,7 @@ describe('Full text: a record that takes no answer', () => {
     mount(TWO, 'full_text&article=art1');
     await reading('Barros');
     expect(screen.getByText('Excluded')).toBeInTheDocument();
-    expect(screen.getByText('Two people agreed, so this record is closed. Reason: Wrong dose')).toBeInTheDocument();
+    expect(screen.getByText('Two people agreed, so this article is closed. Reason: Wrong dose')).toBeInTheDocument();
     await nothingIsSent(state);
     await openDetails();
     expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('YouWrong doseAnaWrong dose');
@@ -631,13 +632,13 @@ describe('Full text: settling', () => {
     await asked();
     key('2');
     expect(
-      await screen.findByText('A colleague settled this record as Exclude, Wrong dose, meanwhile.'),
+      await screen.findByText('A colleague settled this article as Exclude, Wrong dose, meanwhile.'),
     ).toBeInTheDocument();
     await notSaved(() => heading);
     noQuestion();
     expect(state.rulings).toEqual([]);
     expect(address()).toBe('second_look&article=art1&phase=full_text');
-    expect(screen.getByRole('main')).toHaveTextContent('Agreed: Exclude, Wrong dose');
+    expect(screen.getByRole('main')).toHaveTextContent('Settled as Exclude Reason: Wrong dose');
 
     await userEvent.click(button('Change reason'));
     await asked();
@@ -668,7 +669,7 @@ describe('Full text: settling', () => {
     state.unreadable = 500;
     await waitFor(() => expect(address()).toBe('second_look&article=art2&phase=full_text'));
     expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
-    await screen.findByText('This record did not load.');
+    await screen.findByText('This article did not load.');
     expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
   });
 
@@ -678,7 +679,7 @@ describe('Full text: settling', () => {
     });
     mount(TWO, 'second_look&article=art1&phase=full_text');
     await reading('Barros');
-    expect(screen.getByText('A removed copy of this record was answered differently.')).toBeVisible();
+    expect(screen.getByText('A removed copy of this article was answered differently.')).toBeVisible();
     expect(bar()).toHaveTextContent('You: Include');
     expect(bar()).not.toHaveTextContent(/You: Exclude|another reviewer/);
   });
@@ -744,7 +745,7 @@ describe('To resolve holds both phases', () => {
     const read = patch('a1', {status: 'decided', ruling_id: 'r9', outcome: outcome('arbitrated', 'include')});
     state.reads.set('f1', {...read, id: 'f1', status: 'awaiting_me', my_decision: null, peer_decisions: [], outcome: null, ruling_id: null, can_resolve: false});
     await act(() => client.invalidateQueries());
-    await waitFor(() => expect(answers()).toEqual(['Exclude', 'Maybe', 'Keep Include']));
+    await waitFor(() => expect(answers()).toEqual(['Change to Exclude', 'Change to Maybe', 'Keep Include']));
     expect(screen.queryByText('The PDF')).toBeNull();
     expect(address()).toBe('second_look&article=art1');
     quiet();

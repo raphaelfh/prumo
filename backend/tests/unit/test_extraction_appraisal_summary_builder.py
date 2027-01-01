@@ -70,14 +70,14 @@ def test_appraisal_dataclasses_importable_and_default_none() -> None:
         (("low", "high"), "high"),  # case-insensitive rank, label preserved
         # --- ADR-0016 Phase 4: a coded-disposition verdict (resolved to its
         # stable label) is EXCLUDED from the worst-case rank, never most-severe.
-        # Discriminating cases: on the pre-fix code a "No information" verdict
+        # Discriminating cases: on the pre-fix code a "Not reported" verdict
         # ranked most-severe (7) and would win the Overall.
-        (("No information", "Low"), "Low"),  # marker excluded, real Low wins
-        (("Low", "No information"), "Low"),  # order-independent
-        (("No information", "High"), "High"),  # real High wins over the marker
-        (("Unclear", "No information"), "Unclear"),  # Unclear is substantive, kept
-        (("No information", "No information"), None),  # all-marker => blank Overall
-        (("No information", "Not applicable", "Not evaluated"), None),  # all 3 codes
+        (("Not reported", "Low"), "Low"),  # marker excluded, real Low wins
+        (("Low", "Not reported"), "Low"),  # order-independent
+        (("Not reported", "High"), "High"),  # real High wins over the marker
+        (("Unclear", "Not reported"), "Unclear"),  # Unclear is substantive, kept
+        (("Not reported", "Not reported"), None),  # all-marker => blank Overall
+        (("Not reported", "Not applicable", "Not evaluated"), None),  # all 3 codes
     ],
 )
 def test_appraisal_overall_worst_case(verdicts, expected) -> None:
@@ -169,7 +169,7 @@ def test_build_appraisal_summary_consensus_shape() -> None:
     assert spec is not None
     # Header row: Record + each domain + Overall.
     header = tuple(c.value for c in spec.rows[0])
-    assert header == ("Record", "Participants", "Predictors", "Overall")
+    assert header == ("Article", "Participants", "Predictors", "Overall")
     # Data row: label, verdicts, rolled-up Overall.
     data = tuple(c.value for c in spec.rows[1])
     assert data == ("Gaca, 2011", "Low", "High", "High")
@@ -212,7 +212,7 @@ def test_build_appraisal_summary_all_users_per_reviewer_columns() -> None:
     header = tuple(c.value for c in spec.rows[0])
     # consensus Overall + one Overall column PER reviewer, in reviewer order.
     assert header == (
-        "Record",
+        "Article",
         "Participants",
         "Overall",
         "Overall — Reviewer 1",
@@ -247,7 +247,7 @@ def test_build_appraisal_summary_single_user_one_overall() -> None:
         ExportShape.COMPLETE,
     )
     header = tuple(c.value for c in spec.rows[0])
-    assert header == ("Record", "Participants", "Overall")  # no per-reviewer cols
+    assert header == ("Article", "Participants", "Overall")  # no per-reviewer cols
     assert tuple(c.value for c in spec.rows[1]) == ("Gaca, 2011", "High", "High")
 
 
@@ -336,11 +336,11 @@ def _pub_build(appraisal, shape):
 def test_publication_appraisal_drops_worst_domain_overall_and_abbreviates() -> None:
     pub = _pub_build(_pub_appraisal(), ExportShape.PUBLICATION)
     assert "Overall" not in [c.value for c in pub.rows[0]]
-    assert [c.value for c in pub.rows[1]][1:3] == ["NI", "High"]
-    assert "NI = No information" in {r[0].value for r in pub.rows[2:] if r}
+    assert [c.value for c in pub.rows[1]][1:3] == ["NR", "High"]
+    assert "NR = Not reported" in {r[0].value for r in pub.rows[2:] if r}
     review = _pub_build(_pub_appraisal(), ExportShape.COMPLETE)
     assert "Overall" in [c.value for c in review.rows[0]]
-    assert [c.value for c in review.rows[1]][1] == "No information"
+    assert [c.value for c in review.rows[1]][1] == "Not reported"
 
 
 def test_publication_appraisal_keeps_derived_overalls_in_full_text() -> None:  # D7

@@ -1,5 +1,6 @@
 import { t } from '@/lib/copy';
-import { ARTICLES_VIEW_PARAM } from '@/lib/protocol/view';
+import { ARTICLES_VIEW_PARAM, viewOf } from '@/lib/protocol/view';
+import { tabIdToLabel } from './sidebarConfig';
 
 export interface SectionView {
   value: string;
@@ -57,6 +58,11 @@ export function defaultSectionView(views: SectionView[]): SectionView {
 /** The view the URL names; the default when it names none or an unknown one. `views` is not empty. */
 export function viewFromUrl(views: SectionView[], params: URLSearchParams): SectionView {
   return views.find((v) => v.value === params.get(v.urlParam)) ?? defaultSectionView(views);
+}
+
+/** The name of a section. Search is a view of the protocol, and an entry of the sidebar by that name. */
+export function sectionTitle(sectionId: string, params: URLSearchParams): string {
+  return sectionId === 'protocol' && viewOf(params) === 'search' ? t('protocol', 'sectionSearch') : tabIdToLabel[sectionId];
 }
 
 export function getSectionViews(sectionId: string): SectionView[] {

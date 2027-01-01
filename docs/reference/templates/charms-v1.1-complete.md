@@ -174,7 +174,7 @@ since migration 0069. `many` means an entry group, at any depth.
 | `hosmer_lemeshow` | select | Yes, No |  |
 | `hosmer_lemeshow_p_value` | text |  | optional |
 | `calibration_other` | select | Yes, No |  |
-| `calibration_other_specify` | text |  |  |
+| `calibration_other_specify` | text |  | optional |
 | `c_statistic` | select | Yes, No |  |
 | `c_statistic_value` | number |  | optional |
 | `c_statistic_ci` | text |  | optional |
@@ -186,16 +186,16 @@ since migration 0069. `many` means an entry group, at any depth.
 | `log_rank_test_p_value` | text |  | optional |
 | `risk_group_curves` | select | Yes, No | not applicable |
 | `discrimination_other` | select | Yes, No |  |
-| `discrimination_other_specify` | text |  |  |
+| `discrimination_other_specify` | text |  | optional |
 | `r_squared` | select | Yes, No | not evaluated |
-| `r_squared_value` | number |  |  |
-| `r_squared_ci` | text |  |  |
-| `r_squared_type` | text |  |  |
+| `r_squared_value` | number |  | optional |
+| `r_squared_ci` | text |  | optional |
+| `r_squared_type` | text |  | optional |
 | `brier_score` | select | Yes, No | not evaluated |
-| `brier_score_value` | number |  |  |
-| `brier_score_ci` | text |  |  |
+| `brier_score_value` | number |  | optional |
+| `brier_score_ci` | text |  | optional |
 | `overall_other` | select | Yes, No |  |
-| `overall_other_specify` | text |  |  |
+| `overall_other_specify` | text |  | optional |
 | `dca` | select | Yes, No | not evaluated |
 | `net_benefit` | select | Yes, No |  |
 | `clinical_utility_other` | select | Yes, No |  |

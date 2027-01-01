@@ -38,6 +38,7 @@ import {AlertCircle, Loader2, Pencil, Sparkles} from 'lucide-react';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {isDuplicateEntryKey} from '@/lib/extraction/entryKey';
+import {fill} from '@/lib/reporting/fill';
 
 export interface EntryIdentityChanges {
   label: string;
@@ -315,7 +316,7 @@ export function RenameEntryDialog({
               {t('extraction', 'renameEntryTitle').replace('{{noun}}', entryLabel)}
             </DialogTitle>
             <DialogDescription>
-              {t('extraction', 'renameEntryDesc').replace('{{noun}}', entryLabel)}
+              {fill(t('extraction', 'renameEntryDesc'), {noun: entryLabel})}
             </DialogDescription>
           </DialogHeader>
 

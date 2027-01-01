@@ -1,5 +1,5 @@
 /**
- * Deleting articles is manager-only on the server (RLS and the API's 403),
+ * A viewer adds no file, so the list offers them none. Deleting articles is manager-only on the server (RLS and the API's 403),
  * so the list shows Delete controls to managers alone and routes every delete
  * through the API, which removes the rows before their PDFs.
  */
@@ -32,7 +32,7 @@ vi.mock("@/services/externalSelectionService", () => ({
 }));
 
 vi.mock("@/hooks/useZoteroIntegration", () => ({
-    useZoteroIntegration: () => ({isConfigured: true}),
+    useZoteroIntegration: () => ({data: {id: 'z1'}}),
 }));
 
 vi.mock("@/hooks/useProjectMemberRole", () => ({
@@ -51,9 +51,9 @@ const article = (id: string, title: string): Article =>
 
 const articles = [article("a1", "First"), article("a2", "Second")];
 
-function asRole(isManager: boolean, loading = false) {
+function asRole(isManager: boolean, loading = false, role: "viewer" | "reviewer" = "reviewer") {
     vi.mocked(useProjectMemberRole).mockReturnValue({
-        role: isManager ? "manager" : "reviewer",
+        role: isManager ? "manager" : role,
         isManager,
         loading,
         reload: vi.fn(),
@@ -93,6 +93,24 @@ async function openRowMenu(user: ReturnType<typeof userEvent.setup>) {
     // The menu is portalled; wait for its always-present item.
     await screen.findByRole("menuitem", {name: /Attach file/});
 }
+
+describe("ArticlesList file gate", () => {
+    it("offers a reviewer to add a PDF", async () => {
+        asRole(false);
+        renderList();
+        expect(await screen.findAllByRole("button", {name: /Add PDF/})).toHaveLength(2);
+    });
+
+    it("offers a viewer no upload, in the row or in its menu", async () => {
+        asRole(false, false, "viewer");
+        const user = userEvent.setup();
+        renderList();
+        const [actions] = await screen.findAllByRole("button", {name: "Article actions"});
+        await user.click(actions);
+        expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["View details"]);
+        expect(screen.queryByText("Add PDF")).toBeNull();
+    });
+});
 
 describe("ArticlesList delete gate", () => {
     beforeEach(() => {
@@ -149,7 +167,7 @@ describe("ArticlesList delete gate", () => {
 
         await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a1", "a2"]});
-        expect(toast.success).toHaveBeenCalledWith("2 article(s) deleted successfully!");
+        expect(toast.success).toHaveBeenCalledWith("2 articles deleted");
         expect(screen.queryByText(/selected/)).toBeNull();
         // The deleted records leave every screening read of the project.
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project("p1")});
@@ -168,7 +186,7 @@ describe("ArticlesList delete gate", () => {
 
         await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a1"]});
-        expect(toast.success).toHaveBeenCalledWith("Article deleted successfully!");
+        expect(toast.success).toHaveBeenCalledWith("Article deleted");
         expect(invalidate).toHaveBeenCalledWith({queryKey: screeningKeys.project("p1")});
     });
 
@@ -247,5 +265,48 @@ describe("ArticlesList delete gate", () => {
 
         await vi.waitFor(() => expect(deleteArticles).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: ["a2"]});
+    });
+
+    it("says what goes with the articles, and how many they are", async () => {
+        asRole(true);
+        const user = userEvent.setup();
+        renderList();
+
+        await user.click(screen.getByRole("checkbox", {name: /First/}));
+        await user.click(screen.getByRole("checkbox", {name: /Second/}));
+        await user.click(screen.getByRole("button", {name: "Delete"}));
+        const dialog = await screen.findByRole("alertdialog", {name: "Delete 2 articles?"});
+        for (const lost of [/PDF files/, /screening answers/, /extracted data/, /quality assessments/, /cannot be undone/]) {
+            expect(dialog).toHaveAccessibleDescription(lost);
+        }
+    });
+
+    it("gives the focus back to what opened the dialog when nothing is deleted", async () => {
+        asRole(true);
+        const user = userEvent.setup();
+        renderList();
+
+        await user.click(screen.getByRole("checkbox", {name: /First/}));
+        await user.click(screen.getByRole("button", {name: "Delete"}));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", {name: "Cancel"}));
+        await vi.waitFor(() => expect(screen.getByRole("button", {name: "Delete"})).toHaveFocus());
+
+        await openRowMenu(user);
+        await user.click(await screen.findByRole("menuitem", {name: "Delete"}));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", {name: "Cancel"}));
+        await vi.waitFor(() => expect(screen.getAllByRole("button", {name: "Article actions"})[0]).toHaveFocus());
+    });
+
+    it("moves the focus to the list once the articles are deleted", async () => {
+        asRole(true);
+        vi.mocked(deleteArticles).mockResolvedValue({ok: true, data: {deleted: 1, storage_failures: 0}});
+        const user = userEvent.setup();
+        const {onArticlesChange} = renderList();
+
+        await user.click(screen.getByRole("checkbox", {name: /First/}));
+        await user.click(screen.getByRole("button", {name: "Delete"}));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", {name: "Delete 1 article"}));
+        await vi.waitFor(() => expect(onArticlesChange).toHaveBeenCalled());
+        expect(screen.getByRole("region", {name: "Article list"})).toHaveFocus();
     });
 });

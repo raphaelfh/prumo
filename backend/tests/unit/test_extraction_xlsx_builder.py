@@ -7,6 +7,7 @@ ExportLayout instances. No DB or storage involved.
 from __future__ import annotations
 
 import io
+from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import count
 from uuid import UUID, uuid4
@@ -27,6 +28,7 @@ from app.services.extraction_export_service import (
     ExportMode,
     FieldDescriptor,
     OmittedArticle,
+    ReviewerDescriptor,
     SectionDescriptor,
 )
 
@@ -363,9 +365,9 @@ def test_summary_sheet_lists_each_omitted_article():
     )
     data = build_workbook(layout, ExportShape.COMPLETE, include_matrix=True)
     rows = [tuple(row) for row in _open(data)["Summary"].iter_rows(values_only=True)]
-    assert ("Articles omitted", None, None, None, None) in rows
-    assert ("Smith 2020", "extract", None, None, None) in rows
-    assert ("Jones 2019", "no_run", None, None, None) in rows
+    assert ("Articles left out of this file", "Why", None, None, None) in rows
+    assert ("Smith 2020", "Not finished yet", None, None, None) in rows
+    assert ("Jones 2019", "Not started", None, None, None) in rows
 
 
 def test_ai_proposals_sheet_is_header_only_when_no_rows():
@@ -375,18 +377,12 @@ def test_ai_proposals_sheet_is_header_only_when_no_rows():
     ws = _open(data)["AI proposals"]
     assert ws.max_row == 1
     assert ws.cell(row=1, column=1).value == "article_id"
-    assert ws.cell(row=1, column=14).value == "page"
+    assert ws.cell(row=1, column=15).value == "page"
 
 
 def test_all_users_mode_fans_out_reviewer_subcolumns():
     """FR-011 — each (article × model) splits into Consensus + N reviewers."""
     from uuid import uuid4 as _uuid4
-
-    from app.services.extraction_export_service import (
-        ExportLayout,
-        ExportMode,
-        ReviewerDescriptor,
-    )
 
     f = _field("Source", ExtractionFieldType.TEXT)
     section = _section("Source of data", [f])
@@ -443,6 +439,46 @@ def test_all_users_mode_fans_out_reviewer_subcolumns():
     assert ws.cell(row=field_row, column=5).value == "RCT"
 
 
+def test_matrix_names_the_entry_each_column_holds():
+    """Without a question for the name, nothing else says which arm a column is."""
+    f = _field("Events", ExtractionFieldType.NUMBER)
+    section = replace(
+        _section("Arms", [f], cardinality=ExtractionCardinality.MANY), entry_label="arm"
+    )
+    aspirin, placebo, alice = uuid4(), uuid4(), uuid4()
+    article = replace(
+        _article(
+            "Lee 2022",
+            study_instances={},
+            group_entries={section.entity_type_id: (aspirin, placebo)},
+        ),
+        entry_labels={aspirin: "Aspirin", placebo: "Placebo"},
+    )
+    layout = replace(
+        _layout(
+            sections=(section,),
+            articles=(article,),
+            value_map={
+                value_key(article.run_id, inst, f.field_id, rater): _ev(f, n)
+                for inst, rater, n in (
+                    (aspirin, None, 658),
+                    (aspirin, alice, 657),
+                    (placebo, None, 743),
+                    (placebo, alice, 743),
+                )
+            },
+        ),
+        mode=ExportMode.ALL_USERS,
+        reviewers=(ReviewerDescriptor(reviewer_id=alice, display_label="Alice"),),
+    )
+    ws = _open(build_workbook(layout, ExportShape.COMPLETE, include_matrix=True))["Matrix"]
+
+    rows = {row[1]: row[2:] for row in ws.iter_rows(values_only=True) if row[1]}
+    assert rows["Arm"] == ("Aspirin", None, "Placebo", None)
+    assert rows["1.1 Events"] == (658, 657, 743, 743)
+    assert "C4:D4" in {str(m) for m in ws.merged_cells.ranges}
+
+
 def test_ai_proposals_sheet_writes_typed_cells():
     """The written cells keep their types: a numeric value, its unit, a float confidence."""
     from dataclasses import replace
@@ -476,6 +512,7 @@ def test_ai_proposals_sheet_writes_typed_cells():
         "openai",
         "gpt-4o-mini",
         "v1",
+        "Answered",
         5,
         "mg",
         0.93,

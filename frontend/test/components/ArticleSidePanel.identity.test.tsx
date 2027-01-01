@@ -51,6 +51,9 @@ const baseProps = {
     onViewChange: vi.fn(),
     onDismiss: vi.fn(),
     onComplete: vi.fn(),
+    dirty: false,
+    onDirtyChange: vi.fn(),
+    formRef: null,
 };
 
 beforeEach(() => {

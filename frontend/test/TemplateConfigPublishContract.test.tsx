@@ -83,7 +83,13 @@ function renderSheet() {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   return render(
-    <TemplateConfigDiffSheet projectId="p1" templateId="t1" onClose={vi.fn()} />,
+    <TemplateConfigDiffSheet
+      projectId="p1"
+      templateId="t1"
+      onClose={vi.fn()}
+      blockers={[]}
+      onShowInGrid={vi.fn()}
+    />,
     {wrapper},
   );
 }

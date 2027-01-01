@@ -11,7 +11,7 @@
 
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
-import {useNavigate, useParams} from 'react-router';
+import {Link, useNavigate, useParams} from 'react-router';
 import {toast} from 'sonner';
 import {RunScreenSkeleton} from '@/components/runs/RunScreenSkeleton';
 
@@ -35,7 +35,7 @@ import {useExtractionProgress} from '@/hooks/extraction/useExtractionProgress';
 import {useAISuggestions} from '@/hooks/extraction/ai/useAISuggestions';
 import {useRunAIExtraction} from '@/hooks/extraction/ai/useRunAIExtraction';
 import {useAddEntry} from '@/hooks/extraction/useAddEntry';
-import {useDeleteEntries} from '@/hooks/extraction/useDeleteEntries';
+import {useRemoveEntries} from '@/hooks/extraction/useRemoveEntries';
 import {useUpdateInstanceIdentity} from '@/hooks/extraction/useUpdateInstanceIdentity';
 import {useComparisonPermissions} from '@/hooks/shared/useComparisonPermissions';
 import {useRunReader} from '@/hooks/runs/useRunReader';
@@ -46,21 +46,18 @@ import {
   useRunWorklist,
 } from '@/hooks/runs/useRunLifecycleScreen';
 
-import {extractionInstanceService} from '@/services/extractionInstanceService';
-import {extractionLogger} from '@/lib/extraction/observability';
 import {DEFAULT_ENTRY_NOUN, displayEntryKey, entryKeyOf, keyFieldOf} from '@/lib/extraction/entryKey';
 import {entrySlotKey, entrySlotsShowing} from '@/lib/extraction/entrySlots';
 import {entityTypesFromRunView, instancesFromRunView} from '@/lib/extraction/runViewAdapters';
 import {resolveExtractionViewState} from '@/lib/extraction/extractionViewState';
 import {withReviewDecisionStatus} from '@/lib/extraction/proposalDecisionState';
-import {isValueEmpty} from '@/lib/extraction/valueSemantics';
 import {countActionableSuggestions} from '@/lib/ai-extraction/suggestionUtils';
 import {isRunEditable} from '@/lib/runs/editability';
-import {requiredCoordKeys} from '@/lib/runs/extractionFinalizeGate';
+import {requiredCoordKeys} from '@/lib/runs/requiredCoords';
 import {firstPendingInstanceId} from '@/lib/runs/suggestionLocate';
 import {t} from '@/lib/copy';
 import type {ExtractionRunStage} from '@/types/ai-extraction';
-import {coordKey, parseCoordKey} from '@/lib/runs/coord';
+import {coordKey} from '@/lib/runs/coord';
 
 export default function ExtractionFullScreen() {
   const { projectId, articleId } = useParams();
@@ -103,12 +100,6 @@ export default function ExtractionFullScreen() {
   // The form's section layout: the header's suggestion locate opens a section through it.
   const sectionNavRef = useRef<SectionNavHandle>(null);
 
-  const [modelToRemove, setModelToRemove] = useState<{
-    id: string;
-    name: string;
-    hasData: boolean;
-    fieldsCount: number;
-  } | null>(null);
 
   // Open / resume the HITL session for this (article × project_template): the
   // backend ensures an extraction Run exists, seeds top-level instances, and
@@ -160,7 +151,7 @@ export default function ExtractionFullScreen() {
     currentUserId,
     enabled: permissions.userRole !== 'viewer',
   });
-  const { values, updateValue, saveState, lastSavedAt, saveNow } = runValues;
+  const { values, updateValue, saveNow } = runValues;
 
   // The finalized run of this article, when the open run is not it: the
   // reopen target.
@@ -175,7 +166,7 @@ export default function ExtractionFullScreen() {
 
   // Progress over the materialised instances, so optional cardinality='many'
   // entities with no instances don't strand the form below the gate.
-  const { completedFields, totalFields, completionPercentage, isComplete } =
+  const { completedFields, totalFields, completionPercentage } =
     useExtractionProgress(values, entityTypes, instances);
 
   // AI suggestions over the run's own instances. A rejected suggestion clears
@@ -203,23 +194,20 @@ export default function ExtractionFullScreen() {
 
   const lifecycle = useRunLifecycleScreen({
     kind: 'extraction',
-    formProgress: { isComplete, completed: completedFields, total: totalFields },
+    ownLeft: totalFields - completedFields,
     projectId,
     runId: activeRunId,
     runDetail,
     permissions,
     currentUserId,
+    values,
     saveNow,
     goToNextArticle: worklist.goToNextArticle,
     requiredCoords: requiredCoordKeys(instances, entityTypes),
     refetchSession: sessionResult.refetch,
     refreshReaders: refreshFinalizedRun,
     finalizedRunId: finalizedRun?.id ?? null,
-    // A blocked primary click scrolls the form back to its top.
-    onBlocked: () => {
-      const el = document.querySelector('[data-scroll-container="extraction-form"] [data-radix-scroll-area-viewport]');
-      if (el) el.scrollTop = 0;
-    },
+    goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
   });
 
   const selectSuggestion = async (instanceId: string, fieldId: string, id: string, value: unknown) => {
@@ -272,56 +260,6 @@ export default function ExtractionFullScreen() {
     }
   }, [dataError, projectId, navigate, exitRoute]);
 
-  /**
-   * Open the remove dialog for one entry of a repeating section. Any group's
-   * entry cascades through its subtree, so the dialog names how much data
-   * goes with it — counted from the values in memory.
-   */
-  const handleOpenRemoveDialog = (instanceId: string) => {
-    const instance = instances.find((i) => i.id === instanceId);
-    if (!instance) return;
-    const subtree = new Set<string>([instanceId]);
-    for (const i of instances) {
-      if (i.parent_instance_id && subtree.has(i.parent_instance_id)) subtree.add(i.id);
-    }
-    const fieldsCount = Object.entries(values).filter(
-      ([key, value]) =>
-        subtree.has(parseCoordKey(key).instanceId) && !isValueEmpty(value),
-    ).length;
-    setModelToRemove({
-      id: instanceId,
-      name: instance.label ?? '',
-      hasData: fieldsCount > 0,
-      fieldsCount,
-    });
-  };
-
-  const handleConfirmRemoveModel = async () => {
-    if (!modelToRemove) return;
-    const { id: modelId, name: entryName } = modelToRemove;
-    extractionLogger.info('removeModelHandler', 'Starting model removal', {
-      modelId,
-      entryName,
-      hasData: modelToRemove.hasData,
-      fieldsCount: modelToRemove.fieldsCount,
-    });
-
-    // .then().catch() — no try/catch or throw-in-try in a component function.
-    await extractionInstanceService.removeInstance(modelId).then(async () => {
-      extractionLogger.info('removeModelHandler', 'Model removed successfully', { modelId, entryName });
-      setModelToRemove(null);
-      // Reload the run view so child instances leave the UI; the entry is
-      // already gone, so a failed reload only logs.
-      await refetchRun().catch((refreshError: unknown) => {
-        extractionLogger.error('removeModelHandler', 'Error reloading run view after removal', refreshError instanceof Error ? refreshError : undefined, { modelId });
-      });
-    }).catch((error: unknown) => {
-      extractionLogger.error('removeModelHandler', 'Failed to remove model', error instanceof Error ? error : undefined, { modelId, entryName });
-      // Propagates to the dialog's onConfirm, which displays it.
-      throw error;
-    });
-  };
-
   // Which entry each rendered group is showing. Held here, not inside the
   // sections, because the nav rail scopes a nested section's progress to the
   // entry the form is showing.
@@ -345,14 +283,16 @@ export default function ExtractionFullScreen() {
       ),
   });
 
-  // Entry deletion, single and bulk — manager only; undefined hides each affordance.
-  const {deleteOne: handleRemoveInstance, deleteSelected: handleDeleteEntries} = useDeleteEntries({
+  const removeEntries = useRemoveEntries({
     projectId,
     articleId,
     templateId: template?.id,
-    onDeleted: refetchRun,
+    entityTypes,
+    instances,
     values,
-    canDelete: permissions.userRole === 'manager',
+    currentUserId,
+    isManager: permissions.userRole === 'manager',
+    onRemoved: refetchRun,
   });
 
   // Rename / re-key — one write for cards and for the active model.
@@ -376,12 +316,9 @@ export default function ExtractionFullScreen() {
   const modelBeingRenamed = instances.find((i) => i.id === modelToRename) ?? null;
   // The noun and the key field come from the entry's OWN section.
   const renamedEntityType = entityTypes.find((et) => et.id === modelBeingRenamed?.entity_type_id);
-  const removedEntityType = entityTypes.find(
-    (et) => et.id === instances.find((i) => i.id === modelToRemove?.id)?.entity_type_id,
-  );
 
   // Single render gate. ``no-fields`` only when the run is loaded and carries
-  // no entity types — a missing run is an error or a loader, never a false
+  // no question — a missing run is an error or a loader, never a false
   // "template has no fields" (the #324 masking regression).
   const viewState = resolveExtractionViewState({
     bootstrapLoading: loading,
@@ -390,7 +327,7 @@ export default function ExtractionFullScreen() {
     sessionError: sessionResult.error,
     runError: runIsError,
     runErrorMessage: runErrorObj instanceof Error ? runErrorObj.message : null,
-    entityTypesCount: entityTypes.length,
+    questionsCount: entityTypes.reduce((sum, section) => sum + section.fields.length, 0),
   });
 
   if (viewState.kind === 'loading') {
@@ -442,17 +379,20 @@ export default function ExtractionFullScreen() {
         <div className="text-center space-y-6 max-w-md">
           <div className="space-y-2">
             <h3 className="text-lg font-semibold">{t('pages', 'extractionScreenNoFieldsTitle')}</h3>
-            <p className="text-muted-foreground">{t('pages', 'extractionScreenNoFieldsDesc')}</p>
+            <p className="text-muted-foreground">
+              {t('pages', role === 'manager' ? 'extractionScreenNoFieldsManager' : 'extractionScreenNoFieldsMember')}
+            </p>
           </div>
-          <div className="bg-muted/50 p-4 rounded-lg space-y-2 text-sm">
-            <p className="font-medium">{t('pages', 'extractionScreenToResolve')}</p>
-            <ul className="text-left space-y-1 text-muted-foreground">
-              <li>• {t('pages', 'extractionScreenContactManager')}</li>
-              <li>• {t('pages', 'extractionScreenRequestConfig')}</li>
-              <li>• {t('pages', 'extractionScreenOrConfigureTemplate')}</li>
-            </ul>
+          <div className="flex items-center justify-center gap-2">
+            {role === 'manager' && (
+              <Button asChild>
+                <Link to={`/projects/${projectId}?tab=extraction&extractionTab=configuration`}>
+                  {t('extraction', 'configGoToConfig')}
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" onClick={worklist.exit}>{t('common', 'back')}</Button>
           </div>
-          <Button onClick={worklist.exit}>{t('common', 'back')}</Button>
         </div>
       </div>
     );
@@ -487,11 +427,9 @@ export default function ExtractionFullScreen() {
         activeEntries,
         setActiveEntry,
         handleOpenRenameDialog: setModelToRename,
-        // The dialog only exists to confirm the delete the hook withheld.
-        handleOpenRemoveDialog: handleRemoveInstance ? handleOpenRemoveDialog : undefined,
         handleAddInstance: addEntry.open,
-        handleRemoveInstance,
-        handleDeleteEntries,
+        handleRemoveEntry: removeEntries.askRemove,
+        handleRemoveEntries: removeEntries.removeSelected,
         handleRenameInstance,
         projectId: projectId || '',
         articleId: articleId || '',
@@ -506,6 +444,7 @@ export default function ExtractionFullScreen() {
         entityTypes,
         instances,
         ownValues: values,
+        currentUserId: userId,
         reviewerLabelById: lifecycle.reviewers.profiles.labelById,
         reviewerAvatarById: lifecycle.reviewers.profiles.avatarById,
       }}
@@ -525,7 +464,7 @@ export default function ExtractionFullScreen() {
         articleId={articleId || ''}
         title={article.title}
         progress={{ completed: completedFields, total: totalFields, pct: completionPercentage }}
-        save={{ state: saveState, lastSavedAt }}
+        values={runValues}
         ai={{
           pendingCount: isFinalized ? 0 : aiPendingCount,
           // AI seeds proposals only in EXTRACT (re-running past it errors), and
@@ -583,15 +522,7 @@ export default function ExtractionFullScreen() {
         onCancel={() => setModelToRename(null)}
       />
 
-      <RemoveEntryDialog
-        open={!!modelToRemove}
-        entryLabel={removedEntityType?.entry_label ?? DEFAULT_ENTRY_NOUN}
-        entryName={modelToRemove?.name || ''}
-        hasExtractedData={modelToRemove?.hasData || false}
-        extractedFieldsCount={modelToRemove?.fieldsCount || 0}
-        onConfirm={handleConfirmRemoveModel}
-        onCancel={() => setModelToRemove(null)}
-      />
+      <RemoveEntryDialog {...removeEntries.dialog} />
     </div>
   );
 }

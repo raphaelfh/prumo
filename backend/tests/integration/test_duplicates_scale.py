@@ -388,6 +388,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "removed_by_person": lambda: repo.removed_by_person(**whole),
             "removed_page": lambda: repo.removed_page(**whole, offset=0, limit=50),
             "stored_pairs": lambda: repo.stored_pairs(**whole),
+            "present": lambda: repo.present(**some),
             "count_enrolled": lambda: screening.count_enrolled(**first),
             "count_removed": lambda: screening.count_removed(**whole),
             "removed_among": lambda: screening.removed_among(**some),
@@ -395,9 +396,6 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "texts_after": lambda: screening.texts_after(**whole, after=None, limit=1000),
             "records_with_articles": lambda: screening.assignments_with_articles(
                 **first, assignment_ids=assignments
-            ),
-            "identity_rows": lambda: screening.full_text_identity_rows(
-                **whole, assignment_ids=reports, doi_keys=["10.1/1"], pmids=["1"]
             ),
             "live_article_ids": lambda: screening.live_article_ids(**whole),
             "live_assignments": lambda: screening.live_assignment_ids_by_article(**first),
@@ -408,7 +406,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
                 **first, reviewer_id=SEED.primary_profile
             ),
             "record_rows": lambda: screening.record_rows(**first),
-            "missing_pdfs": lambda: screening.count_full_text_without_main(
+            "missing_pdfs": lambda: screening.full_text_without_main(
                 **whole, assignment_ids=reports
             ),
             "selected_elsewhere_ids": lambda: screening.selected_elsewhere_ids(**whole),
@@ -450,6 +448,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "removed_without_work",
             "latest_verdicts",
             "stored_pairs",
+            "present",
             "removed_into",
             "removed_page",
             "count_enrolled",

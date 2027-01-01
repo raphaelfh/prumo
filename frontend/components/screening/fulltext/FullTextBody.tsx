@@ -34,6 +34,8 @@ interface FullTextBodyProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** The store of the viewer, for a find from outside it. */
   viewerRef: Ref<StoreApi<ViewerState>>;
+  /** How many records wait: beside the title over a PDF, else over it. */
+  left?: string;
   /** One sentence over the text. */
   said?: string | null;
   /** Without a PDF, where the bar does not hold it. */
@@ -52,6 +54,7 @@ export function FullTextBody({
   asked,
   headingRef,
   viewerRef,
+  left,
   said,
   addPdf,
   children,
@@ -78,20 +81,25 @@ export function FullTextBody({
           isNarrow && asked && 'sr-only',
         )}
       >
-        {/* Only what a pointer sees changes: a control here would take the keys that answer. */}
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          onClick={onTitleClick}
-          className={cn(
-            'font-semibold leading-snug text-foreground outline-hidden wrap-anywhere',
-            hasPdf ? 'text-base' : 'max-w-[36rem] text-xl',
-            hasPdf && !isWhole && 'truncate',
+        <div className={cn('flex min-w-0', hasPdf ? 'items-baseline gap-3' : 'flex-col gap-1')}>
+          {left && (
+            <p className={cn('shrink-0 text-[13px] text-muted-foreground tabular-nums', hasPdf && 'order-last ml-auto')}>{left}</p>
           )}
-        >
-          <MarkedText text={article.title} source="title" />
-        </h2>
+          {/* Only what a pointer sees changes: a control here would take the keys that answer. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            onClick={onTitleClick}
+            className={cn(
+              'font-semibold leading-snug text-foreground outline-hidden wrap-anywhere',
+              hasPdf ? 'min-w-0 text-base' : 'max-w-[36rem] text-xl',
+              hasPdf && !isWhole && 'truncate',
+            )}
+          >
+            <MarkedText text={article.title} source="title" />
+          </h2>
+        </div>
         {hasLine && (
           <p className="flex min-w-0 gap-x-3 text-[13px] text-muted-foreground">
             {authors && <span className="truncate">{authors}</span>}

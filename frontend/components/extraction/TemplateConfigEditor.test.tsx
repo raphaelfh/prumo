@@ -68,8 +68,9 @@ vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useUpdateTemplateField', () => ({
-  useUpdateTemplateField: vi.fn(),
+vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+  useFieldSaves: vi.fn(),
+  keepRefusedEdit: vi.fn(),
 }));
 vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
   useInsertTemplateField: vi.fn(),
@@ -97,7 +98,7 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
 import {useInsertTemplateField} from '@/hooks/extraction/useInsertTemplateField';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
-import {useUpdateTemplateField} from '@/hooks/extraction/useUpdateTemplateField';
+import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {templateEntityTypesKeys} from '@/lib/query-keys/extraction';
 import {deleteField, insertField} from '@/services/extractionFieldService';
 
@@ -163,7 +164,7 @@ function renderEditor() {
     ...render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <TemplateConfigEditor projectId="p1" templateId="t1" />
+          <TemplateConfigEditor projectId="p1" templateId="t1" templateName="Dose form" />
         </TooltipProvider>
       </QueryClientProvider>,
     ),
@@ -178,6 +179,7 @@ beforeEach(() => {
   pgrst.fail = false;
   pgrst.rows = [];
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
+    confirmStructure: async () => {},
     invalidateStructure,
     invalidateAll: vi.fn(async () => {}),
     invalidateAfterDiscard: vi.fn(async () => {}),
@@ -190,10 +192,12 @@ beforeEach(() => {
     isError: false,
     error: null,
   } as never);
-  vi.mocked(useUpdateTemplateField).mockReturnValue({
-    mutate: vi.fn(),
-    isPending: false,
-  } as never);
+  vi.mocked(useFieldSaves).mockReturnValue({
+    saves: [],
+    save: vi.fn(async () => true),
+    retry: vi.fn(),
+    undo: vi.fn(),
+  });
   vi.mocked(useInsertTemplateField).mockReturnValue({
     enqueueInsert: vi.fn(() => ({clientKey: 'pending-1', name: 'peso'})),
     enqueueUpdate: vi.fn(),
@@ -207,6 +211,15 @@ async function openRowMenuDelete() {
   );
   await userEvent.click(await screen.findByRole('menuitem', {name: /deleteField/}));
 }
+
+describe('TemplateConfigEditor — which form this is', () => {
+  it('names the form on its bar', () => {
+    renderEditor();
+    const name = screen.getByRole('heading', {name: 'Dose form'});
+    // Cut when long, so the whole of it is in the title.
+    expect(name).toHaveAttribute('title', 'Dose form');
+  });
+});
 
 describe('TemplateConfigEditor — delete-field hosting (B-9d)', () => {
   it('deletes straight from the row menu — no confirmation dialog at all', async () => {

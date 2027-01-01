@@ -51,9 +51,6 @@ function Leave() {
       <button type="button" onClick={() => go('/projects/p2?tab=overview')}>
         leave
       </button>
-      <button type="button" onClick={() => go('/projects/p1?tab=protocol&section=methods')}>
-        same page
-      </button>
       <button type="button" onClick={() => go('/projects/p1?tab=overview')}>
         other tab
       </button>
@@ -429,24 +426,6 @@ describe('ProtocolPage: the header', () => {
     mount();
     await userEvent.click(await slot().findByRole('button', {name: 'Versions v3'}));
     expect(await screen.findByRole('dialog', {name: 'Versions'})).toBeInTheDocument();
-  });
-});
-
-describe('ProtocolPage: leaving', () => {
-  it('asks when unsaved edits would be lost; another section of the page does not', async () => {
-    mount();
-    await edit('Title', 'New');
-    await userEvent.click(screen.getByRole('button', {name: 'same page'}));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    await userEvent.click(screen.getByRole('button', {name: 'leave'}));
-    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-  });
-
-  it('does not ask when nothing is edited', async () => {
-    mount();
-    await title();
-    await act(async () => userEvent.click(screen.getByRole('button', {name: 'leave'})));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });
 

@@ -61,11 +61,4 @@ describe('HITLActiveTemplateBar', () => {
       expect(screen.getAllByText(long.name).length).toBeGreaterThan(1);
     });
   });
-
-  it('shows the dashed hint when no tool is enabled', () => {
-    render(<HITLActiveTemplateBar templates={[]} activeTemplate={null} onSelect={vi.fn()} />);
-
-    expect(screen.getByTestId('hitl-quality_assessment-active-template-bar-empty'))
-      .toHaveTextContent(t('qa', 'activeTemplateNone'));
-  });
 });

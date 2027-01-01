@@ -663,7 +663,7 @@ async def test_duplicates_removed_counts_a_record_once_whatever_links_it(
     assert counts.invariant_violations == []
 
 
-async def test_ris_events_change_no_figure(
+async def test_a_file_with_no_source_named_shows_its_copy(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     records = [
@@ -687,16 +687,17 @@ async def test_ris_events_change_no_figure(
             counts = await prisma_counts(s, pid)
             assert _identified(counts) == [
                 {"source": "pubmed", "count": 1},
-                {"source": "ris", "count": 1},
+                {"source": "ris", "count": 2},
             ]
-            assert (counts.duplicates_removed, counts.records_not_found) == (0, 0)
+            assert (counts.duplicates_removed, counts.records_not_found) == (1, 0)
             # the scope in this WHERE is not optional: the database is shared
             await s.execute(
                 delete(ArticleSyncRun).where(
                     ArticleSyncRun.project_id == pid, ArticleSyncRun.source == "ris"
                 )
             )
-            assert await prisma_counts(s, pid) == counts  # its events went with it
+            # Without its events the file is only the article it brought.
+            assert _identified(await prisma_counts(s, pid))[1] == {"source": "ris", "count": 1}
 
 
 async def test_prisma_shows_the_register_apart_from_databases(db_session: AsyncSession) -> None:

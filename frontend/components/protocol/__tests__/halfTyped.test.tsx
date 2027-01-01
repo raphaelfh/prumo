@@ -5,7 +5,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {Profiler} from 'react';
+import {Profiler, useState} from 'react';
 import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -56,11 +56,19 @@ function mount(values: Parameters<typeof createProtocolServer>[0] = {}) {
   function Page() {
     'use no memo'; // kept: hands the page's state to the test
     const doc = useProtocolDocument('p1', read);
+    const [saveOpen, setSaveOpen] = useState(false);
     hand(doc);
     useLeaveGuard(useProtocolFact(doc, isDirty), () => false);
     return (
       <>
-        <ProtocolHeaderActions doc={doc} projectName="Heart" saveIsSecond={false} amendAsked={null} />
+        <ProtocolHeaderActions
+          doc={doc}
+          projectName="Heart"
+          saveIsSecond={false}
+          amendAsked={null}
+          saveOpen={saveOpen}
+          onSaveOpenChange={setSaveOpen}
+        />
         <ProtocolNotices doc={doc} readerNote={null} />
         <ProtocolSection doc={doc} section="question" registerSection={noop} />
         <ProtocolSection doc={doc} section="eligibility" registerSection={noop} />

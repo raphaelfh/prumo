@@ -7,13 +7,11 @@
  * can render the same verdict without recomputing it.
  *
  * Feeding these coordinates to the consensus panel as `requiredCoords` is what
- * makes them REACHABLE. Without it the run is a dead end: the assess form (the
- * only surface with a rationale input) is unmounted at consensus,
- * `consensus → extract` is not an allowed transition, `reopen_to_extract`
- * refuses quality-assessment runs by kind, and the compare table suppresses its
- * own Override button on an untouched coordinate (`canAct` is false for
- * `undefined` status) — so the manager could read the refusal and have nowhere
- * to answer it. Classified as a `required_gap`, the row becomes actionable, is
+ * makes them REACHABLE. Without it the manager reads the refusal and has nowhere
+ * to answer it short of sending the whole run back (ADR-0017): the assess form
+ * (the only surface with a rationale input) is unmounted at consensus, and the
+ * compare table suppresses its own Override button on an untouched coordinate
+ * (`canAct` is false for `undefined` status). Classified as a `required_gap`, the row becomes actionable, is
  * surfaced by the default "needs attention" filter, and blocks the client-side
  * finalize so the 400 is never reached in the first place.
  */

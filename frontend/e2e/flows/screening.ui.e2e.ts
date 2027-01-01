@@ -203,7 +203,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   // 4. Reviewer B, one of the pair: the list sends them to To resolve, where both answers
   //    show; B settles the record with C's answer, and nothing is left there.
   await openTitleList(reviewer, SCREENING_PROJECT_ID);
-  await reviewer.getByRole("button", { name: /^Resolve 1 record/ }).click();
+  await reviewer.getByRole("button", { name: /^Resolve 1 article/ }).click();
   await expect(reviewer).toHaveURL(/[?&]screeningTab=second_look\b/);
   await expect(reviewer.getByRole("tab", { name: "To resolve 1", exact: true })).toBeVisible();
   await reviewer.getByRole("button", { name: BETA.title, exact: true }).click();
@@ -226,7 +226,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   await owner.getByRole("tab", { name: "Full text 2", exact: true }).click();
   await expect(owner).toHaveURL(/[?&]screeningTab=full_text\b/);
   await expect(headline(owner)).toHaveText("2 left");
-  await expect(owner.getByText("1 has no PDF.")).toBeVisible();
+  await expect(owner.getByText("1 of these still needs a PDF.")).toBeVisible();
 
   // 6. Reviewer B at full text: Start opens the first report. The one with a PDF shows it and is
   //    excluded with a criterion by key; the one without says so and is answered Not retrieved.
@@ -250,23 +250,21 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
       await ftReviewer.keyboard.press("3");
       expect((await saved).status()).toBe(200);
     } else {
-      await expect(ftReviewer.getByText("There is no PDF for this record yet.")).toBeVisible();
+      await expect(ftReviewer.getByText("There is no PDF for this article yet.")).toBeVisible();
       await pastKeyGuard(ftReviewer);
       const saved = answerSaved(ftReviewer);
       await answers(ftReviewer).getByRole("button", { name: "Not retrieved" }).click();
       expect((await saved).status()).toBe(200);
     }
   }
-  await expect(ftReviewer.getByText("1 has no PDF.")).toBeVisible();
 
-  // 6b. The old Missing PDFs address lists Gamma alone, though it is answered; a PDF added from
-  //     its page leaves the outcome alone. Nothing is asserted on the page while the upload
+  // 6b. The old Missing PDFs address has nothing to list: Not retrieved waits for no PDF. One added
+  //     later from the page of Gamma leaves the outcome alone. Nothing is asserted on the page while the upload
   //     dialog is open (Radix hides it from role queries).
   await ftReviewer.goto(`${FULL_TEXT_URL}&pdf=missing&status=all`);
   await expect(ftReviewer).toHaveURL(/[?&]show=all&pdf=missing\b|[?&]pdf=missing&show=all\b/);
-  await expect(ftReviewer.getByRole("button", { name: "Show all", exact: true })).toBeVisible();
-  await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
-  await expect(ftReviewer.getByRole("button", { name: ALPHA.title, exact: true })).toHaveCount(0);
+  await expect(ftReviewer.getByText("No full text needs a PDF now.")).toBeVisible();
+  await ftReviewer.getByRole("button", { name: "Show all", exact: true }).click();
   await ftReviewer.getByRole("button", { name: GAMMA.title, exact: true }).click();
   await ftReviewer.getByRole("button", { name: "Add PDF", exact: true }).click();
   await addPdfInDialog(ftReviewer, "gamma.pdf");
@@ -274,7 +272,7 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   await ftReviewer.goto(`${FULL_TEXT_URL}&list=1`);
   await expect(ftReviewer).toHaveURL(/[?&]show=all\b/);
   await expect(ftReviewer.getByRole("button", { name: GAMMA.title, exact: true })).toBeVisible();
-  await expect(ftReviewer.getByText(/no PDF/)).toHaveCount(0);
+  await expect(ftReviewer.getByText(/needs? a PDF/)).toHaveCount(0);
   await ftContext.close();
 
   // 7. Owner: PRISMA counts the outcomes of both phases.
@@ -356,13 +354,13 @@ test("marks a report as selected outside prumo, shows it, and removes it", async
   await owner.getByRole("checkbox", { name: `Select ${BETA.title}`, exact: true }).check();
   await owner.getByRole("button", { name: "Mark as externally selected", exact: true }).click();
   const mark = owner.getByRole("dialog", { name: "Mark as externally selected", exact: true });
-  await expect(mark.getByText("1 report will be selected", { exact: true })).toBeVisible();
+  await expect(mark.getByText("1 article will be selected", { exact: true })).toBeVisible();
   await expect(
-    mark.getByRole("list", { name: "Reports that will enter the external scope" }).getByText(BETA.title, { exact: true }),
+    mark.getByRole("list", { name: "Articles that will enter the external scope" }).getByText(BETA.title, { exact: true }),
   ).toBeVisible();
   await mark.getByRole("textbox", { name: "Source", exact: true }).fill("Hand search");
   await mark.getByRole("textbox", { name: "Selection date", exact: true }).fill("2026-03-12");
-  await mark.getByRole("button", { name: "Select reports", exact: true }).click();
+  await mark.getByRole("button", { name: "Select articles", exact: true }).click();
   await expect(mark).toBeHidden();
   await expect(owner.getByRole("button", { name: entry(1), exact: true })).toBeVisible();
 
@@ -392,7 +390,7 @@ test("marks a report as selected outside prumo, shows it, and removes it", async
   const confirm = owner.getByRole("alertdialog");
   await confirm.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await expect(sheet.getByText("No reports are externally selected.", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("No articles are externally selected.", { exact: true })).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(owner.getByRole("button", { name: entry(0), exact: true })).toHaveCount(0);
@@ -525,9 +523,9 @@ test("links related reports into one study, verifies the unique-studies count an
   const refusedVerify = await write(reviewerToken, "PUT", reconciliationPath, { reconciled: true });
   expect(refusedVerify.status, refusedVerify.text).toBe(403);
 
-  // 3. PRISMA: not verified until a manager verifies (null, then a number, through the API).
+  // 3. PRISMA: no number of studies until a manager answers (null, then a number, through the API).
   await owner.goto(PRISMA_URL);
-  await expect(owner.getByRole("row", { name: "Unique studies Not verified", exact: true })).toBeVisible();
+  await expect(owner.getByRole("row", { name: "Unique studies Not counted yet", exact: true })).toBeVisible();
   const before = await apiGet<PrismaStudies>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
   expect(before.studies_included).toBeNull();
   expect(before.studies_reconciled_at).toBeNull();
@@ -538,7 +536,7 @@ test("links related reports into one study, verifies the unique-studies count an
   expect(after.studies_reconciled_at).not.toBeNull();
   await owner.reload();
   await expect(owner.getByRole("row", { name: "Unique studies 0", exact: true })).toBeVisible();
-  await expect(owner.getByText(/^Links verified on \w{3} \d{1,2}, \d{4}$/)).toBeVisible();
+  await expect(owner.getByText(/^Answered on \w{3} \d{1,2}, \d{4}$/)).toBeVisible();
   const withdrawn = await write(ownerToken, "PUT", reconciliationPath, { reconciled: false });
   expect(withdrawn.status, withdrawn.text).toBe(200);
   const cleared = await apiGet<PrismaStudies>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
@@ -624,10 +622,10 @@ test("the Reporting outputs read the same counts and keep the audit log to manag
   await views.getByRole("tab", { name: "Audit log", exact: true }).click();
   await expect(owner.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
 
-  // 3. Owner: the Quality Summary sits in its empty state (no template, or no finalized report).
+  // 3. Owner: with no tool the Quality Summary offers the choice; with one and nothing published it says so.
   await owner.goto(`/projects/${SCREENING_PROJECT_ID}?tab=quality&qaTab=summary`);
   await expect(
-    owner.getByText(/No assessment template is active|No reports with finalized assessments/),
+    owner.getByText(/^Choose a quality tool$|^No assessment is published yet\./),
   ).toBeVisible();
   await ownerContext.close();
 

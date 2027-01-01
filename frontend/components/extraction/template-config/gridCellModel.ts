@@ -185,7 +185,7 @@ function moveHorizontal(
 /** Commit the current edit, then advance DOWN in the same column —
  * chaining into a FIELD ghost row (which opens in edit mode) when the
  * next row is one. Dialog-opening ghosts — the template-level
- * add-section row (empty sectionId) and the per-group "New per-model
+ * add-section row (empty sectionId) and the per-group "New section for each model
  * section" row (`inlineEditor: false`, B-8 D9) — have no inline editor,
  * so landing there stays focus mode. */
 function commitAndAdvance(state: GridModelState, rows: GridRowShape[]): GridModelState {

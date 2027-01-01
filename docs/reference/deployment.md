@@ -307,6 +307,12 @@ Vercel, so these are unused by the static build (no `VITE_` prefix → never bun
 are needless secret surface on a second platform. They are safe to delete from Vercel;
 keep them only in Coolify.
 
+#### Confirm email stays on
+
+An invitation to a project belongs to whoever is signed in with its address. Supabase Auth's
+**Confirm email** setting is what proves that the address is theirs: with it off, anybody can sign
+up with somebody else's address and accept.
+
 #### Supabase auth redirects: the silent failure
 
 The sign-up-confirmation and password-reset e-mails carry a `redirect_to` built
@@ -518,6 +524,11 @@ read the choice `ai_only`, so its screening pages fail. Going back past 0124, wh
 now does first, drops every decision of the AI alone, and One person decides instead. The answers of
 people stay; the records only the AI had decided wait again, and a report it had kept stays enrolled
 at full text. A worker that does not know the task yet drops it; a manager presses Continue.
+
+**After invitations** (migration 0125), roll forward: an older web image exits at boot, and going
+back past 0125, which every step above now does first, drops every invitation. Everybody who
+accepted one stays in the project. A browser tab opened before the deploy cannot add, change or
+remove members until it is reloaded.
 
 ## Backups
 

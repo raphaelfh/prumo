@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   currentValuesToValuesMap,
+  publishedBeforeMap,
   publishedStatesToValuesMap,
 } from '@/lib/extraction/publishedValues';
+import { makeRunView, section, textField } from '../helpers/runScreenFixtures';
 import type { PublishedStateResponse, RunViewCurrentValue } from '@/hooks/runs/types';
 
 function row(over: Partial<PublishedStateResponse>): PublishedStateResponse {
@@ -37,7 +39,7 @@ describe('publishedStatesToValuesMap', () => {
     expect(map['i1_f1']).toEqual(marker);
   });
 
-  it('keeps units from a double-wrapped envelope (the only unit shape writers produce)', () => {
+  it('keeps the unit of an older, twice enveloped number', () => {
     const map = publishedStatesToValuesMap([
       row({ value: { value: { value: 12, unit: 'weeks' } } }),
     ]);
@@ -76,7 +78,7 @@ describe('currentValuesToValuesMap', () => {
     expect(map['i1_f1']).toBe('Probably yes');
   });
 
-  it('keeps units from a double-wrapped envelope (the Phase-B double-wrap pin)', () => {
+  it('keeps the unit of an older, twice enveloped number', () => {
     const map = currentValuesToValuesMap([
       cv({ value: { value: { value: 5, unit: 'mg' } } }),
     ]);
@@ -97,12 +99,48 @@ describe('currentValuesToValuesMap', () => {
     expect(map).toEqual({ i2_f1: 'kept' });
   });
 
-  it('hydrates Layer-1 rows (human_proposal / system_proposal) like decisions', () => {
-    const map = currentValuesToValuesMap([
-      cv({ decision: 'human_proposal', value: { value: 'typed pre-D8' } }),
-      cv({ instance_id: 'i2', decision: 'system_proposal', value: { value: 'seeded' } }),
-    ]);
+  it('hydrates Layer-1 rows (human_proposal) like decisions', () => {
+    const map = currentValuesToValuesMap([cv({ decision: 'human_proposal', value: { value: 'typed pre-D8' } })]);
     expect(map['i1_f1']).toBe('typed pre-D8');
-    expect(map['i2_f1']).toBe('seeded');
+  });
+});
+
+describe('the unit the server stores beside the value', () => {
+  const stored = { value: 15.48, unit: 'thousands' };
+  const form = { i1_f1: { value: 15.48, unit: 'thousands' } };
+
+  it('is kept in the published, the current and the published-before values', () => {
+    expect(publishedStatesToValuesMap([row({ value: stored })])).toEqual(form);
+    expect(currentValuesToValuesMap([cv({ value: stored })])).toEqual(form);
+    expect(publishedBeforeMap(makeRunView({
+      entity_types: [section({ id: 's', fields: [textField('f1', 'f1')] })],
+      proposals: [{
+        id: 'p', run_id: 'r', instance_id: 'i1', field_id: 'f1', source: 'system', source_user_id: null,
+        proposed_value: stored, confidence_score: null, rationale: null, created_at: '2026-01-01T00:00:00Z',
+      }],
+    }))).toEqual(form);
+  });
+});
+
+describe('publishedBeforeMap', () => {
+  const proposal = (source: string, field_id: string, proposed_value: Record<string, unknown>) => ({
+    id: field_id, run_id: 'r', instance_id: 'i1', field_id, source, source_user_id: null, proposed_value,
+    confidence_score: null, rationale: null, created_at: '2026-01-01T00:00:00Z',
+  });
+
+  it('reads the values the reopen copied, in form shape, and no other proposal', () => {
+    const entity_types = [section({ id: 's', fields: ['f1', 'f2', 'f3', 'f4', 'f5'].map((id) => textField(id, id)) })];
+    expect(publishedBeforeMap(makeRunView({ entity_types, proposals: [
+      proposal('system', 'f1', { value: 'Old' }),
+      proposal('system', 'f2', { value: null, absent_reason: 'no_information' }),
+      proposal('system', 'f3', { value: { value: 5, unit: 'mg' } }),
+      proposal('ai', 'f4', { value: 'AI' }),
+      proposal('human', 'f5', { value: 'mine' }),
+      proposal('system', 'gone', { value: 'asked no more' }),
+    ] }))).toEqual({
+      i1_f1: 'Old',
+      i1_f2: { value: null, absent_reason: 'no_information' },
+      i1_f3: { value: 5, unit: 'mg' },
+    });
   });
 });

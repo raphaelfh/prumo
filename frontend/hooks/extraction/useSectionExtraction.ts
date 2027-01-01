@@ -5,13 +5,14 @@ import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
 import {ApiError} from '@/integrations/api/client';
-import {t} from '@/lib/copy';
+import {t, tn} from '@/lib/copy';
 import {showExtractionErrorToast} from './helpers/showExtractionErrorToast';
 import {extractionKeys} from '@/lib/query-keys';
 import {articleExtractionValuesKeys} from '@/lib/query-keys/extraction';
 import {runsKeys} from '@/hooks/runs/types';
 import {extractSectionAsync, type AsyncSectionExtractionParams} from '@/services/sectionExtractionService';
 import {useExtractionJob} from './useExtractionJob';
+import {explainEngineProblem} from '@/stores/engineProblem';
 import {idleSectionJob, sectionJobKey, useSectionExtractionJobs, type SectionJobState} from '@/stores/sectionExtractionJobs';
 
 export interface UseSectionExtractionReturn {
@@ -92,7 +93,7 @@ export function useSectionExtraction(options?: {
     })) return;
 
     if (data.status !== 'completed') {
-      if (!showExtractionErrorToast(data.errorCode, message)) {
+      if (!showExtractionErrorToast(data.errorCode, message, active.params.projectId)) {
         toast.error(t('extraction', 'sectionExtractionErrorTitle'), {description: message, duration: 8000});
       }
       return;
@@ -104,7 +105,7 @@ export function useSectionExtraction(options?: {
         description: t('extraction', 'sectionExtractionNoSuggestionsDesc'), duration: 6000,
       });
     } else {
-      toast.success(t('extraction', 'sectionExtractionSuccessTitle').replace('{{n}}', String(created)));
+      toast.success(tn('extraction', created, 'sectionExtractionSuccessTitleOne', 'sectionExtractionSuccessTitle'));
     }
     if (runId) {
       // RunView is server-computed: refetch it, never patch its instances/proposals.
@@ -136,7 +137,8 @@ export function useSectionExtraction(options?: {
       // No trustworthy rejection: the server may have already enqueued it.
       const uncertainTransport = !(error instanceof ApiError) || error.status === 0 || error.status === 408 || error.status >= 500;
       if (!store.update(key, started.requestId, {status: 'failed', error: {code, message: error.message}, uncertainTransport})) return;
-      if (!showExtractionErrorToast(code, error.message)) toast.error(t('extraction', 'sectionExtractionErrorTitle'), {description: error.message});
+      if (explainEngineProblem(code, params.projectId)) return;
+      if (!showExtractionErrorToast(code, error.message, params.projectId)) toast.error(t('extraction', 'sectionExtractionErrorTitle'), {description: error.message});
       return;
     }
     store.update(key, started.requestId, {jobId: result.data.jobId, status: 'pending'});

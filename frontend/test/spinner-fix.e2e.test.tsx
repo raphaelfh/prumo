@@ -36,7 +36,10 @@ import type { AISuggestion } from '@/types/ai-extraction';
 // Reconfigured per test (each render path keys its suggestion differently).
 const { loadSuggestionsMock } = vi.hoisted(() => ({ loadSuggestionsMock: vi.fn() }));
 
-vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
+vi.mock('@/lib/copy', () => ({
+  t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/hooks/extraction/useJustUpdatedValue', () => ({ useJustUpdatedValue: () => false }));
 
@@ -57,9 +60,6 @@ vi.mock('@/hooks/extraction/useSectionExtraction', async () => {
 
 // Services the tree imports at module load. Stubbed so nothing hits the network
 // (and so the Supabase client doesn't throw on missing env vars).
-vi.mock('@/services/extractionInstanceService', () => ({
-  updateInstanceLabel: vi.fn().mockResolvedValue(undefined),
-}));
 vi.mock('@/integrations/supabase/client', () => {
   const builder: Record<string, unknown> = {
     select: () => builder,
@@ -244,7 +244,7 @@ function baseExtractionProps() {
     onRefreshInstances: vi.fn().mockResolvedValue(undefined),
     getInstancesForModel: () => [],
     handleAddInstance: vi.fn(),
-    handleRemoveInstance: vi.fn(),
+    handleRemoveEntry: vi.fn(),
     projectId: 'p',
     articleId: 'a',
     templateId: 't',

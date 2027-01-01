@@ -5,15 +5,18 @@ import {Skeleton} from "@/components/ui/skeleton";
 import {BookOpen, Plus, Search} from "lucide-react";
 import {toast} from "sonner";
 import {AddProjectDialog} from "@/components/project/AddProjectDialog";
+import {MyInvitations} from "@/components/project/MyInvitations";
 import {ProjectRow} from "@/components/project/ProjectRow";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {ApiError} from "@/integrations/api/client";
 import {EmptyListState, ListDisplaySortPopover, ListToolbarSearch} from "@/components/shared/list";
+import {useMyInvitations} from "@/hooks/project/useMyInvitations";
 import {useProjectsQuery} from "@/hooks/useProjectsQuery";
 import {useCreateProject} from "@/hooks/useCreateProject";
 import {useArchiveProject} from "@/hooks/useArchiveProject";
 import type {ProjectListItem} from "@/types/project";
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
 import {cn} from "@/lib/utils";
 import {PILL} from '@/components/ui/pill';
 
@@ -46,6 +49,7 @@ export default function Dashboard() {
   const {create, isCreating} = useCreateProject(() => setAddDialogOpen(false));
 
   const {data: projects = [], isLoading, isError, refetch} = useProjectsQuery();
+  const {data: invitations} = useMyInvitations();
   const archive = useArchiveProject();
 
   const term = searchTerm.trim().toLowerCase();
@@ -160,6 +164,13 @@ export default function Dashboard() {
             <Plus className="mr-2 h-3.5 w-3.5"/>
             {t('pages', 'dashboardCreateProject')}
           </Button>
+          {/* Somebody who waits for an invitation: it is tied to this address, and to no other. */}
+          {invitations?.length === 0 && user?.email && (
+            <p className="mt-8 text-[13px] leading-relaxed text-muted-foreground">
+              {t('invitations', 'waitingHint')}{' '}
+              <span className="font-medium break-all text-foreground">{user.email}</span>
+            </p>
+          )}
         </div>
       </div>
     );
@@ -244,12 +255,23 @@ export default function Dashboard() {
       </div>
     );
   } else {
-    body = <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>;
+    body = (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {list}
+        {/* An invitation shows only to the email it names, and nothing else here says which one that is. */}
+        {projects.length > 0 && user?.email && (
+          <p className={cn("border-t border-border/30 py-4 text-[12px] leading-relaxed break-words text-muted-foreground", GUTTER)}>
+            {fill(t('invitations', 'otherEmailHint'), {email: user.email})}
+          </p>
+        )}
+      </div>
+    );
   }
 
   return (
     <>
       {header}
+      <MyInvitations className={GUTTER}/>
       {body}
       <AddProjectDialog
         open={addDialogOpen}

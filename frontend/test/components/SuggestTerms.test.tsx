@@ -149,11 +149,11 @@ describe('SuggestTerms: asking', () => {
     await findButton();
     expect(button()).not.toHaveAttribute('aria-describedby');
     expect(button()).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText(/needs an AI key/)).toBeNull();
+    expect(screen.queryByText(/needs a key from an AI company/)).toBeNull();
     await userEvent.click(button());
     expect(button()).toHaveAttribute('aria-expanded', 'true');
-    expect(group().getByText('This needs an AI key of yours or of the project.')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Add your AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
+    expect(group().getByText('The AI needs a key from an AI company, such as OpenAI or Anthropic, which charges for use.')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Add an AI key'})).toHaveAttribute('href', '/settings?tab=integrations');
     expect(screen.queryByText(/Sends to/)).toBeNull();
     await afterDelay();
     expect(api.starts).toEqual([]);
@@ -421,11 +421,11 @@ describe('SuggestTerms: what came of it', () => {
     });
     await findButton();
     await press('Try again');
-    expect(screen.getByRole('link', {name: 'Add your AI key'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Add an AI key'})).toBeInTheDocument();
     await press('Try again');
-    expect(screen.getByRole('link', {name: 'Add your AI key'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Add an AI key'})).toBeInTheDocument();
     await userEvent.click(button());
-    expect(screen.queryByRole('link', {name: 'Add your AI key'})).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Add an AI key'})).toBeNull();
   });
 
   it('nothing to suggest', async () => {

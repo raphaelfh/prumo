@@ -8,7 +8,7 @@ import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 
-import {Bar, count, Lead, Muted, OverviewPhaseGroups, State} from './OverviewPhaseGroups';
+import {Bar, count, Lead, Muted, OverviewPhaseGroups, State, YourWork} from './OverviewPhaseGroups';
 
 type Phase = ProjectOverviewRead['screening']['title_abstract'];
 
@@ -45,8 +45,8 @@ function Card({title, search, phase, children}: {title: string; search: string; 
 function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) {
   const {inclusion_criteria: criteria, needed_missing: missing, needed_total: total} = protocol;
   const facts = [
-    ...(criteria === 0
-      ? [t('overview', 'noEligibility')]
+    ...(criteria + protocol.exclusion_reasons === 0
+      ? [t('overview', protocol.question_written ? 'questionOnly' : 'noEligibility')]
       : [
           count('inclusionCriteria', criteria, 'inclusionCriteriaOne'),
           count('exclusionReasons', protocol.exclusion_reasons, 'exclusionReasonsOne'),
@@ -74,19 +74,20 @@ function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) 
   );
 }
 
-function StageLines({stage}: {stage: ProjectOverviewRead['extraction']}) {
+/** `none` says that the stage has nothing set up: no form, no tool. */
+function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; none: 'noForm' | 'noTool'}) {
   const {in_scope: included, published} = stage;
-  const reports =
+  const articles =
     included === 0 ? t('overview', 'noIncludedReports') : count('includedReports', included, 'includedReportsOne');
   if (stage.active_templates === 0) {
     return (
       <>
-        <State>{t('overview', 'noTemplate')}</State>
-        <Muted>{reports}</Muted>
+        <State>{t('overview', none)}</State>
+        <Muted>{articles}</Muted>
       </>
     );
   }
-  if (included === 0) return <State>{reports}</State>;
+  if (included === 0) return <State>{articles}</State>;
   return (
     <>
       <Lead>
@@ -99,6 +100,37 @@ function StageLines({stage}: {stage: ProjectOverviewRead['extraction']}) {
   );
 }
 
+/** The records to review, and the two figures of Reporting they come from. */
+function ReferencesLines({references}: {references: ProjectOverviewRead['references']}) {
+  const {identified, unique, removed_duplicates: removed, duplicate_groups: groups} = references;
+  return (
+    <>
+      {/* The previous API sends only how many articles there are. */}
+      <Lead>{count('referencesTotal', unique ?? references.total, 'referencesTotalOne')}</Lead>
+      {identified !== undefined && removed > 0 && (
+        <Muted>
+          {count('referencesFound', removed, 'referencesFoundOne').replace('{{found}}', String(identified))}
+        </Muted>
+      )}
+      {groups ? <Muted>{count('reasonDuplicates', groups, 'reasonDuplicatesOne')}</Muted> : null}
+    </>
+  );
+}
+
+/** Title and abstract. Before anyone chose who decides, a reviewer's records wait for them already. */
+function ScreeningLines({screening}: {screening: ProjectOverviewRead['screening']}) {
+  const {configured, title_abstract: phase} = screening;
+  const phaseLabel = t('overview', 'phaseTitleAbstract');
+  if (configured && phase) return <OverviewPhaseGroups phaseLabel={phaseLabel} phase={phase}/>;
+  if (!phase?.personal) return <State>{t('overview', 'screeningOff')}</State>;
+  return (
+    <>
+      <YourWork phaseLabel={phaseLabel} personal={phase.personal} team={phase.team}/>
+      <Muted>{t('overview', 'screeningOff')}</Muted>
+    </>
+  );
+}
+
 export function OverviewCards({data}: {data: ProjectOverviewRead}) {
   const {protocol, references, screening, full_text: fullText} = data;
   const missingPdfs = fullText.missing_pdfs;
@@ -107,20 +139,15 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
       <Card title={t('overview', 'cardProtocol')} search="?tab=protocol">
         <ProtocolLines protocol={protocol}/>
       </Card>
-      <Card title={t('overview', 'cardReferences')} search="?tab=articles">
-        <Lead>{count('referencesTotal', references.total, 'referencesTotalOne')}</Lead>
-        <Muted>{count('referencesRemoved', references.removed_duplicates)}</Muted>
+      <Card title={t('layout', 'navArticles')} search="?tab=articles">
+        <ReferencesLines references={references}/>
       </Card>
       <Card
         title={t('overview', 'cardScreening')}
         search="?tab=screening&screeningTab=title_abstract"
-        phase={screening.configured ? screening.title_abstract : null}
+        phase={screening.title_abstract}
       >
-        {!screening.configured || screening.title_abstract === null ? (
-          <State>{t('overview', 'screeningOff')}</State>
-        ) : (
-          <OverviewPhaseGroups phaseLabel={t('overview', 'phaseTitleAbstract')} phase={screening.title_abstract}/>
-        )}
+        <ScreeningLines screening={screening}/>
       </Card>
       <Card
         title={t('overview', 'cardFullText')}
@@ -147,10 +174,10 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         )}
       </Card>
       <Card title={t('overview', 'cardExtraction')} search="?tab=extraction">
-        <StageLines stage={data.extraction}/>
+        <StageLines none="noForm" stage={data.extraction}/>
       </Card>
       <Card title={t('overview', 'cardQuality')} search="?tab=quality">
-        <StageLines stage={data.quality}/>
+        <StageLines none="noTool" stage={data.quality}/>
       </Card>
     </div>
   );

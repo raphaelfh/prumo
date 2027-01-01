@@ -8,9 +8,7 @@
  * - createSection sends NO sort_order (the server computes max+1,
  *   killing the old read-then-write race) and names its role explicitly
  *   (the old service hard-coded study_section).
- * - deleteSection translates the backend 409 section-in-use refusal
- *   into PgError('23503') carrying friendly copy — RemoveSectionDialog
- *   branches on exactly this to toast it verbatim (panel 17).
+ * What a refusal of a section write says is in `templateRefusals.test.ts`.
  */
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -37,7 +35,6 @@ vi.mock('@/integrations/api/client', () => ({
 vi.mock('@/integrations/supabase/client', () => ({supabase: {from: vi.fn()}}));
 vi.mock('@/lib/copy', () => ({t: (ns: string, key: string) => `${ns}.${key}`}));
 
-import {PgError} from '@/lib/error-utils';
 import {
   createSection,
   deleteSection,
@@ -179,36 +176,6 @@ describe('updateSection — partial PATCH on the typed endpoint (B-8 D5)', () =>
       {method: 'PATCH', body: {label: 'Renamed', cardinality: 'many'}},
     );
   });
-
-  it("maps the backend 409 (cardinality in use) to PgError('23503') with the copy message", async () => {
-    apiClientMock.mockRejectedValue(
-      new ApiError(
-        'HTTP_ERROR',
-        "section 'Model results' still has parent instances with multiple entries",
-        409,
-      ),
-    );
-
-    const result = await updateSection('p1', 't1', 'sec1', {cardinality: 'one'});
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toBeInstanceOf(PgError);
-    expect((result.error as PgError).code).toBe('23503');
-    expect(result.error.message).toBe('templateConfig.errors_cardinalityInUse');
-    expect(result.error.message).not.toContain('parent instances');
-  });
-
-  it('passes a non-409 error through untouched (no PgError wrap)', async () => {
-    apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'Section not found', 404));
-
-    const result = await updateSection('p1', 't1', 'sec1', {label: 'Renamed'});
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).not.toBeInstanceOf(PgError);
-    expect(result.error.message).toContain('Section not found');
-  });
 });
 
 describe('republishTemplateVersion — typed publish refusal (B-9b0 D4)', () => {
@@ -282,12 +249,11 @@ describe('republishTemplateVersion — typed publish refusal (B-9b0 D4)', () => 
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).not.toBeInstanceOf(TemplatePublishRefusal);
-    expect(result.error).not.toBeInstanceOf(PgError);
     expect(result.error.message).toContain('Internal error');
   });
 });
 
-describe('deleteSection — 409 section-in-use mapped to friendly PgError (panel 17)', () => {
+describe('deleteSection — DELETE onto the typed endpoint', () => {
   it('DELETEs via the typed endpoint and resolves ok', async () => {
     apiClientMock.mockResolvedValue({id: 'sec1', deleted: true});
 
@@ -298,36 +264,6 @@ describe('deleteSection — 409 section-in-use mapped to friendly PgError (panel
       '/api/v1/projects/p1/templates/t1/sections/sec1',
       {method: 'DELETE'},
     );
-  });
-
-  it("maps the backend 409 to PgError('23503') with the copy message — RemoveSectionDialog toasts it verbatim", async () => {
-    apiClientMock.mockRejectedValue(
-      new ApiError(
-        'HTTP_ERROR',
-        'section holds recorded extraction work (RESTRICT)',
-        409,
-      ),
-    );
-
-    const result = await deleteSection('p1', 't1', 'sec1');
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toBeInstanceOf(PgError);
-    expect((result.error as PgError).code).toBe('23503');
-    expect(result.error.message).toBe('templateConfig.errors_deleteSectionInUse');
-    expect(result.error.message).not.toContain('RESTRICT');
-  });
-
-  it('passes a non-409 error through untouched (no PgError wrap)', async () => {
-    apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'Section not found', 404));
-
-    const result = await deleteSection('p1', 't1', 'sec1');
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).not.toBeInstanceOf(PgError);
-    expect(result.error.message).toContain('Section not found');
   });
 });
 

@@ -85,6 +85,12 @@ function StartForm({doc, draft, start}: FormProps) {
   const describedBy = [error && 'protocol-start-error', tooLongForQuestion && 'protocol-start-limit'].filter(Boolean);
 
   const connect = useConnectAgent();
+  const byHand = (
+    <Button type="button" size="sm" variant="outline" onClick={doc.startByHand}>
+      <PenLine aria-hidden="true" strokeWidth={1.5} />
+      {t('protocolStart', 'fillMyself')}
+    </Button>
+  );
   const ask = form.handleSubmit(() => start.mutate());
   const engine = draft.data?.engine_problem;
   const unchecked = draft.isError && !draft.data;
@@ -145,7 +151,9 @@ function StartForm({doc, draft, start}: FormProps) {
           </p>
         )}
         {draft.data && engine ? (
-          <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} onRepaired={() => form.setFocus('question')} />
+          <NoEngine projectId={projectId} state={draft.data} problem={engine} refused={named} onRepaired={() => form.setFocus('question')}>
+            {byHand}
+          </NoEngine>
         ) : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <p className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">
@@ -182,25 +190,25 @@ function StartForm({doc, draft, start}: FormProps) {
           </div>
         </div>
       )}
-      <div className="space-y-3">
-        <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-          {t('protocolStart', 'otherWays')}
+      {/* With no engine they stand under the box, beside the way to add one. */}
+      {!engine && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+            {t('protocolStart', 'otherWays')}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {byHand}
+            {/* Not drawn before the engine is known, or it would jump. */}
+            {!draft.isPending && (
+              <Button type="button" size="sm" variant="outline" onClick={connect}>
+                <Plug aria-hidden="true" strokeWidth={1.5} />
+                {t('protocolStart', 'draftConnectAgent')}
+              </Button>
+            )}
+          </div>
+          {question.trim() === '' && <p className="text-center text-xs text-muted-foreground">{t('protocolStart', 'pasteHint')}</p>}
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={doc.startByHand}>
-            <PenLine aria-hidden="true" strokeWidth={1.5} />
-            {t('protocolStart', 'fillMyself')}
-          </Button>
-          {/* With no engine, the box offers it already: not drawn before that is known, or it would jump. */}
-          {!draft.isPending && !engine && (
-            <Button type="button" size="sm" variant="outline" onClick={connect}>
-              <Plug aria-hidden="true" strokeWidth={1.5} />
-              {t('protocolStart', 'draftConnectAgent')}
-            </Button>
-          )}
-        </div>
-        {question.trim() === '' && <p className="text-center text-xs text-muted-foreground">{t('protocolStart', 'pasteHint')}</p>}
-      </div>
+      )}
     </form>
   );
 }

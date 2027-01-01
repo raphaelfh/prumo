@@ -26,9 +26,16 @@ from __future__ import annotations
 
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
-from app.llm.claim_value import normalize_options
+from app.llm.claim_value import choice_without_options, normalize_options
 from app.schemas.analysis_roles import AnalysisRole
 from app.schemas.extraction import Framework, InstrumentCode
 from app.schemas.template_structure import (
@@ -50,6 +57,10 @@ PORTABLE_FORMAT_VERSION: Literal[1] = 1
 MAX_SECTIONS_PER_LEVEL = 100
 MAX_FIELDS_PER_SECTION = 200
 MAX_TOTAL_FIELDS = 2000
+
+
+#: The validation context of a file that is imported.
+IMPORTING = "importing"
 
 
 class PortableField(BaseModel):
@@ -98,6 +109,16 @@ class PortableField(BaseModel):
         if raw is None:
             return None
         return normalize_options(raw)
+
+    @model_validator(mode="after")
+    def _choice_has_options(self, info: ValidationInfo) -> PortableField:
+        # Only a file coming in: an import is published at once. Export reads the
+        # live draft, where such a question is one still being written.
+        if info.context == IMPORTING and choice_without_options(
+            self.field_type, self.allowed_values
+        ):
+            raise ValueError("a choice question needs at least one option")
+        return self
 
 
 class PortableSection(BaseModel):
@@ -166,8 +187,8 @@ class PortableTemplate(BaseModel):
     @model_validator(mode="after")
     def _document_rules(self) -> PortableTemplate:
         if sum(1 for s in self.sections if s.group) > 1:
-            raise ValueError("at most one group per template")
+            raise ValueError("at most one group per form")
         total = sum(len(s.fields) + sum(len(c.fields) for c in s.sections) for s in self.sections)
         if total > MAX_TOTAL_FIELDS:
-            raise ValueError(f"at most {MAX_TOTAL_FIELDS} fields per template (found {total})")
+            raise ValueError(f"at most {MAX_TOTAL_FIELDS} fields per form (found {total})")
         return self

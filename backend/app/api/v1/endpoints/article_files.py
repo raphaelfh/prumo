@@ -54,7 +54,7 @@ def _trace(request: Request) -> str | None:
         },
         status.HTTP_404_NOT_FOUND: {"description": "No such article"},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "No object exists in storage at the given key"
+            "description": "No object exists in storage at the given key, or it is registered as a PDF and is none"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "Storage could not confirm the object exists"
@@ -72,7 +72,8 @@ async def confirm_article_file_upload(
     """Register an already-uploaded object and enqueue its parse.
 
     The object must exist in storage at ``storageKey`` with the size sent (422
-    otherwise, nothing saved); the stored size is what the row records.
+    otherwise, nothing saved); the stored size is what the row records. An object
+    registered as a PDF must start as one (422 ``UPLOADED_FILE_NOT_PDF``).
 
     The row is saved whatever the queue does; ``extractionStatus`` is the truth
     about the parse (``pending`` when queued, ``parse_failed`` when it could not

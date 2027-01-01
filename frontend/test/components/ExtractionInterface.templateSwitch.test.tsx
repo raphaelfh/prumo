@@ -44,8 +44,8 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'user-1'},
 vi.mock('@/services/articlesService', () => ({
   fetchProjectArticles: vi.fn(() => new Promise(() => {})),
 }));
-vi.mock('@/components/extraction/ArticleExtractionTable', () => ({
-  ArticleExtractionTable: () => <div data-testid="table-stub" />,
+vi.mock('@/components/hitl/HITLArticleTable', () => ({
+  HITLArticleTable: () => <div data-testid="table-stub" />,
 }));
 vi.mock('@/hooks/extraction/useLlmEngine', () => ({
   useLlmEngine: () => ({data: undefined, isPending: true, isError: false, refetch: vi.fn()}),

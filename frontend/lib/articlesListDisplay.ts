@@ -6,7 +6,7 @@ import {t} from '@/lib/copy';
 import {formatZoteroItemTypeForDisplay} from '@/lib/zoteroItemTypes';
 
 /** Columns after core UI columns (title, PDF, source, authors, journal, year, keywords, DOI, abstract). */
-export const ARTICLES_DATA_COLUMN_DEFS: { id: string; label: string }[] = [
+export const ARTICLES_DATA_COLUMN_DEFS: { id: keyof Article; label: string }[] = [
     {id: 'publication_month', label: t('articles', 'listColPublicationMonth')},
     {id: 'publication_day', label: t('articles', 'listColPublicationDay')},
     {id: 'journal_issn', label: t('articles', 'listColJournalIssn')},
@@ -57,7 +57,7 @@ function jsonPreview(v: unknown): string {
 }
 
 /** Plain-text cell value for table (tooltip / title can wrap). */
-export function formatArticleListCell(article: Article, columnId: string): string {
+export function formatArticleListCell(article: Partial<Article>, columnId: string): string {
     switch (columnId) {
         case 'publication_month':
             return article.publication_month != null ? String(article.publication_month) : '\u2013';
@@ -94,8 +94,8 @@ export function formatArticleListCell(article: Article, columnId: string): strin
             return truncate(m.filter(Boolean).join(', '), 100);
         }
         case 'open_access':
-            if (article.open_access === true) return 'Yes';
-            if (article.open_access === false) return 'No';
+            if (article.open_access === true) return t('articles', 'listYes');
+            if (article.open_access === false) return t('articles', 'listNo');
             return '\u2013';
         case 'conflicts_of_interest':
         case 'data_availability': {

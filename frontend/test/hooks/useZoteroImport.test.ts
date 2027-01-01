@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {act, renderHook} from '@testing-library/react';
 import {toast} from 'sonner';
 import {useZoteroImport} from '@/hooks/useZoteroImport';
-import {importZoteroCollection} from '@/services/zoteroImportService';
+import {importZoteroCollection, listZoteroCollections} from '@/services/zoteroImportService';
 import type {ImportOptions} from '@/types/zotero';
 
 vi.mock('@/services/zoteroImportService', () => ({
@@ -72,5 +72,21 @@ describe('useZoteroImport toast', () => {
 
         expect(toast.warning).toHaveBeenCalledTimes(2);
         expect(toast.success).not.toHaveBeenCalled();
+    });
+});
+
+describe('useZoteroImport collections', () => {
+    it('tells a list that could not be read from an empty one, and drops no toast', async () => {
+        vi.mocked(listZoteroCollections).mockResolvedValueOnce({ok: false, error: new Error('Zotero API error: 403')} as never);
+        const {result} = renderHook(() => useZoteroImport());
+        expect(result.current.collectionsRead).toBe('reading');
+        await act(() => result.current.listCollections());
+        expect(result.current.collectionsRead).toBe('failed');
+        expect(toast.error).not.toHaveBeenCalled();
+
+        vi.mocked(listZoteroCollections).mockResolvedValueOnce({ok: true, data: []});
+        await act(() => result.current.listCollections());
+        expect(result.current.collectionsRead).toBe('done');
+        expect(result.current.collections).toEqual([]);
     });
 });

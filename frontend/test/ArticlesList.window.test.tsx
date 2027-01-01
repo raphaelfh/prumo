@@ -22,7 +22,7 @@ vi.mock("@/services/articleListService", () => ({deleteArticles: vi.fn()}));
 vi.mock("@/services/externalSelectionService", () => ({
     fetchExternalSelection: vi.fn(async () => ({ok: true, data: {items: [], count: 0, overlap_count: null}})),
 }));
-vi.mock("@/hooks/useZoteroIntegration", () => ({useZoteroIntegration: () => ({isConfigured: true})}));
+vi.mock("@/hooks/useZoteroIntegration", () => ({useZoteroIntegration: () => ({data: {id: 'z1'}})}));
 vi.mock("@/hooks/useProjectMemberRole", () => ({
     useProjectMemberRole: () => ({role: "manager", isManager: true, loading: false}),
 }));
@@ -204,7 +204,7 @@ describe("ArticlesList with 5,000 articles", () => {
 
         fireEvent.click(screen.getByRole("button", {name: "Delete"}));
         const dialog = await screen.findByRole("alertdialog");
-        fireEvent.click(within(dialog).getByRole("button", {name: /Delete 5000 article/}));
+        fireEvent.click(within(dialog).getByRole("button", {name: "Delete 5,000 articles"}));
 
         await waitFor(() => expect(deleteArticles).toHaveBeenCalledTimes(1));
         expect(deleteArticles).toHaveBeenCalledWith("p1", {mode: "ids", ids: articles.map((a) => a.id)});
@@ -368,7 +368,7 @@ describe("ArticlesList delete limit", () => {
         fireEvent.click(await screen.findByRole("checkbox", {name: "Select all"}));
         fireEvent.click(screen.getByRole("button", {name: "Delete"}));
         const dialog = await screen.findByRole("alertdialog");
-        const action = within(dialog).getByRole("button", {name: new RegExp(`Delete ${count} article`)});
+        const action = within(dialog).getByRole("button", {name: `Delete ${count.toLocaleString("en-US")} articles`});
 
         expect(within(dialog).queryByText(message) !== null).toBe(over);
         expect(action.hasAttribute("disabled")).toBe(over);

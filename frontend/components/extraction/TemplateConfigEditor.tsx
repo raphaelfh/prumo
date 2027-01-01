@@ -19,6 +19,12 @@ import { AlertTriangle, Import, Plus } from "lucide-react";
 import { PageSkeleton } from "@/components/layout/RouteSkeleton";
 import { TemplateConfigGridPanel } from "@/components/extraction/template-config/TemplateConfigGridPanel";
 import { TemplateConfigPublishControls } from "@/components/extraction/template-config/TemplateConfigPublishControls";
+import { publishBlockersOf } from "@/components/extraction/template-config/publishBlockers";
+import {
+  NO_FOCUS_REQUEST,
+  type TemplateFocusRequest,
+  type TemplateFocusTarget,
+} from "@/components/extraction/template-config/useTemplateFocus";
 import { TemplateExportButton } from "@/components/extraction/template-config/TemplateExportButton";
 import { TemplateInstructionControl } from "@/components/extraction/TemplateInstructionControl";
 import {
@@ -28,6 +34,10 @@ import {
 } from "@/components/ui/tooltip";
 import type { GridField } from "@/components/extraction/template-config/templateTree";
 import type { ExtractionFieldInsert } from "@/types/extraction";
+import {
+  withNewFields,
+  withSectionChange,
+} from "@/lib/extraction/structureRows";
 import { toast } from "sonner";
 import { t } from "@/lib/copy";
 import { cn } from "@/lib/utils";
@@ -36,6 +46,7 @@ import type { AddSectionMode } from "./dialogs/AddSectionDialog";
 import { useDeleteTemplateField } from "@/hooks/extraction/useDeleteTemplateField";
 import { useTemplateEntityTypes } from "@/hooks/extraction/useTemplateEntityTypes";
 import { useTemplateConfigCaches } from "@/hooks/extraction/useTemplateRepublish";
+import { useFieldSaveList } from "@/stores/templateSaves";
 import { insertField } from "@/services/extractionFieldService";
 import {
   captureSection,
@@ -50,10 +61,13 @@ import {
 interface TemplateConfigEditorProps {
   projectId: string;
   templateId: string;
+  templateName: string;
   /** The dialog inside this editor can switch/import the ACTIVE template;
    * the host owns that state (this editor is keyed by it), so it must be
    * told which id is active now. */
   onActiveTemplateChanged?: (templateId: string) => void;
+  /** Opened to choose numbers for the Analysis view: the grid starts on them. */
+  showNumbers?: boolean;
 }
 
 /** Hairline between two regimes on the config bar — project-scoped
@@ -65,7 +79,9 @@ function BarDivider() {
 export function TemplateConfigEditor({
   projectId,
   templateId,
+  templateName,
   onActiveTemplateChanged,
+  showNumbers = false,
 }: TemplateConfigEditorProps) {
   // ONE cached read of the template structure, shared with the grid panel
   // (same key, same query). Every config mutation on this screen already
@@ -99,7 +115,16 @@ export function TemplateConfigEditor({
   // The template instruction draft outlives inspector selection changes; the
   // editor is keyed by template id, so a template switch starts clean.
   const [instructionDraft, setInstructionDraft] = useState<string | null>(null);
-  const [templateFocusSeq, setTemplateFocusSeq] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<TemplateFocusRequest>(
+    showNumbers ? { seq: 1, target: { kind: "numbers" } } : NO_FOCUS_REQUEST,
+  );
+  const showInGrid = (target: TemplateFocusTarget) =>
+    setFocusRequest((prev) => ({ seq: prev.seq + 1, target }));
+  const publishBlockers = publishBlockersOf({
+    entityTypes,
+    saves: useFieldSaveList(templateId),
+    instructionUnsaved: instructionDraft !== null,
+  });
   // B-9d retired the delete-confirm dialog: the Publish ☑ ack gates what
   // reaches published data, and the grid arms a 6s Undo for the misclick.
   // The mutation stays here because the editor owns the cache refresh.
@@ -108,7 +133,7 @@ export function TemplateConfigEditor({
   // the grid panel because section deletes are dispatched from here and
   // field moves/deletes from there — both must land in the same slot.
   const history = useStructuralHistory();
-  const { invalidateStructure } = useTemplateConfigCaches(
+  const { confirmStructure, invalidateStructure } = useTemplateConfigCaches(
     projectId,
     templateId,
   );
@@ -160,6 +185,7 @@ export function TemplateConfigEditor({
       );
       return null;
     }
+    await confirmStructure((rows) => withNewFields(rows, [result.data]));
     await invalidateStructure();
     return result.data.id;
   };
@@ -229,6 +255,9 @@ export function TemplateConfigEditor({
       return;
     }
     toast.success(t("extraction", "labelUpdatedSuccess"));
+    await confirmStructure((rows) =>
+      withSectionChange(rows, entityTypeId, { label }),
+    );
     await invalidateStructure();
   };
 
@@ -238,7 +267,6 @@ export function TemplateConfigEditor({
   };
 
   // Only the header count reads this now — the grid owns the hierarchy.
-  const rootEntityTypes = entityTypes.filter((et) => !et.parent_entity_type_id);
 
   // isPending, NOT isFetching: only the first load may blank the screen. A
   // later refresh (a rename, a section add, a Discard) must keep the grid
@@ -299,20 +327,20 @@ export function TemplateConfigEditor({
           (never the control). */}
       <div
         className={cn(
-          "@container/configbar flex shrink-0 items-center gap-2 rounded-md border border-border/40 bg-card px-3",
+          "@container/configbar flex shrink-0 rounded-md border border-border/40 bg-card px-3",
           // Fixed 48px chrome at every width a manager configures a template
-          // at. With every label folded the draft cluster fits a 390px
-          // phone; only the rare lock-takeover state (holder name + Take
-          // over) still outgrows it. Wrapping was tried and read worse (the
-          // elastic identity track claims a whole first line), so that
-          // state scrolls inside its own bar — every control stays
-          // reachable and the chrome stays 48px. Viewport, not container:
-          // an element cannot query the container IT declares, so
-          // `@max-*/configbar` here never matches.
-          "h-12 max-sm:overflow-x-auto",
+          // at. With every label folded, a phone's larger touch controls
+          // still outgrow 390px: there the form's name has a line of its own
+          // and the commands scroll under it, with Publish held at the right
+          // edge. Viewport, not container: an element cannot query the
+          // container IT declares, so `@max-*/configbar` here never matches.
+          "max-sm:flex-col max-sm:pt-2 sm:h-12 sm:items-center sm:gap-2",
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:hidden">
+        <div className="flex min-w-0 items-center gap-2 sm:flex-1">
+          <h2 className="truncate text-[13px] font-medium text-foreground" title={templateName}>
+            {templateName}
+          </h2>
           {/* A count is a statistic, not a command: muted text, not a
               bordered Badge, and the first thing to fold when space runs out. */}
           <span className="hidden whitespace-nowrap text-[13px] text-muted-foreground @[52rem]/configbar:inline">
@@ -320,16 +348,16 @@ export function TemplateConfigEditor({
               ? t("extraction", "configSectionsCountOne")
               : t("extraction", "configSectionsCountOther")
             )
-              .replace("{{n}}", String(entityTypes.length))
-              .replace("{{main}}", String(rootEntityTypes.length))}
+              .replace("{{n}}", String(entityTypes.length))}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 max-sm:h-12 max-sm:overflow-x-auto max-sm:*:shrink-0">
           <TemplateInstructionControl
             projectId={projectId}
             templateId={templateId}
             draft={instructionDraft}
-            onActivate={() => setTemplateFocusSeq((n) => n + 1)}
+            onDraftChange={setInstructionDraft}
+            onActivate={() => showInGrid({ kind: "template" })}
           />
           <BarDivider />
           <TemplateExportButton projectId={projectId} templateId={templateId} />
@@ -370,6 +398,8 @@ export function TemplateConfigEditor({
             templateId={templateId}
             diffSheetOpen={diffSheetOpen}
             onDiffSheetOpenChange={setDiffSheetOpen}
+            blockers={publishBlockers}
+            onShowInGrid={showInGrid}
           />
         </div>
       </div>
@@ -432,7 +462,7 @@ export function TemplateConfigEditor({
             onAddSection={() => setAddSectionMode({ kind: "root" })}
             onAddGroup={() => setAddSectionMode({ kind: "group" })}
             instruction={{ draft: instructionDraft, onDraftChange: setInstructionDraft }}
-            templateFocusSeq={templateFocusSeq}
+            focusRequest={focusRequest}
           />
         </div>
       )}
@@ -446,7 +476,7 @@ export function TemplateConfigEditor({
                 {t("extraction", "noSectionsConfigured")}
               </p>
               <p className="text-xs mb-4">
-                Import a global template or create custom sections
+                {t("templateConfig", "noSectionsBody")}
               </p>
               <div className="flex flex-wrap gap-2 justify-center">
                 <Button
@@ -488,6 +518,7 @@ export function TemplateConfigEditor({
         onOpenChange={(open) => {
           if (!open) setAddSectionMode(null);
         }}
+        takenNames={entityTypes.map((et) => et.name)}
         onSectionAdded={handleSectionAdded}
       />
 

@@ -14,8 +14,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError, ValidationError
-from app.models.article_duplicate import ArticleDuplicatePair
-from app.repositories.duplicate_repository import DuplicateRepository, LatestVerdict
+from app.repositories.duplicate_repository import DuplicateRepository, LatestVerdict, StoredPair
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
@@ -54,7 +53,7 @@ async def owned_verdicts(
     return wanted
 
 
-def _ends(pair: LatestVerdict | ArticleDuplicatePair) -> frozenset[UUID]:
+def _ends(pair: LatestVerdict | StoredPair) -> frozenset[UUID]:
     return frozenset({pair.article_id, pair.kept_article_id})
 
 
@@ -68,7 +67,7 @@ def _group_changed() -> ScreeningStateError:
 def _undo_closed() -> ScreeningStateError:
     return ScreeningStateError(
         ApiErrorCode.DUPLICATE_UNDO_CLOSED,
-        "These records changed since, so this can no longer be undone.",
+        "These articles changed since, so this can no longer be undone.",
     )
 
 
@@ -95,7 +94,7 @@ class DuplicateAnswerService:
         group = await self._group(project_id, body.version, kept)
         copies = {copy.article_id: copy for copy in group.copies[1:]}
         if not copies.keys() >= set(named):
-            raise ValidationError("A record is not a copy of this group")
+            raise ValidationError("An article is not a copy of this group")
         await self._check_confirmed(project_id, body)
 
         stored = await self.repo.stored_pairs(project_id=project_id)
@@ -149,7 +148,7 @@ class DuplicateAnswerService:
         if {copy.article_id for copy in asked} != set(body.confirmed):
             raise ScreeningStateError(
                 ApiErrorCode.DUPLICATE_CONFIRM_NEEDED,
-                "Some of these records hold data. Confirm the change.",
+                "Some of these articles hold data. Confirm the change.",
                 details=DuplicateConfirmNeeded(
                     copies=asked, kept_may_leave=kept_may_leave
                 ).model_dump(mode="json"),
@@ -267,7 +266,7 @@ class DuplicateAnswerService:
             )
         if removal is None:
             raise ScreeningStateError(
-                ApiErrorCode.DUPLICATE_NOT_REMOVED, "This record is not removed as a duplicate."
+                ApiErrorCode.DUPLICATE_NOT_REMOVED, "This article is not removed as a duplicate."
             )
         return DuplicateRestoreResult(
             verdict_id=await self.repo.add_verdict(

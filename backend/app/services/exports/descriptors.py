@@ -22,6 +22,7 @@ needs no role, no enum and no second query.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -343,15 +344,38 @@ def instance_in_record(
     return instance_id
 
 
-def record_label(
-    section: SectionDescriptor,
-    article: ArticleDescriptor,
-    instance_id: UUID,
-    position: int,
-) -> str:
-    """Rule 6: a keyed instance is called by its trimmed label; any other,
-    or a keyed one whose label is blank, by "{stem} {position}"."""
-    return article.keyed_labels.get(instance_id) or f"{_stem(section)} {position}"
+def record_labels(
+    section: SectionDescriptor, article: ArticleDescriptor, ids: Sequence[UUID]
+) -> tuple[str, ...]:
+    """Rule 6: what each sibling entry is called, in order.
+
+    Its name in the form, or "{stem} {position}" when it has none. Siblings that
+    share a name get their position after it, so a name points at one record.
+    """
+    names = [
+        article.entry_labels.get(instance_id) or f"{_stem(section)} {position}"
+        for position, instance_id in enumerate(ids, start=1)
+    ]
+    shared = Counter(name.casefold() for name in names)
+    return tuple(
+        f"{name} ({position})" if shared[name.casefold()] > 1 else name
+        for position, name in enumerate(names, start=1)
+    )
+
+
+def entry_heading(section: SectionDescriptor) -> str | None:
+    """What a row of this section's entry names is headed; ``None`` when it does not repeat."""
+    return _stem(section) if _repeats(section) else None
+
+
+def entry_names(section: SectionDescriptor, article: ArticleDescriptor) -> dict[UUID, str]:
+    """Every entry of one section, under any parent, by its :func:`record_labels` name."""
+    return {
+        instance_id: name
+        for (entity_type_id, _parent), ids in article.entries.items()
+        if entity_type_id == section.entity_type_id
+        for instance_id, name in zip(ids, record_labels(section, article, ids), strict=True)
+    }
 
 
 def iter_records(
@@ -378,11 +402,10 @@ def iter_records(
             ids = article.entries.get((level.entity_type_id, parent_instance_id), ())
             if _repeats(level):
                 grown.extend(
-                    (
-                        instance_id,
-                        (*chain, (instance_id, record_label(level, article, instance_id, i))),
+                    (instance_id, (*chain, (instance_id, name)))
+                    for instance_id, name in zip(
+                        ids, record_labels(level, article, ids), strict=True
                     )
-                    for i, instance_id in enumerate(ids, start=1)
                 )
             elif ids:
                 grown.append((ids[0], chain))

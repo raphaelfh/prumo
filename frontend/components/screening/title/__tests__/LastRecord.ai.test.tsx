@@ -29,7 +29,7 @@ const WAITS = {status: 'awaiting_me'} as const;
 const QUEUE = 'title_abstract&read=1';
 const LONG = 'A randomised trial with a follow-up of at least twelve months. '.repeat(8).trim();
 
-const last = () => screen.getByText('Last record:').closest('p')!;
+const last = () => screen.getByText('Last article:').closest('p')!;
 const said = () => live().textContent;
 function held() {
   let release = () => {};
@@ -106,7 +106,7 @@ describe('The match of the last record', () => {
     await waitFor(() => expect(last()).toHaveTextContent('AI match 71'));
     key('u');
     await reading('Barros');
-    expect(screen.queryByText('Last record:')).toBeNull();
+    expect(screen.queryByText('Last article:')).toBeNull();
   });
 
   it('after Undo the match of the record before is shown and not spoken', async () => {

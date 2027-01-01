@@ -8,10 +8,10 @@ vi.mock('@/lib/copy', () => ({
 import {extractionErrorToast} from '@/lib/ai-extraction/extractionErrorToast';
 
 describe('extractionErrorToast', () => {
-  it('maps MISSING_API_KEY to the auth title + the backend message', () => {
+  it('maps MISSING_API_KEY to its title + the sentence said wherever the AI is used', () => {
     expect(extractionErrorToast('MISSING_API_KEY', 'No OpenAI API key available.')).toEqual({
-      title: 'sectionExtractionErrorAuth',
-      description: 'No OpenAI API key available.',
+      title: 'sectionExtractionErrorNoKey',
+      description: 'missing',
       duration: 8000,
     });
   });

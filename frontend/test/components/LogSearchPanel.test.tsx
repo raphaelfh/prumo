@@ -31,7 +31,7 @@ const MARKER = 'zzmarkerquery';
 const TODAY = localToday();
 
 beforeEach(() => {
-  useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
   server.use(
     http.get(`${RIS_URL}/seen`, () =>
       HttpResponse.json({ok: true, data: {imported_at: null, file_name: null, search: null}}),
@@ -56,7 +56,7 @@ function postLog(answer: () => Response | Promise<Response> = () => ok({id: 'new
 const panel = () => screen.getByRole('region', {name: OPEN});
 const noPanel = () => screen.queryByRole('region', {name: OPEN});
 const inPanel = () => within(panel());
-const source = () => inPanel().getByRole('combobox', {name: 'Where the records came from'});
+const source = () => inPanel().getByRole('combobox', {name: 'Where the references came from'});
 const date = () => inPanel().getByLabelText('Date of the search');
 const query = () => inPanel().getByRole('textbox', {name: 'The query, as you ran it'});
 const radio = (name: string) => inPanel().getByRole('radio', {name});
@@ -430,13 +430,45 @@ describe('the files of a logged search', () => {
     expect(await inPanel().findByRole('button', {name: 'Add another file'})).toBeInTheDocument();
   });
 
+  it('a PubMed file goes the PubMed way, into the same search, and the panel is done', async () => {
+    const started: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/projects/:projectId/imports/pubmed', async ({request}) => {
+        const body = (await request.json()) as {dry_run: boolean};
+        if (body.dry_run) {
+          return ok({kind: 'dry_run', received: 2, distinct: 2, already_in_project: 0, new: 2, duplicate_in_request: 0});
+        }
+        started.push(body);
+        return ok({kind: 'started', status: 'pending', sync_run_id: 's1'}, 202);
+      }),
+      http.get('*/api/v1/projects/:projectId/imports/:syncRunId', () => delay('infinite')),
+    );
+    await open();
+    await toFiles();
+    await userEvent.upload(
+      document.getElementById('ris-file-input') as HTMLInputElement,
+      new File(['PMID- 11\nTI  - A\n\nPMID- 22\nTI  - B\n'], 'set.nbib'),
+    );
+    await screen.findByRole('dialog', {name: 'Import from PubMed'});
+    expect(screen.getByText(/These references go to your search in Embase of/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', {name: 'Check'}));
+    await userEvent.click(await screen.findByRole('button', {name: /^Import/}));
+    await waitFor(() =>
+      expect(started).toEqual([
+        {pmids: ['11', '22'], dry_run: false, search: {source: 'embase', searched_on: TODAY, query_text: MARKER}},
+      ]),
+    );
+    await waitFor(() => expect(noPanel()).toBeNull());
+  });
+
   it('logs nothing when the dialog closes without an import', async () => {
     const calls = postLog();
     const bodies = serveImport();
     await open();
     await toFiles();
-    expect(screen.getByText(/These records go to your search in Embase of/)).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', {name: 'Where the records came from'})).toBeNull();
+    expect(screen.getByText(/These references go to your search in Embase of/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: 'Where the references came from'})).toBeNull();
     await closeDialog();
     noDialog();
     expect(calls.count + bodies.length).toBe(0);

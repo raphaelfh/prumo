@@ -30,10 +30,12 @@ import { DerivedDefaultChip } from "@/components/assessment/DerivedDefaultChip";
 import { toneFor } from "@/components/assessment/OverallJudgmentBanner";
 import { isJudgmentOutOfScope } from "@/lib/qa/derivedInputState";
 import { FieldInput } from "@/components/extraction/FieldInput";
+import { MarkNotReported } from "@/components/extraction/MarkNotReported";
 import { useSectionOpen } from "@/components/runs/SectionOpenContext";
 import { useRunEditability } from "@/components/runs/RunEditabilityContext";
 import { isJudgmentField, isSignalingSelect } from "@/lib/extraction/judgmentFields";
 import { cn } from "@/lib/utils";
+import { tn } from "@/lib/copy";
 import { qa } from "@/lib/copy/qa";
 import { SectionAIExtractButton } from "@/components/extraction/ai/shared/SectionAIExtractButton";
 import {
@@ -47,6 +49,7 @@ import {
 } from "@/types/ai-extraction";
 import type { components } from "@/types/api/schema";
 import { coordKey } from "@/lib/runs/coord";
+import { reviewerName } from "@/lib/runs/reviewerName";
 
 type RunViewDerivedJudgment = components["schemas"]["RunViewDerivedJudgment"];
 
@@ -149,6 +152,7 @@ export function QASectionAccordion({
   outOfScope = false,
 }: QASectionAccordionProps) {
   const { entityType, fields } = domain;
+  const aiRan = Object.keys(aiSuggestions ?? {}).length > 0;
 
   // Spec-declared pairings (empty maps for v1 clones / classic templates,
   // which keeps every partition below byte-identical to the old behavior).
@@ -227,9 +231,7 @@ export function QASectionAccordion({
       seen.add(d.reviewer_id);
       stack.push({
         id: d.reviewer_id,
-        name:
-          reviewerActivity.labelById[d.reviewer_id] ??
-          `Reviewer ${d.reviewer_id.slice(0, 8)}…`,
+        name: reviewerName(reviewerActivity.labelById, d.reviewer_id),
         avatarUrl: reviewerActivity.avatarById[d.reviewer_id] ?? null,
       });
     }
@@ -278,6 +280,7 @@ export function QASectionAccordion({
         onChange={onChange ?? ((v) => onValueChange(field.id, v))}
         projectId={projectId}
         aiSuggestion={aiSuggestion}
+        aiRan={withAi && aiRan}
         onAcceptAI={
           withAi && onAcceptAI ? () => onAcceptAI(instanceId, field.id) : undefined
         }
@@ -319,48 +322,50 @@ export function QASectionAccordion({
         className="rounded-md border bg-card mb-3"
       >
         <div className="flex items-center gap-1 pr-2">
-          <AccordionTrigger className="flex-1 px-4 py-3 hover:no-underline">
-            <div className="flex flex-1 items-center justify-between gap-3 text-left">
-              <div className="flex items-center gap-2">
-                {sectionAssesses ? (
-                  <ShieldAlert
-                    className="h-4 w-4 text-muted-foreground"
-                    data-testid={`qa-section-risk-icon-${entityType.name}`}
+          {/* Takes what is left, so the AI button stays on screen on a phone. */}
+          <div className="min-w-0 flex-1">
+            <AccordionTrigger className="min-w-0 flex-1 px-4 py-3 hover:no-underline">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  {sectionAssesses ? (
+                    <ShieldAlert
+                      className="h-4 w-4 shrink-0 text-muted-foreground"
+                      data-testid={`qa-section-risk-icon-${entityType.name}`}
+                    />
+                  ) : null}
+                  <span
+                    className={cn(
+                      "min-w-0 text-sm font-semibold",
+                      outOfScope && "text-muted-foreground",
+                    )}
+                  >
+                    {sectionLabel}
+                  </span>
+                  {signalingQuestionCount > 0 ? (
+                    <Badge variant="secondary" className="text-[10px]">
+                      {tn("qa", signalingQuestionCount, "signalingCountOne", "signalingCount")}
+                    </Badge>
+                  ) : null}
+                  {outOfScope ? (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] text-muted-foreground"
+                      data-testid={`qa-out-of-scope-${entityType.name}`}
+                    >
+                      {qa.outOfScopeBadge}
+                    </Badge>
+                  ) : null}
+                </div>
+                {domainStack.length > 0 ? (
+                  <ReviewerAvatarStack
+                    reviewers={domainStack}
+                    sizeClass="size-5"
+                    testId={`qa-domain-avatars-${entityType.name}`}
                   />
                 ) : null}
-                <span
-                  className={cn(
-                    "text-sm font-semibold",
-                    outOfScope && "text-muted-foreground",
-                  )}
-                >
-                  {sectionLabel}
-                </span>
-                {signalingQuestionCount > 0 ? (
-                  <Badge variant="secondary" className="text-[10px]">
-                    {signalingQuestionCount} signaling{" "}
-                    {signalingQuestionCount === 1 ? "question" : "questions"}
-                  </Badge>
-                ) : null}
-                {outOfScope ? (
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] text-muted-foreground"
-                    data-testid={`qa-out-of-scope-${entityType.name}`}
-                  >
-                    {qa.outOfScopeBadge}
-                  </Badge>
-                ) : null}
               </div>
-              {domainStack.length > 0 ? (
-                <ReviewerAvatarStack
-                  reviewers={domainStack}
-                  sizeClass="size-5"
-                  testId={`qa-domain-avatars-${entityType.name}`}
-                />
-              ) : null}
-            </div>
-          </AccordionTrigger>
+            </AccordionTrigger>
+          </div>
           {/* Per-domain AI extract — shared with the data-extraction screen.
               Hidden when every field is assessor-owned (LLM-excluded): the
               backend would skip the call, so the button would be a dead
@@ -424,6 +429,17 @@ export function QASectionAccordion({
               })}
             </div>
           ) : null}
+
+          <MarkNotReported
+            sectionLabel={sectionLabel}
+            // Questions only: a judgment, its rationale and a computed summary
+            // are the assessor's own words, which no article reports.
+            questions={signaling
+              .filter((field) => !entryBySummaryId.has(field.id))
+              .map((field) => ({ instanceId, fieldId: field.id, field, value: values[field.id] }))}
+            suggestions={aiSuggestions}
+            onMark={(_instanceId, fieldId, value) => onValueChange(fieldId, value)}
+          />
 
           {summary.length > 0 ? (
             <div

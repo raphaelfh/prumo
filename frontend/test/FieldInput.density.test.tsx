@@ -17,7 +17,7 @@ describe('FieldInput density', () => {
       <FieldInput field={field} instanceId="i1" value="" onChange={() => {}} projectId="p" />,
     );
     const row = container.querySelector('[data-field-row]') as HTMLElement;
-    expect(row.className).toContain('@md:grid-cols-[minmax(0,232px)_1fr]');
+    expect(row.className).toContain('@lg:grid-cols-[minmax(0,232px)_1fr]');
     expect(row.className).not.toContain('sm:grid-cols-[30%_1fr]');
   });
 });

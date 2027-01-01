@@ -14,6 +14,7 @@ Coverage targets (in priority order):
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
@@ -557,21 +558,29 @@ class TestLetterFor:
 class TestFormatFilename:
     """Tests for the static format_filename method."""
 
+    def test_accents_lose_their_mark_not_their_letter(self) -> None:
+        result = ExtractionExportService.format_filename(
+            "Revisão Sepsis", "Ficha de extração", "workbook", ExportMode.CONSENSUS
+        )
+        assert result.startswith("Revisao_Sepsis_Ficha_de_extracao_workbook_consensus_")
+
     def test_basic_filename_format(self):
         ts = datetime(2024, 1, 15, 10, 30, 45, tzinfo=UTC)
         result = ExtractionExportService.format_filename(
             "My Project",
             "CHARMS Template",
+            "workbook",
             ExportMode.CONSENSUS,
             generated_at=ts,
         )
-        assert result == "My_Project_CHARMS_Template_consensus_20240115-103045.xlsx"
+        assert result == "My_Project_CHARMS_Template_workbook_consensus_20240115-103045.xlsx"
 
     def test_special_chars_replaced_with_underscore(self):
         ts = datetime(2024, 6, 1, 0, 0, 0, tzinfo=UTC)
         result = ExtractionExportService.format_filename(
             "Project: Alpha/Beta",
             "Template (v1)",
+            "workbook",
             ExportMode.SINGLE_USER,
             generated_at=ts,
         )
@@ -588,6 +597,7 @@ class TestFormatFilename:
         result = ExtractionExportService.format_filename(
             "   ",  # only spaces → sanitise strips to empty
             "Template",
+            "workbook",
             ExportMode.CONSENSUS,
             generated_at=ts,
         )
@@ -600,11 +610,12 @@ class TestFormatFilename:
         result = ExtractionExportService.format_filename(
             "Proj",
             "Templ",
-            ExportMode.ALL_USERS,
+            "codebook",
+            None,
         )
         assert result.endswith(".xlsx")
-        assert "all_users" in result
-        assert result.startswith("Proj_Templ_all_users_")
+        # A codebook holds no answers, so its name says nothing of whose they are.
+        assert re.fullmatch(r"Proj_Templ_codebook_\d{8}-\d{6}\.xlsx", result)
 
 
 # ===========================================================================

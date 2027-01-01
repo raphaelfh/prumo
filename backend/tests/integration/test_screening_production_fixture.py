@@ -406,7 +406,14 @@ async def test_an_untouched_project_reads_the_same(db_session: AsyncSession) -> 
         roles=(True, True, True),
         protocol=(0, 0),
         total=3,
-        screening={"configured": False, "title_abstract": None},
+        # A first answer may start screening: the records wait for whoever can review.
+        screening={
+            "configured": False,
+            "title_abstract": {
+                "team": {"enrolled": 3, "decided": 0},
+                "personal": {"to_screen": 3, "conflicts_for_you": 0},
+            },
+        },
         in_scope=0,
         action=("plan_eligibility", "?tab=protocol&section=eligibility"),
     )

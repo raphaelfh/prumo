@@ -109,7 +109,7 @@ def test_an_unmapped_template_says_so_in_the_dictionary() -> None:
     flat = " ".join(
         str(c.value) for r in build_dictionary_sheet(empty, title="Dictionary").rows for c in r
     )
-    assert "No field is mapped to an analysis role" in flat
+    assert "No question is mapped to an analysis role" in flat
     assert len(build_analysis_sheet(empty, title="Analysis").rows) == 1  # header only
 
 

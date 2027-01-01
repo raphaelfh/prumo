@@ -21,6 +21,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
+import { offersNotReported } from '@/lib/extraction/notReported';
 import { valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/copy';
@@ -30,6 +32,8 @@ export interface DispositionRowField {
   allows_no_information?: boolean;
   allows_not_applicable?: boolean;
   allows_not_evaluated?: boolean;
+  /** A scale with its own "Unclear" is not offered "Not reported" as well. */
+  allowed_values?: unknown;
 }
 
 export interface DispositionRowProps {
@@ -39,6 +43,8 @@ export interface DispositionRowProps {
   /** Emits `''` to clear, or `{value: null, absent_reason: <code>}` to set. */
   onChange: (value: unknown) => void;
   disabled?: boolean;
+  /** Nobody can answer here: no chips, only the recorded marker, in words. */
+  readOnly?: boolean;
   /**
    * Wording for the active state (trailing hint + the active chip's tooltip).
    * Defaults to the extraction form's phrasing; consensus overrides it because
@@ -47,91 +53,71 @@ export interface DispositionRowProps {
   activeHint?: string;
 }
 
+const DISPOSITIONS = [
+  { code: 'no_information', flag: 'allows_no_information', label: 'dispositionNoInformation', hint: 'dispositionNoInformationHint' },
+  { code: 'not_applicable', flag: 'allows_not_applicable', label: 'dispositionNotApplicable', hint: 'dispositionNotApplicableHint' },
+  { code: 'not_evaluated', flag: 'allows_not_evaluated', label: 'dispositionNotEvaluated', hint: 'dispositionNotEvaluatedHint' },
+] as const;
+
 export function DispositionRow({
   field,
   value,
   onChange,
   disabled,
+  readOnly,
   activeHint,
 }: DispositionRowProps) {
   const activeReason = valueAbsentReason(value);
   const activeText = activeHint ?? t('extraction', 'dispositionActiveHint');
+  const offered = DISPOSITIONS.filter(({ code, flag }) =>
+    // A recorded marker keeps its chip, so it can always be cleared.
+    code === activeReason || (code === 'no_information' ? offersNotReported(field) : field[flag]),
+  );
 
-  const dispositions: { code: string; label: string; hint: string }[] = [
-    ...(field.allows_no_information !== false
-      ? [
-          {
-            code: 'no_information',
-            label: t('extraction', 'dispositionNoInformation'),
-            hint: t('extraction', 'dispositionNoInformationHint'),
-          },
-        ]
-      : []),
-    ...(field.allows_not_applicable
-      ? [
-          {
-            code: 'not_applicable',
-            label: t('extraction', 'dispositionNotApplicable'),
-            hint: t('extraction', 'dispositionNotApplicableHint'),
-          },
-        ]
-      : []),
-    ...(field.allows_not_evaluated
-      ? [
-          {
-            code: 'not_evaluated',
-            label: t('extraction', 'dispositionNotEvaluated'),
-            hint: t('extraction', 'dispositionNotEvaluatedHint'),
-          },
-        ]
-      : []),
-  ];
+  if (!activeReason && (readOnly || offered.length === 0)) return null;
 
-  // Nothing to offer and nothing set: render no chrome at all. A marker with no
-  // chip left to clear it should not happen (both writers are gated), but if one
-  // ever lands the hint still surfaces it rather than leaving the blank input
-  // silently "filled".
-  if (dispositions.length === 0 && !activeReason) return null;
+  const hint = activeReason ? <span className="text-[11px] text-muted-foreground">{activeText}</span> : null;
+
+  if (readOnly) {
+    return (
+      <p className="flex flex-wrap items-center gap-1.5 text-xs text-success" data-disposition-control>
+        <Check className="h-3 w-3" aria-hidden="true" />
+        {absentReasonLabel(value)}
+        {hint}
+      </p>
+    );
+  }
 
   const setDisposition = (code: string) =>
     onChange(activeReason === code ? '' : { value: null, absent_reason: code });
 
   return (
-      <div className="flex flex-wrap items-center gap-1.5" data-disposition-control>
-        {dispositions.map((d) => {
-          const active = activeReason === d.code;
-          return (
-            <Tooltip key={d.code}>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  aria-pressed={active}
-                  disabled={disabled}
-                  onClick={() => setDisposition(d.code)}
-                  className={cn(
-                    // The first chip's TEXT sits on the field's left edge: pull the button out
-                    // by its own padding (px-2, px-3 on touch). The hit box is unchanged.
-                    'gap-1 first:-ml-2 [@media(pointer:coarse)]:first:-ml-3',
-                    active
-                      ? 'text-success ring-1 ring-inset ring-success hover:text-success'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {active ? <Check className="h-3 w-3" /> : null}
-                  {d.label}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{active ? activeText : d.hint}</p>
-              </TooltipContent>
-            </Tooltip>
-          );
-        })}
-        {activeReason ? (
-          <span className="text-[11px] text-muted-foreground">{activeText}</span>
-        ) : null}
-      </div>
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-disposition-control>
+      {offered.map((d) => {
+        const active = activeReason === d.code;
+        return (
+          <Tooltip key={d.code}>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                aria-pressed={active}
+                disabled={disabled}
+                onClick={() => setDisposition(d.code)}
+                className={cn('gap-1', active && 'border-success text-success ring-1 ring-inset ring-success hover:text-success')}
+              >
+                {active ? <Check className="h-3 w-3" /> : null}
+                {t('extraction', d.label)}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{active ? activeText : t('extraction', d.hint)}</p>
+            </TooltipContent>
+          </Tooltip>
+        );
+      })}
+      {hint}
+    </div>
   );
 }

@@ -19,7 +19,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 vi.mock('@/hooks/useProjectsQuery', () => ({
   useProjectsQuery: () => ({data: [{id: 'p1', name: 'P'}], isLoading: false, isError: false, refetch: vi.fn()}),
 }));
-vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({isConfigured: false})}));
+vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({data: null})}));
 vi.mock('@/components/layout/SidebarFooter', () => ({SidebarFooter: () => null}));
 vi.mock('@/components/navigation/NotificationCenter', () => ({NotificationCenter: () => null}));
 vi.mock('@/services/projectsService', async (importOriginal) => ({
@@ -275,12 +275,12 @@ describe('an article form that was typed in', () => {
     expect(param('articlesTab')).not.toBe('sources');
   });
 
-  it("Articles in the sidebar over a typed form asks the form's question", async () => {
+  it("Articles in the sidebar over a typed form asks", async () => {
     await open(FORM);
     await typeTitle();
     await inSidebar('Articles');
     await userEvent.click(
-      within(await screen.findByRole('alertdialog', {name: 'Discard unsaved changes?'})).getByRole('button', {
+      within(await screen.findByRole('alertdialog', {name: 'Leave without saving?'})).getByRole('button', {
         name: 'Keep editing',
       }),
     );
@@ -289,7 +289,7 @@ describe('an article form that was typed in', () => {
     expect(param('articleId')).toBe('a1');
 
     await inSidebar('Articles');
-    await press('Discard changes');
+    await press('Leave without saving');
     await waitFor(() => expect(param('articleId')).toBeNull());
     noQuestion();
     expect(screen.queryByTestId('article-side-panel')).toBeNull();
@@ -305,7 +305,7 @@ describe('an article form that was typed in', () => {
     expect(param('articleId')).toBeNull();
   });
 
-  it('Back and Add article ask it too, and Discard goes where the person asked', async () => {
+  it('Back and Add article ask too, and leaving goes where the person asked', async () => {
     await open(ARTICLES);
     await press('Alpha study');
     await typeTitle();
@@ -314,7 +314,7 @@ describe('an article form that was typed in', () => {
     expect(typedTitle()).toBeVisible();
     expect(param('articleId')).toBe('a1');
     await press('Add article');
-    await press('Discard changes');
+    await press('Leave without saving');
     await waitFor(() => expect(param('articleEditor')).toBe('add'));
     noQuestion();
     expect(within(panel()).queryByText(/Alpha study/)).toBeNull();
@@ -341,7 +341,7 @@ describe('an article form that was typed in', () => {
     noQuestion();
   });
 
-  it("the article form's question and the leave question never stand together", async () => {
+  it("edits in both views are asked about in one question", async () => {
     await open(FORM);
     await typeTitle();
     await toSources();
@@ -350,6 +350,85 @@ describe('an article form that was typed in', () => {
     await inSidebar('Screening');
     expect(await screen.findAllByRole('alertdialog')).toHaveLength(1);
     expect(screen.getByRole('alertdialog', {name: 'Leave without saving?'})).toBeInTheDocument();
+  });
+});
+
+describe('leaving the page with unsaved edits of an article', () => {
+  const question = () => screen.findByRole('alertdialog', {name: 'Leave without saving?'});
+  const title = () => within(panel()).getByRole('textbox', {name: 'Title *'});
+  const tabClosingAsks = () => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+
+  it.each([
+    ['the sidebar', () => inSidebar('Screening')],
+    ['a shortcut', () => userEvent.keyboard('gt')],
+  ])('%s asks, and Keep editing finds them as typed', async (_, leave) => {
+    await open(FORM);
+    await typeTitle();
+    await leave();
+    await question();
+    expect(param('tab')).toBe('articles');
+    await press('Keep editing');
+    expect(typedTitle()).toBeVisible();
+    expect(param('articleId')).toBe('a1');
+  });
+
+  it('a text still in its box counts, also for a reload; Escape takes it back', async () => {
+    await open(FORM);
+    await userEvent.click(await within(await screen.findByTestId('article-side-panel')).findByText('Alpha study'));
+    expect(tabClosingAsks()).toBe(false);
+    await type(title(), ' re');
+    expect(tabClosingAsks()).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(tabClosingAsks()).toBe(false);
+  });
+
+  it('a new article asks too', async () => {
+    await open('/projects/p1?tab=articles&articleEditor=add');
+    await type(await screen.findByRole('textbox', {name: 'New keyword'}), 'sepsis');
+    await inSidebar('Screening');
+    await question();
+    expect(param('articleEditor')).toBe('add');
+  });
+
+  it('Save and leave saves the article, then goes', async () => {
+    vi.mocked(updateArticle).mockResolvedValue({ok: true, data: undefined} as never);
+    await open(FORM);
+    await typeTitle();
+    await inSidebar('Screening');
+    await press('Save and leave');
+    await waitFor(() => expect(param('tab')).toBe('screening'));
+    expect(updateArticle).toHaveBeenCalledExactlyOnceWith('a1', expect.objectContaining({title: 'Alpha study revised'}));
+    noQuestion();
+  });
+
+  it('without a title it does not save: the person stays, at the title', async () => {
+    await open(FORM);
+    await typeTitle();
+    await userEvent.click(typedTitle());
+    await userEvent.clear(title());
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await inSidebar('Screening');
+    await press('Save and leave');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const box = within(panel()).getByLabelText('Title *');
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(box).toBeInvalid();
+    expect(param('tab')).toBe('articles');
+    expect(updateArticle).not.toHaveBeenCalled();
+    expect(tabClosingAsks()).toBe(true);
+  });
+
+  it('a save that the server refuses, asked from Sources, brings the form back as typed', async () => {
+    vi.mocked(updateArticle).mockResolvedValue({ok: false, error: {message: 'offline'}} as never);
+    await open(FORM);
+    await typeTitle();
+    await toSources();
+    await inSidebar('Screening');
+    await press('Save and leave');
+    await onArticles();
+    await waitFor(() => expect(typedTitle()).toBeVisible());
+    expect(param('tab')).toBe('articles');
+    noQuestion();
   });
 });
 

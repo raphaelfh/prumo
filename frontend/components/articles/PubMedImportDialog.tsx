@@ -1,14 +1,16 @@
 /**
- * Import records from PubMed into the project: a CSV export or pasted PMIDs,
+ * Import records from PubMed into the project: a file PubMed saved or pasted PMIDs,
  * checked locally, counted by a dry run, then imported. The started run is
  * tracked per project (`usePubmedImportRuns`); the project view's tracker
  * reloads the articles when it ends, and reopening this dialog shows it. The
- * import names its search (PubMed, today, unless changed). Any
- * project member may import.
+ * import names its search (PubMed, today, unless changed), or goes to the one it
+ * was opened for. Any project member may import. A RIS file picked here goes to
+ * the RIS dialog.
  */
 import {Loader2} from 'lucide-react';
-import {useId, useState, type ChangeEvent, type DragEvent} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent, type DragEvent} from 'react';
 
+import {ImportFileProblem} from '@/components/articles/ImportFileProblem';
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {Button} from '@/components/ui/button';
@@ -24,32 +26,48 @@ import {
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {parsePmidCsv, parsePmidText, type PmidParseResult} from '@/lib/search/pmidInput';
-import {emptySearchDraft, searchDraftProblem, toImportSearch, type SearchDraft} from '@/lib/search/sources';
+import {formatCalendarDate} from '@/lib/format-date';
+import {parsePmidText, readPmidFile, type PmidFileResult} from '@/lib/search/pmidInput';
+import {
+  emptySearchDraft,
+  searchDraftProblem,
+  toImportSearch,
+  type GivenSearch,
+  type SearchDraft,
+} from '@/lib/search/sources';
 import type {ImportRunRead} from '@/services/pubmedImportService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
-type InputTab = 'csv' | 'paste';
+type InputTab = 'file' | 'paste';
 
 interface PubMedImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   projectId: string;
+  /** Picked in the RIS dialog: it is read as this one opens. */
+  file?: File | null;
+  /** The search is given: no fields, a line names it. */
+  forSearch?: GivenSearch;
+  /** A RIS file was picked here. */
+  onRisFile: (file: File) => void;
+  onStarted?: () => void;
 }
 
-function inputErrorMessage(result: Extract<PmidParseResult, {ok: false}>): string {
+type InputError = Exclude<Extract<PmidFileResult, {ok: false}>, {error: 'format'}>;
+
+function inputErrorMessage(result: InputError): string {
   switch (result.error) {
     case 'empty':
       return t('pubmedImport', 'errEmpty');
-    case 'no_pmid_column':
-      return t('pubmedImport', 'errNoPmidColumn');
     case 'invalid':
       return t('pubmedImport', 'errInvalidPmids').replace('{{list}}', (result.invalid ?? []).join(', '));
     case 'too_many':
       return t('pubmedImport', 'errTooMany');
     case 'file_too_large':
-      return t('pubmedImport', 'errFileTooLarge');
+      return t('articles', 'risTooLarge');
+    case 'unreadable':
+      return t('articles', 'risFileReadFailed');
   }
 }
 
@@ -61,9 +79,10 @@ function importErrorMessage(error: unknown): string {
   return screeningErrorMessage(error);
 }
 
-function fill(template: string, values: Record<string, number>): string {
+function fill(template: string, values: Record<string, number | string>): string {
   return Object.entries(values).reduce(
-    (text, [name, value]) => text.replace(`{{${name}}}`, String(value)),
+    // A function, so a `$` of a file's name is not read as a pattern.
+    (text, [name, value]) => text.replace(`{{${name}}}`, () => String(value)),
     template,
   );
 }
@@ -76,20 +95,36 @@ function Problem({children}: {children: string}) {
   );
 }
 
-function CsvPane({
-  fileName,
-  problem,
-  onFile,
-}: {
-  fileName: string | null;
-  problem: string | null;
-  onFile: (file: File | null) => void;
-}) {
+/** What is wrong with the list, for the place beside the buttons. */
+function inputProblem(result: PmidFileResult | null) {
+  if (!result || result.ok) return null;
+  return result.error === 'format' ? <ImportFileProblem format={result.format} /> : inputErrorMessage(result);
+}
+
+/** What the list leaves out. */
+function InputNote({result}: {result: PmidFileResult | null}) {
+  if (!result?.ok || result.withoutPmid === 0) return null;
+  return (
+    <p role="status" className="text-[13px] text-foreground">
+      {result.withoutPmid === 1
+        ? t('pubmedImport', 'withoutPmidOne')
+        : fill(t('pubmedImport', 'withoutPmid'), {n: result.withoutPmid})}
+    </p>
+  );
+}
+
+function FilePane({file, onFile}: {file: PickedFile | null; onFile: (file: File) => void}) {
   const inputId = useId();
-  const onChange = (event: ChangeEvent<HTMLInputElement>) => onFile(event.target.files?.[0] ?? null);
+  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = event.target.files?.[0];
+    // The same file picked again is a pick too.
+    event.target.value = '';
+    if (picked) onFile(picked);
+  };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    onFile(event.dataTransfer.files[0] ?? null);
+    const [dropped] = event.dataTransfer.files;
+    if (dropped) onFile(dropped);
   };
   return (
     // The wrapper only receives the drop; the label and its input stay the keyboard path.
@@ -101,12 +136,25 @@ function CsvPane({
         className="relative flex min-h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border px-4 py-6 text-center text-[13px] text-muted-foreground hover:bg-muted/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
       >
         {t('pubmedImport', 'importDropHint')}
-        {fileName && <span className="max-w-full truncate text-foreground">{fileName}</span>}
-        <input id={inputId} type="file" accept=".csv,text/csv" className="sr-only" onChange={onChange} />
+        {file && <span className="max-w-full truncate text-foreground">{file.name}</span>}
+        {/* No `accept`: a file that cannot be read gets a sentence, and a greyed one none. */}
+        <input id={inputId} type="file" className="sr-only" onChange={onChange} />
       </label>
-      {problem && <Problem>{problem}</Problem>}
+      {file && file.result === null ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {t('articles', 'risReading')}
+        </p>
+      ) : (
+        <InputNote result={file?.result ?? null} />
+      )}
     </div>
   );
+}
+
+/** `result` is null while the file is being read. */
+interface PickedFile {
+  name: string;
+  result: PmidFileResult | null;
 }
 
 function DryRunCounts({counts}: {counts: {received: number; already_in_project: number; new: number; duplicate_in_request: number}}) {
@@ -189,10 +237,16 @@ export function PubMedImportDialog({
   onOpenChange,
   onCloseAutoFocus,
   projectId,
+  file: handedFile = null,
+  forSearch,
+  onRisFile,
+  onStarted,
 }: PubMedImportDialogProps) {
-  const [tab, setTab] = useState<InputTab>('csv');
+  const [tab, setTab] = useState<InputTab>('file');
   const [text, setText] = useState('');
-  const [csv, setCsv] = useState<{name: string; result: PmidParseResult} | null>(null);
+  const [picked, setPicked] = useState<PickedFile | null>(null);
+  // Counts picks: a read that ends after a later one is ignored.
+  const readToken = useRef(0);
   // Dated the day the dialog opens: the page mounts it anew each time.
   const [draft, setDraft] = useState(() => emptySearchDraft('pubmed'));
   const searchProblemId = useId();
@@ -203,9 +257,8 @@ export function PubMedImportDialog({
   const clearRun = usePubmedImportRuns((state) => state.clear);
   const run = useImportRun(projectId, runId);
 
-  const parsed: PmidParseResult | null =
-    tab === 'paste' ? (text === '' ? null : parsePmidText(text)) : (csv?.result ?? null);
-  const problem = parsed && !parsed.ok ? inputErrorMessage(parsed) : null;
+  const parsed: PmidFileResult | null =
+    tab === 'paste' ? (text === '' ? null : parsePmidText(text)) : (picked?.result ?? null);
 
   // Any edit to the list makes the counts and a failed start stale.
   const discardCheck = () => {
@@ -213,7 +266,7 @@ export function PubMedImportDialog({
     start.reset();
   };
   const changeTab = (next: string) => {
-    setTab(next === 'paste' ? 'paste' : 'csv');
+    setTab(next === 'paste' ? 'paste' : 'file');
     discardCheck();
   };
   const changeText = (event: ChangeEvent<HTMLTextAreaElement>) => {
@@ -225,20 +278,30 @@ export function PubMedImportDialog({
     setDraft(next);
     start.reset();
   };
-  const searchProblem = searchDraftProblem(draft);
-  const chooseFile = async (file: File | null) => {
+  const searchProblem = forSearch ? null : searchDraftProblem(draft);
+  const chooseFile = async (file: File) => {
+    readToken.current += 1;
+    const token = readToken.current;
     discardCheck();
-    setCsv(file ? {name: file.name, result: await parsePmidCsv(file)} : null);
+    setPicked({name: file.name, result: null});
+    const result = await readPmidFile(file);
+    if (token !== readToken.current) return;
+    if (!result.ok && result.error === 'format' && result.format === 'ris') onRisFile(file);
+    else setPicked({name: file.name, result});
   };
+  const readHanded = useEffectEvent((file: File) => void chooseFile(file));
+  useEffect(() => {
+    if (handedFile) queueMicrotask(() => readHanded(handedFile));
+  }, [handedFile]);
 
   const status = run.data?.status;
   const inFlight = runId !== null && !isGone(run.error) && status !== 'completed' && status !== 'failed';
   const changeOpen = (next: boolean) => {
     // A run in flight keeps polling in the background; reopening shows it.
     if (!next && !inFlight) {
-      setTab('csv');
+      setTab('file');
       setText('');
-      setCsv(null);
+      setPicked(null);
       discardCheck();
       clearRun(projectId);
     }
@@ -265,15 +328,26 @@ export function PubMedImportDialog({
       counts.distinct === 1
         ? t('pubmedImport', 'importConfirmOne')
         : fill(t('pubmedImport', 'importConfirm'), {n: counts.distinct});
-    confirm = () => start.mutate({pmids: checkedPmids, search: toImportSearch(draft)});
+    confirm = () =>
+      start.mutate(
+        {pmids: checkedPmids, search: forSearch ? forSearch.search : toImportSearch(draft)},
+        {onSuccess: onStarted},
+      );
     confirmDisabled = searchProblem !== null;
     if (searchProblem) confirmDescribedBy = searchProblemId;
   } else if (dryRun.isPending) {
     confirmLabel = t('pubmedImport', 'importChecking');
   }
-  if (showRun) confirm = undefined;
+  // A file handed over while an earlier import runs waits for it to end.
+  const waiting = showRun && handedFile !== null && !start.isPending && start.data === undefined;
+  if (waiting && !inFlight) {
+    confirmLabel = t('pubmedImport', 'importNext');
+    confirm = stopFollowing;
+    confirmDisabled = false;
+  } else if (showRun) confirm = undefined;
 
   const submitError = dryRun.isError ? dryRun.error : start.isError ? start.error : null;
+  const problem = inputProblem(parsed) ?? (submitError && importErrorMessage(submitError));
 
   return (
     <AppDialog
@@ -287,6 +361,7 @@ export function PubMedImportDialog({
       confirmDisabled={confirmDisabled}
       confirmDescribedBy={confirmDescribedBy}
       isLoading={dryRun.isPending || start.isPending}
+      error={showRun ? null : problem}
       cancelLabel={showRun ? t('pubmedImport', 'importClose') : undefined}
       footerNote={
         !showRun && confirmDescribedBy && (
@@ -297,21 +372,28 @@ export function PubMedImportDialog({
       }
     >
       {showRun ? (
-        <RunProgress
-          run={run.data}
-          error={run.error}
-          total={counts?.distinct ?? 0}
-          onStopFollowing={stopFollowing}
-        />
+        <div className="flex flex-col gap-2">
+          {waiting && (
+            <p className="wrap-anywhere text-[13px] text-foreground">
+              {fill(t('pubmedImport', 'importWaiting'), {name: handedFile.name})}
+            </p>
+          )}
+          <RunProgress
+            run={run.data}
+            error={run.error}
+            total={counts?.distinct ?? 0}
+            onStopFollowing={stopFollowing}
+          />
+        </div>
       ) : (
         <div className="flex flex-col gap-3">
           <Tabs value={tab} onValueChange={changeTab}>
             <TabsList>
-              <TabsTrigger value="csv">{t('pubmedImport', 'importTabCsv')}</TabsTrigger>
+              <TabsTrigger value="file">{t('pubmedImport', 'importTabFile')}</TabsTrigger>
               <TabsTrigger value="paste">{t('pubmedImport', 'importTabPaste')}</TabsTrigger>
             </TabsList>
-            <TabsContent value="csv">
-              <CsvPane fileName={csv?.name ?? null} problem={problem} onFile={(file) => void chooseFile(file)} />
+            <TabsContent value="file">
+              <FilePane file={picked} onFile={(file) => void chooseFile(file)} />
             </TabsContent>
             <TabsContent value="paste" className="flex flex-col gap-2">
               <Textarea
@@ -322,12 +404,20 @@ export function PubMedImportDialog({
                 rows={6}
                 className="font-mono"
               />
-              {problem && <Problem>{problem}</Problem>}
+              <InputNote result={parsed} />
             </TabsContent>
           </Tabs>
           {counts && <DryRunCounts counts={counts} />}
-          <ImportSearchFields value={draft} onChange={changeSearch} />
-          {submitError && <Problem>{importErrorMessage(submitError)}</Problem>}
+          {forSearch ? (
+            <p className="wrap-anywhere text-[13px] text-foreground">
+              {fill(t('search', 'forSearch'), {
+                source: forSearch.name,
+                date: formatCalendarDate(forSearch.searchedOn),
+              })}
+            </p>
+          ) : (
+            <ImportSearchFields value={draft} onChange={changeSearch} />
+          )}
         </div>
       )}
     </AppDialog>

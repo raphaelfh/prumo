@@ -32,13 +32,9 @@ vi.mock("@/hooks/useProjectMemberRole", () => ({
   useProjectMemberRole: () => memberRole.current,
 }));
 
-const membersFixture = vi.hoisted(() => ({
-  rows: [] as Array<Record<string, unknown>>,
-}));
-
 vi.mock("@/integrations/supabase/client", async () => {
   const { makeSupabaseClientMock } = await import("./helpers/runScreenFixtures");
-  return { supabase: makeSupabaseClientMock({ members: membersFixture, userId: "qa-test-reviewer-id" }) };
+  return { supabase: makeSupabaseClientMock({ userId: "qa-test-reviewer-id" }) };
 });
 
 vi.mock("@prumo/pdf-viewer", async () => {

@@ -23,6 +23,7 @@ const risFile = (n: number, over: Partial<RisFile> = {}): RisFile => ({
   name: 'refs.ris',
   sha256: SHA,
   encoding: 'utf-8',
+  format: 'ris',
   records: records(n),
   unreadLines: [],
   ...over,
@@ -214,6 +215,7 @@ describe('readRisFile', () => {
         name: 'refs.ris',
         sha256: 'b1fe6f8a46fdb72921a23fe7f19e03b9c8cef003a47b6da434837d2a44898832',
         encoding: 'utf-8',
+        format: 'ris',
         records: [{line: 1, fields: {TY: ['JOUR']}}],
         unreadLines: [{line: 2, text: 'TI- Broken'}],
       },
@@ -246,7 +248,7 @@ describe('readRisFile limits', () => {
   it('refuses more than 25,000 records', async () => {
     expect(await readRisFile(counted(25_001))).toMatchObject({
       ok: false,
-      error: {message: 'This file has 25,001 records and the limit is 25,000. Split the export and import the parts.'},
+      error: {message: 'This file has 25,001 references and the limit is 25,000. Split the export and import the parts.'},
     });
     expect((await readRisFile(counted(25_000))).ok).toBe(true);
   });

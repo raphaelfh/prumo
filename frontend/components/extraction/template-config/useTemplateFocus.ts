@@ -1,19 +1,39 @@
 import {useState} from 'react';
 
+import type {InspectorFocusTarget} from './TemplateInspectorFieldPane';
+
+/** What a link from elsewhere on the page, or from another view, opens here. */
+export type TemplateFocusTarget =
+  /** The form itself: its general AI instruction. */
+  | {kind: 'template'}
+  /** One question's details, with the cursor on `group` when given. */
+  | {kind: 'field'; fieldId: string; group?: InspectorFocusTarget}
+  /** The number questions alone, ready to be given a place in the analysis. */
+  | {kind: 'numbers'};
+
+/** A new `seq` asks again, so the same link works twice. 0: nothing was asked. */
+export interface TemplateFocusRequest {
+  seq: number;
+  target: TemplateFocusTarget;
+}
+
+export const NO_FOCUS_REQUEST: TemplateFocusRequest = {seq: 0, target: {kind: 'template'}};
+
 /**
- * Runs `onFocus` once per new `seq` value — the config bar's ✨ trigger bumps
- * the sequence so a repeated click re-focuses the template instruction.
+ * Runs `onFocus` once per new request, one waiting at mount included.
  *
- * Compared during render (the `focusGroup.seq` pattern), never in an effect
- * and never through a ref: a guarded render-phase update re-renders the
- * calling component before commit. `onFocus` may call that component's own
- * setters; its identity is irrelevant — the sequence comparison is the only
- * guard, so a fresh callback on every render cannot loop.
+ * Compared during render, never in an effect and never through a ref: a
+ * guarded render-phase update re-renders the calling component before commit.
+ * `onFocus` may call that component's own setters; its identity is irrelevant,
+ * so a fresh callback on every render cannot loop.
  */
-export function useTemplateFocus(seq: number, onFocus: () => void): void {
-  const [handledSeq, setHandledSeq] = useState(seq);
-  if (seq !== handledSeq) {
-    setHandledSeq(seq);
-    onFocus();
+export function useTemplateFocus(
+  request: TemplateFocusRequest,
+  onFocus: (target: TemplateFocusTarget) => void,
+): void {
+  const [handledSeq, setHandledSeq] = useState(0);
+  if (request.seq !== handledSeq) {
+    setHandledSeq(request.seq);
+    onFocus(request.target);
   }
 }

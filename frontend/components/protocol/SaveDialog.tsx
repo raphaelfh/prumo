@@ -10,8 +10,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
-import {changesOf, removesExclusion} from '@/lib/protocol/changes';
-import {applyEdits} from '@/lib/protocol/fields';
+import {changesOf, removesExclusionInUse} from '@/lib/protocol/changes';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
 import {NOTE_LIMIT} from '@/lib/protocol/rules';
@@ -35,11 +34,10 @@ function SaveForm({doc, onOpenChange, onOutcome}: Omit<SaveDialogProps, 'open' |
   // What is listed is what a save would carry when the dialog opened, by the hook's own rule (clashes
   // and kept fields included); the page is behind a modal until it closes, and a newer read waits.
   const [{changes, notice}] = useState(() => {
-    const {document, screening_began_at} = doc.ledger.read;
     const edits = editsIn(doc.form.getValues(), doc.ledger);
     return {
-      changes: changesOf(edits, document),
-      notice: screening_began_at !== null && removesExclusion(document, applyEdits(document, edits)),
+      changes: changesOf(edits, doc.ledger.read.document),
+      notice: removesExclusionInUse(doc.ledger.read, edits),
     };
   });
   const canSave = changes.length > 0 && !doc.saving;

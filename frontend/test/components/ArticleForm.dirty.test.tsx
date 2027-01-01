@@ -140,7 +140,7 @@ describe('ArticleForm dirty reporting', () => {
         await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
     });
 
-    it('does not report dirty when Escape reverts a row edit', async () => {
+    it('a text still in its box is unsaved, until Escape reverts it', async () => {
         const onDirtyChange = vi.fn();
         render(
             <MemoryRouter>
@@ -156,17 +156,17 @@ describe('ArticleForm dirty reporting', () => {
         );
 
         const titleValue = await screen.findByText('A stored-markdown study');
-        // Precondition: it must have been clean, or "stays clean" is vacuous.
+        // Precondition: it must have been clean.
         await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
 
         await userEvent.click(titleValue);
         const input = screen.getByRole('textbox', {name: 'titleRequired'});
-        await userEvent.type(input, ' revised{Escape}');
+        await userEvent.type(input, ' revised');
+        expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
-        // Give any dirty-reporting effect a chance to run, then confirm it
-        // never fired with true.
+        await userEvent.keyboard('{Escape}');
         await screen.findByText('A stored-markdown study');
-        expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+        expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     });
 
     it('reports clean on a fresh add form', async () => {

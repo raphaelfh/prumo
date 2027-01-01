@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {ProjectContext} from '@/contexts/ProjectContext';
 import {server} from '@/test/mocks/server';
+import type {ProjectSummary} from '@/types/project';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn().mockResolvedValue({data: {session: {access_token: 't'}}})}},
@@ -32,7 +34,9 @@ function view() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
-      <AuditLogView projectId="p1" />
+      <ProjectContext.Provider value={{project: {id: 'p1', name: 'Sepsis'} as ProjectSummary, setProject: vi.fn(), activeTab: 'prisma'}}>
+        <AuditLogView projectId="p1" />
+      </ProjectContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -104,7 +108,8 @@ describe('AuditLogView', () => {
   it('shows an empty state with no rows', async () => {
     server.use(http.get(AUDIT_URL, () => HttpResponse.json({ok: true, data: page([], 0)})));
     view();
-    expect(await screen.findByText(/no recorded activity/i)).toBeInTheDocument();
+    expect(await screen.findByText('No AI or connected app has worked in this project yet.')).toBeInTheDocument();
+    expect(screen.getByText(/What people do in prumo themselves.* is not listed here/)).toBeInTheDocument();
   });
 
   it('pages forward and back', async () => {
@@ -132,7 +137,7 @@ describe('AuditLogView', () => {
       http.get(`${AUDIT_URL}/export`, ({request}) => {
         format = new URL(request.url).searchParams.get('format');
         return new HttpResponse('id,action\ne1,propose_extraction\n', {
-          headers: {'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="audit-p1.csv"'},
+          headers: {'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="audit-log.csv"'},
         });
       }),
     );
@@ -142,7 +147,7 @@ describe('AuditLogView', () => {
     await user.click(screen.getByRole('button', {name: 'Export CSV'}));
     await waitFor(() => expect(triggerDownload).toHaveBeenCalledTimes(1));
     expect(format).toBe('csv');
-    expect(triggerDownload.mock.calls[0][1]).toBe('audit-p1.csv');
+    expect(triggerDownload.mock.calls[0][1]).toBe('sepsis-audit-log.csv');
   });
 
   it('downloads the JSON export, served as octet-stream', async () => {
@@ -150,7 +155,7 @@ describe('AuditLogView', () => {
       http.get(AUDIT_URL, () => HttpResponse.json({ok: true, data: page([ENTRY], 1)})),
       http.get(`${AUDIT_URL}/export`, () =>
         new HttpResponse('[]', {
-          headers: {'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="audit-p1.json"'},
+          headers: {'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="audit-log.json"'},
         })),
     );
     const user = userEvent.setup();
@@ -158,7 +163,7 @@ describe('AuditLogView', () => {
     await screen.findByText('Ana Silva via Claude');
     await user.click(screen.getByRole('button', {name: 'Export JSON'}));
     await waitFor(() => expect(triggerDownload).toHaveBeenCalledTimes(1));
-    expect(triggerDownload.mock.calls[0][1]).toBe('audit-p1.json');
+    expect(triggerDownload.mock.calls[0][1]).toBe('sepsis-audit-log.json');
   });
 
   it('says so when the log is over the export limit', async () => {

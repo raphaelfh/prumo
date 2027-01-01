@@ -107,22 +107,15 @@ async function ensureFieldVisible(page: Page, coord: Coord): Promise<void> {
   await row.scrollIntoViewIfNeeded();
 }
 
-/** The text input for a coord — the placeholder is
- *  `Enter {label.toLowerCase()}` (fieldPlaceholderEnter) and the full label
- *  keeps it unique within the template. (The shadcn Input renders without an
- *  explicit type attribute, so input[type='text'] selectors match nothing.) */
+/** The text input for a coord. */
 function fieldInput(page: Page, coord: Coord) {
-  return page.getByPlaceholder(`Enter ${coord.label.toLowerCase()}`, {
-    exact: true,
-  });
+  return fieldRow(page, coord).getByRole("textbox", { name: coord.label, exact: true });
 }
 
-/** The FieldInput row for a coord — anchored on its input's placeholder. */
+/** The row of a coord: in the review table (extraction) or the form (quality). */
 function fieldRow(page: Page, coord: Coord) {
-  return page
-    .locator("[data-field-row]")
-    .filter({ has: fieldInput(page, coord) })
-    .first();
+  const key = `${coord.instanceId}_${coord.fieldId}`;
+  return page.locator(`[id="review-question-${key}"]`);
 }
 
 /** One /view fetch, shared by every persistence poll in this suite. */
@@ -431,7 +424,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
     // carries the honest link-primary cross-mark. Present on AI coords (row1),
     // absent on the typed coord (row3).
     const fieldTrace1 = row1.getByRole("button", {
-      name: "AI suggestions for this field",
+      name: "AI suggestions for this question",
     });
     await expect(fieldTrace1).toBeVisible();
     await fieldTrace1.click();
@@ -445,7 +438,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
     // Manual chip — and no per-field trace icon.
     await expect(row3.getByText("Manual", { exact: true })).toBeVisible();
     await expect(
-      row3.getByRole("button", { name: "AI suggestions for this field" }),
+      row3.getByRole("button", { name: "AI suggestions for this question" }),
     ).toHaveCount(0);
 
     // (v) Dead affordances stay dead in consensus (D6): no Compare toggle,
@@ -467,7 +460,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
       .locator("td")
       .filter({ hasText: AI_COORD1 })
       .first()
-      .getByRole("button", { name: /publish this reviewer/i })
+      .getByRole("button", { name: /use the answer of this reviewer/i })
       .click();
     await expect(row1.getByText(`from ${REVIEWER_B_NAME}`)).toBeVisible({
       timeout: 15_000,
@@ -646,7 +639,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
 
     // (4) Advance to consensus → materialization converts the bare proposal
     // into Bela's edit decision; the compare table works against real rows
-    // and "Use this value" (select_existing) succeeds on the conflict.
+    // and "Use this answer" (select_existing) succeeds on the conflict.
     const adv = await request.post(
       `${env.apiUrl}/api/v1/runs/${runId}/advance`,
       {
@@ -679,7 +672,7 @@ test.describe("Consensus AI trace (D0→D8 round trip)", () => {
     );
     await expect(conflictRow).toBeVisible();
     await conflictRow
-      .getByRole("button", { name: /publish this reviewer/i })
+      .getByRole("button", { name: /use the answer of this reviewer/i })
       .first()
       .click();
     // The resolved row leaves the default "Needs attention" filter — assert

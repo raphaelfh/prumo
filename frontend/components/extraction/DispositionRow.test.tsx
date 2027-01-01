@@ -27,7 +27,7 @@ function renderRow(
 }
 
 describe('DispositionRow', () => {
-  it('offers "No information" by default and writes the coded marker', async () => {
+  it('offers "Not reported" by default and writes the coded marker', async () => {
     const user = userEvent.setup();
     const onChange = renderRow({});
     await user.click(screen.getByRole('button', { name: 'dispositionNoInformation' }));
@@ -41,7 +41,7 @@ describe('DispositionRow', () => {
     expect(screen.queryByRole('button', { name: 'dispositionNotEvaluated' })).toBeNull();
   });
 
-  it('hides No information when the field opts OUT (migration 0062)', () => {
+  it('hides "Not reported" when the field opts OUT (migration 0062)', () => {
     // PROBAST+AI 2.1.0 carries "NI" as the fifth signaling ANSWER. Rendering
     // the marker too would give one answer two encodings on the same control,
     // which the full-envelope consensus compare reads as a divergence.
@@ -49,7 +49,7 @@ describe('DispositionRow', () => {
     expect(screen.queryByRole('button', { name: 'dispositionNoInformation' })).toBeNull();
   });
 
-  it('keeps No information when the flag is absent — it was universal pre-0062', () => {
+  it('keeps "Not reported" when the flag is absent — it was universal pre-0062', () => {
     renderRow({});
     expect(screen.getByRole('button', { name: 'dispositionNoInformation' })).toBeInTheDocument();
   });
@@ -74,19 +74,27 @@ describe('DispositionRow', () => {
 
   it('the active disposition gets the accepted-style success ring, not just a shade', () => {
     // Consistency with the accepted-suggestion affordance (ring-success) so "selected" is
-    // unmistakable even though the input is blank; the fill is the primitive's aria-pressed one.
+    // unmistakable even though the input is blank.
     renderRow({}, NO_INFO);
     const btn = screen.getByRole('button', { name: /dispositionNoInformation/ });
     expect(btn.className).toContain('ring-success');
     expect(btn).toHaveAttribute('aria-pressed', 'true');
-    expect(btn.className).toContain('aria-pressed:bg-foreground/10');
   });
 
-  it('pulls the first chip out by its own padding so its text sits on the field edge', () => {
+  it('reads as a control: an outlined chip, not grey text', () => {
     renderRow({});
-    const btn = screen.getByRole('button', { name: 'dispositionNoInformation' });
-    expect(btn.className).toContain('first:-ml-2');
-    expect(btn.className).toContain('[@media(pointer:coarse)]:first:-ml-3');
+    expect(screen.getByRole('button', { name: 'dispositionNoInformation' }).className).toMatch(/\bborder\b/);
+  });
+
+  it('read-only: offers nothing, and prints the recorded marker in words', () => {
+    const { container, rerender } = render(
+      <DispositionRow field={{}} value="" onChange={vi.fn()} readOnly />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(<DispositionRow field={{}} value={NO_INFO} onChange={vi.fn()} readOnly />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(container).toHaveTextContent('dispositionNoInformation');
+    expect(container).toHaveTextContent('dispositionActiveHint');
   });
 
   it('uses the named button size rather than a hand-rebuilt one', () => {

@@ -154,7 +154,12 @@ async def _container(db: AsyncSession) -> UUID:
 
 
 async def _instance(
-    db: AsyncSession, entity_type_id: UUID, key_value: str, *, parent: UUID | None = None
+    db: AsyncSession,
+    entity_type_id: UUID,
+    key_value: str,
+    *,
+    parent: UUID | None = None,
+    created_by: UUID = SEED.primary_profile,
 ) -> UUID:
     instance_id = uuid4()
     await db.execute(
@@ -172,7 +177,7 @@ async def _instance(
             "et": entity_type_id,
             "label": key_value,
             "md": json.dumps(stamp({"ai_extracted": True}, key_value)),
-            "usr": SEED.primary_profile,
+            "usr": created_by,
             "parent": parent,
         },
     )

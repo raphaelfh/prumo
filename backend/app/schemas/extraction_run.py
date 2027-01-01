@@ -52,6 +52,19 @@ class CreateDecisionRequest(BaseModel):
         return _reject_client_verification("value", v)
 
 
+class RunCoordinate(BaseModel):
+    """One question of one entry on a run's form."""
+
+    instance_id: UUID
+    field_id: UUID
+
+
+class KeepPublishedRequest(BaseModel):
+    """The questions whose previously published value the caller keeps as their own answer."""
+
+    coordinates: list[RunCoordinate] = Field(min_length=1, max_length=5000)
+
+
 class CreateConsensusRequest(BaseModel):
     instance_id: UUID
     field_id: UUID
@@ -115,6 +128,12 @@ class ReviewerDecisionResponse(BaseModel):
     created_at: datetime
 
 
+class KeepPublishedResponse(BaseModel):
+    """The decisions recorded. A question the caller had answered meanwhile is not among them."""
+
+    decisions: list[ReviewerDecisionResponse]
+
+
 class ConsensusDecisionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -149,13 +168,13 @@ class ConsensusResultResponse(BaseModel):
 
 
 class RunReadyStateResponse(BaseModel):
-    """The "N/M reviewers ready" hint. Advisory only — readiness gates nothing.
+    """Who has finished, of the people this run waits for. Advisory: it gates nothing.
 
-    ``reviewer_count`` is ``max(hitl_config reviewer_count, ready_count)`` so the
-    hint never reads "N of M" with N > M (the configured count is often the inert
-    default of 1). ``reviewers_ready`` is blind-gated (ADR-0012): it carries only
-    the caller's own entry unless the caller is unblinded — the counts stay
-    aggregate."""
+    Expected (``reviewer_count``) are the members whose role is to review, and a
+    manager who answered or finished here; with no reviewer, the managers.
+    ``ready_count`` counts those of them who finished. That a manager did is told
+    only to themselves and to a caller who sees the others' work (ADR-0012), and
+    ``reviewers_ready`` holds only the caller's own entry for everybody else."""
 
     ready_count: int
     reviewer_count: int
@@ -177,7 +196,6 @@ class RunSummaryResponse(BaseModel):
     parameters: dict[str, Any]
     results: dict[str, Any]
     created_at: datetime
-    created_by: UUID
 
 
 class ApproveFinalizeResponse(BaseModel):
@@ -389,10 +407,7 @@ class RunViewResponse(RunDetailResponse):
     entity_types: list[RunViewEntityType]
     current_values: list[RunViewCurrentValue]
     instances: list[RunViewInstance]
-    # Per-reviewer "ready" hint (advisory; see RunReadyStateResponse).
-    # reviewers_ready is blind-gated on peers_revealed: a blind caller gets
-    # only their own entry (enough for the Mark-ready self-check), never peer
-    # ids; the counts stay aggregate.
+    # See RunReadyStateResponse; 0 in a run that is pending or cancelled.
     ready_count: int = 0
     reviewer_count: int = 0
     reviewers_ready: list[UUID] = Field(default_factory=list)
@@ -446,13 +461,11 @@ class RunReviewerProfile(BaseModel):
 
 
 class RunReviewersResponse(BaseModel):
-    """Lookup table {reviewer_id: profile} for the consensus UI.
+    """Who took part in a run, with their names.
 
-    Built from the union of distinct reviewer ids appearing on
-    ProposalRecord (source='human'), ReviewerDecision, and
-    ConsensusDecision rows for the given run. The frontend uses it to
-    render names + avatars instead of raw UUIDs in the consensus
-    panel and the divergence indicators.
+    The distinct people behind its human proposals, reviewer decisions and
+    consensus decisions. Only the caller while the others' work is hidden from
+    them: a name here would tell that a colleague has begun.
     """
 
     reviewers: list[RunReviewerProfile]

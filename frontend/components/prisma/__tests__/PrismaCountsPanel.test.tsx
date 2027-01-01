@@ -28,7 +28,7 @@ const fail = (status: number, code: string) =>
 
 const FT_OFF = {
   ta_included: 1,
-  ta_maybe: 2,
+  ta_maybe: 0,
   reports_assessed: null,
   reports_excluded_by_reason: null,
   reports_included: null,
@@ -303,6 +303,14 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText(/awaiting/i)).toBeNull();
   });
 
+  it('says nothing of reasons when nobody gave one', async () => {
+    const none = {...COUNTS, excluded_by_reason: [], excluded_reasons_differ: 0, excluded_without_reason: 2};
+    server.use(http.get(PRISMA_URL, () => ok(none)));
+    renderPanel();
+    expect(await screen.findByRole('row', {name: 'Records excluded 2'})).toBeInTheDocument();
+    expect(screen.queryByText('No reason given')).toBeNull();
+  });
+
   it('shows the unique-studies line in the counts and in the empty state', async () => {
     const verified = {
       studies_included: 4,
@@ -313,17 +321,17 @@ describe('PrismaCountsPanel', () => {
     server.use(http.get(PRISMA_URL, () => ok({...COUNTS, ...verified})));
     const {unmount} = renderPanel();
     expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
-    expect(screen.getByText('Links verified on Mar 12, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Answered on Mar 12, 2026')).toBeInTheDocument();
     unmount();
     server.use(http.get(PRISMA_URL, () => ok({...EMPTY, ...verified})));
     renderPanel();
     expect(await screen.findByRole('row', {name: 'Unique studies 4'})).toBeInTheDocument();
   });
 
-  it('shows not verified when nothing is screened yet', async () => {
+  it('shows that studies are not counted when nothing is screened yet', async () => {
     server.use(http.get(PRISMA_URL, () => ok(EMPTY)));
     renderPanel();
-    expect(await screen.findByRole('row', {name: 'Unique studies Not verified'})).toBeInTheDocument();
+    expect(await screen.findByRole('row', {name: 'Unique studies Not counted yet'})).toBeInTheDocument();
   });
 
   it('full text off: records included at title/abstract, no maybe line, no reports box', async () => {
@@ -331,10 +339,26 @@ describe('PrismaCountsPanel', () => {
     renderPanel();
 
     expect(await screen.findByRole('row', {name: 'Records included at title/abstract 1'})).toBeInTheDocument();
-    // Without a full-text step a Maybe waits under Second look: it is never "not assessed".
+    // Without a full-text step a Maybe waits under Second look: it is no outcome, and the server counts none.
     expect(screen.queryByText(/Maybe/)).toBeNull();
     expect(screen.queryByRole('heading', {name: 'Full-text screening'})).toBeNull();
     expect(screen.queryByText('Reports included')).toBeNull();
+  });
+
+  it('gives every record screened its place, those marked Maybe and those without an outcome too', async () => {
+    const counts = {...COUNTS, ...FT_ON, screened: 13, screened_decided: 12, excluded: 6, sought_for_retrieval: 6, ta_included: 5};
+    server.use(http.get(PRISMA_URL, () => ok(counts)));
+    renderPanel();
+
+    for (const name of [
+      'Records screened 13',
+      'Records with an outcome 12',
+      'Records excluded 6',
+      'Records included at title/abstract 5',
+      'Records marked Maybe at title/abstract 1',
+    ]) {
+      expect(await screen.findByRole('row', {name})).toBeInTheDocument();
+    }
   });
 
   it('full text on: the reports box ends in Reports included', async () => {

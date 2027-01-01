@@ -208,7 +208,8 @@ export interface paths {
          * @description Register an already-uploaded object and enqueue its parse.
          *
          *     The object must exist in storage at ``storageKey`` with the size sent (422
-         *     otherwise, nothing saved); the stored size is what the row records.
+         *     otherwise, nothing saved); the stored size is what the row records. An object
+         *     registered as a PDF must start as one (422 ``UPLOADED_FILE_NOT_PDF``).
          *
          *     The row is saved whatever the queue does; ``extractionStatus`` is the truth
          *     about the parse (``pending`` when queued, ``parse_failed`` when it could not
@@ -397,8 +398,8 @@ export interface paths {
          */
         post: operations["create_entry_api_v1_extraction_instances_post"];
         /**
-         * Delete several entries of a repeating section
-         * @description All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422.
+         * Delete entries of a repeating section
+         * @description All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422. A manager may delete any entry; anybody else who can review, only entries they added and nobody else has answered in (403 otherwise).
          */
         delete: operations["delete_entries_endpoint_api_v1_extraction_instances_delete"];
         options?: never;
@@ -521,6 +522,67 @@ export interface paths {
          *     reopen endpoint to start a revision.
          */
         post: operations["open_hitl_session_api_v1_hitl_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Invitations
+         * @description The invitations the caller can accept now.
+         */
+        get: operations["my_invitations_api_v1_invitations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{invitation_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Invitation
+         * @description Join the project. 409 `INVITATION_CLOSED` once it expired, was answered or taken back,
+         *     or its sender stopped being a manager.
+         */
+        post: operations["accept_invitation_api_v1_invitations__invitation_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{invitation_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Invitation
+         * @description Say no to the invitation.
+         */
+        post: operations["decline_invitation_api_v1_invitations__invitation_id__decline_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -819,26 +881,6 @@ export interface paths {
         get: operations["ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_id}/articles/match-files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Match Article Files
-         * @description One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.
-         */
-        post: operations["match_article_files_api_v1_projects__project_id__articles_match_files_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1360,6 +1402,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitations
+         * @description The invitations nobody accepted or cancelled yet.
+         */
+        get: operations["list_invitations_api_v1_projects__project_id__invitations_get"];
+        put?: never;
+        /**
+         * Invite
+         * @description Invite an email address, or renew its invitation. prumo sends no e-mail, and the answer
+         *     never says whether the address has an account. 409 `ALREADY_MEMBER` for a present member.
+         */
+        post: operations["invite_api_v1_projects__project_id__invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Invitation
+         * @description Take an invitation back. 409 `INVITATION_CLOSED` once it was accepted.
+         */
+        delete: operations["cancel_invitation_api_v1_projects__project_id__invitations__invitation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/llm-engine": {
         parameters: {
             query?: never;
@@ -1428,6 +1515,50 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Leave Project
+         * @description End the caller's own membership. 409 `LAST_MANAGER` for the only manager.
+         */
+        delete: operations["leave_project_api_v1_projects__project_id__members_me_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description Take a member out of the project. 409 `LAST_MANAGER` when no manager would be left.
+         */
+        delete: operations["remove_member_api_v1_projects__project_id__members__member_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Member Role
+         * @description Give a member another role. 409 `LAST_MANAGER` when no manager would be left.
+         */
+        patch: operations["change_member_role_api_v1_projects__project_id__members__member_id__patch"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/overview": {
@@ -2741,12 +2872,12 @@ export interface paths {
         put?: never;
         /**
          * Create Project Template
-         * @description Create a project template that starts with no sections.
+         * @description Create a project template that starts with one section and no question.
          *
          *     Manager-gated like clone and import below: it deactivates the project's
          *     current extraction template, which is project-wide configuration. Same
          *     response shape as those two — the manager lands in the configuration
-         *     editor on a published, empty v1.
+         *     editor, ready to write the first question.
          */
         post: operations["create_project_template_api_v1_projects__project_id__templates_post"];
         delete?: never;
@@ -3212,12 +3343,10 @@ export interface paths {
          *     version they were assessed under. Manager-gated like the sibling
          *     endpoints — section/field editing is project-wide configuration.
          *
-         *     The single 409 (B-9b0 D1) is the publish-time re-check of the many->one
-         *     cardinality rule: ``error.code`` is a ``TemplatePublishRefusalCode`` and
-         *     ``error.details.section_labels`` names EVERY offending section, ordered
-         *     by ``sort_order``, so the Publish button composes its own sentence
-         *     instead of echoing English prose — and the manager fixes all of them in
-         *     one pass rather than rediscovering the next on each retry.
+         *     A refusal is a 409 whose ``error.code`` is a ``TemplatePublishRefusalCode``.
+         *     ``error.details`` names EVERY offending section (``section_labels``) or
+         *     question (``question_labels``), in form order, so the client composes its own
+         *     sentence and the manager fixes all of them in one pass.
          */
         post: operations["republish_template_version_api_v1_projects__project_id__templates__template_id__republish_version_post"];
         delete?: never;
@@ -3456,6 +3585,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/decisions/keep-published": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep Published
+         * @description Keep what a reopened run published before, as the caller's own decisions.
+         *
+         *     All or nothing. An answer the caller gave meanwhile is never replaced.
+         */
+        post: operations["keep_published_api_v1_runs__run_id__decisions_keep_published_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/ready": {
         parameters: {
             query?: never;
@@ -3471,9 +3622,9 @@ export interface paths {
          *
          *     Advisory only — it never advances the run (the manager opens consensus
          *     manually). Membership-gated AND reviewer-role-gated (a read-only viewer
-         *     cannot mark ready). Returns the "N/M reviewers ready" hint with
-         *     ``reviewers_ready`` scoped to the caller's own entry (this response is the
-         *     caller's toggle echo; an unblinded caller reads the full list via /view).
+         *     cannot mark ready). Returns who has finished as a blinded caller may know
+         *     it (this response is the caller's toggle echo; /view tells the rest to a
+         *     caller who sees the others' work).
          */
         post: operations["mark_run_ready_api_v1_runs__run_id__ready_post"];
         delete?: never;
@@ -3540,16 +3691,11 @@ export interface paths {
         };
         /**
          * List Run Reviewers
-         * @description Display profiles for everyone who participated in the run.
+         * @description Name and picture of everybody who took part in the run.
          *
-         *     Sources of "participation":
-         *       · ProposalRecord with `source='human'` (the proposer's user id)
-         *       · ReviewerDecision (the reviewer's user id)
-         *       · ConsensusDecision (the arbitrator's user id)
-         *
-         *     Returns the union as a list of {id, full_name, avatar_url}. The
-         *     consensus panel and divergence indicators consume this to render
-         *     real names / avatars instead of bare UUIDs.
+         *     Took part: wrote a human proposal, a reviewer decision or a consensus
+         *     decision. While the others' work is hidden from the caller the list holds
+         *     the caller only, or nobody: a name would tell that a colleague has begun.
          */
         get: operations["list_run_reviewers_api_v1_runs__run_id__reviewers_get"];
         put?: never;
@@ -4822,6 +4968,91 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[InvitationAcceptedRead] */
+        ApiResponse_InvitationAcceptedRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["InvitationAcceptedRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[InvitationCancelledRead] */
+        ApiResponse_InvitationCancelledRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["InvitationCancelledRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[InvitationDeclinedRead] */
+        ApiResponse_InvitationDeclinedRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["InvitationDeclinedRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[InvitationRead] */
+        ApiResponse_InvitationRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["InvitationRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[KeepPublishedResponse] */
+        ApiResponse_KeepPublishedResponse_: {
+            /** @description Response data */
+            data?: components["schemas"]["KeepPublishedResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[KeyTermRead] */
         ApiResponse_KeyTermRead_: {
             /** @description Response data */
@@ -4958,10 +5189,27 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[MatchFilesResult] */
-        ApiResponse_MatchFilesResult_: {
+        /** ApiResponse[MemberRemovedRead] */
+        ApiResponse_MemberRemovedRead_: {
             /** @description Response data */
-            data?: components["schemas"]["MatchFilesResult"] | null;
+            data?: components["schemas"]["MemberRemovedRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MemberRoleRead] */
+        ApiResponse_MemberRoleRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["MemberRoleRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6492,6 +6740,26 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[list[InvitationRead]] */
+        ApiResponse_list_InvitationRead__: {
+            /**
+             * Data
+             * @description Response data
+             */
+            data?: components["schemas"]["InvitationRead"][] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[list[LlmConnectionRead]] */
         ApiResponse_list_LlmConnectionRead__: {
             /**
@@ -6499,6 +6767,26 @@ export interface components {
              * @description Response data
              */
             data?: components["schemas"]["LlmConnectionRead"][] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[list[MyInvitationRead]] */
+        ApiResponse_list_MyInvitationRead__: {
+            /**
+             * Data
+             * @description Response data
+             */
+            data?: components["schemas"]["MyInvitationRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6855,8 +7143,23 @@ export interface components {
              * Format: uuid
              */
             article_id: string;
+            /**
+             * Finished By Caller
+             * @description The caller marked their own work on the current run as finished.
+             */
+            finished_by_caller: boolean;
             /** Instances */
             instances: components["schemas"]["ArticleProgressInstanceRead"][];
+            /**
+             * Ready To Compare
+             * @description Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.
+             */
+            ready_to_compare: boolean | null;
+            /**
+             * Stage
+             * @description Stage of the article's current run on this template; null when it has none.
+             */
+            stage: ("pending" | "extract" | "consensus" | "finalized") | null;
             /** Values */
             values: components["schemas"]["ArticleProgressValueRead"][];
         };
@@ -7277,7 +7580,7 @@ export interface components {
         };
         /**
          * CreateProjectTemplateRequest
-         * @description Name a template that starts with no sections; the tree is built after.
+         * @description Name a template that starts with one section; its questions come after.
          *
          *     ``extra="forbid"``: ``is_active``, ``project_id`` and ``created_by`` are
          *     the server's to set — the invariants in ``template_create_service`` are
@@ -7286,12 +7589,6 @@ export interface components {
         CreateProjectTemplateRequest: {
             /** Description */
             description?: string | null;
-            /**
-             * Framework
-             * @default CUSTOM
-             * @enum {string}
-             */
-            framework: "CHARMS" | "PICOS" | "CUSTOM";
             /** Name */
             name: string;
         };
@@ -7803,7 +8100,7 @@ export interface components {
         };
         /**
          * EntryBulkDeleteRequest
-         * @description Delete several entries of a repeating section, all or none.
+         * @description Delete entries of a repeating section, all or none.
          *
          *     ``extra="forbid"`` for the reason every sibling gives: this body is
          *     validated once, in the request cycle.
@@ -8675,56 +8972,6 @@ export interface components {
             total_results?: number | null;
         };
         /**
-         * FileMatchCandidate
-         * @description A full-text report a file may belong to. Nothing about its screening state.
-         */
-        FileMatchCandidate: {
-            /**
-             * Article Id
-             * Format: uuid
-             */
-            article_id: string;
-            /**
-             * Has Main
-             * @description The report already has a MAIN file.
-             */
-            has_main: boolean;
-            /** Title */
-            title: string;
-        };
-        /**
-         * FileMatchItem
-         * @description One picked file: its name (echoed back) and the identifiers read from its metadata.
-         */
-        FileMatchItem: {
-            /** Doi */
-            doi?: string | null;
-            /** Filename */
-            filename: string;
-            /** Pmid */
-            pmid?: string | null;
-        };
-        /**
-         * FileMatchResult
-         * @description ``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.
-         */
-        FileMatchResult: {
-            /** Candidates */
-            candidates: components["schemas"]["FileMatchCandidate"][];
-            /** Filename */
-            filename: string;
-            /**
-             * Index
-             * @description Zero-based position of the file in the request.
-             */
-            index: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "matched" | "ambiguous" | "unmatched";
-        };
-        /**
          * FormRunsRequest
          * @description Request body for POST /api/v1/articles/form-runs.
          *
@@ -8974,6 +9221,97 @@ export interface components {
              * Format: uuid
              */
             templateId: string;
+        };
+        /**
+         * InvitationAcceptedRead
+         * @description The project the person joined.
+         */
+        InvitationAcceptedRead: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+        };
+        /**
+         * InvitationCancelledRead
+         * @description The invitation that was cancelled.
+         */
+        InvitationCancelledRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * InvitationCreate
+         * @description Whom to invite, and as what. Inviting an address again renews its invitation.
+         */
+        InvitationCreate: {
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "manager" | "reviewer" | "viewer" | "consensus";
+        };
+        /**
+         * InvitationDeclinedRead
+         * @description The invitation that was declined.
+         */
+        InvitationDeclinedRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * InvitationRead
+         * @description An invitation as the managers of its project see it. It never says whether the address
+         *     has an account. `inviter_left`: whoever sent it is not a manager any more.
+         */
+        InvitationRead: {
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "manager" | "reviewer" | "viewer" | "consensus";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "expired" | "declined" | "inviter_left";
+        };
+        /**
+         * KeepPublishedRequest
+         * @description The questions whose previously published value the caller keeps as their own answer.
+         */
+        KeepPublishedRequest: {
+            /** Coordinates */
+            coordinates: components["schemas"]["RunCoordinate"][];
+        };
+        /**
+         * KeepPublishedResponse
+         * @description The decisions recorded. A question the caller had answered meanwhile is not among them.
+         */
+        KeepPublishedResponse: {
+            /** Decisions */
+            decisions: components["schemas"]["ReviewerDecisionResponse"][];
         };
         /**
          * KeyTermAdd
@@ -9460,18 +9798,43 @@ export interface components {
              */
             ready: boolean;
         };
-        /** MatchFilesRequest */
-        MatchFilesRequest: {
-            /** Files */
-            files: components["schemas"]["FileMatchItem"][];
-        };
-        /** MatchFilesResult */
-        MatchFilesResult: {
+        /**
+         * MemberRemovedRead
+         * @description The membership that ended.
+         */
+        MemberRemovedRead: {
             /**
-             * Results
-             * @description One entry per requested file, in request order.
+             * Id
+             * Format: uuid
              */
-            results: components["schemas"]["FileMatchResult"][];
+            id: string;
+        };
+        /**
+         * MemberRoleRead
+         * @description The membership as stored.
+         */
+        MemberRoleRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "manager" | "reviewer" | "viewer" | "consensus";
+        };
+        /**
+         * MemberRoleUpdate
+         * @description The role a member gets.
+         */
+        MemberRoleUpdate: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "manager" | "reviewer" | "viewer" | "consensus";
         };
         /**
          * MeshHeadingHit
@@ -9944,6 +10307,8 @@ export interface components {
             every_search_has_query?: boolean;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
+            /** @description Always sent; null only from an older API. */
+            forms?: components["schemas"]["MethodsForms"] | null;
             full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
@@ -9981,6 +10346,83 @@ export interface components {
              * @description Retired; always null.
              */
             title_abstract_reviewers?: null;
+        };
+        /**
+         * MethodsForm
+         * @description One active form, over the reports of the review whose answers are published.
+         */
+        MethodsForm: {
+            /** Ai Models */
+            ai_models: string[];
+            /**
+             * Ai Reports
+             * @description Of `published`, those in which an AI suggested answers.
+             */
+            ai_reports: number;
+            /**
+             * By One
+             * @description Of them, those in which one person gave answers.
+             */
+            by_one: number;
+            /**
+             * By Two
+             * @description Those in which two or more people did. In neither figure when nobody's own answer is stored.
+             */
+            by_two: number;
+            /**
+             * Differed
+             * @description Of them, those with differing answers.
+             */
+            differed: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "extraction" | "quality_assessment";
+            /** Name */
+            name: string;
+            /**
+             * Published
+             * @description Reports with published answers, as an export counts them.
+             */
+            published: number;
+            /**
+             * Questions By Two
+             * @description Questions that two or more people answered in the same report.
+             */
+            questions_by_two: number;
+            /**
+             * Settled By Answerer
+             * @description Of `differed`, those settled by one of the people who answered.
+             */
+            settled_by_answerer: number;
+            /**
+             * Settled By Other
+             * @description Those settled by somebody who had not answered.
+             */
+            settled_by_other: number;
+            /**
+             * Versions
+             * @description The form's versions behind the answers, ascending.
+             */
+            versions: number[];
+        };
+        /**
+         * MethodsForms
+         * @description Data extraction and quality assessment. Nothing in it is about a report whose answers are
+         *     not published, beyond how many reports the review has.
+         */
+        MethodsForms: {
+            /**
+             * Forms
+             * @description Active forms with a published report, extraction first.
+             */
+            forms: components["schemas"]["MethodsForm"][];
+            /**
+             * In Review
+             * @description Included reports and those selected outside prumo; every record while screening is not set up.
+             */
+            in_review: number;
         };
         /**
          * MethodsPhaseFacts
@@ -10106,6 +10548,33 @@ export interface components {
              * @description Those of them that somebody put in use.
              */
             used: number;
+        };
+        /**
+         * MyInvitationRead
+         * @description An invitation the signed-in person can answer now.
+         */
+        MyInvitationRead: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invited By Email */
+            invited_by_email: string | null;
+            /** Invited By Name */
+            invited_by_name: string | null;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "manager" | "reviewer" | "viewer" | "consensus";
         };
         /**
          * NearbyTerm
@@ -10416,7 +10885,7 @@ export interface components {
             enabled: boolean;
             /**
              * Missing Pdfs
-             * @description Full-text reports without a MAIN file; null when off.
+             * @description Full-text reports with no outcome yet and no MAIN file; null when off.
              */
             missing_pdfs: number | null;
             /** @description Null when full text is off. */
@@ -10424,6 +10893,11 @@ export interface components {
         };
         /** OverviewNextAction */
         OverviewNextAction: {
+            /**
+             * Count
+             * @description What the action is about, as a number; null when it has none.
+             */
+            count?: number | null;
             /**
              * Href
              * @description App-relative query string, e.g. ``?tab=articles``.
@@ -10434,10 +10908,15 @@ export interface components {
              * @description Copy key the client maps to a label.
              * @enum {string}
              */
-            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
+            label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "publish_form" | "extract_reports" | "publish_extraction" | "choose_quality_tool" | "assess_reports" | "publish_quality" | "open_reporting";
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
+            /**
+             * Answered By You
+             * @description Records the caller answered: their own count, which says nothing of a colleague's answer.
+             */
+            answered_by_you?: number;
             /**
              * Conflicts For You
              * @description Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.
@@ -10478,6 +10957,11 @@ export interface components {
              */
             needed_total: number;
             /**
+             * Question Written
+             * @description Whether an element of the question has a text.
+             */
+            question_written?: boolean;
+            /**
              * To Register
              * @description Fields needed only to register the review and still short.
              */
@@ -10485,19 +10969,37 @@ export interface components {
         };
         /** OverviewReferences */
         OverviewReferences: {
-            /** Removed Duplicates */
+            /**
+             * Duplicate Groups
+             * @description Groups of possible copies that wait for an answer; null for who may not answer them.
+             */
+            duplicate_groups?: number | null;
+            /**
+             * Identified
+             * @description What every search and import found: the PRISMA identification figure.
+             */
+            identified?: number;
+            /**
+             * Removed Duplicates
+             * @description Of `identified`, the copies: merged on import or removed later. The PRISMA figure.
+             */
             removed_duplicates: number;
             /**
              * Total
              * @description Every article of the project, removed duplicates included.
              */
             total: number;
+            /**
+             * Unique
+             * @description `identified` without the copies: the records to review.
+             */
+            unique?: number;
         };
         /** OverviewScreening */
         OverviewScreening: {
             /** Configured */
             configured: boolean;
-            /** @description Null while screening is not set up. */
+            /** @description Null while nobody chose who decides, but for a reviewer whose first answer may start it. */
             title_abstract: components["schemas"]["OverviewPhase"] | null;
         };
         /** OverviewStage */
@@ -12901,6 +13403,12 @@ export interface components {
             global_key_available: boolean;
             /** Id */
             id: string;
+            /**
+             * Is Default
+             * @description A project runs on this provider until somebody chooses another engine.
+             * @default false
+             */
+            is_default: boolean;
             /** Key Optional */
             key_optional: boolean;
             /** Label */
@@ -13132,7 +13640,7 @@ export interface components {
             instrument: string | null;
             /**
              * Overall Labels
-             * @description Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.
+             * @description Column names of the overall judgments: the template's derived overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`.
              */
             overall_labels: string[];
             /** Rows */
@@ -13673,6 +14181,22 @@ export interface components {
              */
             sync_run_id: string;
         };
+        /**
+         * RunCoordinate
+         * @description One question of one entry on a run's form.
+         */
+        RunCoordinate: {
+            /**
+             * Field Id
+             * Format: uuid
+             */
+            field_id: string;
+            /**
+             * Instance Id
+             * Format: uuid
+             */
+            instance_id: string;
+        };
         /** RunDetailResponse */
         RunDetailResponse: {
             /** Consensus Decisions */
@@ -13692,13 +14216,13 @@ export interface components {
         };
         /**
          * RunReadyStateResponse
-         * @description The "N/M reviewers ready" hint. Advisory only — readiness gates nothing.
+         * @description Who has finished, of the people this run waits for. Advisory: it gates nothing.
          *
-         *     ``reviewer_count`` is ``max(hitl_config reviewer_count, ready_count)`` so the
-         *     hint never reads "N of M" with N > M (the configured count is often the inert
-         *     default of 1). ``reviewers_ready`` is blind-gated (ADR-0012): it carries only
-         *     the caller's own entry unless the caller is unblinded — the counts stay
-         *     aggregate.
+         *     Expected (``reviewer_count``) are the members whose role is to review, and a
+         *     manager who answered or finished here; with no reviewer, the managers.
+         *     ``ready_count`` counts those of them who finished. That a manager did is told
+         *     only to themselves and to a caller who sees the others' work (ADR-0012), and
+         *     ``reviewers_ready`` holds only the caller's own entry for everybody else.
          */
         RunReadyStateResponse: {
             /** Ready Count */
@@ -13725,13 +14249,11 @@ export interface components {
         };
         /**
          * RunReviewersResponse
-         * @description Lookup table {reviewer_id: profile} for the consensus UI.
+         * @description Who took part in a run, with their names.
          *
-         *     Built from the union of distinct reviewer ids appearing on
-         *     ProposalRecord (source='human'), ReviewerDecision, and
-         *     ConsensusDecision rows for the given run. The frontend uses it to
-         *     render names + avatars instead of raw UUIDs in the consensus
-         *     panel and the divergence indicators.
+         *     The distinct people behind its human proposals, reviewer decisions and
+         *     consensus decisions. Only the caller while the others' work is hidden from
+         *     them: a name here would tell that a colleague has begun.
          */
         RunReviewersResponse: {
             /** Reviewers */
@@ -13749,11 +14271,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /**
-             * Created By
-             * Format: uuid
-             */
-            created_by: string;
             /** Hitl Config Snapshot */
             hitl_config_snapshot: {
                 [key: string]: unknown;
@@ -15192,6 +15709,11 @@ export interface components {
              * @default false
              */
             settled_by_me: boolean;
+            /**
+             * Settled By Name
+             * @description Who recorded what was agreed, for a caller who sees the answers of the record. Null when nobody did, or their profile has no name.
+             */
+            settled_by_name?: string | null;
         };
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {
@@ -17432,13 +17954,11 @@ export interface components {
          *     endpoint's private outcome. Slice-local codes stay slice-local so the
          *     global contract does not grow a member per feature.
          *
-         *     One member today, and an enum rather than a bare literal so the
-         *     generated client already branches on a closed set — Publish has exactly
-         *     one refusal that can reach it (``PendingConfigDraftError`` fires only
-         *     under ``fail_if_pending_draft``, which only the clone service passes).
+         *     ``PendingConfigDraftError`` has no member: it fires only under
+         *     ``fail_if_pending_draft``, which only the clone service passes.
          * @enum {string}
          */
-        TemplatePublishRefusalCode: "PUBLISH_BLOCKED_BY_MULTI_ENTRY" | "PUBLISH_DIFF_DRIFTED" | "PUBLISH_MISSING_ACKNOWLEDGEMENT";
+        TemplatePublishRefusalCode: "PUBLISH_BLOCKED_BY_MULTI_ENTRY" | "PUBLISH_DIFF_DRIFTED" | "PUBLISH_MISSING_ACKNOWLEDGEMENT" | "PUBLISH_CHOICE_WITHOUT_OPTIONS";
         /**
          * TemplatePublishRefusalDetails
          * @description The ``error.details`` payload of a publish refusal (B-9b0 D2).
@@ -17448,13 +17968,15 @@ export interface components {
          *     heap row, so one name out of several was reported at random and the
          *     manager had to publish-read-fix-publish to find the rest.
          *
-         *     One model across all three codes rather than a discriminated union: the
+         *     One model across all the codes rather than a discriminated union: the
          *     generated client already branches on ``code``, and three near-empty
          *     payload models would buy nothing but three more names.
          */
         TemplatePublishRefusalDetails: {
             /** Fingerprint */
             fingerprint?: string | null;
+            /** Question Labels */
+            question_labels?: string[];
             /** Row Ids */
             row_ids?: string[];
             /** Section Labels */
@@ -17478,6 +18000,35 @@ export interface components {
          */
         TemplatePublishRefusalResponse: {
             error: components["schemas"]["TemplatePublishRefusalError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
+        /**
+         * TemplateStructureRefusalCode
+         * @description Why a write to a question or a section was refused (409).
+         * @enum {string}
+         */
+        TemplateStructureRefusalCode: "DUPLICATE_FIELD_NAME" | "DUPLICATE_ENTITY_KEY" | "FIELD_IN_USE" | "SECTION_IN_USE" | "SECTION_CARDINALITY_IN_USE";
+        /** TemplateStructureRefusalError */
+        TemplateStructureRefusalError: {
+            /** Code */
+            code: components["schemas"]["TemplateStructureRefusalCode"] | components["schemas"]["TemplateDraftLockRefusalCode"];
+            details?: components["schemas"]["TemplateDraftLockRefusalDetails"] | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * TemplateStructureRefusalResponse
+         * @description A refusal a retry cannot change. A write that only lost a race is a
+         *     409 too, with the code ``HTTP_ERROR`` and a message that says to try again.
+         */
+        TemplateStructureRefusalResponse: {
+            error: components["schemas"]["TemplateStructureRefusalError"];
             /**
              * Ok
              * @default false
@@ -17666,22 +18217,13 @@ export interface components {
         };
         /**
          * TestConnectionResponse
-         * @description Connection test response.
+         * @description Whether the saved credentials can read the saved library, and if not, why.
          */
         TestConnectionResponse: {
-            /**
-             * Access
-             * @default {}
-             */
-            access: {
-                [key: string]: unknown;
-            };
-            /** Error */
-            error?: string | null;
+            /** Problem */
+            problem?: ("not_configured" | "key_refused" | "other_user" | "no_library_access" | "no_answer") | null;
             /** Success */
             success: boolean;
-            /** User Id */
-            user_id?: string | null;
             /** User Name */
             user_name?: string | null;
         };
@@ -18200,7 +18742,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No object exists in storage at the given key */
+            /** @description No object exists in storage at the given key, or it is registered as a PDF and is none */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -18739,6 +19281,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_OpenHITLSessionResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_invitations_api_v1_invitations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_MyInvitationRead__"];
+                };
+            };
+        };
+    };
+    accept_invitation_api_v1_invitations__invitation_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InvitationAcceptedRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_invitation_api_v1_invitations__invitation_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InvitationDeclinedRead_"];
                 };
             };
             /** @description Validation Error */
@@ -19550,53 +20174,6 @@ export interface operations {
                 content?: never;
             };
             /** @description The hash is not 64 lower-case hexadecimal digits */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    match_article_files_api_v1_projects__project_id__articles_match_files_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MatchFilesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_MatchFilesResult_"];
-                };
-            };
-            /** @description A member without a reviewer-capable role (a viewer) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not a member of the project, or no such project */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No files, more than 200, a blank file name, or an unknown or oversized field */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -20937,6 +21514,104 @@ export interface operations {
             };
         };
     };
+    list_invitations_api_v1_projects__project_id__invitations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_InvitationRead__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_api_v1_projects__project_id__invitations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InvitationRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_invitation_api_v1_projects__project_id__invitations__invitation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InvitationCancelledRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_llm_engine_api_v1_projects__project_id__llm_engine_get: {
         parameters: {
             query?: never;
@@ -21091,6 +21766,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ManagerReviewVisibilityRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_project_api_v1_projects__project_id__members_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MemberRemovedRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_api_v1_projects__project_id__members__member_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MemberRemovedRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_member_role_api_v1_projects__project_id__members__member_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MemberRoleRead_"];
                 };
             };
             /** @description Validation Error */
@@ -25470,6 +26244,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldRead_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25506,6 +26289,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldReorderResponse_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25537,6 +26329,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldDeleteResponse_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
@@ -25576,6 +26377,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldRead_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25611,6 +26421,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_TemplateFieldRead_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
@@ -25771,6 +26590,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_SectionRead_"];
                 };
             };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -25802,6 +26630,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_SectionDeleteResponse_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
@@ -25839,6 +26676,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_SectionRead_"];
+                };
+            };
+            /** @description Refused: the draft is held, a name or key is taken, or work is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateStructureRefusalResponse"];
                 };
             };
             /** @description Validation Error */
@@ -26104,6 +26950,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ReviewerDecisionResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_published_api_v1_runs__run_id__decisions_keep_published_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepPublishedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeepPublishedResponse_"];
                 };
             };
             /** @description Validation Error */

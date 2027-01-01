@@ -4,10 +4,10 @@
  */
 import {X} from 'lucide-react';
 import {useId, useRef, type ReactNode, type Ref} from 'react';
-import {Link} from 'react-router';
 
 import {EngineProblem} from '@/components/ai/EngineProblem';
 import {IconButton} from '@/components/patterns/IconButton';
+import {EligibilityLink} from '@/components/protocol/EligibilityLink';
 import {Button} from '@/components/ui/button';
 import {useFocusFollows} from '@/hooks/screening/useFocusFollows';
 import type {TermPanel} from '@/hooks/screening/useTermPanel';
@@ -225,7 +225,7 @@ function Missing({what, projectId}: {what: NonNullable<TermSuggestionsRead['miss
       </p>
       {isManager && (
         <Button asChild variant="outline" size="sm">
-          <Link to={`/projects/${projectId}?tab=protocol&section=eligibility`}>{t('keyTerms', 'openProtocol')}</Link>
+          <EligibilityLink>{t('keyTerms', 'openProtocol')}</EligibilityLink>
         </Button>
       )}
     </>

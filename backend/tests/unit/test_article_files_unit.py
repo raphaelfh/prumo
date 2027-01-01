@@ -23,6 +23,7 @@ from app.services.article_file_service import (
     ArticleFileService,
     ParseEnqueueError,
     StorageUnavailableError,
+    UploadedFileNotPdfError,
     UploadedObjectMissingError,
     UploadedObjectSizeMismatchError,
 )
@@ -65,9 +66,10 @@ def _make_service():
 # --------------------------------------------------------------------------
 
 
-def _storage(size: int | None) -> MagicMock:
+def _storage(size: int | None, head: bytes = b"%PDF-1.7") -> MagicMock:
     storage = MagicMock()
     storage.object_size = AsyncMock(return_value=size)
+    storage.read_head = AsyncMock(return_value=head)
     return storage
 
 
@@ -114,6 +116,63 @@ async def test_register_uploaded_file_refuses_a_size_that_differs_and_writes_not
         )
     assert exc.value.status_code == 422
     svc._repo.create.assert_not_awaited()
+    db.commit.assert_not_awaited()
+
+
+async def _register(svc: ArticleFileService, storage: MagicMock, *, file_type: str = "PDF"):
+    return await svc.register_uploaded_file(
+        project_id=uuid4(),
+        article_id=uuid4(),
+        storage_key="p/a/f.pdf",
+        file_type=file_type,
+        original_filename="f.pdf",
+        bytes_=6,
+        file_role="MAIN",
+        user_id="u",
+        trace_id=None,
+        storage=storage,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("file_type", ["PDF", "application/pdf"])
+async def test_register_uploaded_file_refuses_a_pdf_that_is_none_and_writes_nothing(
+    file_type: str,
+) -> None:
+    svc, db = _make_service()
+    storage = _storage(6, head=b"<html><body>Sign in to read</body></html>")
+    with patch(_INGEST) as ingest, pytest.raises(UploadedFileNotPdfError) as exc:
+        await _register(svc, storage, file_type=file_type)
+    assert (exc.value.status_code, exc.value.code) == (422, "UPLOADED_FILE_NOT_PDF")
+    svc._repo.create.assert_not_awaited()
+    db.commit.assert_not_awaited()
+    ingest.return_value.enqueue_parse_at_ingest.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_register_uploaded_file_takes_a_pdf_with_something_before_its_header() -> None:
+    svc, _ = _make_service()
+    with patch(_INGEST):
+        result = await _register(svc, _storage(6, head=b"\r\n\r\n%PDF-1.4"))
+    assert result.file_type == "PDF"
+
+
+@pytest.mark.asyncio
+async def test_register_uploaded_file_reads_nothing_of_a_file_that_claims_to_be_no_pdf() -> None:
+    svc, _ = _make_service()
+    storage = _storage(6, head=b"a,b,c")
+    with patch(_INGEST):
+        await _register(svc, storage, file_type="CSV")
+    storage.read_head.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_register_uploaded_file_an_unread_start_is_503_not_a_bad_pdf() -> None:
+    svc, db = _make_service()
+    storage = _storage(6)
+    storage.read_head = AsyncMock(side_effect=StorageError("down"))
+    with patch(_INGEST), pytest.raises(StorageUnavailableError):
+        await _register(svc, storage)
     db.commit.assert_not_awaited()
 
 

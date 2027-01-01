@@ -2870,6 +2870,246 @@
         "title": "ApiResponse[ImportRunRead]",
         "type": "object"
       },
+      "ApiResponse_InvitationAcceptedRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvitationAcceptedRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[InvitationAcceptedRead]",
+        "type": "object"
+      },
+      "ApiResponse_InvitationCancelledRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvitationCancelledRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[InvitationCancelledRead]",
+        "type": "object"
+      },
+      "ApiResponse_InvitationDeclinedRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvitationDeclinedRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[InvitationDeclinedRead]",
+        "type": "object"
+      },
+      "ApiResponse_InvitationRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvitationRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[InvitationRead]",
+        "type": "object"
+      },
+      "ApiResponse_KeepPublishedResponse_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeepPublishedResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[KeepPublishedResponse]",
+        "type": "object"
+      },
       "ApiResponse_KeyTermRead_": {
         "properties": {
           "data": {
@@ -3254,12 +3494,12 @@
         "title": "ApiResponse[ManagerReviewVisibilityRead]",
         "type": "object"
       },
-      "ApiResponse_MatchFilesResult_": {
+      "ApiResponse_MemberRemovedRead_": {
         "properties": {
           "data": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MatchFilesResult"
+                "$ref": "#/components/schemas/MemberRemovedRead"
               },
               {
                 "type": "null"
@@ -3299,7 +3539,55 @@
         "required": [
           "ok"
         ],
-        "title": "ApiResponse[MatchFilesResult]",
+        "title": "ApiResponse[MemberRemovedRead]",
+        "type": "object"
+      },
+      "ApiResponse_MemberRoleRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRoleRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[MemberRoleRead]",
         "type": "object"
       },
       "ApiResponse_MeshHeadingRead_": {
@@ -7568,6 +7856,58 @@
         "title": "ApiResponse[list[GlobalTemplateSummaryRead]]",
         "type": "object"
       },
+      "ApiResponse_list_InvitationRead__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InvitationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data",
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[list[InvitationRead]]",
+        "type": "object"
+      },
       "ApiResponse_list_LlmConnectionRead__": {
         "properties": {
           "data": {
@@ -7618,6 +7958,58 @@
           "ok"
         ],
         "title": "ApiResponse[list[LlmConnectionRead]]",
+        "type": "object"
+      },
+      "ApiResponse_list_MyInvitationRead__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MyInvitationRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data",
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[list[MyInvitationRead]]",
         "type": "object"
       },
       "ApiResponse_list_OAuthConnectionRead__": {
@@ -8418,12 +8810,47 @@
             "title": "Article Id",
             "type": "string"
           },
+          "finished_by_caller": {
+            "description": "The caller marked their own work on the current run as finished.",
+            "title": "Finished By Caller",
+            "type": "boolean"
+          },
           "instances": {
             "items": {
               "$ref": "#/components/schemas/ArticleProgressInstanceRead"
             },
             "title": "Instances",
             "type": "array"
+          },
+          "ready_to_compare": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.",
+            "title": "Ready To Compare"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "extract",
+                  "consensus",
+                  "finalized"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stage of the article's current run on this template; null when it has none.",
+            "title": "Stage"
           },
           "values": {
             "items": {
@@ -8435,6 +8862,9 @@
         },
         "required": [
           "article_id",
+          "stage",
+          "finished_by_caller",
+          "ready_to_compare",
           "instances",
           "values"
         ],
@@ -9400,7 +9830,7 @@
       },
       "CreateProjectTemplateRequest": {
         "additionalProperties": false,
-        "description": "Name a template that starts with no sections; the tree is built after.\n\n``extra=\"forbid\"``: ``is_active``, ``project_id`` and ``created_by`` are\nthe server's to set \u2014 the invariants in ``template_create_service`` are\nexactly what a client-supplied field set would break.",
+        "description": "Name a template that starts with one section; its questions come after.\n\n``extra=\"forbid\"``: ``is_active``, ``project_id`` and ``created_by`` are\nthe server's to set \u2014 the invariants in ``template_create_service`` are\nexactly what a client-supplied field set would break.",
         "properties": {
           "description": {
             "anyOf": [
@@ -9413,16 +9843,6 @@
               }
             ],
             "title": "Description"
-          },
-          "framework": {
-            "default": "CUSTOM",
-            "enum": [
-              "CHARMS",
-              "PICOS",
-              "CUSTOM"
-            ],
-            "title": "Framework",
-            "type": "string"
           },
           "name": {
             "maxLength": 100,
@@ -10496,7 +10916,7 @@
       },
       "EntryBulkDeleteRequest": {
         "additionalProperties": false,
-        "description": "Delete several entries of a repeating section, all or none.\n\n``extra=\"forbid\"`` for the reason every sibling gives: this body is\nvalidated once, in the request cycle.\n\nThe list is non-empty and DISTINCT. A duplicate id is refused rather than\nde-duplicated because ``deleted`` would then over-report \u2014 the caller\nnamed one row twice and the count would say two, which is exactly the\nnumber a confirmation dialog shows back to the reviewer.",
+        "description": "Delete entries of a repeating section, all or none.\n\n``extra=\"forbid\"`` for the reason every sibling gives: this body is\nvalidated once, in the request cycle.\n\nThe list is non-empty and DISTINCT. A duplicate id is refused rather than\nde-duplicated because ``deleted`` would then over-report \u2014 the caller\nnamed one row twice and the count would say two, which is exactly the\nnumber a confirmation dialog shows back to the reviewer.",
         "properties": {
           "articleId": {
             "format": "uuid",
@@ -12372,112 +12792,6 @@
         "title": "FetchItemsResponse",
         "type": "object"
       },
-      "FileMatchCandidate": {
-        "description": "A full-text report a file may belong to. Nothing about its screening state.",
-        "properties": {
-          "article_id": {
-            "format": "uuid",
-            "title": "Article Id",
-            "type": "string"
-          },
-          "has_main": {
-            "description": "The report already has a MAIN file.",
-            "title": "Has Main",
-            "type": "boolean"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "article_id",
-          "title",
-          "has_main"
-        ],
-        "title": "FileMatchCandidate",
-        "type": "object"
-      },
-      "FileMatchItem": {
-        "additionalProperties": false,
-        "description": "One picked file: its name (echoed back) and the identifiers read from its metadata.",
-        "properties": {
-          "doi": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Doi"
-          },
-          "filename": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Filename",
-            "type": "string"
-          },
-          "pmid": {
-            "anyOf": [
-              {
-                "maxLength": 50,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pmid"
-          }
-        },
-        "required": [
-          "filename"
-        ],
-        "title": "FileMatchItem",
-        "type": "object"
-      },
-      "FileMatchResult": {
-        "description": "``candidates`` holds one report when ``matched``, two or more when ``ambiguous``, none when ``unmatched``.",
-        "properties": {
-          "candidates": {
-            "items": {
-              "$ref": "#/components/schemas/FileMatchCandidate"
-            },
-            "title": "Candidates",
-            "type": "array"
-          },
-          "filename": {
-            "title": "Filename",
-            "type": "string"
-          },
-          "index": {
-            "description": "Zero-based position of the file in the request.",
-            "minimum": 0.0,
-            "title": "Index",
-            "type": "integer"
-          },
-          "status": {
-            "enum": [
-              "matched",
-              "ambiguous",
-              "unmatched"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "index",
-          "filename",
-          "status",
-          "candidates"
-        ],
-        "title": "FileMatchResult",
-        "type": "object"
-      },
       "FormRunsRequest": {
         "description": "Request body for POST /api/v1/articles/form-runs.\n\nResolves the latest relevant run for each article_id in the batch.\n``project_id`` is used for BOLA enforcement.",
         "properties": {
@@ -13048,6 +13362,163 @@
           "templateId"
         ],
         "title": "InstanceIdentityUpdateRequest",
+        "type": "object"
+      },
+      "InvitationAcceptedRead": {
+        "description": "The project the person joined.",
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "InvitationAcceptedRead",
+        "type": "object"
+      },
+      "InvitationCancelledRead": {
+        "description": "The invitation that was cancelled.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "InvitationCancelledRead",
+        "type": "object"
+      },
+      "InvitationCreate": {
+        "additionalProperties": false,
+        "description": "Whom to invite, and as what. Inviting an address again renews its invitation.",
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "manager",
+              "reviewer",
+              "viewer",
+              "consensus"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "InvitationCreate",
+        "type": "object"
+      },
+      "InvitationDeclinedRead": {
+        "description": "The invitation that was declined.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "InvitationDeclinedRead",
+        "type": "object"
+      },
+      "InvitationRead": {
+        "description": "An invitation as the managers of its project see it. It never says whether the address\nhas an account. `inviter_left`: whoever sent it is not a manager any more.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "manager",
+              "reviewer",
+              "viewer",
+              "consensus"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "expired",
+              "declined",
+              "inviter_left"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "status",
+          "expires_at"
+        ],
+        "title": "InvitationRead",
+        "type": "object"
+      },
+      "KeepPublishedRequest": {
+        "description": "The questions whose previously published value the caller keeps as their own answer.",
+        "properties": {
+          "coordinates": {
+            "items": {
+              "$ref": "#/components/schemas/RunCoordinate"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Coordinates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "coordinates"
+        ],
+        "title": "KeepPublishedRequest",
+        "type": "object"
+      },
+      "KeepPublishedResponse": {
+        "description": "The decisions recorded. A question the caller had answered meanwhile is not among them.",
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewerDecisionResponse"
+            },
+            "title": "Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "KeepPublishedResponse",
         "type": "object"
       },
       "KeyTermAdd": {
@@ -14246,40 +14717,66 @@
         "title": "MarkReadyRequest",
         "type": "object"
       },
-      "MatchFilesRequest": {
-        "additionalProperties": false,
+      "MemberRemovedRead": {
+        "description": "The membership that ended.",
         "properties": {
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/FileMatchItem"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Files",
-            "type": "array"
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
           }
         },
         "required": [
-          "files"
+          "id"
         ],
-        "title": "MatchFilesRequest",
+        "title": "MemberRemovedRead",
         "type": "object"
       },
-      "MatchFilesResult": {
+      "MemberRoleRead": {
+        "description": "The membership as stored.",
         "properties": {
-          "results": {
-            "description": "One entry per requested file, in request order.",
-            "items": {
-              "$ref": "#/components/schemas/FileMatchResult"
-            },
-            "title": "Results",
-            "type": "array"
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "manager",
+              "reviewer",
+              "viewer",
+              "consensus"
+            ],
+            "title": "Role",
+            "type": "string"
           }
         },
         "required": [
-          "results"
+          "id",
+          "role"
         ],
-        "title": "MatchFilesResult",
+        "title": "MemberRoleRead",
+        "type": "object"
+      },
+      "MemberRoleUpdate": {
+        "additionalProperties": false,
+        "description": "The role a member gets.",
+        "properties": {
+          "role": {
+            "enum": [
+              "manager",
+              "reviewer",
+              "viewer",
+              "consensus"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "MemberRoleUpdate",
         "type": "object"
       },
       "MeshHeadingHit": {
@@ -15226,6 +15723,17 @@
             "title": "External Groups",
             "type": "array"
           },
+          "forms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsForms"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Always sent; null only from an older API."
+          },
           "full_text": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
           },
@@ -15338,6 +15846,118 @@
           "searches_without_records"
         ],
         "title": "MethodsFactsRead",
+        "type": "object"
+      },
+      "MethodsForm": {
+        "description": "One active form, over the reports of the review whose answers are published.",
+        "properties": {
+          "ai_models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Models",
+            "type": "array"
+          },
+          "ai_reports": {
+            "description": "Of `published`, those in which an AI suggested answers.",
+            "title": "Ai Reports",
+            "type": "integer"
+          },
+          "by_one": {
+            "description": "Of them, those in which one person gave answers.",
+            "title": "By One",
+            "type": "integer"
+          },
+          "by_two": {
+            "description": "Those in which two or more people did. In neither figure when nobody's own answer is stored.",
+            "title": "By Two",
+            "type": "integer"
+          },
+          "differed": {
+            "description": "Of them, those with differing answers.",
+            "title": "Differed",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "extraction",
+              "quality_assessment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "published": {
+            "description": "Reports with published answers, as an export counts them.",
+            "title": "Published",
+            "type": "integer"
+          },
+          "questions_by_two": {
+            "description": "Questions that two or more people answered in the same report.",
+            "title": "Questions By Two",
+            "type": "integer"
+          },
+          "settled_by_answerer": {
+            "description": "Of `differed`, those settled by one of the people who answered.",
+            "title": "Settled By Answerer",
+            "type": "integer"
+          },
+          "settled_by_other": {
+            "description": "Those settled by somebody who had not answered.",
+            "title": "Settled By Other",
+            "type": "integer"
+          },
+          "versions": {
+            "description": "The form's versions behind the answers, ascending.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "versions",
+          "published",
+          "by_one",
+          "by_two",
+          "questions_by_two",
+          "differed",
+          "settled_by_answerer",
+          "settled_by_other",
+          "ai_reports",
+          "ai_models"
+        ],
+        "title": "MethodsForm",
+        "type": "object"
+      },
+      "MethodsForms": {
+        "description": "Data extraction and quality assessment. Nothing in it is about a report whose answers are\nnot published, beyond how many reports the review has.",
+        "properties": {
+          "forms": {
+            "description": "Active forms with a published report, extraction first.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsForm"
+            },
+            "title": "Forms",
+            "type": "array"
+          },
+          "in_review": {
+            "description": "Included reports and those selected outside prumo; every record while screening is not set up.",
+            "title": "In Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "in_review",
+          "forms"
+        ],
+        "title": "MethodsForms",
         "type": "object"
       },
       "MethodsPhaseFacts": {
@@ -15582,6 +16202,67 @@
           "used"
         ],
         "title": "MethodsTermSuggestions",
+        "type": "object"
+      },
+      "MyInvitationRead": {
+        "description": "An invitation the signed-in person can answer now.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invited_by_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By Email"
+          },
+          "invited_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By Name"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "manager",
+              "reviewer",
+              "viewer",
+              "consensus"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_name",
+          "role",
+          "invited_by_name",
+          "invited_by_email",
+          "expires_at"
+        ],
+        "title": "MyInvitationRead",
         "type": "object"
       },
       "NearbyTerm": {
@@ -16135,7 +16816,7 @@
                 "type": "null"
               }
             ],
-            "description": "Full-text reports without a MAIN file; null when off.",
+            "description": "Full-text reports with no outcome yet and no MAIN file; null when off.",
             "title": "Missing Pdfs"
           },
           "progress": {
@@ -16160,6 +16841,18 @@
       },
       "OverviewNextAction": {
         "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the action is about, as a number; null when it has none.",
+            "title": "Count"
+          },
           "href": {
             "description": "App-relative query string, e.g. ``?tab=articles``.",
             "title": "Href",
@@ -16170,13 +16863,20 @@
             "enum": [
               "import_references",
               "plan_eligibility",
+              "compare_duplicates",
               "set_up_screening",
               "screen_title_abstract",
               "screen_full_text",
               "resolve_conflicts",
               "attach_missing_pdfs",
               "set_up_extraction",
-              "open_included_reports"
+              "publish_form",
+              "extract_reports",
+              "publish_extraction",
+              "choose_quality_tool",
+              "assess_reports",
+              "publish_quality",
+              "open_reporting"
             ],
             "title": "Label Key",
             "type": "string"
@@ -16191,6 +16891,11 @@
       },
       "OverviewPersonalWork": {
         "properties": {
+          "answered_by_you": {
+            "description": "Records the caller answered: their own count, which says nothing of a colleague's answer.",
+            "title": "Answered By You",
+            "type": "integer"
+          },
           "conflicts_for_you": {
             "description": "Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.",
             "title": "Conflicts For You",
@@ -16255,6 +16960,11 @@
             "title": "Needed Total",
             "type": "integer"
           },
+          "question_written": {
+            "description": "Whether an element of the question has a text.",
+            "title": "Question Written",
+            "type": "boolean"
+          },
           "to_register": {
             "description": "Fields needed only to register the review and still short.",
             "title": "To Register",
@@ -16273,13 +16983,36 @@
       },
       "OverviewReferences": {
         "properties": {
+          "duplicate_groups": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups of possible copies that wait for an answer; null for who may not answer them.",
+            "title": "Duplicate Groups"
+          },
+          "identified": {
+            "description": "What every search and import found: the PRISMA identification figure.",
+            "title": "Identified",
+            "type": "integer"
+          },
           "removed_duplicates": {
+            "description": "Of `identified`, the copies: merged on import or removed later. The PRISMA figure.",
             "title": "Removed Duplicates",
             "type": "integer"
           },
           "total": {
             "description": "Every article of the project, removed duplicates included.",
             "title": "Total",
+            "type": "integer"
+          },
+          "unique": {
+            "description": "`identified` without the copies: the records to review.",
+            "title": "Unique",
             "type": "integer"
           }
         },
@@ -16305,7 +17038,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null while screening is not set up."
+            "description": "Null while nobody chose who decides, but for a reviewer whose first answer may start it."
           }
         },
         "required": [
@@ -21431,6 +22164,12 @@
             "title": "Id",
             "type": "string"
           },
+          "is_default": {
+            "default": false,
+            "description": "A project runs on this provider until somebody chooses another engine.",
+            "title": "Is Default",
+            "type": "boolean"
+          },
           "key_optional": {
             "title": "Key Optional",
             "type": "boolean"
@@ -21925,7 +22664,7 @@
             "title": "Instrument"
           },
           "overall_labels": {
-            "description": "Column names of the overall judgments: the template's derived overalls, else the single worst-case `Overall`.",
+            "description": "Column names of the overall judgments: the template's derived overalls, else the tool's own recorded overall judgment, else the worst-case `Overall`.",
             "items": {
               "type": "string"
             },
@@ -23231,6 +23970,27 @@
         "title": "RisImportResult",
         "type": "object"
       },
+      "RunCoordinate": {
+        "description": "One question of one entry on a run's form.",
+        "properties": {
+          "field_id": {
+            "format": "uuid",
+            "title": "Field Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "format": "uuid",
+            "title": "Instance Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "field_id"
+        ],
+        "title": "RunCoordinate",
+        "type": "object"
+      },
       "RunDetailResponse": {
         "properties": {
           "consensus_decisions": {
@@ -23281,7 +24041,7 @@
         "type": "object"
       },
       "RunReadyStateResponse": {
-        "description": "The \"N/M reviewers ready\" hint. Advisory only \u2014 readiness gates nothing.\n\n``reviewer_count`` is ``max(hitl_config reviewer_count, ready_count)`` so the\nhint never reads \"N of M\" with N > M (the configured count is often the inert\ndefault of 1). ``reviewers_ready`` is blind-gated (ADR-0012): it carries only\nthe caller's own entry unless the caller is unblinded \u2014 the counts stay\naggregate.",
+        "description": "Who has finished, of the people this run waits for. Advisory: it gates nothing.\n\nExpected (``reviewer_count``) are the members whose role is to review, and a\nmanager who answered or finished here; with no reviewer, the managers.\n``ready_count`` counts those of them who finished. That a manager did is told\nonly to themselves and to a caller who sees the others' work (ADR-0012), and\n``reviewers_ready`` holds only the caller's own entry for everybody else.",
         "properties": {
           "ready_count": {
             "title": "Ready Count",
@@ -23346,7 +24106,7 @@
         "type": "object"
       },
       "RunReviewersResponse": {
-        "description": "Lookup table {reviewer_id: profile} for the consensus UI.\n\nBuilt from the union of distinct reviewer ids appearing on\nProposalRecord (source='human'), ReviewerDecision, and\nConsensusDecision rows for the given run. The frontend uses it to\nrender names + avatars instead of raw UUIDs in the consensus\npanel and the divergence indicators.",
+        "description": "Who took part in a run, with their names.\n\nThe distinct people behind its human proposals, reviewer decisions and\nconsensus decisions. Only the caller while the others' work is hidden from\nthem: a name here would tell that a colleague has begun.",
         "properties": {
           "reviewers": {
             "items": {
@@ -23372,11 +24132,6 @@
           "created_at": {
             "format": "date-time",
             "title": "Created At",
-            "type": "string"
-          },
-          "created_by": {
-            "format": "uuid",
-            "title": "Created By",
             "type": "string"
           },
           "hitl_config_snapshot": {
@@ -23439,8 +24194,7 @@
           "hitl_config_snapshot",
           "parameters",
           "results",
-          "created_at",
-          "created_by"
+          "created_at"
         ],
         "title": "RunSummaryResponse",
         "type": "object"
@@ -26610,6 +27364,18 @@
             "description": "The caller recorded what was agreed; false when somebody else did, or nobody.",
             "title": "Settled By Me",
             "type": "boolean"
+          },
+          "settled_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who recorded what was agreed, for a caller who sees the answers of the record. Null when nobody did, or their profile has no name.",
+            "title": "Settled By Name"
           }
         },
         "required": [
@@ -32078,17 +32844,18 @@
         "type": "object"
       },
       "TemplatePublishRefusalCode": {
-        "description": "Why ``POST .../republish-version`` returned 409 (B-9b0 D1).\n\nDeliberately NOT part of :class:`app.schemas.common.ApiErrorCode`, for\nthe same reason as :class:`TemplateDiscardRefusalCode`: that enum is the\ncross-cutting vocabulary every client branches on, and this is one\nendpoint's private outcome. Slice-local codes stay slice-local so the\nglobal contract does not grow a member per feature.\n\nOne member today, and an enum rather than a bare literal so the\ngenerated client already branches on a closed set \u2014 Publish has exactly\none refusal that can reach it (``PendingConfigDraftError`` fires only\nunder ``fail_if_pending_draft``, which only the clone service passes).",
+        "description": "Why ``POST .../republish-version`` returned 409 (B-9b0 D1).\n\nDeliberately NOT part of :class:`app.schemas.common.ApiErrorCode`, for\nthe same reason as :class:`TemplateDiscardRefusalCode`: that enum is the\ncross-cutting vocabulary every client branches on, and this is one\nendpoint's private outcome. Slice-local codes stay slice-local so the\nglobal contract does not grow a member per feature.\n\n``PendingConfigDraftError`` has no member: it fires only under\n``fail_if_pending_draft``, which only the clone service passes.",
         "enum": [
           "PUBLISH_BLOCKED_BY_MULTI_ENTRY",
           "PUBLISH_DIFF_DRIFTED",
-          "PUBLISH_MISSING_ACKNOWLEDGEMENT"
+          "PUBLISH_MISSING_ACKNOWLEDGEMENT",
+          "PUBLISH_CHOICE_WITHOUT_OPTIONS"
         ],
         "title": "TemplatePublishRefusalCode",
         "type": "string"
       },
       "TemplatePublishRefusalDetails": {
-        "description": "The ``error.details`` payload of a publish refusal (B-9b0 D2).\n\nEVERY offending section, ordered by ``sort_order`` \u2014 never a single\n``section_label``: the un-ordered select behind it raised on the first\nheap row, so one name out of several was reported at random and the\nmanager had to publish-read-fix-publish to find the rest.\n\nOne model across all three codes rather than a discriminated union: the\ngenerated client already branches on ``code``, and three near-empty\npayload models would buy nothing but three more names.",
+        "description": "The ``error.details`` payload of a publish refusal (B-9b0 D2).\n\nEVERY offending section, ordered by ``sort_order`` \u2014 never a single\n``section_label``: the un-ordered select behind it raised on the first\nheap row, so one name out of several was reported at random and the\nmanager had to publish-read-fix-publish to find the rest.\n\nOne model across all the codes rather than a discriminated union: the\ngenerated client already branches on ``code``, and three near-empty\npayload models would buy nothing but three more names.",
         "properties": {
           "fingerprint": {
             "anyOf": [
@@ -32100,6 +32867,13 @@
               }
             ],
             "title": "Fingerprint"
+          },
+          "question_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Question Labels",
+            "type": "array"
           },
           "row_ids": {
             "items": {
@@ -32173,6 +32947,82 @@
           "error"
         ],
         "title": "TemplatePublishRefusalResponse",
+        "type": "object"
+      },
+      "TemplateStructureRefusalCode": {
+        "description": "Why a write to a question or a section was refused (409).",
+        "enum": [
+          "DUPLICATE_FIELD_NAME",
+          "DUPLICATE_ENTITY_KEY",
+          "FIELD_IN_USE",
+          "SECTION_IN_USE",
+          "SECTION_CARDINALITY_IN_USE"
+        ],
+        "title": "TemplateStructureRefusalCode",
+        "type": "string"
+      },
+      "TemplateStructureRefusalError": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateStructureRefusalCode"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDraftLockRefusalCode"
+              }
+            ],
+            "title": "Code"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateDraftLockRefusalDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "TemplateStructureRefusalError",
+        "type": "object"
+      },
+      "TemplateStructureRefusalResponse": {
+        "description": "A refusal a retry cannot change. A write that only lost a race is a\n409 too, with the code ``HTTP_ERROR`` and a message that says to try again.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/TemplateStructureRefusalError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "TemplateStructureRefusalResponse",
         "type": "object"
       },
       "TemplateVersionHistoryEntry": {
@@ -32563,39 +33413,29 @@
         "type": "object"
       },
       "TestConnectionResponse": {
-        "description": "Connection test response.",
+        "description": "Whether the saved credentials can read the saved library, and if not, why.",
         "properties": {
-          "access": {
-            "additionalProperties": true,
-            "default": {},
-            "title": "Access",
-            "type": "object"
-          },
-          "error": {
+          "problem": {
             "anyOf": [
               {
+                "enum": [
+                  "not_configured",
+                  "key_refused",
+                  "other_user",
+                  "no_library_access",
+                  "no_answer"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Error"
+            "title": "Problem"
           },
           "success": {
             "title": "Success",
             "type": "boolean"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id"
           },
           "user_name": {
             "anyOf": [
@@ -33476,7 +34316,7 @@
         ]
       },
       "post": {
-        "description": "Register an already-uploaded object and enqueue its parse.\n\nThe object must exist in storage at ``storageKey`` with the size sent (422\notherwise, nothing saved); the stored size is what the row records.\n\nThe row is saved whatever the queue does; ``extractionStatus`` is the truth\nabout the parse (``pending`` when queued, ``parse_failed`` when it could not\nbe scheduled, retriable through the reparse route).",
+        "description": "Register an already-uploaded object and enqueue its parse.\n\nThe object must exist in storage at ``storageKey`` with the size sent (422\notherwise, nothing saved); the stored size is what the row records. An object\nregistered as a PDF must start as one (422 ``UPLOADED_FILE_NOT_PDF``).\n\nThe row is saved whatever the queue does; ``extractionStatus`` is the truth\nabout the parse (``pending`` when queued, ``parse_failed`` when it could not\nbe scheduled, retriable through the reparse route).",
         "operationId": "confirm_article_file_upload_api_v1_articles__article_id__files_post",
         "parameters": [
           {
@@ -33518,7 +34358,7 @@
             "description": "No such article"
           },
           "422": {
-            "description": "No object exists in storage at the given key"
+            "description": "No object exists in storage at the given key, or it is registered as a PDF and is none"
           },
           "503": {
             "description": "Storage could not confirm the object exists"
@@ -34069,7 +34909,7 @@
     },
     "/api/v1/extraction/instances": {
       "delete": {
-        "description": "All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422.",
+        "description": "All or nothing: every id is bound to the request coordinate first, so one foreign or missing id refuses the WHOLE batch and deletes nothing. A singleton instance is refused with a 422. A manager may delete any entry; anybody else who can review, only entries they added and nobody else has answered in (403 otherwise).",
         "operationId": "delete_entries_endpoint_api_v1_extraction_instances_delete",
         "requestBody": {
           "content": {
@@ -34108,7 +34948,7 @@
             "Supabase JWT": []
           }
         ],
-        "summary": "Delete several entries of a repeating section",
+        "summary": "Delete entries of a repeating section",
         "tags": [
           "Extraction Instances"
         ]
@@ -34405,6 +35245,131 @@
         "summary": "Open Hitl Session",
         "tags": [
           "hitl-sessions"
+        ]
+      }
+    },
+    "/api/v1/invitations": {
+      "get": {
+        "description": "The invitations the caller can accept now.",
+        "operationId": "my_invitations_api_v1_invitations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_list_MyInvitationRead__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "My Invitations",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/invitations/{invitation_id}/accept": {
+      "post": {
+        "description": "Join the project. 409 `INVITATION_CLOSED` once it expired, was answered or taken back,\nor its sender stopped being a manager.",
+        "operationId": "accept_invitation_api_v1_invitations__invitation_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invitation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InvitationAcceptedRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Accept Invitation",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/invitations/{invitation_id}/decline": {
+      "post": {
+        "description": "Say no to the invitation.",
+        "operationId": "decline_invitation_api_v1_invitations__invitation_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invitation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InvitationDeclinedRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Decline Invitation",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -35423,64 +36388,6 @@
           }
         ],
         "summary": "Ris File Seen",
-        "tags": [
-          "articles"
-        ]
-      }
-    },
-    "/api/v1/projects/{project_id}/articles/match-files": {
-      "post": {
-        "description": "One proposal per file: the full-text report with the same DOI or PMID, a tie, or none.",
-        "operationId": "match_article_files_api_v1_projects__project_id__articles_match_files_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MatchFilesRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_MatchFilesResult_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "A member without a reviewer-capable role (a viewer)"
-          },
-          "404": {
-            "description": "Not a member of the project, or no such project"
-          },
-          "422": {
-            "description": "No files, more than 200, a blank file name, or an unknown or oversized field"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Match Article Files",
         "tags": [
           "articles"
         ]
@@ -37515,6 +38422,171 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/invitations": {
+      "get": {
+        "description": "The invitations nobody accepted or cancelled yet.",
+        "operationId": "list_invitations_api_v1_projects__project_id__invitations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_list_InvitationRead__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "List Invitations",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "Invite an email address, or renew its invitation. prumo sends no e-mail, and the answer\nnever says whether the address has an account. 409 `ALREADY_MEMBER` for a present member.",
+        "operationId": "invite_api_v1_projects__project_id__invitations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InvitationRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Invite",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/invitations/{invitation_id}": {
+      "delete": {
+        "description": "Take an invitation back. 409 `INVITATION_CLOSED` once it was accepted.",
+        "operationId": "cancel_invitation_api_v1_projects__project_id__invitations__invitation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invitation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InvitationCancelledRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Cancel Invitation",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/llm-engine": {
       "get": {
         "description": "Resolved engine + catalogue + the caller's per-provider availability.",
@@ -37780,6 +38852,181 @@
           }
         ],
         "summary": "Set Manager Review Visibility",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/members/me": {
+      "delete": {
+        "description": "End the caller's own membership. 409 `LAST_MANAGER` for the only manager.",
+        "operationId": "leave_project_api_v1_projects__project_id__members_me_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MemberRemovedRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Leave Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/members/{member_id}": {
+      "delete": {
+        "description": "Take a member out of the project. 409 `LAST_MANAGER` when no manager would be left.",
+        "operationId": "remove_member_api_v1_projects__project_id__members__member_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MemberRemovedRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Remove Member",
+        "tags": [
+          "projects"
+        ]
+      },
+      "patch": {
+        "description": "Give a member another role. 409 `LAST_MANAGER` when no manager would be left.",
+        "operationId": "change_member_role_api_v1_projects__project_id__members__member_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberRoleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MemberRoleRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Change Member Role",
         "tags": [
           "projects"
         ]
@@ -42581,7 +43828,7 @@
         ]
       },
       "post": {
-        "description": "Create a project template that starts with no sections.\n\nManager-gated like clone and import below: it deactivates the project's\ncurrent extraction template, which is project-wide configuration. Same\nresponse shape as those two \u2014 the manager lands in the configuration\neditor on a published, empty v1.",
+        "description": "Create a project template that starts with one section and no question.\n\nManager-gated like clone and import below: it deactivates the project's\ncurrent extraction template, which is project-wide configuration. Same\nresponse shape as those two \u2014 the manager lands in the configuration\neditor, ready to write the first question.",
         "operationId": "create_project_template_api_v1_projects__project_id__templates_post",
         "parameters": [
           {
@@ -43577,6 +44824,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -43646,6 +44903,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -43714,6 +44981,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -43791,6 +45068,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -43870,6 +45157,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -44031,7 +45328,7 @@
     },
     "/api/v1/projects/{project_id}/templates/{template_id}/republish-version": {
       "post": {
-        "description": "Publish the live template structure as a new active version.\n\nIdempotent when nothing changed (returns the current active version\nwithout spawning rows). Runs still in an editable stage\n(``pending``/``extract``) are re-pinned to the new version so open\narticle forms render the edit; runs from ``consensus`` on keep the\nversion they were assessed under. Manager-gated like the sibling\nendpoints \u2014 section/field editing is project-wide configuration.\n\nThe single 409 (B-9b0 D1) is the publish-time re-check of the many->one\ncardinality rule: ``error.code`` is a ``TemplatePublishRefusalCode`` and\n``error.details.section_labels`` names EVERY offending section, ordered\nby ``sort_order``, so the Publish button composes its own sentence\ninstead of echoing English prose \u2014 and the manager fixes all of them in\none pass rather than rediscovering the next on each retry.",
+        "description": "Publish the live template structure as a new active version.\n\nIdempotent when nothing changed (returns the current active version\nwithout spawning rows). Runs still in an editable stage\n(``pending``/``extract``) are re-pinned to the new version so open\narticle forms render the edit; runs from ``consensus`` on keep the\nversion they were assessed under. Manager-gated like the sibling\nendpoints \u2014 section/field editing is project-wide configuration.\n\nA refusal is a 409 whose ``error.code`` is a ``TemplatePublishRefusalCode``.\n``error.details`` names EVERY offending section (``section_labels``) or\nquestion (``question_labels``), in form order, so the client composes its own\nsentence and the manager fixes all of them in one pass.",
         "operationId": "republish_template_version_api_v1_projects__project_id__templates__template_id__republish_version_post",
         "parameters": [
           {
@@ -44155,6 +45452,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -44223,6 +45530,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -44300,6 +45617,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateStructureRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: the draft is held, a name or key is taken, or work is recorded"
           },
           "422": {
             "content": {
@@ -44768,9 +46095,68 @@
         ]
       }
     },
+    "/api/v1/runs/{run_id}/decisions/keep-published": {
+      "post": {
+        "description": "Keep what a reopened run published before, as the caller's own decisions.\n\nAll or nothing. An answer the caller gave meanwhile is never replaced.",
+        "operationId": "keep_published_api_v1_runs__run_id__decisions_keep_published_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepPublishedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_KeepPublishedResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Keep Published",
+        "tags": [
+          "extraction-runs"
+        ]
+      }
+    },
     "/api/v1/runs/{run_id}/ready": {
       "post": {
-        "description": "Toggle the caller's per-reviewer \"ready\" signal for a run.\n\nAdvisory only \u2014 it never advances the run (the manager opens consensus\nmanually). Membership-gated AND reviewer-role-gated (a read-only viewer\ncannot mark ready). Returns the \"N/M reviewers ready\" hint with\n``reviewers_ready`` scoped to the caller's own entry (this response is the\ncaller's toggle echo; an unblinded caller reads the full list via /view).",
+        "description": "Toggle the caller's per-reviewer \"ready\" signal for a run.\n\nAdvisory only \u2014 it never advances the run (the manager opens consensus\nmanually). Membership-gated AND reviewer-role-gated (a read-only viewer\ncannot mark ready). Returns who has finished as a blinded caller may know\nit (this response is the caller's toggle echo; /view tells the rest to a\ncaller who sees the others' work).",
         "operationId": "mark_run_ready_api_v1_runs__run_id__ready_post",
         "parameters": [
           {
@@ -44927,7 +46313,7 @@
     },
     "/api/v1/runs/{run_id}/reviewers": {
       "get": {
-        "description": "Display profiles for everyone who participated in the run.\n\nSources of \"participation\":\n  \u00b7 ProposalRecord with `source='human'` (the proposer's user id)\n  \u00b7 ReviewerDecision (the reviewer's user id)\n  \u00b7 ConsensusDecision (the arbitrator's user id)\n\nReturns the union as a list of {id, full_name, avatar_url}. The\nconsensus panel and divergence indicators consume this to render\nreal names / avatars instead of bare UUIDs.",
+        "description": "Name and picture of everybody who took part in the run.\n\nTook part: wrote a human proposal, a reviewer decision or a consensus\ndecision. While the others' work is hidden from the caller the list holds\nthe caller only, or nobody: a name would tell that a colleague has begun.",
         "operationId": "list_run_reviewers_api_v1_runs__run_id__reviewers_get",
         "parameters": [
           {

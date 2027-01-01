@@ -18,9 +18,9 @@
  */
 
 import {ApiError, apiClient} from '@/integrations/api/client';
-import {t} from '@/lib/copy';
 import type {ErrorResult} from '@/lib/error-utils';
-import {PgError, toResult} from '@/lib/error-utils';
+import {toResult} from '@/lib/error-utils';
+import {rethrowTemplateRefusal} from '@/services/templateRefusals';
 import type {components} from '@/types/api/schema';
 
 // --- Types ---
@@ -100,6 +100,7 @@ export class TemplatePublishRefusal extends Error {
      * layer composes what the manager reads. */
     public readonly code: TemplatePublishRefusalCode,
     public readonly sectionLabels: readonly string[] = [],
+    public readonly questionLabels: readonly string[] = [],
   ) {
     super(message);
     this.name = 'TemplatePublishRefusal';
@@ -107,16 +108,19 @@ export class TemplatePublishRefusal extends Error {
 }
 
 /**
- * Runtime-validate `error.details.section_labels`.
+ * Runtime-validate a label list of `error.details`.
  *
  * The generated type says what the server *should* send; this guard is what
  * makes rendering safe. A missing or non-array payload yields `[]` (the copy
  * layer then falls back to the nameless sentence) and non-string entries are
  * dropped rather than interpolated as `undefined`.
  */
-function parsePublishSectionLabels(details: unknown): string[] {
+function parsePublishLabels(
+  details: unknown,
+  key: 'section_labels' | 'question_labels',
+): string[] {
   if (!details || typeof details !== 'object') return [];
-  const raw = (details as {section_labels?: unknown}).section_labels;
+  const raw = (details as Partial<Record<typeof key, unknown>>)[key];
   if (!Array.isArray(raw)) return [];
   return raw.filter((label): label is string => typeof label === 'string');
 }
@@ -128,8 +132,9 @@ function parsePublishSectionLabels(details: unknown): string[] {
  * draft edits (the DB stamps `config_draft_since`) and only this
  * publish moves snapshots, prompts and editable-stage run pins.
  *
- * A 409 is the publish-time many→one cardinality re-check (B-8 review),
- * typed since B-9b0: the code and `section_labels` are the contract, so
+ * A 409 is a refusal of the form as it stands (a section that cannot be
+ * completed, a choice without options, a stale review), typed since B-9b0:
+ * the code and the labels are the contract, so
  * the refusal travels as data and `useTemplateRepublish` composes its own
  * sentence instead of echoing server prose. Only a 409 maps to it —
  * every other failure stays a plain error so a server fault can never be
@@ -155,7 +160,8 @@ export async function republishTemplateVersion(
         throw new TemplatePublishRefusal(
           error.message,
           error.code as TemplatePublishRefusalCode,
-          parsePublishSectionLabels(error.details),
+          parsePublishLabels(error.details, 'section_labels'),
+          parsePublishLabels(error.details, 'question_labels'),
         );
       }
       throw error;
@@ -166,10 +172,10 @@ export async function republishTemplateVersion(
 /**
  * A `POST .../discard-draft` the server deliberately refused (409, B-9c2 D3).
  *
- * Mirrors `PgError`'s discipline: a plain `Error` subclass passes through
+ * A plain `Error` subclass passes through
  * `normalizeError`/`toResult` untouched, so callers branch on `instanceof`
  * instead of casting — and `ApiError` never escapes `frontend/services/`.
- * Unlike `PgError` this one also carries a payload, because the orphan
+ * It also carries a payload, because the orphan
  * pane has to list the fields by name.
  */
 export class TemplateDiscardRefusal extends Error {
@@ -360,7 +366,7 @@ export async function updateEntityTypeLabel(
     await apiClient<SectionRead>(
       `/api/v1/projects/${projectId}/templates/${templateId}/sections/${entityTypeId}`,
       {method: 'PATCH', body: {label}},
-    );
+    ).catch(rethrowTemplateRefusal);
   }, 'updateEntityTypeLabel');
 }
 
@@ -382,11 +388,8 @@ export interface UpdateSectionChanges {
  * typed endpoint (rules live server-side: entry_label on repeating sections
  * only, cardinality on per-model sections only).
  *
- * A many→one switch is REFUSED with a 409 while any model still holds
- * multiple entries of the section — re-wrapped as PgError('23503')
- * carrying friendly copy, the same translate-verbatim contract as
- * `deleteSection` (the T6 inspector toasts it as-is; the raw backend
- * message never reaches the user). NOTE: caller toasts success/error.
+ * A many→one switch is refused while any model still holds multiple entries
+ * of the section (`templateRefusals`). NOTE: caller toasts success/error.
  */
 export async function updateSection(
   projectId: string,
@@ -395,17 +398,10 @@ export async function updateSection(
   changes: UpdateSectionChanges,
 ): Promise<ErrorResult<SectionRead>> {
   return toResult(async () => {
-    try {
-      return await apiClient<SectionRead>(
-        `/api/v1/projects/${projectId}/templates/${templateId}/sections/${sectionId}`,
-        {method: 'PATCH', body: changes},
-      );
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        throw new PgError(t('templateConfig', 'errors_cardinalityInUse'), '23503');
-      }
-      throw error;
-    }
+    return await apiClient<SectionRead>(
+      `/api/v1/projects/${projectId}/templates/${templateId}/sections/${sectionId}`,
+      {method: 'PATCH', body: changes},
+    ).catch(rethrowTemplateRefusal);
   }, 'updateSection');
 }
 
@@ -415,13 +411,9 @@ export async function updateSection(
  * Delete an entity type via the typed endpoint (the DB cascades fields
  * and child sections).
  *
- * Recorded extraction work anywhere under the section (RESTRICT FKs)
- * refuses the delete with a 409 — no client-side probe precedes this
- * write, so this translation is the real invariant: re-wrap
- * as a typed PgError ('23503', the SQLSTATE behind the refusal)
- * carrying friendly copy. The editor's section delete toasts exactly that
- * pair to toast it verbatim; the raw backend message never reaches the
- * user. NOTE: caller toasts success/error.
+ * Recorded extraction work anywhere under the section refuses the delete: no
+ * probe runs before it, so that refusal is the real rule
+ * (`templateRefusals`). NOTE: caller toasts success/error.
  */
 export async function deleteSection(
   projectId: string,
@@ -429,17 +421,10 @@ export async function deleteSection(
   entityTypeId: string,
 ): Promise<ErrorResult<void>> {
   return toResult(async () => {
-    try {
-      await apiClient<SectionDeleteResponse>(
-        `/api/v1/projects/${projectId}/templates/${templateId}/sections/${entityTypeId}`,
-        {method: 'DELETE'},
-      );
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        throw new PgError(t('templateConfig', 'errors_deleteSectionInUse'), '23503');
-      }
-      throw error;
-    }
+    await apiClient<SectionDeleteResponse>(
+      `/api/v1/projects/${projectId}/templates/${templateId}/sections/${entityTypeId}`,
+      {method: 'DELETE'},
+    ).catch(rethrowTemplateRefusal);
   }, 'deleteSection');
 }
 
@@ -489,7 +474,7 @@ export async function createSection(
           is_required: params.isRequired,
         },
       },
-    );
+    ).catch(rethrowTemplateRefusal);
   }, 'createSection');
 }
 

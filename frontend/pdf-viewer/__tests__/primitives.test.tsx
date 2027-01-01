@@ -67,21 +67,22 @@ describe('<PrumoPdfViewer> smoke tests', () => {
     expect(await screen.findByText('Loading PDF...')).toBeInTheDocument();
   });
 
-  it('renders ErrorState when the source fails to load', async () => {
-    // Non-PDF bytes trigger an engine error → ErrorState should appear.
-    const source = {
-      kind: 'data' as const,
-      data: new Uint8Array([0x00, 0x01, 0x02, 0x03]),
-    };
+  it('a source that does not load can be tried again', async () => {
+    const source = {kind: 'lazy' as const, load: () => Promise.reject(new Error('offline'))};
+    render(<PrumoPdfViewer source={source} replaceFile={<button>Replace</button>} />);
 
-    render(<PrumoPdfViewer source={source} />);
+    expect(await screen.findByText('This PDF did not load.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Replace'})).toBeNull();
+  });
 
-    await waitFor(
-      () => {
-        expect(screen.getByText('This PDF did not load.')).toBeInTheDocument();
-      },
-      {timeout: 5000},
-    );
+  it('a file that is no PDF is said to be none: it is replaced, never tried again', async () => {
+    const source = {kind: 'data' as const, data: new TextEncoder().encode('not a real pdf')};
+    render(<PrumoPdfViewer source={source} replaceFile={<button>Replace</button>} />);
+
+    expect(await screen.findByText('This file cannot be opened as a PDF.', {}, {timeout: 5000})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Replace'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
   });
 
   it(

@@ -53,7 +53,9 @@ _LEGEND: tuple[tuple[str, str], ...] = (
 )
 
 _NOTES: tuple[str, ...] = (
-    "record_label is the name given at creation; the key field's column is authoritative.",
+    "record_label is the entry's name in the form, or its section and number when it has none. "
+    "Entries of one section that share a name carry their number after it. "
+    "Where a section has a key field, that field's column is authoritative.",
     "A field missing from a run's pinned version is blank; "
     "compare Articles.template_version with Codebook.versions.",
     "article_label suffixes (b, c, …) follow import order; "
@@ -78,9 +80,9 @@ _LINEAGE: tuple[str, ...] = (
 _NOT_RECORDED = "not recorded"
 
 _MODE_LABELS: dict[ExportMode, str] = {
-    ExportMode.CONSENSUS: "Consensus",
-    ExportMode.SINGLE_USER: "Single user",
-    ExportMode.ALL_USERS: "All users",
+    ExportMode.CONSENSUS: "Published answers",
+    ExportMode.SINGLE_USER: "The answers of one person",
+    ExportMode.ALL_USERS: "The answers of every person, side by side",
 }
 
 
@@ -155,11 +157,12 @@ def _reading_lines() -> tuple[str, ...]:
 def build_front_matter(layout: ExportLayout, titles: SheetTitles) -> SheetSpec:
     rows: list[tuple[Cell, ...]] = [(Cell("README", _TITLE),), ()]
     rows.append(_kv("Project", layout.project_name))
-    rows.append(_kv("Template", f"{layout.template_name} (v{layout.template_version})"))
+    source = "Form" if layout.appraisal is None else "Quality tool"
+    rows.append(_kv(source, f"{layout.template_name} (v{layout.template_version})"))
     rows.append(_kv("Export mode", _MODE_LABELS[layout.mode]))
     rows.append(_kv("Generated at", layout.generated_at.isoformat()))
     rows.append(_kv("Articles", len(layout.articles)))
-    rows.append(_kv("Records", count_level_records(layout.sections, layout.articles)))
+    rows.append(_kv("Entries", count_level_records(layout.sections, layout.articles)))
 
     # Rendered from the allocated titles, so the list is the real sheet list.
     rows.extend(_block("Contents"))

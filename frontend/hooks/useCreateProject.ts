@@ -71,7 +71,7 @@ async function createAndOpen(request: NewProject, {userId, queryClient, navigate
   onCreated?.();
   if (creationLeft() || shownPlace() !== pressedAt) return 'created';
   if (request.how === 'records') {
-    navigate(`/projects/${projectId}`);
+    navigate(`/projects/${projectId}?tab=articles`);
     return 'created';
   }
   // Stays 'created' while the question about unsaved edits is open.

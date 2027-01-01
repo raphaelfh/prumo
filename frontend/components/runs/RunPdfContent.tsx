@@ -21,6 +21,8 @@ import {
   ParseStatusOverlay,
   useParseStatus,
 } from '@/components/extraction/DocumentSwitcher';
+import {Button} from '@/components/ui/button';
+import {ReplacePdf} from '@/components/runs/ReplacePdf';
 import {doiUrl} from '@/lib/doi';
 import {t} from '@/lib/copy';
 
@@ -45,6 +47,21 @@ export interface RunPdfContentProps {
   quiet?: boolean;
 }
 
+/** Why there is no page to show: the article has no file, or its files could not be read (`onRetry`). */
+function NoDocument({canWriteFiles, onRetry, quiet}: {canWriteFiles: boolean; onRetry?: () => void; quiet?: boolean}) {
+  return (
+    <div
+      role={quiet ? undefined : 'status'}
+      className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center text-sm"
+    >
+      <p className="text-foreground">{t('pdf', onRetry ? 'filesNotRead' : 'noFile')}</p>
+      {onRetry ? (
+        <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>{t('pdf', 'viewerRetry')}</Button>
+      ) : canWriteFiles && <p className="text-muted-foreground">{t('pdf', 'noFileAdd')}</p>}
+    </div>
+  );
+}
+
 function RunPdfContentComponent({articleId, projectId, store, expanded, onToggleExpand, onFocusFreed, quiet}: RunPdfContentProps) {
   const {
     files,
@@ -54,6 +71,9 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
     source,
     readerBlocks,
     readerLoading,
+    filesLoading,
+    filesError,
+    refetchFiles,
   } = useArticleDocuments(articleId);
 
   const {data: article} = useArticleDetail(articleId);
@@ -75,10 +95,10 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
   };
 
   const parse = useParseStatus(articleId, selectedFile ?? null);
-  // The reparse route needs a reviewer-capable role (a viewer would get a 403),
-  // so the entry is not offered to a viewer or while the role is still loading.
+  // Writing a file, and the reparse route, need a reviewer-capable role (a viewer would get a 403),
+  // so neither is offered to a viewer or while the role is still loading.
   const {role} = useProjectMemberRole(projectId);
-  const canReparse = canEditArticles(role);
+  const canWriteFiles = canEditArticles(role);
 
   // One bar: the switcher sits in the viewer toolbar's centre and re-parse in
   // its ☰ menu, not in a second strip above it. The confirm dialog and the
@@ -96,8 +116,24 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
       onToggleExpand={onToggleExpand}
       className="h-full"
       onRetried={onFocusFreed}
+      replaceFile={
+        selectedFile && canWriteFiles ? (
+          <ReplacePdf
+            key={selectedFile.id}
+            projectId={projectId}
+            articleId={articleId}
+            file={selectedFile}
+            onReplaced={onFocusFreed}
+          />
+        ) : undefined
+      }
+      emptyState={
+        filesLoading ? undefined : (
+          <NoDocument canWriteFiles={canWriteFiles} onRetry={filesError ? refetchFiles : undefined} quiet={quiet} />
+        )
+      }
       quiet={quiet}
-      toolbarMenuItems={parse.isAvailable && canReparse ? <ParseStatusMenuItem control={parse} /> : undefined}
+      toolbarMenuItems={parse.isAvailable && canWriteFiles ? <ParseStatusMenuItem control={parse} /> : undefined}
       toolbarCenter={
         <DocumentSwitcher files={files} selectedFileId={selectedFileId} onSelect={handleSelect} onClosed={onFocusFreed} namesStatus={quiet} />
       }

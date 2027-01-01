@@ -1,7 +1,7 @@
 /**
  * Reopen-finalized-run E2E flow (HITL Option C).
  *
- * Drives the API surface that backs the "Reopen for revision" button:
+ * Drives the API surface that backs the "Reopen" button:
  *   1. Open a QA session and publish (manual_override → finalize).
  *   2. Hit `POST /api/v1/runs/{id}/reopen` and verify the response is a
  *      fresh run with `stage=extract`, `parameters.parent_run_id` ref,

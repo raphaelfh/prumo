@@ -5,6 +5,7 @@ import {
   homeCounts,
   isNewRecords,
   lastRecord,
+  nextStep,
   rememberDone,
   whoDecides,
 } from '@/lib/screening/home';
@@ -29,6 +30,18 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
 }
 
 beforeEach(() => localStorage.clear());
+
+describe('nextStep', () => {
+  const none = {title_abstract: 0, full_text: 0, second_look: 0, duplicates: 0};
+  it.each([
+    ['what is to resolve first', 'title_abstract', {...none, second_look: 1, full_text: 2, duplicates: 3}, 'second_look'],
+    ['never the page one is on', 'second_look', {...none, second_look: 1, full_text: 2}, 'full_text'],
+    ['the duplicates last', 'full_text', {...none, full_text: 1, duplicates: 3}, 'duplicates'],
+    ['nothing waits', 'duplicates', none, null],
+  ] as const)('%s', (_, here, waits, step) => {
+    expect(nextStep(here, waits)).toBe(step);
+  });
+});
 
 describe('homeCounts', () => {
   it('counts what is left for me and what waits for a colleague', () => {

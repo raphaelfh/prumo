@@ -207,7 +207,7 @@ export function fullTextTests() {
       const [first, second] = queue.map((row) => row.title);
       const sent = countAnswers(page);
       await startReading(page, projectId, first);
-      await expect(page.getByText("There is no PDF for this record yet.")).toBeVisible();
+      await expect(page.getByText("There is no PDF for this article yet.")).toBeVisible();
       await expect(answers(page).getByRole("button")).toHaveText([/^Add PDF/, /^Not retrieved/]);
       await pastKeyGuard(page);
       for (const key of ["e", "4", "i"]) {
@@ -225,11 +225,13 @@ export function fullTextTests() {
       await expect(button(page, "Skip")).toHaveCount(0); // the only one left
 
       await page.goto(fullTextUrl(projectId));
-      await expect(page.getByText("1 has no PDF.")).toBeVisible({ timeout: 30_000 }); // of what is left
+      await expect(page.getByText("1 of these still needs a PDF.")).toBeVisible({ timeout: 30_000 }); // of what is left
       await showing(page, "All").click();
-      await expect(page.getByText("2 have no PDF.")).toBeVisible();
       await button(page, "Show them").click();
       await expect(page).toHaveURL(/[?&]pdf=missing\b/);
+      await expect(button(page, second)).toBeVisible();
+      await expect(button(page, first)).toHaveCount(0); // Not retrieved waits for no PDF
+      await button(page, "Show all").click();
       await button(page, first).click();
       await expect(page.getByText("Your answer: Not retrieved")).toBeVisible();
       await button(page, "Add PDF").click();
@@ -240,8 +242,7 @@ export function fullTextTests() {
       expect(await reasonsStored(projectId)).toEqual(["not_retrieved"]);
 
       await storeWith(page, "i");
-      await expect(page.getByText("1 has no PDF.")).toBeVisible();
-      await expect(button(page, "Show all")).toBeVisible(); // back in the filtered list
+      await expect(page.getByText("1 of these still needs a PDF.")).toBeVisible(); // back in the list
       expect(await reasonsStored(projectId)).toEqual(["not_retrieved", "include"]);
     });
 
@@ -377,7 +378,7 @@ export function fullTextTests() {
       expect((await refused).status()).toBe(409);
       await expect(reviewer.getByText("Not saved.", { exact: true })).toBeVisible();
       await expect(
-        reviewer.getByText("A colleague settled this record as Exclude, Wrong outcome, meanwhile.", { exact: true }),
+        reviewer.getByText("A colleague settled this article as Exclude, Wrong outcome, meanwhile.", { exact: true }),
       ).toBeVisible();
       await expect(fullTextTitle(reviewer, first.title)).toBeVisible();
       expect(

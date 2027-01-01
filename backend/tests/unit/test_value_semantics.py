@@ -161,7 +161,7 @@ def test_absent_reason_labels_are_the_single_source_covering_every_code():
     from app.services.value_semantics import ABSENT_REASON_LABELS
 
     assert set(ABSENT_REASON_LABELS) == {r.value for r in AbsentReason}
-    assert ABSENT_REASON_LABELS[AbsentReason.NO_INFORMATION.value] == "No information"
+    assert ABSENT_REASON_LABELS[AbsentReason.NO_INFORMATION.value] == "Not reported"
     assert ABSENT_REASON_LABELS[AbsentReason.NOT_APPLICABLE.value] == "Not applicable"
     assert ABSENT_REASON_LABELS[AbsentReason.NOT_EVALUATED.value] == "Not evaluated"
 

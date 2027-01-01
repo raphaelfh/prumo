@@ -2,7 +2,7 @@
  * The Screening tab as the person meets it: the real tab, queue, panel, header slots and view
  * switch, for each address and role. Only the API is mocked. Real English copy.
  */
-import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -140,8 +140,8 @@ describe('ScreeningTab: addresses', () => {
   it('nothing chosen and no records: the page says so, and sends nobody to Setup', async () => {
     Object.assign(backend(config({...MANAGER, ...NO_CHOICE, enrolled: 0})), {title: [], groups: []});
     open();
-    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Import records'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'No articles yet'})).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Import articles'})).toBeInTheDocument();
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(address()).toBe(`?tab=screening&${HOME}`);
   });
@@ -151,7 +151,7 @@ describe('ScreeningTab: addresses', () => {
     open('screeningTab=second_look&article=gone&status=all');
     expect(await SCREENS['to resolve']()).toBeInTheDocument();
     await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=second_look'));
-    const said = screen.getAllByText('That record is no longer here, or you may not open it.');
+    const said = screen.getAllByText('That article is no longer here, or you may not open it.');
     expect(said.filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
     expect(said).toHaveLength(2);
   });
@@ -300,8 +300,65 @@ describe('ScreeningTab: opened with no view named', () => {
   });
 });
 
+describe('ScreeningTab: Enter after coming in by a click', () => {
+  const tab = (name: RegExp) => screen.getByRole('tab', {name});
+
+  it('a tab gives the focus to the heading of the list, so Enter starts', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=second_look');
+    await SCREENS['to resolve']();
+    await userEvent.click(tab(/^Full text/));
+    expect(await SCREENS['full text']()).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(await SCREENS['full-text queue']()).toBeInTheDocument();
+  });
+
+  it('so does a view chosen in the menu of a narrow bar', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=second_look');
+    await SCREENS['to resolve']();
+    await userEvent.click(screen.getAllByRole('button', {name: /^To resolve/}).find((one) => one.hasAttribute('aria-haspopup'))!);
+    await userEvent.click(await screen.findByRole('menuitem', {name: /^Full text/}));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(await SCREENS['full text']()).toHaveFocus();
+  });
+
+  it.each([
+    ['a manager', MANAGER],
+    ['a reviewer', REVIEWER],
+  ])('so does the sidebar, for %s', async (_who, rights) => {
+    const server = backend(config({...rights, ...FULL_TEXT}));
+    server.groups = [];
+    render(<button type="button">Sidebar</button>);
+    button('Sidebar').focus();
+    open();
+    expect(await SCREENS.list()).toHaveFocus();
+  });
+
+  it('a manager sent to Duplicates has the heading there', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    render(<button type="button">Sidebar</button>);
+    button('Sidebar').focus();
+    open();
+    expect(await SCREENS.duplicates()).toHaveFocus();
+  });
+
+  it('the row one comes back to keeps the focus, also where a tab had led to the list', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=full_text');
+    await SCREENS['full text']();
+    await userEvent.click(tab(/^Title & abstract/));
+    await SCREENS.list();
+    await userEvent.click(button('Left to read'));
+    await SCREENS.queue();
+    act(() => void navigate(-1));
+    await SCREENS.list();
+    await waitFor(() => expect(button('Left to read')).toHaveFocus());
+  });
+});
+
 describe('ScreeningTab: how a list was left', () => {
-  const field = () => screen.getByPlaceholderText('Search records…');
+  const field = () => screen.getByPlaceholderText('Search articles…');
   async function openFound() {
     backend(config({...MANAGER, ...FULL_TEXT}));
     open('screeningTab=title_abstract');
@@ -526,7 +583,7 @@ describe('ScreeningTab: on a response of the old API', () => {
       }),
     );
     open('screeningTab=title_abstract');
-    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the articles')).toBeInTheDocument();
     const before = reads;
     await userEvent.click(button('Try again'));
     await waitFor(() => expect(reads).toBeGreaterThan(before));

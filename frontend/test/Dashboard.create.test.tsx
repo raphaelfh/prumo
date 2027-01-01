@@ -94,7 +94,7 @@ describe('creating a project from the hub', () => {
     await press(user, newProject.records);
     await user.keyboard('My records{Enter}');
 
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/projects\/new-1$/));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/new-1?tab=articles'));
     expect(createProject).toHaveBeenCalledWith('My records');
   });
 

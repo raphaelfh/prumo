@@ -1,15 +1,9 @@
 /**
  * extractionFieldService — typed-endpoint write layer (B-7 Task 5).
  *
- * The field-in-use invariant is the 409 → PgError('23503') translation in
- * `deleteField` — a foreign-key refusal
- * must surface as a typed PgError carrying FRIENDLY copy (the
- * useDeleteTemplateField branch `instanceof PgError && code === '23503'`
- * mocks the SERVICE, so only THIS suite catches losing the remap).
- *
  * Every write goes through apiClient onto the B-7 endpoints — these
- * tests mock apiClient (never supabase) and assert URL + body shapes
- * plus the ApiError→PgError translations.
+ * tests mock apiClient (never supabase) and assert URL + body shapes.
+ * What a refusal says is in `templateRefusals.test.ts`.
  */
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -34,7 +28,6 @@ vi.mock('@/integrations/api/client', () => ({
 vi.mock('@/integrations/supabase/client', () => ({supabase: {from: vi.fn()}}));
 vi.mock('@/lib/copy', () => ({t: (ns: string, key: string) => `${ns}.${key}`}));
 
-import {PgError} from '@/lib/error-utils';
 import {
   deleteField,
   insertField,
@@ -93,20 +86,6 @@ describe('insertField — POST onto the typed create endpoint', () => {
     );
     expect(result.data).toEqual(FIELD_ROW);
   });
-
-  it('translates the 409 duplicate-name refusal into a friendly PgError', async () => {
-    apiClientMock.mockRejectedValue(
-      new ApiError('HTTP_ERROR', "field name 'peso' already exists in section", 409),
-    );
-
-    const result = await insertField('p1', 't1', NEW_FIELD);
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toBeInstanceOf(PgError);
-    expect((result.error as PgError).code).toBe('23505');
-    expect(result.error.message).toBe('templateConfig.errors_duplicateFieldName');
-  });
 });
 
 describe('updateField — PATCH onto the typed update endpoint', () => {
@@ -123,21 +102,9 @@ describe('updateField — PATCH onto the typed update endpoint', () => {
     );
     expect(result.data.label).toBe('Peso corporal');
   });
-
-  it('translates the 409 duplicate-name refusal into a friendly PgError', async () => {
-    apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'duplicate', 409));
-
-    const result = await updateField('p1', 't1', 'f1', {name: 'peso'});
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toBeInstanceOf(PgError);
-    expect((result.error as PgError).code).toBe('23505');
-    expect(result.error.message).toBe('templateConfig.errors_duplicateFieldName');
-  });
 });
 
-describe('deleteField — 409 field-in-use mapped to friendly PgError (panel 11)', () => {
+describe('deleteField — DELETE onto the typed endpoint', () => {
   it('DELETEs via the typed endpoint and resolves ok', async () => {
     apiClientMock.mockResolvedValue({id: 'f1', deleted: true});
 
@@ -148,36 +115,6 @@ describe('deleteField — 409 field-in-use mapped to friendly PgError (panel 11)
       '/api/v1/projects/p1/templates/t1/fields/f1',
       {method: 'DELETE'},
     );
-  });
-
-  it("maps the backend 409 to PgError('23503') with the copy message — useDeleteTemplateField branches on exactly this", async () => {
-    apiClientMock.mockRejectedValue(
-      new ApiError(
-        'HTTP_ERROR',
-        'field is referenced by recorded extraction work (RESTRICT)',
-        409,
-      ),
-    );
-
-    const result = await deleteField('p1', 't1', 'f1');
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toBeInstanceOf(PgError);
-    expect((result.error as PgError).code).toBe('23503');
-    expect(result.error.message).toBe('extraction.errors_deleteFieldInUse');
-    expect(result.error.message).not.toContain('RESTRICT');
-  });
-
-  it('passes a non-409 error through untouched (no PgError wrap)', async () => {
-    apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'Field not found', 404));
-
-    const result = await deleteField('p1', 't1', 'f1');
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).not.toBeInstanceOf(PgError);
-    expect(result.error.message).toContain('Field not found');
   });
 });
 
@@ -229,17 +166,6 @@ describe('moveField — typed move endpoint (destination + landing position)', (
     expect(result.data).toEqual(row);
   });
 
-  it('translates the 409 duplicate-name refusal into a friendly PgError', async () => {
-    apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'duplicate', 409));
-
-    const result = await moveField('p1', 't1', 'f1', 'sec-2', 5);
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toBeInstanceOf(PgError);
-    expect((result.error as PgError).code).toBe('23505');
-  });
-
   it('passes the 422 cross-template refusal through untranslated (generic fallback, panel 17)', async () => {
     apiClientMock.mockRejectedValue(
       new ApiError('HTTP_ERROR', 'Destination section does not belong to template', 422),
@@ -249,7 +175,6 @@ describe('moveField — typed move endpoint (destination + landing position)', (
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error).not.toBeInstanceOf(PgError);
     expect(result.error.message).toContain('does not belong');
   });
 });

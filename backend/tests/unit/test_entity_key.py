@@ -198,6 +198,6 @@ def test_missing_entity_key_error_is_a_typed_409() -> None:
     assert str(err) == (
         "The repeating section 'Final predictors' declares no entry key, so AI "
         "extraction cannot tell a new entry from one it already extracted. Ask a "
-        "project manager to mark one of its fields as the entry key in the "
-        "Configuration tab."
+        "project manager to mark one of its questions as the entry key in "
+        "Form setup."
     )

@@ -111,5 +111,5 @@ async def test_dictionary_export_with_no_articles_builds(db_session: AsyncSessio
         _req(mode=ExportMode.CONSENSUS, article_ids=(), shape=ExportShape.DICTIONARY),
         user_id=str(SEED.primary_profile),
     )
-    assert file.filename.endswith(".xlsx") and "_consensus_" in file.filename
+    assert file.filename.endswith(".xlsx") and "_codebook_" in file.filename
     assert load_workbook(io.BytesIO(file.content)).sheetnames[0] == "README"

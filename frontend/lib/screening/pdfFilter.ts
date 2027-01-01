@@ -13,7 +13,12 @@ export function writePdfFilter(params: URLSearchParams, value: PdfFilter | null)
   else params.set(PDF_PARAM, value);
 }
 
-/** Every row without a MAIN file; the filter, the PDF column and this count share `has_pdf`. */
-export function missingPdfCount(rows: ReadonlyArray<{has_pdf: boolean}>): number {
-  return rows.filter((row) => !row.has_pdf).length;
+/**
+ * THE missing PDF: a report without a MAIN file and without an outcome. One that is excluded or Not
+ * retrieved waits for no file. The Overview's `missing_pdfs` is the same set.
+ */
+export const needsPdf = (row: {has_pdf: boolean; outcome: string | null}): boolean => !row.has_pdf && row.outcome === null;
+
+export function missingPdfCount(rows: ReadonlyArray<Parameters<typeof needsPdf>[0]>): number {
+  return rows.filter(needsPdf).length;
 }

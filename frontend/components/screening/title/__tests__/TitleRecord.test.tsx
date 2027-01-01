@@ -264,7 +264,7 @@ describe('TitleRecord: reading and answering', () => {
     expect(heading).toHaveFocus();
     expectNoFrame(heading);
     expect(screen.getByText(TEXT)).toBeInTheDocument();
-    const details = screen.getByRole('complementary', {name: 'About this record'});
+    const details = screen.getByRole('complementary', {name: 'About this article'});
     for (const text of ['Barros X, Silva Y', 'Lancet', '2021', 'Clinical Trial', 'Portuguese', 'Walking']) {
       expect(within(details).getByText(text)).toBeInTheDocument();
     }
@@ -294,6 +294,19 @@ describe('TitleRecord: reading and answering', () => {
     await waitFor(() => expect(stored(state)).toEqual(['a1:include']));
     expect(screen.getByText('Barros 2020.')).toBeInTheDocument();
     expect(screen.getByText('You: Include.')).toBeInTheDocument();
+  });
+
+  it('says how many are left: an answer on its way is out of the number, and a step without one changes nothing', async () => {
+    backend();
+    mount();
+    await reading('Barros');
+    expect(screen.getByText('4 left')).toBeInTheDocument();
+    key('j');
+    await reading('Costa');
+    expect(screen.getByText('4 left')).toBeInTheDocument();
+    key('i');
+    await reading('Dias');
+    expect(screen.getByText('3 left')).toBeInTheDocument();
   });
 
   it('an answer before the text is there is refused', async () => {
@@ -474,7 +487,7 @@ describe('TitleRecord: the list after the last answer', () => {
     await waitFor(() => expect(address()).not.toContain('read=1'));
     release();
     expect(
-      await within(screen.getByRole('main')).findByText('Barros 2020: This record already has all its reviewers.'),
+      await within(screen.getByRole('main')).findByText('Barros 2020: This article already has all its reviewers.'),
     ).toBeInTheDocument();
   });
 });
@@ -614,7 +627,7 @@ describe('TitleRecord: what is said', () => {
     mount();
     await reading('Barros');
     key('e');
-    const text = 'Barros 2020: This record already has all its reviewers.';
+    const text = 'Barros 2020: This article already has all its reviewers.';
     await waitFor(() => expect(live()).toHaveTextContent(text));
     expect(within(document.querySelector('main')!).getByText(text)).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Costa title'})).toBeInTheDocument();
@@ -636,14 +649,14 @@ describe('TitleRecord: what cannot be read', () => {
     const state = backend();
     state.broken.add('a1');
     mount();
-    expect(await screen.findByText('This record did not load.')).toBeInTheDocument();
+    expect(await screen.findByText('This article did not load.')).toBeInTheDocument();
     await waitFor(() => expect(button('Retry')).toHaveFocus());
     key('i');
     expect(stored(state)).toEqual([]);
     state.broken.clear();
     await userEvent.click(button('Retry'));
     expect(await reading('Barros')).toHaveFocus();
-    expect(screen.queryByText('This record did not load.')).toBeNull();
+    expect(screen.queryByText('This article did not load.')).toBeNull();
   });
 
   it('the list not read again after a refusal: one line with Retry, and reading goes on', async () => {
@@ -654,9 +667,9 @@ describe('TitleRecord: what cannot be read', () => {
     state.saves = [() => fail(409, 'SCREENING_REVIEWER_CAP')];
     key('e');
     const main = within(screen.getByRole('main'));
-    const line = 'The list of records was not read again.';
+    const line = 'The list of articles was not read again.';
     expect(await main.findByText(line)).toBeInTheDocument();
-    expect(live()).toHaveTextContent(`Barros 2020: This record already has all its reviewers.${line}`);
+    expect(live()).toHaveTextContent(`Barros 2020: This article already has all its reviewers.${line}`);
     expect(await reading('Costa')).toBeInTheDocument();
     state.failLists = false;
     await userEvent.click(button('Retry'));
@@ -668,7 +681,7 @@ describe('TitleRecord: what cannot be read', () => {
     const state = backend();
     state.failLists = true;
     mount();
-    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the articles')).toBeInTheDocument();
     state.failLists = false;
     await userEvent.click(button('Retry'));
     expect(await reading('Barros')).toHaveFocus();

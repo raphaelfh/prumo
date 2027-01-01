@@ -149,6 +149,8 @@ interface TemplateGridProps {
   showKeyColumn: boolean;
   showOptionsColumn: boolean;
   isFiltering: boolean;
+  /** Questions with an edit the server refused: marked until it is settled. */
+  unsavedFieldIds?: ReadonlySet<string>;
 }
 
 /** Indentation ladder from the mock: sub-header +14px per level, fields
@@ -202,6 +204,7 @@ export function TemplateGrid({
   showKeyColumn,
   showOptionsColumn,
   isFiltering,
+  unsavedFieldIds,
 }: TemplateGridProps) {
   // grab · label · [key] · type · [options] · required · ai · row actions
   const columnCount = 6 + (showKeyColumn ? 1 : 0) + (showOptionsColumn ? 1 : 0);
@@ -222,7 +225,18 @@ export function TemplateGrid({
   // reducer themselves so they can interpret `next.effects` synchronously
   // — imperative .focus() is only ever called inside event handlers, never
   // in effects keyed on the roving coordinate (React Compiler constraint).
-  const [gridState, setGridState] = useState(initialGridState);
+  const [gridState, setGridState] = useState(() => {
+    // A form with no question yet opens on writing the first one.
+    const [only] = sections;
+    return sections.length === 1 && only.totalFieldCount === 0 && !isFiltering
+      ? gridReducer(initialGridState, {
+          type: 'click',
+          coord: {rowId: ghostRowId(only.id), column: columns[0]},
+          cellKind: 'ghost',
+          rows: rowShapes,
+        })
+      : initialGridState;
+  });
   const [focusWithin, setFocusWithin] = useState(false);
   const focus: CellFocus = {
     coord: resolveFocusCoord(gridState.focus, rowShapes, columns, rowIdRemaps),
@@ -575,6 +589,7 @@ export function TemplateGrid({
             onDeepLink={(group) => onDeepLink(field, group)}
             showKeyColumn={showKeyColumn}
             showOptionsColumn={showOptionsColumn}
+            unsaved={unsavedFieldIds?.has(field.id) ?? false}
           />
         );
       })}

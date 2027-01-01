@@ -43,6 +43,7 @@ from app.schemas.hitl_session import (
     TemplatePortableRefusalDetails,
 )
 from app.schemas.template_portable import (
+    IMPORTING,
     PORTABLE_FORMAT_VERSION,
     PortableField,
     PortableSection,
@@ -85,7 +86,7 @@ class _PortableRefusal(AppError):
         suffix = f"\n(+{len(issues) - len(shown)} more)" if len(issues) > len(shown) else ""
         super().__init__(
             code=code,
-            message=f"{heading} ({len(issues)} issue(s)):\n" + "\n".join(lines) + suffix,
+            message=f"{heading}. Problems: {len(issues)}.\n" + "\n".join(lines) + suffix,
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             details=TemplatePortableRefusalDetails(
                 errors=shown, error_count=len(issues)
@@ -96,7 +97,9 @@ class _PortableRefusal(AppError):
 class TemplateImportInvalidError(_PortableRefusal):
     def __init__(self, exc: ValidationError) -> None:
         super().__init__(
-            TemplatePortableRefusalCode.TEMPLATE_IMPORT_INVALID, "Invalid template file", exc
+            TemplatePortableRefusalCode.TEMPLATE_IMPORT_INVALID,
+            "This is not a valid form file",
+            exc,
         )
 
 
@@ -104,7 +107,7 @@ class TemplateExportInvalidError(_PortableRefusal):
     def __init__(self, exc: ValidationError) -> None:
         super().__init__(
             TemplatePortableRefusalCode.TEMPLATE_EXPORT_INVALID,
-            "This template cannot be exported",
+            "This form cannot be exported",
             exc,
         )
 
@@ -114,7 +117,7 @@ class TemplateImportUnsupportedVersionError(AppError):
         super().__init__(
             code=TemplatePortableRefusalCode.TEMPLATE_IMPORT_UNSUPPORTED_VERSION,
             message=(
-                f"Unsupported template format: expected prumo_template = "
+                f"This form file has another format: expected prumo_template = "
                 f"{PORTABLE_FORMAT_VERSION}, found {repr(found)[:80]}."
             ),
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -125,7 +128,7 @@ class TemplateImportWrongKindError(AppError):
     def __init__(self, found: Any) -> None:
         super().__init__(
             code=TemplatePortableRefusalCode.TEMPLATE_IMPORT_WRONG_KIND,
-            message=f"Only extraction templates can be imported here (file kind: {repr(found)[:80]}).",
+            message=f"Only extraction forms can be imported here (file kind: {repr(found)[:80]}).",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
@@ -141,7 +144,7 @@ def parse_portable_document(raw: dict[str, Any]) -> PortableTemplate:
     if kind != TemplateKind.EXTRACTION.value:
         raise TemplateImportWrongKindError(kind)
     try:
-        return PortableTemplate.model_validate(raw)
+        return PortableTemplate.model_validate(raw, context=IMPORTING)
     except ValidationError as exc:
         raise TemplateImportInvalidError(exc) from exc
 

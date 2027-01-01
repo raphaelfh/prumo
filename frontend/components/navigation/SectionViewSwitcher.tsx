@@ -1,6 +1,7 @@
-import type { KeyboardEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useRef, type KeyboardEvent } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
+import { useGuardedNavigate } from '@/hooks/useLeaveGuard';
 import { useShellLocation } from '@/hooks/useShellLocation';
 import { useProjectMemberRole } from '@/hooks/useProjectMemberRole';
 import { useHeaderBack } from '@/contexts/HeaderActionsContext';
@@ -15,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/lib/copy';
-import {isLanding, PLACE_PARAMS as SCREENING_PLACE} from '@/lib/screening/place';
+import {isLanding, PLACE_PARAMS as SCREENING_PLACE, TO_HEADING} from '@/lib/screening/place';
 import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
@@ -83,7 +84,7 @@ function ViewLabel({ label, count, labelClassName, countClassName }: ViewLabelPr
       {count > 0 && (
         <>
           {' '}
-          <span className={cn('tabular-nums opacity-70', countClassName)}>{count.toLocaleString('en-US')}</span>
+          <span className={cn('font-normal tabular-nums', countClassName)}>{count.toLocaleString('en-US')}</span>
         </>
       )}
     </>
@@ -91,7 +92,9 @@ function ViewLabel({ label, count, labelClassName, countClassName }: ViewLabelPr
 }
 
 export function SectionViewSwitcher() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const go = useGuardedNavigate();
   const {projectId, activeSection} = useShellLocation();
   const section = activeSection ?? '';
   const hasViews = getSectionViews(section).length > 0;
@@ -101,6 +104,9 @@ export function SectionViewSwitcher() {
   const hasBack = useHeaderBack() !== null;
   const counts: Record<string, number> = section === 'screening' ? { ...waiting, duplicates: groups } : {};
   const countOf = (view: string) => counts[view] ?? 0;
+
+  /** A view was chosen in the menu, which then does not take the focus back. */
+  const ledFromMenu = useRef(false);
 
   const views = getSectionViews(section).filter((v) => !v.managerOnly || isManager);
   if (views.length === 0) return null;
@@ -118,7 +124,11 @@ export function SectionViewSwitcher() {
     const next = new URLSearchParams(searchParams);
     next.set(urlParam, value);
     PLACE_PARAMS[section]?.forEach((name) => next.delete(name));
-    setSearchParams(next, { replace: true });
+    const isScreening = section === 'screening';
+    // The view that is open already: nothing is left, so nothing is asked.
+    if (!isScreening && next.toString() === searchParams.toString()) return;
+    // In Screening the heading of the view takes the focus: Enter is for the button of the page.
+    go(`${pathname}?${next}`, { replace: true, state: isScreening ? TO_HEADING : null });
   };
 
   const ariaLabel =
@@ -175,11 +185,20 @@ export function SectionViewSwitcher() {
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center">
+          <DropdownMenuContent
+            align="center"
+            onCloseAutoFocus={(event) => {
+              if (ledFromMenu.current) event.preventDefault();
+              ledFromMenu.current = false;
+            }}
+          >
             {views.map(({ value, label }) => (
               <DropdownMenuItem
                 key={value}
-                onSelect={() => select(value)}
+                onSelect={() => {
+                  ledFromMenu.current = section === 'screening';
+                  select(value);
+                }}
                 aria-current={active === value}
                 className="gap-1.5 [@media(pointer:coarse)]:min-h-11"
               >

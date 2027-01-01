@@ -22,6 +22,7 @@ vi.mock('@/services/articleScopeService', () => ({
   },
 }));
 
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {useRunWorklist} from '@/hooks/runs/useRunLifecycleScreen';
 
 function setup(search: string, articleId = 'a1') {
@@ -93,5 +94,20 @@ describe('useRunWorklist scope', () => {
     expect(result.current.wl.error).toBeNull();
     expect(result.current.wl.articles).toEqual([]);
     expect(result.current.loc.pathname).toBe('/projects/p1/extraction/a2');
+  });
+});
+
+describe('useRunWorklist with an edit that is not saved', () => {
+  it('asks before the article changes, and stays', async () => {
+    const {result} = setup('');
+    await waitFor(() => expect(result.current.wl.articles).toHaveLength(2));
+    act(() => useLeaveGuardStore.setState({pages: [{stays: () => false, confirmed: () => undefined, canSave: () => false, save: async () => 'failed'}]}));
+    act(() => result.current.wl.goToArticle('a3'));
+    expect(useLeaveGuardStore.getState().waiting?.to).toBe('/projects/p1/extraction/a3');
+    act(() => useLeaveGuardStore.setState({waiting: null}));
+    act(() => result.current.wl.exit());
+    expect(useLeaveGuardStore.getState().waiting?.to).toBe('/projects/p1?tab=extraction');
+    expect(result.current.loc.pathname).toBe('/projects/p1/extraction/a1');
+    act(() => useLeaveGuardStore.setState({pages: [], waiting: null}));
   });
 });

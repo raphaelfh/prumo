@@ -59,13 +59,13 @@ afterEach(() => {
 });
 
 describe('SecondLook', () => {
-  it('says how many and lists record, why and answers', async () => {
+  it('says how many and lists article, why and answers', async () => {
     serveLists([conflict(1, differ), row({article_id: 'art9', assignment_id: 'a9', title: 'Decided', status: 'included'})]);
     show();
     expect(await screen.findByRole('heading', {name: '1 to resolve'})).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Record',
+      'Article',
       'Why',
       'Answers',
     ]);
@@ -203,8 +203,28 @@ describe('SecondLook', () => {
     serveLists([row()]);
     show();
     expect(await screen.findByRole('heading', {name: 'Nothing to resolve'})).toBeInTheDocument();
-    expect(screen.getByText(/^A record comes here when it needs one more decision: /)).toBeInTheDocument();
+    expect(screen.getByText(/^An article comes here when it needs one more decision: /)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start'})).toBeNull();
+  });
+
+  it.each([
+    ['title and abstract first', [row()], [conflict(5, null, {phase: 'full_text', status: 'to_screen'})], 'Go to Title & abstract', 'title_abstract'],
+    ['then full text', [row({status: 'included'})], [conflict(5, null, {phase: 'full_text', status: 'to_screen'})], 'Go to Full text', 'full_text'],
+  ])('with nothing to resolve it leads on: %s', async (_, titles, texts, label, view) => {
+    serveLists(titles, texts);
+    show({full_text_reviewer_count: 1});
+    await userEvent.setup().click(await screen.findByRole('button', {name: new RegExp(`^${label}`)}));
+    expect(address().get('screeningTab')).toBe(view);
+  });
+
+  it('a manager goes on to the copies that wait, and a reviewer has no button for them', async () => {
+    serveLists([row({held_as_duplicate: true})]);
+    show({can_manage: true});
+    expect(await screen.findByRole('button', {name: /^Compare duplicates/})).toBeInTheDocument();
+    cleanup();
+    show();
+    await screen.findByRole('heading', {name: 'Nothing to resolve'});
+    expect(screen.queryByRole('button', {name: /^Compare duplicates/})).toBeNull();
   });
 
   const COPIES = 'two copies of the same article got different answers';
@@ -225,7 +245,7 @@ describe('SecondLook', () => {
     server.use(http.get('*/api/v1/projects/:projectId/screening/ai/differences', () => HttpResponse.error()));
     serveLists([conflict(1, differ)]);
     show(overrides);
-    expect(await screen.findByText(`A record comes here when it needs one more decision: ${causes}.`)).toBeInTheDocument();
+    expect(await screen.findByText(`An article comes here when it needs one more decision: ${causes}.`)).toBeInTheDocument();
   });
 
   it('tells a viewer who sees it here', async () => {

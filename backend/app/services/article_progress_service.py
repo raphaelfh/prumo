@@ -1,4 +1,7 @@
-"""The caller's article progress per template (spec R7-R12). Per (instance_id, field_id): the current decision wins when
+"""The caller's article progress per template (spec R7-R12): the stage of the article's resolved run, the caller's own
+Finish and the caller's own values. Blind review: for somebody who may not start consensus, no answer and no Finish of a
+colleague changes this reply; whoever may is told which articles are ready to compare. The stage is the run's, the same
+for every member. Per (instance_id, field_id): the current decision wins when
 resolve_reviewer_value resolves it, else the newest non-empty human proposal; an absent_reason marker is filled (§IX)."""
 
 from typing import Any
@@ -14,8 +17,29 @@ from app.schemas.article_progress import (
     ArticleProgressRead,
     ArticleProgressValueRead,
 )
+from app.services.extraction_reviewer_ready_service import ExtractionReviewerReadyService
+from app.services.extraction_run_read_service import caller_can_see_peers, is_run_arbitrator
 from app.services.project_template_active_service import owned_template
 from app.services.value_semantics import is_value_empty, resolve_reviewer_value
+
+
+async def articles_ready_to_compare(
+    db: AsyncSession, *, project_id: UUID, template_id: UUID, user_id: UUID, kind: str
+) -> set[UUID] | None:
+    """Articles everybody has finished and nobody has compared yet, for whoever may start consensus.
+
+    None for anybody else, who is not told. The lists and any count of them ask this one function.
+    """
+    if not await is_run_arbitrator(db, project_id, user_id):
+        return None
+    return await ExtractionReviewerReadyService(db).articles_everybody_finished(
+        project_id=project_id,
+        template_id=template_id,
+        caller_id=user_id,
+        include_peers=await caller_can_see_peers(
+            db, project_id=project_id, user_id=user_id, kind=kind
+        ),
+    )
 
 
 async def get_article_progress(
@@ -29,15 +53,30 @@ async def get_article_progress(
     await owned_template(db, project_id=project_id, template_id=template_id, kind=kind)
     repo = ArticleProgressRepository(db)
     instances = await repo.list_instances(project_id=project_id, template_id=template_id)
+    runs = {
+        run.article_id: run
+        for run in await repo.list_run_states(
+            project_id=project_id, template_id=template_id, user_id=user_id
+        )
+    }
+    to_compare = await articles_ready_to_compare(
+        db, project_id=project_id, template_id=template_id, user_id=user_id, kind=kind
+    )
+    items: dict[UUID, ArticleProgressItemRead] = {}
+    for article_id in sorted({inst.article_id for inst in instances} | runs.keys()):
+        run = runs.get(article_id)
+        items[article_id] = ArticleProgressItemRead(
+            article_id=article_id,
+            stage=None if run is None else run.stage,  # type: ignore[arg-type]
+            finished_by_caller=run is not None and run.finished_by_caller,
+            ready_to_compare=None if to_compare is None else article_id in to_compare,
+            instances=[],
+            values=[],
+        )
     if not instances:
-        return ArticleProgressRead(articles=[])
-    items: dict[UUID, ArticleProgressItemRead] = {}  # insertion order = article_id order
+        return ArticleProgressRead(articles=list(items.values()))
     article_of: dict[UUID, UUID] = {}
     for inst in instances:
-        if inst.article_id not in items:
-            items[inst.article_id] = ArticleProgressItemRead(
-                article_id=inst.article_id, instances=[], values=[]
-            )
         items[inst.article_id].instances.append(
             ArticleProgressInstanceRead(id=inst.id, entity_type_id=inst.entity_type_id)
         )
@@ -55,9 +94,9 @@ async def get_article_progress(
         if row.source == "proposal" and not is_value_empty(row.value):
             winners.setdefault((row.instance_id, row.field_id), row.value)
     for (instance_id, field_id), value in winners.items():
-        article_id = article_of.get(instance_id)  # None for an article-less instance
-        if article_id is not None:
-            items[article_id].values.append(
+        owner = article_of.get(instance_id)  # None for an article-less instance
+        if owner is not None:
+            items[owner].values.append(
                 ArticleProgressValueRead(instance_id=instance_id, field_id=field_id, value=value)
             )
     return ArticleProgressRead(articles=list(items.values()))

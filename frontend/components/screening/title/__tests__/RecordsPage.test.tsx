@@ -65,20 +65,20 @@ afterEach(() => {
 
 const pill = (name: string) => screen.getByRole('button', {name: new RegExp(`^${name} [\\d,]+$`)});
 const titles = () => [...document.querySelectorAll('[data-row-open]')].map((one) => one.textContent);
-const field = () => screen.getByPlaceholderText('Search records…');
+const field = () => screen.getByPlaceholderText('Search articles…');
 
 describe('RecordsPage', () => {
-  it('gives an empty project Import records', async () => {
+  it('gives an empty project Import articles', async () => {
     serve([], config({enrolled: 0}));
     renderPage();
-    expect(await screen.findByRole('link', {name: 'Import records'})).toBeInTheDocument();
+    expect(await screen.findByRole('link', {name: 'Import articles'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Start|Continue/})).toBeNull();
   });
 
   it('gives a viewer of an empty project no link', async () => {
     serve([], config({...VIEWER, enrolled: 0}));
     renderPage();
-    await screen.findByText('No records yet');
+    await screen.findByText('No articles yet');
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -241,9 +241,9 @@ describe('RecordsPage', () => {
   it('gives a viewer the counts and the outcomes, no button, no filter and no last record', async () => {
     serve([answered(1, {my_decision: null}), row()], config(VIEWER));
     renderPage();
-    expect(await heading('2 records. 1 decided.')).toBeInTheDocument();
+    expect(await heading('2 articles. 1 decided.')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', {name: 'Outcome'})).toBeInTheDocument();
-    expect(screen.queryByRole('group', {name: 'Records shown'})).toBeNull();
+    expect(screen.queryByRole('group', {name: 'Articles shown'})).toBeNull();
     expect(screen.queryByRole('button', {name: /Start|Continue|Look again|Undo/})).toBeNull();
   });
 
@@ -345,7 +345,7 @@ describe('RecordsPage', () => {
     it('has one button, for the first thing that waits, and shows every record', async () => {
       serve([answered(1), answered(2, {status: 'conflict'})], config(MANAGER));
       const {user} = renderPage();
-      await user.click(await screen.findByRole('button', {name: 'Resolve 1 record'}));
+      await user.click(await screen.findByRole('button', {name: 'Resolve 1 article'}));
       expect(address()).toBe('?tab=screening&screeningTab=second_look');
     });
 
@@ -353,7 +353,7 @@ describe('RecordsPage', () => {
       serve([answered(1), answered(2)]);
       renderPage();
       expect(await heading('You are done')).toBeInTheDocument();
-      expect(await screen.findByRole('link', {name: 'Open included reports'})).toBeInTheDocument();
+      expect(await screen.findByRole('link', {name: 'Open included articles'})).toBeInTheDocument();
       expect(screen.queryByText(/possible duplicate|second person/)).toBeNull();
       expect(screen.queryByRole('button', {name: /^(Start|Continue|Resolve|Go to|Compare)/})).toBeNull();
       expect(titles()).toHaveLength(2);
@@ -450,7 +450,7 @@ describe('RecordsPage', () => {
       expect(await screen.findByText('1 waits for a second person.')).toBeInTheDocument();
       held.title = read([row({status: 'conflict', my_decision: 'include'})]);
       await act(() => vi.advanceTimersByTimeAsync(61_000));
-      expect(await screen.findByRole('button', {name: 'Resolve 1 record'})).toBeInTheDocument();
+      expect(await screen.findByRole('button', {name: 'Resolve 1 article'})).toBeInTheDocument();
       expect(screen.queryByText(/second person/)).toBeNull();
       const reads = held.reads;
       await act(() => vi.advanceTimersByTimeAsync(61_000));
@@ -523,7 +523,7 @@ describe('RecordsPage', () => {
       http.get(RECORDS_URL, () => (broken ? fail(409, 'SCREENING_NOT_CONFIGURED') : ok(held.title))),
     );
     const {user} = renderPage();
-    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the articles')).toBeInTheDocument();
     broken = false;
     await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await heading('1 left')).toBeInTheDocument();

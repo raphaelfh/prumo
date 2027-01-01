@@ -7,7 +7,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
+vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key,
+  tn: (_ns: string, n: number, one: string, many: string) => (n === 1 ? one : many),
+}));
 
 import {
   RunReviewerComparison,
@@ -54,21 +56,19 @@ function buildResolution(
   over: Partial<ComparisonResolution> & {
     consensusDecisions?: Parameters<typeof deriveConsensusResolution>[0]['consensusDecisions'];
     divergentCoords?: ReadonlySet<string>;
+    decisionCount?: number;
   } = {},
 ): ComparisonResolution {
   const view = deriveConsensusResolution({
     consensusDecisions: over.consensusDecisions ?? [],
     publishedCoords: new Set(),
     divergentCoords: over.divergentCoords ?? new Set(['inst-1_field-1']),
-    decisionCountByCoord: new Map([['inst-1_field-1', 2]]),
+    decisionCountByCoord: new Map([['inst-1_field-1', over.decisionCount ?? 2]]),
     participantCount: 2,
     requiredCoords: [],
   });
   return {
-    statusByCoord: view.statusByCoord,
-    resolvedByCoord: view.resolvedByCoord,
-    needsAttentionCount: view.needsAttentionCount,
-    resolvedCount: view.resolvedCount,
+    view,
     disabled: over.disabled ?? false,
     peersRevealed: over.peersRevealed ?? true,
     onSelectExisting: over.onSelectExisting ?? vi.fn(),
@@ -83,6 +83,7 @@ const renderResolve = (resolution: ComparisonResolution, aiTrace?: ConsensusTrac
       entityTypes={entityTypes}
       instances={instances}
       ownValues={{}}
+      currentUserId="me"
       reviewerLabelById={reviewerLabelById}
       reviewerAvatarById={reviewerAvatarById}
       resolution={resolution}
@@ -98,6 +99,7 @@ describe('RunReviewerComparison — read-only mode (regression)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{ 'inst-1_field-1': { value: 'Maybe' } }}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
       />,
@@ -107,7 +109,29 @@ describe('RunReviewerComparison — read-only mode (regression)', () => {
   });
 });
 
+describe('RunReviewerComparison — the caller in read-only mode', () => {
+  it('is the You column only, never one more reviewer', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={decisionsByCoord}
+        entityTypes={entityTypes}
+        instances={instances}
+        ownValues={{}}
+        currentUserId="user-a"
+        reviewerLabelById={reviewerLabelById}
+        reviewerAvatarById={reviewerAvatarById}
+      />,
+    );
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['fieldLabel', 'youLabel', reviewerLabelById['user-b']]);
+  });
+});
+
 describe('RunReviewerComparison — resolve mode', () => {
+  it('each cell names its column itself: a narrow pane stacks them without the head', () => {
+    renderResolve(buildResolution());
+    expect(screen.getAllByRole('cell').map((cell) => cell.getAttribute('data-label'))).toEqual(['Alice', 'Bob', 'consensusColumnLabel']);
+  });
+
   it('hides You, shows the Consensus column and defaults to Needs attention', () => {
     renderResolve(buildResolution());
     expect(screen.queryByText('youLabel')).not.toBeInTheDocument();
@@ -118,6 +142,33 @@ describe('RunReviewerComparison — resolve mode', () => {
     );
     // The conflict row is visible under the default attention filter.
     expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toBeInTheDocument();
+  });
+
+  it('an answer by one person is not something to settle: it has its own filter', () => {
+    renderResolve(buildResolution({ divergentCoords: new Set(), decisionCount: 1 }));
+    expect(screen.getByTestId('consensus-filter-attention')).toHaveTextContent('0');
+    expect(screen.queryByTestId('consensus-coord-inst-1_field-1')).not.toBeInTheDocument();
+    const single = screen.getByTestId('consensus-filter-single');
+    expect(single).toHaveTextContent('1');
+    fireEvent.click(single);
+    expect(screen.getByTestId('consensus-coord-inst-1_field-1')).toBeInTheDocument();
+  });
+
+  it('never shows an id where a name is not known yet', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={decisionsByCoord}
+        entityTypes={entityTypes}
+        instances={instances}
+        ownValues={{}}
+        currentUserId="me"
+        reviewerLabelById={{}}
+        reviewerAvatarById={{}}
+        resolution={buildResolution()}
+      />,
+    );
+    expect(screen.getAllByText('reviewerUnnamed')).toHaveLength(2);
+    expect(screen.queryByText(/user-a/)).not.toBeInTheDocument();
   });
 
   it('adopt calls onSelectExisting with the chosen decision id', () => {
@@ -234,7 +285,33 @@ describe('RunReviewerComparison — resolve mode', () => {
     expect(screen.getByTestId('consensus-resolved-inst-1_field-1')).toBeInTheDocument();
   });
 
-  it('with no reviewer value and nothing resolved, the empty state points at Reopen, not Approve & finalize', () => {
+  it('changing a resolved number starts from its own unit, not the default one', () => {
+    render(
+      <RunReviewerComparison
+        decisionsByCoord={decisionsByCoord}
+        entityTypes={[{ id: 'et1', label: 'Section', fields: [
+          { id: 'field-1', label: 'Outcome', field_type: 'number', allowed_units: ['people', 'thousands'] },
+        ] }]}
+        instances={instances}
+        ownValues={{}}
+        currentUserId="me"
+        reviewerLabelById={reviewerLabelById}
+        reviewerAvatarById={reviewerAvatarById}
+        resolution={buildResolution({
+          consensusDecisions: [{
+            instance_id: 'inst-1', field_id: 'field-1', created_at: '2026-04-28T11:00:00Z',
+            mode: 'manual_override', value: { value: 15.48, unit: 'thousands' }, rationale: null,
+          }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('consensus-filter-resolved'));
+    fireEvent.click(screen.getByTestId('consensus-change-inst-1_field-1'));
+    expect(screen.getByRole('spinbutton')).toHaveValue(15.48);
+    expect(screen.getByRole('combobox')).toHaveTextContent('thousands');
+  });
+
+  it('with no reviewer value and nothing resolved, the empty state points at Reopen, not Publish', () => {
     // Nothing to publish: approve-finalize would reject, so "use Approve &
     // finalize" sends the arbitrator into a dead click. Resolve mode is
     // arbitrator-only, and every arbitrator has a Reopen action in More.
@@ -244,13 +321,14 @@ describe('RunReviewerComparison — resolve mode', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
         resolution={buildResolution({ divergentCoords: new Set() })}
       />,
     );
     const empty = screen.getByTestId('consensus-nothing');
-    expect(empty).toHaveTextContent('nothingRecordedToReconcile');
+    expect(empty).toHaveTextContent('approveNothingRecorded');
     expect(empty).not.toHaveTextContent('nothingToReconcile');
   });
 
@@ -272,6 +350,7 @@ describe('RunReviewerComparison — resolve mode', () => {
         entityTypes={entityTypesTwoFields}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         resolution={buildResolution()}
@@ -323,6 +402,7 @@ describe('RunReviewerComparison — per-cell AI trace (D1/D4)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         resolution={resolution}
@@ -432,6 +512,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
         aiTrace={aiTrace}
@@ -447,6 +528,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={reviewerLabelById}
         reviewerAvatarById={reviewerAvatarById}
       />,
@@ -464,6 +546,7 @@ describe('RunReviewerComparison — per-field AI trace (D1/D2)', () => {
         entityTypes={entityTypes}
         instances={instances}
         ownValues={{}}
+        currentUserId="me"
         reviewerLabelById={{}}
         reviewerAvatarById={{}}
         aiTrace={aiTrace}

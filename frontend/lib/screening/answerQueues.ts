@@ -2,7 +2,7 @@
  * The answer queues of the account signed in, one per person, project and phase, and whether any
  * answer would be lost: what signing out, closing the window and the toasts of a refusal ask.
  */
-import type {AnswerNotice, AnswerQueue, AnswerRefusal} from '@/lib/screening/answerQueue';
+import type {AnswerNotice, AnswerQueue, AnswerRefusal} from '@/lib/screening/answerQueueTypes';
 import type {ScreeningPhase} from '@/services/screeningService';
 
 /** The queues of the account signed in, by person, project and phase. */

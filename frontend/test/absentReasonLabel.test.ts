@@ -5,7 +5,7 @@ import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
 describe('absentReasonLabel', () => {
   it('returns the human label for each coded disposition marker', () => {
     expect(absentReasonLabel({ value: null, absent_reason: 'no_information' })).toBe(
-      'No information',
+      'Not reported',
     );
     expect(absentReasonLabel({ value: null, absent_reason: 'not_applicable' })).toBe(
       'Not applicable',
@@ -30,7 +30,7 @@ describe('absentReasonLabel', () => {
     // on-screen reviewer cell and its exported cell can never disagree. If the
     // backend labels change, this test and the copy keys must move together.
     expect(absentReasonLabel({ value: null, absent_reason: 'no_information' })).toBe(
-      'No information',
+      'Not reported',
     );
     expect(absentReasonLabel({ value: null, absent_reason: 'not_applicable' })).toBe(
       'Not applicable',

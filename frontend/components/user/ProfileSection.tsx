@@ -3,7 +3,7 @@
  */
 
 import {useEffect, useState} from 'react';
-import {useForm, useWatch} from 'react-hook-form';
+import {useForm, useFormState, useWatch} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {z} from 'zod';
 import {Button} from '@/components/ui/button';
@@ -13,11 +13,16 @@ import {Skeleton} from '@/components/ui/skeleton';
 import {Avatar, AvatarFallback, AvatarImage} from '@/components/ui/avatar';
 import {SettingsActions, SettingsGroup, SettingsPage, SettingsRow} from '@/components/settings';
 import {CheckCircle2, Loader2, User} from 'lucide-react';
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
+import type {SaveOutcome} from '@/stores/leaveGuard';
 import {fetchProfile, saveProfile} from '@/services/profileService';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
 
 type FormValues = { full_name: string };
+
+/** The addresses of this section: `/settings` opens on it. */
+const PROFILE_URL = /^\/settings(\?tab=profile)?$/;
 
 const getInitials = (name: string) =>
     name
@@ -66,17 +71,25 @@ export function ProfileSection() {
     queueMicrotask(() => void loadProfile());
   }, []);
 
-  const onSubmit = async (values: FormValues) => {
+  const store = async (values: FormValues): Promise<SaveOutcome> => {
     setSaving(true);
     const result = await saveProfile({fullName: values.full_name, avatarUrl});
     if (result.ok) {
+      form.reset(values);
       toast.success(t('user', 'profileUpdated'));
     } else {
       console.error('Error saving profile:', result.error);
       toast.error(result.error.message || t('user', 'profileErrorSaving'));
     }
     setSaving(false);
+    return result.ok ? 'saved' : 'failed';
   };
+
+  const {isDirty} = useFormState({control: form.control});
+  useLeaveGuard(isDirty, (to) => PROFILE_URL.test(to), {
+    save: async () =>
+      (await form.trigger()) ? store(form.getValues()) : {goTo: () => form.setFocus('full_name')},
+  });
 
     // useWatch instead of form.watch — the latter is incompatible with the
     // React Compiler (react-hooks/incompatible-library).
@@ -102,7 +115,7 @@ export function ProfileSection() {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)}>
+      <form onSubmit={form.handleSubmit((values) => store(values))}>
         <SettingsPage intro={t('user', 'tabProfileDesc')}>
           <SettingsGroup>
             <SettingsRow label={t('user', 'profilePicture')}>

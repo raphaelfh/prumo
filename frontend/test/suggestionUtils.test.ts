@@ -14,6 +14,7 @@ import {
   countActionableSuggestions,
   formatFullSuggestionValue,
   formatSuggestionValue,
+  needsLookAfterAI,
   valuelessProposalKind,
   valuelessProposalLabel,
 } from '@/lib/ai-extraction/suggestionUtils';
@@ -134,21 +135,34 @@ describe('valuelessProposalKind — the one valueless-proposal discriminator', (
 });
 
 describe('valuelessProposalLabel — what the review list shows for a valueless AI proposal', () => {
-  it('an AI not_applicable marker reads "Not applicable", never "No information found"', () => {
-    expect(valuelessProposalLabel({ value: null, absent_reason: 'not_applicable' })).toBe(
-      'Not applicable',
-    );
+  it('an AI not_applicable marker reads "Not applicable": the AI answered', () => {
+    expect(valuelessProposalLabel({ value: null, absent_reason: 'not_applicable' })).toBe('Not applicable');
   });
 
-  it('a no_information marker keeps the AI wording', () => {
-    expect(valuelessProposalLabel({ value: null, absent_reason: 'no_information' })).toBe(
-      'No information found',
-    );
-  });
-
-  it('a bare null reads "No value proposed"; a real value has no label', () => {
-    expect(valuelessProposalLabel(null)).toBe('No value proposed');
+  it('finding nothing is said as what the AI did, with or without a marker', () => {
+    expect(valuelessProposalLabel({ value: null, absent_reason: 'no_information' })).toBe('AI looked and found nothing');
+    expect(valuelessProposalLabel(null)).toBe('AI looked and found nothing');
     expect(valuelessProposalLabel('Unclear')).toBeNull();
+  });
+});
+
+describe('needsLookAfterAI — the questions to look up by hand', () => {
+  const sug = (value: unknown, status: AISuggestion['status'] = 'pending') => ({ value, status }) as AISuggestion;
+  const NO_INFO = { value: null, absent_reason: 'no_information' };
+
+  it('is true only while the AI found nothing and this person has not answered', () => {
+    expect(needsLookAfterAI(sug(NO_INFO), '')).toBe(true);
+    expect(needsLookAfterAI(sug(null), undefined)).toBe(true);
+    expect(needsLookAfterAI(sug(NO_INFO), NO_INFO)).toBe(false);
+    expect(needsLookAfterAI(sug(NO_INFO), 'typed by hand')).toBe(false);
+    expect(needsLookAfterAI(sug(null, 'accepted'), '')).toBe(false);
+  });
+
+  it('is false where the AI answered, or was not run', () => {
+    expect(needsLookAfterAI(sug('Cohort'), '')).toBe(false);
+    expect(needsLookAfterAI(sug('Unclear'), '')).toBe(false);
+    expect(needsLookAfterAI(sug({ value: null, absent_reason: 'not_applicable' }), '')).toBe(false);
+    expect(needsLookAfterAI(undefined, '')).toBe(false);
   });
 });
 
@@ -157,13 +171,10 @@ describe('countActionableSuggestions — the actionable-pending header metric', 
     ({ value, status }) as AISuggestion;
   const NO_INFO = { value: null, absent_reason: 'no_information' };
 
-  it('counts every UNRESOLVED (pending) proposal, abstention INCLUDED', () => {
-    // ADR-0016 Phase 4 reversal: a pending abstention needs a human accept, so it
-    // IS actionable and counts — the Phase-0 helper excluded it. Bare null/"" are
-    // also unresolved-pending and count.
+  it('counts AI answers only: a question the AI found nothing for is counted apart', () => {
     expect(
-      countActionableSuggestions([sug('x'), sug(NO_INFO), sug(''), sug('y'), sug(0)]),
-    ).toBe(5);
+      countActionableSuggestions([sug('x'), sug(NO_INFO), sug(null), sug(''), sug('y'), sug(0)]),
+    ).toBe(4);
   });
 
   it('excludes already-resolved (accepted/rejected) proposals', () => {
@@ -176,7 +187,7 @@ describe('countActionableSuggestions — the actionable-pending header metric', 
         sug(NO_INFO, 'pending'),
         sug('z', 'rejected'),
       ]),
-    ).toBe(2);
+    ).toBe(1);
   });
 
   it('accepts the keyed record the screen holds', () => {
@@ -210,6 +221,6 @@ describe('formatFullSuggestionValue — select/multiselect label resolution', ()
 
   it('falls back to raw JSON / string without field context (backward compatible)', () => {
     expect(formatFullSuggestionValue('Y')).toBe('Y');
-    expect(formatFullSuggestionValue(['Y', 'N'])).toBe('["Y","N"]');
+    expect(formatFullSuggestionValue(['Y', 'N'])).toBe('Y, N');
   });
 });

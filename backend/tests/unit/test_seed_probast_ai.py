@@ -23,11 +23,11 @@ from app.models.extraction import (
     ExtractionField,
     ExtractionTemplateGlobal,
 )
-from app.seed import _PROBAST_JUDGMENT, _PROBAST_SIGNALING
+from app.seed import _PROBAST_JUDGMENT
+from app.seed_answers import PROBAST_AI_SIGNALING, PROBAST_SIGNALING
 from app.seed_probast_ai import _PROBAST_AI_TEMPLATE_ID, seed_probast_ai
-from app.seed_probast_ai_data import _PAI_SIGNALING
 from app.services.derived_judgment_service import is_recommendation, spec_coordinates
-from app.services.value_semantics import ABSENT_REASON_LABELS
+from app.services.exports.extraction.appraisal_summary import _DISPOSITION_LABELS_CF
 from tests.unit.conftest import CapturingSession, ConvergingSession, seeded
 
 
@@ -128,15 +128,15 @@ async def test_na_restricted_to_the_six_conditional_rows() -> None:
 def _signaling_rows(session: CapturingSession) -> list[tuple[str, Any]]:
     """Every seeded signaling question, by (section, field).
 
-    Selects on ``_PAI_SIGNALING`` — the v2-local five-answer list. The pre-2.1.0
-    selector was ``_PROBAST_SIGNALING``, which after the swap matches nothing
+    Selects on ``PROBAST_AI_SIGNALING`` — the v2-local five-answer list. The pre-2.1.0
+    selector was ``PROBAST_SIGNALING``, which after the swap matches nothing
     and makes an unchanged loop-body test pass vacuously.
     """
     return [
         (sec, f)
         for sec, rows in _fields_by_section(session).items()
         for f in rows
-        if f.allowed_values == normalize_options(_PAI_SIGNALING)
+        if f.allowed_values == normalize_options(PROBAST_AI_SIGNALING)
     ]
 
 
@@ -152,21 +152,19 @@ async def test_signaling_selects_carry_the_instruments_five_answer_scale() -> No
     session = await _seed()
     rows = _signaling_rows(session)
     assert len(rows) == 42
-    assert [o["value"] if isinstance(o, dict) else o for o in _PAI_SIGNALING] == [
+    assert [o["value"] if isinstance(o, dict) else o for o in PROBAST_AI_SIGNALING] == [
         "Y",
         "PY",
         "PN",
         "N",
         "NI",
     ]
-    assert _PROBAST_SIGNALING == ["Y", "PY", "PN", "N"]
-    # The label is display only — the export rules read an option's VALUE,
-    # and maps to a marker label only for a coded absent_reason — so both the
-    # screen and the workbook reach Unclear through ``_SIGNALING_MAP["ni"]``.
-    # It coincides with the marker's label on purpose (one concept reads the
-    # same wherever it appears), which is only safe because the marker is off
-    # on these fields; a field offering both would be ambiguous downstream.
-    assert _PAI_SIGNALING[-1]["label"] in ABSENT_REASON_LABELS.values()
+    assert PROBAST_AI_SIGNALING[:-1] == PROBAST_SIGNALING
+    # The label is display only: screen and workbook reach Unclear through the option's
+    # VALUE (``_SIGNALING_MAP["ni"]``). It is the instrument's own wording, which the
+    # appraisal summary leaves out of the worst-case rank like a "Not reported" marker.
+    assert PROBAST_AI_SIGNALING[-1]["label"] == "No information"
+    assert PROBAST_AI_SIGNALING[-1]["label"].casefold() in _DISPOSITION_LABELS_CF
     assert all(not f.allows_no_information for _, f in rows)
 
 

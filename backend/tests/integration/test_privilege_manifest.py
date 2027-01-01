@@ -162,11 +162,25 @@ async def test_apply_blocks_on_an_object_the_role_does_not_own(db_session: Async
         await conn.exec_driver_sql("RESET ROLE")
 
 
-async def test_apply_refuses_a_column_level_acl(db_session: AsyncSession) -> None:
+async def test_apply_revokes_a_column_grant_the_manifest_does_not_declare(
+    db_session: AsyncSession,
+) -> None:
     conn = await db_session.connection()
-    await conn.exec_driver_sql("GRANT SELECT (id) ON TABLE public.articles TO authenticated")
-    with pytest.raises(acl.PrivilegeManifestError, match=r"column ACL on articles\.id"):
-        await acl.apply(conn)
+    await conn.exec_driver_sql("GRANT UPDATE (email) ON TABLE public.profiles TO authenticated")
+    changes = await acl.apply(conn)
+    assert [(c.action, c.identity, c.grantee, c.privileges) for c in changes] == [
+        ("REVOKE", "profiles.email", "authenticated", ("UPDATE",))
+    ]
+    assert await _held(db_session) == acl.load_manifest()
+
+
+async def test_apply_narrows_a_table_grant_back_to_its_columns(db_session: AsyncSession) -> None:
+    """What a restore leaves: the whole table, no column."""
+    conn = await db_session.connection()
+    await conn.exec_driver_sql("REVOKE UPDATE ON TABLE public.profiles FROM authenticated")
+    await conn.exec_driver_sql("GRANT UPDATE ON TABLE public.profiles TO authenticated")
+    assert await acl.apply(conn) != []
+    assert await _held(db_session) == acl.load_manifest()
 
 
 @pytest.mark.parametrize("grantee", ["anon", "authenticated"])

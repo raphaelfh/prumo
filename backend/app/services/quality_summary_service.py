@@ -15,12 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.schemas.quality_summary import QualityCell, QualitySummaryRead, QualitySummaryRow
 from app.services import article_scope_service, project_read_service
 from app.services.exports.extraction.appraisal_summary import judgment_tone
-from app.services.exports.values import display_value
+from app.services.exports.values import ExportValue, display_value
 from app.services.extraction_export_service import (
     AppraisalModel,
     AppraisalRow,
     ExportMode,
     ExtractionExportService,
+    FieldDescriptor,
 )
 from app.services.project_template_active_service import owned_template
 
@@ -28,7 +29,7 @@ from app.services.project_template_active_service import owned_template
 #: analysis preview's ``ROW_CAP``).
 ROW_CAP: Final[int] = 5000
 TRAFFIC_LIGHT_INSTRUMENTS = ("probast", "probast_ai", "quadas2")
-_LEGACY_OVERALL = "Overall"
+_WORST_CASE_OVERALL = "Overall"
 
 
 def _cell(label: object) -> QualityCell:
@@ -36,14 +37,21 @@ def _cell(label: object) -> QualityCell:
     return QualityCell(label=text, tone=judgment_tone(text))  # type: ignore[arg-type]
 
 
+def _value_cell(value: ExportValue | None, field: FieldDescriptor) -> QualityCell:
+    return _cell(None if value is None else display_value(value, field, target="matrix"))
+
+
 def overall_columns(
     appraisal: AppraisalModel, row: AppraisalRow
 ) -> tuple[list[str], list[QualityCell]]:
-    """Overall column names and this row's cells: the template's derived overalls
-    when it declares any (as the Excel export does), else the worst-case ``Overall``."""
+    """Overall column names and this row's cells, as the Excel export has them: the
+    template's derived overalls, else the tool's own recorded overall judgment, else
+    the worst-case ``Overall``."""
     if appraisal.derived_labels:
         return list(appraisal.derived_labels), [_cell(v) for v in row.derived_values]
-    return [_LEGACY_OVERALL], [_cell(row.overall)]
+    if (field := appraisal.overall_field) is not None:
+        return [field.label], [_value_cell(row.overall, field)]
+    return [_WORST_CASE_OVERALL], [_cell(row.overall)]
 
 
 def _summary(
@@ -113,7 +121,7 @@ async def quality_summary(
             article_id=row.article_id,
             label=row.record_label,
             cells=[
-                _cell(None if v is None else display_value(v, field, target="matrix"))
+                _value_cell(v, field)
                 for v, field in zip(row.domain_verdicts, appraisal.domain_fields, strict=True)
             ],
             overalls=overall_columns(appraisal, row)[1],

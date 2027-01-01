@@ -75,7 +75,7 @@ def test_legacy_template_keeps_single_overall_column() -> None:
     layout = _Layout(model)
     sheet = build_appraisal_summary(layout, _TITLES, ExportShape.COMPLETE)
     assert sheet is not None
-    assert tuple(c.value for c in sheet.rows[0]) == ("Record", "D1", "D2", "Overall")
+    assert tuple(c.value for c in sheet.rows[0]) == ("Article", "D1", "D2", "Overall")
     assert tuple(c.value for c in sheet.rows[1]) == ("Art 1", "Low", "High", "High")
 
 
@@ -101,7 +101,7 @@ def test_spec_template_emits_named_overall_columns() -> None:
     assert sheet is not None
     header = tuple(c.value for c in sheet.rows[0])
     assert header == (
-        "Record",
+        "Article",
         "Dev D1",
         "Overall quality (development)",
         "Overall RoB (evaluation)",
@@ -136,12 +136,12 @@ def test_all_users_keeps_per_reviewer_overall_for_a_legacy_template() -> None:
     layout.reviewers = (reviewer,)
     sheet = build_appraisal_summary(layout, _TITLES, ExportShape.COMPLETE)
     assert sheet is not None
-    assert tuple(c.value for c in sheet.rows[0]) == ("Record", "D1", "Overall", "Overall — Ana")
+    assert tuple(c.value for c in sheet.rows[0]) == ("Article", "D1", "Overall", "Overall — Ana")
 
 
 def test_all_users_spec_template_does_not_emit_the_legacy_per_reviewer_overall() -> None:
     """The legacy per-reviewer rollup contradicts the derived rule on the SAME
-    row: it drops "No information" and blanks, so it prints Low where the
+    row: it drops "Not reported" and blanks, so it prints Low where the
     computed overall (and the banner) say Unclear. A template that defines its
     own overalls has exactly those overalls — no second, laxer answer beside
     them."""
@@ -168,10 +168,10 @@ def test_all_users_spec_template_does_not_emit_the_legacy_per_reviewer_overall()
     sheet = build_appraisal_summary(layout, _TITLES, ExportShape.COMPLETE)
     assert sheet is not None
     header = tuple(c.value for c in sheet.rows[0])
-    assert header == ("Record", "Dev D1", "Overall quality (development)")
+    assert header == ("Article", "Dev D1", "Overall quality (development)")
     assert not any(str(label).startswith("Overall — ") for label in header)
     # The row must not carry the contradicting "Low" anywhere.
-    assert tuple(c.value for c in sheet.rows[1]) == ("Art 1", "No information", "Unclear")
+    assert tuple(c.value for c in sheet.rows[1]) == ("Art 1", "Not reported", "Unclear")
     # Column widths stay aligned with the emitted header.
     assert len(sheet.column_widths) == len(header)
 
@@ -179,11 +179,13 @@ def test_all_users_spec_template_does_not_emit_the_legacy_per_reviewer_overall()
 # --- the model builder itself (the `if spec:` branch) -----------------------
 
 
-def _section(name: str, label: str, field_name: str) -> tuple[SectionDescriptor, Any]:
+def _section(
+    name: str, label: str, field_name: str, field_label: str = "Risk of bias"
+) -> tuple[SectionDescriptor, Any]:
     section_id, field_id = uuid4(), uuid4()
     field = FieldDescriptor(
         field_id=field_id,
-        label="Risk of bias",
+        label=field_label,
         type=ExtractionFieldType.SELECT,
         allowed_values=tuple(AllowedValue(x, x) for x in ("Low", "High", "Unclear")),
         name=field_name,
@@ -263,6 +265,63 @@ def test_build_appraisal_model_without_a_spec_has_no_derived_columns() -> None:
     assert model.derived_labels == ()
     assert model.rows[0].derived_values == ()
     assert model.rows[0].overall == "Low"
+
+
+def _model_with_recorded_overall(
+    recorded: Any, *, mode: ExportMode = ExportMode.CONSENSUS, reviewers: tuple[Any, ...] = ()
+) -> AppraisalModel:
+    """PROBAST's shape: one judged domain (High) and the tool's own overall question."""
+    s1, f1 = _section("d1", "Analysis", "risk_of_bias")
+    s2, f2 = _section("overall", "Overall", "overall_risk_of_bias", "Overall risk of bias")
+    run_id, i1, i2 = uuid4(), uuid4(), uuid4()
+    values = {value_key(run_id, i1, f1.field_id): _ev(f1, "High")}
+    if recorded is not None:
+        values[value_key(run_id, i2, f2.field_id)] = _ev(f2, recorded)
+        for r in reviewers:
+            values[value_key(run_id, i2, f2.field_id, r.reviewer_id)] = _ev(f2, recorded)
+    model = ExtractionExportService._build_appraisal_model(
+        sections=(s1, s2),
+        articles=(_article(run_id, {s1.entity_type_id: (i1,), s2.entity_type_id: (i2,)}),),
+        reviewers=reviewers,
+        value_map=values,
+        mode=mode,
+        reviewer_id=None,
+    )
+    assert model is not None
+    return model
+
+
+def _sheet(model: AppraisalModel, shape: ExportShape, reviewers: tuple[Any, ...] = ()) -> Any:
+    layout = _Layout(model, ExportMode.ALL_USERS if reviewers else ExportMode.CONSENSUS)
+    layout.reviewers = reviewers
+    sheet = build_appraisal_summary(layout, _TITLES, shape)
+    assert sheet is not None
+    return [tuple(c.value for c in row) for row in sheet.rows]
+
+
+def test_a_tool_with_its_own_overall_question_shows_only_the_recorded_answer() -> None:
+    rows = _sheet(_model_with_recorded_overall("Low"), ExportShape.COMPLETE)
+    assert rows == [("Article", "Analysis", "Overall risk of bias"), ("Art 1", "High", "Low")]
+
+
+def test_an_overall_nobody_recorded_stays_empty_and_is_never_worked_out() -> None:
+    rows = _sheet(_model_with_recorded_overall(None), ExportShape.COMPLETE)
+    assert rows[1] == ("Art 1", "High", None)
+
+
+def test_the_publication_sheet_keeps_the_recorded_overall_with_its_footnote() -> None:
+    rows = _sheet(_model_with_recorded_overall(_NI), ExportShape.PUBLICATION)
+    assert rows[0] == ("Article", "Analysis", "Overall risk of bias")
+    assert rows[1][:2] == ("Art 1", "High")
+    assert rows[1][2] and len(rows) > 2  # the abbreviation, and the note that spells it out
+
+
+def test_all_users_has_each_reviewers_recorded_overall() -> None:
+    reviewers = (_Reviewer("Ana"),)
+    model = _model_with_recorded_overall("Low", mode=ExportMode.ALL_USERS, reviewers=reviewers)
+    rows = _sheet(model, ExportShape.COMPLETE, reviewers)
+    assert rows[0] == ("Article", "Analysis", "Overall risk of bias", "Overall risk of bias — Ana")
+    assert rows[1] == ("Art 1", "High", "Low", "Low")
 
 
 def test_recommendation_entries_contribute_no_derived_column() -> None:

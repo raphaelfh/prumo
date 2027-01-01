@@ -1,19 +1,28 @@
 import {act, renderHook} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
-import {useReviewNavigation} from '@/hooks/extraction/useReviewNavigation';
+import {useReviewNavigation, type ReviewQuestion} from '@/hooks/extraction/useReviewNavigation';
 
-const rows = [
-  {instanceId: 'i', fieldId: 'a', sectionId: 's', label: 'A', pending: true},
-  {instanceId: 'i', fieldId: 'b', sectionId: 's', label: 'B', pending: false},
-  {instanceId: 'j', fieldId: 'c', sectionId: 't', label: 'C', pending: true},
+const rows: ReviewQuestion[] = [
+  {instanceId: 'i', fieldId: 'a', sectionId: 's', label: 'A', place: 'S', pending: true, shown: true, needsLook: false},
+  {instanceId: 'i', fieldId: 'b', sectionId: 's', label: 'B', place: 'S', pending: false, shown: true, needsLook: false},
+  {instanceId: 'j', fieldId: 'c', sectionId: 't', label: 'C', place: 'T', pending: true, shown: true, needsLook: false},
+];
+// Two entries of one group; the second is under another tab.
+const entries: ReviewQuestion[] = [
+  {instanceId: 'm1', fieldId: 'a', sectionId: 's', label: 'A', place: 'Model 1', pending: false, shown: true, needsLook: false},
+  {instanceId: 'm2', fieldId: 'a', sectionId: 's', label: 'A', place: 'Model 2', pending: true, shown: false, needsLook: false},
 ];
 describe('useReviewNavigation', () => {
-  it('walks previous and next pending without wrapping and keeps one disclosure', () => {
+  it('goes to the next empty question, round to the start, and keeps one disclosure', () => {
     const {result} = renderHook(() => useReviewNavigation({rows, scope: 'run'}));
     expect(result.current.current?.fieldId).toBe('a');
     act(() => result.current.next());
+    expect(result.current.current?.fieldId).toBe('a');
+    act(() => result.current.next());
     expect(result.current.current?.fieldId).toBe('c');
-    expect(result.current.canNext).toBe(false);
+    act(() => result.current.next());
+    expect(result.current.current?.fieldId).toBe('a');
+    act(() => result.current.next());
     act(() => result.current.previous());
     expect(result.current.current?.fieldId).toBe('b');
     act(() => result.current.toggleDisclosure(rows[0]));
@@ -21,9 +30,29 @@ describe('useReviewNavigation', () => {
     expect(result.current.open?.fieldId).toBe('c');
     expect(result.current.current?.fieldId).toBe('b');
   });
+  it('reaches a question of an entry that is not on screen', () => {
+    const onNavigate = vi.fn();
+    const {result} = renderHook(() => useReviewNavigation({rows: entries, scope: 'run', onNavigate}));
+    expect(result.current.canNext).toBe(true);
+    act(() => result.current.next());
+    expect(onNavigate).toHaveBeenCalledWith(entries[1]);
+  });
+  it('stays on the same question when another entry is opened', () => {
+    const two = (shown: 'm1' | 'm2') => ['m1', 'm2'].flatMap(id => ['a', 'b'].map(fieldId =>
+      ({instanceId: id, fieldId, sectionId: 's', label: fieldId, place: id, pending: false, shown: id === shown, needsLook: false})));
+    const {result, rerender} = renderHook(({items}) => useReviewNavigation({rows: items, scope: 'run'}), {initialProps: {items: two('m1')}});
+    act(() => result.current.activate({instanceId: 'm1', fieldId: 'b'}));
+    rerender({items: two('m2')});
+    expect(result.current.current).toMatchObject({instanceId: 'm2', fieldId: 'b'});
+  });
+  it('goes to what the caller looks for instead of the empty ones', () => {
+    const {result} = renderHook(() => useReviewNavigation({rows, scope: 'run'}));
+    act(() => result.current.next(row => row.fieldId === 'b'));
+    expect(result.current.current?.fieldId).toBe('b');
+  });
   it('clears invalid coordinates and focus on article or entry changes', () => {
     const {result, rerender} = renderHook(({scope, items}) => useReviewNavigation({rows: items, scope}), {initialProps: {scope: 'a', items: rows}});
-    act(() => {result.current.select(rows[2]); result.current.toggleFocus();});
+    act(() => {result.current.activate(rows[2]); result.current.toggleFocus();});
     rerender({scope: 'b', items: rows.slice(0, 1)});
     expect(result.current.current?.fieldId).toBe('a');
     expect(result.current.focused).toBe(false);
@@ -35,7 +64,7 @@ describe('useReviewNavigation', () => {
     act(() => result.current.toggleDisclosure(rows[0]));
     expect(onNavigate).not.toHaveBeenCalled();
     act(() => result.current.next());
-    expect(onNavigate).toHaveBeenCalledWith(rows[2]);
+    expect(onNavigate).toHaveBeenCalledWith(rows[0]);
   });
 });
 

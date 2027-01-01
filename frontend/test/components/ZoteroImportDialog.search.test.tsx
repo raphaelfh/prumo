@@ -2,6 +2,7 @@
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -46,7 +47,7 @@ function renderDialog(onImportComplete = vi.fn()) {
   const dialog = (open: boolean) => (
     <ZoteroImportDialog open={open} onOpenChange={vi.fn()} projectId="p1" onImportComplete={onImportComplete}/>
   );
-  const view = render(dialog(true));
+  const view = render(dialog(true), {wrapper: MemoryRouter});
   return {setOpen: (open: boolean) => view.rerender(dialog(open)), onImportComplete};
 }
 
@@ -57,7 +58,7 @@ async function toOptions(user: User) {
   await user.click(screen.getByRole('button', {name: /next/i}));
 }
 
-const sourceSelect = () => screen.getByRole('combobox', {name: 'Where the records came from'});
+const sourceSelect = () => screen.getByRole('combobox', {name: 'Where the references came from'});
 
 async function pickSource(user: User, name: string) {
   await user.click(sourceSelect());
@@ -188,7 +189,7 @@ describe('ZoteroImportDialog search', () => {
     const warning = screen.queryByText(
       'The search was not saved with this import. When it ends, import the same collection again to add it.',
     );
-    const success = screen.queryByText('Import completed successfully!');
+    const success = screen.queryByText('The import is complete.');
     expect(warning !== null).toBe(warned);
     expect(success !== null).toBe(!warned);
   });

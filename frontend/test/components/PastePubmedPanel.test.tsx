@@ -34,7 +34,7 @@ const PANEL_PATH = `${LIST_PATH}&searchPanel=paste`;
 const OPEN = 'Paste a PubMed query';
 
 beforeEach(() => {
-  useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
+  useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
   usePubmedImportRuns.setState({searchRuns: {}});
 });
 
@@ -404,13 +404,18 @@ describe('running', () => {
     expect(box()).toHaveValue('asthma');
   });
 
-  it('a check with no answer claims no saved search', async () => {
+  // A check saves nothing, so how it failed never speaks of saving.
+  it.each([
+    ['no answer', () => HttpResponse.error(), 'Not checked: PubMed did not answer'],
+    ['PubMed down', () => fail('EXTERNAL_SERVICE_ERROR', 502), 'Not checked: PubMed did not answer'],
+    ['not available', () => fail('NCBI_EMAIL_NOT_CONFIGURED', 503), 'Searching is not available now. Try again later.'],
+  ])('a check that failed: %s', async (_, answer, message) => {
     serveSearches(() => []);
-    post(CHECK_URL, () => HttpResponse.error());
+    post(CHECK_URL, answer);
     renderSearch();
     await openAndType();
     await userEvent.click(button('Check on PubMed'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('That did not work. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(box()).toHaveValue('asthma');
   });
 });

@@ -14,7 +14,7 @@
  */
 import type {Answer} from '@/components/screening/title/AnswerMark';
 import {t} from '@/lib/copy';
-import type {RuledOn} from '@/lib/screening/answerQueue';
+import type {RuledOn} from '@/lib/screening/answerQueueTypes';
 import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
 import type {ScreeningAiSettle} from '@/services/screeningAiService';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';

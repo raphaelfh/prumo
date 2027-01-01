@@ -35,7 +35,7 @@ import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import type {AnswerNotice, AnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerNotice, AnswerQueue} from '@/lib/screening/answerQueueTypes';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningPhase, ScreeningRecordsRead} from '@/services/screeningService';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
@@ -207,7 +207,7 @@ const answer = (queue: AnswerQueue, decision: 'include' | 'exclude', exclusionRe
 const saved = (...queues: AnswerQueue[]) =>
   waitFor(() => expect(queues.map((queue) => queue.snapshot().unsaved)).toEqual(queues.map(() => false)));
 const live = () => document.querySelector('body > [role="status"]')!;
-const NOT_READ = 'The list of records was not read again.';
+const NOT_READ = 'The list of articles was not read again.';
 
 beforeEach(() => {
   client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});

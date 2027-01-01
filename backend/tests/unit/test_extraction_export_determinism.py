@@ -568,7 +568,7 @@ def test_appraisal_summary_spec_is_reproducible_and_tie_breaks_first_worst() -> 
     # the same tied pair, so all three pin to ``High``.
     header = tuple(c.value for c in spec_a.rows[0])
     assert header == (
-        "Record",
+        "Article",
         "Participants",
         "Predictors",
         "Overall",

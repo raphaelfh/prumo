@@ -59,17 +59,17 @@ describe('isTicked', () => {
 
 describe('sameLabel', () => {
   it('is plain for a pair', () => {
-    expect(sameLabel(PAIR, NONE)).toBe('Same record');
+    expect(sameLabel(PAIR, NONE)).toBe('Same article');
   });
 
   it('counts what goes', () => {
-    expect(sameLabel(group('k', ['a', 'b']), NONE)).toBe('Same record: remove 2');
+    expect(sameLabel(group('k', ['a', 'b']), NONE)).toBe('Same article: remove 2');
   });
 
   it('counts what is asked next, the copies not sent included', () => {
     const three = group('k', ['a', 'b', groupCopy('c', {direct: false, joined_through: removedNeighbour})]);
-    expect(sameLabel(three, NONE)).toBe('Same record: remove 2. 1 more to compare');
-    expect(sameLabel({...three, more: 10}, NONE)).toBe('Same record: remove 2. 11 more to compare');
+    expect(sameLabel(three, NONE)).toBe('Same article: remove 2. 1 more to compare');
+    expect(sameLabel({...three, more: 10}, NONE)).toBe('Same article: remove 2. 11 more to compare');
   });
 
   it('does not count a copy told apart whose look-alike goes: nothing asks about it again', () => {
@@ -79,14 +79,14 @@ describe('sameLabel', () => {
       told_apart: {at: '2026-11-03T12:00:00Z', by_name: 'Ana'},
     });
     const three = group('k', ['a', apart]);
-    expect(sameLabel(three, NONE)).toBe('Same record: remove 1');
+    expect(sameLabel(three, NONE)).toBe('Same article: remove 1');
     expect(sameLabel(group('k', ['a', 'c', apart]), new Map([['a', false]]))).toBe(
-      'Same record: remove 1. 1 more to compare',
+      'Same article: remove 1. 1 more to compare',
     );
   });
 
   it('is plain with nothing ticked', () => {
-    expect(sameLabel(group('k', ['a', 'b']), new Map([['a', false], ['b', false]]))).toBe('Same record');
+    expect(sameLabel(group('k', ['a', 'b']), new Map([['a', false], ['b', false]]))).toBe('Same article');
   });
 });
 

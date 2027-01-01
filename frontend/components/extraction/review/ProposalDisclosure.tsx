@@ -6,10 +6,10 @@ import {ProposalCard} from './ProposalCard';
 import {t} from '@/lib/copy';
 import {readBooleanPreference, writeBooleanPreference} from '@/lib/localPreference';
 import {cn} from '@/lib/utils';
-import type {SuggestionFieldContext} from '@/lib/ai-extraction/suggestionUtils';
+import type {SuggestionField} from '@/lib/ai-extraction/suggestionUtils';
 import type {AISuggestion} from '@/types/ai-extraction';
 
-interface ProposalDisclosureProps extends SuggestionFieldContext {
+interface ProposalDisclosureProps extends SuggestionField {
   instanceId: string;
   fieldId: string;
   getHistory: (instanceId: string, fieldId: string) => Promise<AISuggestion[]>;

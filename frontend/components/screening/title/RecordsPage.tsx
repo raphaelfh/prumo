@@ -10,10 +10,11 @@
 import {useQuery} from '@tanstack/react-query';
 import {Search} from 'lucide-react';
 import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
-import {Link, useSearchParams} from 'react-router';
+import {useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {IconButton} from '@/components/patterns/IconButton';
+import {EligibilityLink} from '@/components/protocol/EligibilityLink';
 import {EmptyListState, ListToolbarSearch} from '@/components/shared/list';
 import {Button} from '@/components/ui/button';
 import {PILL} from '@/components/ui/pill';
@@ -30,7 +31,7 @@ import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
+import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueueTypes';
 import {count, groupsByMatch} from '@/lib/screening/aiView';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
@@ -41,6 +42,7 @@ import {
   isAiOnly,
   isCheckOpen,
   isNewRecords,
+  nextStep,
   rememberDone,
   whoDecides,
   type HomeCounts,
@@ -64,6 +66,7 @@ import {AiReadingLines} from './AiReadingLines';
 import {EnterButton} from './EnterButton';
 import {LastRecord} from './LastRecord';
 import {ListFrame} from './ListFrame';
+import {NextStep} from './NextStep';
 import {forgetSearch, leftSearch, listKey, rememberSearch} from './listMemory';
 import {lastAnswered} from './RecordFrame';
 import {useOpenRecord} from './RecordRows';
@@ -327,22 +330,14 @@ function Page({
       if (undone && mounted.current) openQueue();
     });
 
-  let main: {label: string; run: () => void} | null = null;
-  let goesToDuplicates = false;
+  const step = nothingLeft ? nextStep(phase, {...counts, duplicates: config.can_manage ? held.length : 0}) : null;
+  const mainClass = '@max-[30rem]/frame:order-2';
+  let main: ReactNode = null;
   if (left > 0 && !viewer) {
-    main = {label: t('screeningHome', holds.answered > 0 ? 'continue' : 'start'), run: openQueue};
-  } else if (nothingLeft && counts.second_look > 0) {
-    const n = counts.second_look;
-    main = {
-      label: n === 1 ? t('screeningHome', 'resolveOne') : fill(t('screeningHome', 'resolveMany'), {n: count(n)}),
-      run: () => go('second_look'),
-    };
-  } else if (nothingLeft && counts[other] > 0) {
-    main = {label: t('screeningHome', isFullText ? 'openTitle' : 'openFullText'), run: () => go(other)};
-  } else if (nothingLeft && held.length > 0 && config.can_manage) {
-    goesToDuplicates = true;
-    main = {label: t('screeningHome', 'openDuplicates'), run: () => go('duplicates')};
-  }
+    main = (
+      <EnterButton label={t('screeningHome', holds.answered > 0 ? 'continue' : 'start')} onPress={openQueue} className={mainClass} />
+    );
+  } else if (step) main = <NextStep view={step} toResolve={counts.second_look} className={mainClass} />;
 
   /** Nothing at all waits for this person, as far as is read: only then does it say so. */
   const isDone =
@@ -404,12 +399,9 @@ function Page({
       {!hasCriteria && config.can_manage && (
         <p>
           {t('screeningHome', 'noCriteria')}{' '}
-          <Link
-            to={{search: '?tab=protocol&section=eligibility'}}
-            className={`relative inline-block text-foreground underline ${COARSE_HIT}`}
-          >
+          <EligibilityLink className={`relative inline-block text-foreground underline ${COARSE_HIT}`}>
             {t('screeningHome', 'addCriteria')}
-          </Link>
+          </EligibilityLink>
         </p>
       )}
       {isChecking && <CheckLine projectId={projectId} config={config} />}
@@ -432,7 +424,7 @@ function Page({
         <HeldCopies
           held={held.length}
           canManage={config.can_manage}
-          onCompare={config.can_manage && !goesToDuplicates ? () => go('duplicates') : undefined}
+          onCompare={config.can_manage && step !== 'duplicates' ? () => go('duplicates') : undefined}
         />
       )}
       {nothingLeft && <SecondAnswers projectId={projectId} userId={userId} waiting={waiting} />}
@@ -451,7 +443,7 @@ function Page({
           {t('screening', 'showAllReports')}
         </Button>
       )}
-      {nothingLeft && main === null && <OpenIncludedReportsLink projectId={projectId} />}
+      {nothingLeft && step === null && <OpenIncludedReportsLink projectId={projectId} />}
       {isFullText && show === 'all' && rows.some((row) => row.status === 'excluded') && (
         <ExportExcludedReportsButton rows={rows} />
       )}
@@ -494,7 +486,7 @@ function Page({
     body = (
       <EmptyListState
         icon={Search}
-        title={t('screening', isComplete ? 'missingPdfsNone' : 'noRecordsMatch')}
+        title={isComplete ? t('screening', 'missingPdfsNone') : t('extraction', 'tableNoArticles')}
         actionLabel={isComplete || !search ? t('screening', 'showAllReports') : t('screeningHome', 'clearSearch')}
         onAction={() => (isComplete || !search ? setPdf(null) : setSearch(''))}
         className={EMPTY_CLASS}
@@ -510,7 +502,7 @@ function Page({
       lines={lines}
       beside={
         <>
-          {main && <EnterButton label={main.label} onPress={main.run} className="@max-[30rem]/frame:order-2" />}
+          {main}
           {!viewer && (
             <div
               role="group"
@@ -528,7 +520,7 @@ function Page({
                   className={PILL}
                 >
                   {t('screeningHome', SHOW_LABEL[one])}{' '}
-                  <span className={cn('tabular-nums opacity-70', show !== one && '@max-[30rem]/frame:sr-only')}>
+                  <span className={cn('font-normal tabular-nums', show !== one && '@max-[30rem]/frame:sr-only')}>
                     {count(matching[one])}
                   </span>
                 </button>
@@ -544,7 +536,7 @@ function Page({
           {/* One field at every width. Where there is no room it is out of sight until it has the focus or a text. */}
           <ListToolbarSearch
             ref={searchRef}
-            placeholder={t('screening', 'listSearchPlaceholder')}
+            placeholder={t('runs', 'searchArticles')}
             value={search}
             onChange={setSearch}
             onKeyDown={onSearchKey}

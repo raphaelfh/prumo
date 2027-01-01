@@ -20,11 +20,9 @@ export const aiBatch = {
   startedToastOne: 'AI started for 1 article',
 
   // Start errors (§10 F1/F3/F4)
-  startEngineProblemTitle: 'AI is not configured',
-  startEngineAction: 'Choose engine',
   startQueueDownTitle: 'The AI queue is unavailable',
   startQueueDownDescription: 'Nothing was queued. Please try again.',
-  startAlreadyActiveTitle: 'An AI batch is already running for this tool',
+  startAlreadyActiveTitle: 'The AI is already running here',
   startFailedTitle: 'Could not start the AI batch',
 
   // Bell item
@@ -36,7 +34,7 @@ export const aiBatch = {
   bellFinished: '{{done}} done',
   bellNeedsAttention: '{{n}} need attention',
   bellNeedsAttentionOne: '1 needs attention',
-  bellStoppedMissingKey: 'Stopped: the AI engine has no API key',
+  bellStoppedMissingKey: 'Stopped: the AI needs a key',
   bellStoppedEngineRetired: 'Stopped: the AI engine is no longer available',
   bellStoppedEndpoint: 'Stopped: the AI endpoint could not be reached',
   bellStoppedTokenInactive: "Stopped: the agent's access token was revoked or expired",
@@ -64,11 +62,11 @@ export const aiBatch = {
   sheetUntitled: 'Untitled article',
 
   // Per-article reasons (§10)
-  reasonRunFinalized: 'Finalized — reopen it to run AI',
+  reasonRunFinalized: 'Published: reopen it to run AI',
   reasonRunNotEditable: 'Not editable right now',
   reasonAlreadyHasAiSuggestions: 'Already has AI suggestions',
   reasonAiAlreadyRunning: 'AI is already running on it',
-  reasonNoLongerAvailable: 'The tool, article or run is no longer available',
+  reasonNoLongerAvailable: 'The article or its form is no longer available',
   reasonCancelled: 'Not run',
   reasonStoppedEngineError: 'Not run — the batch stopped',
   reasonStoppedAgentGuard: 'Not run — the agent run was stopped',

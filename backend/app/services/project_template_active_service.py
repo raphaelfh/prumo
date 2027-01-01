@@ -60,7 +60,9 @@ async def owned_template(
         stmt = stmt.with_for_update()
     tpl = (await db.execute(stmt)).scalar_one_or_none()
     if tpl is None:
-        raise ProjectTemplateNotFoundError(f"Project template {template_id} not found")
+        raise ProjectTemplateNotFoundError(
+            "This form or quality tool was not found in this project."
+        )
     return tpl
 
 
@@ -77,7 +79,7 @@ async def flush_activation(db: AsyncSession) -> None:
         await db.flush()
     except IntegrityError as exc:
         if violates_constraint(exc, SINGLE_ACTIVE_INDEX):
-            raise ConflictError("Another template was activated at the same time; retry.") from exc
+            raise ConflictError("Another form was chosen at the same time. Try again.") from exc
         raise
 
 
@@ -144,8 +146,7 @@ async def set_template_active(
         other_active = (await db.execute(siblings_stmt)).scalars().first()
         if other_active is None:
             raise LastActiveExtractionTemplateError(
-                "Cannot disable the only active extraction template for "
-                "this project; import another extraction template first."
+                "This is the only form in use, so it cannot be turned off. Add another form first."
             )
 
     if tpl.kind == TemplateKind.EXTRACTION.value and is_active:

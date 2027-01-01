@@ -24,7 +24,7 @@ import {pubmedUrl} from '@/lib/screening/recordMeta';
 import type {ConceptSign} from '@/lib/search/conceptSigns';
 import type {Piece} from '@/lib/search/conceptWords';
 import {EARLIER} from '@/lib/search/earlier';
-import {isPubmedUnanswered, isRandomTooLarge, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
+import {checkFailureMessage, isRandomTooLarge, isSourceUnanswered} from '@/lib/search/searchErrors';
 import {cn} from '@/lib/utils';
 import type {PubmedRecordsRead, RecordsOrder} from '@/services/searchService';
 
@@ -47,8 +47,7 @@ interface PubmedRecordsProps {
 }
 
 function failureMessage(error: Error): string {
-  if (isRouteMissing(error)) return t('search', 'errUnavailable');
-  return isPubmedUnanswered(error) ? t('strategy', 'recordsFailed') : searchErrorMessage(error);
+  return isSourceUnanswered(error) ? t('strategy', 'recordsFailed') : checkFailureMessage(error);
 }
 
 const shownNumber = (n: number) => n.toLocaleString('en-US');

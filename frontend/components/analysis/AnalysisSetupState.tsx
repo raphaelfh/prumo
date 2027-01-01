@@ -1,5 +1,4 @@
-import {Link} from 'react-router';
-
+import {ChooseNumbersLink} from '@/components/analysis/ChooseNumbersLink';
 import {t} from '@/lib/copy';
 
 /** No field is mapped to an analysis role yet: managers get the way to Configuration, members the next step. */
@@ -10,11 +9,7 @@ export function AnalysisSetupState({projectId, isManager}: {projectId: string; i
       <p className="max-w-sm text-[13px] text-muted-foreground">
         {isManager ? t('analysis', 'setupManager') : t('analysis', 'setupMember')}
       </p>
-      {isManager && (
-        <Link className="text-[13px] underline" to={`/projects/${projectId}?tab=extraction&extractionTab=configuration`}>
-          {t('analysis', 'setupLink')}
-        </Link>
-      )}
+      {isManager && <ChooseNumbersLink projectId={projectId} />}
     </div>
   );
 }

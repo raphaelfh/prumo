@@ -17,7 +17,6 @@ Architectural notes:
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -65,12 +64,12 @@ from app.services.derived_judgment_service import (
     scope_filtered_values,
     warn_dangling_spec_refs,
 )
-from app.services.entity_key import key_of
 from app.services.exports.ai_proposal_projection import (
     EngineFacts,
     load_evidence_summaries,
     proposal_engine,
 )
+from app.services.exports.article_labels import base_label, suffix_labels
 from app.services.exports.cell_record import (
     CellRecord,
     DecisionFact,
@@ -105,7 +104,8 @@ from app.services.exports.extraction_snapshot_reader import (
     AllowedValue,
     section_from_view,
 )
-from app.services.exports.rater_labels import label_raters, letter_for, short_id
+from app.services.exports.file_name import file_name_part
+from app.services.exports.rater_labels import label_raters, short_id
 from app.services.exports.values import (
     ExportValue,
     OptionLabels,
@@ -221,8 +221,8 @@ class ArticleDescriptor:
     template_version: int | None = None
     # (entity_type_id, parent_instance_id) → ORDERED instance ids; read in exports/descriptors.py.
     entries: dict[tuple[UUID, UUID | None], tuple[UUID, ...]] = field(default_factory=dict)
-    # Keyed instance id -> trimmed label (rule 6).
-    keyed_labels: Mapping[UUID, str] = field(default_factory=dict)
+    # Instance id -> the trimmed name it was given (rule 6); read for repeating sections.
+    entry_labels: Mapping[UUID, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -263,15 +263,16 @@ class AIProposalRow:
 @dataclass(frozen=True)
 class AppraisalRow:
     """One record's appraisal roll-up (§7). ``domain_verdicts`` aligns to
-    ``AppraisalModel.domain_fields``; ``overall`` is the worst-case rollup of
-    their rendered labels (consensus / single-user). ``per_reviewer_overall``
-    (``reviewer_id -> Overall``) is populated only in All-users mode.
+    ``AppraisalModel.domain_fields``. ``overall`` is the recorded value
+    (``ExportValue``) of ``AppraisalModel.overall_field``, or, for a tool
+    without that question, the worst-case rollup of the rendered domain labels.
+    ``per_reviewer_overall`` holds the same per reviewer, in All-users mode.
     """
 
     article_id: UUID
     record_label: str
     domain_verdicts: tuple[ExportValue | None, ...]
-    overall: Any  # worst-case rollup (consensus / single-user)
+    overall: Any  # recorded ExportValue, else the worst-case label
     per_reviewer_overall: dict[UUID, Any]  # all-users only: reviewer_id -> Overall
     # Computed overalls, aligned to ``AppraisalModel.derived_labels``; empty for
     # templates that declare no derivation spec.
@@ -293,9 +294,13 @@ class AppraisalModel:
     domain_fields: tuple[FieldDescriptor, ...]  # the verdict field, aligned to domain_labels
     rows: tuple[AppraisalRow, ...]
     # Labels of the template's computed overalls (``derived_judgments`` on its
-    # ``schema`` JSONB). When non-empty they REPLACE the legacy single
-    # worst-case ``Overall`` column; empty keeps the legacy behaviour.
+    # ``schema`` JSONB). When non-empty they REPLACE the
+    # single overall column; empty keeps it.
     derived_labels: tuple[str, ...] = ()
+    # The tool's own "Overall risk of bias" question (PROBAST, QUADAS-2). Its
+    # recorded answer is the ONE overall: it is not a domain, and nothing is
+    # worked out beside it. None: the tool asks no such question.
+    overall_field: FieldDescriptor | None = None
 
 
 @dataclass(frozen=True)
@@ -342,7 +347,8 @@ class ExportLayout:
 # ----------------------------------------------------------------------
 
 
-_FILENAME_SANITISE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+#: Machine name of the overall question of the seeded tools (app/seed.py).
+_RECORDED_OVERALL_FIELD = "overall_risk_of_bias"
 
 
 def _is_risk_verdict(field: FieldDescriptor) -> bool:
@@ -699,7 +705,9 @@ class ExtractionExportService(LoggerMixin):
         deterministically picks risk_of_bias. The descriptor carries no machine
         ``name``, so selection keys on ``allowed_values``, not the field name.
 
-        Overall = worst-case rollup over the record's rendered domain verdicts.
+        Overall = the recorded answer when the tool asks for one
+        (``overall_risk_of_bias``), else the worst-case rollup over the record's
+        rendered domain verdicts.
         Mode-aware: consensus / single_user -> AppraisalRow.overall from the
         primary slot; all_users -> that plus one rollup per reviewer, in order.
 
@@ -752,13 +760,21 @@ class ExtractionExportService(LoggerMixin):
                 warn_dangling_spec_refs(spec_entries, known)
         derived_labels = tuple(label_by_id.values())
 
+        recorded_overall = next(
+            (pair for pair in domains if pair[1].name == _RECORDED_OVERALL_FIELD), None
+        )
+        if derived_labels:
+            recorded_overall = None
+        elif recorded_overall is not None:
+            domains.remove(recorded_overall)
+
         domain_section_ids = tuple(s.entity_type_id for s, _ in domains)
         domain_labels = tuple(s.label for s, _ in domains)
         domain_fields = tuple(vfield for _, vfield in domains)
         primary = primary_rater(mode, reviewer_id)
         raters = (primary, *(r.reviewer_id for r in reviewers))  # reviewers: all_users only
 
-        def _overall(verdicts: Sequence[ExportValue | None]) -> Any:
+        def _worst_case(verdicts: Sequence[ExportValue | None]) -> Any:
             shown = (
                 None if v is None else display_value(v, f, target="matrix")
                 for v, f in zip(verdicts, domain_fields, strict=True)
@@ -771,14 +787,18 @@ class ExtractionExportService(LoggerMixin):
             if run_id is None:
                 continue
             verdicts: dict[UUID | None, list[ExportValue | None]] = {r: [] for r in raters}
-            for section, vfield in domains:
+            overalls: dict[UUID | None, Any] = {}
+            for section, vfield in (*domains, *([recorded_overall] if recorded_overall else ())):
                 iid = root_instance(article, section.entity_type_id)
-                for rater, column in verdicts.items():
+                for rater in raters:
                     key = None if iid is None else value_key(run_id, iid, vfield.field_id, rater)
-                    column.append(None if key is None else value_map.get(key))
-            per_reviewer_overall = {
-                r.reviewer_id: _overall(verdicts[r.reviewer_id]) for r in reviewers
-            }
+                    value = None if key is None else value_map.get(key)
+                    if recorded_overall is not None and section is recorded_overall[0]:
+                        overalls[rater] = value
+                    else:
+                        verdicts[rater].append(value)
+            if recorded_overall is None:
+                overalls = {rater: _worst_case(column) for rater, column in verdicts.items()}
             # Blank under an overall this article's own version does not define.
             derived_values: tuple[str | None, ...] = tuple(None for _ in label_by_id)
             spec = spec_by_article[article.article_id]
@@ -813,8 +833,10 @@ class ExtractionExportService(LoggerMixin):
                     article_id=article.article_id,
                     record_label=article.article_label,
                     domain_verdicts=tuple(verdicts[primary]),
-                    overall=_overall(verdicts[primary]),
-                    per_reviewer_overall=per_reviewer_overall,
+                    overall=overalls[primary],
+                    per_reviewer_overall={
+                        r.reviewer_id: overalls[r.reviewer_id] for r in reviewers
+                    },
                     derived_values=derived_values,
                 )
             )
@@ -825,6 +847,7 @@ class ExtractionExportService(LoggerMixin):
             domain_fields=domain_fields,
             rows=tuple(rows),
             derived_labels=derived_labels,
+            overall_field=recorded_overall[1] if recorded_overall else None,
         )
 
     # ------------------------------------------------------------------
@@ -835,11 +858,15 @@ class ExtractionExportService(LoggerMixin):
     def format_filename(
         project_name: str,
         template_name: str,
-        mode: ExportMode,
+        contents: str,
+        mode: ExportMode | None,
         *,
         generated_at: datetime | None = None,
     ) -> str:
-        """Return ``{project}_{template}_{mode}_{YYYYMMDD-HHMMSS}.xlsx``.
+        """Return ``{project}_{template}_{contents}_{mode}_{YYYYMMDD-HHMMSS}.xlsx``.
+
+        ``contents`` is the kind of file, so that two kinds saved in one folder are
+        told apart. ``mode`` is None for a file whose answers do not depend on it.
 
         All non-filename-safe characters are collapsed to ``_``. The
         timestamp is in UTC — predictable for logs/audit; the dialog's
@@ -847,9 +874,10 @@ class ExtractionExportService(LoggerMixin):
         """
         ts = (generated_at or datetime.now(UTC)).strftime("%Y%m%d-%H%M%S")
         parts = [
-            _FILENAME_SANITISE_RE.sub("_", project_name).strip("_") or "project",
-            _FILENAME_SANITISE_RE.sub("_", template_name).strip("_") or "template",
-            mode.value,
+            file_name_part(project_name) or "project",
+            file_name_part(template_name) or "template",
+            contents,
+            *([mode.value] if mode else []),
             ts,
         ]
         return f"{'_'.join(parts)}.xlsx"
@@ -885,14 +913,11 @@ class ExtractionExportService(LoggerMixin):
         try:
             template = await owned_template(self.db, project_id=project_id, template_id=template_id)
         except ProjectTemplateNotFoundError as exc:
-            raise NotFoundError("Project template") from exc
+            raise NotFoundError("Form") from exc
 
         version = await self._template_versions_repo().get_active(template_id)
         if version is None:
-            raise NotFoundError(
-                f"Project template {template_id} has no active version. "
-                "Configure the template before exporting."
-            )
+            raise NotFoundError("Published version of this form")
         return template, version
 
     async def _pinned_version_rows(
@@ -1034,7 +1059,7 @@ class ExtractionExportService(LoggerMixin):
     ) -> list[ArticleDescriptor]:
         """One descriptor per article. ``entries`` takes EVERY instance,
         containers included: a container is the parent key its children are
-        grouped under. A keyed instance carries its trimmed label (rule 6)."""
+        grouped under. Every instance carries its trimmed label (rule 6)."""
         instances_by_run = await self._load_instances_for_runs(kept_run_ids)
         out: list[ArticleDescriptor] = []
         for aid in article_ids:
@@ -1051,9 +1076,7 @@ class ExtractionExportService(LoggerMixin):
                     pmid=ref.pmid if ref else None,
                     template_version=version_numbers.get(run.version_id),
                     entries=build_entries(insts),
-                    keyed_labels={
-                        i.id: (i.label or "").strip() for i in insts if key_of(i) is not None
-                    },
+                    entry_labels={i.id: (i.label or "").strip() for i in insts},
                 )
             )
         return out
@@ -1118,8 +1141,8 @@ class ExtractionExportService(LoggerMixin):
                 ).where(Article.project_id == project_id)
             )
         ).all()
-        labels = _suffix_labels(
-            [(aid, _base_label(t, au, y, aid), created) for aid, t, au, y, created, _, _ in rows]
+        labels = suffix_labels(
+            [(aid, base_label(t, au, y, aid), created) for aid, t, au, y, created, _, _ in rows]
         )
         return {row[0]: ArticleRef(labels[row[0]], row[5], row[6]) for row in rows}
 
@@ -1523,66 +1546,6 @@ def _linked(
     if proposal_id is None or run_id is None or source is None:
         return None
     return LinkedProposal(proposal_id, run_id, source, proposed)
-
-
-#: Lowercase surname particles: a trailing "<particle...> <Name>" run is all
-#: surname ("De Feo", "van der Berg").
-# fmt: off
-_SURNAME_PARTICLES = frozenset({
-    "de", "del", "della", "der", "den", "da", "das", "dos", "di", "du", "van", "von",
-    "la", "le", "lo", "ter", "ten", "af", "av", "bin", "ibn", "al",
-})
-# fmt: on
-
-
-def _extract_surname(first_author: str) -> str:
-    """Publication-style surname keeping particles: "Carlo De Feo" → "De Feo";
-    "van der Berg, Anna" → "van der Berg" (the text before a comma)."""
-    cleaned = first_author.strip()
-    if not cleaned:
-        return ""
-    if "," in cleaned:
-        # "Surname[, given]" — the surname is everything before the comma,
-        # which already includes any particle (e.g. "van der Berg, Anna").
-        return cleaned.split(",", 1)[0].strip()
-
-    tokens = cleaned.split()
-    if len(tokens) == 1:
-        return tokens[0]
-
-    # Walk back from the last token; absorb leading particle tokens.
-    surname_tokens = [tokens[-1]]
-    idx = len(tokens) - 2
-    while idx >= 0 and tokens[idx].lower() in _SURNAME_PARTICLES:
-        surname_tokens.insert(0, tokens[idx])
-        idx -= 1
-    return " ".join(surname_tokens)
-
-
-def _base_label(
-    title: str | None,
-    authors: list[str] | None,
-    year: int | None,
-    article_id: UUID,
-) -> str:
-    """The label "Surname Year" (particle-aware), else the surname, else
-    ``title[:60]``, else the short id."""
-    surname = _extract_surname(authors[0] or "") if authors else ""
-    if surname:
-        return f"{surname} {year}" if year is not None else surname
-    return title[:60] if title else short_id(article_id)
-
-
-def _suffix_labels(rows: Sequence[tuple[UUID, str, datetime]]) -> dict[UUID, str]:
-    """D2: in ``(created_at, id)`` order the first of a label keeps it bare;
-    later ones append ``b``, ``c``, … so a label is stable once it appears."""
-    seen: dict[str, int] = {}
-    out: dict[UUID, str] = {}
-    for aid, label, _ in sorted(rows, key=lambda r: (r[2], str(r[0]))):
-        n = seen.get(label, 0)
-        seen[label] = n + 1
-        out[aid] = label + letter_for(n).lower() if n else label
-    return out
 
 
 __all__ = [

@@ -3,6 +3,7 @@
  * errors, progress polling and the terminal states (spec-gate #33).
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import type {ComponentProps} from 'react';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -22,7 +23,8 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 }));
 
 import {PubMedImportDialog} from '@/components/articles/PubMedImportDialog';
-import {MAX_CSV_BYTES, MAX_PMIDS} from '@/lib/search/pmidInput';
+import {MAX_PMIDS} from '@/lib/search/pmidInput';
+import {MAX_REFERENCE_FILE_BYTES} from '@/lib/search/referenceFile';
 import {localToday} from '@/lib/search/sources';
 import {clickTwice} from '@/test/helpers/searchHarness';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
@@ -63,7 +65,9 @@ function run(overrides: Partial<ImportRun> = {}): ImportRun {
 
 const onOpenChange = vi.fn();
 
-function renderDialog(canManage = true) {
+const onRisFile = vi.fn();
+
+function renderDialog(canManage = true, props: Partial<ComponentProps<typeof PubMedImportDialog>> = {}) {
   roleState.isManager = canManage;
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
@@ -72,6 +76,8 @@ function renderDialog(canManage = true) {
         open
         onOpenChange={onOpenChange}
         projectId="p1"
+        onRisFile={onRisFile}
+        {...props}
       />
     </QueryClientProvider>,
   );
@@ -108,15 +114,23 @@ function serveImport(runs: ImportRun[]) {
 
 beforeEach(() => {
   onOpenChange.mockClear();
+  onRisFile.mockClear();
   usePubmedImportRuns.setState({runs: {}});
 });
+
+/** Outside the part that scrolls, next to the buttons: seen from any place in a long dialog. */
+function expectBesideTheButtons(alert: HTMLElement) {
+  expect(alert.parentElement).toBe(screen.getByRole('dialog'));
+}
 
 describe('PubMedImportDialog input', () => {
   it('blocks invalid PMIDs before any request', async () => {
     const user = userEvent.setup();
     renderDialog();
     await paste(user, '12 abc');
-    expect(await screen.findByText('These are not PMIDs: abc')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('These are not PMIDs: abc');
+    expectBesideTheButtons(alert);
     expect(screen.queryByText(/\{\{list\}\}/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check'})).toBeDisabled();
   });
@@ -141,20 +155,22 @@ describe('PubMedImportDialog input', () => {
     const user = userEvent.setup();
     renderDialog();
     await user.upload(
-      screen.getByLabelText('Drop the PubMed CSV here, or choose a file'),
+      screen.getByLabelText('Drop the PubMed file here, or choose it'),
       new File(['Title,DOI\nA,10.1/x\n'], 'x.csv'),
     );
-    expect(await screen.findByText('This CSV has no PMID column.')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This file is a table without PMIDs (.csv). prumo cannot read it.');
+    expectBesideTheButtons(alert);
     expect(screen.getByRole('button', {name: 'Check'})).toBeDisabled();
   });
 
-  it('blocks a CSV over 25 MB', async () => {
+  it('blocks a file over 150 MB', async () => {
     const user = userEvent.setup();
     renderDialog();
     const big = new File(['PMID\n1\n'], 'big.csv');
-    Object.defineProperty(big, 'size', {value: MAX_CSV_BYTES + 1});
-    await user.upload(screen.getByLabelText('Drop the PubMed CSV here, or choose a file'), big);
-    expect(await screen.findByText('Files up to 25 MB.')).toBeInTheDocument();
+    Object.defineProperty(big, 'size', {value: MAX_REFERENCE_FILE_BYTES + 1});
+    await user.upload(screen.getByLabelText('Drop the PubMed file here, or choose it'), big);
+    expect(await screen.findByText('This file is larger than 150 MB. Split the export and import the parts.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check'})).toBeDisabled();
   });
 
@@ -162,7 +178,7 @@ describe('PubMedImportDialog input', () => {
     const user = userEvent.setup();
     renderDialog();
     await user.upload(
-      screen.getByLabelText('Drop the PubMed CSV here, or choose a file'),
+      screen.getByLabelText('Drop the PubMed file here, or choose it'),
       new File(['PMID\n\n'], 'x.csv'),
     );
     expect(await screen.findByText('No PMIDs found.')).toBeInTheDocument();
@@ -180,11 +196,101 @@ describe('PubMedImportDialog input', () => {
     const user = userEvent.setup();
     renderDialog();
     await user.upload(
-      screen.getByLabelText('Drop the PubMed CSV here, or choose a file'),
+      screen.getByLabelText('Drop the PubMed file here, or choose it'),
       new File(['"PMID","Title"\n"11","A"\n"22","B"\n'], 'pubmed.csv'),
     );
     await user.click(await screen.findByRole('button', {name: 'Check'}));
     await waitFor(() => expect(body).toEqual({pmids: ['11', '22'], dry_run: true}));
+  });
+});
+
+describe('PubMedImportDialog files', () => {
+  const NBIB = 'PMID- 11\nTI  - A\n\nPMID- 22\nTI  - B\n\n';
+  const input = () => screen.getByLabelText<HTMLInputElement>('Drop the PubMed file here, or choose it');
+
+  it('greys no file out, so each one is read or explained', () => {
+    renderDialog();
+    expect(input()).not.toHaveAttribute('accept');
+  });
+
+  it.each(['set.nbib', 'pubmed-heart-set.txt'])('takes the PMIDs of %s', async (name) => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(IMPORT_URL, async ({request}) => {
+        bodies.push(await request.json());
+        return ok(DRY_RUN);
+      }),
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await user.upload(input(), new File([NBIB], name));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled());
+    await user.click(screen.getByRole('button', {name: 'Check'}));
+    await waitFor(() => expect(bodies).toEqual([{pmids: ['11', '22'], dry_run: true}]));
+  });
+
+  it('says how many records have no PMID and go no further', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.upload(input(), new File(['PMID,Title\n1,A\n,B\n,C\n'], 'x.csv'));
+    expect(
+      await screen.findByText('2 references in this file have no PMID. They are not imported. To bring them in, use a RIS file.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled();
+  });
+
+  it('hands a RIS file over', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const ris = new File(['TY  - JOUR\nTI  - A\nER  - \n'], 'refs.txt');
+    await user.upload(input(), ris);
+    await waitFor(() => expect(onRisFile).toHaveBeenCalledWith(ris));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads the file it was opened with', async () => {
+    renderDialog(true, {file: new File([NBIB], 'set.nbib')});
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled());
+    expect(screen.getByText('set.nbib')).toBeInTheDocument();
+  });
+
+  it('keeps the file it was opened with while an earlier import runs', async () => {
+    serveImport([run({status: 'running', persisted: 1}), run({status: 'completed', persisted: 4})]);
+    usePubmedImportRuns.setState({runs: {p1: {runId: 's1', settled: false}}});
+    const user = userEvent.setup();
+    renderDialog(true, {file: new File([NBIB], 'set.nbib')});
+    expect(
+      await screen.findByText('An earlier import from PubMed is shown here. Your file set.nbib comes next.'),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', {name: 'Go to my file'}, {timeout: 4000}));
+    expect(screen.getByText('set.nbib')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Check'})).toBeEnabled();
+  }, 10_000);
+
+  it('sends the PMIDs to the search it was opened for', async () => {
+    const started: unknown[] = [];
+    server.use(
+      http.post(IMPORT_URL, async ({request}) => {
+        const body = (await request.json()) as {dry_run: boolean};
+        if (body.dry_run) return ok(DRY_RUN);
+        started.push(body);
+        return ok(STARTED, 202);
+      }),
+      http.get(RUN_URL, () => ok(run())),
+    );
+    const onStarted = vi.fn();
+    const user = userEvent.setup();
+    renderDialog(true, {
+      forSearch: {search: {id: 'q1', source: 'pubmed'}, name: 'PubMed', searchedOn: '2026-12-01'},
+      onStarted,
+    });
+    expect(screen.getByText(/^These references go to your search in PubMed of/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: 'Where the references came from'})).toBeNull();
+    await pasteCheckAndImport(user);
+    await waitFor(() => expect(started).toEqual([
+      {pmids: ['1', '2', '2', '3'], dry_run: false, search: {id: 'q1', source: 'pubmed'}},
+    ]));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
   });
 });
 
@@ -351,15 +457,15 @@ describe('PubMedImportDialog import', () => {
   it.each([
     [
       'NCBI_UNAVAILABLE',
-      'PubMed did not respond, so the import stopped. Records imported so far are kept; import the same file again to retry the rest.',
+      'PubMed did not respond, so the import stopped. Articles imported so far are kept; import the same file again to retry the rest.',
     ],
     [
       'IMPORT_STALE',
-      'The import stopped responding and was ended. Records imported so far are kept; import the same file again to retry the rest.',
+      'The import stopped responding and was ended. Articles imported so far are kept; import the same file again to retry the rest.',
     ],
     [
       'IMPORT_TIME_LIMIT',
-      'The import ran out of time. Records imported so far are kept; import the same file again to retry the rest.',
+      'The import ran out of time. Articles imported so far are kept; import the same file again to retry the rest.',
     ],
   ] as const)('explains a run that failed with %s', async (code, message) => {
     serveImport([run({status: 'failed', persisted: 1, error_code: code})]);
@@ -540,7 +646,7 @@ describe('PubMedImportDialog search', () => {
     const bodies = recordBodies();
     const user = userEvent.setup();
     renderDialog();
-    await user.click(screen.getByRole('combobox', {name: 'Where the records came from'}));
+    await user.click(screen.getByRole('combobox', {name: 'Where the references came from'}));
     await user.click(await screen.findByRole('option', {name: 'Several databases / not recorded'}));
     await user.click(await check(user));
     await waitFor(() => expect(bodies.start).toHaveLength(1));

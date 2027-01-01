@@ -28,7 +28,7 @@ describe('AddEntryDialog', () => {
     expect(screen.getByLabelText(/Validation type/)).toBeInTheDocument();
     expect(screen.getByText('apparent')).toBeInTheDocument();
     expect(screen.getByText('Internal')).toBeInTheDocument();
-    expect(screen.getByText(/finds this validation type updates this validation/)).toBeInTheDocument();
+    expect(screen.getByText(/finds this validation type, it updates this validation/)).toBeInTheDocument();
   });
 
   it('blocks an exact duplicate regardless of case and spacing, without confirming', async () => {
@@ -96,6 +96,9 @@ describe('RenameEntryDialog', () => {
   it('prefills the label and the identity separately', () => {
     render(<RenameEntryDialog {...base} onConfirm={vi.fn()} />);
     expect(screen.getByRole('heading', {name: /Rename model/})).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'Change the name of this model. The AI uses it to find the same model when it reads the article again.',
+    );
     expect(screen.getByLabelText(/^Label/)).toHaveValue('Model 1');
     expect(screen.getByLabelText(/Model name/)).toHaveValue('XGBoost');
   });

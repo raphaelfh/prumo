@@ -98,11 +98,11 @@ def test_readme_renders_the_identity_block():
     rows = _rows(spec)
     assert spec.title == "README"
     assert ("Project", "My SR Project") in rows
-    assert ("Template", "CHARMS (v3)") in rows
-    assert ("Export mode", "Consensus") in rows
+    assert ("Form", "CHARMS (v3)") in rows
+    assert ("Export mode", "Published answers") in rows
     assert ("Generated at", "2026-06-14T09:30:00+00:00") in rows
     assert ("Articles", 1) in rows
-    assert ("Records", 2) in rows
+    assert ("Entries", 2) in rows
 
 
 def test_readme_lists_contents_in_title_order():
@@ -221,7 +221,7 @@ def test_readme_lists_field_code_clashes_and_skipped_versions():  # D1, D5
 def test_readme_carries_the_rule_notes_and_caveats():
     rows = _readme(make_layout())
     flat = [str(v) for r in rows for v in r]
-    assert any(v.startswith("record_label is the name given at creation") for v in flat)
+    assert any(v.startswith("record_label is the entry's name in the form") for v in flat)
     assert any(v.startswith("A field missing from a run's pinned version is blank") for v in flat)
     assert any(v.startswith("article_label suffixes (b, c, …) follow import order") for v in flat)
     assert any("companion reports" in v for v in flat)
@@ -253,7 +253,7 @@ def test_legend_carries_three_disposition_rows_matching_display_value():
     from app.services.value_semantics import AbsentReason
 
     legend = dict(_LEGEND)
-    assert legend["No information"] == "The source does not state this item."
+    assert legend["Not reported"] == "The source does not state this item."
     assert legend["Not applicable"] == "The item does not apply to this study."
     assert legend["Not evaluated"] == "The item was not assessed."
     assert "(blank)" in legend

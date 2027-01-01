@@ -4,6 +4,7 @@
  * placeholder: `screeningErrorMessage` fills nothing, so one would reach the user literally.
  */
 import {ApiError} from '@/integrations/api/client';
+import {engineProblemOfCode, engineProblemSentence} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
 
@@ -58,15 +59,14 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   SCREENING_AI_CHECK_OPEN: ['errAiCheckOpen', 'stay'],
   SCREENING_AI_CHECK_CHANGED: ['errAiFiguresChanged', 'stay'],
   SCREENING_AI_CHECK_NOT_READY: ['errAiCheckChanged', 'stay'],
-  MISSING_API_KEY: ['errAiNoKey', 'stay'],
-  LLM_ENGINE_RETIRED: ['errAiEngineRetired', 'stay'],
-  LLM_ENDPOINT_UNAVAILABLE: ['errAiConnection', 'stay'],
 };
 
 export function screeningErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     const known = CODES[error.code];
     if (known) return t('screening', known[0]);
+    const problem = engineProblemOfCode(error.code);
+    if (problem) return engineProblemSentence(problem);
     if (error.status === 403) return t('screening', 'errorForbidden');
     if (error.status === 404) return t('screening', 'errorNotFound');
   }

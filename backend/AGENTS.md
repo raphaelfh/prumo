@@ -37,6 +37,8 @@ before writing code. This file is the always-true core.
   also regenerates `app/infrastructure/privileges/manifest.json`
   (`uv run python -m app.infrastructure.privileges regenerate`); deploy
   runs `... apply` after Alembic (`... check` previews it read-only), and `test_privilege_manifest.py` gates it.
+- The browser's write rights are the short list in `tests/integration/test_browser_rights.py`
+  (0126). A new `public` table revokes them in its migration.
 - Migration touching `extraction_*`? Update the migration-head line
   and `last_reviewed` in `docs/reference/extraction-hitl-architecture.md`.
 
@@ -69,6 +71,12 @@ guard that drifted or was never made.
   service calls the DB function directly (`SELECT public.is_project_member(...)`).
   A dependency that reads a PATH parameter delegates to the imperative
   helper; the CI gate exempts no module, `security.py` included.
+- **The team** is written only by `project_member_service` (role, removal, leaving; a manager
+  always stays, PM001 → 409 `LAST_MANAGER`); the browser holds no write grant on the table. Somebody
+  joins only by accepting an invitation: `project_invitation_service._state` is the one rule of
+  where it stands (its sender must still be a manager), and no answer to a manager may tell
+  whether an address has an account. Nobody is given
+  a project: `create_project_with_member` refuses a signed-in caller who names another owner.
 - **A run by id** → `api/deps/scope.load_run_for_member`. It resolves the
   run, then checks membership on the run's own project, so there is no
   second client id to compare. It answers 404 missing / 403 non-member:
@@ -99,7 +107,10 @@ guard that drifted or was never made.
   `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
   and reads the included set through `included_article_ids`, so its figures never exceed what
-  the records list shows the same role; it adds no predicate. Export
+  the records list shows the same role; it adds no predicate. Its references are
+  `prisma_service.identification`, the figures Reporting prints; a full text needs a PDF while it has no
+  outcome and no MAIN file (`frontend/lib/screening/pdfFilter.ts` is the twin in the list). The one next
+  action, and its order, is `project_overview_actions.choose_next_action`. Export
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
@@ -181,7 +192,12 @@ guard that drifted or was never made.
   `{id, project_id}` predicate),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
   owner), `search.runs.owned_search_run` (a search run in its project; `for_update` for
-  writers; missing or foreign raise `NotFoundError`, answered 404)
+  writers; missing or foreign raise `NotFoundError`, answered 404),
+  `project_member_service.owned_member` (a membership in its project; missing or foreign
+  raise `NotFoundError`, answered 404),
+  `project_invitation_service.owned_invitation` (an invitation in its project, locked) and
+  `project_invitation_service.owned_by_person` (an invitation in the signed-in person whose
+  CONFIRMED `auth.users` email it names, locked; each answers one 404 for missing and foreign)
   and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
   import sync run in its requester, or in its project). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
@@ -293,6 +309,9 @@ guard that drifted or was never made.
   look and the agreement are null for everybody while a title/abstract record waits, or while one
   that the AI read has no outcome (selected elsewhere): their change after one answer would tell
   what the AI found there.
+- **What Methods says of extraction and quality** → `reporting_forms_methods.forms_facts`: reports whose
+  current run is finalized only, chosen by the export's `eligible_consensus`. No figure, null or gap there
+  may move with the work on a report that is not published (`test_reporting_forms_methods.py`).
 - **"May THIS person see a colleague's key term"** → `screening_term_service.visible_terms`,
   the only reader of `screening_terms` for a page. It asks `assignment_states`' loader and
   `reveals_peers` for the records the rows name, and runs the same queries whether or not a
@@ -305,6 +324,21 @@ guard that drifted or was never made.
   (`ensure_answered`, `answer_first`), and no record, answer or colleague's term is sent.
   Their count in Methods (`reporting_methods_service._term_suggestions`) is null for everybody
   while two people decide and a record waits.
+- **Whom a run waits for** → `extraction_reviewer_ready_service.expected_on_run`: the reviewers,
+  and a manager or consensus member once they answered or finished there; with no reviewer, the
+  managers. Every "N of M" comes from it (`reviewer_count`, `ready_count`), the client counts
+  nobody itself, and a manager's part is told only to them and to whoever the run reveals peers to
+  (`extraction_run_read_service.run_reveals_peers`, which also rules the names of
+  `GET /runs/{id}/reviewers`). "Ready to compare" is
+  `article_progress_service.articles_ready_to_compare`, None for anybody who may not start
+  consensus; a count of it asks that function.
+- **Who may remove an entry of a repeating section** →
+  `entry_bulk_delete_service.delete_entries`, the only delete of an entry: a manager any;
+  anybody else who can review, one they added and nobody else has answered in
+  (`_assert_own_unanswered`, under the run lock, which adding an entry takes too:
+  `extraction_run_write.lock_runs_at`, after `hold_for_extraction`). Every refusal is one 403 with one
+  message. For an own entry it tells that somebody else worked there, as the ready count does:
+  accepted. Who it was and what they answered is never told.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped

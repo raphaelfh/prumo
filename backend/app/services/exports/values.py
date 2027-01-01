@@ -256,14 +256,14 @@ def machine_value(v: ExportValue) -> CellValue:
 
 #: Publication abbreviation of each absent code (spec §4.6).
 PUBLICATION_ABSENT_CODES: Final[Mapping[str, str]] = {
-    "no_information": "NI",
+    "no_information": "NR",
     "not_applicable": "NA",
     "not_evaluated": "NE",
 }
 #: A recorded value outside the template's scope rule, in a Publication cell (D7).
 SCOPE_MARKER: Final[str] = "NA*"
 _SCOPE_FOOTNOTE: Final[str] = (
-    f"{SCOPE_MARKER} = Not applicable under the template's scope rule; "
+    f"{SCOPE_MARKER} = Not applicable under the scope rule of the quality tool; "
     "the recorded value is kept in the Review workbook (Data sheet)."
 )
 
@@ -283,7 +283,7 @@ def footnote_key(v: ExportValue) -> str | None:
 
 
 def publication_footnotes(used: Collection[str]) -> tuple[str, ...]:
-    """One footnote line per used marker, in the fixed order NI, NA, NE, NA*."""
+    """One footnote line per used marker, in the fixed order NR, NA, NE, NA*."""
     lines = [
         f"{abbr} = {ABSENT_REASON_LABELS[code]}"
         for code, abbr in PUBLICATION_ABSENT_CODES.items()

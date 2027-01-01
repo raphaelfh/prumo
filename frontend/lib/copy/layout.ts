@@ -2,14 +2,18 @@
  * UI copy for layout (sidebar, app shell). English only.
  */
 export const layout = {
+    /** The last part of every browser title. */
+    appName: 'prumo',
+    skipToContent: 'Skip to content',
     defaultProjectName: 'Project',
     backToProjects: 'Back to projects',
+    // From a settings page somebody was sent to, to the work that needed it
+    backToWork: 'Back to your work',
     dashboard: 'Dashboard',
     settings: 'Settings',
     signOut: 'Sign out',
     signOutFailed: 'Could not sign out. Try again.',
     profile: 'Profile',
-    inviteMembers: 'Invite members',
     reportOrSuggest: 'Report a problem or suggest an idea',
     citeOrContribute: 'Cite or contribute',
     openSourceOnGitHub: 'Open source on GitHub',
@@ -45,6 +49,8 @@ export const layout = {
     leaveLosesStrategy: 'The search strategy you changed is not saved and will be lost.',
     leaveStay: 'Keep editing',
     leaveConfirm: 'Leave without saving',
+    leaveSave: 'Save and leave',
+    leaveSaving: 'Saving…',
 
     // Coming soon placeholder
     comingSoonTitle: 'Coming soon',
@@ -53,6 +59,8 @@ export const layout = {
     themeToggleAriaLabel: 'Toggle theme',
 
     // Resize handle
+    sidebarResize: 'Resize sidebar',
+    resizePanes: 'Resize the two parts of the page',
     resizeHandleTooltip: 'Click to collapse · Drag to resize',
 
     // Sidebar toggle

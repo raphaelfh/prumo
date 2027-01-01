@@ -31,7 +31,7 @@ async def _under_ai_first(db: AsyncSession, project_id: UUID) -> ProjectPolicy:
     if not policy.title_abstract.ai_first:
         raise ScreeningStateError(
             ApiErrorCode.SCREENING_AI_NOT_IN_PHASE,
-            "Records come by AI match only under AI first.",
+            "Articles come by AI match only under AI first.",
         )
     if await check_open(db, project_id):
         raise hidden_by_check()

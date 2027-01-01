@@ -248,6 +248,62 @@ async def test_unlogged_ris_then_logged_ris(db_session: AsyncSession) -> None:
     assert await _counts(db_session, pid, articles=2) == {"ris": 1, "embase": 2}
 
 
+async def test_copies_in_a_file_with_no_source_named_are_records_too(
+    db_session: AsyncSession,
+) -> None:
+    """PubMed gave two, a file nobody named the source of three: one more paper and two copies."""
+    pid = await make_project(db_session)
+    _, pubmed = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    known = [await _pubmed(db_session, pid) for _ in range(2)]
+    for n, article in enumerate(known):
+        await add_event(db_session, pubmed, article, "inserted", f"1{n}", f"1{n}")
+    file = await add_run(db_session, pid, "ris", sha=SHA)
+    await add_event(db_session, file, known[0], "skipped", "fp:x")
+    await add_event(db_session, file, known[1], "skipped", "11")
+    await add_event(db_session, file, await _ris(db_session, pid), "inserted", "fp:z")
+
+    assert await _unsearched(db_session, pid, articles=3) == {"pubmed": (2, 0), "ris": (3, 3)}
+    counts = await prisma_counts(db_session, pid)
+    assert (counts.identified_total, counts.duplicates_removed) == (5, 2)
+
+
+@pytest.mark.parametrize("rid", ["11", "fp:x"])
+@pytest.mark.parametrize(("second", "count"), [(SHA, 1), (OTHER_SHA, 2)])
+async def test_each_file_with_no_source_named_is_a_source_of_its_own(
+    db_session: AsyncSession, rid: str, second: str, count: int
+) -> None:
+    """Two databases give one paper the same PMID; the same file again gives nothing more."""
+    pid = await make_project(db_session)
+    article = await _ris(db_session, pid)
+    first = await add_run(db_session, pid, "ris", sha=SHA)
+    await add_event(db_session, first, article, "inserted", rid)
+    again = await add_run(db_session, pid, "ris", sha=second)
+    await add_event(db_session, again, article, "skipped", rid)
+
+    assert await _unsearched(db_session, pid, articles=1) == {"ris": (count, count)}
+
+
+async def test_an_article_older_than_the_events_is_not_a_copy_of_its_own_file(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    article = await _ris(db_session, pid)
+    for sha, count in ((SHA, 1), (OTHER_SHA, 2)):
+        run = await add_run(db_session, pid, "ris", sha=sha)
+        await add_event(db_session, run, article, "skipped", "fp:x")
+        assert await _counts(db_session, pid, articles=1) == {"ris": count}
+
+
+async def test_two_rows_of_one_file_with_no_source_named(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    article = await _ris(db_session, pid)
+    run = await add_run(db_session, pid, "ris", sha=SHA)
+    await add_event(db_session, run, article, "inserted", "L1")
+    await add_event(db_session, run, article, "skipped", "fp:x")
+
+    assert await _unsearched(db_session, pid, articles=1) == {"ris": (2, 2)}
+
+
 async def test_two_rows_of_one_central_file_with_one_doi(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     article = await _ris(db_session, pid)
@@ -909,6 +965,7 @@ async def test_a_large_project_is_read_in_one_statement(db_session: AsyncSession
         "pubmed": 25_000,
         "central": 25_000,
         "embase": 25_000,
+        "ris": 25_000,
     }
     assert rows == unanalyzed
     assert len(seen) == 1

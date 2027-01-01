@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-29
+last_reviewed: 2027-01-01
 owner: '@raphaelfh'
 ---
 
@@ -37,12 +37,17 @@ The frontend is under `frontend/components/screening/`; the design is
   means Title & abstract. The decision replaces the history entry.
 - `title/RecordsPage.tsx` is the page of both phases. Its counts and filters read only the caller's own rows. The
   list asks for AI matches only once the person chose Answered or All, and only for answered rows in sight. The order
-  by match comes only under AI first. Counts of missing PDFs, and their filter (`pdf`), are of the records shown.
+  by match comes only under AI first. Counts of missing PDFs, and their filter (`pdf`), are of the records shown that have no file and no outcome (`needsPdf`).
 - An answer given on a record opened from a list goes back to that list. `title/listMemory.ts` keeps its search and
   the place of the row until it shows again; if the row has left, the next one takes the focus. Another tab or
   section forgets both. Only the queue goes on by itself.
 - Lines over the rows come and go. While the pointer or the focus is in the rows, `ListFrame` keeps the rows still. Of
   the lines that only inform (`data-news`) it shows one at a time.
+- A ruling has no Undo: a new one corrects it. To resolve, and the record opened from it, say what the person settled
+  last with the way back (`title/LastSettled.tsx`), only while that ruling stands. Who settled a record
+  (`settled_by_name`) is served with its answers, to those who may see them, and to nobody else.
+- With nothing left a page has one button, where the person goes on: `nextStep` in `lib/screening/home.ts`.
+- PDFs are matched to their reports in the browser (`lib/screening/reportMatch.ts`); a match is only proposed.
 - "Second look" is a word of the code, the API and the database. A person reads "To resolve".
 
 ## Tables

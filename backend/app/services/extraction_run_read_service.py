@@ -15,7 +15,7 @@ import copy
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -31,7 +31,6 @@ from app.models.extraction_workflow import (
     ExtractionProposalSource,
     ExtractionPublishedState,
     ExtractionReviewerDecision,
-    ExtractionReviewerState,
 )
 from app.models.project import ProjectMemberRole
 from app.models.user import Profile
@@ -44,6 +43,9 @@ from app.repositories.extraction_proposal_repository import (
 from app.repositories.extraction_reviewer_decision_repository import (
     ExtractionReviewerDecisionRepository,
 )
+from app.repositories.extraction_reviewer_state_repository import (
+    ExtractionReviewerStateRepository,
+)
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
 from app.schemas.extraction_run import (
     ConsensusDecisionResponse,
@@ -51,6 +53,7 @@ from app.schemas.extraction_run import (
     PublishedStateResponse,
     ReviewerDecisionResponse,
     RunDetailResponse,
+    RunReadyStateResponse,
     RunReviewerProfile,
     RunSummaryResponse,
     RunViewCurrentValue,
@@ -88,7 +91,7 @@ class RunNotFoundError(Exception):
 
 def run_reveals_peers(stage: str, *, can_see_peers: bool, is_arbitrator: bool) -> bool:
     """The run-scoped peer-reveal rule — the ONE truth table shared by the
-    ``/view`` unblind and the suggestion reads' ran-by scrub (lockstep; do
+    ``/view`` unblind, the run's list of participants and the suggestion reads' ran-by scrub (lockstep; do
     not fork a clause-by-clause copy): finalized unblinds everyone,
     consensus unblinds arbitrators, otherwise only callers who may see
     peers (consensus role / unblinded managers via ``caller_can_see_peers``).
@@ -285,18 +288,15 @@ async def resolve_caller_current_values(
     run_id: UUID,
     *,
     caller_id: UUID,
-    include_system_seeds: bool = False,
 ) -> list[RunViewCurrentValue]:
     """The caller's current value per (instance, field) coordinate.
 
     Mirrors the frontend ``loadValuesForUser`` it replaces, value-for-value:
-      Layer 1 (base): the caller's own human proposals — plus, for QA runs
-        only (``include_system_seeds``), ``system``-seeded proposals (reopen
-        seeding; not reviewer-attributable, visible to every caller). QA's
-        publish path flows FROM the form, so hydrated seeds survive; on
-        extraction the post-extract stages read decisions only, so hydrating
-        seeds there would render values that silently vanish at consensus —
-        extraction keeps its pre-D8 behavior (seeds not hydrated);
+      Layer 1 (base): the caller's own human proposals. The ``system`` rows of
+        a reopened run (what was published before) are nobody's answer: the
+        later stages read decisions only, so the form offers them next to the
+        question and ``ExtractionReviewService.keep_published`` records the
+        caller's decision;
       Layer 2 (override): the caller's current reviewer decision per coord,
         resolved through the materialized ``extraction_reviewer_states`` pointer
         (``current_decision_id`` -> the live ``extraction_reviewer_decisions`` row).
@@ -322,25 +322,17 @@ async def resolve_caller_current_values(
     """
     merged: dict[tuple[UUID, UUID], RunViewCurrentValue] = {}
 
-    # Layer 1 — the caller's own human proposals (plus, for QA runs, the
-    # system-seeded reopen values; system rows have no author, so surfacing
-    # them to every caller leaks no peer data), newest-first across the
-    # admitted sources; first-per-coord wins (ties on created_at are skipped
-    # by the `key in merged` guard below).
-    layer1_sources = and_(
-        ExtractionProposalRecord.source == ExtractionProposalSource.HUMAN.value,
-        ExtractionProposalRecord.source_user_id == caller_id,
-    )
-    if include_system_seeds:
-        layer1_sources = or_(
-            layer1_sources,
-            ExtractionProposalRecord.source == ExtractionProposalSource.SYSTEM.value,
-        )
+    # Layer 1 — the caller's own human proposals, newest-first; first-per-coord
+    # wins (ties on created_at are skipped by the `key in merged` guard below).
     proposal_rows = (
         (
             await db.execute(
                 select(ExtractionProposalRecord)
-                .where(ExtractionProposalRecord.run_id == run_id, layer1_sources)
+                .where(
+                    ExtractionProposalRecord.run_id == run_id,
+                    ExtractionProposalRecord.source == ExtractionProposalSource.HUMAN.value,
+                    ExtractionProposalRecord.source_user_id == caller_id,
+                )
                 .order_by(ExtractionProposalRecord.created_at.desc())
             )
         )
@@ -355,34 +347,16 @@ async def resolve_caller_current_values(
             instance_id=p.instance_id,
             field_id=p.field_id,
             value=p.proposed_value,
-            decision=(
-                "system_proposal"
-                if p.source == ExtractionProposalSource.SYSTEM.value
-                else "human_proposal"
-            ),
+            decision="human_proposal",
         )
 
     # Layer 2 — caller's current reviewer decision per coord (overrides Layer 1).
-    state_rows = (
-        await db.execute(
-            select(ExtractionReviewerState, ExtractionReviewerDecision)
-            .join(
-                ExtractionReviewerDecision,
-                and_(
-                    ExtractionReviewerDecision.run_id == ExtractionReviewerState.run_id,
-                    ExtractionReviewerDecision.id == ExtractionReviewerState.current_decision_id,
-                ),
-            )
-            .where(
-                ExtractionReviewerState.run_id == run_id,
-                ExtractionReviewerState.reviewer_id == caller_id,
-            )
-        )
-    ).all()
-    for state, decision in state_rows:
-        merged[(state.instance_id, state.field_id)] = RunViewCurrentValue(
-            instance_id=state.instance_id,
-            field_id=state.field_id,
+    for decision in await ExtractionReviewerStateRepository(db).current_decisions(
+        run_id, caller_id
+    ):
+        merged[(decision.instance_id, decision.field_id)] = RunViewCurrentValue(
+            instance_id=decision.instance_id,
+            field_id=decision.field_id,
             value=decision.value,
             decision=decision.decision,
         )
@@ -420,7 +394,6 @@ async def build_run_view(
             db,
             run_id,
             caller_id=caller_id,
-            include_system_seeds=detail.run.kind == TemplateKind.QUALITY_ASSESSMENT.value,
         )
         if detail.run.stage in ExtractionRunStage.with_current_values()
         else []
@@ -456,17 +429,15 @@ async def build_run_view(
     review_pin = read_pinned_review_question(detail.run.results)
     protocol_revision = await current_protocol_revision(db, detail.run.project_id)
 
-    if detail.run.stage in ExtractionRunStage.reviewing():
-        # include_peers reuses detail.peers_revealed (the single blind source),
-        # so the reviewers_ready scrub cannot drift from the row filter.
-        ready = await ExtractionReviewerReadyService(db).ready_summary_from(
-            run_id=run_id,
-            hitl_config_snapshot=detail.run.hitl_config_snapshot,
-            caller_id=caller_id,
-            include_peers=detail.peers_revealed,
+    # include_peers reuses detail.peers_revealed (the single blind source), so
+    # what is told about the others cannot drift from the row filter.
+    ready = (
+        await ExtractionReviewerReadyService(db).ready_summary(
+            run_id=run_id, caller_id=caller_id, include_peers=detail.peers_revealed
         )
-    else:
-        ready = {"ready_count": 0, "reviewer_count": 0, "reviewers_ready": []}
+        if detail.run.stage in ExtractionRunStage.with_current_values()
+        else RunReadyStateResponse(ready_count=0, reviewer_count=0, reviewers_ready=[])
+    )
 
     return RunViewResponse(
         run=detail.run,
@@ -477,9 +448,9 @@ async def build_run_view(
         entity_types=entity_types,
         current_values=current_values,
         instances=instances,
-        ready_count=ready["ready_count"],
-        reviewer_count=ready["reviewer_count"],
-        reviewers_ready=ready["reviewers_ready"],
+        ready_count=ready.ready_count,
+        reviewer_count=ready.reviewer_count,
+        reviewers_ready=ready.reviewers_ready,
         derived_judgments=derived_judgments,
         scope_rules=scope_rules,
         general_instructions=general_instructions,
@@ -532,10 +503,21 @@ async def caller_can_see_peers(
     return False
 
 
-async def list_run_participants(db: AsyncSession, run_id: UUID) -> list[RunReviewerProfile]:
-    """Aggregate every user_id that participated in the run (as human
-    proposer, reviewer, or arbitrator) and resolve to display profiles.
+async def list_run_participants(
+    db: AsyncSession, run: RunSummaryResponse, *, caller_id: UUID
+) -> list[RunReviewerProfile]:
+    """Everybody who took part in the run (as human proposer, reviewer, or
+    arbitrator), with their names; only the caller unless the run reveals
+    peers to them.
     """
+    revealed = run_reveals_peers(
+        run.stage,
+        can_see_peers=await caller_can_see_peers(
+            db, project_id=run.project_id, user_id=caller_id, kind=run.kind
+        ),
+        is_arbitrator=await is_run_arbitrator(db, run.project_id, caller_id),
+    )
+    run_id = run.id
     user_ids: set[UUID] = set()
 
     proposal_users = (
@@ -577,6 +559,8 @@ async def list_run_participants(db: AsyncSession, run_id: UUID) -> list[RunRevie
         .all()
     )
     user_ids.update(consensus_users)
+    if not revealed:
+        user_ids &= {caller_id}
 
     if not user_ids:
         return []

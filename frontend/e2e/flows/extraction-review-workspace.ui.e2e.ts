@@ -189,7 +189,7 @@ test('two generations compare side by side, each source locates, unavailable anc
   await page.emulateMedia({reducedMotion: 'reduce'});
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
   await secondDisclosure.getByRole('button', {name: 'Next extraction', exact: true}).click();
-  await expect(secondDisclosure.getByRole('article').getByText('No information found', {exact: true})).toBeVisible();
+  await expect(secondDisclosure.getByRole('article').getByText('AI looked and found nothing', {exact: true})).toBeVisible();
   await secondDisclosure.getByRole('button', {name: 'Previous extraction', exact: true}).click();
   await expect(secondDisclosure.getByRole('article').getByText(SECONDARY_VALUE, {exact: true})).toBeVisible();
   // The card declares its reduced-motion override (`motion-reduce:transition-none`): under `reduce`
@@ -500,7 +500,7 @@ test('design review captures production states without horizontal page overflow'
   await secondDisclosure.getByRole('button', {name: 'Show one extraction', exact: true}).click();
   await expect(secondDisclosure.getByRole('article')).toHaveCount(1);
   await secondDisclosure.getByRole('button', {name: 'Next extraction', exact: true}).click();
-  await expect(secondDisclosure.getByRole('article').getByText('No information found', {exact: true})).toBeVisible();
+  await expect(secondDisclosure.getByRole('article').getByText('AI looked and found nothing', {exact: true})).toBeVisible();
   await expectGuideOn(page, second);
   await capture('review-focus-no-information');
 

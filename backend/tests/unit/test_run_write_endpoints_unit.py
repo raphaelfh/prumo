@@ -13,9 +13,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 
-from app.api.v1.endpoints.extraction_runs import create_decision
-from app.schemas.extraction_run import CreateDecisionRequest
+from app.api.v1.endpoints.extraction_runs import create_decision, keep_published
+from app.schemas.extraction_run import (
+    CreateDecisionRequest,
+    KeepPublishedRequest,
+    RunCoordinate,
+)
+from app.services.extraction_review_service import InvalidDecisionError
+from app.services.extraction_run_write import RunWriteError
 
 _EP = "app.api.v1.endpoints.extraction_runs"
 
@@ -61,6 +68,57 @@ async def test_create_decision_awaits_reviewer_role_gate() -> None:
 
     gate.assert_awaited_once_with(db, project_id, caller)
     assert resp.ok is True
+
+
+@pytest.mark.asyncio
+async def test_keep_published_awaits_reviewer_role_gate() -> None:
+    """Keeping a published value writes the caller's decision: viewers 403."""
+    run_id, project_id, caller = uuid4(), uuid4(), uuid4()
+    service = MagicMock()
+    service.keep_published = AsyncMock(return_value=[])
+    body = KeepPublishedRequest(coordinates=[RunCoordinate(instance_id=uuid4(), field_id=uuid4())])
+    with (
+        patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=_run(project_id))),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()) as gate,
+        patch(f"{_EP}.ExtractionReviewService", return_value=service),
+        patch(f"{_EP}._trace", return_value=None),
+    ):
+        db = AsyncMock()
+        resp = await keep_published(
+            run_id=run_id, body=body, request=MagicMock(), db=db, current_user_sub=caller
+        )
+    gate.assert_awaited_once_with(db, project_id, caller)
+    db.commit.assert_awaited_once()
+    assert resp.ok is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("refusal", "status"),
+    [
+        (RunWriteError("closed", reason="stage", run_id=None), 400),
+        (InvalidDecisionError("nothing published there"), 400),
+    ],
+)
+async def test_keep_published_maps_refusals(refusal: Exception, status: int) -> None:
+    service = MagicMock()
+    service.keep_published = AsyncMock(side_effect=refusal)
+    body = KeepPublishedRequest(coordinates=[RunCoordinate(instance_id=uuid4(), field_id=uuid4())])
+    with (
+        patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=_run(uuid4()))),
+        patch(f"{_EP}.ensure_project_reviewer", AsyncMock()),
+        patch(f"{_EP}.ExtractionReviewService", return_value=service),
+        patch(f"{_EP}._trace", return_value=None),
+        pytest.raises(HTTPException) as caught,
+    ):
+        await keep_published(
+            run_id=uuid4(),
+            body=body,
+            request=MagicMock(),
+            db=AsyncMock(),
+            current_user_sub=uuid4(),
+        )
+    assert caught.value.status_code == status
 
 
 @pytest.mark.asyncio

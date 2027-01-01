@@ -34,16 +34,9 @@ vi.mock("@/hooks/shared/useComparisonPermissions", () => ({
   useComparisonPermissions: vi.fn(),
 }));
 
-// Mutable roster consumed by the supabase.rpc("get_project_members") stub.
-// Hoisted state has to be created here, not in the helper. Default [] keeps the
-// role-derived denominator at the participant count.
-const membersFixture = vi.hoisted(() => ({
-  rows: [] as Array<Record<string, unknown>>,
-}));
-
 vi.mock("@/integrations/supabase/client", async () => {
   const { makeSupabaseClientMock } = await import("./helpers/runScreenFixtures");
-  return { supabase: makeSupabaseClientMock({ members: membersFixture, userId: "qa-test-reviewer-id" }) };
+  return { supabase: makeSupabaseClientMock({ userId: "qa-test-reviewer-id" }) };
 });
 
 // The PDF viewer pulls in worker/canvas globals (pdfjs/DOMMatrix) not worth
@@ -241,7 +234,7 @@ describe("QualityAssessmentFullScreen — header pager, [ / ] and ⌘K", () => {
     expect(
       within(dialog).getByText("Toggle source panel"),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("View run status")).toBeInTheDocument();
+    expect(within(dialog).getByText("Show the status of this article")).toBeInTheDocument();
   });
 });
 describe("QualityAssessmentFullScreen — run-switch hydration (in-place article navigation)", () => {
@@ -318,7 +311,7 @@ describe("QualityAssessmentFullScreen — run-switch hydration (in-place article
   it("REPLACES values on a run change — run-1 coords never dirty-POST against run-2", async () => {
     renderQaPage();
     const domain = await screen.findByTestId("qa-domain-participants");
-    await waitFor(() => expect(within(domain).getByText("Y")).toBeInTheDocument());
+    await waitFor(() => expect(within(domain).getByText("Yes")).toBeInTheDocument());
 
     // In-place navigation to the next article (same component, new params).
     const next = await screen.findByRole("button", { name: /next article/i });
@@ -354,36 +347,15 @@ describe("QualityAssessmentFullScreen — run-switch hydration (in-place article
 
     // Replace semantics: run-2's form holds only its own (empty) values.
     const freshDomain = screen.getByTestId("qa-domain-participants");
-    expect(within(freshDomain).queryByText("Y")).not.toBeInTheDocument();
+    expect(within(freshDomain).queryByText("Yes")).not.toBeInTheDocument();
   });
 });
 describe("QualityAssessmentFullScreen — status popover reviewer denominator", () => {
   // Regression (2026-08-22): the QA header derived "N of M reviewers" from
-  // run.hitl_config_snapshot.reviewer_count — an inert knob no UI has set
-  // since #388, so snapshots carry the system default 1 and two submitted
-  // reviewers read "2 of 1 reviewers". M must be role-derived (members with
-  // the reviewer/manager role), exactly like the extraction header.
-  function memberRow(userId: string, role: string) {
-    return {
-      id: `pm-${userId}`,
-      user_id: userId,
-      role,
-      user_email: `${userId}@x.test`,
-      user_full_name: userId,
-      user_avatar_url: null,
-    };
-  }
-
+  // run.hitl_config_snapshot.reviewer_count, an inert knob whose default is 1.
+  // M is whom the server says the run waits for.
   beforeEach(() => {
     mockedPermissions.mockReturnValue(BLIND_PERMISSIONS);
-    // 3 reviewers + 1 manager are extraction-eligible; the viewer is not.
-    membersFixture.rows = [
-      memberRow("m1", "reviewer"),
-      memberRow("m2", "reviewer"),
-      memberRow("m3", "reviewer"),
-      memberRow("m4", "manager"),
-      memberRow("m5", "viewer"),
-    ];
     vi.mocked(apiClient).mockImplementation(async (url: string) => {
       if (url === "/api/v1/hitl/sessions") {
         return {
@@ -395,9 +367,8 @@ describe("QualityAssessmentFullScreen — status popover reviewer denominator", 
       }
       if (url === "/api/v1/runs/run-1/view") {
         return makeQaRunView({
-          // The snapshot deliberately has NO reviewer_count — the header
-          // must not fall back to the config default of 1.
-          run: { hitl_config_snapshot: {} },
+          run: { hitl_config_snapshot: { reviewer_count: 1 } },
+          reviewer_count: 4,
           // Two distinct reviewers have submitted → participant count 2.
           decisions: ["peer-a", "peer-b"].map((reviewer, i) => ({
             id: `dec-${i}`,
@@ -424,16 +395,13 @@ describe("QualityAssessmentFullScreen — status popover reviewer denominator", 
   });
 
   afterEach(() => {
-    membersFixture.rows = [];
     vi.restoreAllMocks();
   });
 
-  it("derives the denominator from project roles, not the run's config snapshot", async () => {
+  it("takes the denominator from the server's count, not the run's config snapshot", async () => {
     renderQaPage();
     await userEvent.click(await screen.findByTestId("run-stage-current"));
     const popover = await screen.findByTestId("run-status-popover");
-    expect(
-      await within(popover).findByText("2 of 4 reviewers"),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(popover).toHaveTextContent("2 of 4 reviewers · 0/4 finished"));
   });
 });

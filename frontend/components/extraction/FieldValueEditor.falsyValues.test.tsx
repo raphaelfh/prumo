@@ -72,21 +72,16 @@ describe('FieldValueEditor renders falsy-but-real values', () => {
     expect(screen.getByRole('textbox')).toHaveValue('0');
   });
 
-  it('boolean: false renders as an unchecked switch labelled no', () => {
-    renderValue({ field_type: 'boolean' }, false);
-    expect(screen.getByRole('switch')).not.toBeChecked();
-    expect(screen.getByText('no')).toBeInTheDocument();
+  it('boolean: a stored false is an answer, no answer is none', () => {
+    const {rerender} = renderValue({ field_type: 'boolean' }, false);
+    expect(screen.getByRole('radio', {checked: true})).toHaveAccessibleName('no');
+    rerender(<FieldValueEditor field={base({ field_type: 'boolean' })} value="" onChange={() => {}} />);
+    expect(screen.queryByRole('radio', {checked: true})).toBeNull();
   });
 
-  it('boolean: true renders as a checked switch labelled yes', () => {
-    renderValue({ field_type: 'boolean' }, true);
-    expect(screen.getByRole('switch')).toBeChecked();
-    expect(screen.getByText('yes')).toBeInTheDocument();
-  });
-
-  it('multiselect fallback: renders a stored 0', () => {
-    renderValue({ field_type: 'multiselect' }, 0);
-    expect(screen.getByRole('textbox')).toHaveValue('0');
+  it('multiselect without options: what the old free-text box stored stays readable', () => {
+    renderValue({ field_type: 'multiselect' }, ['0', 'b']);
+    expect(screen.getByText('0, b')).toBeInTheDocument();
   });
 
   it('unknown type: renders a stored 0', () => {

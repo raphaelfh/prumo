@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,8 +22,6 @@ interface MultiSelectWithOtherProps {
   placeholder?: string;
   className?: string;
   ariaLabel?: string;
-  /** Compact review controls show human labels while retaining code payloads. */
-  showSelectedLabels?: boolean;
   size?: ComponentProps<typeof Button>['size'];
 }
 
@@ -54,7 +52,6 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
         disabled,
         placeholder,
         className,
-        showSelectedLabels = false,
         size
     } = props;
     const resolvedOtherLabel = otherLabel ?? t('ui', 'multiSelectOtherLabel');
@@ -75,11 +72,9 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
     setInternalOthers(others);
   }
 
-  const summaryParts = internalSelected.map((code) => {
-    if (!showSelectedLabels) return code;
-    const option = options.find((item) => item.value === code);
-    return option?.label ?? code;
-  });
+  const summaryParts = internalSelected.map(
+    (code) => options.find((item) => item.value === code)?.label ?? code,
+  );
   if (allowOther && internalOthers.length > 0) {
     summaryParts.push(...internalOthers.map((txt) => `${resolvedOtherLabel}: ${txt}`));
   }
@@ -115,8 +110,8 @@ export function MultiSelectWithOther(props: MultiSelectWithOtherProps) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button aria-label={props.ariaLabel} variant="outline" size={size} className={cn('w-full justify-between', className)} disabled={disabled}>
-            <span className="truncate text-left">{summary || resolvedPlaceholder}</span>
-          <span className="text-muted-foreground">▾</span>
+            <span className={cn('truncate text-left font-normal', !summary && 'text-muted-foreground')}>{summary || resolvedPlaceholder}</span>
+          <ChevronDown aria-hidden className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-3">

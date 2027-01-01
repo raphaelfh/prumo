@@ -80,33 +80,32 @@ describe('templateImportService (portable)', () => {
 
   it('createCustomTemplate POSTs the create route and maps the response', async () => {
     mockedApi.mockResolvedValueOnce({
-      project_template_id: 'blank', version_id: 'v1', entity_type_count: 0, field_count: 0, created: true,
+      project_template_id: 'blank', version_id: 'v1', entity_type_count: 1, field_count: 0, created: true,
     });
     const result = await createCustomTemplate('p1', {
       name: 'My template',
       description: 'why',
-      framework: 'CUSTOM',
     });
     expect(mockedApi).toHaveBeenCalledWith(
       '/api/v1/projects/p1/templates',
       expect.objectContaining({
         method: 'POST',
-        body: {name: 'My template', description: 'why', framework: 'CUSTOM'},
+        body: {name: 'My template', description: 'why'},
       }),
     );
-    expect(result.ok && result.data).toEqual({templateId: 'blank', entityTypesAdded: 0, fieldsAdded: 0});
+    expect(result.ok && result.data).toEqual({templateId: 'blank', entityTypesAdded: 1, fieldsAdded: 0});
   });
 
   it('createCustomTemplate omits description entirely when not supplied', async () => {
     mockedApi.mockResolvedValueOnce({
-      project_template_id: 'blank', version_id: 'v1', entity_type_count: 0, field_count: 0, created: true,
+      project_template_id: 'blank', version_id: 'v1', entity_type_count: 1, field_count: 0, created: true,
     });
     // The server defaults `description` to None, so absent and null are the
     // same request — the draft goes through untouched rather than being rebuilt.
-    await createCustomTemplate('p1', {name: 'No description', framework: 'CUSTOM'});
+    await createCustomTemplate('p1', {name: 'No description'});
     expect(mockedApi).toHaveBeenCalledWith(
       '/api/v1/projects/p1/templates',
-      expect.objectContaining({body: {name: 'No description', framework: 'CUSTOM'}}),
+      expect.objectContaining({body: {name: 'No description'}}),
     );
   });
 
@@ -114,7 +113,7 @@ describe('templateImportService (portable)', () => {
     mockedApi.mockRejectedValueOnce(
       new ApiError('HTTP_ERROR', 'Another template was activated at the same time; retry.', 409),
     );
-    const result = await createCustomTemplate('p1', {name: 'Racing', framework: 'CUSTOM'});
+    const result = await createCustomTemplate('p1', {name: 'Racing'});
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.message).toBe('Another template was activated at the same time; retry.');

@@ -107,7 +107,7 @@ describe('a register run whose panel was closed', () => {
     const release = await runHeld(register);
     await addSearch('Log a search I already ran');
     const log = await screen.findByRole('region', {name: 'Log a search I already ran'});
-    await userEvent.click(within(log).getByRole('combobox', {name: 'Where the records came from'}));
+    await userEvent.click(within(log).getByRole('combobox', {name: 'Where the references came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
     const focused = document.activeElement;
     saved();
@@ -115,7 +115,7 @@ describe('a register run whose panel was closed', () => {
     expect(await screen.findByText(/The search is saved/)).toBeInTheDocument();
     await waitFor(() => expect(newRow()).not.toBeNull());
     expect(log).toBeInTheDocument();
-    expect(within(log).getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent('Embase');
+    expect(within(log).getByRole('combobox', {name: 'Where the references came from'})).toHaveTextContent('Embase');
     expect(param('searchPanel')).toBe('log');
     expect(document.activeElement).toBe(focused);
   });
@@ -347,7 +347,7 @@ async function logHeld() {
   );
   renderSearch(`${LIST_PATH}&searchPanel=log`);
   const log = within(await screen.findByRole('region', {name: LOG_TITLE}));
-  await userEvent.click(log.getByRole('combobox', {name: 'Where the records came from'}));
+  await userEvent.click(log.getByRole('combobox', {name: 'Where the references came from'}));
   await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
   await userEvent.type(log.getByRole('textbox', {name: 'The query, as you ran it'}), 'asthma');
   await userEvent.click(log.getByRole('radio', {name: 'It found nothing'}));

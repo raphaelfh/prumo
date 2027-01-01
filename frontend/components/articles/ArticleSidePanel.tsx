@@ -6,9 +6,9 @@
  * switch; both bodies are the components the run screens and the old editor
  * sheet already use, unchanged.
  */
-import {useId, useState} from 'react';
+import {useId, useState, type Ref} from 'react';
 
-import {ArticleForm} from '@/components/articles/ArticleForm';
+import {ArticleForm, type ArticleFormHandle} from '@/components/articles/ArticleForm';
 import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {RelatedPublicationsPanel} from '@/components/articles/RelatedPublicationsPanel';
@@ -28,7 +28,10 @@ export interface ArticleSidePanelProps {
   onViewChange: (view: ArticleSidePanelView) => void;
   onDismiss: () => void;
   onComplete: () => void;
-  onDirtyChange?: (dirty: boolean) => void;
+  /** The form holds unsaved edits: it stays, out of sight, while another view shows. */
+  dirty: boolean;
+  onDirtyChange: (dirty: boolean) => void;
+  formRef: Ref<ArticleFormHandle>;
 }
 
 export function ArticleSidePanel({
@@ -39,7 +42,9 @@ export function ArticleSidePanel({
   onViewChange,
   onDismiss,
   onComplete,
+  dirty,
   onDirtyChange,
+  formRef,
 }: ArticleSidePanelProps) {
   // Add mode does not put the new id in the URL (that would remount the form
   // and destroy its staged files), so the form hands it to us directly.
@@ -98,20 +103,25 @@ export function ArticleSidePanel({
       </div>
 
       <div className="min-h-0 flex-1">
-        {effectiveView === 'related' ? (
+        {(effectiveView === 'details' || dirty) && (
+          <div hidden={effectiveView !== 'details'} className="h-full">
+            <ArticleForm
+              key={mode === 'add' ? 'add' : articleId}
+              formRef={formRef}
+              mode={mode}
+              projectId={projectId}
+              articleId={articleId}
+              onDismiss={onDismiss}
+              onComplete={onComplete}
+              onDirtyChange={onDirtyChange}
+              onArticleCreated={setCreatedId}
+            />
+          </div>
+        )}
+        {effectiveView === 'related' && (
           <RelatedPublicationsPanel projectId={projectId} articleId={effectiveArticleId as string} />
-        ) : effectiveView === 'details' ? (
-          <ArticleForm
-            key={mode === 'add' ? 'add' : articleId}
-            mode={mode}
-            projectId={projectId}
-            articleId={articleId}
-            onDismiss={onDismiss}
-            onComplete={onComplete}
-            onDirtyChange={onDirtyChange}
-            onArticleCreated={setCreatedId}
-          />
-        ) : (
+        )}
+        {effectiveView === 'document' && (
           <ArticleDocumentsBody projectId={projectId} articleId={effectiveArticleId as string} canAttach={canEditArticles(role)}>
             {() => <RunPdfContent articleId={effectiveArticleId as string} projectId={projectId}/>}
           </ArticleDocumentsBody>

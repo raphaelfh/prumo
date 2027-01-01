@@ -8,32 +8,31 @@ export const screeningAi = {
   means: 'How well the text fits your criteria, 0 to 100. Not a probability.',
 
   // Who decides
-  tick: 'AI also reads every record',
+  tick: 'AI also reads every article',
   tickAbout:
-    'You still read every record. The AI does not replace a second person. Say in your report that you used it.',
+    'You still read every article. The AI does not replace a second person. Say in your report that you used it.',
   noCriteria: 'Write at least one criterion first.',
 
   // One person, AI first
   first: 'One person, AI first',
   firstAbout:
-    'The AI reads each record first. You then read it and answer every one. This counts as one person, not two. Seeing the AI first can sway you, even when it is wrong. Say in your report that you used it.',
-  firstReads: 'The AI already reads these records. This starts no new reading.',
+    'The AI reads each article first. You then read it and answer every one. This counts as one person, not two. Seeing the AI first can sway you, even when it is wrong. Say in your report that you used it.',
+  firstReads: 'The AI already reads these articles. This starts no new reading.',
   firstMore: 'About one person, AI first',
 
   // The offer
   offer: 'The AI will read {{records}} with {{model}}, {{key}}.',
-  offerLater: 'The AI will read new records with {{model}}, {{key}}.',
+  offerLater: 'The AI will read new articles with {{model}}, {{key}}.',
   onYourKey: 'on your key',
   onProjectKey: "on the project's key",
   priceLevel: 'Price level of this model: {{level}}.',
-  noAbstract: '{{n}} records have no abstract and are not read.',
-  noAbstractOne: '1 record has no abstract and is not read.',
-  offerLimit: 'It may read up to {{n}} records in all, new imports included.',
+  noAbstract: '{{n}} articles have no abstract and are not read.',
+  noAbstractOne: '1 article has no abstract and is not read.',
+  offerLimit: 'It may read up to {{n}} articles in all, new imports included.',
   costMore: 'More about the cost',
   cost: 'About {{in}} tokens in and {{out}} out. Your provider sets the price.',
   million: '{{n}} million',
   offerLoading: 'Checking what the AI would read…',
-  aiSettings: 'AI settings',
 
   // The reading
   readOf: 'AI has read {{n}} of {{total}}.',
@@ -42,23 +41,23 @@ export const screeningAi = {
   whyNoProgress: 'The AI has stopped reading: nothing new for 10 minutes.',
   // The criteria, the question, the study designs, or what prumo itself asks.
   whyCriteria: 'What the AI is asked has changed.',
-  whyCriteriaRead: 'What the AI is asked has changed. {{n}} records were read before.',
-  whyCriteriaReadOne: 'What the AI is asked has changed. 1 record was read before.',
-  whyLimit: 'The AI has stopped reading: it read as many records as you agreed to.',
+  whyCriteriaRead: 'What the AI is asked has changed. {{n}} articles were read before.',
+  whyCriteriaReadOne: 'What the AI is asked has changed. 1 article was read before.',
+  whyLimit: 'The AI has stopped reading: it read as many articles as you agreed to.',
   whyKeyLost: 'The AI has stopped reading: the key or the model no longer works.',
   whyNotManager: 'The AI has stopped reading: who let it read no longer manages the project.',
-  notRead: '{{n}} records not read.',
-  notReadOne: '1 record not read.',
+  notRead: '{{n}} articles not read.',
+  notReadOne: '1 article not read.',
   continue: 'Continue',
   readThem: 'Read them',
 
   // The line
   line: 'Line',
   lineKept:
-    '{{above}} of the {{kept}} records you kept so far are above this line. Records you have not read may differ.',
-  lineNone: 'No line yet. It appears after you keep 10 records.',
+    '{{above}} of the {{kept}} articles you kept so far are above this line. Articles you have not read may differ.',
+  lineNone: 'No line yet. It appears after you keep 10 articles.',
   lineByHand: 'Set by hand. Not yet compared with your own answers.',
-  lineRule: 'It labels records and excludes none. At most 5 in 100 of the records you kept fall below the suggested line.',
+  lineRule: 'It labels articles and excludes none. At most 5 in 100 of the articles you kept fall below the suggested line.',
   lineEnds: 'A line set by hand ends when what the AI is asked changes.',
   lineMoved: 'Line moved from {{from}} to {{to}} after your last answers.',
   lineStart: 'Set one by hand',
@@ -71,10 +70,10 @@ export const screeningAi = {
   readingStopped: 'The AI has stopped reading. {{n}} of {{total}} read.',
 
   // The order by match
-  order: 'Records come by AI match.',
+  order: 'Articles come by AI match.',
   orderCut: '{{above}} above the line, {{below}} below, {{without}} not scored.',
   orderScored: '{{n}} scored, {{without}} not scored.',
-  orderFailed: 'Could not load the order by AI match. Records come in the usual order.',
+  orderFailed: 'Could not load the order by AI match. Articles come in the usual order.',
   group: '{{name}}, {{n}}',
   groupScored: 'Read by the AI',
   groupNotScored: 'Not read by the AI',
@@ -95,7 +94,7 @@ export const screeningAi = {
   inAbstract: 'In the abstract.',
   aboveLine: 'Above the line',
   belowLine: 'Below the line',
-  stateNotRead: 'The AI has not read this record.',
+  stateNotRead: 'The AI has not read this article.',
   stateNoAbstract: 'Not scored: no abstract',
   stateFailed: 'Not scored: the AI gave no usable answer',
   stateCriteria: 'Protocol or AI changed since',
@@ -109,7 +108,7 @@ export const screeningAi = {
   verdictUnclear: 'Unclear',
   verdictNotMentioned: 'Not mentioned',
   speaksAgainst: 'speaks against',
-  place: 'Higher than {{percent}}% of the {{n}} records read by the AI.',
+  place: 'Higher than {{percent}}% of the {{n}} articles read by the AI.',
   ownWords: "AI's own words",
 
   // Methods

@@ -75,17 +75,10 @@ export interface EntryFormContextValue {
    * second entry would create under the first.
    */
   onAddEntry: (entityTypeId: string, parentInstanceId: string | null) => void;
-  /** ABSENT for a non-manager, like `onDeleteEntries`. This one is the
-   * browser PostgREST delete, which under a manager-only RLS policy
-   * removes nothing and still reports success — so it must not be
-   * offered at all. */
-  onRemoveInstance?: (instanceId: string) => void;
-  /** Bulk delete of several entries, through the transactional endpoint.
-   * Distinct from `onRemoveInstance`, which is the single browser delete.
-   * ABSENT for a non-manager: the endpoint gates on `is_project_manager` to
-   * match the RLS policy, so the control is not offered rather than offered
-   * and refused. */
-  onDeleteEntries?: (instanceIds: string[]) => void;
+  /** Asks before removing one entry, or says who can. */
+  onRemoveEntry: (instanceId: string) => void;
+  /** Several at once; absent for anybody but a manager. */
+  onRemoveEntries?: (instanceIds: string[]) => void;
   onRenameInstance: (instanceId: string, changes: EntryIdentityChanges) => Promise<void>;
   /**
    * Open the rename/re-key dialog for one entry. Distinct from
@@ -93,14 +86,6 @@ export interface EntryFormContextValue {
    * selector's pencil has no changes to hand over yet.
    */
   onOpenRenameDialog: (instanceId: string) => void;
-  /**
-   * Open the remove dialog for one ENTRY. Distinct from
-   * `onRemoveInstance`, which is the card list's inline confirm: removing an
-   * entry cascades through its whole subtree, so §8 gates it on what that
-   * subtree holds rather than on a window.confirm.
-   */
-  onOpenRemoveDialog?: (instanceId: string) => void;
-
   /**
    * Which entry is active in each rendered group, keyed by
    * `entrySlotKey(article, group, parent)`. Held here, not inside each
@@ -111,7 +96,6 @@ export interface EntryFormContextValue {
   activeEntries: Record<string, string>;
   setActiveEntry: (slot: string, entryId: string) => void;
 
-  readOnly?: boolean;
   /** The page's project-role gate: every AI kickoff in the tree reads it. */
   canRunAI: boolean;
 }

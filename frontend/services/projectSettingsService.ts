@@ -7,7 +7,8 @@
  * (PATCH /projects/{id}/details, optimistic precondition) and the delete
  * (DELETE /projects/{id}); the browser role holds no INSERT/UPDATE/DELETE
  * grant on that table. The remaining Supabase calls are the Settings load,
- * the comparison-permission reads, the member RPCs/writes and the profile read.
+ * the role and comparison-permission reads and the profile read. The team is
+ * `projectTeamService`.
  *
  * Service-layer contract (zero-bailouts spec): exported functions never
  * throw across the boundary; they return ErrorResult<T>. try/catch and
@@ -17,8 +18,8 @@
 import {apiClient, ApiError} from '@/integrations/api/client';
 import {supabase} from '@/integrations/supabase/client';
 import type {components} from '@/types/api/schema';
-import {toResult, PgError, type ErrorResult} from '@/lib/error-utils';
-import type {MemberRole, Project} from '@/types/project';
+import {toResult, type ErrorResult} from '@/lib/error-utils';
+import type {Project} from '@/types/project';
 import type {ProjectMemberRole} from '@/types/extraction';
 import {getRolePermissions, isValidUserRole, type ManagerVisibilitySettings, type PermissionRules, type ReviewKind, type UserRole} from '@/lib/comparison/permissions';
 
@@ -40,134 +41,6 @@ export function deleteProject(projectId: string): Promise<ErrorResult<ProjectDel
     () => apiClient<ProjectDeleteRead>(`/api/v1/projects/${projectId}`, {method: 'DELETE'}),
     'projectSettingsService.deleteProject',
   );
-}
-
-// ---------------------------------------------------------------------------
-// TeamMembersSection: member CRUD
-// ---------------------------------------------------------------------------
-
-export interface ProjectMemberRow {
-  id: string;
-  user_id: string;
-  role: MemberRole;
-  user_email: string | null;
-  user_full_name: string | null;
-  user_avatar_url: string | null;
-}
-
-/**
- * Load all members for a project via the get_project_members RPC.
- *
- * NOTE: toast messages are handled by the caller (TeamMembersSection).
- */
-export function getProjectMembers(
-  projectId: string,
-): Promise<ErrorResult<ProjectMemberRow[]>> {
-  return toResult(async () => {
-    const {data, error} = await supabase.rpc('get_project_members', {
-      p_project_id: projectId,
-    });
-    if (error) throw error;
-    return (data as ProjectMemberRow[]) ?? [];
-  }, 'projectSettingsService.getProjectMembers');
-}
-
-export interface FindUserResult {
-  /** Resolved user id, or null when not found. */
-  userId: string | null;
-}
-
-/**
- * Find a user id by email within a project context (uses find_user_id_by_email
- * RPC). Returns {userId: null} when the user does not exist. On RPC failure the
- * result is ok:false with a PgError carrying the pg error code — callers branch
- * on `instanceof PgError && .code === '42501'` to distinguish permission errors
- * from generic failures.
- *
- * NOTE: toast messages are handled by the caller (TeamMembersSection).
- */
-export function findUserIdByEmail(
-  email: string,
-  projectId: string,
-): Promise<ErrorResult<FindUserResult>> {
-  return toResult(async () => {
-    const {data: userId, error: rpcError} = await supabase.rpc(
-      'find_user_id_by_email',
-      {p_email: email, p_project_id: projectId},
-    );
-    if (rpcError) {
-      throw new PgError(rpcError.message, rpcError.code);
-    }
-    return {userId: userId as string | null};
-  }, 'projectSettingsService.findUserIdByEmail');
-}
-
-export interface InsertMemberResult {
-  /** Set when the insert failed with a uniqueness violation. */
-  alreadyMember?: boolean;
-}
-
-/**
- * Insert a project member row. Returns {alreadyMember: true} on duplicate
- * (pg code 23505) so the caller can show the right toast without re-throwing.
- *
- * NOTE: toast messages are handled by the caller (TeamMembersSection).
- */
-export function insertProjectMember(
-  projectId: string,
-  userId: string,
-  role: MemberRole,
-): Promise<ErrorResult<InsertMemberResult>> {
-  return toResult(async () => {
-    const {error} = await supabase
-      .from('project_members')
-      .insert([{project_id: projectId, user_id: userId, role}]);
-    if (error) {
-      if (error.code === '23505') return {alreadyMember: true};
-      throw error;
-    }
-    return {};
-  }, 'projectSettingsService.insertProjectMember');
-}
-
-/**
- * Update the role of an existing project_members row.
- *
- * NOTE: toast messages are handled by the caller (TeamMembersSection).
- */
-export function updateMemberRole(
-  memberId: string,
-  role: MemberRole,
-): Promise<ErrorResult<void>> {
-  return toResult(async () => {
-    const {error} = await supabase
-      .from('project_members')
-      .update({role})
-      .eq('id', memberId);
-    // Re-wrap into PgError so the pg code (e.g. 'PM001' from the
-    // min-one-manager guard) survives toResult and the caller can branch on
-    // `instanceof PgError && .code`. A bare throw would reach the component as
-    // a PostgrestError, defeating that check.
-    if (error) throw new PgError(error.message, error.code);
-  }, 'projectSettingsService.updateMemberRole');
-}
-
-/**
- * Remove a project_members row by its id.
- *
- * NOTE: toast messages are handled by the caller (TeamMembersSection).
- */
-export function removeProjectMember(
-  memberId: string,
-): Promise<ErrorResult<void>> {
-  return toResult(async () => {
-    const {error} = await supabase
-      .from('project_members')
-      .delete()
-      .eq('id', memberId);
-    // Re-wrap so the pg code (e.g. 'PM001') reaches the caller as a PgError.
-    if (error) throw new PgError(error.message, error.code);
-  }, 'projectSettingsService.removeProjectMember');
 }
 
 // ---------------------------------------------------------------------------

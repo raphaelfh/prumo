@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {Link, useParams, useSearchParams} from "react-router";
+import {Link, useLocation, useNavigate, useParams, useSearchParams} from "react-router";
 import {useQueryClient} from "@tanstack/react-query";
 import {loadProjectById, ProjectReadError, type ProjectReadFailure} from "@/services/projectsService";
 import {OverviewTab} from "@/components/overview/OverviewTab";
@@ -20,9 +20,8 @@ import {useImportRunTracker, useSearchImportTracker} from "@/hooks/articles/useP
 import {ReportingTab} from "@/components/reporting/ReportingTab";
 import {SearchSection} from "@/components/search/SearchSection";
 import type {ImportMethod} from "@/components/articles/ImportMenu";
-import {PubMedImportDialog} from "@/components/articles/PubMedImportDialog";
+import {FileImportDialogs} from "@/components/articles/FileImportDialogs";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
-import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
 import {ViewActive} from "@/contexts/ViewActiveContext";
 import {t} from "@/lib/copy";
@@ -30,6 +29,7 @@ import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener
 import {ARTICLES_VIEW_PARAM, articlesViewOf, FOCUS_SOURCES} from "@/lib/protocol/view";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
+import {opensZoteroImport} from "@/lib/zoteroLinks";
 
 type ProjectLoad =
   | {status: 'loading'}
@@ -39,6 +39,8 @@ type ProjectLoad =
 export default function ProjectView() {
   const { projectId } = useParams<{ projectId: string }>();
     const [searchParams, setSearchParams] = useSearchParams();
+    const location = useLocation();
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
 
     // Use context for project state and navigation
@@ -53,11 +55,15 @@ export default function ProjectView() {
   // the previous projectId resolves into a no-op instead of overwriting the
   // current project's data (#110).
   const projectLoadRef = useRef(0);
-    // Which import dialog is open; the three dialogs are mounted below. Declared
+    // Which import dialog is open; they are mounted below. Declared
     // above the early returns (rules of hooks).
-    const [importDialog, setImportDialog] = useState<ImportMethod | null>(null);
-    const closeImportDialog = (open: boolean, method: ImportMethod) =>
-        setImportDialog(open ? method : importDialog === method ? null : importDialog);
+    // The Zotero settings lead back here with the import they interrupted.
+    const resumesZotero = opensZoteroImport(location.state);
+    const [importDialog, setImportDialog] = useState<ImportMethod | null>(resumesZotero ? 'zotero' : null);
+    useEffect(() => {
+        // Asked once: a reload, or Back to this page, does not open it again.
+        if (resumesZotero) void navigate({pathname: location.pathname, search: location.search}, {replace: true});
+    }, [resumesZotero, navigate, location.pathname, location.search]);
     const importOpener = useRef<HTMLElement | null>(null);
     // The tab's content is always there to take the focus when the opener is not.
     const content = useRef<HTMLDivElement>(null);
@@ -80,11 +86,12 @@ export default function ProjectView() {
         );
     };
 
-    /** Puts an article form back in the URL, in place of what it names. */
+    /** Puts an article form back in the URL, in place of what it names, and on screen. */
     const restoreArticleEditor = ({mode, articleId, view}: ArticleSelection) => {
         setSearchParams(
             (prev) => {
                 const next = new URLSearchParams(prev);
+                next.delete(ARTICLES_VIEW_PARAM);
                 next.set('articleEditor', mode);
                 if (articleId) next.set('articleId', articleId);
                 else next.delete('articleId');
@@ -243,11 +250,12 @@ export default function ProjectView() {
     );
   }
 
-  if (load.status === 'failed' && load.kind === 'forbidden') {
+  if (load.status === 'failed' && load.kind !== 'failed') {
+    const missing = load.kind === 'not_found';
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-2 px-4 text-center">
-        <h2 className="text-lg font-semibold text-foreground">{t('project', 'viewForbiddenTitle')}</h2>
-        <p className="text-sm text-muted-foreground">{t('project', 'viewForbiddenBody')}</p>
+        <h2 className="text-lg font-semibold text-foreground">{t('project', missing ? 'viewNotFound' : 'viewForbiddenTitle')}</h2>
+        <p className="text-sm text-muted-foreground">{t('project', missing ? 'viewNotFoundBody' : 'viewForbiddenBody')}</p>
         <Link to="/" className="mt-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
           {t('project', 'viewBackToProjects')}
         </Link>
@@ -255,7 +263,7 @@ export default function ProjectView() {
     );
   }
 
-  if (load.status === 'failed' && load.kind === 'failed') {
+  if (load.status === 'failed' || !project) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <ErrorState
@@ -263,14 +271,6 @@ export default function ProjectView() {
           message={t('project', 'viewErrorMessage')}
           onRetry={retryProject}
         />
-      </div>
-    );
-  }
-
-  if (load.status === 'failed' || !project) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p>{t('project', 'viewNotFound')}</p>
       </div>
     );
   }
@@ -392,25 +392,16 @@ export default function ProjectView() {
       </div>
 
           <ViewActive value={!onSources}>
-            {/* Mounted only while open: it reads the member role, which no other tab needs. */}
-            {importDialog === 'pubmed' && (
-                <PubMedImportDialog
-                    open
-                    onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
-                    onCloseAutoFocus={focusImportOpener}
-                    projectId={projectId || ''}
-                />
-            )}
             <ZoteroImportDialog
                 open={importDialog === 'zotero'}
-                onOpenChange={(open) => closeImportDialog(open, 'zotero')}
+                onOpenChange={(open) => setImportDialog(open ? 'zotero' : null)}
                 onCloseAutoFocus={focusImportOpener}
                 projectId={projectId || ''}
                 onImportComplete={onImportComplete}
             />
-            <RISImportDialog
-                open={importDialog === 'ris'}
-                onOpenChange={(open) => closeImportDialog(open, 'ris')}
+            <FileImportDialogs
+                method={importDialog === 'zotero' ? null : importDialog}
+                onMethodChange={setImportDialog}
                 onCloseAutoFocus={focusImportOpener}
                 projectId={projectId || ''}
                 onImportComplete={onImportComplete}

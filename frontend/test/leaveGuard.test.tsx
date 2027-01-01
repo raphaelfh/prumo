@@ -84,8 +84,8 @@ vi.mock('@/hooks/useProjectsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useProjectsQuery')>()),
   useProjectsQuery: () => ({
     data: [
-      {id: 'p1', name: 'Alpha', is_active: true},
-      {id: 'p2', name: 'Beta', is_active: true},
+      {id: 'p1', name: 'Alpha', is_active: true, project_members: []},
+      {id: 'p2', name: 'Beta', is_active: true, project_members: []},
     ],
     isLoading: false,
     isError: false,
@@ -106,7 +106,8 @@ import {newProject} from '@/lib/copy/newProject';
 import {protocolStart} from '@/lib/copy/protocolStart';
 import {modifierKey} from '@/lib/platform';
 import {ApiError} from '@/integrations/api/client';
-import {createAnswerQueue, type AnswerQueue} from '@/lib/screening/answerQueue';
+import {createAnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueue} from '@/lib/screening/answerQueueTypes';
 import {answerQueueOf, anyUnsavedAnswer, clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {createProject} from '@/services/projectsService';
 import type {ScreeningAssignmentRead, ScreeningPhase} from '@/services/screeningService';
@@ -230,7 +231,7 @@ const CREATE: Exit = {
     await userEvent.click(screen.getByRole('button', {name: newProject.create}));
   },
   asker: switcher, // the form that asked is gone: the project exists
-  lands: '/projects/new-1',
+  lands: '/projects/new-1?tab=articles',
 };
 
 const SHARED_MOVES: Exit[] = [
@@ -396,7 +397,7 @@ describe('leave guard: while the question is open', () => {
     await act(async () => answering.refused());
     await settle();
     expect(auth.signOuts).toBe(0);
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This record already has all its reviewers.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This article already has all its reviewers.');
     expect(screen.getByRole('alertdialog')).not.toHaveTextContent(ANSWER);
 
     await answer(layout.leaveConfirm);
@@ -413,7 +414,7 @@ describe('leave guard: while the question is open', () => {
     act(() => page.edit(false));
     await settle();
     expect(auth.signOuts).toBe(0);
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This record already has all its reviewers.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This article already has all its reviewers.');
 
     await answer(layout.leaveStay);
     await waitFor(() => expect(questions()).toHaveLength(0));
@@ -576,7 +577,7 @@ describe('leave guard: a new project from the sidebar', () => {
 
     await CREATE.go('overview');
 
-    await waitFor(() => expect(url()).toBe('/projects/new-1'));
+    await waitFor(() => expect(url()).toBe('/projects/new-1?tab=articles'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(switcher()).toHaveFocus());
   });

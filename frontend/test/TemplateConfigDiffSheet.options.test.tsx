@@ -128,14 +128,14 @@ describe('TemplateConfigDiffSheet — variant copy (D8)', () => {
     // that SURVIVED in the section on both sides, not the ones that
     // actually swapped places (backend/app/services/template_diff.py:638-646).
     // A single swap among N survivors still reports N, so the sentence
-    // must name the population, never assert that N fields moved.
+    // must name the population, never assert that N questions moved.
     const scope = await group('destructive');
     const fieldsRow = within(scope).getByTestId(
       'template-diff-row-row-entity_type_fields_reordered',
     );
-    expect(fieldsRow).not.toHaveTextContent(/\d+ fields? (reordered|moved)/i);
+    expect(fieldsRow).not.toHaveTextContent(/\d+ questions? (reordered|moved)/i);
     expect(fieldsRow).toHaveTextContent(
-      `Order changed among ${FIELDS_REORDER_COUNT} fields`,
+      `Order changed among ${FIELDS_REORDER_COUNT} questions`,
     );
   });
 });

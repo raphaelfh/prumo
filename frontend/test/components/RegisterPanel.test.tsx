@@ -438,14 +438,14 @@ describe('RegisterPanel', () => {
     expect(title.className).toContain('focus-visible:outline');
   });
 
-  it('the register is down: nothing was saved', async () => {
+  it('the register is down: the check says only that it was not checked', async () => {
     const {register} = setUp();
     register.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
     renderSearch(REGISTER_PATH);
     await pickBoth();
     await press('Check');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'ClinicalTrials.gov did not answer. Nothing was saved. Try again.',
+      'Not checked: no answer came back. Try again.',
     );
   });
 
@@ -456,7 +456,7 @@ describe('RegisterPanel', () => {
     renderSearch(REGISTER_PATH);
     await pickBoth();
     await press('Check');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Searching is not available now. Nothing was saved.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Searching is not available now. Try again later.');
   });
 
   it('a strategy not yet built leads to Build a search', async () => {
@@ -651,7 +651,7 @@ describe('RegisterPanel', () => {
     ).toBeInTheDocument();
     await press('Log a WHO ICTRP search');
     expect(await screen.findByRole('heading', {name: 'Log a search I already ran'})).toBeInTheDocument();
-    expect(screen.getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent('ICTRP');
+    expect(screen.getByRole('combobox', {name: 'Where the references came from'})).toHaveTextContent('ICTRP');
     expect(screen.getByRole('link', {name: /ICTRP database/})).toBeInTheDocument();
     expect(screen.queryByRole('heading', {name: 'Search ClinicalTrials.gov'})).toBeNull();
   });

@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe('OpenedRecord: a colleague settles the record differently meanwhile', () => {
-  const SAID = 'A colleague settled this record as Exclude meanwhile.';
+  const SAID = 'A colleague settled this article as Exclude meanwhile.';
   const theirs = {status: 'decided', ruling_id: 'r9', outcome: outcome('arbitrated', 'exclude')} as const;
 
   it.each(['the first try', 'Retry'])('%s does not override it: how it was settled shows, and the choice and note stay', async (sent) => {
@@ -76,13 +76,13 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
     expect(live()).toHaveTextContent(SAID);
     expect(state.rulings).toEqual([]);
     expect(address()).toBe('second_look&article=art1');
-    expect(answers()).toEqual(['Keep Exclude', 'Maybe', 'Include']);
-    expect(button('Include')).toHaveAccessibleDescription('Not saved.');
+    expect(answers()).toEqual(['Keep Exclude', 'Change to Maybe', 'Change to Include']);
+    expect(button('Change to Include')).toHaveAccessibleDescription('Not saved.');
     expect(noteField()).toHaveValue('We talked');
     expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
 
     // Decided again with theirs in view.
-    await userEvent.click(button('Include'));
+    await userEvent.click(button('Change to Include'));
     await waitFor(() =>
       expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked', seen_ruling_id: 'r9'}]),
     );
@@ -169,7 +169,7 @@ describe('The focus never falls to the body', () => {
 });
 
 describe('OpenedRecord: a record that is not there', () => {
-  const GONE = 'That record is no longer here, or you may not open it.';
+  const GONE = 'That article is no longer here, or you may not open it.';
   const PLACES = [
     ['title_abstract&article=', 'title_abstract'],
     ['second_look&article=', 'second_look'],

@@ -7,6 +7,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -87,7 +88,9 @@ function renderWho() {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
-        <WhoDecides projectId="p1" config={fixture({can_manage: true})} />
+        <MemoryRouter>
+          <WhoDecides projectId="p1" config={fixture({can_manage: true})} />
+        </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -163,9 +166,12 @@ describe('WhoDecides', () => {
     await user.click(await radio(TA, TWO));
 
     expect(await radio(TA, TWO)).toHaveAccessibleDescription(
-      'What Cochrane asks for at full text. Settle differences together.',
+      'Finds more studies than one person. Settle differences together.',
     );
     expect(screen.queryByText(/finds fewer studies/)).toBeNull();
+
+    await user.click(await radio(FT, TWO));
+    expect(await radio(FT, TWO)).toHaveAccessibleDescription('What Cochrane asks for. Settle differences together.');
   });
 
   it('offers no AI choice with an API that has none', async () => {
@@ -203,6 +209,8 @@ describe('WhoDecides', () => {
     for (const name of [TA, FT]) {
       expect(await radio(name, TWO)).toBeDisabled();
       expect(await radio(name, TWO)).toHaveAccessibleDescription('Needs two members who can screen');
+      const way = within(await group(name)).getByRole('link', {name: 'Invite a colleague'});
+      expect(way).toHaveAttribute('href', expect.stringContaining('?tab=settings&section=team'));
     }
     expect(screen.queryByRole('button', {name: 'Use two people'})).toBeNull();
   });
@@ -241,12 +249,12 @@ describe('WhoDecides', () => {
 
     expect(
       await screen.findByText(
-        'Title and abstract: 312 decided records stay. 45 no longer wait for a second person.',
+        'Title and abstract: 312 decided articles stay. 45 no longer wait for a second person.',
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Full text: 1 decided record stays. 1 no longer waits for a second person. 3 will wait under To resolve.',
+        'Full text: 1 decided article stays. 1 no longer waits for a second person. 3 will wait under To resolve.',
       ),
     ).toBeInTheDocument();
   });
@@ -355,7 +363,7 @@ describe('WhoDecides', () => {
 
     const dialog = await openStart(user);
     expect(dialog).toHaveTextContent(
-      '3 articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+      '3 articles already have extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
     );
     expect(dialog).not.toHaveTextContent('may enter or leave');
     expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
@@ -400,7 +408,7 @@ describe('WhoDecides', () => {
     const dialog = await openStart(user);
 
     expect(dialog).toHaveTextContent(
-      '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+      '1 article already has extraction or quality data. Once screening starts, Included articles shows only what screening includes. Nothing is deleted.',
     );
     expect(tick(dialog, 'Mark it as selected outside prumo. You find it under Externally selected.')).toBeChecked();
   });

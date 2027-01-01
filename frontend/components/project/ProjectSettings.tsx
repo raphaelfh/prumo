@@ -5,11 +5,12 @@
  */
 
 import {useEffect} from 'react';
-import {useSearchParams} from 'react-router';
+import {useLocation, useSearchParams} from 'react-router';
 import {Bot, Info, Save, Settings as SettingsIcon, ShieldCheck, Users} from 'lucide-react';
 import {Alert} from '@/components/ui/alert';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 
@@ -20,6 +21,8 @@ import {AdvancedSettingsSection} from './settings/AdvancedSettingsSection';
 import {ReviewConsensusSection} from './settings/ReviewConsensusSection';
 import {SectionLayout} from '@/components/settings/SectionLayout';
 import {t} from '@/lib/copy';
+import {staysInSection} from '@/lib/projectSection';
+import type {SaveOutcome} from '@/stores/leaveGuard';
 import {RunFormSkeleton} from '@/components/runs/RunScreenSkeleton';
 
 export type SectionId = 'basic' | 'ai-engine' | 'team' | 'consensus' | 'advanced';
@@ -50,6 +53,8 @@ const STALE_FIELD_LABELS: Record<string, string> = {
   name: t('project', 'basicProjectNameLabel'),
   description: t('project', 'basicDescriptionLabel'),
 };
+
+const LOAD_LATEST_ID = 'project-settings-load-latest';
 
 /** The URL owns the section: read every render, never mirrored into state. */
 function parseSection(value: string | null): SectionId {
@@ -92,11 +97,22 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
     useProjectSettings(projectId);
   const {isManager} = useProjectMemberRole(projectId);
 
+  const {pathname} = useLocation();
+  const save = async (): Promise<SaveOutcome> => {
+    const outcome = await saveProject();
+    return outcome === 'stale' ? {goTo: () => document.getElementById(LOAD_LATEST_ID)?.focus()} : outcome;
+  };
+  // The name and the description are kept while another section of Configuration is open. While the
+  // banner asks which value stays, the answer is the person's.
+  useLeaveGuard(hasUnsavedChanges, (to) => staysInSection(to, pathname, 'settings'), {
+    save: staleFields.length > 0 || loading ? undefined : save,
+  });
+
   // The top bar's slot: no reserved page bar, and the first edit moves nothing below it.
   useSetHeaderActions(
     project && isManager && hasUnsavedChanges ? (
       <Button
-        onClick={saveProject}
+        onClick={() => void saveProject()}
         disabled={loading}
         size="sm"
         className="shrink-0"
@@ -140,7 +156,7 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
                   {t('project', 'staleBannerMessage')}{' '}
                   <strong>{staleFields.map((key) => STALE_FIELD_LABELS[key] ?? key).join(', ')}</strong>
                 </p>
-                <Button size="sm" variant="ghost" onClick={() => void loadLatest()}>
+                <Button id={LOAD_LATEST_ID} size="sm" variant="ghost" onClick={() => void loadLatest()}>
                   {t('project', 'staleLoadLatest')}
                 </Button>
                 <Button size="sm" onClick={() => void keepMine()}>

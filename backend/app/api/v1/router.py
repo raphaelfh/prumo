@@ -9,7 +9,6 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     ai_policy,
     article_delete,
-    article_file_match,
     article_files,
     article_ris_import,
     article_scope,
@@ -27,6 +26,7 @@ from app.api.v1.endpoints import (
     feedback,
     hitl_configs,
     hitl_sessions,
+    invitations,
     llm_engine,
     manager_review_visibility,
     oauth_consent,
@@ -39,6 +39,7 @@ from app.api.v1.endpoints import (
     project_details,
     project_overview,
     project_protocol,
+    project_team,
     project_templates,
     protocol_draft,
     pubmed_import,
@@ -214,12 +215,6 @@ api_router.include_router(
 )
 
 api_router.include_router(
-    article_file_match.router,
-    prefix="/projects",
-    tags=["articles"],
-)
-
-api_router.include_router(
     article_ris_import.router,
     prefix="/projects",
     tags=["articles"],
@@ -264,6 +259,18 @@ api_router.include_router(
 api_router.include_router(
     project_connections.router,
     prefix="/projects",
+    tags=["projects"],
+)
+
+api_router.include_router(
+    project_team.router,
+    prefix="/projects",
+    tags=["projects"],
+)
+
+api_router.include_router(
+    invitations.router,
+    prefix="/invitations",
     tags=["projects"],
 )
 

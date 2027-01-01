@@ -7,8 +7,11 @@ import {pages} from './pages';
 import {auth} from './auth';
 import {extraction} from './extraction';
 import {qa} from './qa';
+import {hitl} from './hitl';
 import {articles} from './articles';
+import {itemTypes} from './itemTypes';
 import {project} from './project';
+import {invitations} from './invitations';
 import {consensus} from './consensus';
 import {user} from './user';
 import {navigation} from './navigation';
@@ -22,6 +25,7 @@ import {parsing} from './parsing';
 import {templateConfig} from './templateConfig';
 import {llmConnections} from './llmConnections';
 import {aiBatch} from './aiBatch';
+import {aiKey} from './aiKey';
 import {scope} from './scope';
 import {personalAccessTokens} from './personalAccessTokens';
 import {oauthConsent} from './oauthConsent';
@@ -78,8 +82,11 @@ const copy = {
     auth,
     extraction,
     qa,
+    hitl,
     articles,
+    itemTypes,
     project,
+    invitations,
     consensus,
     user,
     navigation,
@@ -93,6 +100,7 @@ const copy = {
     templateConfig,
     llmConnections,
     aiBatch,
+    aiKey,
     scope,
     personalAccessTokens,
     oauthConsent,
@@ -143,6 +151,19 @@ export type CopyNamespace = keyof typeof copy;
 export function t<N extends CopyNamespace>(ns: N, key: keyof (typeof copy)[N]): string {
     const nsObj = copy[ns] as Record<string, string>;
     return nsObj[key as string] ?? '';
+}
+
+/**
+ * A counted sentence: `one` when n is exactly 1, `many` (with `{{n}}` filled) for any other number.
+ * Usage: tn('scope', 3, 'articleCountOne', 'articleCount') => '3 articles'
+ */
+export function tn<N extends CopyNamespace>(
+    ns: N,
+    n: number,
+    one: keyof (typeof copy)[N],
+    many: keyof (typeof copy)[N],
+): string {
+    return n === 1 ? t(ns, one) : t(ns, many).replace('{{n}}', n.toLocaleString('en-US'));
 }
 
 /**

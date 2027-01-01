@@ -22,7 +22,7 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {identityOfArticle, primaryOf, type ReportIdentity} from '@/lib/studies';
 import type {StudyRead} from '@/services/studiesService';
-import type {Article} from '@/types/article';
+import type {LibraryArticle} from '@/lib/libraryArticle';
 
 /** Server maxima (backend/app/schemas/study.py). */
 const STUDY_LABEL_MAX = 200;
@@ -62,7 +62,7 @@ export function LinkRelatedReportDialog({projectId, current, study, linkedLabels
   const create = useCreateStudy(projectId);
   const add = useLinkReport(projectId);
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<Article | null>(null);
+  const [selected, setSelected] = useState<LibraryArticle | null>(null);
   const [role, setRole] = useState<Role>('secondary');
   const [justification, setJustification] = useState('');
   const [label, setLabel] = useState<string | null>(null);

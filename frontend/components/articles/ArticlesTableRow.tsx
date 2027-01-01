@@ -19,7 +19,7 @@ import {t} from "@/lib/copy";
 import {doiUrl} from "@/lib/doi";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
 import {fetchArticlePdfSignedUrl} from "@/services/articlesService";
-import type {Article} from "@/types/article";
+import type {ArticleExtras, LibraryArticle} from "@/lib/libraryArticle";
 import {ARTICLE_COLUMN_CLASS} from "./articleColumnClasses";
 import {ArticleRowMenu, type ArticleRowActions} from "./ArticleRowMenu";
 import {ArticleScreeningChip} from "./ArticleScreeningChip";
@@ -29,7 +29,7 @@ const ROW_HEIGHT = 37;
 const HEADER_HEIGHT = 48;
 
 interface ArticlesTableRowsProps {
-    articles: Article[];
+    articles: LibraryArticle[];
     /** The element that scrolls the rows: the window follows its viewport. */
     scroller: HTMLElement | null;
     projectId: string;
@@ -38,10 +38,12 @@ interface ArticlesTableRowsProps {
     selectedIds: ReadonlySet<string>;
     /** Articles with a main PDF; null while unknown (loading or failed). */
     mainFileIds: ReadonlySet<string> | null;
+    /** The columns beside the list's own, by article, as far as they are read. */
+    extras: ReadonlyMap<string, ArticleExtras> | undefined;
     actions: ArticleRowActions;
 }
 
-export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds, ...row}: ArticlesTableRowsProps) {
+export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds, extras, ...row}: ArticlesTableRowsProps) {
     const rowWindow = useRecordWindow({
         count: articles.length,
         scroller,
@@ -65,6 +67,7 @@ export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds,
                             measureElement={rowWindow.measureElement}
                             focusProps={rowWindow.rowFocusProps(index)}
                             selected={selectedIds.has(article.id)}
+                            extras={extras?.get(article.id)}
                             mainFile={mainFileIds ? mainFileIds.has(article.id) : null}
                         />
                     </Fragment>
@@ -76,12 +79,18 @@ export function ArticlesTableRows({articles, scroller, selectedIds, mainFileIds,
 }
 
 interface ArticlesTableRowProps extends Pick<ArticlesTableRowsProps, 'projectId' | 'visibleColumns' | 'getColumnStyle' | 'actions'> {
-    article: Article;
+    article: LibraryArticle;
     index: number;
     measureElement: RecordWindow['measureElement'];
     focusProps: ReturnType<RecordWindow['rowFocusProps']>;
     selected: boolean;
     mainFile: boolean | null;
+    extras: ArticleExtras | undefined;
+}
+
+/** A value that is not read yet, or could not be: a dash would say the article has none. */
+function UnreadCell() {
+    return <span className="text-[12px] text-muted-foreground">…</span>;
 }
 
 function ArticlesTableRow({
@@ -91,6 +100,7 @@ function ArticlesTableRow({
     focusProps,
     selected,
     mainFile,
+    extras,
     projectId,
     visibleColumns,
     getColumnStyle,
@@ -111,7 +121,6 @@ function ArticlesTableRow({
                     onCheckedChange={(checked) => actions.onSelect(article.id, checked as boolean)}
                     onClick={(e) => e.stopPropagation()}
                     aria-label={t('articles', 'listSelectArticle').replace('{{title}}', article.title ?? t('articles', 'listArticle'))}
-                    className="h-3.5 w-3.5 rounded-sm"
                 />
             </TableCell>
 
@@ -139,8 +148,8 @@ function ArticlesTableRow({
                 <TableCell className={TABLE_CELL_CLASS}
                            style={getColumnStyle('pdf')}>
                     <div className="flex items-center gap-1 min-w-0">
-                    {mainFile === null ? (
-                        <span className="text-[12px] text-muted-foreground/50">–</span>
+                    {mainFile === null || (!mainFile && !actions.canAttach) ? (
+                        <span className="text-[12px] text-muted-foreground">–</span>
                     ) : mainFile ? (
                         <Tooltip>
                         <TooltipTrigger asChild>
@@ -247,7 +256,7 @@ function ArticlesTableRow({
                             {article.publication_year}
                         </span>
                     ) : (
-                        <span className="text-[12px] text-muted-foreground/50">–</span>
+                        <span className="text-[12px] text-muted-foreground">–</span>
                     )}
                 </TableCell>
             )}
@@ -280,7 +289,7 @@ function ArticlesTableRow({
                             )}
                         </div>
                     ) : (
-                        <span className="text-[12px] text-muted-foreground/50">–</span>
+                        <span className="text-[12px] text-muted-foreground">–</span>
                     )}
                 </TableCell>
             )}
@@ -312,7 +321,7 @@ function ArticlesTableRow({
                                 </TooltipContent>
                             </Tooltip>
                     ) : (
-                        <span className="text-[12px] text-muted-foreground/50">–</span>
+                        <span className="text-[12px] text-muted-foreground">–</span>
                     )}
                 </TableCell>
             )}
@@ -321,10 +330,13 @@ function ArticlesTableRow({
             {visibleColumns.abstract === true && (
                 <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.abstract}`}
                            style={getColumnStyle('abstract')}>
-                    <div
-                        className="text-[12px] text-muted-foreground/80 line-clamp-2 leading-tight">
-                        {article.abstract || "\u2013"}
-                    </div>
+                    {extras?.abstract === undefined ? (
+                        <UnreadCell/>
+                    ) : (
+                        <div className="text-[12px] text-muted-foreground line-clamp-2 leading-tight">
+                            {extras.abstract || "\u2013"}
+                        </div>
+                    )}
                 </TableCell>
             )}
 
@@ -335,12 +347,16 @@ function ArticlesTableRow({
                         className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS[id]}`}
                         style={getColumnStyle(id)}
                     >
-                        <span
-                            className="line-clamp-2 text-[12px] leading-tight text-muted-foreground"
-                            title={formatArticleListCell(article, id)}
-                        >
-                            {formatArticleListCell(article, id)}
-                        </span>
+                        {id in article || (extras && id in extras) ? (
+                            <span
+                                className="line-clamp-2 text-[12px] leading-tight text-muted-foreground"
+                                title={formatArticleListCell({...article, ...extras}, id)}
+                            >
+                                {formatArticleListCell({...article, ...extras}, id)}
+                            </span>
+                        ) : (
+                            <UnreadCell/>
+                        )}
                     </TableCell>
                 ) : null
             )}

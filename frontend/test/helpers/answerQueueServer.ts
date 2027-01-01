@@ -5,7 +5,8 @@
 import {afterEach, beforeEach, vi} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
-import {createAnswerQueue, type AnswerQueue} from '@/lib/screening/answerQueue';
+import {createAnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueue} from '@/lib/screening/answerQueueTypes';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ListedRecord} from '@/lib/screening/queueList';
 import type {
