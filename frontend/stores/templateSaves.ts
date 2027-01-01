@@ -34,6 +34,12 @@ const NONE: TemplateSaves = {fields: [], running: 0};
 
 const useStore = create<Record<string, TemplateSaves>>(() => ({}));
 
+/** One more at each change of account. What an earlier one typed or sent counts for nothing now. */
+let account = 0;
+
+/** The account of this moment: read it when a form opens, and give it back with what is typed there. */
+export const savesAccount = (): number => account;
+
 const savesOf = (templateId: string): TemplateSaves => useStore.getState()[templateId] ?? NONE;
 
 const patch = (templateId: string, change: Partial<TemplateSaves>): void =>
@@ -57,11 +63,12 @@ export async function trackTemplateWrite<T>(
   templateId: string,
   write: () => Promise<T>,
 ): Promise<T> {
+  const startedBy = account;
   patch(templateId, {running: savesOf(templateId).running + 1});
   try {
     return await write();
   } finally {
-    patch(templateId, {running: savesOf(templateId).running - 1});
+    if (startedBy === account) patch(templateId, {running: savesOf(templateId).running - 1});
   }
 }
 
@@ -82,6 +89,11 @@ export function withFieldSaves<T extends {id: string}>(
 /** Forgets what was refused: the template went back to another version. */
 export const forgetFieldSaves = (templateId: string): void => setFieldSaves(templateId, []);
 
+/** Forgets the edits of one question: it was deleted. */
+export const forgetSavesOfField = (templateId: string, fieldId: string): void =>
+  setFieldSaves(templateId, fieldSaves(templateId).filter((save) => save.fieldId !== fieldId));
+
 export function clearAllTemplateSaves(): void {
+  account += 1;
   useStore.setState({}, true);
 }

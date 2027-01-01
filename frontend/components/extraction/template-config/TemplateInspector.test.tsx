@@ -23,7 +23,7 @@ vi.mock('@/services/templateInstructionService', () => ({
 
 import {toast} from 'sonner';
 
-import {PgError} from '@/lib/error-utils';
+import {TemplateWriteRefusal} from '@/services/templateRefusals';
 import {updateSection} from '@/services/templateService';
 import type {FieldSave} from '@/stores/templateSaves';
 
@@ -585,7 +585,7 @@ describe('TemplateInspector section pane — group (B-8 T6, D10)', () => {
   it('a failed save keeps what was typed', async () => {
     vi.mocked(updateSection).mockResolvedValue({
       ok: false,
-      error: new PgError('boom', '500'),
+      error: new Error('boom'),
     });
     const user = userEvent.setup();
     renderSection(groupSection);
@@ -659,7 +659,7 @@ describe('TemplateInspector section pane — per-model section (B-8 T6, D10)', (
   it('the D5 many→one 409 surfaces the friendly copy and reverts the select', async () => {
     vi.mocked(updateSection).mockResolvedValue({
       ok: false,
-      error: new PgError('templateConfig.errors_cardinalityInUse', '23503'),
+      error: new TemplateWriteRefusal('templateConfig.errors_cardinalityInUse'),
     });
     const user = userEvent.setup();
     renderSection(childSection);

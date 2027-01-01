@@ -294,6 +294,32 @@ class TemplateDraftLockRefusalResponse(BaseModel):
     trace_id: str | None = None
 
 
+class TemplateStructureRefusalCode(StrEnum):
+    """Why a write to a question or a section was refused (409)."""
+
+    DUPLICATE_FIELD_NAME = "DUPLICATE_FIELD_NAME"
+    DUPLICATE_ENTITY_KEY = "DUPLICATE_ENTITY_KEY"
+    FIELD_IN_USE = "FIELD_IN_USE"
+    SECTION_IN_USE = "SECTION_IN_USE"
+    SECTION_CARDINALITY_IN_USE = "SECTION_CARDINALITY_IN_USE"
+
+
+class TemplateStructureRefusalError(BaseModel):
+    code: TemplateStructureRefusalCode | TemplateDraftLockRefusalCode
+    message: str
+    details: TemplateDraftLockRefusalDetails | None = None
+    """Who holds the draft; only with ``DRAFT_LOCK_HELD``."""
+
+
+class TemplateStructureRefusalResponse(BaseModel):
+    """A refusal a retry cannot change. A write that only lost a race is a
+    409 too, with the code ``HTTP_ERROR`` and a message that says to try again."""
+
+    ok: bool = False
+    error: TemplateStructureRefusalError
+    trace_id: str | None = None
+
+
 class TemplateDiscardRefusalCode(StrEnum):
     """Why ``POST .../discard-draft`` returned 409 (B-9c2 D1).
 

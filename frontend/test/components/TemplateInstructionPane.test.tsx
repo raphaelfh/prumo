@@ -52,6 +52,18 @@ describe('TemplateInstructionPane', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Origin default');
   });
 
+  it('going back to a text that is the saved one leaves nothing to save or cancel', async () => {
+    getTemplateInstruction.mockResolvedValue({project_template_id: 't1', llm_template_instruction: 'Origin', default_instruction: 'Origin'});
+    const drafts = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TemplateInstructionPane projectId="p1" templateId="t1" draft={null} onDraftChange={drafts} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole('button', {name: 'instructionResetDefault'}));
+    expect(drafts).toHaveBeenCalledWith(null);
+  });
+
   it('offers Cancel only while a draft differs, and Cancel discards it', async () => {
     getTemplateInstruction.mockResolvedValue({project_template_id: 't1', llm_template_instruction: 'Old text', default_instruction: null});
     renderPane();
