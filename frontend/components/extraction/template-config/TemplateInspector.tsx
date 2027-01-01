@@ -5,6 +5,7 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Switch} from '@/components/ui/switch';
 import {Textarea} from '@/components/ui/textarea';
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {normalizeOptions, type OptionItem} from '@/lib/extraction/options';
 import {cn} from '@/lib/utils';
@@ -270,6 +271,8 @@ function FieldInspectorForm({
   const supportsOptions = supportsOptionsType(draft.fieldType);
   const isNumber = draft.fieldType === 'number';
   const dirty = !draftsEqual(draft, baseline);
+  // Every exit leaves the configuration view, so each one asks.
+  useLeaveGuard(dirty, () => false);
   const canSave =
     dirty && draft.label.trim() !== '' && isMeasureWithinLimit(draft.measure) && !saving;
 

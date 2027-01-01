@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
+import { useGuardedNavigate } from '@/hooks/useLeaveGuard';
 import { useShellLocation } from '@/hooks/useShellLocation';
 import { useProjectMemberRole } from '@/hooks/useProjectMemberRole';
 import { useHeaderBack } from '@/contexts/HeaderActionsContext';
@@ -91,7 +92,9 @@ function ViewLabel({ label, count, labelClassName, countClassName }: ViewLabelPr
 }
 
 export function SectionViewSwitcher() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const go = useGuardedNavigate();
   const {projectId, activeSection} = useShellLocation();
   const section = activeSection ?? '';
   const hasViews = getSectionViews(section).length > 0;
@@ -118,7 +121,8 @@ export function SectionViewSwitcher() {
     const next = new URLSearchParams(searchParams);
     next.set(urlParam, value);
     PLACE_PARAMS[section]?.forEach((name) => next.delete(name));
-    setSearchParams(next, { replace: true });
+    // The view that is open already: nothing is left, so nothing is asked.
+    if (next.toString() !== searchParams.toString()) go(`${pathname}?${next}`, { replace: true });
   };
 
   const ariaLabel =

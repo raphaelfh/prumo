@@ -329,6 +329,7 @@ export function TemplateConfigEditor({
             projectId={projectId}
             templateId={templateId}
             draft={instructionDraft}
+            onDraftChange={setInstructionDraft}
             onActivate={() => setTemplateFocusSeq((n) => n + 1)}
           />
           <BarDivider />

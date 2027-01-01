@@ -17,6 +17,7 @@ import {ProfileSection} from '@/components/user/ProfileSection';
 import {SecuritySection} from '@/components/user/SecuritySection';
 import {IntegrationsSection} from '@/components/user/IntegrationsSection';
 import {AboutSection} from '@/components/user/AboutSection';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 
 type TabId = 'profile' | 'security' | 'integrations' | 'about';
@@ -37,7 +38,7 @@ const TABS: Tab[] = [
 const VALID_TAB_IDS: TabId[] = ['profile', 'security', 'integrations', 'about'];
 
 export default function UserSettings() {
-    const [searchParams, setSearchParams] = useSearchParams();
+    const [searchParams] = useSearchParams();
     const tabFromUrl = searchParams.get('tab');
     const initialTab: TabId =
         tabFromUrl && VALID_TAB_IDS.includes(tabFromUrl as TabId)
@@ -56,10 +57,9 @@ export default function UserSettings() {
         }
     }
 
-    const handleTabChange = (tabId: TabId) => {
-        setActiveTab(tabId);
-        setSearchParams({tab: tabId}, {replace: true});
-    };
+    // The address says which tab is open; a tab that holds unsaved text asks before it goes.
+    const go = useGuardedNavigate();
+    const handleTabChange = (tabId: TabId) => go(`/settings?tab=${tabId}`, {replace: true});
 
   const renderTabContent = () => {
     switch (activeTab) {

@@ -1,7 +1,8 @@
 import {useQueryClient} from '@tanstack/react-query';
 import {useRef} from 'react';
-import {Link, useSearchParams} from 'react-router';
+import {useSearchParams} from 'react-router';
 
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {engineSentence, OUTCOME_CLASS} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
@@ -75,9 +76,9 @@ export function NoEngine({projectId, state, problem, refused, onRepaired}: NoEng
           </Button>
         ) : (
           <Button asChild size="sm">
-            <Link to={wayOn === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
+            <GuardedLink to={wayOn === 'draftChooseEngine' ? `/projects/${projectId}?tab=settings&section=ai-engine` : '/settings?tab=integrations'}>
               {t('protocolStart', wayOn)}
-            </Link>
+            </GuardedLink>
           </Button>
         )}
         <Button type="button" size="sm" variant="outline" onClick={connect}>

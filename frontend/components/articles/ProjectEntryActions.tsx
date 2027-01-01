@@ -5,9 +5,9 @@
  * Rendered by the Articles empty state and by the Overview's new-project state.
  */
 import {Import} from 'lucide-react';
-import {Link} from 'react-router';
 
 import {ImportMenu, type ImportMethod} from '@/components/articles/ImportMenu';
+import {GuardedLink} from '@/components/layout/GuardedLink';
 import {Button} from '@/components/ui/button';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {t} from '@/lib/copy';
@@ -47,7 +47,7 @@ export function ProjectEntryActions({projectId, onSelectImport, onOpenAddArticle
         </Button>
       </div>
       <Button asChild variant="link" size="sm" className="text-muted-foreground hover:text-foreground">
-        <Link to={{search: '?tab=protocol&section=eligibility'}}>{t('articles', 'emptyPlanEligibility')}</Link>
+        <GuardedLink to={{search: '?tab=protocol&section=eligibility'}}>{t('articles', 'emptyPlanEligibility')}</GuardedLink>
       </Button>
     </div>
   );
