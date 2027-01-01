@@ -33,7 +33,6 @@ import { Badge } from "@/components/ui/badge";
 import { useQASectionNav } from "@/hooks/qa/useQASectionNav";
 import { useProjectQATemplate } from "@/hooks/qa/useProjectQATemplate";
 import { useQATemplateResolution } from "@/hooks/qa/useQATemplateResolution";
-import { useQAAssessmentSession } from "@/hooks/qa/useQAAssessmentSession";
 import { useAISuggestions } from "@/hooks/extraction/ai/useAISuggestions";
 import { useRunAIExtraction } from "@/hooks/extraction/ai/useRunAIExtraction";
 import { useRefetchOnSave } from "@/hooks/runs";
@@ -43,6 +42,7 @@ import {
   useRunView,
   useRunWorklist,
 } from "@/hooks/runs/useRunLifecycleScreen";
+import { useRunSession } from "@/hooks/runs/useRunSession";
 import { useRunValues } from "@/hooks/runs/useRunValues";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useProjectMemberRole } from "@/hooks/useProjectMemberRole";
@@ -75,15 +75,14 @@ export default function QualityAssessmentFullScreen() {
     error: sessionError,
     noForm,
     refetch: refetchSession,
-  } = useQAAssessmentSession({
+  } = useRunSession({
+    kind: "quality_assessment",
     projectId,
     articleId,
     globalTemplateId:
       resolvedTemplate?.kind === "global" ? resolvedTemplate.id : undefined,
     projectTemplateId:
       resolvedTemplate?.kind === "project" ? resolvedTemplate.id : undefined,
-    enabled: resolvedTemplate?.kind === "global"
-      || resolvedTemplate?.kind === "project",
   });
 
   const {

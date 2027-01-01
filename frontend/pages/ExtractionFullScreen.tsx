@@ -29,7 +29,7 @@ import {
 import {useProjectTemplates} from '@/hooks/hitl/useProjectTemplates';
 import {useCurrentUser} from '@/hooks/useCurrentUser';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
-import {useExtractionSession} from '@/hooks/extraction/useExtractionSession';
+import {useRunSession} from '@/hooks/runs/useRunSession';
 import {useFinalizedExtractionRun} from '@/hooks/extraction/useFinalizedExtractionRun';
 import {useExtractionProgress} from '@/hooks/extraction/useExtractionProgress';
 import {useAISuggestions} from '@/hooks/extraction/ai/useAISuggestions';
@@ -105,11 +105,11 @@ export default function ExtractionFullScreen() {
   // Open / resume the HITL session for this (article × project_template): the
   // backend ensures an extraction Run exists, seeds top-level instances, and
   // parks it in `extract` so autosave can fire immediately.
-  const sessionResult = useExtractionSession({
+  const sessionResult = useRunSession({
+    kind: 'extraction',
     projectId,
     articleId,
     projectTemplateId: template?.id,
-    enabled: !!projectId && !!articleId && !!template?.id,
   });
   const activeRunId = sessionResult.session?.runId ?? null;
 
