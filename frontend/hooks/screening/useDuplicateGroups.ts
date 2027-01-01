@@ -264,7 +264,8 @@ export function useChosenGroup(projectId: string, chosen: readonly string[]): Gr
   };
 }
 
-/** Every removed record's id: the report picker never offers one. */
+/** Every removed record's id, for a manager: the report picker never offers one. The Articles list, which
+ *  every member reads, has `useListedDuplicates`. */
 export function useRemovedDuplicateIds(projectId: string) {
   return useQuery({
     queryKey: screeningKeys.duplicatesRemovedIds(projectId),
