@@ -179,6 +179,7 @@ beforeEach(() => {
   pgrst.fail = false;
   pgrst.rows = [];
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
+    confirmStructure: async () => {},
     invalidateStructure,
     invalidateAll: vi.fn(async () => {}),
     invalidateAfterDiscard: vi.fn(async () => {}),

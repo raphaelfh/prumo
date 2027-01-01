@@ -403,6 +403,7 @@ beforeEach(() => {
     mutateAsync: reorderMutateAsync,
   } as unknown as ReturnType<typeof useReorderTemplateFields>);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
+    confirmStructure: async () => undefined,
     invalidateStructure: vi.fn(async () => undefined),
     invalidateAll: vi.fn(async () => undefined),
     invalidateAfterDiscard: vi.fn(async () => undefined),
@@ -590,6 +591,7 @@ describe('TemplateConfigGridPanel — moveFieldTo dispatcher', () => {
   it('a FAILED write still triggers the structure refetch — a partial batch may have landed', async () => {
     const invalidateStructure = vi.fn(async () => undefined);
     vi.mocked(useTemplateConfigCaches).mockReturnValue({
+      confirmStructure: async () => undefined,
       invalidateStructure,
       invalidateAll: vi.fn(async () => undefined),
       invalidateAfterDiscard: vi.fn(async () => undefined),

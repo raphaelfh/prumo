@@ -29,19 +29,24 @@
  * @module hooks/extraction/useInsertTemplateField
  */
 
+import {useState} from 'react';
 import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
-import {keepRefusedEdit} from '@/hooks/extraction/useFieldSaves';
-import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
+import {dropRewritten, keepRefusedEdit} from '@/hooks/extraction/useFieldSaves';
+import {
+  useTemplateConfigCaches,
+  type TemplateConfigCaches,
+} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
 import {uniqueKey} from '@/lib/extraction/slug';
+import {withNewFields} from '@/lib/extraction/structureRows';
 import {
   checkProjectPermissions,
   insertField,
   updateField,
 } from '@/services/extractionFieldService';
-import {trackTemplateWrite} from '@/stores/templateSaves';
+import {savesAccount, trackTemplateWrite} from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
   type ExtractionField,
@@ -93,7 +98,10 @@ interface SessionDeps {
   projectId: string | undefined;
   /** The typed field endpoints are template-scoped (B-7). */
   templateId: string | undefined;
-  invalidateStructure: () => Promise<void>;
+  /** Whose form this is (`savesAccount`): nothing queued in it is sent for another person. */
+  account: number;
+  confirmStructure: TemplateConfigCaches['confirmStructure'];
+  invalidateStructure: TemplateConfigCaches['invalidateStructure'];
   onConfirmed: UseInsertTemplateFieldArgs['onConfirmed'];
   onFailed: UseInsertTemplateFieldArgs['onFailed'];
   onDrained: UseInsertTemplateFieldArgs['onDrained'];
@@ -119,8 +127,8 @@ interface QueueSession {
   sortBase: Map<string, number>;
   /** Inserts committed this session, per section (rule 3). */
   committedCount: Map<string, number>;
-  /** Client key → server id, for updates queued behind inserts (rule 5). */
-  serverIdByClientKey: Map<string, string>;
+  /** Client key → the row the server holds, for updates queued behind inserts (rule 5). */
+  rowByClientKey: Map<string, ExtractionField>;
   /** Queued-but-unfinished tasks; 0 after a task ⇒ drain. */
   activeTasks: number;
 }
@@ -136,7 +144,8 @@ async function probePermission(deps: SessionDeps): Promise<boolean> {
 }
 
 function ensureSession(deps: SessionDeps): QueueSession {
-  if (session) {
+  // A queue left behind by another account ends by itself, sending nothing.
+  if (session?.deps.account === deps.account) {
     session.deps = deps;
     return session;
   }
@@ -150,7 +159,7 @@ function ensureSession(deps: SessionDeps): QueueSession {
     labelByClientKey: new Map(),
     sortBase: new Map(),
     committedCount: new Map(),
-    serverIdByClientKey: new Map(),
+    rowByClientKey: new Map(),
     activeTasks: 0,
   };
   session = opened;
@@ -191,13 +200,16 @@ function enqueueTask(
 async function finishTask(s: QueueSession): Promise<void> {
   s.activeTasks -= 1;
   if (s.activeTasks > 0) return;
-  // Drain (rule 2): ONE structure invalidation for the whole chain.
-  // invalidateQueries resolves after active queries refetched, so by
-  // onDrained the cache serves every confirmed row.
+  // Drain (rule 2): ONE structure invalidation for the whole chain. It
+  // resolves when its read failed too, so what the list does not serve yet is
+  // put in it: by onDrained it holds every confirmed row.
   await s.deps.invalidateStructure();
   if (s.activeTasks > 0) return; // new work joined while the refetch ran
+  const rows = s.rowByClientKey;
+  await s.deps.confirmStructure((read) => withNewFields(read, [...rows.values()]));
+  if (s.activeTasks > 0) return;
   if (session === s) session = null;
-  s.deps.onDrained(new Map(s.serverIdByClientKey));
+  s.deps.onDrained(new Map([...rows].map(([clientKey, row]) => [clientKey, row.id])));
 }
 
 async function runInsert(
@@ -209,7 +221,8 @@ async function runInsert(
 ): Promise<void> {
   // Missing ids join the no-permission path: the endpoint is
   // project/template-scoped, so without them nothing can write.
-  const {projectId, templateId} = s.deps;
+  const {projectId, templateId, account} = s.deps;
+  if (account !== savesAccount()) return;
   const allowed = projectId && templateId ? await s.permissionProbe : false;
   if (!allowed || !projectId || !templateId) {
     if (!s.permissionToastShown) {
@@ -274,7 +287,7 @@ async function runInsert(
   }
 
   s.committedCount.set(entityTypeId, (s.committedCount.get(entityTypeId) ?? 0) + 1);
-  s.serverIdByClientKey.set(clientKey, result.data.id);
+  s.rowByClientKey.set(clientKey, result.data);
   s.deps.onConfirmed(clientKey, result.data);
 }
 
@@ -283,17 +296,20 @@ async function runUpdate(
   clientKey: string,
   updates: ExtractionFieldUpdate,
 ): Promise<void> {
-  const serverId = s.serverIdByClientKey.get(clientKey);
-  if (!serverId) return; // its insert failed — the pending row is gone
+  const row = s.rowByClientKey.get(clientKey);
+  if (!row) return; // its insert failed — the pending row is gone
   // A landed insert implies the ids existed; this narrows for TS only.
-  const {projectId, templateId} = s.deps;
-  if (!projectId || !templateId) return;
-  const result = await updateField(projectId, templateId, serverId, updates);
-  if (!result.ok) {
+  const {projectId, templateId, account} = s.deps;
+  if (!projectId || !templateId || account !== savesAccount()) return;
+  const result = await updateField(projectId, templateId, row.id, updates);
+  if (result.ok) {
+    s.rowByClientKey.set(clientKey, {...row, ...updates});
+    dropRewritten(templateId, row.id, updates);
+  } else {
     console.error('[useInsertTemplateField] pending-row update failed:', result.error);
     // The row exists by now: its refused edit waits under its real id.
     const label = updates.label ?? s.labelByClientKey.get(clientKey) ?? '';
-    keepRefusedEdit(templateId, {fieldId: serverId, label}, updates, result.error.message);
+    keepRefusedEdit({templateId, account}, {fieldId: row.id, label}, updates, result.error.message);
   }
 }
 
@@ -360,12 +376,18 @@ export function resetTemplateFieldInsertQueueForTests(): void {
 
 export function useInsertTemplateField(args: UseInsertTemplateFieldArgs) {
   const {user} = useAuth();
-  const {invalidateStructure} = useTemplateConfigCaches(args.projectId, args.templateId);
+  const {confirmStructure, invalidateStructure} = useTemplateConfigCaches(
+    args.projectId,
+    args.templateId,
+  );
+  const [account] = useState(savesAccount);
 
   const deps: SessionDeps = {
     userId: user?.id ?? null,
     projectId: args.projectId,
     templateId: args.templateId,
+    account,
+    confirmStructure,
     invalidateStructure,
     onConfirmed: args.onConfirmed,
     onFailed: args.onFailed,

@@ -5,18 +5,18 @@
  * success the grid + Draft chip caches refresh. Permission gating is the
  * Configuration tab (manager-only) plus RLS on the write.
  *
- * A field-in-use refusal (backend 409 over the RESTRICT FKs) arrives
- * from the service as a PgError whose message IS the friendly copy
- * ('23503' mapped there), so it toasts verbatim — the raw backend
- * message never reaches the user.
+ * A refusal (answers recorded, somebody else editing) is a whole sentence
+ * already (`TemplateWriteRefusal`), so it shows as it is.
  */
 import {useMutation} from '@tanstack/react-query';
 import {toast} from 'sonner';
 
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
-import {PgError} from '@/lib/error-utils';
+import {withoutField} from '@/lib/extraction/structureRows';
 import {deleteField} from '@/services/extractionFieldService';
+import {TemplateWriteRefusal} from '@/services/templateRefusals';
+import {forgetSavesOfField} from '@/stores/templateSaves';
 
 interface DeleteArgs {
   fieldId: string;
@@ -26,7 +26,7 @@ export function useDeleteTemplateField(
   projectId: string | undefined,
   templateId: string | undefined,
 ) {
-  const {invalidateStructure} = useTemplateConfigCaches(projectId, templateId);
+  const {confirmStructure, invalidateStructure} = useTemplateConfigCaches(projectId, templateId);
 
   return useMutation<void, Error, DeleteArgs>({
     mutationFn: async ({fieldId}) => {
@@ -34,8 +34,10 @@ export function useDeleteTemplateField(
         throw new Error('projectId and templateId are required');
       }
       const result = await deleteField(projectId, templateId, fieldId);
-      // Rethrow the service error itself so a PgError keeps its type.
       if (!result.ok) throw result.error;
+      // An edit of it that was refused has nothing left to be saved to.
+      forgetSavesOfField(templateId, fieldId);
+      await confirmStructure((rows) => withoutField(rows, fieldId));
     },
     onSuccess: () => {
       toast.success(t('extraction', 'fieldRemovedSuccess'));
@@ -43,7 +45,9 @@ export function useDeleteTemplateField(
     },
     onError: (error) => {
       console.error('[useDeleteTemplateField]', error);
-      if (error instanceof PgError && error.code === '23503') {
+      // Who is editing may have changed: the bar says it, and offers *Take over*.
+      void invalidateStructure();
+      if (error instanceof TemplateWriteRefusal) {
         toast.error(error.message);
         return;
       }
