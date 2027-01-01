@@ -3,6 +3,7 @@
  * the server stores them, in page order. Pure.
  */
 import {
+  applyEdits,
   listItems,
   PROTOCOL_FIELDS,
   PROTOCOL_KEYS,
@@ -12,6 +13,7 @@ import {
   type FieldValue,
   type ProtocolDocument,
   type ProtocolFieldKey,
+  type ProtocolRead,
 } from '@/lib/protocol/fields';
 
 export interface FieldChange {
@@ -60,4 +62,9 @@ const exclusionsIn = (document: ProtocolDocument): Set<string> =>
 export function removesExclusion(before: ProtocolDocument, after: ProtocolDocument): boolean {
   const kept = exclusionsIn(after);
   return [...exclusionsIn(before)].some((reason) => !kept.has(reason));
+}
+
+/** The same of a save of `edits`, once screening has begun: answers may cite the reason, so the person is told first. */
+export function removesExclusionInUse({document, screening_began_at}: ProtocolRead, edits: Edits): boolean {
+  return screening_began_at !== null && removesExclusion(document, applyEdits(document, edits));
 }

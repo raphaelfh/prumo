@@ -448,6 +448,75 @@ describe('ProtocolPage: leaving', () => {
     await act(async () => userEvent.click(screen.getByRole('button', {name: 'leave'})));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+
+  const saveAndLeave = async () => {
+    await userEvent.click(screen.getByRole('button', {name: 'leave'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save and leave'}));
+  };
+  const here = () => expect(screen.getByTestId('where')).toHaveTextContent('?tab=protocol');
+  const noQuestion = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+  it('Save and leave saves the protocol, then goes', async () => {
+    const {fake} = mount();
+    await edit('Title', 'New');
+    await saveAndLeave();
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('?tab=overview'));
+    expect(fake.stored('review_title')).toBe('New');
+    expect(fake.saves()).toHaveLength(1);
+    await noQuestion();
+  });
+
+  it('a field past its limit: nothing is sent, and the person stays at the field', async () => {
+    const {fake} = mount();
+    const methods = within(await screen.findByRole('region', {name: 'Methods'}));
+    await userEvent.click(methods.getByRole('button', {name: 'More details'}));
+    await edit('Certainty of evidence', 'x'.repeat(2001));
+    await saveAndLeave();
+    await waitFor(() => expect(screen.getByLabelText('Certainty of evidence')).toHaveFocus());
+    await noQuestion();
+    expect(screen.getByLabelText('Certainty of evidence')).toBeInvalid();
+    expect(fake.saves()).toHaveLength(0);
+    here();
+  });
+
+  it('a conflict: the person stays, at its first choice, and is not offered to save while it waits', async () => {
+    const {fake} = mount({values: {review_title: 'Stored'}});
+    await edit('Title', 'Mine');
+    fake.externalWrite({review_title: 'Theirs'});
+    await saveAndLeave();
+    await waitFor(() => expect(document.getElementById('protocol-clash-first')).toHaveFocus());
+    await noQuestion();
+    expect(screen.getByLabelText('Title')).toHaveValue('Mine');
+    here();
+
+    await userEvent.click(screen.getByRole('button', {name: 'leave'}));
+    expect(await screen.findByRole('button', {name: 'Leave without saving'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Save and leave'})).toBeNull();
+  });
+
+  it('a failure: it is said, and the person stays with the edits', async () => {
+    const {fake} = mount();
+    await edit('Title', 'New');
+    fake.failSaves('network');
+    await saveAndLeave();
+    await noQuestion();
+    expect(toast.error).toHaveBeenCalled();
+    expect(screen.getByLabelText('Title')).toHaveValue('New');
+    here();
+  });
+
+  it('a reason removed after screening began is for the save dialog: it opens, and nothing is saved yet', async () => {
+    const {fake} = mount({
+      values: {'eligibility_criteria.exclusion': ['no children']},
+      read: protocolReadWith({'eligibility_criteria.exclusion': ['no children']}, {screening_began_at: '2026-01-01T00:00:00Z'}),
+    });
+    await userEvent.click(await screen.findByRole('button', {name: /^Remove item 1/}));
+    await saveAndLeave();
+    const dialog = await screen.findByRole('dialog', {name: 'Save changes'});
+    expect(dialog).toHaveTextContent('no children');
+    expect(fake.saves()).toHaveLength(0);
+    here();
+  });
 });
 
 describe('ProtocolPage: text typed in the start box', () => {
