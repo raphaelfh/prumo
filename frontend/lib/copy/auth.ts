@@ -2,28 +2,28 @@
  * UI copy for auth flows (login, register, forgot password, reset password). English only.
  */
 export const auth = {
-    // Error mapping (server message key → user-facing message key)
+    // Refusals, by Supabase error code (lib/auth/authError.ts)
     errorInvalidCredentials: 'Invalid email or password',
-    errorEmailNotConfirmed: 'Please confirm your email before signing in',
+    errorEmailNotConfirmed: 'Your email is not confirmed yet. Click the link in the email we sent you, or get a new link.',
     errorAlreadyRegistered: 'This email is already registered',
-    errorPasswordMinLength: 'Password must be at least 6 characters',
+    errorWeakPassword: 'This password is too easy to guess. Choose another one.',
+    errorSamePassword: 'This is the password you have now. Choose a new one.',
     errorRateLimited: 'Too many attempts. Please wait a few minutes',
     errorLogin: 'Error signing in',
     errorCreateAccount: 'Error creating account',
     errorSendEmail: 'Error sending email',
     errorResetPassword: 'Error resetting password',
 
-    // Password validation
-    passwordMinLength: 'Password must be at least 8 characters',
-    passwordUppercase: 'Password must contain at least one uppercase letter',
-    passwordLowercase: 'Password must contain at least one lowercase letter',
-    passwordNumber: 'Password must contain at least one number',
-
-    // Strength labels
-    strengthWeak: 'Weak',
-    strengthMedium: 'Medium',
-    strengthStrong: 'Strong',
-    passwordStrengthLabel: 'Password strength:',
+    // Password rules, listed below the field
+    passwordRulesLabel: 'Your password needs:',
+    passwordRuleLength: '8 characters or more',
+    passwordRuleUppercase: 'A capital letter (A to Z)',
+    passwordRuleLowercase: 'A small letter (a to z)',
+    passwordRuleNumber: 'A number (0 to 9)',
+    passwordRuleMet: 'done',
+    passwordRulesUnmet: 'Your password does not have everything on the list yet.',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
 
     // Match indicator
     passwordsMatch: 'Passwords match',
@@ -45,6 +45,7 @@ export const auth = {
     email: 'Email',
     emailPlaceholder: 'you@example.com',
     password: 'Password',
+    passwordPlaceholder: 'Your password',
     forgotPassword: 'Forgot password?',
     signingIn: 'Signing in…',
     signIn: 'Sign in',
@@ -52,24 +53,30 @@ export const auth = {
     createAccount: 'Create account',
 
     // Register form
-    checkEmailTitle: 'Check your email',
-    checkEmailDesc: 'We sent a confirmation link to',
-    checkEmailAction: 'Click the link to activate your account.',
     backToLogin: 'Back to sign in',
     fullName: 'Full name',
     fullNamePlaceholder: 'Your name',
-    passwordPlaceholder: 'At least 8 characters',
+    newPasswordPlaceholder: 'Choose a password',
     confirmPassword: 'Confirm password',
     confirmPasswordPlaceholder: 'Repeat password',
     creatingAccount: 'Creating account…',
     createAccountButton: 'Create account',
     alreadyHaveAccount: 'Already have an account?',
 
-    // Forgot password form
-    emailSentTitle: 'Email sent!',
-    emailSentDesc: 'Check your inbox at',
-    emailSentAction: 'and click the link to reset your password.',
-    enterEmailDesc: 'Enter your email and we will send you a link to reset your password.',
+    // Asking for an email. Nothing here may tell whether an account exists.
+    linkExpiredTitle: 'This link does not work',
+    linkExpiredDesc: 'It is too old or was already used. If you already confirmed your email, sign in below. If not, get a new link.',
+    linkConfirmedTitle: 'Your email is confirmed',
+    linkConfirmedDesc: 'Sign in to continue.',
+    sendNewLink: 'Get a new link',
+    checkEmailTitle: 'Check your email',
+    confirmationSentNext: 'Click the link in the email to confirm your address. It can take a few minutes to arrive.',
+    confirmationSentHint: 'No email? Look in your spam folder. If you already have a confirmed account, no email is sent: sign in, or reset your password.',
+    recoverySentNext: 'Click the link in the email to choose a new password. Open it in this browser. It can take a few minutes to arrive.',
+    recoverySentHint: 'No email? Look in your spam folder, and check the address. If it has no account, no email is sent.',
+    sendAgain: 'Send again',
+    sendAgainIn: 'Send again in {{n}} s',
+    sentAgain: 'Done. If you get more than one email, use the newest.',
     sending: 'Sending…',
     sendRecoveryLink: 'Send recovery link',
     backToLoginArrow: '← Back to sign in',
@@ -80,12 +87,14 @@ export const auth = {
     createAccountTitle: 'Create account',
     createAccountSubtitle: 'Sign up to start using Prumo',
     resetPasswordTitle: 'Reset password',
-    resetPasswordSubtitle: 'Enter your email to recover access',
+    resetPasswordSubtitle: 'Enter your email. We will send you a link to choose a new password.',
+    confirmEmailTitle: 'Confirm your email',
+    confirmEmailSubtitle: 'Enter your email. We will send you a new link to confirm it.',
 
     // Reset password page
     checkingLink: 'Checking link…',
-    invalidLinkTitle: 'Invalid or expired link',
-    invalidLinkDesc: 'This recovery link is invalid or has already been used. Please request a new link.',
+    resetLinkExpiredDesc: 'It is too old or was already used. Get a new link to choose a new password.',
+    resetLinkElsewhereDesc: 'A link works once, and only in the browser where you asked for it. Get a new link and open it in this browser.',
     newPasswordTitle: 'Create new password',
     newPasswordDesc: 'Choose a strong password to protect your account.',
     newPasswordLabel: 'New password',

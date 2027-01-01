@@ -17,6 +17,19 @@ test.describe("Auth UI flows", () => {
     expect(page.url()).toContain("/auth");
   });
 
+  test("an expired e-mail link says so and offers a new one", async ({ page }) => {
+    // The address Supabase sends the person to when it refuses the link.
+    await page.goto("/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid&sb=");
+
+    await expect(page.getByText("This link does not work")).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: "Get a new link" }).click();
+    await expect(page.getByRole("heading", { name: "Confirm your email" })).toBeVisible();
+
+    await page.goto("/auth/reset-password#error=access_denied&error_code=otp_expired&sb=");
+    await page.getByRole("button", { name: "Get a new link" }).click();
+    await expect(page.getByRole("heading", { name: "Reset password" })).toBeVisible();
+  });
+
   test("logs in via UI and redirects to dashboard", async ({ page }) => {
     const required = missingEnvKeys(["E2E_USER_EMAIL", "E2E_USER_PASSWORD"]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
