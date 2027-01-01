@@ -13,7 +13,7 @@ nothing itself. Backend paths are under `backend/app/`, frontend paths under `fr
 ## Where a project opens
 
 `/projects/:id` and an unknown `?tab=` are the Overview (`lib/projectSection.ts`); the address is not
-rewritten. A new project made from "I already have records" opens on Articles by `?tab=articles`, one made
+rewritten. A new project made from "I already have references" opens on Articles by `?tab=articles`, one made
 from an idea on the protocol (`hooks/useCreateProject.ts`).
 
 ## The next step
