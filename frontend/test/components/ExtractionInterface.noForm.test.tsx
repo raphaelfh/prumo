@@ -11,6 +11,7 @@ vi.mock('@/hooks/hitl/useProjectTemplates', () => ({
   useProjectTemplates: () => m.templates(), useInvalidateProjectTemplates: () => vi.fn(),
   useGlobalTemplateCatalogue: () => ({data: [], isPending: false}),
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'user-1'}, loading: false})}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => m.member()}));
 vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({useTemplateConfigCaches: () => ({invalidateAfterImport: vi.fn()})}));
 vi.mock('@/hooks/protocol/useReviewType', () => ({useReviewType: () => null}));
