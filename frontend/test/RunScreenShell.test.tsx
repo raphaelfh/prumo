@@ -102,7 +102,7 @@ function Harness({ kind, view, permissions, worklist, progress, values }: Harnes
     currentUserId: "reviewer-1",
     values: {},
     saveNow: async () => undefined,
-    goToNextArticle: worklist.goToNextArticle,
+    worklist,
     requiredCoords: [],
     refetchSession: async () => undefined,
   });
@@ -141,7 +141,8 @@ function makeWorklist(currentId = "art-2", articles = ARTICLES): RunWorklist {
     currentId,
     exitRoute: "/projects/p1",
     goToArticle: vi.fn(),
-    goToNextArticle: vi.fn(),
+    findNextToDo: vi.fn(async () => undefined),
+    goToOverview: vi.fn(),
     exit: vi.fn(),
   };
 }

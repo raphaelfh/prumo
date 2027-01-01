@@ -321,6 +321,7 @@ export function extractionApi({
     if (url.includes("/reviewers")) return { reviewers: [] };
     if (url.includes("/suggestions")) return { suggestions: [], count: 0 };
     if (url.includes("/files") || url.includes("/text-blocks")) return [];
+    if (url.includes("/article-progress")) return { articles: [] };
     return {};
   };
 }

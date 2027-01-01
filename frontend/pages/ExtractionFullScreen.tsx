@@ -206,7 +206,7 @@ export default function ExtractionFullScreen() {
     unkept: runValues.unkept,
     keepPublished: runValues.keepPublished,
     saveNow,
-    goToNextArticle: worklist.goToNextArticle,
+    worklist,
     requiredCoords: requiredCoordKeys(instances, entityTypes),
     refetchSession: sessionResult.refetch,
     refreshReaders: refreshFinalizedRun,

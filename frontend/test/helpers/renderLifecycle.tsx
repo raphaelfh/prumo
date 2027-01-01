@@ -45,13 +45,22 @@ export interface Options {
   requiredCoords?: string[];
 }
 
+/** The moves of the list, with the article it names next: null when nothing is left, undefined when it cannot tell. */
+export const makeMoves = (next: string | null | undefined) => ({
+  findNextToDo: vi.fn(async (): Promise<{ id: string; title: string } | null | undefined> =>
+    (next == null ? next : { id: next, title: `Title ${next}` })),
+  goToArticle: vi.fn(),
+  goToOverview: vi.fn(),
+  exit: vi.fn(),
+});
+
 export function renderLifecycle(kind: RunScreenKind, opts: Options = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const spies = {
-    goToNextArticle: vi.fn((): { title: string | null } | null => ({ title: "Article 2" })),
+    worklist: makeMoves("art-2"),
     refetchSession: vi.fn(async () => undefined),
     refreshReaders: vi.fn(async () => undefined),
     keepPublished: vi.fn(async () => {

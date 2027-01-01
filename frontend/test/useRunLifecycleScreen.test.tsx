@@ -20,7 +20,7 @@ import { ApiError } from "@/integrations/api/client";
 import { setManagerReviewVisibility } from "@/services/hitlConfigService";
 import { useRunView } from "@/hooks/runs/useRunLifecycleScreen";
 import { runsKeys } from "@/hooks/runs/types";
-import { api, gap, order, posted, renderLifecycle, resetLifecycleApi, routeApi } from "./helpers/renderLifecycle";
+import { api, gap, makeMoves, order, posted, renderLifecycle, resetLifecycleApi, routeApi } from "./helpers/renderLifecycle";
 import { ARBITRATOR, BLIND_PERMISSIONS, makeConsensusDecision, makeDecision, makeRunView } from "./helpers/runScreenFixtures";
 
 beforeEach(resetLifecycleApi);
@@ -52,13 +52,13 @@ describe("useRunView", () => {
 describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind) => {
   describe("Mark ready", () => {
     it("flushes autosave, POSTs ready, re-reads the run, opens the next article and says which", async () => {
-      const { result, invalidate, goToNextArticle } = renderLifecycle(kind);
+      const { result, invalidate, worklist } = renderLifecycle(kind);
       await act(() => result.current.transition!.onAdvance());
 
       expect(order.indexOf("flush")).toBeLessThan(order.indexOf("/api/v1/runs/run-1/ready"));
       expect(posted("ready")?.[1]).toEqual({ method: "POST", body: { ready: true } });
       expect(invalidate).toHaveBeenCalledWith({ queryKey: runsKeys.detail("run-1") });
-      expect(goToNextArticle).toHaveBeenCalledOnce();
+      expect(worklist.goToArticle).toHaveBeenCalledWith("art-2");
       expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description: "nextArticle" });
     });
 
@@ -77,44 +77,55 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       };
 
       it("opens the next article of the list as it is now", async () => {
-        const now = vi.fn(() => ({ title: "Article 3" }));
-        const { goToNextArticle } = await finishDuring((screen) => screen.change({ goToNextArticle: now }));
-        expect(goToNextArticle).not.toHaveBeenCalled();
-        expect(now).toHaveBeenCalledOnce();
+        const now = makeMoves("art-3");
+        const { worklist } = await finishDuring((screen) => screen.change({ worklist: now }));
+        expect(worklist.goToArticle).not.toHaveBeenCalled();
+        expect(now.goToArticle).toHaveBeenCalledOnce();
       });
 
       it.each([
         ["another article", (screen: ReturnType<typeof renderLifecycle>) => screen.change({ runId: "run-of-another" })],
         ["another page", (screen: ReturnType<typeof renderLifecycle>) => screen.unmount()],
       ])("a person who went to %s stays there, and is told it is done", async (_where, go) => {
-        const { goToNextArticle } = await finishDuring(go);
-        expect(goToNextArticle).not.toHaveBeenCalled();
+        const { worklist } = await finishDuring(go);
+        expect(worklist.goToArticle).not.toHaveBeenCalled();
         expect(toast.success).toHaveBeenCalledWith("markReadySuccess");
       });
     });
 
-    it("after the last article, says the person is back at the list", async () => {
-      const { result, goToNextArticle } = renderLifecycle(kind);
-      goToNextArticle.mockReturnValue(null);
+    it("with nothing left to do, goes back to the list, says so, and offers the Overview", async () => {
+      const { result, worklist } = renderLifecycle(kind);
+      worklist.findNextToDo.mockResolvedValue(null);
       await act(() => result.current.transition!.onAdvance());
+      expect(worklist.findNextToDo).toHaveBeenCalledWith("tpl-1", "reviewer-1");
+      expect(worklist.exit).toHaveBeenCalledOnce();
+      expect(toast.success).toHaveBeenCalledWith("markReadySuccess", expect.objectContaining({
+        description: "nothingLeft", action: { label: "goToOverview", onClick: worklist.goToOverview } }));
+    });
+
+    it("when what is left cannot be read, goes back to the list and claims nothing", async () => {
+      const { result, worklist } = renderLifecycle(kind);
+      worklist.findNextToDo.mockResolvedValue(undefined);
+      await act(() => result.current.transition!.onAdvance());
+      expect(worklist.exit).toHaveBeenCalledOnce();
       expect(toast.success).toHaveBeenCalledWith("markReadySuccess", { description: "backToList" });
     });
 
     it("sends nothing when the autosave flush fails", async () => {
-      const { result, goToNextArticle } = renderLifecycle(kind, {
+      const { result, worklist } = renderLifecycle(kind, {
         saveNow: () => Promise.reject(new Error("offline")),
       });
       await act(() => result.current.transition!.onAdvance());
       expect(posted("ready")).toBeUndefined();
-      expect(goToNextArticle).not.toHaveBeenCalled();
+      expect(worklist.goToArticle).not.toHaveBeenCalled();
     });
 
     it("toasts a refusal and stays on the article", async () => {
       routeApi({ ready: new Error("Run is not in extract") });
-      const { result, goToNextArticle } = renderLifecycle(kind);
+      const { result, worklist } = renderLifecycle(kind);
       await act(() => result.current.transition!.onAdvance());
       expect(toast.error).toHaveBeenCalledWith("Run is not in extract");
-      expect(goToNextArticle).not.toHaveBeenCalled();
+      expect(worklist.goToArticle).not.toHaveBeenCalled();
     });
   });
 
@@ -184,7 +195,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       });
 
     it("Publish publishes, re-reads the run and the screen's readers, then opens the next article", async () => {
-      const { result, invalidate, refreshReaders, goToNextArticle } = renderLifecycle(kind, {
+      const { result, invalidate, refreshReaders, worklist } = renderLifecycle(kind, {
         view: consensusView(),
         permissions: ARBITRATOR,
       });
@@ -197,18 +208,18 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
         kind === "qa" ? "finalizationSuccess" : "extractionScreenFinalizeSuccess",
         { description: "nextArticle" },
       );
-      expect(goToNextArticle).toHaveBeenCalledOnce();
+      expect(worklist.goToArticle).toHaveBeenCalledWith("art-2");
     });
 
     it("a refused Publish toasts the gate and stays", async () => {
       routeApi({ "approve-finalize": new Error("Unresolved divergence") });
-      const { result, goToNextArticle } = renderLifecycle(kind, {
+      const { result, worklist } = renderLifecycle(kind, {
         view: consensusView(),
         permissions: ARBITRATOR,
       });
       await act(() => result.current.transition!.onAdvance());
       expect(toast.error).toHaveBeenCalledWith("Unresolved divergence");
-      expect(goToNextArticle).not.toHaveBeenCalled();
+      expect(worklist.goToArticle).not.toHaveBeenCalled();
     });
 
     it("resolves a coord by adopting a decision or overriding it, then re-reads the run", async () => {

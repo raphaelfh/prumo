@@ -241,7 +241,7 @@ export default function QualityAssessmentFullScreen() {
     unkept: runValues.unkept,
     keepPublished: runValues.keepPublished,
     saveNow,
-    goToNextArticle: worklist.goToNextArticle,
+    worklist,
     goToNextGap: () => sectionNavRef.current?.goToNextGap() ?? null,
     goToFirst: (questions) => sectionNavRef.current?.goToFirst(questions),
     // Owed override rationales, and what strands the run without them: see

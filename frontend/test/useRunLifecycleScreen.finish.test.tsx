@@ -132,7 +132,7 @@ describe.each(["extraction", "qa"] as const)("a person who works alone (%s)", (k
     renderLifecycle(kind, { permissions: ARBITRATOR, values: { i1_f1: "x" }, view: makeRunView({ others: "none", ...run }), ...options });
 
   it("finishes and publishes in one step, and never reads about consensus or the others", async () => {
-    const { result, goToNextArticle } = alone();
+    const { result, worklist } = alone();
     expect(result.current.alone).toBe(true);
     expect(result.current.transition).toMatchObject({ label: "finishAndPublish", gate: { ok: true } });
     expect(result.current.startConsensus).toBeUndefined();
@@ -141,7 +141,7 @@ describe.each(["extraction", "qa"] as const)("a person who works alone (%s)", (k
     expect(posted("finish-and-publish")?.[1]).toEqual({ method: "POST", body: { drop_published: 0 } });
     expect(posted("ready")).toBeUndefined();
     expect(posted("advance")).toBeUndefined();
-    expect(goToNextArticle).toHaveBeenCalledOnce();
+    expect(worklist.goToArticle).toHaveBeenCalledWith("art-2");
   });
 
   it("keeps the same step after an earlier Finish", () => {

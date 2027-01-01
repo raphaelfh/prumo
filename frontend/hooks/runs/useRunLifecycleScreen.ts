@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
+import { articleProgressQuery } from '@/hooks/extraction/useArticleExtractionValues';
 import { useReviewerSummary, type ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
 import { useRunReviewers } from '@/hooks/runs/useRunReviewers';
 import { useProjectWorklist } from '@/hooks/shared/useProjectArticlesQuery';
@@ -32,7 +33,8 @@ import type { ErrorResult } from '@/lib/error-utils';
 import { deriveCanReopenExtraction } from '@/lib/extraction/reopenExtraction';
 import { publishedBeforeMap } from '@/lib/extraction/publishedValues';
 import { isValueEmpty, toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
-import { nextArticleTarget } from '@/lib/extraction/worklistNav';
+import { nextArticleToDo } from '@/lib/extraction/worklistNav';
+import { waitsForCaller } from '@/lib/hitl/articleStatus';
 import { parseScopeParam, SCOPE_PARAM, withScopeParam } from '@/lib/scope';
 import { buildTransition } from '@/lib/runs/buildTransition';
 import type { FormQuestion, RunGap } from '@/lib/runs/nextGap';
@@ -80,8 +82,8 @@ export function useRunView(runId: string | null | undefined) {
 
 /**
  * The project's article worklist and the moves through it: the header pager,
- * ⌘K, and where a finished form lands (the next article, or the project tab at
- * end-of-queue). `articleRoute` is the ONE place a screen states its route.
+ * ⌘K, and where a finished form lands (the next article that waits for this
+ * person, or the project tab when none does). `articleRoute` is the ONE place a screen states its route.
  */
 export function useRunWorklist(p: {
   kind: RunScreenKind;
@@ -91,6 +93,7 @@ export function useRunWorklist(p: {
 }) {
   // An edit whose save failed asks before the article changes (useRunValues).
   const navigate = useGuardedNavigate();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   // The scope the list the user came from showed (`?scope=`): the pager pages
   // through it, and every route this hook builds keeps it. Without a param the
@@ -116,13 +119,16 @@ export function useRunWorklist(p: {
     currentId,
     exitRoute,
     goToArticle: (articleId: string) => navigate(keep(p.articleRoute(articleId))),
-    /** Opens the next article, or the project tab after the last one. Returns where it went. */
-    goToNextArticle: () => {
-      const next = nextArticleTarget(scoped.worklist, currentId);
-      navigate(next ? keep(p.articleRoute(next.id)) : exitRoute);
-      return next;
+    /** The next article that waits for this person, as it stands now: null when none does, undefined when it cannot be told. */
+    findNextToDo: async (templateId: string, userId: string) => {
+      if (scoped.worklist.length === 0) return undefined;
+      const progress = await queryClient
+        .fetchQuery(articleProgressQuery(p.projectId ?? '', templateId, userId, runScreenSpec(p.kind).reviewKind))
+        .catch(() => null);
+      return progress ? nextArticleToDo(scoped.worklist, currentId, (id) => waitsForCaller(progress.get(id))) : undefined;
     },
     exit: () => navigate(exitRoute),
+    goToOverview: () => navigate(`/projects/${p.projectId}?tab=overview`),
   };
 }
 
@@ -176,7 +182,7 @@ export type UseRunLifecycleScreenArgs = KindTerms & {
   keepPublished: (coordinates: Coord[]) => Promise<boolean>;
   /** Flush pending autosave; rejects when the flush failed. */
   saveNow: () => Promise<unknown>;
-  goToNextArticle: () => { title: string | null } | null;
+  worklist: Pick<RunWorklist, 'findNextToDo' | 'goToArticle' | 'goToOverview' | 'exit'>;
   /**
    * Coords the consensus panel names as owed — extraction's required fields
    * (also its finalize gate), QA's missing override rationales.
@@ -220,18 +226,18 @@ function useOneAtATime() {
 
 interface OpenScreen {
   runId: string | null;
-  goToNextArticle: UseRunLifecycleScreenArgs['goToNextArticle'];
+  worklist: UseRunLifecycleScreenArgs['worklist'];
 }
 
 /** The screen as it is when asked, null once it is closed: a command outlives the render it began in. */
-function useCurrentScreen({ runId, goToNextArticle }: OpenScreen): () => OpenScreen | null {
+function useCurrentScreen({ runId, worklist }: OpenScreen): () => OpenScreen | null {
   const ref = useRef<OpenScreen | null>(null);
   useEffect(() => {
-    ref.current = { runId, goToNextArticle };
+    ref.current = { runId, worklist };
     return () => {
       ref.current = null;
     };
-  }, [runId, goToNextArticle]);
+  }, [runId, worklist]);
   return () => ref.current;
 }
 
@@ -244,10 +250,10 @@ const errorMessage = (err: unknown, fallback: string) =>
 
 export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const { kind, projectId, runId, runDetail, permissions, currentUserId } = args;
-  const { saveNow, goToNextArticle, requiredCoords, refetchSession, refreshReaders } = args;
+  const { saveNow, worklist, requiredCoords, refetchSession, refreshReaders } = args;
   const spec = runScreenSpec(kind);
   const queryClient = useQueryClient();
-  const currentScreen = useCurrentScreen({ runId, goToNextArticle });
+  const currentScreen = useCurrentScreen({ runId, worklist });
 
   const stage = (runDetail?.run.stage ?? null) as ExtractionRunStage | null;
   const finalized = stage === 'finalized';
@@ -359,18 +365,24 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   // The article is settled for this person: open the next one, and say so. A
   // person who went elsewhere meanwhile stays there.
-  const moveOn = (done: string, then?: string) => {
+  const moveOn = async (done: string, then?: string) => {
+    const next = wentElsewhere() || !runDetail
+      ? undefined
+      : await worklist.findNextToDo(runDetail.run.template_id, currentUserId);
     const now = currentScreen();
     if (now?.runId !== runId) {
       if (then) toast.success(done, { description: then });
       else toast.success(done);
       return;
     }
-    const next = now.goToNextArticle();
-    const where = next
-      ? t('runs', 'nextArticle').replace('{{title}}', next.title ?? t('runs', 'untitledArticle'))
-      : t('runs', 'backToList');
-    toast.success(done, { description: then ? `${then} ${where}` : where });
+    if (next) now.worklist.goToArticle(next.id);
+    else now.worklist.exit();
+    const where = next ? t('runs', 'nextArticle').replace('{{title}}', next.title)
+      : next === null ? t('runs', 'nothingLeft') : t('runs', 'backToList');
+    toast.success(done, {
+      description: then ? `${then} ${where}` : where,
+      ...(next === null ? { duration: 10_000, action: { label: t('runs', 'goToOverview'), onClick: now.worklist.goToOverview } } : {}),
+    });
   };
 
   // "Finish" (reviewer): the advisory ready flag — the run stays in EXTRACT and
@@ -383,7 +395,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     await reread();
     const after = nextStep === 'consensus' ? t('runs', 'afterFinishYou')
       : nextStep === 'manager' ? t('runs', 'afterFinishManager') : undefined;
-    moveOn(spec.markReadySuccess, after);
+    await moveOn(spec.markReadySuccess, after);
   };
 
   // Both publish doors: they answer a refusal the same way. The server counts
@@ -392,7 +404,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
     const failure = await run('publish', () => call(drop)).then(() => null, (err: unknown) => ({ err }));
     if (!failure) {
       await reread();
-      moveOn(spec.finalizeSuccess);
+      await moveOn(spec.finalizeSuccess);
       return;
     }
     const droppedNow = droppedCount(failure.err);

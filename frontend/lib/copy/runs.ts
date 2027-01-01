@@ -49,6 +49,8 @@ export const runs = {
   approveConflicts: 'Questions with different answers still to settle: {{count}}.',
   nextArticle: 'Next: {{title}}',
   untitledArticle: 'Untitled article',
+  nothingLeft: 'Nothing is left for you to do in this list.',
+  goToOverview: 'Go to the Overview',
   backToList: 'You are back at the list of articles.',
   // Questions before a step other people feel (lib/runs/runQuestions)
   reopenRevisionTitle: 'Reopen this article?',
