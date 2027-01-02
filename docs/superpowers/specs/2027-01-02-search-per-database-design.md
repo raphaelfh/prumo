@@ -42,7 +42,8 @@ The converter is TypeScript, in the browser: it works on text not yet saved and 
 - `state`: `written` (by hand), `converted`, `edited` (converted, then changed by a person).
 - `base`: fingerprint of the PubMed query it was converted from; `""` for `written`.
 - Write bounds (`ProtocolMetadata`): at most 20 entries, name 1 to 120 characters, query 1 to 50,000, base at most 32,
-  200,000 characters of query in all. An error names the database, never the text. Defaults: `state` `written`, `base` `""`. Unknown keys are refused.
+  200,000 characters of query in all. The page's own rule names the database. A server message names neither the database nor the text: the place of the error tells
+  which entry, and the save from Search masks it, as for any key the caller made up. Defaults: `state` `written`, `base` `""`. Unknown keys are refused.
 - Canonical read: a missing `state` or `base` takes its default, an unknown key of an entry is ignored, an entry without a text
   query or with a blank one is left out; no entry equals no field (`{}`). Key order never counts as a change.
 - A save of another field leaves the stored map exactly as it is: it is written only when it is edited itself.
@@ -103,14 +104,14 @@ its 4,000 characters and says where the rest is.
 
 ## 5. The converter
 
-`convertFromPubmed(text, target)` is pure: `{ok: true, query, notesLeft} | {ok: false, reason, near}`.
+`convertFromPubmed(text, target)` is pure: `{ok: true, query, notesLeft} | {ok: false, near}`.
 
 `fingerprint` is a synchronous hash of the query found in the text, spaces collapsed: a changed note is not a changed query.
 
 **Finding the query.** The field may hold notes. Lines are kept from the first to the last one that has a field tag, a
 quoted phrase beside an operator, or an operator alone; a leading "PubMed:" or "PubMed strategy:" is dropped. The rest are
 notes: they stay in PubMed, and the toast says so. Numbered lines (`#1 ...`, `#3 #1 AND #2`) are resolved into one query
-(the last line). With no line kept it answers `unreadable`.
+(the last line). With no line kept it is an error near the first line.
 
 **Reading.** `AND`, `OR`, `NOT` in capitals or small letters between terms. PubMed reads from left to right, other sites
 do not, so every mix of operators is printed with parentheses. An unbalanced parenthesis, an unknown tag or a term
