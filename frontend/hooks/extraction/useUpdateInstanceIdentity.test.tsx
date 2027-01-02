@@ -1,5 +1,5 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {renderHook, waitFor} from '@testing-library/react';
+import {renderHook} from '@testing-library/react';
 import type {ReactNode} from 'react';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -26,16 +26,7 @@ function wrapper({children}: {children: ReactNode}) {
 const args = {
   instanceId: 'i1',
   body: {projectId: 'p1', articleId: 'a1', templateId: 't1', entityKey: 'x'},
-  noun: 'model',
 };
-
-async function toastFor(error: Error): Promise<string> {
-  updateInstanceIdentity.mockRejectedValue(error);
-  const {result} = renderHook(() => useUpdateInstanceIdentity('run-1'), {wrapper});
-  result.current.mutate(args);
-  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
-  return vi.mocked(toast.error).mock.calls[0][0] as string;
-}
 
 describe('useUpdateInstanceIdentity', () => {
   beforeEach(() => {
@@ -43,17 +34,17 @@ describe('useUpdateInstanceIdentity', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  it('a 409 toast includes the server message', async () => {
-    const message = "An entry with the key 'x' already exists here.";
-    expect(await toastFor(new ApiError('ENTRY_KEY_DUPLICATE', message, 409))).toBe(
-      `Error updating model: ${message}`,
-    );
+  it('says the new name', async () => {
+    updateInstanceIdentity.mockResolvedValue({id: 'i1', label: 'Placebo'});
+    const {result} = renderHook(() => useUpdateInstanceIdentity('run-1'), {wrapper});
+    await result.current.mutateAsync(args);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Renamed to “Placebo”');
   });
 
-  it.each([
-    ['404', new ApiError('NOT_FOUND', 'Instance i1 not found', 404)],
-    ['network', new TypeError('Failed to fetch')],
-  ])('a %s toast shows only the generic text', async (_name, err) => {
-    expect(await toastFor(err)).toBe('Error updating model');
+  it('leaves a refusal to the dialog, which stands open and says it', async () => {
+    updateInstanceIdentity.mockRejectedValue(new ApiError('NOT_FOUND', 'Instance i1 not found', 404));
+    const {result} = renderHook(() => useUpdateInstanceIdentity('run-1'), {wrapper});
+    await expect(result.current.mutateAsync(args)).rejects.toThrow();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

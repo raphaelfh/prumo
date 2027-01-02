@@ -35,10 +35,13 @@ import {
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {AlertCircle, Loader2, Pencil, Sparkles} from 'lucide-react';
+import {useAuth} from '@/contexts/AuthContext';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
+import {isNoConnection, normalizeError} from '@/lib/error-utils';
 import {isDuplicateEntryKey} from '@/lib/extraction/entryKey';
 import {fill} from '@/lib/reporting/fill';
+import {refusedStepText} from '@/lib/runs/refusedSave';
 
 export interface EntryIdentityChanges {
   label: string;
@@ -71,11 +74,13 @@ function failureMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
-/** The rename dialog's error: the server's message only for its typed 409
- * (a sibling already holds the key); a 404, 403, network or unknown failure
- * shows the generic fallback, never a raw transport or server detail. */
-function renameFailureMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError && err.status === 409 && err.message ? err.message : fallback;
+/** Why the entry has its old name still. Without an answer nobody knows that, so only the lost connection is said. */
+function renameFailureMessage(err: unknown, noun: string): string {
+  if (isNoConnection(err)) return normalizeError(err).message;
+  const reason = err instanceof ApiError && err.status === 404
+    ? t('extraction', 'errors_entryGone')
+    : refusedStepText(err, t('common', 'errors_unknownError'));
+  return t('extraction', 'errors_entryNotRenamed').replace('{{noun}}', () => noun).replace('{{reason}}', () => reason);
 }
 
 function SiblingChips({keys}: {keys: readonly string[]}) {
@@ -119,6 +124,14 @@ function ErrorAlert({error}: {error: string | null}) {
       <AlertDescription>{error}</AlertDescription>
     </Alert>
   );
+}
+
+/** An error that goes once a session that had ended is there again: what it says to do is done. */
+function ErrorUntilBack({error}: {error: string}) {
+  const {session} = useAuth();
+  const [ended, setEnded] = useState(session === null);
+  if (!ended && session === null) setEnded(true);
+  return ended && session !== null ? null : <ErrorAlert error={error} />;
 }
 
 // =================== ADD ===================
@@ -297,11 +310,10 @@ export function RenameEntryDialog({
       label: label.trim(),
       entityKey: keyLabel ? key.trim() : null,
     };
-    const fallback = t('extraction', 'errors_updateEntry').replace('{{noun}}', entryLabel);
     try {
       await onConfirm(changes);
     } catch (err: unknown) {
-      setError(renameFailureMessage(err, fallback));
+      setError(renameFailureMessage(err, entryLabel));
       setLoading(false);
     }
   };
@@ -352,7 +364,7 @@ export function RenameEntryDialog({
               </div>
             )}
 
-            <ErrorAlert error={error} />
+            {error && <ErrorUntilBack error={error} />}
             <SiblingChips keys={siblingKeys} />
           </DialogBody>
 
