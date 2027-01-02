@@ -332,6 +332,7 @@ describe('a line break never joins words', () => {
 describe('a title above the query', () => {
   it.each([
     'PubMed', 'MEDLINE', 'Search strategy', 'PubMed search', 'PubMed strategy', 'PubMed search strategy', 'MEDLINE search strategy', 'Search',
+    'PubMed (MEDLINE)', 'MEDLINE (PubMed)', 'MEDLINE via PubMed',
   ])('%s is a header', (title) => {
     for (const header of [title, `${title}:`, title.toUpperCase(), `# ${title}`, `${title}\n`, `Search strategy\n${title}:`]) {
       expect(convertFromPubmed(`${header}\nasthma[tiab]`, 'embase'), header).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: false});
@@ -340,7 +341,7 @@ describe('a title above the query', () => {
     expect(convertFromPubmed(`A note.\n${title}\nasthma[tiab]`, 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: true});
   });
   it.each([
-    'a[ti] AND\nPubMed\nb[ti]', 'a[ti]\nAND\nSearch:\nb[ti]', 'statin OR\nSearch\nb[ti]', 'statin OR\nPubMed: b[ti]', 'a[ti] AND\nPubMed: b[ti]',
+    'a[ti] AND\nPubMed\nb[ti]', 'a[ti] AND\nMEDLINE (PubMed)\nb[ti]', 'statin OR\nMEDLINE via PubMed: b[ti]', 'a[ti]\nAND\nSearch:\nb[ti]', 'statin OR\nSearch\nb[ti]', 'statin OR\nPubMed: b[ti]', 'a[ti] AND\nPubMed: b[ti]',
   ])('inside the query it is not one: %j', (text) => {
     expect(near(text)).not.toMatch(/^converted/);
   });

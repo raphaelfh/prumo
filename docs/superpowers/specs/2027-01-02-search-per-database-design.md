@@ -109,7 +109,8 @@ its 4,000 characters and says where the rest is.
 `fingerprint` is a synchronous hash of the query found in the text, spaces collapsed: a changed note is not a changed query.
 
 **Finding the query.** The field may hold notes. Lines are kept from the first to the last one that has a field tag, a
-quoted phrase beside an operator, or an operator alone; a title above the whole query is dropped, with or without a colon: PubMed, MEDLINE, Search,
+quoted phrase beside an operator, or an operator alone; a title above the whole query is dropped, with or without a colon: PubMed, MEDLINE,
+PubMed (MEDLINE), MEDLINE (PubMed), MEDLINE via PubMed, Search,
 Search strategy, PubMed search, PubMed strategy, PubMed search strategy, MEDLINE search strategy. The rest are
 notes: they stay in PubMed, and the toast says so. Numbered lines (`#1 ...`, `#3 #1 AND #2`) are resolved into one query
 (the last line). With no line kept it is an error near the first line.

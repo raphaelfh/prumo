@@ -12,7 +12,9 @@ export interface Found {
 }
 
 /** What a person writes over a query. */
-const TITLES = 'pubmed|medline|search|search strategy|pubmed search|pubmed strategy|pubmed search strategy|medline search strategy';
+const TITLES =
+  'pubmed|medline|pubmed \\(medline\\)|medline \\(pubmed\\)|medline via pubmed|' +
+  'search|search strategy|pubmed search|pubmed strategy|pubmed search strategy|medline search strategy';
 const TITLE = new RegExp(`^(?:${TITLES}) *:?$`, 'i');
 const TITLE_BEFORE = new RegExp(`^(?:${TITLES}) *: *(?=\\S)`, 'i');
 /** A stop at the end of a word: the line is of a note. */
