@@ -26,11 +26,13 @@ _FT_CONFLICT = {
     "label_key": "resolve_conflicts",
     "href": "?tab=screening&screeningTab=second_look",
     "count": 1,
+    "outside": False,
 }
 _TITLES = {
     "label_key": "screen_title_abstract",
     "href": "?tab=screening&screeningTab=title_abstract",
     "count": 1,
+    "outside": False,
 }
 
 
@@ -84,6 +86,7 @@ async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
         "label_key": "import_references",
         "href": "?tab=articles",
         "count": None,
+        "outside": False,
     }
 
     await make_screening_article(db_session, project_id, title="First")
@@ -92,6 +95,7 @@ async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
         "label_key": "plan_eligibility",
         "href": "?tab=protocol&section=eligibility",
         "count": None,
+        "outside": False,
     }
 
 

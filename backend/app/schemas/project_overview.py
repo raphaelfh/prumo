@@ -38,6 +38,12 @@ class OverviewNextAction(BaseModel):
     count: int | None = Field(
         default=None, description="What the action is about, as a number; null when it has none."
     )
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    outside: bool = Field(
+        default_factory=lambda: False,
+        description="The action is about the articles selected outside prumo that screening did "
+        "not include.",
+    )
 
 
 class OverviewProtocol(BaseModel):

@@ -78,6 +78,8 @@ function show(phase: ScreeningPhase) {
   );
   const {result} = renderHook(() => useAnswerQueue('p1', phase), {wrapper});
   return {
+    /** The open record is on the reading screen. */
+    shown: () => result.current.queue.shown(),
     answer: (id: string) => act(() => void result.current.queue.answer(id, {decision: 'include'})),
     /** The open record, then the ones read ahead. */
     reads: (ids: string) =>
@@ -97,8 +99,9 @@ afterEach(clearAnswerQueues);
 
 it("follows the person's own places once they come, with gaps, and says so of the records they brought", async () => {
   const state = backend('title_abstract');
-  const {answer, reads} = show('title_abstract');
+  const {answer, reads, shown} = show('title_abstract');
   await reads('a1 a2 a3 a4');
+  shown();
   state.sorted = {at: '2026-12-28T10:00:00Z', places: {a1: 9, a2: 7, a3: 4, a4: 0}};
   await readAgain();
   await reads('a1 a4 a3 a2');

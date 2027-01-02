@@ -17029,6 +17029,11 @@
             ],
             "title": "Label Key",
             "type": "string"
+          },
+          "outside": {
+            "description": "The action is about the articles selected outside prumo that screening did not include.",
+            "title": "Outside",
+            "type": "boolean"
           }
         },
         "required": [
