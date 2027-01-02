@@ -35,7 +35,7 @@ The converter is TypeScript, in the browser: it works on text not yet saved and 
 
 `protocol_metadata.database_queries`, a map from the database name to one entry. JSONB, so no migration.
 
-```
+```text
 {"Embase": {"query": "...", "state": "converted", "base": "1f0c..."}}
 ```
 
