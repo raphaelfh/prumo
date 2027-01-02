@@ -1,15 +1,13 @@
 ---
 status: stable
-last_reviewed: 2026-12-28
+last_reviewed: 2027-01-02
 owner: '@raphaelfh'
 ---
 
 <!--
   Relocated from .specify/memory/constitution.md on 2026-06-10 when the
   spec-kit scaffolding was retired (the project consolidated on the
-  superpowers planning format on 2026-05-24). Content unchanged; a
-  re-ratification pass to align quality-gate claims with the actual CI
-  gates is planned (see docs/superpowers/plans/archive/2027-01-01-shipped-sweep/2026-06-10-dev-workflow-sota.md).
+  superpowers planning format on 2026-05-24).
 -->
 
 # Prumo Constitution
@@ -36,7 +34,7 @@ API (Endpoints) → Service → Repository → Model
 
 All runtime dependencies MUST be injected, never imported as global singletons.
 
-- Backend: FastAPI `Depends()` for `DbSession`, `CurrentUser`, `SupabaseClient`, `RequestCtx`.
+- Backend: FastAPI `Depends()` for `DbSession`, `CurrentUser`, `SupabaseClient`.
 - Services receive `db`, `user_id`, `storage`, and `trace_id` via constructor parameters.
 - Repositories are instantiated inside the service that owns them.
 - Factory functions (`app/core/factories.py`) MUST be used for complex dependency construction (e.g., `create_storage_adapter`).
@@ -51,13 +49,13 @@ are managed exclusively by **Supabase CLI**. These domains MUST NOT cross.
 **Alembic owns (`public` schema)**:
 
 - All application tables, views, functions, triggers, indexes, and RLS policies in the `public` schema.
-- Migration files live in `backend/alembic/versions/` (Python, named `YYYYMMDD_{rev}_{slug}.py`).
+- Migration files live in `backend/alembic/versions/` (Python, named `{NNNN}_{slug}.py`).
 - Apply with: `cd backend && uv run alembic upgrade head`.
 - Generate new migration with: `make db-generate MSG="description"`.
 
 **Supabase CLI owns**:
 
-- Storage bucket setup only (`supabase/migrations/0001_storage_bucket_articles.sql`).
+- Storage buckets and their limits only (`supabase/migrations/`, for example `0001_storage_bucket_articles.sql`).
 - The `auth.users` trigger that auto-creates `profiles` (`supabase/migrations/0002_handle_new_user_trigger.sql`).
 - **Do NOT add new application-table migrations to `supabase/migrations/`.**
 
@@ -93,7 +91,7 @@ Security controls are mandatory, not optional additions.
 - Sensitive data (API keys, tokens) MUST be encrypted at rest using per-user or per-row derived keys (`PBKDF2-HMAC-SHA256` with `ENCRYPTION_KEY` env var). Credentials that are only verified, never recovered (personal access tokens, OAuth authorization codes, access and refresh tokens), are stored as a SHA-256 hash instead (ADR 0020, ADR 0022).
 - Every endpoint MUST apply rate limiting via `@limiter.limit("N/minute")`. The `/mcp` ASGI route and the OAuth routes apply the same limiter through its non-decorator API (ADR 0020, ADR 0022).
 - CORS origins MUST be explicitly listed; wildcard origins (`*`) are forbidden in production. Exception (ADR 0022): five credential-less OAuth endpoints (protected-resource metadata, authorization-server metadata, token, register, revoke) answer `Access-Control-Allow-Origin: *` without credentials.
-- Exposed response headers are limited to `X-Trace-Id` and `X-Response-Time`.
+- Exposed response headers are limited to `X-Trace-Id`, `X-Response-Time` and `Content-Disposition`.
 
 **Rationale**: Defense-in-depth at every layer — authentication, authorization (RLS), encryption, and rate limiting — prevents classes of vulnerabilities rather than individual bugs.
 
@@ -101,7 +99,7 @@ Security controls are mandatory, not optional additions.
 
 Static typing is mandatory across the entire stack.
 
-- **Backend**: Python 3.11+ type hints on ALL public functions and method signatures. `mypy` runs in CI as an advisory check (pre-existing debt is being burned down; it becomes blocking when clean — do not add new errors). Pydantic schemas MUST be used for ALL API input/output validation.
+- **Backend**: Python 3.11+ type hints on ALL public functions and method signatures. `mypy` runs in CI as a ratchet: an error whose file and code are not in `backend/.mypy_baseline` fails, and the baseline only shrinks. Pydantic schemas MUST be used for ALL API input/output validation.
 - **Frontend**: TypeScript strict mode. `Zod` for runtime form validation. `@typescript-eslint` rules enforced. `any` types produce warnings and MUST be justified.
 - Schemas MUST support both `snake_case` (Python) and `camelCase` (frontend) via `populate_by_name=True` and field aliases.
 
@@ -138,7 +136,7 @@ All API responses MUST use a uniform envelope format.
 
 - Success: `ApiResponse(ok=True, data=..., trace_id=...)`.
 - Failure: `ApiResponse(ok=False, error=ErrorDetail(code=..., message=...), trace_id=...)`.
-- All custom exceptions MUST inherit from `AppError` and map to specific HTTP status codes (404, 422, 401, 403, 409, 429, 502, 500).
+- All custom exceptions MUST inherit from `AppError` and map to specific HTTP status codes (400, 404, 422, 401, 403, 409, 429, 502, 500).
 - Global exception handlers (`register_exception_handlers`) catch `AppError`, `HTTPException`, and unhandled `Exception` uniformly.
 - Every endpoint MUST generate and propagate a `trace_id` (UUID) for request tracing.
 - Middleware stack order: `RequestIdMiddleware` → `LoggingMiddleware` → `TimingMiddleware`.
@@ -169,15 +167,15 @@ The following technology choices are binding for all contributors:
 | Python package manager   | `uv`                                             | Never use `pip install` directly                                                        |
 | Frontend package manager | `npm`                                            |                                                                                         |
 | Python linter/formatter  | Ruff                                             | 100-char line length, Python 3.11+ target                                               |
-| Python type checker      | mypy                                             | Advisory in CI until debt is cleared; `warn_return_any = true`                          |
+| Python type checker      | mypy                                             | Ratchet in CI (`backend/.mypy_baseline` only shrinks); `warn_return_any = true`         |
 | Frontend linter          | ESLint                                           | typescript-eslint + react-hooks plugins                                                 |
 | Backend test framework   | pytest                                           | Ratcheted gates: 62% global / 80% diff / 85% critical-path (see ci.yml; never lowered)  |
 | Frontend test framework  | Vitest                                           | @testing-library/react + MSW for mocking                                                |
 | Structured logging       | structlog                                        | All backend logging via `LoggerMixin` or `get_logger()`                                 |
-| Rate limiting            | slowapi                                          | `get_remote_address` key function                                                       |
+| Rate limiting            | slowapi                                          | Keyed by a hash of the bearer token, else the address (`app/utils/rate_limiter.py`)     |
 | Database migrations      | Alembic (public schema) + Supabase CLI (storage) | `make db-generate MSG=...` for app tables; Supabase CLI for storage bucket changes only |
 | Background tasks         | Celery + Redis                                   | Task definitions in `app/worker/tasks/`                                                 |
-| AI models                | OpenAI GPT-4o/4o-mini via Pydantic AI v1 (<2)    | BYOK supported; `backend/app/llm/` is the single call-layer doorway; Logfire (OTel) for LLM observability |
+| AI models                | Several providers via Pydantic AI v1 (<2)        | Roster in `backend/app/llm/models/`; BYOK supported; `backend/app/llm/` is the single call-layer doorway; Logfire (OTel) for LLM observability |
 
 ## Development Workflow & Quality Gates
 
@@ -212,7 +210,7 @@ lowered). No merge is permitted when any required gate fails.
 | Repository               | `backend/app/repositories/{entity}_repository.py` (constructed directly by the service that owns it)                        |
 | SQLAlchemy model         | `backend/app/models/{entity}.py` + export in `__init__.py`                   |
 | Pydantic schema          | `backend/app/schemas/{domain}.py`                                            |
-| App table migration      | `backend/alembic/versions/{YYYYMMDD}_{rev}_{slug}.py` (Alembic)              |
+| App table migration      | `backend/alembic/versions/{NNNN}_{slug}.py` (Alembic)                        |
 | Storage migration        | `supabase/migrations/{NNNN}_{description}.sql` (Supabase CLI only)           |
 | React component          | `frontend/components/{category}/{ComponentName}.tsx`                         |
 | React page               | `frontend/pages/{PageName}.tsx`                                              |
@@ -241,8 +239,12 @@ This constitution is the authoritative reference for all architectural and proce
 - Added complexity beyond what a principle prescribes MUST be justified in the PR description.
 - Use `AGENTS.md` as the runtime development guidance companion to this constitution.
 
-**Version**: 2.5.0 | **Ratified**: 2026-02-16 | **Last Amended**: 2026-12-28
+**Version**: 2.5.1 | **Ratified**: 2026-02-16 | **Last Amended**: 2027-01-02
 
+> 2.5.1: facts that had drifted from the code: migration file names, the mypy
+> ratchet, the exposed headers, the rate-limit key, the AI providers, the
+> injected dependencies. No rule changes, so it is a PATCH.
+>
 > 2.5.0: §IX gains the screening clause (ADR-0032): the role an AI may have
 > in a screening outcome, when its result is hidden, and how it is reported.
 > A new rule beside the ones there were, so it is a MINOR.
