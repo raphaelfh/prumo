@@ -6,7 +6,7 @@
     <img src="docs/assets/prumo-logo.svg" alt="Prumo logo" width="320">
   </a>
 </p>
-<p align="center"><b>Systematic reviews and meta-analyses, end to end</b></p>
+<p align="center"><b>Systematic reviews, from protocol to analysis-ready data</b></p>
 
 <p align="center">
     <a href="https://prumoai.vercel.app"><b>Live app</b></a> •
@@ -17,10 +17,11 @@
 </p>
 <!-- markdownlint-enable MD033 -->
 
-Meet **Prumo**, an open-source platform for running systematic reviews and
-meta-analyses without losing the audit trail: import the literature, extract
-data against versioned templates, and appraise risk of bias with independent
-reviewers and a recorded consensus step. 🔬
+Meet **Prumo**, an open-source platform for prediction and diagnostic
+systematic reviews, from protocol to analysis-ready data without losing the
+audit trail: import the literature, extract data against versioned templates,
+and appraise risk of bias with independent reviewers and a recorded consensus
+step. 🔬
 
 > Prumo is under active development. Your suggestions, ideas, and bug reports
 > help us a lot — open a [GitHub issue](https://github.com/raphaelfh/prumo/issues/new/choose)
@@ -101,6 +102,12 @@ For manual setup without `make`, see [CONTRIBUTING](.github/CONTRIBUTING.md).
 
 - **Batch processing**
   Process many articles and assessment items in parallel through Celery workers.
+
+### What Prumo does not do yet
+
+- Pooled analysis / meta-analysis statistics (analysis exports pass stored values through without computing sums, means, rounding, or conversions)
+- GRADE certainty-of-evidence assessment
+- RoB 2 risk-of-bias appraisal
 
 ## 🛠️ Local development
 
