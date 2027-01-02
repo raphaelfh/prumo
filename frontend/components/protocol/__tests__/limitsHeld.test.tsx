@@ -49,8 +49,7 @@ function open() {
     strategy_version: 1,
     saved_at: '2026-12-20T12:00:00Z',
   });
-  renderSearch(STRATEGY_PATH, {protocol});
-  return api;
+  return Object.assign(api, {landed: renderSearch(STRATEGY_PATH, {protocol}).landed});
 }
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
 const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -92,7 +91,7 @@ describe('half a date in the panel', () => {
     const reads = api.gets;
     await readAgain();
     await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
-    await wait(50);
+    await api.landed();
     await userEvent.type(dialog.getByLabelText('Reason for the dates'), 'N');
     expect(await screen.findByRole('dialog', CONFLICT, LATER)).toBeInTheDocument();
     expect(limitsOf(api.stored.document)).toMatchObject(since('2005-01-01'));
@@ -149,7 +148,7 @@ describe('half a limit of the dialog', () => {
     const reads = api.gets;
     await readAgain();
     await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
-    await wait(50);
+    await api.landed();
   };
 
   it.each([

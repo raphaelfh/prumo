@@ -5,7 +5,7 @@
 import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
 
 import {useViewActive} from '@/contexts/ViewActiveContext';
-import {hasRandomCheck, putCheck} from '@/hooks/screening/useAiCheck';
+import {putCheck} from '@/hooks/screening/useAiCheck';
 import {isRefused, POLL_MS, readChoiceAgain, retryOnce} from '@/hooks/screening/useScreeningAi';
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import {t} from '@/lib/copy';
@@ -26,7 +26,7 @@ import type {ScreeningConfigRead} from '@/services/screeningService';
 /** `isShown`: something on the screen says it. */
 export function useAiDecisions(projectId: string, config: ScreeningConfigRead, isShown: boolean) {
   const isActive = useViewActive();
-  const isOn = isShown && config.can_manage && hasRandomCheck(config);
+  const isOn = isShown && config.can_manage;
   const {data} = useQuery({
     queryKey: screeningKeys.aiDecisions(projectId),
     enabled: isOn && isActive,

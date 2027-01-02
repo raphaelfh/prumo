@@ -31,7 +31,15 @@ beforeEach(() => {
   Object.assign(waiting, { title_abstract: 0, full_text: 0, conflict: 0 });
   server.use(
     http.get('*/api/v1/projects/p1/screening/config', () =>
-      HttpResponse.json({ ok: true, data: { ...caller, reviewer_count: 1, full_text_reviewer_count: 1 } }),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          ...caller,
+          title_abstract_decides: 'one_person',
+          full_text_decides: 'one_person',
+          ai: { title_abstract: { match: false, shows: 'after', checking: false, accepted: false } },
+        },
+      }),
     ),
     http.get('*/api/v1/projects/p1/screening/records', ({ request }) => {
       const phase = new URL(request.url).searchParams.get('phase') as 'title_abstract' | 'full_text';

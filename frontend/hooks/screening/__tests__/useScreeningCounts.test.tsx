@@ -20,6 +20,9 @@ const row = (status: string, over: object = {}) => ({
   ...over,
 });
 
+/** One person decides, in both steps. */
+const CHOSEN = {title_abstract_decides: 'one_person', full_text_decides: 'one_person', ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}}};
+
 const served = {
   config: {} as object,
   rows: {} as Record<string, object[]>,
@@ -27,7 +30,7 @@ const served = {
 };
 
 beforeEach(() => {
-  served.config = {...REVIEWER, reviewer_count: 2, full_text_reviewer_count: 1};
+  served.config = {...REVIEWER, ...CHOSEN};
   served.rows = {title_abstract: [], full_text: []};
   served.asked = [];
   server.use(
@@ -74,10 +77,10 @@ describe('useScreeningCounts', () => {
   });
 
   it.each([
-    ['no full-text step', {reviewer_count: 2, full_text_reviewer_count: null}],
-    ['no choice yet', {reviewer_count: null, full_text_reviewer_count: null}],
+    ['no full-text step', {full_text_decides: 'none'}],
+    ['no choice yet', {title_abstract_decides: null, full_text_decides: null}],
   ])('no full-text read with %s', async (_name, choice) => {
-    served.config = {...REVIEWER, ...choice};
+    served.config = {...REVIEWER, ...CHOSEN, ...choice};
     served.rows.title_abstract = [row('to_screen')];
     const {result} = render();
     await waitFor(() => expect(result.current).toEqual({...NONE, title_abstract: 1}));
@@ -85,15 +88,8 @@ describe('useScreeningCounts', () => {
     expect(served.asked).toEqual(['config', 'title_abstract']);
   });
 
-  it('who decides says whether there is a full-text step, not the older counts', async () => {
-    served.config = {...REVIEWER, reviewer_count: 1, full_text_reviewer_count: null, full_text_decides: 'one_person'};
-    served.rows.full_text = [row('to_screen')];
-    const {result} = render();
-    await waitFor(() => expect(result.current).toEqual({...NONE, full_text: 1}));
-  });
-
   it('a viewer has no counts, and nothing is read for them', async () => {
-    served.config = {...VIEWER, reviewer_count: 2, full_text_reviewer_count: 1};
+    served.config = {...VIEWER, ...CHOSEN};
     const {result, queryClient} = render();
     await waitFor(() => expect(served.asked).toEqual(['config']));
     // The list a viewer has open shares the read.

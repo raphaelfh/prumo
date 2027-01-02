@@ -5,8 +5,7 @@ Endpoints for the Zotero integration:
 - Save credentials
 - Test the connection
 - List collections
-- Fetch items
-- Download attachments
+- Sync a collection, follow it and retry what failed
 """
 
 from enum import StrEnum
@@ -26,12 +25,6 @@ from app.core.factories import create_storage_adapter
 from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
 from app.schemas.zotero import (
-    DownloadAttachmentRequest,
-    DownloadAttachmentResponse,
-    FetchAttachmentsRequest,
-    FetchAttachmentsResponse,
-    FetchItemsRequest,
-    FetchItemsResponse,
     ListCollectionsResponse,
     SaveCredentialsRequest,
     SaveCredentialsResponse,
@@ -68,9 +61,6 @@ class ZoteroAction(StrEnum):
     SAVE_CREDENTIALS = "save-credentials"
     TEST_CONNECTION = "test-connection"
     LIST_COLLECTIONS = "list-collections"
-    FETCH_ITEMS = "fetch-items"
-    FETCH_ATTACHMENTS = "fetch-attachments"
-    DOWNLOAD_ATTACHMENT = "download-attachment"
     SYNC_COLLECTION = "sync-collection"
     SYNC_STATUS = "sync-status"
     SYNC_RETRY_FAILED = "sync-retry-failed"
@@ -160,30 +150,6 @@ async def zotero_action(
 
             case ZoteroAction.LIST_COLLECTIONS:
                 result = ListCollectionsResponse.model_validate(await service.list_collections())
-
-            case ZoteroAction.FETCH_ITEMS:
-                items_req = FetchItemsRequest(**body)
-                result = FetchItemsResponse.model_validate(
-                    await service.fetch_items(
-                        collection_key=items_req.collection_key,
-                        limit=items_req.limit,
-                        start=items_req.start,
-                    )
-                )
-
-            case ZoteroAction.FETCH_ATTACHMENTS:
-                attach_req = FetchAttachmentsRequest(**body)
-                result = FetchAttachmentsResponse.model_validate(
-                    await service.fetch_attachments(item_key=attach_req.item_key)
-                )
-
-            case ZoteroAction.DOWNLOAD_ATTACHMENT:
-                download_req = DownloadAttachmentRequest(**body)
-                result = DownloadAttachmentResponse.model_validate(
-                    await service.download_attachment(
-                        attachment_key=download_req.attachment_key,
-                    )
-                )
 
             case ZoteroAction.SYNC_COLLECTION:
                 sync_req = SyncCollectionRequest(**body)

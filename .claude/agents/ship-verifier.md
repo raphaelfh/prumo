@@ -25,7 +25,7 @@ real defects reach the implementer.
    mutation's `onSuccess`, the CI gate that would already catch it.
 3. If the finding is testable, run the narrowest command that proves or
    disproves it (one pytest node, one vitest file, `uv run ruff check
-   <file>`, `npx tsc --noEmit -p .`), and quote the output.
+   <file>`, `npm run typecheck`), and quote the output.
 4. Decide.
 
 ## What you return

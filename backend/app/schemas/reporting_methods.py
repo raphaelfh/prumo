@@ -264,9 +264,8 @@ class MethodsScreeningAi(BaseModel):
         description="Null while the AI match was never turned on."
     )
     earlier_runs: list[MethodsAiEarlierRun]
-    # Always sent; the factory only makes it optional in the generated type, for an older API.
     checks: list[MethodsAiCheck] = Field(
-        default_factory=list, description="Every random check, given up or not, the oldest first."
+        description="Every random check, given up or not, the oldest first."
     )
 
 
@@ -277,9 +276,7 @@ class MethodsForm(BaseModel):
     name: str
     versions: list[int] = Field(description="The form's versions behind the answers, ascending.")
     published: int = Field(description="Reports with published answers, as an export counts them.")
-    # Always sent; the factory only makes it optional in the generated type, for an older API.
     incomplete: int = Field(
-        default_factory=lambda: 0,
         description="Of `published`, the quality assessments in which a required question has no "
         "answer. Always 0 for extraction, which is not published with one.",
     )
@@ -349,10 +346,6 @@ class MethodsFactsRead(BaseModel):
     )
     title_abstract: MethodsPhaseFacts
     full_text: MethodsPhaseFacts
-    # Delete these three the release after this one: a page loaded before it reads them.
-    title_abstract_reviewers: None = Field(default=None, description="Retired; always null.")
-    full_text_reviewers: None = Field(default=None, description="Retired; always null.")
-    arbitrators: int = Field(default=0, description="Retired; always 0.")
     full_text_in_progress: bool | None
     reports_not_retrieved: int | None
     external_groups: list[PrismaExternalGroup]
@@ -381,16 +374,11 @@ class MethodsFactsRead(BaseModel):
     screening_ai: MethodsScreeningAi | None = Field(
         default=None, description="Null while no AI read a record for screening here."
     )
-    forms: MethodsForms | None = Field(
-        default=None, description="Always sent; null only from an older API."
-    )
-    # Always sent; the factories only make them optional in the generated type, for an older API.
+    forms: MethodsForms
     search_term_suggestions: list[SearchAiUse] = Field(
-        default_factory=list,
         description="The search terms that AI offered, per model; empty when none was asked.",
     )
     every_search_has_query: bool = Field(
-        default_factory=lambda: False,
         description="Whether every search that was not withdrawn holds its query; false when "
         "there is no search.",
     )

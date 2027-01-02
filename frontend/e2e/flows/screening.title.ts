@@ -27,6 +27,7 @@ import {
   panelView,
   projectToScreen,
   queueOf,
+  quiet,
   readyToAnswer,
   recordTitle,
   setupButton,
@@ -39,8 +40,6 @@ import { settled } from "../_fixtures/settled";
 import { adminSelect } from "../_fixtures/supabase-admin";
 
 const panelToggle = (page: Page) => page.getByTestId("pinned-toggle-right").getByRole("button");
-/** One second with nothing sent: an answer leaves in the same tick as its key. */
-const quiet = (page: Page) => page.waitForTimeout(1_000);
 
 const ownerPage = (browser: Browser) => windowOf(browser, OWNER_EMAIL);
 
@@ -235,10 +234,8 @@ export function titleTests() {
       const setup = await openSetup(page);
       await expect(page.getByText("Answer keys wait while Setup is open. Esc closes it.")).toBeVisible();
       await pastKeyGuard(page);
-      for (const key of ["i", "e", "m"]) {
-        await page.keyboard.press(key);
-        await page.waitForTimeout(300);
-      }
+      for (const key of ["i", "e", "m"]) await page.keyboard.press(key);
+      await quiet(page);
       expect(sent()).toBe(0);
       // What was picked and not saved outlives the visit.
       await setup.getByRole("radio", { name: "No full-text step", exact: true }).check();

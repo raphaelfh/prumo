@@ -52,7 +52,7 @@ async def authenticated_as(user_id: UUID, email: str) -> AsyncGenerator[UUID, No
     """Override ``get_current_user`` for the body of a fixture, then pop it."""
 
     async def _override() -> TokenPayload:
-        return TokenPayload(sub=str(user_id), email=email, role="authenticated", aal="aal1")
+        return TokenPayload(sub=str(user_id), email=email, role="authenticated")
 
     app.dependency_overrides[get_current_user] = _override
     yield user_id

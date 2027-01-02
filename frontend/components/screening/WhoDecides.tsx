@@ -97,7 +97,7 @@ interface PhaseChoiceProps {
   stored: Line | undefined;
   read: ScreeningPolicyRead;
   disabled: boolean;
-  /** Left out where the server has no AI first. */
+  /** Under AI first. */
   aiFirst?: {isWithoutCriteria: boolean; about: ReactNode};
   /** Under AI only. */
   aiOnlyAbout?: ReactNode;
@@ -112,9 +112,7 @@ interface PhaseChoiceProps {
 function PhaseChoice({phase, value, stored, read, disabled, aiFirst, aiOnlyAbout, isHeldByAi, onChange, children}: PhaseChoiceProps) {
   const idPrefix = useId();
   const {title} = PHASES[phase];
-  const options = PHASES[phase].options.filter(
-    (option) => (option !== 'ai_first' || aiFirst !== undefined) && (option !== 'ai_only' || stored === 'ai_only'),
-  );
+  const options = PHASES[phase].options.filter((option) => option !== 'ai_only' || stored === 'ai_only');
   const tooFew = read.reviewer_capable < 2;
 
   /** Why the option cannot be taken; a stored one can always be gone back to. */
@@ -401,10 +399,9 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
   const isFirst = choice.aiFirst ?? storedFirst;
   const isOnly = change.title_abstract === 'ai_only';
   const isAi = isFirst || isOnly || (choice.ai ?? storedAi);
-  // An older server sends no such field, and takes none.
-  const aiChange = config.ai && isAi !== storedAi ? isAi : null;
+  const aiChange = isAi !== storedAi ? isAi : null;
   const showsChange = isFirst !== storedFirst;
-  const {data: records} = useScreeningRecords(projectId, 'title_abstract', Boolean(config.ai));
+  const {data: records} = useScreeningRecords(projectId, 'title_abstract', true);
   const isWithoutCriteria =
     records !== undefined && records.inclusion_criteria.length + config.exclusion_reasons.length === 0;
   const offer = useAiOffer(projectId, isOpen && aiChange === true);
@@ -483,8 +480,6 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
       aiFirst: phase === 'title_abstract' ? line === 'ai_first' : previous.aiFirst,
     }));
   };
-  // The server that has it says what the match shows.
-  const hasFirst = config.ai?.title_abstract.shows !== undefined;
 
   return (
     <form onSubmit={onSubmit}>
@@ -494,11 +489,11 @@ function PolicyForm({projectId, config, read}: {projectId: string; config: Scree
         stored={storedFirst ? 'ai_first' : read.title_abstract?.decides}
         read={read}
         disabled={save.isPending}
-        aiFirst={hasFirst ? {isWithoutCriteria, about: isFirst ? firstAbout : null} : undefined}
+        aiFirst={{isWithoutCriteria, about: isFirst ? firstAbout : null}}
         aiOnlyAbout={<LetBy projectId={projectId} config={config} />}
         onChange={(line) => pick('title_abstract', line)}
       >
-        {config.ai && !isFirst && !isOnly && (
+        {!isFirst && !isOnly && (
           <AiTick isOn={isAi} isWithoutCriteria={isWithoutCriteria} disabled={save.isPending} onChange={(ai) => setChoice((previous) => ({...previous, ai}))}>
             {offered}
           </AiTick>

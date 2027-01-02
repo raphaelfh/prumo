@@ -4,7 +4,7 @@
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {MouseSensor, type DndContextProps, type DragEndEvent, type DragStartEvent} from '@dnd-kit/core';
-import {act, fireEvent, render, renderHook, screen} from '@testing-library/react';
+import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {createElement} from 'react';
 import {MemoryRouter} from 'react-router';
@@ -198,8 +198,7 @@ describe('the board', () => {
   it('puts the focus on the row that took the place when nothing had it', async () => {
     mount();
     drop(POP, 0, 'outcomes');
-    await settle();
-    expect(screen.getByRole('button', {name: 'Move to… Population: Include 1'})).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Move to… Population: Include 1'})).toHaveFocus());
   });
 
   it.each([
@@ -210,8 +209,7 @@ describe('the board', () => {
     box(before).focus();
     box(before).setSelectionRange(2, 4);
     drop(POP, 0, 'outcomes');
-    await settle();
-    expect(box(after)).toHaveFocus();
+    await waitFor(() => expect(box(after)).toHaveFocus());
     expect(box(after)).toHaveValue(text);
     expect([box(after).selectionStart, box(after).selectionEnd]).toEqual([2, 4]);
   });
@@ -224,8 +222,7 @@ describe('the board', () => {
     box('Outcomes: Include 1').setSelectionRange(1, 1);
     // It returns to its stored place, above the cursor's criterion.
     drop(POP, 0, 'outcomes');
-    await settle();
-    expect(box('Outcomes: Include 2')).toHaveFocus();
+    await waitFor(() => expect(box('Outcomes: Include 2')).toHaveFocus());
     expect(box('Outcomes: Include 2')).toHaveValue('AUROC');
     expect(box('Outcomes: Include 2').selectionStart).toBe(1);
   });
@@ -330,8 +327,7 @@ describe('the board', () => {
     mount();
     screen.getByRole('button', {name: before}).focus();
     drop(POP, 0, 'outcomes');
-    await settle();
-    expect(screen.getByRole('button', {name: after})).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', {name: after})).toHaveFocus());
   });
 
   it('draws the grip at full strength, so that it can be seen', () => {

@@ -33,7 +33,7 @@ settleRequestsBetweenTests();
 const IDS = ['a1', 'a2', 'a3', 'a4'];
 let client: AppQueryClient;
 
-/** The read gives `sorted.places` once there is one; what it leaves out, an older API does not know. */
+/** The read gives `sorted.places` once there is one. */
 function backend(phase: ScreeningPhase) {
   const state = {
     sorted: null as {at: string; places: Record<string, number>} | null,

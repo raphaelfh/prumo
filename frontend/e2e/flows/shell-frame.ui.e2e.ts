@@ -96,6 +96,20 @@ async function projectWithScreening(page: Page): Promise<string> {
   return projectId;
 }
 
+/**
+ * Each side has finished its slide: it is as wide as what it holds, or closed. A side holds its first
+ * frame at no width, and stands a moment at none after it closed, so no animation says it alone.
+ */
+async function sidesStand(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("aside > [data-resizable-content]")].every((content) => {
+      const side = content.parentElement!;
+      return side.hidden || side.getBoundingClientRect().width > content.getBoundingClientRect().width - 0.5;
+    }),
+  );
+  await settled(page);
+}
+
 /** Every box the element has, on each animation frame, while `act` runs and until all is still. */
 async function boxesDuring(page: Page, target: Locator, act: () => Promise<void>): Promise<string[]> {
   await target.evaluate((element) => {
@@ -110,8 +124,7 @@ async function boxesDuring(page: Page, target: Locator, act: () => Promise<void>
     read();
   });
   await act();
-  await page.waitForTimeout(400);
-  await settled(page);
+  await sidesStand(page);
   return page.evaluate(() => {
     const { watched } = window as unknown as { watched: { seen: Set<string>; on: boolean } };
     watched.on = false;
@@ -214,7 +227,7 @@ test("each toggle stays on its pixel while its side opens and closes", async ({ 
       const boxes = await boxesDuring(page, toggle, async () => {
         await toggle.click();
         await expect(toggle).toHaveAttribute("aria-pressed", other);
-        await page.waitForTimeout(400);
+        await sidesStand(page);
         await page.keyboard.press(chord);
         await expect(toggle).toHaveAttribute("aria-pressed", pressed!);
       });

@@ -9,10 +9,10 @@ sort_order, the one-model_container 23505 remap, the D5 update matrix
 refusal), the delete RESTRICT 23503 remap, and the 0048 draft-marker
 stamp/skip contract on section writes.
 
-The deferred ``trg_check_model_section_parent_role`` trigger fires only
+The deferred ``trg_check_section_parent_repeats`` trigger fires only
 at true COMMIT, which the SAVEPOINT-isolated ``db_session`` never
 issues; its commit-time behavior (happy + abort) is covered by
-``tests/integration/smoke_constraints/test_entity_role_parent.py``.
+``tests/integration/smoke_constraints/test_section_parent_repeats.py``.
 Here the service's Python pre-check (``SectionParentMustRepeatError``)
 enforces the same predicate deterministically at request time.
 """

@@ -8,7 +8,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
 import {fieldId, fieldLabel} from '@/lib/protocol/fields';
-import {announcesFrames, isUnconfirmed, offersType} from '@/lib/protocol/frames';
+import {isUnconfirmed} from '@/lib/protocol/frames';
 import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 /** The review type: its line, whether anybody chose it, and what choosing another one changes. */
@@ -22,15 +22,10 @@ export function ReviewTypeField({doc}: {doc: ProtocolDocumentApi}) {
   const changed = current !== saved;
   const unconfirmed = !changed && isUnconfirmed(read);
 
-  const types = (Object.keys(REVIEW_TYPES) as ReviewType[]).filter(
-    // A stored type keeps its name, whatever the API offers.
-    (type) => type === current || type === saved || offersType(read, type),
-  );
   const line = Object.hasOwn(REVIEW_TYPES, current) ? t('reviewTypes', REVIEW_TYPES[current as ReviewType].line) : undefined;
   const hintId = line ? `${id}-hint` : undefined;
   const unconfirmedId = unconfirmed ? `${id}-unconfirmed` : undefined;
-
-  const onSaveId = changed && announcesFrames(read) ? `${id}-on-save` : undefined;
+  const onSaveId = changed ? `${id}-on-save` : undefined;
 
   const trigger = useRef<HTMLButtonElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -66,7 +61,7 @@ export function ReviewTypeField({doc}: {doc: ProtocolDocumentApi}) {
         </SelectTrigger>
         {/* Never wider than the room there is: a line wraps on a phone. */}
         <SelectContent className="max-w-[var(--radix-select-content-available-width)]">
-          {types.map((type) => (
+          {(Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => (
             <SelectItem key={type} value={type} hint={t('reviewTypes', REVIEW_TYPES[type].line)}>
               {REVIEW_TYPES[type].label}
             </SelectItem>

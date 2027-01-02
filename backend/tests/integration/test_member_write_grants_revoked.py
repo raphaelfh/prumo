@@ -224,34 +224,6 @@ async def _insert_article_file(db: AsyncSession, *, article_id: UUID) -> tuple[U
 
 
 @pytest.mark.asyncio
-async def test_manager_instance_delete_cascades_history(db_session_real: AsyncSession) -> None:
-    graph = await _build_hitl_graph(db_session_real)
-    try:
-        await _commit_as(
-            db_session_real,
-            user_id=SEED.primary_profile,
-            sql="DELETE FROM public.extraction_instances WHERE id = :iid",
-            params={"iid": str(graph.instance_id)},
-        )
-        db = db_session_real
-        assert await _count(db, "extraction_instances", "id", graph.instance_id) == 0
-        assert (
-            await _count(db, "extraction_proposal_records", "instance_id", graph.instance_id) == 0
-        )
-        assert await _count(db, "extraction_evidence", "proposal_record_id", graph.proposal_id) == 0
-        assert (
-            await _count(db, "extraction_reviewer_decisions", "instance_id", graph.instance_id) == 0
-        )
-        assert await _count(db, "extraction_reviewer_states", "instance_id", graph.instance_id) == 0
-        assert (
-            await _count(db, "extraction_consensus_decisions", "instance_id", graph.instance_id)
-            == 0
-        )
-    finally:
-        await _cleanup(db_session_real, graph)
-
-
-@pytest.mark.asyncio
 async def test_article_delete_cascades_text(db_session_real: AsyncSession) -> None:
     db = db_session_real
     article_id = uuid.uuid4()

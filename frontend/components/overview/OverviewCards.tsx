@@ -64,7 +64,6 @@ function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) 
           count('inclusionCriteria', criteria, 'inclusionCriteriaOne'),
           count('exclusionReasons', protocol.exclusion_reasons, 'exclusionReasonsOne'),
         ]),
-    // The previous API sends no `to_register`: nothing is said about it.
     ...(protocol.to_register > 0 ? [count('toRegister', protocol.to_register)] : []),
   ];
   return (
@@ -89,9 +88,8 @@ function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) 
 
 /** `none` says that the stage has nothing set up: no form, no tool, or no tool that fits. */
 function StageLines({stage, none}: {stage: ProjectOverviewRead['extraction']; none: 'noForm' | 'noTool' | 'noToolFits'}) {
-  // The previous API sends no figures of what was selected outside prumo, nor of what lacks an answer.
-  const {in_scope: included, published, incomplete = 0} = stage;
-  const {external_in_scope: outside = 0, external_published: outsidePublished = 0} = stage;
+  const {in_scope: included, published, incomplete} = stage;
+  const {external_in_scope: outside, external_published: outsidePublished} = stage;
   const articles =
     included === 0 ? t('overview', 'noIncludedReports') : count('includedReports', included, 'includedReportsOne');
   if (stage.active_templates === 0) {
@@ -137,9 +135,8 @@ function ReferencesLines({references}: {references: ProjectOverviewRead['referen
   const {identified, unique, removed_duplicates: removed, duplicate_groups: groups} = references;
   return (
     <>
-      {/* The previous API sends only how many articles there are. */}
-      <Lead>{count('referencesTotal', unique ?? references.total, 'referencesTotalOne')}</Lead>
-      {identified !== undefined && removed > 0 && (
+      <Lead>{count('referencesTotal', unique, 'referencesTotalOne')}</Lead>
+      {removed > 0 && (
         <Muted>
           {count('referencesFound', removed, 'referencesFoundOne').replace('{{found}}', String(identified))}
         </Muted>

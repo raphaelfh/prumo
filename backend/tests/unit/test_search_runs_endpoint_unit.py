@@ -121,7 +121,13 @@ async def test_the_list_is_told_what_the_member_may_do(
     monkeypatch: pytest.MonkeyPatch, reviewer: bool, manager: bool
 ) -> None:
     project_id, user_sub = uuid4(), uuid4()
-    read = SearchListRead(searches=[], can_review=reviewer)
+    read = SearchListRead(
+        searches=[],
+        can_review=reviewer,
+        compared_with="protocol",
+        unnamed_files=[],
+        unnamed_records=0,
+    )
     _roles(monkeypatch, member=True, reviewer=reviewer, manager=manager)
     service = AsyncMock(return_value=read)
     monkeypatch.setattr(ep, "list_searches", service)

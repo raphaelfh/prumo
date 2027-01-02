@@ -24,13 +24,13 @@ export function registerReading(
     ask();
     return own;
   };
+  const {read} = sources;
   // Nobody knows yet whose concepts they are: none is shown.
-  if (!sources.answered) {
+  if (read === null) {
     const nothing = {page: undefined, document: null, saved: null, unsaved: false};
     return {reading: {...nothing, loadError: sources.error, reload}, from: 'working', held};
   }
-  const {read} = sources;
-  if (read?.origin !== 'saved' || read.document === null || read.strategy_version === null) {
+  if (read.origin !== 'saved' || read.document === null || read.strategy_version === null) {
     return {reading: {...working, reload}, from: 'working', held};
   }
   const saved: StrategyRead = {
@@ -39,6 +39,7 @@ export function registerReading(
     query_text: read.query_text ?? '',
     updated_at: read.saved_at ?? '',
     updated_by_name: read.saved_by_name,
+    protocol_fields: read.written ?? {},
   };
   return {
     reading: {

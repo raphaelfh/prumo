@@ -456,7 +456,7 @@ describe('opening, closing and coming back', () => {
   it('databases typed in the panel outlive a draft started from the start box', async () => {
     clearAllStartText();
     const empty = (stored: ProtocolRead): ProtocolRead =>
-      stored.document.review_title ? stored : {...stored, is_empty: true, version: null};
+      stored.document.review_title ? stored : {...stored, is_empty: true, is_unstarted: true, version: null};
     const {protocol} = open({document: null, values: {review_title: null}, read: empty});
     // After the page's own handlers, which say that nothing was drafted.
     const fake = serveDraft();

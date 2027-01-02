@@ -15,27 +15,11 @@ from app.core.logging import get_logger
 from app.models.extraction import (
     ExtractionEntityType,
     ExtractionRun,
-    ExtractionTemplateGlobal,
-    ProjectExtractionTemplate,
 )
 from app.models.extraction_instance import ExtractionInstance
 from app.repositories.base import BaseRepository
 
 logger = get_logger(__name__)
-
-
-class ExtractionTemplateRepository(BaseRepository[ProjectExtractionTemplate]):
-    """Repository for project extraction templates."""
-
-    def __init__(self, db: AsyncSession):
-        super().__init__(db, ProjectExtractionTemplate)
-
-
-class GlobalTemplateRepository(BaseRepository[ExtractionTemplateGlobal]):
-    """Repository for global extraction templates."""
-
-    def __init__(self, db: AsyncSession):
-        super().__init__(db, ExtractionTemplateGlobal)
 
 
 class ExtractionEntityTypeRepository(BaseRepository[ExtractionEntityType]):

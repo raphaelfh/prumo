@@ -1,7 +1,7 @@
 /**
  * "Try another question" in a real browser: the author of the last idea draft asks for other
  * questions, drafts again from one, or from their own words; a failed suggestion, a used-up limit, a
- * redraw that screening refused, an unsaved edit meanwhile, the previous API, a phone, both themes,
+ * redraw that screening refused, an unsaved edit meanwhile, a phone, both themes,
  * and what only a browser can measure (where the focus is, what the opening panel moves). No model
  * runs: the draft route is answered here, what a draft would write goes in through the real protocol
  * save, and the read says the AI wrote it. What a redraw replaces is proven on Postgres, not here.
@@ -15,16 +15,12 @@ import { protocolAgain } from "../../lib/copy/protocolAgain";
 import { protocolAsk } from "../../lib/copy/protocolAsk";
 import { loginViaUi } from "../_fixtures/auth";
 import {
-  box,
   CANDIDATES,
   doneLine,
-  draftButton,
   draftRoute,
   type Fields,
-  finishDraft,
   finishRedraw,
   LONG_CANDIDATES,
-  openProtocol,
   PAGE,
   saveFields,
   setTheme,
@@ -120,7 +116,7 @@ test.describe("Try another question", () => {
   test.use({ actionTimeout: 10_000 });
 
   test("by keyboard alone: suggest, reload, draft from the second question, and go to a kept field", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     const { token, projectId } = await drafted(page, "again keyboard", server, { review_rationale: "My own reason." });
     const offered = server.state.again!.draft_id;
     await expect(link(page)).toHaveAttribute("aria-expanded", "false");
@@ -175,7 +171,7 @@ test.describe("Try another question", () => {
   });
 
   test("a failed suggestion, then a used-up limit with its time, and a draft from my own words", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     const { token, projectId } = await drafted(page, "again failed", server);
     const offered = server.state.again!.draft_id;
     await link(page).click();
@@ -210,7 +206,7 @@ test.describe("Try another question", () => {
   });
 
   test("a redraw that screening refused leaves the old text and says why", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await drafted(page, "again screening", server);
     await suggest(page, server);
     await draftFrom(page, 0).click();
@@ -225,7 +221,7 @@ test.describe("Try another question", () => {
   });
 
   test("an unsaved title is still there when a redraw lands, and saves", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     const { token, projectId } = await drafted(page, "again unsaved", server);
     await suggest(page, server);
     await draftFrom(page, 1).click();
@@ -246,31 +242,8 @@ test.describe("Try another question", () => {
     await expect(question(page)).toHaveValue(CANDIDATES[1].question);
   });
 
-  test("against the previous API there is no link, and a draft and a save work", async ({ page }) => {
-    // It asks which question is meant, and offers no other afterwards: its state has no `again`.
-    const server = await draftRoute(page, { asks: true });
-    const token = await loginViaUi(page);
-    const projectId = await createProject(page, uniqueName("again previous"));
-    await openProtocol(page);
-    await box(page).fill(IDEA);
-    await draftButton(page).click();
-    await expect(page.getByRole("status").filter({ hasText: protocolAsk.reading })).toBeVisible();
-    expect(server.posts.map((post) => Object.keys(post).sort())).toEqual([["kind", "request_id", "text"]]);
-    await finishDraft(page, server, token, projectId, FIRST);
-    await expect(question(page)).toHaveValue(FIRST_QUESTION);
-    // The AI's, so only the missing offer keeps the link away.
-    await expect(page.locator("#protocol-protocol_metadata-review_question")).toHaveAccessibleDescription(/AI/);
-    await expect(link(page)).toHaveCount(0);
-    await title(page).fill("Saved against the previous API");
-    await saveOnPage(page);
-    await page.reload();
-    await expect(title(page)).toHaveValue("Saved against the previous API", { timeout: 30_000 });
-    await expect(link(page)).toHaveCount(0);
-    expect(server.posts).toHaveLength(1);
-  });
-
   test("what was typed when the offer ends after a suggestion is on screen, once", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await drafted(page, "again typed", server);
     await suggest(page, server);
     await change(page).click();
@@ -300,7 +273,7 @@ test.describe("Try another question", () => {
   });
 
   test("Back from Change my idea shows the questions again and keeps what was typed", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await drafted(page, "again back", server);
     await suggest(page, server);
     await change(page).click();
@@ -315,7 +288,7 @@ test.describe("Try another question", () => {
   });
 
   test("when the panel goes from under the focus, the focus goes to the running line, else the question", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await drafted(page, "again focus", server);
     await suggest(page, server);
     const offer = server.state.again;
@@ -345,7 +318,7 @@ test.describe("Try another question", () => {
     test(`${name}, touch, light and dark: the form, the questions, the failure and the kept fields`, async ({ browser }) => {
       test.slow();
       const page = await touchPage(browser, width, height);
-      const server = await draftRoute(page, { asks: true });
+      const server = await draftRoute(page, { reading: true });
       const { token, projectId } = await drafted(page, `again fits ${name}`, server, TEN);
       const look = async (state: string) => {
         for (const scheme of ["light", "dark"] as const) {
@@ -405,7 +378,7 @@ test.describe("Try another question", () => {
 
   test("360px: long words and three 400-character questions stay inside the page", async ({ browser }) => {
     const page = await touchPage(browser, 360, 740);
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await drafted(page, "again long", server);
     expect(LONG_CANDIDATES.map((candidate) => candidate.question.length)).toEqual([400, 400, 400]);
     await suggest(page, server, LONG_CANDIDATES);
@@ -416,7 +389,7 @@ test.describe("Try another question", () => {
 
   test("740x360, touch: each control of the open questions can be brought whole into sight", async ({ browser }) => {
     const page = await touchPage(browser, 740, 360);
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await drafted(page, "again short", server);
     await suggest(page, server);
     for (const target of [draftFrom(page, 0), draftFrom(page, 2), page.getByRole("button", { name: protocolAsk.ownWords }), close(page)]) {

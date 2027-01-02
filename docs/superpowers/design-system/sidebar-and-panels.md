@@ -41,7 +41,7 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
 
 | Aspect | Token / value |
 |---|---|
-| Background | `bg-[#fafafa] dark:bg-[#0c0c0c]` |
+| Background | `bg-sidebar` |
 | Border | `border-border/40` |
 | Header row | `h-12`: 48 px, its `border-b border-border/40` included, so it lines up with the top bar beside it. It leaves room for the pinned toggle (§1) by padding (`components/layout/pinRoom.ts`), and nothing else goes under it |
 | Footer | `border-t border-border/40`, padding `p-2` |
@@ -139,7 +139,7 @@ All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-f
 1. Wrap it in `<ResizablePanel id="<unique-id>" side="left|right" defaultWidth=... minWidth=... maxWidth=... snapCollapseAt=...>`.
 2. Add an entry to the table in §2.
 3. Pick a `⌘<letter>` toggle shortcut not already used.
-4. Use `<NavItem>` and `<SidebarSection>` for any nav inside it (or document why you can't).
+4. Use `<SidebarNavItem>` and `<SidebarSection>` for any nav inside it (or document why you can't).
 5. Reference this file in your component's top-of-file comment.
 
 

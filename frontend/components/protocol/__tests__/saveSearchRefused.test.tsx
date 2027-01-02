@@ -63,8 +63,8 @@ function open({strategy = strategyRead(blocksStrategy(word('asthma'))), text = T
   const protocol = createProtocolServer({review_title: 'Stored title', search_strategy: text, ...values});
   protocol.query.read = query ?? protocolQueryRead(text ? {origin: 'typed', protocol_text: text} : {});
   protocol.search.strategy = () => api.stored;
-  renderSearch(STRATEGY_PATH, {protocol, queries: queryDefaultOptions.queries});
-  return {api, protocol, posts: protocol.search.posts};
+  const {landed} = renderSearch(STRATEGY_PATH, {protocol, queries: queryDefaultOptions.queries});
+  return {landed, api, protocol, posts: protocol.search.posts};
 }
 
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
@@ -376,13 +376,6 @@ describe('dates and languages typed by hand', () => {
     expect(sides(view, 'Search from')).toEqual(['1999-01-01', '2010-01-01']);
   });
 
-  it.each([undefined, null])('without protocol_fields nothing is asked: %s', async (protocol_fields) => {
-    const {posts} = open({...typedDate, strategy: {...strategy, protocol_fields}});
-    await saveNow();
-    await screen.findByText(SAVED);
-    expect(posts).toHaveLength(1);
-  });
-
   it('a limit the strategy no longer has is shown as Empty', async () => {
     const earlier = since('1999-01-01');
     const bare = strategyRead(blocksStrategy(word('asthma')), 2);
@@ -469,7 +462,7 @@ describe('a strategy that changed', () => {
   });
 
   it("a strategy that changed is sent again when only a colleague's edit reached the page meanwhile", async () => {
-    const {api, protocol, posts} = open({text: '', values: {[DATABASES]: ['A']}});
+    const {api, landed, protocol, posts} = open({text: '', values: {[DATABASES]: ['A']}});
     await ready();
     api.stored = theirs(blocksStrategy(word('asthma')));
     const {hold, release} = gate();
@@ -477,11 +470,14 @@ describe('a strategy that changed', () => {
     await saveNow();
     await waitFor(() => expect(posts).toHaveLength(1));
     protocol.externalWrite({[DATABASES]: ['Y']});
+    const asked = protocol.requests.length;
     await act(async () => void window.dispatchEvent(new Event('visibilitychange')));
-    await wait(50);
+    await waitFor(() => expect(protocol.requests.length).toBeGreaterThan(asked));
+    await landed();
+    const reads = api.gets;
     const answer = api.hold();
     await release();
-    await wait(50);
+    await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
     await act(async () => answer());
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(screen.queryByText(/^You edited the protocol/)).toBeNull();

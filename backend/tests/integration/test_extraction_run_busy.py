@@ -56,7 +56,6 @@ async def test_kickoff_on_consensus_run_is_409_run_busy(graph, monkeypatch, with
             sub=str(SEED.primary_profile),
             email="busy@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)

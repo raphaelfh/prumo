@@ -27,7 +27,7 @@ import {useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {editsOutsideSearches, holdsDraftBack, isUnstarted} from '@/lib/protocol/ledger';
+import {editsOutsideSearches, holdsDraftBack} from '@/lib/protocol/ledger';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraftState} from '@/services/protocolDraftService';
@@ -213,7 +213,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
     chosen.reset();
     const pressed = document.activeElement;
     // Over written fields no question could be acted on: the draft is not told to ask.
-    start.mutate(isUnstarted(doc.ledger.read) ? undefined : {own: true}, {
+    start.mutate(doc.ledger.read.is_unstarted ? undefined : {own: true}, {
       onSuccess: (answer) => {
         if (answer?.draft?.status === 'running') return;
         // Already over: no wait line comes, so nothing later may take the focus.

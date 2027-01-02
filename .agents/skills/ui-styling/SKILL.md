@@ -69,7 +69,7 @@ Status colors for domain buttons live in the domain component, not in `ui/button
 
 ## Responsive mechanics
 
-`frontend-ux` § 5 says how a screen should adapt; this is how to wire it. Breakpoints are Tailwind's defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536). Build mobile-first: the unprefixed class is the narrow case, prefixes layer upward, and there are no `max-*` prefixes in the codebase.
+`frontend-ux` § 5 says how a screen should adapt; this is how to wire it. Breakpoints are Tailwind's defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536). Build mobile-first: the unprefixed class is the narrow case, prefixes layer upward, and you add no new `max-<breakpoint>:` prefix.
 
 - **Container queries** for a component that adapts to its own width (a header in a resizable panel): mark the parent `@container` (or `@container/headerbar`) and prefix children `@md:`. Tailwind 4 supports them natively, which is why `RunHeader` reflows without a viewport breakpoint. Reach for this before a JS width hook.
 - **Width hooks** (`frontend/hooks/use-mobile.tsx`: `useIsMobile()` < 768, `useIsNarrow()` < 640) swap components (table → card list, sidebar → `MobileSidebar` sheet); they never toggle classes a prefix could.

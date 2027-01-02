@@ -185,14 +185,14 @@ describe('the state line', () => {
     expect(within(status).getAllByText(QUESTION)).toHaveLength(1);
   });
 
-  it('the previous web (404) leaves the workspace usable', async () => {
+  it('a 404 leaves the workspace usable', async () => {
     const {api, protocol} = open({
       document: blocksStrategy(word('asthma')),
       before: ({query}) => void (query.fail = () => refusal(404, 'NOT_FOUND')),
     });
     await line(UNREAD);
     await wait(1200);
-    // A missing route is not asked again by itself.
+    // It is not asked again by itself.
     expect(protocol.query.gets).toBe(1);
     await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'wheeze{Enter}');
     await waitFor(() => expect(api.puts).toHaveLength(1));

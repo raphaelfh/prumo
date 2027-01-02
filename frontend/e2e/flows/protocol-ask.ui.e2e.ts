@@ -1,7 +1,7 @@
 /**
  * "Which of these do you mean?" in a real browser: an idea that is vague ends with questions, and a
- * draft goes on from the one chosen, in the start box and above the document; a failed choice, the
- * previous API, a phone, both themes, and what only a browser can measure (the cut idea, the panel
+ * draft goes on from the one chosen, in the start box and above the document; a failed choice, a
+ * phone, both themes, and what only a browser can measure (the cut idea, the panel
  * that scrolls, where the focus is). No model runs: the draft route is answered here, and what a
  * draft would write goes in through the real protocol save. Every test makes its own project.
  *
@@ -100,7 +100,7 @@ async function insidePanel(panel: Locator, element: Locator): Promise<boolean> {
 
 /** The questions seeded, the document opened by hand, and the line above it closed. */
 async function documentWithQuestions(page: Page, idea: string, candidates: Candidate[], label: string) {
-  const server = await draftRoute(page, { asks: true });
+  const server = await draftRoute(page, { reading: true });
   server.seed(idea, candidates);
   const token = await loginViaUi(page);
   const projectId = await createProject(page, uniqueName(label));
@@ -115,7 +115,7 @@ test.describe("Which question do you mean", () => {
   test.use({ actionTimeout: 10_000 });
 
   test("an idea is read, asked about, and drafted from the second question, by keyboard alone", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     const { token, projectId } = await emptyProtocol(page, "ask keyboard");
     await tabTo(page, box(page));
     await page.keyboard.type(IDEA);
@@ -150,7 +150,7 @@ test.describe("Which question do you mean", () => {
   });
 
   test("change my idea and send it again; then the AI drafts from my own words", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     const { token, projectId } = await emptyProtocol(page, "ask change");
     await send(page, IDEA);
     await expect(readingLine(page)).toBeVisible();
@@ -183,7 +183,7 @@ test.describe("Which question do you mean", () => {
   });
 
   test("the document opened while the idea is read keeps what is typed, and offers the questions in a line", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await emptyProtocol(page, "ask meanwhile");
     await send(page, IDEA);
     await expect(readingLine(page)).toBeVisible();
@@ -211,7 +211,7 @@ test.describe("Which question do you mean", () => {
   });
 
   test("a choice that fails brings the questions back with the reason, and a reload keeps both", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     await emptyProtocol(page, "ask failed");
     await send(page, IDEA);
     await expect(readingLine(page)).toBeVisible();
@@ -233,18 +233,6 @@ test.describe("Which question do you mean", () => {
     expect(server.posts).toHaveLength(2);
   });
 
-  test("against the previous API the start sends two keys, and the draft lands", async ({ page }) => {
-    const server = await draftRoute(page);
-    const { token, projectId } = await emptyProtocol(page, "ask previous");
-    await send(page, IDEA);
-    await expect(waitLine(page)).toBeFocused();
-    await expect(readingLine(page)).toHaveCount(0);
-    expect(server.posts.map((post) => Object.keys(post).sort())).toEqual([["request_id", "text"]]);
-    await finishDraft(page, server, token, projectId);
-    await expect(doneLine(page)).toBeFocused();
-    await expect(title(page)).toHaveValue(DRAFTED.review_title);
-  });
-
   for (const { name, width, height } of [
     { name: "360px", width: 360, height: 740 },
     { name: "wide", width: 1440, height: 900 },
@@ -252,7 +240,7 @@ test.describe("Which question do you mean", () => {
     test(`${name}, touch, light and dark: the questions, the open line and a failed choice`, async ({ browser }) => {
       test.slow();
       const page = await touchPage(browser, width, height);
-      const server = await draftRoute(page, { asks: true });
+      const server = await draftRoute(page, { reading: true });
       server.seed(IDEA, CANDIDATES);
       await loginViaUi(page);
       const projectId = await createProject(page, uniqueName(`ask fits ${name}`));
@@ -290,7 +278,7 @@ test.describe("Which question do you mean", () => {
 
   test("360px, touch: a question's button is on the first screen, and its reviews are closed until asked for", async ({ browser }) => {
     const page = await touchPage(browser, 360, 740);
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     server.seed(IDEA, CANDIDATES);
     await loginViaUi(page);
     const projectId = await createProject(page, uniqueName("ask reviews"));
@@ -332,7 +320,7 @@ test.describe("Which question do you mean", () => {
   });
 
   test("a long idea shows three lines, and the rest on demand, also after a resize", async ({ page }) => {
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     server.seed(MIDDLING_IDEA, CANDIDATES);
     await emptyProtocol(page, "ask fold");
     const idea = page.getByText(MIDDLING_IDEA, { exact: true });
@@ -413,7 +401,7 @@ test.describe("Which question do you mean", () => {
 
   test("360px: long words and three 400-character questions stay inside the page", async ({ browser }) => {
     const page = await touchPage(browser, 360, 740);
-    const server = await draftRoute(page, { asks: true });
+    const server = await draftRoute(page, { reading: true });
     server.seed(LONG_IDEA, LONG_CANDIDATES);
     await loginViaUi(page);
     const projectId = await createProject(page, uniqueName("ask long"));

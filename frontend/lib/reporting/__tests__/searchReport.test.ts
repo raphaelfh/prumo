@@ -36,7 +36,7 @@ const strategy = (over: Partial<Strategy> = {}): Strategy => ({
   peer_review: null,
   ...over,
 });
-const identified = (over: Partial<ReportSource> = {}): ReportSource => ({source: 'embase', count: 812, ...over});
+const identified = (over: Partial<ReportSource> = {}): ReportSource => ({source: 'embase', count: 812, unsearched_count: 0, ...over});
 const OTHER_METHODS_GAP = 'Other methods: add what was done, and when.';
 
 describe('one search', () => {
@@ -402,8 +402,8 @@ describe('gaps', () => {
   });
 });
 
-it('the sections stand in their order, and an older server may leave optional fields out', () => {
-  const report = build({identified: [{source: 'pubmed', count: 4}], searches: [pubmedRun()], databases: ['Scopus']});
+it('the sections stand in their order', () => {
+  const report = build({identified: [identified({source: 'pubmed', count: 4})], searches: [pubmedRun()], databases: ['Scopus']});
   expect(report.sections.map(({id}) => id)).toEqual(['sources', 'planned', 'strategy', 'other', 'ai']);
   expect(report.closing).toBe('Deduplication: see the Methods text and the PRISMA flow diagram.');
   expect(JSON.stringify(report)).not.toMatch(/undefined|NaN|Invalid|\{\{/);

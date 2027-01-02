@@ -18,10 +18,6 @@ from celery import Task
 from app.core.logging import get_logger
 from app.llm.errors import is_transient_llm_error
 from app.services.extraction_errors import ExtractionTaskError, classify_extraction_error
-
-# Module-level on purpose: this is the patchable seam the task tests pin
-# (``extraction_tasks.resolve_engine_for_run``).
-from app.services.run_engine_freeze import resolve_engine_for_run
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
 
@@ -60,7 +56,8 @@ def run_section_extraction_task(
     payload_json: dict[str, Any],
     user_id: str,
     trace_id: str | None = None,
-    attempt_id: str | None = None,
+    *,
+    attempt_id: str,
 ) -> dict[str, Any]:
     """Run AI section extraction from a serialised SectionExtractionRequest.
 
@@ -74,6 +71,8 @@ def run_section_extraction_task(
             (camelCase aliases accepted — Pydantic parses them).
         user_id: User UUID owning the run.
         trace_id: Optional trace ID forwarded from the originating request.
+        attempt_id: The ``ExtractionAttempt`` this delivery runs. Its stored
+            payload, owner and engine are what the run uses.
 
     Returns:
         Normalised result dict.  Shape depends on the branch:
@@ -98,6 +97,7 @@ def run_section_extraction_task(
         from app.services.article_read_service import ArticleRemovedDuplicateError
         from app.services.engine_credentials import resolve_engine_credentials
         from app.services.extraction_batch_service import agent_batch_for_attempt
+        from app.services.run_engine_freeze import read_attempt_engine, validate_attempt_engine
         from app.worker._session import worker_engine, worker_session
 
         async with worker_engine() as db_engine, worker_session(db_engine) as session:
@@ -115,44 +115,15 @@ def run_section_extraction_task(
                     **{k: v for k, v in payload_json.items() if k != "pdf_text"}
                 )
 
-                # Attempt 0 is the HUMAN kickoff (one enqueue site — the
-                # endpoint); every later attempt is a Celery retry, which
-                # re-enters HERE with the same payload. Hence the flag is
-                # derived at this line and never rides IN the payload:
-                # ``self.retry`` replays kwargs, so a payload flag would
-                # re-pin on exactly the attempts that must not.
-                repin = self.request.retries == 0
-
-                # C1b ordering (panel, security): settle the engine FIRST,
-                # then resolve the key for it. A retry that keyed for the
-                # manager's NEW provider while running the pinned one gets a
-                # spurious MissingLLMKeyError and a key_scope recorded
-                # against a provider that never ran. The kicker's id decides
-                # whose engine and whose key.
-                if attempt_id is not None:
-                    from app.services.run_engine_freeze import (
-                        read_attempt_engine,
-                        validate_attempt_engine,
-                    )
-
-                    engine = await read_attempt_engine(session, UUID(attempt_id))
-                    await validate_attempt_engine(session, engine, UUID(user_id))
-                else:
-                    engine = await resolve_engine_for_run(
-                        session,
-                        run_id=request.run_id,
-                        project_id=request.project_id,
-                        repin=repin,
-                        user_id=UUID(user_id),
-                    )
+                # The attempt's frozen engine, then the key for it: a retry
+                # re-enters here and stays on the engine of the first delivery.
+                engine = await read_attempt_engine(session, UUID(attempt_id))
+                await validate_attempt_engine(session, engine, UUID(user_id))
 
                 # An agent-started batch never runs on the deployment key —
-                # not through the ladder, the re-key, or build_model's own
-                # fallback. Re-derived per attempt (a retry replays kwargs).
-                allow_global_key = (
-                    attempt_id is None
-                    or await agent_batch_for_attempt(session, UUID(attempt_id)) is None
-                )
+                # not through the ladder or build_model's own fallback.
+                # Re-derived per delivery (a retry replays kwargs).
+                allow_global_key = await agent_batch_for_attempt(session, UUID(attempt_id)) is None
                 credentials = await resolve_engine_credentials(
                     session,
                     user_id=user_id,
@@ -166,19 +137,9 @@ def run_section_extraction_task(
                     user_id=user_id,
                     storage=storage,
                     trace_id=trace_id or self.request.id or "worker-missing-trace",
-                    llm_credentials=credentials,
-                    # F1: the provider these credentials were resolved FOR
-                    # (with their connection_id, the full identity). The
-                    # standalone branch (run_id=None) can still ADOPT the
-                    # coordinate's live run's pin inside the service — an
-                    # engine flip between pin and kickoff would pair these
-                    # credentials with an engine they do not fit, so the
-                    # service re-resolves when the adopted engine differs.
-                    # Under repin the service installs THIS engine instead of
-                    # adopting, so the re-key is a no-op on the kickoff path.
-                    key_provider=engine.provider,
-                    repin=repin,
-                    attempt_id=UUID(attempt_id) if attempt_id else None,
+                    attempt_id=UUID(attempt_id),
+                    engine=engine,
+                    credentials=credentials,
                     owns_transactions=True,
                     # Every model call writes a ledger row on its own
                     # connection to this task's engine, committed apart from
@@ -187,7 +148,7 @@ def run_section_extraction_task(
                     allow_global_key=allow_global_key,
                 )
 
-                res = await service.run_from_request(request, engine=engine)
+                res = await service.run_from_request(request)
 
                 await session.commit()
 
@@ -199,8 +160,7 @@ def run_section_extraction_task(
                         "successful_sections": res.successful_sections,
                         "failed_sections": res.failed_sections,
                         "total_suggestions_created": res.total_suggestions_created,
-                        # Per-section outcomes — enables legacy frontend flows to
-                        # reconstruct BatchSectionResult.sections from the job result.
+                        # Served as ``ExtractionJobResult.sections``.
                         "sections": [_api_section(s) for s in res.sections],
                     }
 
@@ -209,8 +169,7 @@ def run_section_extraction_task(
                     "mode": "single",
                     "extraction_run_id": res.extraction_run_id,
                     "suggestions_created": res.suggestions_created,
-                    # entity_type_id — enables legacy frontend flows to reconstruct
-                    # SingleSectionResult.entityTypeId from the job result.
+                    # Served as ``ExtractionJobResult.entity_type_id``.
                     "entity_type_id": res.entity_type_id,
                 }
 
@@ -226,9 +185,6 @@ def run_section_extraction_task(
                 raise
 
     async def execute() -> dict[str, Any]:
-        if attempt_id is None:
-            # Jobs queued before durable attempts retain their existing contract.
-            return await run()
         from app.services.extraction_attempt_service import ExtractionAttemptService
         from app.worker._session import worker_session
 

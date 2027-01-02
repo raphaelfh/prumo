@@ -4,7 +4,7 @@ import {buildFlow} from '@/lib/reporting/flow';
 import type {PrismaCountsRead} from '@/services/screeningService';
 
 const BASE: PrismaCountsRead = {
-  identified: [{source: 'pubmed', count: 12}],
+  identified: [{source: 'pubmed', count: 12, unsearched_count: 0}],
   identified_total: 12,
   duplicates_removed: 1,
   records_not_found: 0,
@@ -17,6 +17,8 @@ const BASE: PrismaCountsRead = {
   not_yet_screened: 0,
   screened_decided: 7,
   excluded: 3,
+  excluded_by_automation: 0,
+  kept_by_automation: 0,
   excluded_by_reason: [{reason: 'wrong population', count: 3}],
   excluded_reasons_differ: 0,
   excluded_without_reason: 0,
@@ -174,15 +176,20 @@ describe('buildFlow', () => {
     const c = {
       ...BASE,
       identified: [
-        {source: 'embase', count: 5},
-        {source: 'other', label: 'PsycINFO', count: 4},
+        {source: 'embase', count: 5, unsearched_count: 0},
+        {source: 'other', label: 'PsycINFO', count: 4, unsearched_count: 0},
       ],
     };
     expect(text(c, 'identification')).toContain('Embase: 5 | PsycINFO: 4 | Total');
     expect(buildFlow(c).alt[0]).toContain('Embase: 5. PsycINFO: 4');
   });
 
-  const identified = (rows: PrismaCountsRead['identified']): PrismaCountsRead => ({...BASE, identified: rows, identified_total: 99});
+  type Source = Omit<PrismaCountsRead['identified'][number], 'unsearched_count'>;
+  const identified = (rows: Source[]): PrismaCountsRead => ({
+    ...BASE,
+    identified: rows.map((row) => ({...row, unsearched_count: 0})),
+    identified_total: 99,
+  });
 
   it('groups the sources by kind once a search is logged', () => {
     const c = identified([
@@ -232,7 +239,7 @@ describe('buildFlow', () => {
   });
 
   const sourceRows = (name: string) => {
-    const c = {...BASE, identified: [{source: 'other', label: name, count: 3}]};
+    const c = {...BASE, identified: [{source: 'other', label: name, count: 3, unsearched_count: 0}]};
     const flow = buildFlow(c);
     // Every line of the box but its total belongs to the one source.
     return {flow, rows: byId(c).identification.lines.slice(0, -1)};
@@ -295,10 +302,5 @@ describe('buildFlow before screening', () => {
     expect(text(before, 'removed')).toContain('Not screened in prumo: 7');
     expect(text(before, 'removed')).not.toContain('Other reasons');
     expect(buildFlow(before).alt.join(' ')).toContain('Not screened in prumo: 7');
-  });
-
-  it('without the field it reads as today', () => {
-    const {screening_began: _dropped, ...old} = BASE;
-    expect(text(old as PrismaCountsRead, 'removed')).toContain('Other reasons: 1');
   });
 });

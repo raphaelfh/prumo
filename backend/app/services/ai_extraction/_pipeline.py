@@ -16,7 +16,6 @@ from uuid import UUID
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.logging import get_logger
 from app.domain.evidence_block_refs import BlockRefIndex
 from app.infrastructure.parsing.base import ParsedBlock
@@ -44,11 +43,10 @@ from app.schemas.prompt_composition import TemplateVersionRef
 from app.services.ai_extraction.landing import ProposalLanding
 from app.services.ai_usage_metering import UsageContext, UsageSink, metered
 from app.services.article_read_service import hold_run_for_work
-from app.services.engine_credentials import EngineCredentials, rekey_for_adopted_engine
+from app.services.engine_credentials import EngineCredentials
 from app.services.extraction_prompt_input import PromptInputInfo, build_prompt_input
 from app.services.extraction_snapshot import entity_types_for_version
 from app.services.llm_field_filter import LlmFieldFilter, build_llm_field_filter
-from app.services.run_engine_freeze import freeze_run_engine, read_attempt_engine
 
 #: The settled reviewer decisions that protect a field from a re-run.
 _SETTLED = {
@@ -67,10 +65,9 @@ class Pipeline:
         user_id: str,
         storage: StorageAdapter,
         trace_id: str,
-        credentials: EngineCredentials | None,
-        key_provider: str | None,
-        repin: bool,
-        attempt_id: UUID | None,
+        engine: LlmTarget,
+        credentials: EngineCredentials,
+        attempt_id: UUID,
         owns_transactions: bool,
         llm: StructuredCall,
         usage_sink: UsageSink,
@@ -87,9 +84,9 @@ class Pipeline:
         #: Every model call is metered into the usage ledger.
         self.llm = metered(llm, usage_sink, self._usage_context)
         self.logger = get_logger("AiExtraction")
-        self.credentials = credentials or EngineCredentials(None, None, None, None, None)
-        self._key_provider = key_provider
-        self._repin = repin
+        #: The attempt's frozen engine, and the credentials resolved for it.
+        self.engine = engine
+        self.credentials = credentials
         self._owns_transactions = owns_transactions
         #: False for an agent-started batch: no rung reaches the deployment key.
         self._allow_global_key = allow_global_key
@@ -100,9 +97,6 @@ class Pipeline:
         self.landing = ProposalLanding(
             db, user_id=user_id, trace_id=trace_id, owns_transactions=owns_transactions
         )
-        # The env-default candidate until a caller passes a resolved engine;
-        # ``adopt_frozen_engine`` rebinds it to the run's pin before any call.
-        self.engine = LlmTarget(provider=settings.LLM_PROVIDER, model=settings.LLM_DEFAULT_MODEL)
         #: Assembly of the run's article text (anchor blocks, truncation,
         #: source file) — set once per run by :meth:`assemble_prompt_text`.
         self.prompt_input: PromptInputInfo | None = None
@@ -119,8 +113,7 @@ class Pipeline:
         self._template_versions: dict[UUID, TemplateVersionRef] = {}
 
     def _usage_context(self) -> UsageContext:
-        """Read per model call: the run, the adopted engine and the
-        re-keyed credentials all settle after the pipeline is built."""
+        """Read per model call: the run settles after the pipeline is built."""
         run = self.current_run
         scope = self.credentials.key_scope
         return UsageContext(
@@ -156,50 +149,18 @@ class Pipeline:
     def anchor_content_version(self) -> int | None:
         return self.prompt_input.content_version if self.prompt_input else None
 
-    async def adopt_frozen_engine(
-        self, run_id: UUID, candidate: LlmTarget, project_id: UUID
-    ) -> str:
-        """Freeze-or-read the run's engine, adopt it, return its model.
+    async def record_engine(self, run_id: UUID) -> None:
+        """Write the attempt's engine on the run, before any external work.
 
-        Adoption can settle on a DIFFERENT engine than the caller resolved
-        credentials for (the run's pin wins — the standalone path REUSES the
-        coordinate's live run, whose pin can predate a manager's engine
-        flip). ``rekey_for_adopted_engine`` owns the identity check and hands
-        back a WHOLE credential; storing the provider keeps a later adoption
-        from double-keying. Under ``repin`` the freeze installs ``candidate``,
-        so adoption is a no-op. An attempt's own frozen engine always wins.
+        The run row names the engine of its last attempt; each proposal keeps
+        its own record. An agent batch builds the model here too, so a refused
+        deployment key fails the whole request (MISSING_API_KEY stops the
+        batch) — the section loops would record it per section and report a
+        generic failure.
         """
-        if self.attempt_id is not None:
-            self.engine = await read_attempt_engine(self.db, self.attempt_id)
-            await freeze_run_engine(self.runs, run_id, self.engine, repin=True)
-        else:
-            self.engine = await freeze_run_engine(self.runs, run_id, candidate, repin=self._repin)
-        rekeyed = await rekey_for_adopted_engine(
-            self.db,
-            user_id=self.user_id,
-            project_id=project_id,
-            engine=self.engine,
-            current=self.credentials,
-            keyed_for=self._key_provider,
-            allow_global_key=self._allow_global_key,
-        )
-        if rekeyed is not None:
-            self.credentials = rekeyed
-            self._key_provider = self.engine.provider
-            self.logger.info(
-                "section_extraction_rekeyed_for_pinned_engine",
-                trace_id=self.trace_id,
-                provider=self.engine.provider,
-                connection_id=self.engine.connection_id,
-                key_scope=rekeyed.key_scope.value if rekeyed.key_scope is not None else None,
-            )
+        await self.runs.record_engine(run_id, self.engine.model_dump())
         if not self._allow_global_key:
-            # Agent batch: build the model now, so a refused deployment key
-            # fails the whole request (MISSING_API_KEY stops the batch) before
-            # any external work — the section loops would record it per
-            # section and report a generic failure.
             self.wire_model()
-        return self.engine.model
 
     async def before_external_work(self) -> None:
         """Before storage, parsing and every paid step: refuse an article that
@@ -231,7 +192,7 @@ class Pipeline:
             allow_global_key=self._allow_global_key,
         )
 
-    async def assemble_prompt_text(self, article_id: UUID, model: str) -> str:
+    async def assemble_prompt_text(self, article_id: UUID) -> str:
         """Budgeted block-markdown prompt input; keeps its assembly info.
 
         Storage download and parsing are external work: the run row the entry
@@ -242,7 +203,7 @@ class Pipeline:
             article_files=self.article_files,
             storage=self.storage,
             article_id=article_id,
-            model=model,
+            model=self.engine.model,
             logger=self.logger,
             user_id=self.user_id,
             trace_id=self.trace_id,

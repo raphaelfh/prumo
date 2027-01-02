@@ -153,6 +153,22 @@ async def test_every_reader_agrees_on_a_created_at_tie(
     )
 
 
+async def test_an_article_of_another_project_resolves_to_no_run(
+    db_session: AsyncSession, aid: UUID
+) -> None:
+    """The project is part of the coordinate: another one reads back no run id."""
+    run_id = await _run(db_session, aid, stage=EXTRACT, minute=0)
+
+    async def resolved(project_id: UUID) -> dict[UUID, UUID]:
+        runs = await _resolver(db_session).resolve_by_article(
+            project_id=project_id, template_id=SEED.primary_template, article_ids=[aid]
+        )
+        return {article: run.id for article, run in runs.items()}
+
+    assert await resolved(SEED.primary_project) == {aid: run_id}
+    assert await resolved(SEED.secondary_project) == {}
+
+
 # --------------------------------------------------------------------------
 # Writers
 # --------------------------------------------------------------------------

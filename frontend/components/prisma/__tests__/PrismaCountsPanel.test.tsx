@@ -53,10 +53,13 @@ const COUNTS = {
   externally_selected: 0,
   selected_outside: 0,
   selected_outside_groups: [],
+  screening_began: true,
   screened: 3,
   not_yet_screened: 0,
   screened_decided: 3,
   excluded: 2,
+  excluded_by_automation: 0,
+  kept_by_automation: 0,
   excluded_by_reason: [{reason: 'Not ML', count: 1}],
   excluded_reasons_differ: 1,
   excluded_without_reason: 0,
@@ -97,10 +100,13 @@ const EMPTY = {
   externally_selected: 0,
   selected_outside: 0,
   selected_outside_groups: [],
+  screening_began: true,
   screened: 0,
   not_yet_screened: 0,
   screened_decided: 0,
   excluded: 0,
+  excluded_by_automation: 0,
+  kept_by_automation: 0,
   excluded_by_reason: [],
   excluded_reasons_differ: 0,
   excluded_without_reason: 0,
@@ -198,16 +204,6 @@ describe('PrismaCountsPanel', () => {
     renderPanel();
     expect(await screen.findByRole('row', {name: 'Not yet screened 4'})).toBeInTheDocument();
     expect(screen.queryByText('No records screened yet')).toBeNull();
-  });
-
-  it.each([
-    ['the counts without the row', COUNTS, 'Records screened'],
-    ['the empty state', EMPTY, 'No records screened yet'],
-  ])('shows %s when an older server sends no "Not yet screened"', async (_, counts, shown) => {
-    server.use(http.get(PRISMA_URL, () => ok({...counts, not_yet_screened: undefined})));
-    renderPanel();
-    expect(await screen.findByText(shown)).toBeInTheDocument();
-    expect(screen.queryByText('Not yet screened')).toBeNull();
   });
 
   const EXTERNAL = {

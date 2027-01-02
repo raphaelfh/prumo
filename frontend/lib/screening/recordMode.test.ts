@@ -140,11 +140,6 @@ describe('recordMode', () => {
   ])('read only: %s', (_case, overrides, cfg, sentence) => {
     expect(recordMode(read(overrides), cfg)).toEqual({is: 'read_only', sentence});
   });
-
-  it('reads the old counts where the API does not say who decides', () => {
-    const old = config({reviewer_count: 2});
-    expect(recordMode(read({status: 'awaiting_others', my_decision: mine}), old)).toMatchObject({sentence: TWO_PEOPLE});
-  });
 });
 
 const PDF = {hasPdf: true};

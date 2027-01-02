@@ -1,9 +1,9 @@
 /**
  * The final mark in a real browser, on the real API and database: marking with open fields, recording
  * an amendment, withdrawing, two managers at once, a field that clashes while an amendment is being
- * recorded, a reviewer, the previous API, a final protocol emptied by a restore, where the focus goes,
+ * recorded, a reviewer, a final protocol emptied by a restore, where the focus goes,
  * the changes scrolled by keyboard, the bar at every width, by mouse and by touch, and a phone.
- * Only the previous API and the longest label are answered here. Every test makes its own project.
+ * Only the longest label is answered here. Every test makes its own project.
  *
  * Runs in `local-ui`.
  */
@@ -14,13 +14,9 @@ import {
   ALERT,
   box,
   DIALOG,
-  draftButton,
-  draftRoute,
   type Fields,
-  finishDraft,
   LONG_WORD,
   MENU,
-  openProtocol,
   PAGE,
   saveFields,
   setTheme,
@@ -28,8 +24,7 @@ import {
   violations,
 } from "../_fixtures/draft-route";
 import { REVIEWER_B_EMAIL, REVIEWER_C_EMAIL } from "../_fixtures/fixture-ids";
-import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
-import { loginViaUi } from "../_fixtures/auth";
+import { made, removeMade } from "../_fixtures/new-project";
 import { expectFitsPhone, settled, touchPage } from "../_fixtures/phone";
 import {
   beginScreening,
@@ -262,35 +257,6 @@ test.describe("The final mark", () => {
     await expectOnlyExports(reader);
     await versionsButton(reader).click();
     await expect(marksIn(reader)).toHaveText([/^Marked as final by /]);
-  });
-
-  test("against the previous API the page is that of before, and a draft and a save work", async ({ page }) => {
-    const server = await draftRoute(page, { marks: false });
-    const token = await loginViaUi(page);
-    const projectId = await createProject(page, uniqueName("final previous"));
-    const seat = { page, token, projectId };
-    await openProtocol(page);
-    await box(page).fill("telehealth diabetes");
-    await draftButton(page).click();
-    await expect.poll(() => server.posts.length).toBe(1);
-    await finishDraft(page, server, token, projectId);
-    await expect(title(page)).toHaveValue("Drafted title");
-    await expect(markButton(page)).toHaveCount(0);
-
-    // Final and changed since: the real API would put a label and a button here.
-    await mark(seat, "final");
-    await title(page).fill("Saved against the previous API");
-    await saveOnPage(page);
-    await page.reload();
-    await expect(title(page)).toHaveValue("Saved against the previous API", { timeout: 30_000 });
-    expect((await stored(seat)).marks!.final!.changed).toEqual(["review_title"]);
-    await expect(label(page)).toHaveCount(0);
-    await expect(markButton(page)).toHaveCount(0);
-    await expect(amendButton(page)).toHaveCount(0);
-    await expectOnlyExports(page);
-    await versionsButton(page).click();
-    await expect(versionsDialog(page).getByRole("list", { name: "Versions" })).toContainText("Edited");
-    await expect(marksIn(page)).toHaveCount(0);
   });
 
   /** A has typed over the title, B saved it meanwhile, and A's amendment is refused. */

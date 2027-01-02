@@ -27,7 +27,7 @@ const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
 const TICK = 'AI also reads every article';
 const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 const withAi = (match: boolean) =>
-  config({can_manage: true, exclusion_reasons: ['Animal study'], ai: {title_abstract: {match}}} as Partial<ScreeningConfigRead>);
+  config({can_manage: true, exclusion_reasons: ['Animal study'], ai: {title_abstract: {match, shows: 'after', checking: false, accepted: false}}});
 
 function show({cfg = withAi(false), match = false, shows = 'after', inclusion = ['Adults']} = {}) {
   const seen = {previews: [] as unknown[], saves: [] as unknown[], refuse: null as (() => Response) | null};
@@ -127,9 +127,11 @@ describe('the AI in Who decides', () => {
   it('without a criterion the tick is off and says why', async () => {
     const ai = serveAi();
     show({cfg: {...withAi(false), exclusion_reasons: []}, inclusion: []});
-    const link = await screen.findByRole('link', {name: 'Include and exclude criteria'});
-    expect(link).toHaveAttribute('href', '/projects/p1?tab=protocol&section=eligibility');
-    expect(screen.getByText('Write at least one criterion first.')).toBeVisible();
+    // Under the tick, and under AI first.
+    const links = await screen.findAllByRole('link', {name: 'Include and exclude criteria'});
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/projects/p1?tab=protocol&section=eligibility');
+    for (const why of screen.getAllByText('Write at least one criterion first.')) expect(why).toBeVisible();
     await userEvent.click(await tick());
     expect(await tick()).not.toBeChecked();
     expect(ai.asked).toEqual([]);
@@ -169,20 +171,6 @@ describe('the AI in Who decides', () => {
     expect(seen.saves[0]).not.toHaveProperty('title_abstract_ai');
   });
 
-  it.each([[undefined], [null]])('with an old API nothing about AI is drawn or sent (%s)', async (aiField) => {
-    const ai = serveAi();
-    const seen = show({cfg: {...withAi(false), ai: aiField} as ScreeningConfigRead});
-    const user = userEvent.setup();
-    await user.click((await screen.findAllByRole('radio', {name: /^Two people decide/}))[0]);
-    expect(screen.queryByText(/\bAI\b/)).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    await waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
-    await user.click(save());
-    await waitFor(() => expect(seen.saves).toHaveLength(1));
-    expect(seen.saves[0]).not.toHaveProperty('title_abstract_ai');
-    expect(ai.asked).toEqual([]);
-  });
-
   it('who does not manage reads it as a sentence', () => {
     const {rerender} = render(<WhoDecidesRead projectId="p1" config={{...withAi(true), can_manage: false}} />);
     expect(screen.getByText(TICK)).toBeVisible();
@@ -195,7 +183,7 @@ describe('the AI in Who decides', () => {
 describe('one person, AI first', () => {
   const FIRST = 'One person, AI first';
   const chosen = (match: boolean, shows: 'before' | 'after') =>
-    ({...withAi(match), ai: {title_abstract: {match, shows}}, title_abstract_decides: 'one_person'}) as ScreeningConfigRead;
+    ({...withAi(match), ai: {title_abstract: {match, shows, checking: false, accepted: false}}, title_abstract_decides: 'one_person'}) satisfies ScreeningConfigRead;
   const line = (name: string) => within(screen.getByRole('radiogroup', {name: 'Who decides: title and abstract'})).getByRole('radio', {name});
   const first = async () => {
     await screen.findByRole('radio', {name: FIRST});
@@ -273,13 +261,6 @@ describe('one person, AI first', () => {
     show({cfg: {...chosen(false, 'after'), exclusion_reasons: []}, inclusion: []});
     await waitFor(async () => expect(await first()).toBeDisabled());
     expect(await first()).toHaveAccessibleDescription('Write at least one criterion first.');
-  });
-
-  it('a server that does not know it is not offered it', async () => {
-    serveAi();
-    show();
-    await tick();
-    expect(screen.queryByRole('radio', {name: FIRST})).toBeNull();
   });
 
   it('a member reads the same words', () => {

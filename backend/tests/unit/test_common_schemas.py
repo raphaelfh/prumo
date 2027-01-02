@@ -1,9 +1,8 @@
 """Unit tests for app.schemas.common.
 
 Pure Pydantic validation tests: no DB, no async, no fixtures.
-Covers the generic ApiResponse/PaginatedResponse envelopes (a recurring
-wire-shape drift incident class), ErrorDetail, the ApiErrorCode StrEnum,
-and HealthResponse defaults.
+Covers the generic ApiResponse envelope (a recurring wire-shape drift
+incident class), ErrorDetail and the ApiErrorCode StrEnum.
 """
 
 import pytest
@@ -13,8 +12,6 @@ from app.schemas.common import (
     ApiErrorCode,
     ApiResponse,
     ErrorDetail,
-    HealthResponse,
-    PaginatedResponse,
 )
 
 
@@ -37,7 +34,6 @@ class TestApiErrorCode:
         names = {member.name for member in ApiErrorCode}
         assert {
             "VALIDATION_ERROR",
-            "AUTHENTICATION_ERROR",
             "AUTHORIZATION_ERROR",
             "FORBIDDEN",
             "NOT_FOUND",
@@ -45,8 +41,6 @@ class TestApiErrorCode:
             "RATE_LIMIT_EXCEEDED",
             "SERVICE_UNAVAILABLE",
             "EXTERNAL_SERVICE_ERROR",
-            "AI_EXTRACTION_ERROR",
-            "PDF_PROCESSING_ERROR",
             "UNEXPECTED_ERROR",
             "HTTP_ERROR",
         } <= names
@@ -154,65 +148,3 @@ class TestApiResponseDirectConstruction:
     def test_ok_required(self) -> None:
         with pytest.raises(ValidationError):
             ApiResponse[str]()  # type: ignore[call-arg]
-
-
-class TestPaginatedResponse:
-    def _resp(self, total: int, page_size: int) -> PaginatedResponse[str]:
-        return PaginatedResponse[str](
-            items=[],
-            total=total,
-            page=1,
-            page_size=page_size,
-            has_more=False,
-        )
-
-    def test_total_pages_zero_total(self) -> None:
-        assert self._resp(total=0, page_size=10).total_pages == 0
-
-    def test_total_pages_exact_multiple(self) -> None:
-        assert self._resp(total=20, page_size=10).total_pages == 2
-
-    def test_total_pages_rounds_up_on_remainder(self) -> None:
-        # ceil(21 / 10) == 3
-        assert self._resp(total=21, page_size=10).total_pages == 3
-
-    def test_total_pages_single_partial_page(self) -> None:
-        assert self._resp(total=1, page_size=10).total_pages == 1
-
-    def test_total_pages_formula_matches_ceil_div(self) -> None:
-        for total, page_size, expected in [
-            (0, 5, 0),
-            (5, 5, 1),
-            (6, 5, 2),
-            (99, 10, 10),
-            (100, 10, 10),
-            (101, 10, 11),
-        ]:
-            assert self._resp(total, page_size).total_pages == expected
-
-    def test_construction_with_inner_items(self) -> None:
-        resp = PaginatedResponse[_Inner](
-            items=[_Inner(name="a", count=1)],
-            total=1,
-            page=1,
-            page_size=25,
-            has_more=False,
-        )
-        assert resp.items[0].name == "a"
-        assert resp.total_pages == 1
-
-    def test_required_fields_enforced(self) -> None:
-        with pytest.raises(ValidationError):
-            PaginatedResponse[str](items=[], total=0, page=1)  # type: ignore[call-arg]
-
-
-class TestHealthResponse:
-    def test_defaults(self) -> None:
-        health = HealthResponse()
-        assert health.status == "healthy"
-        assert health.version == "0.1.0"
-
-    def test_overrides(self) -> None:
-        health = HealthResponse(status="degraded", version="9.9.9")
-        assert health.status == "degraded"
-        assert health.version == "9.9.9"

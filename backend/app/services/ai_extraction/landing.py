@@ -6,7 +6,7 @@ call:
 
 1. ``hold_run_for_work`` holds the article against a duplicate check, then
    ``open_run_for_write`` locks the run and gates its stage — once;
-2. authorization (an attempt's owner is still a project member) and the
+2. authorization (the owner is still a project member) and the
    assessor-owned exclusions frozen in the run's pinned version are re-read
    AFTER the external work, under the lock — a republish that re-pinned the
    run while the model ran is honoured, a live-only rules change is not;
@@ -18,9 +18,8 @@ call:
 
 The per-row rules that used to live in ``ExtractionProposalService`` live
 here and nowhere else: the ``human`` source refusal (ADR-0019 — humans write
-through ``/decisions``), the ADR-0016 disposition normalization, attempt
-idempotency (a replayed attempt finds its own rows) and, for a write without
-an attempt, value deduplication with an in-place verdict heal.
+through ``/decisions``), the ADR-0016 disposition normalization and attempt
+idempotency (a replayed attempt finds its own rows).
 
 :meth:`ProposalLanding.open_entry` is the same gate for the one write that
 precedes a field call: the instance of a repeating-group entry, written
@@ -57,11 +56,7 @@ from app.services.extraction_run_write import assert_on_coordinates, open_run_fo
 from app.services.extraction_snapshot import pinned_template_rules
 from app.services.llm_field_filter import LlmFieldFilter, llm_field_filter_of
 from app.services.run_engine_freeze import build_proposal_engine
-from app.services.value_semantics import (
-    disposition_to_marker,
-    is_disposition_candidate,
-    strip_verification,
-)
+from app.services.value_semantics import disposition_to_marker, is_disposition_candidate
 
 logger = get_logger(__name__)
 
@@ -123,10 +118,6 @@ _ARTICLE_REF_KEYS = {
 #: One ``passes_detail`` entry (``schemas.prompt_composition.PassDetail``).
 _PASS_DETAIL_KEYS = {"kind", "prompt_name", "prompt_version", "tokens", "request_ids"}
 
-#: The execution facts a verdict heal must carry with it; engine identity
-#: (provider/model/connection_id/key_scope/mode_requested) is never rewritten.
-_EXECUTION_KEYS = ("mode_executed", "passes")
-
 
 def _sanitize(snapshot: dict[str, Any] | None) -> dict[str, Any] | None:
     """Only server-built generation facts may enter proposal history."""
@@ -181,11 +172,11 @@ class SingletonSlot:
 class Generation:
     """How a batch of candidates was produced: the engine that ran, the
     section snapshot of the call (sanitized here), and the durable attempt
-    that owns it (``None`` for a job queued before attempts existed)."""
+    that owns it."""
 
     engine: LlmTarget
     snapshot: dict[str, Any] | None
-    attempt_id: UUID | None
+    attempt_id: UUID
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "snapshot", _sanitize(self.snapshot))
@@ -239,7 +230,7 @@ class ProposalLanding:
         _refuse_human(source)
         count = 0
         async with self._db.begin_nested():
-            locked, field_filter = await self._gate(run.id, generation.attempt_id)
+            locked, field_filter = await self._gate(run.id)
             kept = [
                 c
                 for c in candidates
@@ -279,7 +270,6 @@ class ProposalLanding:
         key_value: str,
         sort_order: int,
         fields: list[Any],
-        attempt_id: UUID | None,
     ) -> EntrySlot | None:
         """The instance of one identified entry, under the same gate as a landing.
 
@@ -288,7 +278,7 @@ class ProposalLanding:
         before the entry's field call (``before_external_work``).
         """
         async with self._db.begin_nested():
-            locked, field_filter = await self._gate(run.id, attempt_id)
+            locked, field_filter = await self._gate(run.id)
             kept = [
                 f for f in fields if (section.name, f.name) not in field_filter.excluded_coordinates
             ]
@@ -308,20 +298,17 @@ class ProposalLanding:
             )
         return EntrySlot(instance, created, kept)
 
-    async def _gate(
-        self, run_id: UUID, attempt_id: UUID | None
-    ) -> tuple[ExtractionRun, LlmFieldFilter]:
+    async def _gate(self, run_id: UUID) -> tuple[ExtractionRun, LlmFieldFilter]:
         """Lock + stage gate, then the post-external-work authorization and
         the exclusions of the LOCKED run's pinned version."""
         await hold_run_for_work(self._db, run_id)
         run = await open_run_for_write(self._db, run_id, expect=ExtractionRunStage.EXTRACT.only())
-        if attempt_id is not None:
-            member = await self._db.scalar(
-                text("SELECT public.is_project_member(:pid, :uid)"),
-                {"pid": str(run.project_id), "uid": self._user_id},
-            )
-            if not member:
-                raise AuthorizationError("Project membership is required for extraction")
+        member = await self._db.scalar(
+            text("SELECT public.is_project_member(:pid, :uid)"),
+            {"pid": str(run.project_id), "uid": self._user_id},
+        )
+        if not member:
+            raise AuthorizationError("Project membership is required for extraction")
         rules = (await pinned_template_rules(self._db, [run.version_id])).get(run.version_id, {})
         return run, llm_field_filter_of(rules)
 
@@ -370,34 +357,18 @@ class ProposalLanding:
     ) -> list[tuple[ProposalCandidate, ExtractionProposalRecord]]:
         """Append-only proposal rows; each COUNTED candidate with its row.
 
-        One read of the coordinate's prior rows serves every candidate. An
-        attempt's replay finds its own row (not counted, evidence not
-        re-attached). Without an attempt, an unchanged value re-uses the
-        latest row — the audit trail records value CHANGES — and still counts,
-        the contract jobs queued before attempts were written against.
+        One read of the attempt's own rows serves every candidate: a replay
+        finds its row (not counted, evidence not re-attached).
         """
         field_ids = [c.field_id for c in candidates]
         values = await self._normalized(candidates)
         provenance = build_proposal_engine(generation.snapshot, generation.engine)
-        attempt_id = generation.attempt_id
-        if attempt_id is not None:
-            prior = await self._proposals.for_attempt(
-                attempt_id, instance_id, field_ids, source.value
-            )
-        else:
-            prior = await self._proposals.latest_by_field(
-                run_id, instance_id, field_ids, source.value
-            )
+        landed_before = await self._proposals.fields_of_attempt(
+            generation.attempt_id, instance_id, field_ids, source.value
+        )
         landed: list[tuple[ProposalCandidate, ExtractionProposalRecord]] = []
         for candidate, proposed_value in zip(candidates, values, strict=True):
-            existing = prior.get(candidate.field_id)
-            if existing is not None and attempt_id is not None:
-                continue
-            if existing is not None and strip_verification(
-                existing.proposed_value
-            ) == strip_verification(proposed_value):
-                _heal_verdict(existing, proposed_value, provenance)
-                landed.append((candidate, existing))
+            if candidate.field_id in landed_before:
                 continue
             record = ExtractionProposalRecord(
                 run_id=run_id,
@@ -408,11 +379,11 @@ class ProposalLanding:
                 confidence_score=candidate.confidence_score,
                 rationale=candidate.rationale,
                 provenance=provenance,
-                extraction_attempt_id=attempt_id,
-                generation_snapshot=generation.snapshot if attempt_id is not None else None,
+                extraction_attempt_id=generation.attempt_id,
+                generation_snapshot=generation.snapshot,
             )
             self._db.add(record)
-            prior[candidate.field_id] = record
+            landed_before.add(candidate.field_id)
             landed.append((candidate, record))
         return landed
 
@@ -455,36 +426,6 @@ class ProposalLanding:
                 )
             )
         return values
-
-
-def _heal_verdict(
-    latest: ExtractionProposalRecord,
-    proposed_value: dict[str, Any],
-    provenance: dict[str, Any] | None,
-) -> None:
-    """Same value, but the verify verdict moved (a flip, or a heal after a
-    flaked pass): refresh the server-owned ANNOTATION in place — no new
-    audit row, the value did not change. An incoming value WITHOUT the
-    sibling (fast re-run / flaked verify) never clears a stored verdict.
-
-    The verdict and the execution record describe the SAME pass, so they
-    move together. Only a row WITHOUT a call snapshot heals: an attempt's row
-    is its immutable record (verdict, execution facts and ``passes_detail``
-    together), so a later write never claims a pass its snapshot lacks. Engine IDENTITY is deliberately not refreshed: the model
-    recorded here did produce this value, and a corroborating re-run under
-    a different engine is a separate fact (append-only, constitution §IX).
-    """
-    if latest.generation_snapshot is not None:
-        return
-    incoming = proposed_value.get("verification")
-    if incoming is None or incoming == latest.proposed_value.get("verification"):
-        return
-    latest.proposed_value = {**latest.proposed_value, "verification": incoming}
-    if provenance:
-        latest.provenance = {
-            **(latest.provenance or {}),
-            **{k: provenance[k] for k in _EXECUTION_KEYS if k in provenance},
-        }
 
 
 def _refuse_human(source: ExtractionProposalSource) -> None:

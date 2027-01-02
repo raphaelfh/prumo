@@ -9,11 +9,11 @@ import {describe, expect, it} from 'vitest';
 
 import {OverviewCards} from '@/components/overview/OverviewCards';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
-import {overviewFixture, phaseFixture} from '@/test/helpers/overviewFixtures';
+import {overviewFixture, phaseFixture, type OverviewOver} from '@/test/helpers/overviewFixtures';
 
 const withRouter = ({children}: {children: ReactElement}) => <MemoryRouter>{children}</MemoryRouter>;
 
-function renderCards(over: Partial<ProjectOverviewRead> = {}) {
+function renderCards(over: OverviewOver = {}) {
   return render(<OverviewCards data={overviewFixture(over)}/>, {wrapper: withRouter as never});
 }
 
@@ -31,7 +31,7 @@ const screeningWith = (personal: {to_screen: number; conflicts_for_you: number} 
   screening: {configured: true, title_abstract: phaseFixture({personal})},
 });
 
-const TA_AND_FT: Partial<ProjectOverviewRead> = {
+const TA_AND_FT: OverviewOver = {
   screening: {
     configured: true,
     title_abstract: phaseFixture({team: {enrolled: 9, decided: 5}, personal: {to_screen: 2, conflicts_for_you: 0}}),
@@ -57,7 +57,7 @@ describe('OverviewCards screening', () => {
   });
 
   it('says how many of the decided ones are the AI\'s, and nothing where there are none', () => {
-    const decidedBy = (ai?: number) =>
+    const decidedBy = (ai: number) =>
       renderCards({
         screening: {configured: true, title_abstract: phaseFixture({team: {enrolled: 9, decided: 5, decided_by_ai: ai}})},
       });
@@ -154,12 +154,11 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(screen.getByText(/· 7 to register$/)).toBeInTheDocument();
   });
 
-  it.each([0, undefined])('has no register line when to_register is %s', (toRegister) => {
-    // The previous API sends no key, although the generated type says it does.
-    renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 3, needed_total: 16, to_register: toRegister as number}});
+  it('has no register line when nothing is left to register', () => {
+    renderCards({protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing: 3, needed_total: 16, to_register: 0}});
 
     expect(screen.getByText('3 fields left')).toBeInTheDocument();
-    expect(screen.queryByText(/to register|undefined/)).toBeNull();
+    expect(screen.queryByText(/to register/)).toBeNull();
   });
 
   it('asks for eligibility criteria when the protocol has none', () => {
@@ -276,12 +275,6 @@ describe('OverviewCards references', () => {
     renderCards(references({duplicate_groups: 2}));
 
     expect(within(card('Articles')).getByText('2 groups of possible duplicates to compare')).toBeInTheDocument();
-  });
-
-  it('reads the previous API, which sends only how many articles there are', () => {
-    renderCards({references: {total: 40, removed_duplicates: 4} as never});
-
-    expect(numbers(card('Articles'))).toEqual(['40']);
   });
 });
 
@@ -477,7 +470,7 @@ describe('OverviewCards bars', () => {
 });
 
 describe('OverviewCards singular and plural counts', () => {
-  const cases: Array<[string, (n: number) => Partial<ProjectOverviewRead>, string, string]> = [
+  const cases: Array<[string, (n: number) => OverviewOver, string, string]> = [
     ['inclusion criteria', (n) => ({protocol: {inclusion_criteria: n, exclusion_reasons: 5, needed_missing: 0, needed_total: 16, to_register: 0}}), '1 inclusion criterion · 5 exclusion reasons', '2 inclusion criteria · 5 exclusion reasons'],
     ['exclusion reasons', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: n, needed_missing: 0, needed_total: 16, to_register: 0}}), '5 inclusion criteria · 1 exclusion reason', '5 inclusion criteria · 2 exclusion reasons'],
     ['fields left', (n) => ({protocol: {inclusion_criteria: 5, exclusion_reasons: 5, needed_missing: n, needed_total: 16, to_register: 0}}), '1 field left', '2 fields left'],

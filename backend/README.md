@@ -19,7 +19,7 @@ FastAPI service for prumo — the systematic-review platform.
 - **Celery + Redis** — background tasks (extraction, imports, exports).
 - **Gunicorn + UvicornWorker** — production server.
 - **Supabase** — Postgres + Auth + Storage (source of truth).
-- **OpenAI** (GPT-4o) and **Anthropic** (Claude) — LLM providers.
+- **OpenAI**, **Anthropic**, **Google** and **Ollama** — LLM providers; the models are listed in `app/llm/models/`.
 - **structlog** — structured logging with `trace_id`, `run_id`, `duration_ms`.
 
 ## Requirements
@@ -67,7 +67,7 @@ backend/
 | Prefix | Domain |
 | --- | --- |
 | `/api/v1/projects` | Project + member management, and the project-scoped article scope, RIS/PubMed imports, screening, studies, reporting and export routes |
-| `/api/v1/articles` | Article CRUD |
+| `/api/v1/articles` | Reads per article (finalized run, markdown, instance ids, suggestions, files) |
 | `/api/v1/zotero` | Zotero import |
 | `/api/v1/extraction` | Section extraction, batches and instances |
 | `/api/v1/runs` | HITL run lifecycle (proposals, decisions, consensus, publish) |

@@ -28,43 +28,6 @@ class SaveCredentialsRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
 
 
-class FetchItemsRequest(BaseModel):
-    """Request to fetch the items of a collection."""
-
-    collection_key: str = Field(..., alias="collectionKey", min_length=1)
-    limit: int = Field(default=100, ge=1, le=100)
-    start: int = Field(default=0, ge=0)
-
-    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
-
-
-class FetchAttachmentsRequest(BaseModel):
-    """Request to fetch the attachments of an item."""
-
-    item_key: str = Field(..., alias="itemKey", min_length=1)
-
-    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
-
-
-class DownloadAttachmentRequest(BaseModel):
-    """Request to download an attachment."""
-
-    attachment_key: str = Field(..., alias="attachmentKey", min_length=1)
-
-    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
-
-
-class ImportToProjectRequest(BaseModel):
-    """Request to import Zotero items into a project."""
-
-    project_id: str = Field(..., alias="projectId")
-    collection_key: str = Field(..., alias="collectionKey")
-    item_keys: list[str] = Field(default=[], alias="itemKeys")
-    import_pdfs: bool = Field(default=True, alias="importPdfs")
-
-    model_config = ConfigDict(populate_by_name=True, hide_input_in_errors=True)
-
-
 class SyncCollectionRequest(BaseModel):
     project_id: str = Field(..., alias="projectId")
     collection_key: str = Field(..., alias="collectionKey", min_length=1)
@@ -101,85 +64,6 @@ class SyncItemResultRequest(BaseModel):
 # =================== RESPONSE SCHEMAS ===================
 
 
-class ZoteroCreator(BaseModel):
-    """Author or creator in Zotero."""
-
-    creator_type: str = Field(alias="creatorType")
-    first_name: str | None = Field(default=None, alias="firstName")
-    last_name: str | None = Field(default=None, alias="lastName")
-    name: str | None = None  # For corporate authors
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class ZoteroItemData(BaseModel):
-    """Data of a Zotero item."""
-
-    key: str
-    version: int
-    item_type: str = Field(alias="itemType")
-    title: str | None = None
-    creators: list[ZoteroCreator] = []
-    abstract_note: str | None = Field(default=None, alias="abstractNote")
-    date: str | None = None
-
-    # Publication fields
-    publication_title: str | None = Field(default=None, alias="publicationTitle")
-    journal_abbreviation: str | None = Field(default=None, alias="journalAbbreviation")
-    volume: str | None = None
-    issue: str | None = None
-    pages: str | None = None
-
-    # Identifiers
-    doi: str | None = Field(default=None, alias="DOI")
-    issn: str | None = Field(default=None, alias="ISSN")
-    url: str | None = None
-
-    # Tags and notes
-    tags: list[dict[str, str]] = []
-
-    model_config = ConfigDict(populate_by_name=True, extra="allow")
-
-
-class ZoteroItem(BaseModel):
-    """Full Zotero item."""
-
-    key: str
-    version: int
-    library: dict[str, Any]
-    links: dict[str, Any] = {}
-    meta: dict[str, Any] = {}
-    data: ZoteroItemData
-
-    model_config = ConfigDict(extra="allow")
-
-
-class ZoteroCollection(BaseModel):
-    """Zotero collection."""
-
-    key: str
-    version: int
-    name: str
-    parent_collection: str | None = Field(default=None, alias="parentCollection")
-    num_items: int | None = Field(default=None, alias="numItems")
-    num_collections: int | None = Field(default=None, alias="numCollections")
-
-    model_config = ConfigDict(populate_by_name=True, extra="allow")
-
-
-class ZoteroAttachment(BaseModel):
-    """Zotero attachment."""
-
-    key: str
-    version: int
-    link_mode: str = Field(alias="linkMode")
-    content_type: str | None = Field(default=None, alias="contentType")
-    filename: str | None = None
-    title: str | None = None
-
-    model_config = ConfigDict(populate_by_name=True, extra="allow")
-
-
 class SaveCredentialsResponse(BaseModel):
     """Response for saving credentials."""
 
@@ -206,54 +90,11 @@ class ListCollectionsResponse(BaseModel):
     collections: list[dict[str, Any]]
 
 
-class FetchItemsResponse(BaseModel):
-    """Response for fetching items."""
-
-    items: list[dict[str, Any]]
-    total_results: int | None = None
-    has_more: bool = False
-
-
-class FetchAttachmentsResponse(BaseModel):
-    """Response for fetching attachments."""
-
-    attachments: list[dict[str, Any]]
-
-
-class DownloadAttachmentResponse(BaseModel):
-    """Attachment download response."""
-
-    base64: str
-    filename: str
-    content_type: str
-    size: int
-
-
-class ImportResult(BaseModel):
-    """Result of importing one item."""
-
-    zotero_key: str
-    article_id: str | None = None
-    success: bool
-    error: str | None = None
-    pdf_imported: bool = False
-
-
-class ImportToProjectResponse(BaseModel):
-    """Response for the project import."""
-
-    total_items: int
-    imported: int
-    failed: int
-    results: list[ImportResult]
-
-
 class SyncCollectionResponse(BaseModel):
     sync_run_id: str = Field(alias="syncRunId")
     status: str
     message: str
     search_run_id: str | None = Field(
-        default=None,
         alias="searchRunId",
         description="The search the import was saved under; null when it has none.",
     )
@@ -320,9 +161,6 @@ ZoteroActionData = (
     SaveCredentialsResponse
     | TestConnectionResponse
     | ListCollectionsResponse
-    | FetchItemsResponse
-    | FetchAttachmentsResponse
-    | DownloadAttachmentResponse
     | SyncCollectionResponse
     | SyncStatusResponse
     | SyncRetryFailedResponse

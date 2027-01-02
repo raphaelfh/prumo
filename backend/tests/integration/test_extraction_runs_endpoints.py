@@ -6,12 +6,10 @@ create -> proposal -> review -> consensus -> finalized and asserts
 that GET /runs/{id} returns the expected aggregate state including
 ``published_states`` with version=1.
 
-Auth: the conftest ``db_client`` fixture already overrides
-``get_current_user`` with ``TokenPayload(sub='test-user-id', ...)``.
-``get_current_user_sub`` will derive a stable UUIDv5 from that string
-for legacy compatibility, but FK to ``profiles`` would fail. We re-
-override ``get_current_user`` here to use a real profile UUID picked
-from the test database.
+Auth: the conftest ``db_client`` fixture overrides ``get_current_user``
+with a subject that has no profile, so every FK to ``profiles`` would
+fail. We re-override it here with a real profile UUID picked from the
+test database.
 """
 
 from collections.abc import AsyncGenerator
@@ -47,7 +45,6 @@ def _auth_as(profile_id: UUID) -> None:
             sub=str(profile_id),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override
@@ -96,7 +93,6 @@ async def auth_as_profile(
             sub=str(profile_id),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override_get_current_user

@@ -21,18 +21,18 @@ from tests.integration.helpers.shared_fixtures import make_project
 
 _TABLE = "public.protocol_drafts"
 
-#: Columns the previous API does not know; a row names one only when its test gives it.
-_NEW_COLUMNS = {
+#: Columns with a default, or that may be null: a row names one only when its test gives it.
+_OPTIONAL_COLUMNS = {
     "kind": ":kind",
     "question": "CAST(:question AS jsonb)",
     "choice": "CAST(:choice AS jsonb)",
 }
 
 
-def _insert_of(new: list[str]) -> TextClause:
-    """The previous API's insert, plus the ``new`` columns."""
-    names = "".join(f", {column}" for column in new)
-    values = "".join(f", {_NEW_COLUMNS[column]}" for column in new)
+def _insert_of(named: list[str]) -> TextClause:
+    """An insert of the columns a row must name, plus the ``named`` ones."""
+    names = "".join(f", {column}" for column in named)
+    values = "".join(f", {_OPTIONAL_COLUMNS[column]}" for column in named)
     return text(
         "INSERT INTO public.protocol_drafts "
         "(id, project_id, created_by, request_id, source, input_text, engine, prompt, "
@@ -59,7 +59,7 @@ async def _insert(db: AsyncSession, project_id: UUID, **over: Any) -> None:
         "snapshot": None,
     }
     params.update(over)
-    await db.execute(_insert_of([c for c in _NEW_COLUMNS if c in over]), params)
+    await db.execute(_insert_of([c for c in _OPTIONAL_COLUMNS if c in over]), params)
     await db.flush()
 
 
@@ -194,7 +194,7 @@ async def test_a_client_role_reads_nothing(db_session: AsyncSession, role: str) 
             await db_session.execute(text(f"SELECT count(*) FROM {_TABLE}"))
 
 
-async def test_a_row_of_the_previous_api_is_a_plain_draft(db_session: AsyncSession) -> None:
+async def test_a_row_that_names_no_kind_is_a_plain_draft(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await _insert(db_session, project_id)
     await _use(db_session, SEED.primary_profile)

@@ -305,22 +305,18 @@ class SearchListRead(BaseModel):
     can_review: bool = Field(
         description="Whether the caller may paste, log, run again and add files."
     )
-    # Always sent; the default only makes it optional in the generated type, for an older API.
     compared_with: Literal["protocol", "working"] | None = Field(
-        default_factory=lambda: None,
         description=(
             "What each row's strategy is compared with: the query in the protocol's text, or "
             "the working strategy; null when neither can be told."
         ),
     )
     unnamed_files: list[UnnamedFileRead] = Field(
-        default_factory=list,
         description="Files with records that no search stands for: imported with no source named, "
         "or under a search since withdrawn. Each one leaves the list once the same file is "
         "imported again with its source. A record is counted in one file only.",
     )
     unnamed_records: int = Field(
-        default_factory=lambda: 0,
         description="The other records with no search recorded: from Zotero or a list of PubMed "
         "IDs, or from a file imported before prumo kept what tells a file again. With those of "
         "the files they are all the records the counts have with no search recorded.",

@@ -1,7 +1,6 @@
 /**
  * The review frames in a real browser: a new project with no type, choosing Scoping by keyboard,
- * confirming an old default from two windows, searching for existing reviews, the page against the
- * previous API, a phone, and axe in both themes. Every test makes its own project. No outside site
+ * confirming an old default from two windows, searching for existing reviews, a phone, and axe in both themes. Every test makes its own project. No outside site
  * is opened: each is answered here with an empty page and its address recorded. No model runs.
  *
  * Runs in `local-ui`.
@@ -19,11 +18,7 @@ import { expectFitsPhone, settled } from "../_fixtures/phone";
 import { saveOnPage } from "../_fixtures/protocol-final";
 import { adminSelect, adminUpdate } from "../_fixtures/supabase-admin";
 
-type State = components["schemas"]["ProtocolDraftState"];
-type Start = components["schemas"]["ProtocolDraftStart"];
-
 const TITLE = "Has it been reviewed already?";
-const QUESTION = "In adults with heart failure, what has been studied about remote care?";
 const UNCONFIRMED = "Nobody has confirmed this yet";
 const ON_SAVE = "The elements and what is left follow the new type once you save.";
 const TERMS = '"heart failure" AND "telemonitoring"';
@@ -151,58 +146,6 @@ async function frameStates(page: Page, label: string, look: (state: string, root
   await moreDetails(page).click();
   await expect(page.getByRole("region", { name: "Comparator", exact: true })).toBeVisible();
   await look("board, with More details");
-}
-
-/** The draft route of one page: a start runs until the test ends it. */
-async function draftRoute(page: Page) {
-  const server = {
-    state: { engine_problem: null, engine: null, limit_until: null, draft: null, kept: null } as State,
-    posts: [] as Start[],
-  };
-  await page.route("**/api/v1/projects/*/protocol/draft", async (route) => {
-    const request = route.request();
-    const headers = {
-      "access-control-allow-origin": (await request.headerValue("origin")) ?? "*",
-      "access-control-allow-credentials": "true",
-    };
-    const posted = request.method() === "POST";
-    if (posted) {
-      const start = request.postDataJSON() as Start;
-      server.posts.push(start);
-      server.state = {
-        ...server.state,
-        draft: {
-          id: crypto.randomUUID(),
-          request_id: start.request_id,
-          status: "running",
-          source: "idea",
-          mine: true,
-          author_name: "E2E Owner",
-          created_at: new Date().toISOString(),
-          error_code: null,
-          version: null,
-          filled: [],
-          skipped: [],
-          input_text: null,
-        },
-      };
-    }
-    await route.fulfill({ status: posted ? 202 : 200, headers, json: { ok: true, data: server.state, trace_id: "e2e" } });
-  });
-  return server;
-}
-
-/** The protocol as the previous API reads and saves it: none of what announces the frames. */
-async function previousApi(page: Page): Promise<void> {
-  await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol$/, async (route) => {
-    if (!["GET", "PATCH"].includes(route.request().method())) return route.continue();
-    const response = await route.fetch();
-    const body = (await response.json()) as { data?: { review_type_chosen?: boolean; more_slots?: string[]; labels?: Record<string, string> } };
-    delete body.data?.review_type_chosen;
-    delete body.data?.more_slots;
-    delete body.data?.labels?.condition_studied;
-    await route.fulfill({ response, json: body });
-  });
 }
 
 test.describe("Review frames", () => {
@@ -343,56 +286,6 @@ test.describe("Review frames", () => {
     // Unsaved: nothing of it is stored.
     const [stored] = await adminSelect("projects", `id=eq.${projectId}&select=*`);
     expect(JSON.stringify(stored)).not.toContain("Where I looked");
-  });
-
-  test("against the previous API nothing new is offered, and drafting and saving work", async ({ page }) => {
-    const server = await draftRoute(page);
-    await previousApi(page);
-    const token = await loginViaUi(page);
-    const projectId = await createProject(page, uniqueName("frames previous"));
-    await adminUpdate("projects", `id=eq.${projectId}`, { review_type: "diagnostic" });
-    await page.goto(documentUrl(projectId));
-    await page.getByLabel("Your question or idea").fill(QUESTION, { timeout: 30_000 });
-    await page.getByRole("button", { name: "Draft my protocol" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Drafting your protocol." })).toBeVisible();
-    expect(server.posts.map((post) => post.text)).toEqual([QUESTION]);
-
-    // What the run does when it succeeds, written through the real save; then the draft is done.
-    const url = `${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/protocol`;
-    const headers = authHeaders(token, createTraceId("e2e-frames"));
-    const read = await page.request.get(url, { headers });
-    expect(read.ok(), await read.text()).toBe(true);
-    const fields = { review_title: "Drafted title", condition_studied: "Heart failure" };
-    const saved = await page.request.patch(url, { headers, data: { base_version: (await read.json()).data.base_version, fields } });
-    expect(saved.ok(), await saved.text()).toBe(true);
-    server.state = {
-      ...server.state,
-      draft: { ...server.state.draft!, status: "done", version: (await saved.json()).data.version, filled: Object.keys(fields) },
-    };
-
-    await expect(page.getByLabel("Title", { exact: true })).toHaveValue(fields.review_title);
-    await expect(page.getByLabel("Condition", { exact: true })).toHaveValue(fields.condition_studied);
-    const nothingNew = async () => {
-      await expect(similar(page)).toBeVisible();
-      await expect(block(page)).toHaveCount(0);
-      await expect(page.getByText(UNCONFIRMED)).toHaveCount(0);
-      // All six elements in view, under the diagnostic review's names.
-      for (const label of ["Population", "Index test", "Reference standard", "Outcome(s)", "Timing", "Setting and intended use"]) {
-        await expect(page.getByLabel(label, { exact: true })).toBeVisible();
-      }
-      await expect(page.getByLabel("Target condition")).toHaveCount(0);
-    };
-    await nothingNew();
-    await typeField(page).click();
-    await expect(page.getByRole("option")).toHaveCount(6);
-    await expect(page.getByRole("option", { name: "Scoping review" })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-
-    await page.getByLabel("Title", { exact: true }).fill("Saved by hand");
-    await saveOnPage(page);
-    await expect(page.getByText(/^Saved as v\d+$/)).toBeVisible();
-    await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Saved by hand");
-    await nothingNew();
   });
 
   test("a phone: no sideways scroll, 44px targets", async ({ browser }) => {

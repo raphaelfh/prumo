@@ -135,19 +135,13 @@ type StartHow =
 async function sendDraft(queryClient: QueryClient, projectId: string, userId: string | undefined, how: StartHow) {
   const options = readOptions(queryClient, projectId, userId);
   const {queryKey} = options;
-  // The previous API sends no `asks`, and refuses the keys that come with it.
-  const asks = queryClient.getQueryData<ProtocolDraftState>(queryKey)?.asks === true;
   const text = how?.text ?? startTextOf(projectId);
   const choice = how && 'choice' in how ? how.choice : null;
   const again = how?.again;
-  const kind: DraftRequest['kind'] = !asks ? 'draft' : how && 'suggest' in how ? 'suggest' : how ? 'draft' : kindFor(projectId, text);
+  const kind: DraftRequest['kind'] = how && 'suggest' in how ? 'suggest' : how ? 'draft' : kindFor(projectId, text);
   const id = requestIdOf(projectId, {text, kind, choice, again});
   const reconsiders = again ? {again} : {};
-  const body = !asks
-    ? {text, request_id: id}
-    : choice
-      ? {request_id: id, choice, ...reconsiders}
-      : {text, request_id: id, kind, ...reconsiders};
+  const body = choice ? {request_id: id, choice, ...reconsiders} : {text, request_id: id, kind, ...reconsiders};
   const result = await forThisAccount(startDraft(projectId, body));
   // A read already on its way would put the old state back.
   await forThisAccount(queryClient.cancelQueries({queryKey}));

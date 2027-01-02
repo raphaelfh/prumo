@@ -55,10 +55,8 @@ class TokenPayload(BaseModel):
     sub: str  # User ID (UUID)
     email: str | None = None
     role: str = "authenticated"
-    aal: str = "aal1"  # Authenticator Assurance Level
-    exp: int | None = None  # Expiration
 
-    # Supabase sends more claims than this (phone, session_id, iat,
+    # Supabase sends more claims than this (phone, session_id, aal, exp,
     # app_metadata, ...); Pydantic's default extra="ignore" drops the ones
     # nothing reads. Add a field here only when a caller consumes it.
 
@@ -314,41 +312,6 @@ async def verify_supabase_jwt(
 
 # Alias for more readable usage
 get_current_user = verify_supabase_jwt
-
-
-async def get_current_active_user(
-    user: TokenPayload = Depends(get_current_user),
-) -> TokenPayload:
-    """
-    Return the current user after checking that it is active.
-
-    Can be extended to check the user status in the database.
-    """
-    # Verify token is not expired (already done by jwt.decode, but double-check)
-    if user.exp:
-        exp_datetime = datetime.fromtimestamp(user.exp)
-        if datetime.utcnow() > exp_datetime:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token expired",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-
-    return user
-
-
-def require_aal2(user: TokenPayload = Depends(get_current_user)) -> TokenPayload:
-    """
-    Dependency that requires MFA (AAL2).
-
-    Use on endpoints that require multi-factor authentication.
-    """
-    if user.aal != "aal2":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Multi-factor authentication required",
-        )
-    return user
 
 
 # =================== ENCRYPTION UTILS ===================

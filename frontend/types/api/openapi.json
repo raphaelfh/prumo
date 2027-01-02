@@ -7424,7 +7424,7 @@
         "title": "ApiResponse[Union[RunSummaryResponse, NoneType]]",
         "type": "object"
       },
-      "ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__FetchItemsResponse__FetchAttachmentsResponse__DownloadAttachmentResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__": {
+      "ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__": {
         "properties": {
           "data": {
             "anyOf": [
@@ -7436,15 +7436,6 @@
               },
               {
                 "$ref": "#/components/schemas/ListCollectionsResponse"
-              },
-              {
-                "$ref": "#/components/schemas/FetchItemsResponse"
-              },
-              {
-                "$ref": "#/components/schemas/FetchAttachmentsResponse"
-              },
-              {
-                "$ref": "#/components/schemas/DownloadAttachmentResponse"
               },
               {
                 "$ref": "#/components/schemas/SyncCollectionResponse"
@@ -7497,7 +7488,7 @@
         "required": [
           "ok"
         ],
-        "title": "ApiResponse[Union[SaveCredentialsResponse, TestConnectionResponse, ListCollectionsResponse, FetchItemsResponse, FetchAttachmentsResponse, DownloadAttachmentResponse, SyncCollectionResponse, SyncStatusResponse, SyncRetryFailedResponse, SyncItemResultsResponse]]",
+        "title": "ApiResponse[Union[SaveCredentialsResponse, TestConnectionResponse, ListCollectionsResponse, SyncCollectionResponse, SyncStatusResponse, SyncRetryFailedResponse, SyncItemResultsResponse]]",
         "type": "object"
       },
       "ApiResponse_UpdateTemplateActiveResponse_": {
@@ -7746,58 +7737,6 @@
           "ok"
         ],
         "title": "ApiResponse[list[ArticleFileListItem]]",
-        "type": "object"
-      },
-      "ApiResponse_list_ArticleRunRef__": {
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ArticleRunRef"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Response data",
-            "title": "Data"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorDetail"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Error details"
-          },
-          "ok": {
-            "description": "Whether the operation succeeded",
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "trace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Trace identifier",
-            "title": "Trace Id"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ApiResponse[list[ArticleRunRef]]",
         "type": "object"
       },
       "ApiResponse_list_ExtractionBatchSummary__": {
@@ -8936,6 +8875,7 @@
           "finished_by_caller",
           "ready_to_compare",
           "others",
+          "published_unanswered",
           "instances",
           "values"
         ],
@@ -8980,34 +8920,6 @@
           "value"
         ],
         "title": "ArticleProgressValueRead",
-        "type": "object"
-      },
-      "ArticleRunRef": {
-        "description": "Per-article run reference returned by POST /articles/form-runs.\n\n``run_id`` is None when the article has no matching run.",
-        "properties": {
-          "article_id": {
-            "format": "uuid",
-            "title": "Article Id",
-            "type": "string"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          }
-        },
-        "required": [
-          "article_id",
-          "run_id"
-        ],
-        "title": "ArticleRunRef",
         "type": "object"
       },
       "ArticleScopeRead": {
@@ -10153,35 +10065,6 @@
           "reason"
         ],
         "title": "DiscardKeptNode",
-        "type": "object"
-      },
-      "DownloadAttachmentResponse": {
-        "description": "Attachment download response.",
-        "properties": {
-          "base64": {
-            "title": "Base64",
-            "type": "string"
-          },
-          "content_type": {
-            "title": "Content Type",
-            "type": "string"
-          },
-          "filename": {
-            "title": "Filename",
-            "type": "string"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "base64",
-          "filename",
-          "content_type",
-          "size"
-        ],
-        "title": "DownloadAttachmentResponse",
         "type": "object"
       },
       "DuplicateAnswerCreate": {
@@ -12867,88 +12750,6 @@
         "title": "FeedbackCreate",
         "type": "object"
       },
-      "FetchAttachmentsResponse": {
-        "description": "Response for fetching attachments.",
-        "properties": {
-          "attachments": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Attachments",
-            "type": "array"
-          }
-        },
-        "required": [
-          "attachments"
-        ],
-        "title": "FetchAttachmentsResponse",
-        "type": "object"
-      },
-      "FetchItemsResponse": {
-        "description": "Response for fetching items.",
-        "properties": {
-          "has_more": {
-            "default": false,
-            "title": "Has More",
-            "type": "boolean"
-          },
-          "items": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "total_results": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Results"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "FetchItemsResponse",
-        "type": "object"
-      },
-      "FormRunsRequest": {
-        "description": "Request body for POST /api/v1/articles/form-runs.\n\nResolves the latest relevant run for each article_id in the batch.\n``project_id`` is used for BOLA enforcement.",
-        "properties": {
-          "article_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Article Ids",
-            "type": "array"
-          },
-          "project_id": {
-            "format": "uuid",
-            "title": "Project Id",
-            "type": "string"
-          },
-          "template_id": {
-            "format": "uuid",
-            "title": "Template Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "article_ids",
-          "template_id",
-          "project_id"
-        ],
-        "title": "FormRunsRequest",
-        "type": "object"
-      },
       "GlobalTemplateSummaryRead": {
         "description": "A global template as the import pickers list it.",
         "properties": {
@@ -13035,7 +12836,8 @@
           "instrument",
           "version",
           "kind",
-          "entity_types_count"
+          "entity_types_count",
+          "made_for"
         ],
         "title": "GlobalTemplateSummaryRead",
         "type": "object"
@@ -14387,58 +14189,6 @@
           "created_at"
         ],
         "title": "LlmConnectionRead",
-        "type": "object"
-      },
-      "LlmConnectionUpdateRequest": {
-        "additionalProperties": false,
-        "description": "Full-replace ``label`` / ``base_url`` / ``allowed_models``; ``api_key``\ntri-state: ``None`` keeps, ``\"\"`` clears (host-bearing providers only \u2014\nthe service refuses it elsewhere), non-empty re-encrypts.",
-        "properties": {
-          "allowed_models": {
-            "default": [],
-            "items": {
-              "maxLength": 200,
-              "type": "string"
-            },
-            "maxItems": 200,
-            "title": "Allowed Models",
-            "type": "array"
-          },
-          "api_key": {
-            "anyOf": [
-              {
-                "format": "password",
-                "type": "string",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Api Key"
-          },
-          "base_url": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Base Url"
-          },
-          "label": {
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "label"
-        ],
-        "title": "LlmConnectionUpdateRequest",
         "type": "object"
       },
       "LlmConnectionVerifyResult": {
@@ -15805,12 +15555,6 @@
             ],
             "description": "Null while no result of a random check was accepted."
           },
-          "arbitrators": {
-            "default": 0,
-            "description": "Retired; always 0.",
-            "title": "Arbitrators",
-            "type": "integer"
-          },
           "counts": {
             "$ref": "#/components/schemas/PrismaCountsRead"
           },
@@ -15868,15 +15612,7 @@
             "type": "array"
           },
           "forms": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MethodsForms"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Always sent; null only from an older API."
+            "$ref": "#/components/schemas/MethodsForms"
           },
           "full_text": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
@@ -15891,11 +15627,6 @@
               }
             ],
             "title": "Full Text In Progress"
-          },
-          "full_text_reviewers": {
-            "description": "Retired; always null.",
-            "title": "Full Text Reviewers",
-            "type": "null"
           },
           "reports_not_retrieved": {
             "anyOf": [
@@ -15967,11 +15698,6 @@
           },
           "title_abstract": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
-          },
-          "title_abstract_reviewers": {
-            "description": "Retired; always null.",
-            "title": "Title Abstract Reviewers",
-            "type": "null"
           }
         },
         "required": [
@@ -15987,7 +15713,10 @@
           "external_groups",
           "eligibility_changes_after_screening",
           "counts",
-          "searches_without_records"
+          "searches_without_records",
+          "forms",
+          "search_term_suggestions",
+          "every_search_has_query"
         ],
         "title": "MethodsFactsRead",
         "type": "object"
@@ -16073,6 +15802,7 @@
           "name",
           "versions",
           "published",
+          "incomplete",
           "by_one",
           "by_two",
           "questions_by_two",
@@ -16195,7 +15925,8 @@
         },
         "required": [
           "title_abstract",
-          "earlier_runs"
+          "earlier_runs",
+          "checks"
         ],
         "title": "MethodsScreeningAi",
         "type": "object"
@@ -17038,7 +16769,8 @@
         },
         "required": [
           "label_key",
-          "href"
+          "href",
+          "outside"
         ],
         "title": "OverviewNextAction",
         "type": "object"
@@ -17063,7 +16795,8 @@
         },
         "required": [
           "to_screen",
-          "conflicts_for_you"
+          "conflicts_for_you",
+          "answered_by_you"
         ],
         "title": "OverviewPersonalWork",
         "type": "object"
@@ -17149,9 +16882,11 @@
         "required": [
           "inclusion_criteria",
           "exclusion_reasons",
+          "question_written",
           "needed_missing",
           "needed_total",
-          "to_register"
+          "to_register",
+          "review_type"
         ],
         "title": "OverviewProtocol",
         "type": "object"
@@ -17198,7 +16933,11 @@
         },
         "required": [
           "total",
-          "removed_duplicates"
+          "identified",
+          "removed_duplicates",
+          "unique",
+          "duplicate_groups",
+          "checking_duplicates"
         ],
         "title": "OverviewReferences",
         "type": "object"
@@ -17263,7 +17002,10 @@
         "required": [
           "active_templates",
           "in_scope",
-          "published"
+          "published",
+          "external_in_scope",
+          "external_published",
+          "incomplete"
         ],
         "title": "OverviewStage",
         "type": "object"
@@ -17288,7 +17030,8 @@
         },
         "required": [
           "enrolled",
-          "decided"
+          "decided",
+          "decided_by_ai"
         ],
         "title": "OverviewTeamProgress",
         "type": "object"
@@ -18205,14 +17948,6 @@
             "title": "Externally Selected",
             "type": "integer"
           },
-          "externally_selected_groups": {
-            "description": "Retired; always empty.",
-            "items": {
-              "$ref": "#/components/schemas/PrismaExternalGroup"
-            },
-            "title": "Externally Selected Groups",
-            "type": "array"
-          },
           "full_text_in_progress": {
             "anyOf": [
               {
@@ -18319,7 +18054,6 @@
             "type": "integer"
           },
           "screening_began": {
-            "default": true,
             "description": "False until somebody chose who decides or answered a record; the records are then counted in other_removed.",
             "title": "Screening Began",
             "type": "boolean"
@@ -18406,10 +18140,15 @@
           "records_not_found",
           "other_removed",
           "externally_selected",
+          "selected_outside",
+          "selected_outside_groups",
+          "screening_began",
           "screened",
           "not_yet_screened",
           "screened_decided",
           "excluded",
+          "excluded_by_automation",
+          "kept_by_automation",
           "excluded_by_reason",
           "excluded_reasons_differ",
           "excluded_without_reason",
@@ -18604,7 +18343,8 @@
         },
         "required": [
           "source",
-          "count"
+          "count",
+          "unsearched_count"
         ],
         "title": "PrismaSourceCount",
         "type": "object"
@@ -19315,6 +19055,7 @@
           "full_text",
           "extraction",
           "quality",
+          "quality_tool_fits",
           "next_action"
         ],
         "title": "ProjectOverviewRead",
@@ -20082,6 +19823,8 @@
           "id",
           "request_id",
           "status",
+          "kind",
+          "reading",
           "source",
           "mine",
           "author_name",
@@ -20090,7 +19833,10 @@
           "version",
           "filled",
           "skipped",
-          "input_text"
+          "input_text",
+          "ask",
+          "replaces",
+          "kept_fields"
         ],
         "title": "ProtocolDraftRead",
         "type": "object"
@@ -20204,7 +19950,7 @@
             "description": "Set while the caller may try another question; null while a draft runs, their own suggestion aside."
           },
           "asks": {
-            "description": "This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.",
+            "description": "Always true.",
             "title": "Asks",
             "type": "boolean"
           },
@@ -20274,11 +20020,13 @@
           }
         },
         "required": [
+          "asks",
           "engine_problem",
           "engine",
           "limit_until",
           "draft",
-          "kept"
+          "kept",
+          "again"
         ],
         "title": "ProtocolDraftState",
         "type": "object"
@@ -21702,16 +21450,9 @@
             "type": "boolean"
           },
           "is_unstarted": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "description": "Nothing but the search part has been written to the protocol.",
-            "title": "Is Unstarted"
+            "title": "Is Unstarted",
+            "type": "boolean"
           },
           "labels": {
             "additionalProperties": {
@@ -21722,14 +21463,7 @@
             "type": "object"
           },
           "marks": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProtocolMarks"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/ProtocolMarks",
             "description": "Where the protocol stands: final or not."
           },
           "more_slots": {
@@ -21804,7 +21538,7 @@
             "title": "Version"
           },
           "word": {
-            "description": "Whether this API can make the Word file of the saved protocol now.",
+            "description": "Whether the Word file of the saved protocol can be made now.",
             "title": "Word",
             "type": "boolean"
           }
@@ -21816,13 +21550,16 @@
           "revision",
           "can_edit",
           "is_empty",
+          "is_unstarted",
           "ai_fields",
           "labels",
           "preview",
           "needs",
           "screening_began_at",
           "review_type_chosen",
-          "more_slots"
+          "more_slots",
+          "marks",
+          "word"
         ],
         "title": "ProtocolRead",
         "type": "object"
@@ -22219,7 +21956,8 @@
         "required": [
           "items",
           "next_before",
-          "screening_began_at"
+          "screening_began_at",
+          "marks"
         ],
         "title": "ProtocolVersionPage",
         "type": "object"
@@ -26645,13 +26383,11 @@
       "ScreeningAiPhaseConfigRead": {
         "properties": {
           "accepted": {
-            "default": false,
             "description": "A manager once let the AI decide alone, so there may be decisions to take back.",
             "title": "Accepted",
             "type": "boolean"
           },
           "checking": {
-            "default": false,
             "description": "A random check is open: until it ends nothing the AI found is shown to anybody, and who decides cannot be changed.",
             "title": "Checking",
             "type": "boolean"
@@ -26662,7 +26398,6 @@
             "type": "boolean"
           },
           "shows": {
-            "default": "after",
             "description": "before: the match and the suggestion come before the answer.",
             "enum": [
               "after",
@@ -26673,7 +26408,10 @@
           }
         },
         "required": [
-          "match"
+          "match",
+          "shows",
+          "checking",
+          "accepted"
         ],
         "title": "ScreeningAiPhaseConfigRead",
         "type": "object"
@@ -27411,14 +27149,7 @@
         "description": "Screening setup of a project plus the caller's roles in it.",
         "properties": {
           "ai": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ScreeningAiConfigRead"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/ScreeningAiConfigRead"
           },
           "can_arbitrate": {
             "title": "Can Arbitrate",
@@ -27517,7 +27248,10 @@
           "can_manage",
           "can_review",
           "can_arbitrate",
-          "exclusion_reasons"
+          "exclusion_reasons",
+          "title_abstract_decides",
+          "full_text_decides",
+          "ai"
         ],
         "title": "ScreeningConfigRead",
         "type": "object"
@@ -28096,7 +27830,6 @@
             "type": "boolean"
           },
           "held_as_duplicate": {
-            "default": false,
             "title": "Held As Duplicate",
             "type": "boolean"
           },
@@ -28352,7 +28085,8 @@
           "outcome_kind",
           "ta_outcome",
           "ta_outcome_kind",
-          "ta_reviewer_count"
+          "ta_reviewer_count",
+          "held_as_duplicate"
         ],
         "title": "ScreeningRecordRow",
         "type": "object"
@@ -28978,7 +28712,10 @@
         },
         "required": [
           "searches",
-          "can_review"
+          "can_review",
+          "compared_with",
+          "unnamed_files",
+          "unnamed_records"
         ],
         "title": "SearchListRead",
         "type": "object"
@@ -30664,14 +30401,7 @@
             "title": "Document"
           },
           "protocol_fields": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProtocolLimitFields"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/ProtocolLimitFields",
             "description": "The limits as the protocol would write them."
           },
           "query_text": {
@@ -30705,7 +30435,8 @@
           "document",
           "query_text",
           "updated_at",
-          "updated_by_name"
+          "updated_by_name",
+          "protocol_fields"
         ],
         "title": "StrategyRead",
         "type": "object"
@@ -31459,7 +31190,8 @@
         "required": [
           "syncRunId",
           "status",
-          "message"
+          "message",
+          "searchRunId"
         ],
         "title": "SyncCollectionResponse",
         "type": "object"
@@ -34331,9 +34063,6 @@
           "save-credentials",
           "test-connection",
           "list-collections",
-          "fetch-items",
-          "fetch-attachments",
-          "download-attachment",
           "sync-collection",
           "sync-status",
           "sync-retry-failed",
@@ -34675,53 +34404,6 @@
         "summary": "Cancel export (POST)",
         "tags": [
           "Articles Export"
-        ]
-      }
-    },
-    "/api/v1/articles/form-runs": {
-      "post": {
-        "description": "Each article's resolved run for the extraction form (live, else\nfinalized; run_id=null when none \u2014 ``app.services.current_run``).\nBOLA-gated via project_id in the body, which also scopes the resolution:\na member of P passing Q's article ids reads back no Q run ids.",
-        "operationId": "post_form_runs_api_v1_articles_form_runs_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FormRunsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_list_ArticleRunRef__"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Post Form Runs",
-        "tags": [
-          "articles"
         ]
       }
     },
@@ -35996,62 +35678,6 @@
         "tags": [
           "me"
         ]
-      },
-      "put": {
-        "operationId": "update_my_connection_api_v1_me_connections__connection_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "connection_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Connection Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LlmConnectionUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_LlmConnectionRead_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Update My Connection",
-        "tags": [
-          "me"
-        ]
       }
     },
     "/api/v1/me/connections/{connection_id}/verify": {
@@ -37253,72 +36879,6 @@
           }
         ],
         "summary": "Delete Project Connection",
-        "tags": [
-          "projects"
-        ]
-      },
-      "put": {
-        "operationId": "update_project_connection_api_v1_projects__project_id__connections__connection_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "connection_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Connection Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LlmConnectionUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_LlmConnectionRead_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Update Project Connection",
         "tags": [
           "projects"
         ]
@@ -47814,7 +47374,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__FetchItemsResponse__FetchAttachmentsResponse__DownloadAttachmentResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__"
+                  "$ref": "#/components/schemas/ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__"
                 }
               }
             },

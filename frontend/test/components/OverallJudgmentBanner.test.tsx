@@ -118,7 +118,7 @@ describe("OverallJudgmentBanner — calculation disclosure", () => {
     );
   });
 
-  it("hides the toggle for a payload with no breakdown (older backend)", () => {
+  it("hides the toggle when no overall has a breakdown", () => {
     renderBanner([{ id: "x", label: "Overall quality", value: "Low" }]);
     expect(screen.queryByTestId("qa-overall-explain-toggle")).not.toBeInTheDocument();
   });
@@ -127,7 +127,7 @@ describe("OverallJudgmentBanner — calculation disclosure", () => {
 describe("OverallJudgmentBanner — recommendation entries are not overalls", () => {
   it("renders only entries without a target (loose null check: an absent key counts as an overall)", () => {
     renderBanner([
-      // Overall, target key entirely absent (older payloads/fixtures).
+      // Overall, target key entirely absent.
       { id: "dev_overall_quality", label: "Overall quality", value: "Low" },
       // Overall, explicit null target.
       {

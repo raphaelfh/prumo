@@ -53,13 +53,11 @@ function putChoice(queryClient: QueryClient, projectId: string, {title_abstract:
   queryClient.setQueryData<ScreeningConfigRead>(
     screeningKeys.config(projectId),
     (config) =>
-      config?.ai
-        ? {
-            ...config,
-            title_abstract_decides: ta.decides,
-            ai: {...config.ai, title_abstract: {...config.ai.title_abstract, match: ta.ai_match, shows: ta.match_shows}},
-          }
-        : config,
+      config && {
+        ...config,
+        title_abstract_decides: ta.decides,
+        ai: {...config.ai, title_abstract: {...config.ai.title_abstract, match: ta.ai_match, shows: ta.match_shows}},
+      },
   );
 }
 

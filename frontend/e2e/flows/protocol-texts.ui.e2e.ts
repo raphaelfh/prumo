@@ -1,8 +1,7 @@
 /**
  * The starting texts for the methods and the planned use of AI in a real browser: by keyboard alone,
- * after the person's own text, the two-database shortcut, the export and an old tab's write, the page
- * against the previous API, a phone, and axe in both themes. Every test makes its own project. No
- * model runs.
+ * after the person's own text, the two-database shortcut, the export and an old tab's write, a
+ * phone, and axe in both themes. Every test makes its own project. No model runs.
  *
  * Runs in `local-ui`.
  */
@@ -307,37 +306,6 @@ test.describe("Starting texts", () => {
     await page.reload();
     await expect(field(page, "Funding")).toHaveValue("CNPq");
     await expect(field(page, "Planned use of AI")).toHaveValue(AI_USE);
-  });
-
-  test("against the previous API nothing new is offered, and saving works", async ({ page }) => {
-    let answered = 0;
-    await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol$/, async (route) => {
-      if (!["GET", "PATCH"].includes(route.request().method())) return route.continue();
-      const response = await route.fetch();
-      const body = (await response.json()) as { data?: { document?: { protocol_metadata?: { planned_ai_use?: string } } } };
-      delete body.data?.document?.protocol_metadata?.planned_ai_use;
-      answered += 1;
-      await route.fulfill({ response, json: body });
-    });
-    await loginViaUi(page);
-    const projectId = await createProject(page, uniqueName("texts previous"));
-    await openByHand(page, projectId);
-
-    const nothingNew = async () => {
-      for (const label of ["Study selection", "Data extraction", "Risk of bias", "Synthesis", "Databases"]) {
-        await expect(field(page, label)).toBeVisible();
-      }
-      await expect(page.getByRole("button", { name: /^Insert a starting text/ })).toHaveCount(0);
-      await expect(field(page, "Planned use of AI")).toHaveCount(0);
-    };
-    await nothingNew();
-    await field(page, "Title").fill("Saved by hand");
-    await saveOnPage(page);
-    await expect(page.getByText(/^Saved as v\d+$/)).toBeVisible();
-    await page.reload();
-    await expect(field(page, "Title")).toHaveValue("Saved by hand");
-    await nothingNew();
-    expect(answered).toBeGreaterThan(0);
   });
 
   test("a phone: no sideways scroll, 44px targets", async ({ browser }) => {

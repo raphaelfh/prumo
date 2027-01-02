@@ -38,7 +38,7 @@ export interface ExtractionViewStateInput {
   sessionError: string | null;
   /** Why there is no form to open, when that is no failure. */
   noForm: NoForm | null;
-  /** The RunView fetch (``useRun``) is in an error state. */
+  /** The RunView fetch (``useRunView``) is in an error state. */
   runError: boolean;
   /** Optional RunView error message for display. */
   runErrorMessage?: string | null;

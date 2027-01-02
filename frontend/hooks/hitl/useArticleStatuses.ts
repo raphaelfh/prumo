@@ -69,7 +69,7 @@ export function useArticleStatuses({
       status,
       percent: Math.max(0, Math.min(100, Math.round(percent))),
       next: status === 'finished' ? nextStepFor(own.others) : null,
-      unanswered: status === 'published' ? own.published_unanswered ?? 0 : ownLeft,
+      unanswered: status === 'published' ? own.published_unanswered : ownLeft,
     });
   }
 

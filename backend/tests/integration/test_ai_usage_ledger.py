@@ -44,7 +44,6 @@ from tests.integration.helpers.engine_setup import run_in_extract
 from tests.integration.helpers.pat_rows import insert_pat_row
 from tests.integration.test_ai_extraction_flows import (
     _entry_with_children,
-    _no_live_run,
     _sections,
 )
 from tests.integration.test_extraction_attempt_repository import graph as attempt_graph
@@ -59,6 +58,16 @@ _INSERT_ROW = (
     "prompt_tokens, completion_tokens, outcome) "
     "VALUES (:pid, 'openai', 'probe-model', 'extract', 'v1', 1, 2, 'ok')"
 )
+
+
+async def _no_live_run(db: AsyncSession) -> None:
+    await db.execute(
+        text(
+            "UPDATE extraction_runs SET stage='cancelled' WHERE article_id=:a AND template_id=:t "
+            "AND stage NOT IN ('finalized','cancelled')"
+        ),
+        {"a": SEED.primary_article, "t": SEED.primary_template},
+    )
 
 
 def _ledger_row(project_id: UUID, **links: UUID | None) -> AiUsageLedger:
@@ -346,11 +355,11 @@ async def test_multi_section_run_entries_sum_to_reported_usage(db_session: Async
     assert group_section["tokens"] == {"prompt": 43, "completion": 5, "total": 48}
 
 
-async def test_a_standalone_entry_batch_reports_one_tokens_shape(
+async def test_an_entry_batch_reports_one_tokens_shape(
     db_session: AsyncSession,
 ) -> None:
-    """The per-entry batch that owns its run completes it with ``tokens``
-    summed over its sections; no ``total_tokens_used`` is written."""
+    """The per-entry batch adds ``tokens`` summed over its sections to the
+    run; no ``total_tokens_used`` is written."""
     parent, _children = await _entry_with_children(
         db_session, ("first_child", ("a",)), ("second_child", ("b",))
     )
@@ -365,7 +374,6 @@ async def test_a_standalone_entry_batch_reports_one_tokens_shape(
     run = await db_session.get(ExtractionRun, UUID(result.extraction_run_id))
     assert run is not None
     await db_session.refresh(run)
-    assert run.status == "completed"
     assert run.results["tokens"] == {"prompt": 22, "completion": 4, "total": 26}
     assert run.results["tokens"] == sink.ok_sum()
     assert "total_tokens_used" not in run.results

@@ -1,5 +1,7 @@
 """The landing keeps a snapshot's ``passes_detail``, reduced to its known keys."""
 
+from uuid import uuid4
+
 from app.schemas.llm_target import LlmTarget
 from app.services.ai_extraction.landing import Generation
 
@@ -16,7 +18,7 @@ def test_passes_detail_entries_keep_only_their_known_keys() -> None:
         "raw_prompt": "never stored",
     }
 
-    snapshot = Generation(ENGINE, {"passes_detail": [entry, "not an entry"]}, None).snapshot
+    snapshot = Generation(ENGINE, {"passes_detail": [entry, "not an entry"]}, uuid4()).snapshot
 
     assert snapshot == {
         "passes_detail": [

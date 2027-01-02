@@ -4,8 +4,7 @@ role gate (PR1 of the 2026-07-04 consensus-AI-trace spec).
 The integration coverage (test_decision_link_guard) exercises these through
 the ASGI transport, whose handler lines do not register on coverage (the 80%
 diff-cover gate's blind spot). These call the coroutines directly so the
-``ensure_project_reviewer`` gate lines are covered — mirrors
-test_form_runs_endpoint_unit.
+``ensure_project_reviewer`` gate lines are covered.
 """
 
 from types import SimpleNamespace

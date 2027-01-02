@@ -184,10 +184,17 @@ async function carry(page: Page, from: Locator, over: Locator): Promise<void> {
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 });
 }
 
-/** Let go. The drag library swallows any click for 50ms after it, with nothing on the page to wait for. */
+/** Let go. The drag library stops every click at the document for a moment after it: wait until one arrives again. */
 async function drop(page: Page): Promise<void> {
   await page.mouse.up();
-  await page.waitForTimeout(100);
+  await page.waitForFunction(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    let arrived = false;
+    probe.addEventListener("click", () => (arrived = true));
+    probe.dispatchEvent(new MouseEvent("click")); // it does not bubble, so nothing else hears it
+    probe.remove();
+    return arrived;
+  });
 }
 
 test.describe("Criteria board", () => {

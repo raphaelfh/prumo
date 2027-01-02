@@ -1700,7 +1700,7 @@ async def test_the_question_use_stays_when_the_draft_fails(
 
 
 @pytest.mark.parametrize(
-    "case", ["long_text", "protocol_with_a_title", "kind_draft", "choice", "previous_api"]
+    "case", ["long_text", "protocol_with_a_title", "kind_draft", "choice", "no_kind"]
 )
 async def test_nothing_is_asked(
     session_factory: Sessions, project_id: UUID, counted: Start, case: str
@@ -1714,7 +1714,7 @@ async def test_nothing_is_asked(
         draft_id = await counted(kind="draft")
     elif case == "choice":
         draft_id = await counted(kind="draft", choice=_CHOICE)
-    else:  # a row of the previous API names no kind and no choice
+    else:  # a row stored without a kind is a draft
         draft_id = uuid4()
         await _sql(
             session_factory,
@@ -1742,7 +1742,7 @@ async def test_nothing_is_asked(
         draft_id,
         llm,
         scope=_GLOBAL,
-        promised=case != "previous_api",
+        promised=case != "no_kind",
     )
 
     assert _names(llm) == [prompt.NAME]

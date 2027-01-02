@@ -10,11 +10,9 @@ that is the whole interface. Behind it, four flows share the section steps
 - the full pass (``run_id`` + ``extract_all_sections``): top-level sections,
   then every root entry's child sections, on the same run (spec 2026-09-15 §7.3).
 
-A run the caller names (``run_id``) belongs to its HITL session: it is
-reused, never started, completed or failed here, so further section-by-
-section calls keep accumulating on it. Without one, the coordinate's live
-run is resolved or created, and this request owns its lifecycle. A run stays
-in EXTRACT either way — reviewers advance to consensus explicitly.
+The attempt names the run. The section and entry flows never start, complete
+or fail it, so further section-by-section calls keep accumulating on it. The
+run stays in EXTRACT — reviewers advance to consensus explicitly.
 """
 
 from __future__ import annotations
@@ -48,10 +46,8 @@ from app.services.ai_extraction._results import (
 from app.services.ai_extraction._sections import extract_into_instances
 from app.services.ai_usage_metering import UsageSink
 from app.services.article_read_service import ArticleRemovedDuplicateError
-from app.services.current_run import CurrentRunResolver
 from app.services.engine_credentials import EngineCredentials
 from app.services.extraction_run_write import open_run_for_write
-from app.services.llm_engine_service import resolve_engine
 from app.services.run_prompt_context import resolve_run_prompt_context
 
 
@@ -80,11 +76,10 @@ class AiExtraction:
         user_id: str,
         storage: StorageAdapter,
         trace_id: str,
-        llm_credentials: EngineCredentials | None = None,
-        key_provider: str | None = None,
         *,
-        repin: bool = False,
-        attempt_id: UUID | None = None,
+        attempt_id: UUID,
+        engine: LlmTarget,
+        credentials: EngineCredentials,
         owns_transactions: bool = False,
         llm: StructuredCall = extract_structured,
         usage_sink: UsageSink,
@@ -92,24 +87,19 @@ class AiExtraction:
     ) -> None:
         """
         Args:
-            llm_credentials: Key + scope + base_url + endpoint identity,
-                resolved by the caller since only it knows which branch won.
-                They travel together: applying them apart pairs one engine's
-                key with another's host. ``None`` means the global fallback.
-            key_provider: The provider they were resolved FOR — with
-                ``connection_id`` the identity an adopted pin is checked
-                against; ``None`` never re-resolves.
-            repin: this attempt is a HUMAN kickoff, so it overwrites the run's
-                pin with the caller's engine. The worker sets it on attempt 0.
             attempt_id: the durable attempt this request runs under; its
-                frozen engine wins, and its replay lands idempotently.
+                replay lands idempotently.
+            engine: the attempt's frozen engine.
+            credentials: Key + scope + base_url + endpoint identity, resolved
+                FOR ``engine``. They travel together: applying them apart
+                pairs one engine's key with another's host.
             owns_transactions: a worker session — commit before every
                 external call and after every landing.
             llm: the model-call seam (pydantic-ai in production).
             usage_sink: where every model call is metered — the worker's
                 ``LedgerSink``. Required: a caller cannot forget metering.
-            allow_global_key: False for an agent-started batch — neither the
-                re-key nor the model builder may fall back to the deployment key.
+            allow_global_key: False for an agent-started batch — the model
+                builder may not fall back to the deployment key.
         """
         self._db = db
         self._user_id = user_id
@@ -118,99 +108,54 @@ class AiExtraction:
             user_id=user_id,
             storage=storage,
             trace_id=trace_id,
-            credentials=llm_credentials,
-            key_provider=key_provider,
-            repin=repin,
+            engine=engine,
+            credentials=credentials,
             attempt_id=attempt_id,
             owns_transactions=owns_transactions,
             llm=llm,
             usage_sink=usage_sink,
             allow_global_key=allow_global_key,
         )
-        self._current_run = CurrentRunResolver(db)
 
     async def run_from_request(
         self,
         payload: SectionExtractionRequest,
-        engine: LlmTarget | None = None,
     ) -> SectionExtractionResult | BatchExtractionResult:
-        """Run ``payload``; the caller commits or rolls back the session.
+        """Run the attempt's stored ``payload``; the caller commits or rolls
+        back the session. It always names its run
+        (``ExtractionAttemptService.prepare_request``). First match wins:
 
-        ``engine`` is the candidate the worker already resolved (pinned-run
-        pair, or the project engine) so the key it looked up matches; ``None``
-        resolves the project engine here (raises ``EngineRetiredError`` for a
-        retired stored pair). First match wins:
-
-        1. ``entity_type_id`` → one section (standalone or on ``run_id``);
-        2. ``parent_instance_id`` → every child section of that entry —
-           checked BEFORE ``run_id`` so a batch carrying the session run
-           reuses it instead of forking a shadow run;
-        3. ``run_id`` + ``extract_all_sections`` → the full pass;
-        4. ``run_id`` → every top-level section of the run.
+        1. ``entity_type_id`` → one section;
+        2. ``parent_instance_id`` → every child section of that entry;
+        3. ``extract_all_sections`` → the full pass;
+        4. otherwise → every top-level section of the run.
         """
-        if engine is None:
-            engine = await resolve_engine(self._db, payload.project_id, UUID(self._user_id))
+        run_id = payload.run_id
+        if run_id is None:
+            raise ValueError("An extraction attempt names its run")
         if payload.entity_type_id is not None:
-            return await self._section(payload, payload.entity_type_id, engine)
+            return await self._section(payload, run_id, payload.entity_type_id)
         if payload.parent_instance_id is not None:
             return await extract_all_sections(
                 self._p,
-                project_id=payload.project_id,
-                article_id=payload.article_id,
-                template_id=payload.template_id,
+                run_id=run_id,
                 parent_instance_id=payload.parent_instance_id,
                 section_ids=payload.section_ids,
-                engine=engine,
-                run_id=payload.run_id,
             )
-        if payload.run_id is not None and payload.extract_all_sections:
-            return await self._full_pass(
-                payload.run_id, payload.skip_fields_with_human_proposals, engine
-            )
-        if payload.run_id is not None:
-            return await self._top_level(
-                payload.run_id,
-                skip_settled=payload.skip_fields_with_human_proposals,
-                auto_advance_to_review=payload.auto_advance_to_review,
-                engine=engine,
-            )
-        # The request validator requires one of the three ids.
-        raise ValueError(
-            "SectionExtractionRequest matched no dispatch branch "
-            "(need entity_type_id, parent_instance_id, or run_id)"
-        )
+        if payload.extract_all_sections:
+            return await self._full_pass(run_id, payload.skip_fields_with_human_proposals)
+        return await self._top_level(run_id, skip_settled=payload.skip_fields_with_human_proposals)
 
     async def _section(
-        self, payload: SectionExtractionRequest, entity_type_id: UUID, engine: LlmTarget
+        self, payload: SectionExtractionRequest, run_id: UUID, entity_type_id: UUID
     ) -> SectionExtractionResult:
         """One section, into every instance it resolves to."""
         p = self._p
         start_time = perf_counter()
         phases: dict[str, float] = {}
-        if payload.run_id is not None:
-            run = await open_run_for_write(
-                self._db, payload.run_id, expect=ExtractionRunStage.EXTRACT.only()
-            )
-            manage_lifecycle = False
-        else:
-            run, manage_lifecycle = await self._current_run.resolve_or_create_extract(
-                project_id=payload.project_id,
-                article_id=payload.article_id,
-                template_id=payload.template_id,
-                user_id=UUID(self._user_id),
-                parameters={
-                    "model": engine.model,
-                    "entity_type_id": str(entity_type_id),
-                    "parent_instance_id": (
-                        str(payload.parent_instance_id) if payload.parent_instance_id else None
-                    ),
-                },
-            )
-            if manage_lifecycle:
-                await p.runs.start_run(run.id)
+        run = await open_run_for_write(self._db, run_id, expect=ExtractionRunStage.EXTRACT.only())
         p.current_run = run
-
-        model = await p.adopt_frozen_engine(run.id, engine, payload.project_id)
+        await p.record_engine(run.id)
         p.logger.info(
             "section_extraction_start",
             trace_id=p.trace_id,
@@ -220,7 +165,7 @@ class AiExtraction:
         )
         try:
             phase_start = perf_counter()
-            pdf_text = await p.assemble_prompt_text(payload.article_id, model)
+            pdf_text = await p.assemble_prompt_text(run.article_id)
             phases["assemble_prompt"] = (perf_counter() - phase_start) * 1000
 
             # Structure and instructions come from the run-PINNED snapshot
@@ -246,18 +191,6 @@ class AiExtraction:
             phases["extract_and_record"] = (perf_counter() - phase_start) * 1000
             duration = (perf_counter() - start_time) * 1000
             await p.add_run_usage(run.id, outcome.usage)
-            if manage_lifecycle:
-                phase_start = perf_counter()
-                await p.runs.complete_run(
-                    run_id=run.id,
-                    results={
-                        "suggestions_created": outcome.suggestions_created,
-                        "duration_ms": duration,
-                        "fields_extracted": len(outcome.extracted_data),
-                        "phase_durations_ms": phases,
-                    },
-                )
-                phases["complete_run"] = (perf_counter() - phase_start) * 1000
             p.logger.info(
                 "section_extraction_complete",
                 trace_id=p.trace_id,
@@ -275,14 +208,6 @@ class AiExtraction:
                 duration_ms=duration,
             )
         except Exception as e:
-            if manage_lifecycle:
-                await p.runs.rollback_and_fail(
-                    run.id,
-                    str(e),
-                    logger=p.logger,
-                    trace_id=p.trace_id,
-                    log_prefix="section_extraction",
-                )
             p.logger.error(
                 "section_extraction_failed",
                 trace_id=p.trace_id,
@@ -298,16 +223,12 @@ class AiExtraction:
         run_id: UUID,
         *,
         skip_settled: bool,
-        auto_advance_to_review: bool,
-        engine: LlmTarget,
     ) -> BatchExtractionResult:
         """Every top-level section of an existing EXTRACT run.
 
         ``skip_settled`` keeps a re-run off every field a human already
         settled (a latest ``human`` proposal or a committed edit/accept
-        decision). ``auto_advance_to_review`` is inert in the collapsed
-        lifecycle; it is recorded in the results for telemetry continuity.
-        The prompt pair follows ``run.kind`` and names the template's
+        decision). The prompt pair follows ``run.kind`` and names the template's
         instrument (``instrument_label``).
         """
         p = self._p
@@ -318,13 +239,13 @@ class AiExtraction:
         framework = instrument_label(template)
         kind = run.kind
         await p.runs.start_run(run.id)
-        model = await p.adopt_frozen_engine(run.id, engine, run.project_id)
+        await p.record_engine(run.id)
 
         sections: list[dict[str, Any]] = []
         total_suggestions = successful = failed = 0
         usage = LlmUsage()
         try:
-            pdf_text = await p.assemble_prompt_text(run.article_id, model)
+            pdf_text = await p.assemble_prompt_text(run.article_id)
             prompt_context = await resolve_run_prompt_context(self._db, run)
             # The provider chains an empty or narrow pin to live rows, so an
             # empty pin can never turn this into a green no-op run.
@@ -402,7 +323,6 @@ class AiExtraction:
                     "duration_ms": (perf_counter() - start_time) * 1000,
                     "kind": kind,
                     "skip_fields_with_human_proposals": skip_settled,
-                    "auto_advance_to_review": auto_advance_to_review,
                 },
             )
             return BatchExtractionResult(
@@ -426,16 +346,12 @@ class AiExtraction:
             )
             raise
 
-    async def _full_pass(
-        self, run_id: UUID, skip_settled: bool, engine: LlmTarget
-    ) -> BatchExtractionResult:
+    async def _full_pass(self, run_id: UUID, skip_settled: bool) -> BatchExtractionResult:
         """Top-level sections, then every root entry's child sections on the
         SAME run. An entry whose child sections all fail counts as one failed
         section — the article completes with issues rather than failing whole.
         """
-        top = await self._top_level(
-            run_id, skip_settled=skip_settled, auto_advance_to_review=True, engine=engine
-        )
+        top = await self._top_level(run_id, skip_settled=skip_settled)
         run = await self._db.get(ExtractionRun, run_id)
         if run is None:
             raise ValueError(f"Run {run_id} not found")
@@ -445,14 +361,7 @@ class AiExtraction:
         for entry_id in await self._root_entry_instance_ids(run):
             try:
                 child = await extract_all_sections(
-                    self._p,
-                    project_id=run.project_id,
-                    article_id=run.article_id,
-                    template_id=run.template_id,
-                    parent_instance_id=entry_id,
-                    section_ids=None,
-                    engine=engine,
-                    run_id=run.id,
+                    self._p, run_id=run.id, parent_instance_id=entry_id, section_ids=None
                 )
             except BatchAllSectionsFailed as exc:
                 total += 1

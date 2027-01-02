@@ -1,8 +1,7 @@
 """Unit tests for app.repositories.extraction_repository.
 
-Pure-mock — no database hit. Tests all repository classes:
-ExtractionTemplateRepository, GlobalTemplateRepository,
-ExtractionEntityTypeRepository, ExtractionInstanceRepository.
+Pure-mock — no database hit. Tests ExtractionEntityTypeRepository and
+ExtractionInstanceRepository.
 """
 
 import uuid
@@ -80,7 +79,7 @@ def make_instance(
 
 
 # ---------------------------------------------------------------------------
-# ExtractionTemplateRepository
+# ExtractionEntityTypeRepository
 # ---------------------------------------------------------------------------
 
 

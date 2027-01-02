@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
@@ -31,7 +32,6 @@ from app.services.article_read_service import ArticleRemovedDuplicateError
 from app.services.extraction_errors import ExtractionTaskError
 from app.services.llm_engine_service import EngineRetiredError
 from app.worker.celery_app import celery_app
-from app.worker.tasks import extraction_tasks
 from app.worker.tasks.extraction_tasks import run_section_extraction_task
 
 # ---------------------------------------------------------------------------
@@ -48,10 +48,8 @@ def eager_mode(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def engine_seams(monkeypatch: pytest.MonkeyPatch) -> LlmTarget:
-    """Patch the task-module engine seams — ``_FakeSession`` has no ``execute``
-    or ``get``, so the real resolver cannot run here."""
+    """Patch the attempt's engine seams — ``_FakeSession`` holds no real row."""
     target = LlmTarget(provider="openai", model="task-resolved-model")
-    monkeypatch.setattr(extraction_tasks, "resolve_engine_for_run", AsyncMock(return_value=target))
     monkeypatch.setattr(
         "app.services.run_engine_freeze.read_attempt_engine", AsyncMock(return_value=target)
     )
@@ -88,8 +86,14 @@ def task_engine(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 
 
 def _session_factory(session: _FakeSession, seen: list[Any] | None = None) -> Any:
+    """Yield ``session`` as the domain session, the one built on the task's
+    engine; the attempt's own sessions get a throwaway each."""
+
     @asynccontextmanager
     async def _factory(engine: Any = None) -> AsyncIterator[_FakeSession]:
+        if engine is None:
+            yield _FakeSession()
+            return
         if seen is not None:
             seen.append(engine)
         yield session
@@ -139,11 +143,33 @@ _PROJECT_ENGINE = LlmTarget(provider="openai", model="project-current-model")
 
 
 def _apply(payload_dict: dict, user_id: str, trace_id: str | None = None, retries: int = 0) -> dict:
-    """One attempt. ``retries`` is Celery's attempt counter (0 = kickoff)."""
-    return run_section_extraction_task.apply(
-        kwargs={"payload_json": payload_dict, "user_id": user_id, "trace_id": trace_id},
-        retries=retries,
-    ).get(timeout=5)
+    """One delivery of an attempt that stores ``payload_dict`` for ``user_id``.
+    ``retries`` is Celery's delivery counter (0 = kickoff)."""
+    attempt_id = uuid4()
+
+    async def execute(aid: UUID, operation: Any, **_kw: Any) -> dict:
+        assert aid == attempt_id
+        return await operation(
+            SimpleNamespace(owner_id=UUID(user_id), request_payload=payload_dict)
+        )
+
+    with (
+        patch("app.services.extraction_attempt_service.ExtractionAttemptService") as attempts,
+        patch(
+            "app.services.extraction_batch_service.agent_batch_for_attempt",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        attempts.return_value.execute_attempt = AsyncMock(side_effect=execute)
+        return run_section_extraction_task.apply(
+            kwargs={
+                "payload_json": payload_dict,
+                "user_id": user_id,
+                "trace_id": trace_id,
+                "attempt_id": str(attempt_id),
+            },
+            retries=retries,
+        ).get(timeout=5)
 
 
 # ---------------------------------------------------------------------------
@@ -303,7 +329,7 @@ class TestRunSectionExtractionTaskBatch:
         assert result["failed_sections"] == 1
         assert result["total_suggestions_created"] == 7
         assert "suggestions_created" not in result
-        # Per-section outcomes must be present for legacy frontend reconstruction
+        # Per-section outcomes, served as ``ExtractionJobResult.sections``
         assert isinstance(result["sections"], list)
         assert len(result["sections"]) == 2
         assert result["sections"][0]["entity_type_id"] == "etype-aaa"
@@ -529,12 +555,8 @@ class TestRunSectionExtractionTaskEngineRetired:
             "entityTypeId": str(uuid4()),
         }
 
-        # Raised through the task's resolver seam — in production
-        # ``resolve_engine_for_run`` delegates to ``resolve_engine``,
-        # which is where the roster check actually lives.
         monkeypatch.setattr(
-            extraction_tasks,
-            "resolve_engine_for_run",
+            "app.services.run_engine_freeze.validate_attempt_engine",
             AsyncMock(
                 side_effect=EngineRetiredError(
                     "The project's stored engine openai:gone is no longer available."
@@ -562,128 +584,50 @@ class TestRunSectionExtractionTaskEngineRetired:
 
 
 # ---------------------------------------------------------------------------
-# Human kickoff vs Celery retry — which engine the attempt runs
+# First delivery and Celery retry — both run the attempt's engine
 # ---------------------------------------------------------------------------
 
 
-class TestHumanKickoffVersusRetry:
-    """The engine pin is owed to a RETRY, not to the run for its whole life.
-
-    ``run_section_extraction_task`` has exactly one enqueue site — the HTTP
-    endpoint — and a retry re-enters through ``self.retry`` with the same
-    payload, never through that endpoint. So ``self.request.retries`` IS the
-    human/retry boundary, and it is the only thing standing between "the
-    manager's model choice reaches the extraction" (#609's fix must not eat
-    it) and "attempt 2 runs a different engine than attempt 1" (#609 itself).
-
-    Both halves are asserted at the seam the worker actually uses: which
-    engine reaches ``run_from_request``, and the ``repin`` the service is
-    built with.
-    """
-
-    #: What the run is already pinned to when the attempt starts.
-    _PINNED = LlmTarget(provider="anthropic", model="stale-pinned-model")
-
-    def _apply_attempt(
-        self, monkeypatch: pytest.MonkeyPatch, retries: int
-    ) -> tuple[dict[str, Any], MagicMock, AsyncMock]:
-        """Run one attempt; return (ctor kwargs, service mock, resolver mock).
-
-        The resolver stands in for the real one: it honours ``repin`` the way
-        ``resolve_engine_for_run`` does, so the assertions read as "which
-        engine did this attempt run", not "which flag was passed".
-        """
-        run_id = str(uuid4())
-        payload_dict = {
-            "projectId": str(uuid4()),
-            "articleId": str(uuid4()),
-            "templateId": str(uuid4()),
-            "entityTypeId": str(uuid4()),
-            "runId": run_id,
-        }
-
-        async def _resolve(_db: Any, **kw: Any) -> LlmTarget:
-            return _PROJECT_ENGINE if kw["repin"] else self._PINNED
-
-        resolver = AsyncMock(side_effect=_resolve)
-        monkeypatch.setattr(extraction_tasks, "resolve_engine_for_run", resolver)
-
-        ctor: dict[str, Any] = {}
+class TestAttemptEngine:
+    @pytest.mark.parametrize("retries", [0, 1], ids=["first delivery", "retry"])
+    def test_runs_the_attempt_engine(
+        self, monkeypatch: pytest.MonkeyPatch, engine_seams: LlmTarget, retries: int
+    ) -> None:
+        entity_type_id, run_id, user_id = str(uuid4()), str(uuid4()), str(uuid4())
+        validate = AsyncMock()
+        monkeypatch.setattr("app.services.run_engine_freeze.validate_attempt_engine", validate)
         fake_service = MagicMock()
         fake_service.run_from_request = AsyncMock(
-            return_value=_single_result(run_id, payload_dict["entityTypeId"])
+            return_value=_single_result(run_id, entity_type_id)
         )
 
-        def _capture(**kwargs: Any) -> MagicMock:
-            ctor.update(kwargs)
-            return fake_service
-
-        session = _FakeSession()
-
         with (
-            patch(
-                "app.services.ai_extraction.AiExtraction",
-                side_effect=_capture,
-            ),
+            patch("app.services.ai_extraction.AiExtraction", return_value=fake_service) as domain,
             patch(
                 "app.services.engine_credentials.resolve_provider_key", AsyncMock(return_value=None)
             ),
             patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
             patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
-            patch("app.worker._session.worker_session", new=_session_factory(session)),
+            patch("app.worker._session.worker_session", new=_session_factory(_FakeSession())),
         ):
-            _apply(payload_dict, str(uuid4()), "trace-repin", retries=retries)
+            _apply(
+                {
+                    "projectId": str(uuid4()),
+                    "articleId": str(uuid4()),
+                    "templateId": str(uuid4()),
+                    "entityTypeId": entity_type_id,
+                    "runId": run_id,
+                },
+                user_id,
+                "trace-engine",
+                retries=retries,
+            )
 
-        return ctor, fake_service, resolver
-
-    def test_first_attempt_is_a_kickoff_that_ignores_the_stale_pin(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Attempt 0 came from a human click: run the manager's CURRENT engine.
-
-        ``repin`` must reach BOTH collaborators — the resolver (so the key is
-        looked up for the engine that will run) and the service (so the run's
-        pin is rewritten to match). Telling only one of them is how the
-        executed engine and the recorded engine drift apart.
-        """
-        ctor, service, resolver = self._apply_attempt(monkeypatch, retries=0)
-
-        assert resolver.await_args.kwargs["user_id"] is not None, (
-            "the worker did not thread the kicker's id into the resolution"
-        )
-        assert resolver.await_args.kwargs["repin"] is True, (
-            "attempt 0 was not resolved as a human kickoff"
-        )
-        assert ctor["repin"] is True, "the service was not told to re-pin"
-        assert service.run_from_request.await_args.kwargs["engine"] == _PROJECT_ENGINE, (
-            "the kickoff ran the stale pin instead of the project engine"
-        )
-
-    def test_retry_stays_on_the_engine_attempt_one_ran(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Attempt >= 1 is a Celery retry: reuse the pin, never re-resolve.
-
-        The payload carries no model, so without this every attempt would be
-        free to pick up a mid-flight engine change (#609).
-        """
-        ctor, service, resolver = self._apply_attempt(monkeypatch, retries=1)
-
-        assert resolver.await_args.kwargs["user_id"] is not None, (
-            "the worker did not thread the kicker's id into the resolution"
-        )
-        assert resolver.await_args.kwargs["repin"] is False, (
-            "a retry was resolved as a human kickoff"
-        )
-        assert ctor["repin"] is False, "a retry told the service to re-pin"
-        assert service.run_from_request.await_args.kwargs["engine"] == self._PINNED, (
-            "the retry abandoned the engine attempt 1 ran"
-        )
+        assert validate.await_args.args[1:] == (engine_seams, UUID(user_id))
+        assert domain.call_args.kwargs["engine"] == engine_seams
 
 
 def test_durable_delivery_uses_recorded_owner_payload_and_separate_session():
-    from types import SimpleNamespace
-
     attempt_id, owner = uuid4(), uuid4()
     stored = {
         "projectId": str(uuid4()),
@@ -767,8 +711,6 @@ def test_terminal_attempt_replay_preserves_classified_error():
 
 def _apply_batch_attempt(agent_batch: UUID | None) -> tuple[AsyncMock, MagicMock, AsyncMock]:
     """Run one batch attempt; return (credential resolver, service ctor, origin probe)."""
-    from types import SimpleNamespace
-
     attempt_id, owner = uuid4(), uuid4()
     stored = {
         "projectId": str(uuid4()),

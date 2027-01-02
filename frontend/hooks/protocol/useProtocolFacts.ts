@@ -3,7 +3,7 @@ import {useSearchParams} from 'react-router';
 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {openNeeds, type Edits, type ProtocolSectionId} from '@/lib/protocol/fields';
-import {editsIn, editsOutsideSearches, isUnstarted, type Ledger} from '@/lib/protocol/ledger';
+import {editsIn, editsOutsideSearches, type Ledger} from '@/lib/protocol/ledger';
 import {viewOf} from '@/lib/protocol/view';
 
 /**
@@ -46,7 +46,7 @@ export const isDirty = (edits: Edits): boolean => Object.keys(edits).length > 0;
 
 /** The start box is in charge: outside the section Searches nothing is written or typed, and "Fill it in myself" is not used. */
 const isStarting = (edits: Edits, ledger: Ledger): boolean =>
-  isUnstarted(ledger.read) && !ledger.started && !editsOutsideSearches(edits);
+  ledger.read.is_unstarted && !ledger.started && !editsOutsideSearches(edits);
 
 /** The start box takes the page's place, for who can edit. The Search view needs no start: there the page is as on a started protocol. */
 export function useStarting(doc: ProtocolDocumentApi): boolean {

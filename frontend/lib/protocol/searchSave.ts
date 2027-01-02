@@ -29,7 +29,7 @@ const LIMIT_NAMES = Object.keys(LIMITS) as LimitName[];
 /** The fields the server works out from a strategy with concepts. */
 const LIMIT_KEYS: ProtocolFieldKey[] = Object.values(LIMITS);
 
-type LimitFields = NonNullable<StrategyRead['protocol_fields']>;
+type LimitFields = StrategyRead['protocol_fields'];
 
 const storedLimit = (read: ProtocolRead, name: LimitName) => String(readValue(read.document, LIMITS[name]) ?? '');
 /** None, null and blank are equal. */
@@ -42,7 +42,7 @@ function holdsLimit(read: ProtocolRead, name: LimitName, fields: LimitFields): b
 
 /** The limits of a strategy with concepts that `read` holds as the strategy writes them. */
 export function limitsHeld(read: ProtocolRead, {document, protocol_fields: fields}: StrategyRead): ProtocolFieldKey[] {
-  if (document.mode !== 'blocks' || !fields) return [];
+  if (document.mode !== 'blocks') return [];
   return LIMIT_NAMES.filter((name) => holdsLimit(read, name, fields)).map((name) => LIMITS[name]);
 }
 
@@ -58,7 +58,7 @@ export function handTypedLimits(
   {document, protocol_fields: fields}: StrategyRead,
   written: ProtocolQueryRead['written'] | undefined,
 ): HandTyped[] {
-  if (document.mode !== 'blocks' || !fields) return [];
+  if (document.mode !== 'blocks') return [];
   return LIMIT_NAMES.flatMap((name) => {
     const stored = storedLimit(read, name);
     const next = fields[name] ?? '';
@@ -78,7 +78,7 @@ export type Placement = 'replace' | 'append' | null;
 export function writtenByStrategy(strategy: StrategyRead, key: ProtocolFieldKey): string | null {
   if (key === 'search_strategy') return queryCore(strategy.query_text);
   const name = LIMIT_NAMES.find((one) => LIMITS[one] === key);
-  return name && strategy.document.mode === 'blocks' ? (strategy.protocol_fields?.[name] ?? '') : null;
+  return name && strategy.document.mode === 'blocks' ? (strategy.protocol_fields[name] ?? '') : null;
 }
 
 /** The limits with their reasons: those of a strategy written as text are its note on limits. */
@@ -150,7 +150,7 @@ interface SaveFacts {
 
 /** The query alone may be equal while a date is stale, or while no strategy was frozen with it. */
 function nothingToSave({query, strategy, read, edits}: SaveFacts): boolean {
-  if (!query || !strategy?.protocol_fields) return false;
+  if (!query || !strategy) return false;
   return (
     query.origin === 'saved' &&
     sameQuery(query.query_text ?? '', strategy.query_text) &&

@@ -52,7 +52,7 @@ function mount({read, entry = '/projects/p1?tab=protocol'}: {read?: ProtocolRead
   return () => navigate;
 }
 
-const empty = (): ProtocolRead => protocolReadWith({}, {is_empty: true, version: null});
+const empty = (): ProtocolRead => protocolReadWith({}, {is_empty: true, is_unstarted: true, version: null});
 const title = () => screen.findByLabelText('Title');
 
 describe('the protocol page beside the sidebar', () => {

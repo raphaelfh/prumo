@@ -537,7 +537,7 @@ describe('useProtocolDocument', () => {
     /** What the page shows when the button is pressed. */
     const seen = (h: ReturnType<typeof setup>) => {
       const {base_version: base, marks} = h.result.current.doc.ledger.read;
-      return {base, last: marks?.last ?? null};
+      return {base, last: marks.last};
     };
     const step = async (h: ReturnType<typeof setup>, kind: 'final' | 'amendment' | 'withdrawn', reason?: string) => {
       let outcome;
@@ -546,7 +546,7 @@ describe('useProtocolDocument', () => {
       });
       return outcome;
     };
-    const finalOf = (h: ReturnType<typeof setup>) => h.result.current.doc.ledger.read.marks?.final ?? null;
+    const finalOf = (h: ReturnType<typeof setup>) => h.result.current.doc.ledger.read.marks.final;
 
     it('a mark sends the version and the last mark on screen', async () => {
       const h = setup(written);
@@ -685,7 +685,7 @@ describe('useProtocolDocument', () => {
         await background;
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      expect(h.queryClient.getQueryData<ProtocolRead>(protocolKeys.document('p1'))?.marks?.last).toBe(1);
+      expect(h.queryClient.getQueryData<ProtocolRead>(protocolKeys.document('p1'))?.marks.last).toBe(1);
       expect(finalOf(h)).not.toBeNull();
     });
 

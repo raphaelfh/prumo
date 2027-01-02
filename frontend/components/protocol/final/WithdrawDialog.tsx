@@ -25,7 +25,7 @@ export function WithdrawDialog({doc, open, onClose, onCloseAutoFocus}: WithdrawD
   const {read} = doc.ledger;
 
   const withdraw = async () => {
-    const outcome = await doc.mark({kind: 'withdrawn'}, {base: read.base_version, last: read.marks?.last ?? null});
+    const outcome = await doc.mark({kind: 'withdrawn'}, {base: read.base_version, last: read.marks.last});
     if (outcome === 'marked') toast.success(t('protocolFinal', 'withdrawn'));
     if (outcome === 'marked' || outcome === 'refused') onClose();
   };

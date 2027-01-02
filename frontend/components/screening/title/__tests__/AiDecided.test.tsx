@@ -38,7 +38,7 @@ afterEach(() => {
 const only = (over: Partial<ScreeningConfigRead> = {}, checking = false) =>
   config({
     title_abstract_decides: 'ai_only',
-    ai: {title_abstract: {match: true, shows: 'after', checking}},
+    ai: {title_abstract: {match: true, shows: 'after', checking, accepted: false}},
     ...over,
   } as Partial<ScreeningConfigRead>);
 const byAi = (decision: 'exclude' | 'include', over: Partial<ScreeningRecordRow> = {}) =>

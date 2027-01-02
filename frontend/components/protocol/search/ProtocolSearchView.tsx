@@ -1,5 +1,5 @@
 /** The search strategy as a view of the protocol page. Once seen it stays mounted, hidden, so a switch loses no typed text. */
-import {useEffect, useId, useRef, useState} from 'react';
+import {useId, useRef, useState} from 'react';
 import {useLocation, useNavigate} from 'react-router';
 
 import {isBehindMore, PlanPanel} from '@/components/protocol/search/PlanPanel';
@@ -19,6 +19,7 @@ import {useSaveOff} from '@/hooks/protocol/useSaveOff';
 import {useSaveSearch} from '@/hooks/protocol/useSaveSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {isFieldKey, PROTOCOL_FIELDS, readValue, type Edits, type ProtocolFieldKey} from '@/lib/protocol/fields';
@@ -122,12 +123,10 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
     }
   }
   const region = () => focusableUntilBlur(container.current);
-  useEffect(() => {
-    if (asked === null) return;
+  useOwnRedirect(asked, () => {
     void navigate(location, {replace: true, state: null});
     if (asked === 'search_strategy') region()?.focus();
-    // Only a new request: the rest are new values every render.
-  }, [asked]);
+  });
 
   const closePanel = () => {
     setPanelOpen(false);

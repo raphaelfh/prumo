@@ -28,36 +28,15 @@ class ExtractionProposalRepository:
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
-    async def latest_by_field(
-        self, run_id: UUID, instance_id: UUID, field_ids: Sequence[UUID], source: str
-    ) -> dict[UUID, ExtractionProposalRecord]:
-        """Newest unattributed proposal of ``source`` per field of one instance,
-        for the landing's value dedupe. ``id`` is the deterministic tiebreaker
-        on equal ``created_at`` (same-transaction inserts share the timestamp)."""
-        record = ExtractionProposalRecord
-        stmt = (
-            select(record)
-            .where(
-                record.run_id == run_id,
-                record.instance_id == instance_id,
-                record.field_id.in_(field_ids),
-                record.source == source,
-                record.source_user_id.is_(None),
-            )
-            .distinct(record.field_id)
-            .order_by(record.field_id, record.created_at.desc(), record.id.desc())
-        )
-        return {row.field_id: row for row in (await self.db.scalars(stmt)).all()}
-
-    async def for_attempt(
+    async def fields_of_attempt(
         self, attempt_id: UUID, instance_id: UUID, field_ids: Sequence[UUID], source: str
-    ) -> dict[UUID, ExtractionProposalRecord]:
-        """An attempt's own rows per field of one instance (replay detection)."""
+    ) -> set[UUID]:
+        """The fields of one instance an attempt has a row for (replay detection)."""
         record = ExtractionProposalRecord
-        stmt = select(record).where(
+        stmt = select(record.field_id).where(
             record.extraction_attempt_id == attempt_id,
             record.instance_id == instance_id,
             record.field_id.in_(field_ids),
             record.source == source,
         )
-        return {row.field_id: row for row in (await self.db.scalars(stmt)).all()}
+        return set((await self.db.scalars(stmt)).all())

@@ -86,9 +86,7 @@ async def test_history_resolves_the_publisher_name(db_session: AsyncSession) -> 
 
     entry = history.versions[0]
     assert entry.published_by == SEED.primary_profile
-    # The seed profile has a name; a profile without one degrades to None
-    # rather than leaking the raw uuid onto the screen.
-    assert entry.published_by_name is None or isinstance(entry.published_by_name, str)
+    assert entry.published_by_name == "Integration Primary"
 
 
 @pytest.mark.asyncio

@@ -28,6 +28,11 @@ const REQUIRED_BASE = ["E2E_USER_EMAIL", "E2E_USER_PASSWORD", "E2E_PROJECT_ID"];
 // avoid Supabase auth rate-limit and shared-DB races.
 test.describe.configure({ mode: "serial" });
 
+/** The dashboard's figures are on screen: every read it makes has answered, and none failed. */
+async function expectDashboardRead(page: import("@playwright/test").Page): Promise<void> {
+  await expect(page.getByText("Where the articles are", { exact: true })).toBeVisible({ timeout: 10000 });
+}
+
 async function expectNoErrorToast(page: import("@playwright/test").Page): Promise<void> {
   // Sonner attaches errors with ``data-type="error"``; assert none surface
   // before the watcher runs (a toast can flash and disappear, but the
@@ -61,10 +66,7 @@ test.describe("Data Extraction landing", () => {
     // ``reviewer_decision:current_decision_id(decision)`` embed used to
     // toast "Error loading extraction statistics" — the regression.
     await page.getByRole("tab", { name: /dashboard/i }).click();
-    await expect(page.getByText(/Articles/i).first()).toBeVisible({ timeout: 10000 });
-    // Give loadExtractionStats time to resolve so any thrown error has
-    // time to land in console.
-    await page.waitForTimeout(700);
+    await expectDashboardRead(page);
     await expectNoErrorToast(page);
 
     // Form setup tab. The manager role is required for this tab to
@@ -73,7 +75,7 @@ test.describe("Data Extraction landing", () => {
     const configurationTab = page.getByRole("tab", { name: /form setup/i });
     if (await configurationTab.count()) {
       await configurationTab.click();
-      await page.waitForTimeout(500);
+      await expect(page.getByRole("grid").first()).toBeVisible({ timeout: 10000 });
       await expectNoErrorToast(page);
     }
 
@@ -106,7 +108,7 @@ test.describe("Quality Assessment landing", () => {
     await page
       .getByTestId("hitl-quality_assessment-tab-dashboard")
       .click();
-    await page.waitForTimeout(700);
+    await expectDashboardRead(page);
     await expectNoErrorToast(page);
 
     // Tool setup tab (manager-only — same skip dance as extraction).

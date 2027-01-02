@@ -141,11 +141,6 @@ describe('inMyQueue', () => {
     expect(inMyQueue(row({selected_elsewhere: true}))).toBe(false);
     expect(inMyQueue(row({status: 'waiting'}))).toBe(false);
   });
-
-  it('a record is in the queue when an older server says nothing of duplicates', () => {
-    const {held_as_duplicate: _unsaid, ...old} = row();
-    expect(inMyQueue(old as Row)).toBe(true);
-  });
 });
 
 describe('recordsToCsv', () => {

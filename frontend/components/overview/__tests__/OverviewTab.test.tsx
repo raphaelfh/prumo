@@ -21,7 +21,7 @@ vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({da
 
 import {OverviewTab} from '@/components/overview/OverviewTab';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
-import {overviewFixture, phaseFixture} from '@/test/helpers/overviewFixtures';
+import {overviewFixture, phaseFixture, type OverviewOver} from '@/test/helpers/overviewFixtures';
 import {server} from '@/test/mocks/server';
 
 const ENDPOINT = '*/api/v1/projects/:projectId/overview';
@@ -55,7 +55,7 @@ function renderTab() {
 // Every card title is a link too, so the next action is read inside its own panel.
 const nextStep = () => screen.getByRole('region', {name: 'Next step'});
 
-const serve = (over: Partial<ProjectOverviewRead> = {}) =>
+const serve = (over: OverviewOver = {}) =>
   server.use(http.get(ENDPOINT, () => ok(overviewFixture(over))));
 
 describe('OverviewTab states', () => {
@@ -305,8 +305,8 @@ describe('OverviewTab heading', () => {
 describe('OverviewTab next step reason', () => {
   type Action = NonNullable<ProjectOverviewRead['next_action']>;
 
-  const serveReason = async (label_key: Action['label_key'], count: number | null | undefined, outside?: boolean) => {
-    serve({next_action: {label_key, href: '?tab=articles', count, outside} as Action});
+  const serveReason = async (label_key: Action['label_key'], count: number | null, outside = false) => {
+    serve({next_action: {label_key, href: '?tab=articles', count, outside}});
     renderTab();
     return within(await screen.findByRole('region', {name: 'Next step'}));
   };
@@ -360,7 +360,7 @@ describe('OverviewTab next step reason', () => {
     expect(panel.getByText(`Selected outside prumo. ${line}`)).toBeInTheDocument();
   });
 
-  it.each([null, undefined, 0])('says only "Next step" when the server sends %s for a figure', async (n) => {
+  it.each([null, 0])('says only "Next step" when the server sends %s for a figure', async (n) => {
     const panel = await serveReason('screen_full_text', n);
 
     expect(panel.getByRole('heading', {level: 3, name: 'Next step'})).toBeInTheDocument();
@@ -371,7 +371,7 @@ describe('OverviewTab next step reason', () => {
 
 describe('OverviewTab new project', () => {
   it('shows the entry actions and the state of the protocol instead of a next-step block', async () => {
-    serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
+    serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles', count: null}});
     const {onOpenAddArticle} = renderTab();
 
     expect(await screen.findByText('No articles yet')).toBeInTheDocument();
@@ -395,7 +395,7 @@ describe('OverviewTab new project', () => {
   });
 
   it('opens the chosen import method', async () => {
-    serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles'}});
+    serve({...NEW_PROJECT, next_action: {label_key: 'import_references', href: '?tab=articles', count: null}});
     const {onOpenImport} = renderTab();
 
     await userEvent.click(await screen.findByRole('button', {name: 'Import articles'}));

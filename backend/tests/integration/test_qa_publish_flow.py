@@ -49,7 +49,6 @@ async def auth_as_profile(db_session: AsyncSession) -> AsyncGenerator[UUID, None
             sub=str(profile_id),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override
@@ -68,7 +67,6 @@ def _auth_as(profile_id: UUID) -> None:
             sub=str(profile_id),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override

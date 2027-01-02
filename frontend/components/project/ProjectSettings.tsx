@@ -4,13 +4,13 @@
  * (`?tab=protocol`); legacy bookmarks redirect there.
  */
 
-import {useEffect} from 'react';
 import {useLocation, useSearchParams} from 'react-router';
 import {Bot, Info, Save, Settings as SettingsIcon, ShieldCheck, Users} from 'lucide-react';
 import {focusStaleFields, StaleFieldsBanner} from '@/components/patterns/StaleFieldsBanner';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useGuardedNavigate, useLeaveGuard} from '@/hooks/useLeaveGuard';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 
@@ -69,7 +69,7 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
   const rawSection = searchParams.get('section');
   const legacyProtocolTarget = rawSection ? LEGACY_PROTOCOL_SECTIONS[rawSection] : undefined;
 
-  useEffect(() => {
+  useOwnRedirect(legacyProtocolTarget ?? null, () => {
     if (!legacyProtocolTarget) return;
     setSearchParams(
       (prev) => {
@@ -80,7 +80,7 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
       },
       {replace: true},
     );
-  }, [legacyProtocolTarget, setSearchParams]);
+  });
 
   const {role, isManager} = useProjectMemberRole(projectId);
   const sections = role === 'viewer' ? VIEWER_SECTIONS : SECTIONS;

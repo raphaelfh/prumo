@@ -127,7 +127,7 @@ export function SearchSection({projectId}: {projectId: string}) {
   // After *Start over* there is none, though the server still holds one.
   const working = reading.document ? reading.saved : null;
   // Until the protocol was read nobody knows whether it holds a query of its own.
-  const offer = sources.answered ? queryOnOffer(sources.read, working) : null;
+  const offer = sources.read ? queryOnOffer(sources.read, working) : null;
   // Who may save to the protocol, as Search decides it: asked only when a line depends on it, `null` until answered.
   const asksWho = data?.can_review === true && offer?.from === 'working';
   const canSave = useProtocolRead(projectId, asksWho).data?.can_edit ?? null;
@@ -141,7 +141,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     !strategyFailed &&
     data?.searches.length === 0 && groups.databases.length === 0 && !groups.registers.some((group) => group.planned);
   // Until both reads answer, the empty state keeps its place unseen: rows can still take it.
-  const settled = reading.page !== undefined && (sources.answered || sources.error !== null);
+  const settled = reading.page !== undefined && (sources.read !== null || sources.error !== null);
   // The last search run here: said when its import did not start.
   const [saved, setSaved] = useState<(SearchStarted & {from: RunFrom}) | null>(null);
   // The search whose row takes the focus, once it is in the list. `away`: it was saved while Articles was shown.
@@ -320,14 +320,14 @@ export function SearchSection({projectId}: {projectId: string}) {
   const updateVersion = box.version !== null && box.text === box.seed ? box.version : null;
   const updateHold = ((): UpdateHold | null => {
     if (updateVersion === null) return null;
-    if (sources.answered && !(offer && sameQuery(offer.query, box.seed))) return 'stale';
+    if (sources.read && !(offer && sameQuery(offer.query, box.seed))) return 'stale';
     return state === 'fresh' ? null : state === 'failed' ? 'unread' : 'asking';
   })();
 
   // One failure is said in one place, with one Try again: what is open and needs it, else PubMed's row, else here.
   const unreadId = useId();
   const sourcesUnread = sourcesUnreadMessage(sources.error === null ? 'searches' : isError ? 'both' : 'protocol');
-  const needsStrategy = sources.answered && sources.read?.origin !== 'saved';
+  const needsStrategy = sources.read !== null && sources.read.origin !== 'saved';
   const failure = state === 'failed' ? 'sources' : strategyFailed && needsStrategy ? 'strategy' : null;
   const unread = failure && {
     id: unreadId,

@@ -44,9 +44,9 @@ class ScreeningConfigRead(BaseModel):
     can_review: bool
     can_arbitrate: bool
     exclusion_reasons: list[str]
-    title_abstract_decides: Decides | None = None  # None = no choice yet
-    full_text_decides: Decides | None = None
-    ai: ScreeningAiConfigRead | None = None
+    title_abstract_decides: Decides | None  # None = no choice yet
+    full_text_decides: Decides | None
+    ai: ScreeningAiConfigRead
 
 
 class ScreeningPolicyChange(BaseModel):
@@ -229,7 +229,7 @@ class ScreeningRecordRow(BaseModel):
     ta_outcome: ScreeningDecisionValue | None
     ta_outcome_kind: ScreeningOutcomeKind | None
     ta_reviewer_count: int | None
-    held_as_duplicate: bool = False
+    held_as_duplicate: bool
     selected_elsewhere: bool = False
     my_answered_at: datetime | None = None
     second_look: ScreeningSecondLook | None = None

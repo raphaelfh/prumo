@@ -15,9 +15,8 @@ CHECK = REPO_ROOT / "scripts" / "fitness" / "check_react_query_keys.py"
 FRONTEND = "frontend"
 
 
-def _run(tmp_root: Path, baseline: Path | None = None) -> subprocess.CompletedProcess[str]:
+def _run(tmp_root: Path) -> subprocess.CompletedProcess[str]:
     args = [sys.executable, str(CHECK), "--repo-root", str(tmp_root)]
-    args.extend(["--baseline", str(baseline) if baseline else "/dev/null"])
     return subprocess.run(args, capture_output=True, text=True, timeout=15)
 
 
@@ -62,26 +61,6 @@ def test_query_keys_factories_themselves_are_ignored(tmp_path: Path) -> None:
         "const queryKey: ['foo'] = ['foo'];  // type-level literal — would otherwise match\n"
     )
     proc = _run(tmp_path)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-
-
-def test_baseline_grandfathers_violation(tmp_path: Path) -> None:
-    f = tmp_path / FRONTEND / "hooks" / "useLegacy.ts"
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(
-        "import { useQuery } from '@tanstack/react-query';\n"
-        "export function useLegacy() {\n"
-        "  return useQuery({ queryKey: ['legacy'], queryFn: () => null });\n"
-        "}\n"
-    )
-    baseline = tmp_path / "bl"
-    baseline.write_text(f"{FRONTEND}/hooks/useLegacy.ts:3\n")
-    proc = subprocess.run(
-        [sys.executable, str(CHECK), "--repo-root", str(tmp_path), "--baseline", str(baseline)],
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 

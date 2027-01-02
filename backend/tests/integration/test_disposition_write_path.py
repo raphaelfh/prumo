@@ -245,7 +245,6 @@ async def auth_as_primary(
             sub=str(SEED.primary_profile),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = _override

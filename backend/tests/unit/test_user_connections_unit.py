@@ -15,13 +15,11 @@ from app.api.v1.endpoints.user_connections import (
     delete_my_connection,
     list_my_connections,
     list_providers,
-    update_my_connection,
     verify_my_connection,
 )
 from app.core.net_guard import EndpointUrlError
 from app.schemas.llm_connection import (
     LlmConnectionDeleteResult,
-    LlmConnectionUpdateRequest,
     UserConnectionCreateRequest,
 )
 from app.services.llm_connection_service import ConnectionNotFoundError
@@ -30,7 +28,6 @@ _EP = "app.api.v1.endpoints.user_connections"
 _create = getattr(create_my_connection, "__wrapped__", create_my_connection)
 _list = getattr(list_my_connections, "__wrapped__", list_my_connections)
 _delete = getattr(delete_my_connection, "__wrapped__", delete_my_connection)
-_update = getattr(update_my_connection, "__wrapped__", update_my_connection)
 _verify = getattr(verify_my_connection, "__wrapped__", verify_my_connection)
 _providers = getattr(list_providers, "__wrapped__", list_providers)
 
@@ -69,22 +66,6 @@ async def test_delete_commits_and_wraps_the_typed_result() -> None:
     service.delete_user.assert_awaited_once_with(user_id=user_id, connection_id=cid)
     db.commit.assert_awaited_once()
     db.rollback.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_update_maps_value_error_to_400() -> None:
-    cid, user_id, db = uuid4(), uuid4(), AsyncMock()
-    body = LlmConnectionUpdateRequest(label="x")
-    service = MagicMock()
-    service.update_user = AsyncMock(side_effect=ValueError("already exists"))
-    with (
-        patch(f"{_EP}.LlmConnectionService", return_value=service),
-        pytest.raises(HTTPException) as exc,
-    ):
-        await _update(cid, body, _req(), db, user_id)
-    assert exc.value.status_code == 400
-    service.update_user.assert_awaited_once_with(user_id=user_id, connection_id=cid, payload=body)
-    db.rollback.assert_awaited_once()
 
 
 @pytest.mark.asyncio

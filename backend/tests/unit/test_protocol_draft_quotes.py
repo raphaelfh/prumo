@@ -163,10 +163,13 @@ def test_a_quoted_fact(key: str, value: str, text: str, stored: str | None) -> N
 
 
 def test_an_absent_fact_in_a_long_repetitive_text_is_cheap() -> None:
-    text, value = "a " * 30_000, "a " * 15_000 + "b"
-    started = time.perf_counter()
-    assert quoted_fact(F, value, text) is None
-    assert time.perf_counter() - started < 0.25
+    text, value = "aaaa " * 60_000, "aaaa " * 30_000 + "b"
+    spent = []
+    for _ in range(3):
+        started = time.process_time()
+        assert quoted_fact(F, value, text) is None
+        spent.append(time.process_time() - started)
+    assert min(spent) < 1.0
 
 
 # (value, the text, the stored status)

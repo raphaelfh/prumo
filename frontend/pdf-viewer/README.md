@@ -31,7 +31,7 @@ frontend/pdf-viewer/
 ├── core/          store, context, state, engine interface, rotation helpers, pageText
 ├── engines/pdfjs/ pdfjs-dist 6: load, page render, text layer
 ├── engines/mock/  in-memory engine for tests
-├── viewport/      usePageLayout, useVirtualPages, zoomMath, useGestureZoom, useZoomShortcuts, useFitWidth
+├── viewport/      usePageLayout, useVirtualPages, zoomMath, useGestureZoom, useViewerShortcuts, useFitWidth
 ├── hooks/         useDocumentLoader, usePageHandle, usePageScrollSync (PageLocator)
 ├── primitives/    Viewer (Viewer.Page computes the page render plan), the CanvasLayer and TextLayer painters, Reader and its helpers
 ├── markdown/      the reader's markdown rendering
@@ -68,7 +68,8 @@ A page handle's `rotation` is the PDF's own `/Rotate`, and its `size` is the
 size the page displays at, so a landscape table page is landscape. The store's
 `viewRotation` (toolbar: Rotate view) turns every page on top of that. Draw with
 `effectiveRotation(page, viewRotation)` and size boxes with `displayedSize`
-(`core/rotation.ts`).
+(`core/rotation.ts`). `R` / `Shift+R` rotate in canvas mode while the pointer or
+focus is inside the viewer.
 
 ## Zoom
 

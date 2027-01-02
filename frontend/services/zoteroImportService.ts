@@ -135,14 +135,10 @@ export class ZoteroImportService {
 
     const errors: ImportError[] = [];
     let truncatedAt: number | undefined;
-    let searchNotSaved: true | undefined;
     let errorCode: ZoteroSyncStatus['errorCode'];
 
     try {
-        const started = await this.startSync(projectId, collectionKey, options);
-        const syncRunId = started.syncRunId;
-        // An API older than searches ignores the field and answers as if all were well.
-        if (options.search && !started.searchRunId) searchNotSaved = true;
+        const {syncRunId} = await this.startSync(projectId, collectionKey, options);
         let lastStatus = 'pending';
         let lastTotal = 0;
 
@@ -173,7 +169,6 @@ export class ZoteroImportService {
                     : t('extraction', 'zoteroProgressProcessing'),
             stats,
             truncatedAt,
-            searchNotSaved,
         });
 
             if (lastStatus === 'pending' || lastStatus === 'running') {
@@ -198,7 +193,6 @@ export class ZoteroImportService {
                 message: runErrorMessage(errorCode),
                 stats,
                 truncatedAt,
-                searchNotSaved,
             });
         }
 
@@ -208,7 +202,6 @@ export class ZoteroImportService {
         errors,
         duration: Date.now() - startTime,
         truncatedAt,
-        searchNotSaved,
       };
 
     } catch (error: any) {
@@ -219,7 +212,6 @@ export class ZoteroImportService {
           message: error.message || t('extraction', 'zoteroProgressError'),
         stats,
         truncatedAt,
-        searchNotSaved,
       });
 
       return {
@@ -236,7 +228,6 @@ export class ZoteroImportService {
         ],
         duration: Date.now() - startTime,
         truncatedAt,
-        searchNotSaved,
       };
     } finally {
       this.abortController = null;

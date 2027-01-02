@@ -40,6 +40,9 @@ from app.main import app  # noqa: E402
 from tests.unit.helpers.log_privacy import QUIET_LOGGERS  # noqa: E402
 from tests.unit.helpers.logging_state import logging_state_kept  # noqa: E402
 
+# The signed-in person of `client` and `db_client`: no profile has this id.
+UNSEEDED_USER_ID = "ffffffff-9999-0000-0000-0000000000ff"
+
 # Longer parameters are named by their length (see tests/unit/test_parametrize_ids.py).
 _MAX_PARAMETER_ID = 200
 
@@ -95,10 +98,9 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
 
     async def override_get_current_user() -> TokenPayload:
         return TokenPayload(
-            sub="test-user-id",
+            sub=UNSEEDED_USER_ID,
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     # Mock do Supabase client
@@ -225,10 +227,9 @@ async def db_client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, Non
 
     async def override_get_current_user() -> TokenPayload:
         return TokenPayload(
-            sub="test-user-id",
+            sub=UNSEEDED_USER_ID,
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     # Mock Supabase client (still mocked for Storage)

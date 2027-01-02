@@ -337,7 +337,6 @@ async def traced(
         sub=str(SEED.primary_profile),
         email="test@example.com",
         role="authenticated",
-        aal="aal1",
     )
     with instrument_api(app):
         transport = ASGITransport(app=app, raise_app_exceptions=False)

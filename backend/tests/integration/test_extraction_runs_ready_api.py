@@ -20,7 +20,6 @@ def _auth_as(profile_id: UUID) -> None:
             sub=str(profile_id),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override

@@ -24,9 +24,7 @@ import {editsOf, fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
   createProtocolServer,
-  previousRead,
   protocolReadWith,
-  readBeforeTexts,
 } from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
@@ -378,23 +376,5 @@ describe('StartingTextMenu', () => {
     mount({over: {can_edit: false}});
     expect(field(SELECTION)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: new RegExp(`^${INSERT}`)})).toBeNull();
-  });
-
-  it.each([
-    ['before the planned use of AI', readBeforeTexts()],
-    ['the previous one', previousRead()],
-  ])('an API %s: no button; a save works', async (_name, read) => {
-    const {save} = mount({read});
-    const sent: unknown[] = [];
-    server.use(
-      http.patch('*/api/v1/projects/p1/protocol', async ({request}) => {
-        sent.push(((await request.json()) as {fields: unknown}).fields);
-        return HttpResponse.json({ok: true, data: {...read, base_version: 4, version: 4}});
-      }),
-    );
-    expect(screen.queryByRole('button', {name: new RegExp(`^${INSERT}`)})).toBeNull();
-    fireEvent.change(field(SELECTION), {target: {value: 'By hand.'}});
-    expect(await save()).toBe('saved');
-    expect(sent).toEqual([{protocol_metadata: {screening_plan: 'By hand.'}}]);
   });
 });
