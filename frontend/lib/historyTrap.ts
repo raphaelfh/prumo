@@ -34,14 +34,17 @@ export function noteEntry(isDrawn: boolean): void {
 
 /** A step that has not landed by now was dropped: the browser does that when two meet. */
 const STEP_MS = 300;
+/** Looks whether the step under way was dropped. */
+let check: ReturnType<typeof setTimeout> | undefined;
 
 /** One step back at a time: a second press can land between this one and its arrival. */
 function stepBack(at: number, here: number): void {
+  clearTimeout(check);
   trail.at = at;
   trail.correction = here - at;
   if (trail.correction === 0) return;
   window.history.go(trail.correction);
-  setTimeout(() => {
+  check = setTimeout(() => {
     const now = entry();
     if (trail.correction !== 0 && trail.here === here && now !== null && now === trail.at) stepBack(now, here);
   }, STEP_MS);
@@ -59,7 +62,9 @@ export function trapHistory(ask: MayGo): () => void {
   trail.correction = 0;
   trail.allowed = null;
   return () => {
-    if (mayGo === ask) mayGo = null;
+    if (mayGo !== ask) return;
+    mayGo = null;
+    clearTimeout(check);
   };
 }
 
