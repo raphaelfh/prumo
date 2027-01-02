@@ -113,7 +113,6 @@ const groupTree = buildTemplateTree(entityTypes, fields);
 const rootOnlyTree = buildTemplateTree([entityTypes[0]], [fields[0]]);
 
 const makeSectionActions = (): TemplateSectionActions => ({
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn(),
 });
@@ -130,7 +129,7 @@ function renderGrid(over: Partial<Parameters<typeof TemplateGrid>[0]> = {}) {
     onToggleRequired: vi.fn(),
     onChangeType: vi.fn(),
     onDeepLink: vi.fn(),
-    sectionActions,
+    sectionActions: {...sectionActions, onCommitRename: vi.fn()},
     onAddSection: vi.fn(),
     onAddGroup: vi.fn(),
     onEscapeEscalate: vi.fn(),
@@ -307,6 +306,7 @@ describe('TemplateConfigGridPanel — new callback threading (B-8 T5)', () => {
     vi.mocked(useFieldSaves).mockReturnValue({
       saves: [],
       save: vi.fn(async () => true),
+      saveSection: vi.fn(),
       retry: vi.fn(),
       undo: vi.fn(),
     });

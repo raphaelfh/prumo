@@ -107,6 +107,8 @@ describe("QualityAssessmentFullScreen", () => {
     await waitFor(() =>
       expect(screen.getByTestId("qa-kind-badge")).toHaveTextContent("Quality assessment PROBAST v1.0.0"),
     );
+    // On a phone the article's title needs the room: the tool is only read out.
+    expect(screen.getByTestId("qa-kind-badge")).toHaveClass("@max-[40rem]/headerbar:sr-only");
     expect(
       await within(screen.getByRole("navigation", { name: "breadcrumb" })).findByText("First article"),
     ).toBeInTheDocument();

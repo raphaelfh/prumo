@@ -37,6 +37,8 @@ import type {TemplateVersionHistoryEntry} from '@/services/templateService';
 interface TemplateVersionHistorySheetProps {
   projectId: string;
   templateId: string;
+  /** A version was restored: what came before it cannot be undone one by one. */
+  onRewound?: () => void;
   onClose: () => void;
 }
 
@@ -122,10 +124,11 @@ function HistoryRow({
 export function TemplateVersionHistorySheet({
   projectId,
   templateId,
+  onRewound,
   onClose,
 }: TemplateVersionHistorySheetProps) {
   const {data, isPending, isError} = useTemplateVersionHistory(projectId, templateId);
-  const {restore, restoring} = useRestoreTemplateVersion(projectId, templateId);
+  const {restore, restoring} = useRestoreTemplateVersion(projectId, templateId, onRewound);
   const versions = data?.versions ?? [];
 
   const handleRestore = (entry: TemplateVersionHistoryEntry) => {

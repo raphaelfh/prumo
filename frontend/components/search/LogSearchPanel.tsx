@@ -30,7 +30,7 @@ import {
   toSearchLog,
   type LogSearchForm,
 } from '@/lib/search/searchForm';
-import {searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
 import {localToday, SEARCH_SOURCES, searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
 import type {SearchRow} from '@/services/searchService';
@@ -135,7 +135,7 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
   const busy = isSubmitting || save.isPending;
   // Once the list is read after a lost answer, it may show the search.
   const lostText = lost && t('search', lost === 'read' ? 'errLostCheck' : 'errLost');
-  const error = save.error ? searchErrorMessage(save.error) : lostText;
+  const error = save.error ? (isAnswerLost(save.error) ? t('search', 'errLostLog') : searchErrorMessage(save.error)) : lostText;
 
   // The browser takes the focus from what is off while the save runs.
   const sentFrom = useRef<Element | null>(null);

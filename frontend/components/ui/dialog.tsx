@@ -52,8 +52,7 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
     ref,
   ) => {
     const active = useViewActive();
-    const typed = useTypedText(keepsText);
-    const closeRef = React.useRef<HTMLButtonElement>(null);
+    const typed = useTypedText(keepsText, {onEscapeKeyDown, onInteractOutside, onFocusCapture});
     if (!active) return null;
     return (
       <DialogPrimitive.Portal>
@@ -61,27 +60,11 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
         <DialogPrimitive.Content
           ref={ref}
           className={cn(dialogFrame({size}), className)}
-          onEscapeKeyDown={(event) => {
-            onEscapeKeyDown?.(event);
-            typed.askFirst(event);
-          }}
-          onInteractOutside={(event) => {
-            onInteractOutside?.(event);
-            typed.askFirst(event);
-          }}
-          onFocusCapture={(event) => {
-            onFocusCapture?.(event);
-            typed.noteField(event);
-          }}
+          {...typed.handlers}
           {...props}
         >
           {children}
-          <DialogPrimitive.Close ref={closeRef} hidden />
-          <TypedTextQuestion
-            open={typed.asking}
-            onOpenChange={typed.setAsking}
-            onClose={() => closeRef.current?.click()}
-          />
+          <TypedTextQuestion {...typed.question} />
           {showCloseButton && (
             // No tooltip: autofocus would pop it the moment the dialog opens.
             <DialogPrimitive.Close

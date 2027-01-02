@@ -2,7 +2,7 @@
  * Every write of the extraction form that is under way or was refused, by
  * template id.
  *
- * A question's details save as the person goes, so no form holds them: what
+ * Questions and sections save as the person goes, so no form holds them: what
  * was typed waits here until the server holds it, and stays here when the
  * server refused it. That is what lets another question be opened, or the
  * page be left and come back to, without losing an edit, and what Publish
@@ -10,26 +10,39 @@
  */
 import {create} from 'zustand';
 
+import {t} from '@/lib/copy';
+import type {UpdateSectionChanges} from '@/services/templateService';
 import type {ExtractionFieldUpdate} from '@/types/extraction';
 
-export interface FieldSave {
-  id: number;
-  fieldId: string;
-  /** The question's label when it was edited: names it in messages. */
+/** An edit of one question or of one section: the columns it changes, and only those. */
+export type RowEdit = {
+  rowId: string;
+  /** What the question or section was called when it was edited: names it in messages. */
   label: string;
-  updates: ExtractionFieldUpdate;
+} & ({kind: 'question'; updates: ExtractionFieldUpdate} | {kind: 'section'; updates: UpdateSectionChanges});
+
+export type FieldSave = RowEdit & {
+  id: number;
+  /** The edits of one choice share it: they go, go again and are given up together. */
+  choice: number;
   /** `saved`: the server holds it, the list on screen does not show it yet. */
   status: 'saving' | 'saved' | 'failed';
   /** Why it was refused; null unless `failed`. */
   reason: string | null;
-}
+};
 
 /** A new question that was not added: what was typed, to change or to send again. */
 export interface RefusedQuestion {
   clientKey: string;
   sectionId: string;
   label: string;
+  /** The label of its first try, which may have arrived: the next one is recognised by it. */
+  firstLabel: string;
+  /** What was changed in it since it was named. */
+  changes: ExtractionFieldUpdate;
   reason: string;
+  /** The request that got no answer: the question may be there. Null when it is not. */
+  requestId: string | null;
 }
 
 interface TemplateSaves {
@@ -61,6 +74,15 @@ export const useFieldSaveList = (templateId: string): readonly FieldSave[] =>
 export const useTemplateSaving = (templateId: string): boolean =>
   useStore((state) => (state[templateId] ?? NONE).running > 0);
 
+/** Something waits here that the server does not hold: only the end of the session, or of the page, loses it. */
+const anyUnsaved = (state: Record<string, TemplateSaves>): boolean =>
+  Object.values(state).some(
+    ({fields, questions, running}) => running > 0 || questions.length > 0 || fields.some((save) => save.status === 'failed'),
+  );
+
+export const anyUnsavedTemplate = (): boolean => anyUnsaved(useStore.getState());
+export const useAnyUnsavedTemplate = (): boolean => useStore(anyUnsaved);
+
 /** The same list, for the save queue and handlers (not a subscription). */
 export const fieldSaves = (templateId: string): readonly FieldSave[] => savesOf(templateId).fields;
 
@@ -79,6 +101,19 @@ export function keepRefusedQuestion(templateId: string, question: RefusedQuestio
       ? questions.map((other) => (other.clientKey === question.clientKey ? question : other))
       : [...questions, question],
   });
+}
+
+/** Lays `updates` over the question. */
+export const withChanges = (question: RefusedQuestion, {label, ...updates}: ExtractionFieldUpdate): RefusedQuestion => ({
+  ...question,
+  label: label ?? question.label,
+  changes: {...question.changes, ...updates},
+});
+
+/** What was typed in a question while it was refused goes to where it waits. */
+export function changeRefusedQuestion(templateId: string, clientKey: string, updates: ExtractionFieldUpdate): void {
+  const question = savesOf(templateId).questions.find((other) => other.clientKey === clientKey);
+  if (question) keepRefusedQuestion(templateId, withChanges(question, updates));
 }
 
 export const dropRefusedQuestion = (templateId: string, clientKey: string): void =>
@@ -106,7 +141,7 @@ export function withFieldSaves<T extends {id: string}>(
   if (saves.length === 0) return [...rows];
   return rows.map((row) =>
     saves.reduce<T>(
-      (shown, save) => (save.fieldId === row.id ? {...shown, ...save.updates} : shown),
+      (shown, save) => (save.rowId === row.id ? {...shown, ...save.updates} : shown),
       row,
     ),
   );
@@ -115,9 +150,23 @@ export function withFieldSaves<T extends {id: string}>(
 /** Forgets what was refused: the template went back to another version. */
 export const forgetRefused = (templateId: string): void => patch(templateId, {fields: [], questions: []});
 
-/** Forgets the edits of one question: it was deleted. */
-export const forgetSavesOfField = (templateId: string, fieldId: string): void =>
-  setFieldSaves(templateId, fieldSaves(templateId).filter((save) => save.fieldId !== fieldId));
+/** Forgets what waits for these questions and sections: they were deleted. */
+export function forgetSavesOf(templateId: string, rowIds: ReadonlySet<string>): void {
+  const {fields, questions} = savesOf(templateId);
+  patch(templateId, {
+    fields: fields.filter((save) => !rowIds.has(save.rowId)),
+    questions: questions.filter((question) => !rowIds.has(question.sectionId)),
+  });
+}
+
+/** One more each time a person signs in again on the page they left open. */
+const useReturns = create<number>(() => 0);
+export const useSessionReturns = (): number => useReturns();
+export const noteSessionReturn = (): void => useReturns.setState((count) => count + 1, true);
+
+/** Refused for want of a session alone: it goes again by itself once there is one. */
+export const waitsForSession = ({reason}: {reason: string | null}): boolean =>
+  reason === t('common', 'errors_authRequired');
 
 export function clearAllTemplateSaves(): void {
   account += 1;

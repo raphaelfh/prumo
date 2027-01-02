@@ -11,7 +11,6 @@ import { useState } from "react";
 import {
   createSection,
   deleteSection,
-  updateEntityTypeLabel,
 } from "@/services/templateService";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -36,7 +35,6 @@ import type { GridField } from "@/components/extraction/template-config/template
 import type { ExtractionFieldInsert } from "@/types/extraction";
 import {
   withNewFields,
-  withSectionChange,
 } from "@/lib/extraction/structureRows";
 import { toast } from "sonner";
 import { t } from "@/lib/copy";
@@ -45,12 +43,18 @@ import { AddSectionDialog, ImportTemplateDialog } from "./dialogs";
 import type { AddSectionMode } from "./dialogs/AddSectionDialog";
 import { useDeleteTemplateField } from "@/hooks/extraction/useDeleteTemplateField";
 import { useTemplateEntityTypes } from "@/hooks/extraction/useTemplateEntityTypes";
-import { useTemplateConfigCaches } from "@/hooks/extraction/useTemplateRepublish";
+import { deleteRows, useForgetDeleted } from "@/hooks/extraction/useFieldSaves";
+import { questionsSent } from "@/hooks/extraction/useInsertTemplateField";
+import {
+  useTemplateConfigCaches,
+  type TemplateConfigCaches,
+} from "@/hooks/extraction/useTemplateRepublish";
 import { useFieldSaveList } from "@/stores/templateSaves";
-import { insertField } from "@/services/extractionFieldService";
+import { insertField, reorderFields } from "@/services/extractionFieldService";
 import {
   captureSection,
   replaySection,
+  type ReplayProgress,
   type SectionSnapshot,
 } from "@/components/extraction/template-config/sectionRestore";
 import {
@@ -133,10 +137,9 @@ export function TemplateConfigEditor({
   // the grid panel because section deletes are dispatched from here and
   // field moves/deletes from there — both must land in the same slot.
   const history = useStructuralHistory();
-  const { confirmStructure, invalidateStructure } = useTemplateConfigCaches(
-    projectId,
-    templateId,
-  );
+  const caches = useTemplateConfigCaches(projectId, templateId);
+  const { confirmStructure, readStructure, invalidateStructure } = caches;
+  useForgetDeleted(templateId, caches.isListed);
 
   /** Undo a delete: re-create the field in the slot it came from (B-9d).
    *
@@ -148,12 +151,19 @@ export function TemplateConfigEditor({
    * bare name/type pair — including the ✨ AI instruction, the "Other"
    * option, the ADR-0016 disposition flags and the validation schema,
    * which the first ship silently dropped.
+   *
+   * It takes its own position again, not its row number: positions keep the
+   * gaps of earlier deletes. When another question has that position by now,
+   * the section is renumbered around it.
    */
   const restoreFieldNow = async (
     field: GridField,
     sectionId: string,
     index: number,
   ): Promise<string | null> => {
+    const siblings = () =>
+      [...(readStructure()?.find(({ id }) => id === sectionId)?.fields ?? [])]
+        .sort((a, b) => a.sort_order - b.sort_order);
     const result = await insertField(projectId, templateId, {
       entity_type_id: sectionId,
       name: field.key,
@@ -173,56 +183,55 @@ export function TemplateConfigEditor({
       analysis_role: field.analysisRole,
       measure: field.measure,
       validation_schema: field.validationSchema ?? {},
+      // One per section: another question may name the entries by now.
+      is_entity_key:
+        field.isEntityKey && !siblings().some((other) => other.is_entity_key),
       allowed_values: field.allowedValues,
       unit: field.unit,
       allowed_units: field.allowedUnits,
-      sort_order: index,
+      sort_order: field.sortOrder,
     });
     if (!result.ok) {
       console.error("[TemplateConfigEditor] restore failed:", result.error);
       toast.error(
         `${t("templateConfig", "errors_restoreField")}: ${result.error.message}`,
       );
+      // Only the answer may be lost: then the question is there.
+      await invalidateStructure();
       return null;
     }
+    const restoredId = result.data.id;
     await confirmStructure((rows) => withNewFields(rows, [result.data]));
+    const others = siblings().filter(({ id }) => id !== restoredId);
+    if (others.some((other) => other.sort_order === field.sortOrder)) {
+      const order = others.map(({ id }) => id);
+      order.splice(index, 0, restoredId);
+      const placed = await reorderFields(
+        projectId,
+        templateId,
+        order.map((id, at) => ({ id, sort_order: at + 1 })),
+      );
+      if (!placed.ok) {
+        toast.error(
+          `${t("templateConfig", "errors_reorderFields")}: ${placed.error.message}`,
+        );
+      }
+    }
     await invalidateStructure();
-    return result.data.id;
+    return restoredId;
   };
 
   /**
    * Delete a section with no confirmation, and arm the Undo (B-9d part 2).
-   *
-   * The snapshot is taken BEFORE the write, because the delete cascades:
-   * a repeating group takes its child sections and every field beneath
-   * them, and nothing is tombstoned — after the round trip there is
-   * nothing left to read. It cannot live in `useStructuralUndo` — that
-   * hook is panel-scoped and this needs the RAW `entityTypes` the editor
-   * holds, which is where `role` and `is_required` survive.
-   *
-   * The delete runs through the SAME step a Redo would, so the write
-   * exists in one place; the slot raises its own toast.
+   * The step lives here and not in `useStructuralUndo`: that hook is
+   * panel-scoped, and this needs the RAW rows, where `role` and
+   * `is_required` survive. The delete runs through the SAME step a Redo
+   * would, so the write exists in one place.
    */
-  const deleteSectionNow = async (
-    sectionId: string,
-    label: string,
-  ): Promise<void> => {
-    const snapshot = captureSection(entityTypes, sectionId);
-    if (!snapshot) {
-      // Nothing to put back — delete, offer no Undo.
-      const result = await deleteSection(projectId, templateId, sectionId);
-      if (!result.ok) toast.error(result.error.message);
-      else await invalidateStructure();
-      return;
-    }
-    const undoStep = await deleteSectionStep(
-      { projectId, templateId, invalidateStructure },
-      sectionId,
-      snapshot,
-      label,
-    ).apply();
-    if (undoStep) history.push(undoStep);
-  };
+  const deleteSectionNow = (sectionId: string, label: string): void =>
+    history.push(
+      deleteSectionStep({ projectId, templateId, caches }, sectionId, label).apply(),
+    );
 
   /** Delete a field. B-9d removed the confirmation modal — the Publish ☑
    * ack is the real gate now (B-9b2b) and the grid arms a 6s Undo — so
@@ -231,35 +240,11 @@ export function TemplateConfigEditor({
    * Resolves a boolean rather than throwing: the panel needs to know
    * whether to arm Undo, and a refusal (recorded work, over the RESTRICT
    * FKs) has already been toasted as friendly copy by the mutation hook. */
-  const deleteFieldNow = (fieldId: string) =>
-    new Promise<boolean>((resolve) => {
-      deleteFieldMutation.mutate(
-        { fieldId },
-        { onSuccess: () => resolve(true), onError: () => resolve(false) },
-      );
-    });
-
-  // Task 6: the grid row owns the rename draft — only the WRITE lives
-  // here (service call + cache refresh; the grid guarantees one commit
-  // per rename, with a changed, non-empty, trimmed label).
-  const handleSaveEdit = async (entityTypeId: string, label: string) => {
-    const result = await updateEntityTypeLabel(
-      projectId,
-      templateId,
-      entityTypeId,
-      label,
+  const deleteFieldNow = (fieldId: string): Promise<boolean> =>
+    deleteFieldMutation.mutateAsync({ fieldId }).then(
+      () => true,
+      () => false,
     );
-    if (!result.ok) {
-      console.error("Error updating label:", result.error);
-      toast.error(`${t("common", "error")}: ${result.error.message}`);
-      return;
-    }
-    toast.success(t("extraction", "labelUpdatedSuccess"));
-    await confirmStructure((rows) =>
-      withSectionChange(rows, entityTypeId, { label }),
-    );
-    await invalidateStructure();
-  };
 
   const handleSectionAdded = () => {
     setAddSectionMode(null);
@@ -403,6 +388,7 @@ export function TemplateConfigEditor({
             onDiffSheetOpenChange={setDiffSheetOpen}
             blockers={publishBlockers}
             onShowInGrid={showInGrid}
+            onRewound={history.clear}
           />
         </div>
       </div>
@@ -447,10 +433,8 @@ export function TemplateConfigEditor({
             templateId={templateId}
             diffSheetOpen={diffSheetOpen}
             sectionActions={{
-              onCommitRename: (sectionId, label) =>
-                void handleSaveEdit(sectionId, label),
               onDelete: (section) =>
-                void deleteSectionNow(section.id, section.label),
+                deleteSectionNow(section.id, section.label),
               onAddPerGroupSection: (group) =>
                 setAddSectionMode({
                   kind: "perGroup",
@@ -548,7 +532,7 @@ export function TemplateConfigEditor({
 interface SectionStepDeps {
   projectId: string;
   templateId: string;
-  invalidateStructure: () => Promise<void>;
+  caches: TemplateConfigCaches;
 }
 
 /** Put the captured subtree back; resolves the step that deletes it again
@@ -558,7 +542,9 @@ function restoreSectionStep(
   snapshot: SectionSnapshot,
   label: string,
 ): StructuralStep {
-  const { projectId, templateId, invalidateStructure } = deps;
+  const { projectId, templateId, caches } = deps;
+  // Kept by the step: pressed again after a failure, it goes on from there.
+  const progress: ReplayProgress = { sections: new Map(), fields: new Set() };
   return {
     label: t("templateConfig", "undoDeleteSectionToast").replace(
       "{{section}}",
@@ -569,21 +555,26 @@ function restoreSectionStep(
         createSection: (params) =>
           createSection({ projectId, templateId, ...params }),
         insertField: (payload) => insertField(projectId, templateId, payload),
-      });
-      await invalidateStructure();
+      }, progress);
+      await caches.invalidateStructure();
       if (!restoredId) {
         toast.error(t("templateConfig", "errors_restoreSection"));
-        return null;
+        return false;
       }
-      return deleteSectionStep(deps, restoredId, snapshot, label);
+      return deleteSectionStep(deps, restoredId, label);
     },
   };
 }
 
+/**
+ * Delete a section; resolves the step that puts it back. The snapshot is
+ * taken in the delete's own turn, behind what was typed before it and right
+ * before the write: the delete cascades to the child sections and every
+ * question beneath them, and nothing is tombstoned.
+ */
 function deleteSectionStep(
-  deps: SectionStepDeps,
+  { projectId, templateId, caches }: SectionStepDeps,
   sectionId: string,
-  snapshot: SectionSnapshot,
   label: string,
 ): StructuralStep {
   return {
@@ -592,15 +583,23 @@ function deleteSectionStep(
       label,
     ),
     apply: async () => {
-      const result = await deleteSection(deps.projectId, deps.templateId, sectionId);
+      await questionsSent();
+      let snapshot: SectionSnapshot | null = null;
+      const result = await deleteRows({ templateId, ...caches }, sectionId, () => {
+        snapshot = captureSection(caches.readStructure() ?? [], sectionId);
+        return deleteSection(projectId, templateId, sectionId);
+      });
       if (!result.ok) {
         // Recorded extraction work anywhere under the section refuses the
         // delete (409); the service maps it to friendly copy.
         toast.error(result.error.message);
         return null;
       }
-      await deps.invalidateStructure();
-      return restoreSectionStep(deps, snapshot, label);
+      await caches.invalidateStructure();
+      return (
+        snapshot &&
+        restoreSectionStep({ projectId, templateId, caches }, snapshot, label)
+      );
     },
   };
 }

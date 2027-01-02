@@ -351,6 +351,7 @@ function ResolveRow({
                     <Button
                       variant="outline"
                       size="sm"
+                      wraps
                       disabled={disabled}
                       aria-label={t('consensus', 'adoptValueAria')
                         .replace('{{value}}', answerText(decision.value, row.field) ?? t('shared', 'compareNoValue'))
@@ -432,6 +433,7 @@ function ResolveRow({
                   <Button
                     variant="outline"
                     size="sm"
+                    wraps
                     disabled={disabled}
                     aria-label={t('consensus', 'putBackAria').replace('{{question}}', row.fieldLabel)}
                     onClick={() => void onManualOverride(coord, seen, {
@@ -447,6 +449,7 @@ function ResolveRow({
                 <Button
                   variant="outline"
                   size="sm"
+                  wraps
                   disabled={disabled}
                   onClick={write}
                   data-testid={`consensus-override-toggle-${row.coordKey}`}

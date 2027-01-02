@@ -13,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.schemas.common import KnownKeysOnly
+from app.schemas.common import KnownKeysOnly, RequestId
 
 SearchSource = Literal[
     "pubmed",
@@ -133,6 +133,7 @@ class SearchLog(KnownKeysOnly):
     not_imported_reason: Note | None = Field(
         default=None, description="Required unless ``reported_count`` is 0."
     )
+    request_id: RequestId = None
 
     @model_validator(mode="after")
     def _zero_results_or_a_reason(self) -> Self:

@@ -31,13 +31,15 @@ import { CommandPalette } from './CommandPalette';
  *   64-80rem  The reviewer dots inside the stage chip drop (RunStatus.tsx).
  *   48-64rem  The stage chip folds to its dot, stage word and figure with it.
  *             It NEVER drops — it is the status anchor. Compare folds to its
- *             icon (CompareToggle.tsx).
+ *             icon (CompareToggle.tsx). A failed save stands among the controls,
+ *             whole beside its button (RunScreenShell.tsx, SaveSlot.tsx).
  *   40-42rem  Breadcrumb back arrow drops (Breadcrumb.tsx).
  *   < 42rem   The pager stays INTACT — it is the highest-priority navigation.
  *             The article title truncates; it is the designated flex cushion.
  *   < 40rem   The controls take a second row, where the chip has room for the
  *             stage word and a reviewer's own figure again, and the back arrow
- *             returns. Finish says only that (PrimaryAction.tsx). The bell and the source-panel toggle move into "More
+ *             returns. The name of the tool is only read out. Finish says only
+ *             that (PrimaryAction.tsx). The bell and the source-panel toggle move into "More
  *             options" (Utility.tsx); on a phone the Form / Article switch at the
  *             bottom (RunSplitShell) replaces the toggle.
  *

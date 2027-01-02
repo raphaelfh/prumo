@@ -20,7 +20,6 @@ const WRITES = {
   moveField: () => fields.moveField('p', 't', 'f', 's', 1),
   createSection: () => sections.createSection({projectId: 'p', templateId: 't'} as never),
   updateSection: () => sections.updateSection('p', 't', 's', {cardinality: 'one'}),
-  updateEntityTypeLabel: () => sections.updateEntityTypeLabel('p', 't', 's', 'Name'),
   deleteSection: () => sections.deleteSection('p', 't', 's'),
 };
 

@@ -1,7 +1,7 @@
 /**
  * templateService — section writes on the typed B-7 endpoints.
  *
- * create/rename/delete route through apiClient (the reads — entity-type
+ * create/update/delete route through apiClient (the reads — entity-type
  * loading, impact analysis — stay PostgREST until the read-path
  * consolidation follow-up). The load-bearing contracts:
  *
@@ -42,36 +42,11 @@ import {
   republishTemplateVersion,
   TemplateDiscardRefusal,
   TemplatePublishRefusal,
-  updateEntityTypeLabel,
   updateSection,
 } from '@/services/templateService';
 
 beforeEach(() => {
   vi.clearAllMocks();
-});
-
-describe('updateEntityTypeLabel — rename endpoint', () => {
-  it('PATCHes {label} to the section rename endpoint', async () => {
-    apiClientMock.mockResolvedValue({id: 'sec1', label: 'Renamed'});
-
-    const result = await updateEntityTypeLabel('p1', 't1', 'sec1', 'Renamed');
-
-    expect(result.ok).toBe(true);
-    expect(apiClientMock).toHaveBeenCalledWith(
-      '/api/v1/projects/p1/templates/t1/sections/sec1',
-      {method: 'PATCH', body: {label: 'Renamed'}},
-    );
-  });
-
-  it('surfaces a refused rename as ok:false', async () => {
-    apiClientMock.mockRejectedValue(new ApiError('HTTP_ERROR', 'Section not found', 404));
-
-    const result = await updateEntityTypeLabel('p1', 't1', 'sec1', 'Renamed');
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain('Section not found');
-  });
 });
 
 describe('createSection — typed create endpoint', () => {
@@ -110,6 +85,12 @@ describe('createSection — typed create endpoint', () => {
     const body = (apiClientMock.mock.calls[0][1] as {body: Record<string, unknown>})
       .body;
     expect(body).not.toHaveProperty('sort_order');
+  });
+
+  it('sends the place of a section that comes back after a delete', async () => {
+    apiClientMock.mockResolvedValue({id: 'sec-new'});
+    await createSection({...PARAMS, sortOrder: 3});
+    expect(apiClientMock.mock.calls[0][1]).toMatchObject({body: {sort_order: 3}});
   });
 
   it('threads entry_label and parent_entity_type_id into the body (B-8 D3), defaulting both to null', async () => {

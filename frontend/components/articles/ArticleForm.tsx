@@ -393,7 +393,7 @@ export function ArticleForm({
     }
     const changes = changesOf(sent, seen);
     if (Object.keys(changes).length > 0) {
-      const updated = await updateArticle(savedArticleId, changes, seen);
+      const updated = await updateArticle(projectId, savedArticleId, changes, seen);
       if (!updated.ok) {
         setSaving(false);
         toast.error(failureText(t('articles', 'errorUpdateArticle'), updated.error));

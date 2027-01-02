@@ -95,7 +95,6 @@ const field = (
 });
 
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn(),
 };
@@ -144,7 +143,7 @@ function renderGrid(over: Partial<Parameters<typeof TemplateGrid>[0]> = {}) {
     onDeepLink: vi.fn(),
     onMoveField: vi.fn(() => null),
     onOpenMoveDialog: vi.fn(),
-    sectionActions,
+    sectionActions: {...sectionActions, onCommitRename: vi.fn()},
     onAddSection: vi.fn(),
     onAddGroup: vi.fn(),
     onEscapeEscalate: vi.fn(),
@@ -281,6 +280,8 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useReorderTemplateFields>);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
     confirmStructure: async () => undefined,
+    readStructure: () => undefined,
+    isListed: () => true,
     invalidateStructure: vi.fn(async () => undefined),
     invalidateAll: vi.fn(async () => undefined),
     invalidateAfterDiscard: vi.fn(async () => undefined),
@@ -295,6 +296,7 @@ beforeEach(() => {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });
@@ -371,11 +373,8 @@ describe('TemplateConfigGridPanel — Move-to-section dialog (T7)', () => {
         'Moved Beta to Outcomes, position 2 of 2',
       ),
     );
-    await waitFor(() =>
-      expect(history.push).toHaveBeenCalledWith(
-        expect.objectContaining({label: 'Moved Beta'}),
-      ),
-    );
+    expect(history.push).toHaveBeenCalledTimes(1);
+    expect(await vi.mocked(history.push).mock.calls[0][0]).toMatchObject({label: 'Moved Beta'});
   });
 
   it('the field OWN section is absent from the dialog list (a pick there would silently reorder-to-end)', async () => {

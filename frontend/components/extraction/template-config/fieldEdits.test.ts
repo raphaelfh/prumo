@@ -64,4 +64,9 @@ describe('undoUpdates', () => {
       allowed_units: null,
     });
   });
+
+  it('goes back to a type without what was entered since for the new one', () => {
+    const text = {...section.fields[0], fieldType: 'text', allowedValues: null};
+    expect(undoUpdates(text, typeChangeUpdates('select'))).toMatchObject({field_type: 'text', allowed_values: null});
+  });
 });

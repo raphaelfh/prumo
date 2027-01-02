@@ -44,6 +44,10 @@ const buttonVariants = cva(
         icon: `h-7 w-7 text-[13px] ${COARSE_HIT} [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9`,
         "icon-xs": `h-6 w-6 text-xs [&_svg]:size-3.5 ${COARSE_HIT} [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9`,
       },
+      // In a narrow table cell: the label goes on to a second line, and the button grows with it.
+      wraps: {
+        true: "h-auto min-h-7 whitespace-normal py-1 text-left [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-9",
+      },
     },
     defaultVariants: {
       variant: "default",
@@ -62,9 +66,9 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, wraps, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
-    return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
+    return <Comp className={cn(buttonVariants({ variant, size, wraps, className }))} ref={ref} {...props} />;
   },
 );
 Button.displayName = "Button";

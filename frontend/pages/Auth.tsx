@@ -14,9 +14,11 @@ import {Button} from "@/components/ui/button";
 import {useAuth} from "@/contexts/AuthContext";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
+import {COARSE_LINK_HIT} from "@/components/ui/touch";
 import {toast} from "sonner";
 import {t} from "@/lib/copy";
 import {siteOrigin} from "@/lib/siteUrl";
+import {cn} from "@/lib/utils";
 import {
     BarChart3,
     BookOpen,
@@ -233,7 +235,7 @@ function LoginForm({
                     <button
                         type="button"
                         onClick={() => goTo("forgotPassword")}
-                        className="text-xs text-primary hover:underline"
+                        className={cn("text-xs text-primary hover:underline", COARSE_LINK_HIT)}
                     >
                         {t("auth", "forgotPassword")}
                     </button>
@@ -256,7 +258,7 @@ function LoginForm({
                 <button
                     type="button"
                     onClick={() => goTo("register")}
-                    className="font-medium text-primary hover:underline"
+                    className={cn("font-medium text-primary hover:underline", COARSE_LINK_HIT)}
                 >
                     {t("auth", "createAccount")}
                 </button>
@@ -335,7 +337,7 @@ function RegisterForm({email, onEmailChange, goTo}: EmailProps & { goTo: (view: 
                 <button
                     type="button"
                     onClick={() => goTo("login")}
-                    className="font-medium text-primary hover:underline"
+                    className={cn("font-medium text-primary hover:underline", COARSE_LINK_HIT)}
                 >
                     {t("auth", "signIn")}
                 </button>
@@ -386,7 +388,7 @@ function EmailRequestForm({email, onEmailChange, submitLabel, send, onSent, onBa
             <button
                 type="button"
                 onClick={onBack}
-                className="w-full text-center text-sm text-muted-foreground hover:text-foreground"
+                className={cn("w-full text-center text-sm text-muted-foreground hover:text-foreground", COARSE_LINK_HIT)}
             >
                 {t("auth", "backToLoginArrow")}
             </button>

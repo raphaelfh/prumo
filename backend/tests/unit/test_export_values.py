@@ -8,12 +8,16 @@ from uuid import uuid4
 import pytest
 
 from app.models.extraction import ExtractionFieldType
-from app.services.exports.extraction_snapshot_reader import AllowedValue
+from app.services.exports.extraction_snapshot_reader import (
+    AllowedValue,
+    _normalize_allowed_values,
+)
 from app.services.exports.values import (
     SCOPE_MARKER,
     build_option_labels,
     display_value,
     footnote_key,
+    machine_value,
     publication_footnotes,
     to_export_value,
 )
@@ -221,6 +225,16 @@ def test_option_labels_fill_pinned_only_codes_latest_first():
         "Bee v2",
         "Cee",
     )
+
+
+def test_an_unlabeled_signaling_answer_is_shown_in_words_and_stored_as_its_code():
+    f = replace(
+        _field(ExtractionFieldType.SELECT),
+        allowed_values=_normalize_allowed_values(["Y", "N", "Unclear"]),
+    )
+    v = to_export_value({"value": "Y"}, f, _labels(f))
+    assert [display_value(v, f, target=t) for t in ("matrix", "publication")] == ["Yes", "Yes"]
+    assert machine_value(v) == "Y"
 
 
 def _f(t, **kw) -> FieldDescriptor:

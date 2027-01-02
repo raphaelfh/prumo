@@ -52,7 +52,6 @@ const field = (id: string, entityTypeId: string, name: string, label: string, so
 });
 
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn(),
 };
@@ -95,6 +94,7 @@ describe('TemplateConfigGridPanel — template focus', () => {
     vi.mocked(useFieldSaves).mockReturnValue({
       saves: [],
       save: vi.fn(async () => true),
+      saveSection: vi.fn(),
       retry: vi.fn(),
       undo: vi.fn(),
     });

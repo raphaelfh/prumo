@@ -44,7 +44,6 @@ export function rovingTabIndex(
   return isCellAt(focus, rowId, cols) ? 0 : -1;
 }
 
-/** Same outline vocabulary as the selected-state ring, painted on the td. */
 /**
  * The two columns of icon buttons. On touch each is as wide as a 44px target, its button in the
  * middle, so the area of one does not reach into the other.
@@ -52,6 +51,7 @@ export function rovingTabIndex(
 export const AI_CELL = 'w-[28px] px-0.5 [@media(pointer:coarse)]:w-12 [@media(pointer:coarse)]:text-center';
 export const ACTIONS_CELL = 'w-[34px] px-1 text-right [@media(pointer:coarse)]:w-12 [@media(pointer:coarse)]:text-center';
 
+/** Same outline vocabulary as the selected-state ring, painted on the td: not while an input in it has its own. */
 const CELL_RING = 'outline outline-2 -outline-offset-2 outline-ring';
 
 export function ringClass(

@@ -51,7 +51,7 @@ describe('chipState', () => {
 
 describe('chipFigure', () => {
   // To resolve = the 4 that differ and 2 required ones nobody filled.
-  const REVIEWERS = { count: 2, required: 2, unresolved: 4, toResolve: 6, ready: 2, readyTotal: 2 };
+  const REVIEWERS = { count: 2, expected: 2, answered: null, unresolved: 4, toResolve: 6, ready: 2 };
   // Every datum present: a missing figure is then the rule's doing, not the data's.
   const figure = (overrides: Partial<RunHeaderValue>) =>
     chipFigure(
@@ -83,15 +83,15 @@ describe('chipFigure', () => {
     const noProgress = { completed: 0, total: 0 };
     expect(figure({ role: 'reviewer', progress: noProgress })).toBeNull();
     // A manager's own form is not the figure that stands in for the ready count.
-    expect(figure({ role: 'manager', reviewers: { count: 2, required: 2, unresolved: 0, toResolve: 0 } })).toBeNull();
-    expect(figure({ role: 'manager', reviewers: { ...REVIEWERS, ready: 0, readyTotal: 0 } })).toBeNull();
+    expect(figure({ role: 'manager', reviewers: { count: 2, expected: 2, answered: null, unresolved: 0, toResolve: 0 } })).toBeNull();
+    expect(figure({ role: 'manager', reviewers: { ...REVIEWERS, ready: 0, expected: 0 } })).toBeNull();
   });
 
   it('quality assessment in extract gives none', () => {
     const qa = {
       kind: 'qa' as const,
       progress: { completed: 0, total: 0 },
-      reviewers: { count: 2, required: 2, unresolved: 1, toResolve: 1 },
+      reviewers: { count: 2, expected: 2, answered: null, unresolved: 1, toResolve: 1 },
     };
     expect(figure({ ...qa, role: 'reviewer' })).toBeNull();
     expect(figure({ ...qa, role: 'manager' })).toBeNull();

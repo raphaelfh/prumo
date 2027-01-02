@@ -11,7 +11,7 @@ vi.mock('@/integrations/supabase/client', () => {
   dbChain.eq = vi.fn(() => dbChain);
   dbChain.single = vi.fn(async () => ({data: null, error: null}));
   const from = vi.fn(() => dbChain);
-  return {supabase: {from, storage: {from: storageFrom}}};
+  return {supabase: {auth: {getUser: vi.fn(async () => ({data: {user: {id: 'me'}}, error: null}))}, from, storage: {from: storageFrom}}};
 });
 
 vi.mock('@/integrations/api/client', async (original) => ({...(await original<object>()), apiClient: vi.fn(async () => ({}))}));
@@ -264,7 +264,7 @@ describe('articlesService.updateArticle', () => {
   it('sends only what changed, over the version it read, and keeps what a colleague saved elsewhere', async () => {
     const now = row({pmid: '23456789'});
     const asked = answerWith({data: now}, {data: {...now, publication_month: 5}});
-    const result = await updateArticle('a1', {publication_month: 5}, COLUMNS);
+    const result = await updateArticle('proj-1', 'a1', {publication_month: 5}, COLUMNS);
     expect(result).toMatchObject({ok: true, data: {clash: [], now: {pmid: '23456789', publication_month: 5}}});
     expect(asked[1].update).toEqual([[{publication_month: 5}]]);
     expect(asked[1].eq).toEqual([['id', 'a1'], ['updated_at', 'v1']]);
@@ -272,21 +272,34 @@ describe('articlesService.updateArticle', () => {
 
   it('writes nothing over a field that somebody else changed', async () => {
     const asked = answerWith({data: row({pmid: '2', title: 'Theirs'})});
-    const result = await updateArticle('a1', {title: 'Mine', publication_month: 5}, COLUMNS);
+    const result = await updateArticle('proj-1', 'a1', {title: 'Mine', publication_month: 5}, COLUMNS);
     expect(result).toMatchObject({ok: true, data: {clash: ['title'], now: {title: 'Theirs'}}});
     expect(asked).toHaveLength(1);
   });
 
   it('a value that is stored already is no clash and is not sent again', async () => {
     const asked = answerWith({data: row({title: 'Mine'})});
-    expect(await updateArticle('a1', {title: 'Mine'}, COLUMNS)).toMatchObject({ok: true, data: {clash: []}});
+    expect(await updateArticle('proj-1', 'a1', {title: 'Mine'}, COLUMNS)).toMatchObject({ok: true, data: {clash: []}});
     expect(asked).toHaveLength(1);
   });
 
   it('a save that lands between the read and the write is read again', async () => {
     const asked = answerWith({data: row({})}, {data: null}, {data: row({updated_at: 'v2', title: 'Theirs'})});
-    expect(await updateArticle('a1', {title: 'Mine'}, COLUMNS)).toMatchObject({ok: true, data: {clash: ['title']}});
+    expect(await updateArticle('proj-1', 'a1', {title: 'Mine'}, COLUMNS)).toMatchObject({ok: true, data: {clash: ['title']}});
     expect(asked).toHaveLength(3);
+  });
+
+  it.each([
+    ['the person is a viewer now', [{data: row({})}, {data: null}, {data: row({})}], 'You are a viewer in this project now'],
+    ['the article is gone', [{data: null}, {data: {role: 'reviewer'}}], 'This article is no longer in the project'],
+    ['it went between the read and the write', [{data: row({})}, {data: null}, {data: null}, {data: {role: 'reviewer'}}], 'This article is no longer in the project'],
+    ['the person is no longer in the project', [{data: null}, {data: null}], 'You are no longer in this project'],
+    ['somebody saves it every time', [1, 2, 3].flatMap((n) => [{data: row({updated_at: `v${n}`})}, {data: null}]), 'The article changes as you save'],
+  ])('nothing was written because %s: it says so', async (_why, answers, text) => {
+    const asked = answerWith(...answers);
+    const result = await updateArticle('proj-1', 'a1', {title: 'Mine'}, COLUMNS);
+    expect(!result.ok && result.error.message).toContain(text);
+    expect(asked).toHaveLength(answers.length);
   });
 });
 

@@ -103,3 +103,9 @@ export function resolveFocusCoord(
   }
   return recoverFocus({rowId: focus.rowId, column}, null, rows) ?? fallback;
 }
+
+/** The key a question was first shown under, kept after it got its real id. */
+export function clientKeyOf(remaps: ReadonlyMap<string, string>, fieldId: string | undefined): string {
+  for (const [clientKey, serverId] of remaps) if (serverId === fieldId) return clientKey;
+  return fieldId ?? '';
+}

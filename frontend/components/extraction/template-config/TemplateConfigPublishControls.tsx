@@ -48,6 +48,8 @@ interface TemplateConfigPublishControlsProps {
   /** What has to be settled first; listed by the sheet. */
   blockers: readonly PublishBlocker[];
   onShowInGrid: (target: TemplateFocusTarget) => void;
+  /** The form went back to another version: Discard, or a version restored. */
+  onRewound?: () => void;
 }
 
 export function TemplateConfigPublishControls({
@@ -57,6 +59,7 @@ export function TemplateConfigPublishControls({
   onDiffSheetOpenChange,
   blockers,
   onShowInGrid,
+  onRewound,
 }: TemplateConfigPublishControlsProps) {
   const { data: configStatus } = useTemplateConfigStatus(projectId, templateId);
   // D10 — the Discard confirm pane warns about the AI instruction only when
@@ -314,6 +317,7 @@ export function TemplateConfigPublishControls({
           instructionPresent={
             (instruction?.llm_template_instruction ?? "").trim() !== ""
           }
+          onRewound={onRewound}
           onClose={() => setDiscardOpen(false)}
         />
       )}
@@ -325,6 +329,7 @@ export function TemplateConfigPublishControls({
         <TemplateVersionHistorySheet
           projectId={projectId}
           templateId={templateId}
+          onRewound={onRewound}
           onClose={() => setHistoryOpen(false)}
         />
       )}
@@ -332,6 +337,7 @@ export function TemplateConfigPublishControls({
         <TemplateConfigDiffSheet
           projectId={projectId}
           templateId={templateId}
+          version={configStatus?.active_version}
           blockers={blockers}
           onShowInGrid={onShowInGrid}
           onClose={() => onDiffSheetOpenChange(false)}

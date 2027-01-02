@@ -30,10 +30,11 @@
 }
 
 /* A shadow at the lower edge of what scrolls, while more is below: the list may end exactly between two rows, and a
-   phone draws no scroll bar. The cover over the shadow moves with the content, so at the end it hides the shadow. */
+   phone draws no scroll bar. The cover over the shadow moves with the content, so at the end it hides the shadow: it has
+   the color of the surface, which is the page unless `--scroll-surface` names another. */
 @utility scroll-shadow {
   background:
-    linear-gradient(transparent, hsl(var(--background)) 50%) bottom / 100% 3rem no-repeat local,
+    linear-gradient(transparent, hsl(var(--scroll-surface, var(--background))) 50%) bottom / 100% 3rem no-repeat local,
     linear-gradient(transparent, hsl(var(--foreground) / 0.2)) bottom / 100% 1.25rem no-repeat scroll;
 }
 

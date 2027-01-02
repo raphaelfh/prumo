@@ -561,6 +561,110 @@ async def test_from_the_included_reports_to_reporting(db_session: AsyncSession) 
     assert [f.incomplete for f in forms if f.kind == "quality_assessment"] == [3]
 
 
+@pytest.mark.parametrize("screened", [True, False])
+async def test_what_was_selected_outside_prumo_is_done_before_reporting(
+    db_session: AsyncSession, screened: bool
+) -> None:
+    """After the included ones in each stage; alone when every article was selected outside."""
+    db = db_session
+    project_id = await make_project(db)
+    reviewer = await add_member(db, project_id, "reviewer")
+    included: list[UUID] = []
+    if screened:
+        await set_policy(db, project_id, title_abstract="one_person", full_text="none")
+        await _adults_only(db, project_id)
+        included = [await make_screening_article(db, project_id, title="R")]
+        [assignment] = await enroll_articles(db, project_id, included, by=MANAGER)
+        await add_decision(db, assignment, reviewer, "include")
+    outside = await _articles(db, project_id, 2)
+    for article in outside:
+        await _select(db, project_id, article)
+
+    async def step(user: UUID) -> tuple[str, str, int | None, bool] | None:
+        action = (await _overview(db, user, project_id)).next_action
+        return action and (action.label_key, action.href, action.count, action.outside)
+
+    form = ("set_up_extraction", "?tab=extraction&extractionTab=configuration")
+    assert await step(MANAGER) == (*form, *((1, False) if screened else (2, True)))
+
+    for kind, answer, publish, tab in (
+        (TemplateKind.EXTRACTION, "extract_reports", "publish_extraction", "extraction"),
+        (TemplateKind.QUALITY_ASSESSMENT, "assess_reports", "publish_quality", "quality"),
+    ):
+        runs = await _runs_of(db, project_id, [*included, *outside], kind)
+        if screened:
+            first = (answer, f"?tab={tab}&scope=included", 1, False)
+            assert await step(MANAGER) == await step(reviewer) == first
+            await _move(db, runs[:1], ExtractionRunStage.FINALIZED)
+        link = f"?tab={tab}&scope=external"
+        assert await step(MANAGER) == await step(reviewer) == (answer, link, 2, True)
+        await ExtractionReviewerReadyRepository(db).upsert(
+            run_id=runs[-1].id, reviewer_id=reviewer, is_ready=True
+        )
+        assert await step(MANAGER) == (publish, link, 1, True)
+        assert await step(reviewer) == (answer, link, 1, True)
+        await _move(db, runs, ExtractionRunStage.FINALIZED)
+        if kind == TemplateKind.EXTRACTION:
+            assert await step(MANAGER) == (
+                "choose_quality_tool",
+                "?tab=quality",
+                2 + screened,
+                False,
+            )
+            assert await step(reviewer) is None
+    reporting = ("open_reporting", "?tab=prisma", 2 + screened, False)
+    assert await step(MANAGER) == await step(reviewer) == reporting
+
+
+async def test_reporting_is_not_next_while_screening_has_not_started(
+    db_session: AsyncSession,
+) -> None:
+    """Articles with extraction work keep a reviewer from starting it; what was selected outside
+    prumo and published does not finish the project."""
+    db = db_session
+    project_id = await make_project(db)
+    people = [await add_member(db, project_id, role) for role in ("reviewer", "consensus")]
+    outside = await _articles(db, project_id, 2)
+    for article in outside:
+        await _select(db, project_id, article)
+    for kind in (TemplateKind.EXTRACTION, TemplateKind.QUALITY_ASSESSMENT):
+        runs = await _runs_of(db, project_id, outside, kind)
+        await _move(db, runs, ExtractionRunStage.FINALIZED)
+
+    async def steps() -> list[str | None]:
+        actions = [(await _overview(db, user, project_id)).next_action for user in people]
+        return [action and action.label_key for action in actions]
+
+    assert await steps() == ["open_reporting"] * 2
+    [open_article] = await _articles(db, project_id, 1)
+    [run] = await _runs_of(db, project_id, [open_article], TemplateKind.EXTRACTION)
+    await answer_form(db, run)
+    assert await steps() == [None, None]
+
+
+async def test_what_a_colleague_did_on_an_article_selected_outside_prumo_changes_nothing_before_it_is_published(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    reviewer, colleague = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    viewer = await add_member(db, project_id, "viewer")
+    outside = await _articles(db, project_id, 2)
+    for article in outside:
+        await _select(db, project_id, article)
+    runs = await _runs_of(db, project_id, outside, TemplateKind.EXTRACTION)
+
+    async def read() -> list[ProjectOverviewRead]:
+        return [await _overview(db, user, project_id) for user in (MANAGER, reviewer, viewer)]
+
+    before = await read()
+    assert before[2].next_action is None
+    await ExtractionReviewerReadyRepository(db).upsert(
+        run_id=runs[0].id, reviewer_id=colleague, is_ready=True
+    )
+    assert await read() == before
+
+
 async def test_a_type_of_review_without_a_quality_tool_ends_with_extraction(
     db_session: AsyncSession,
 ) -> None:

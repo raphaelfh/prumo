@@ -48,6 +48,7 @@ export const layout = {
     leaveLosesAnswers: 'An answer you gave in Screening is not saved yet and will be lost.',
     leaveLosesNote: 'A note you typed in Screening is saved only with your answer, and will be lost.',
     leaveLosesStrategy: 'The search strategy you changed is not saved and will be lost.',
+    leaveLosesForm: 'A change you made to a form or a tool is not saved yet and will be lost.',
     leaveStay: 'Keep editing',
     leaveConfirm: 'Leave without saving',
     leaveSave: 'Save and leave',

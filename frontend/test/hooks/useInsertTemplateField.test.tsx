@@ -15,8 +15,7 @@
  *   5. updates on a still-pending row queue BEHIND its insert by client
  *      key and run against the returned server id
  *
- * Plus: the permission probe is hoisted ONCE per queue session, and the
- * B-4 invariant migrates here — inserts NEVER republish.
+ * Plus: the B-4 invariant migrates here — inserts NEVER republish.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {renderHook, waitFor} from '@testing-library/react';
@@ -24,16 +23,13 @@ import type {ReactElement, ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/services/extractionFieldService', () => ({
-  checkProjectPermissions: vi.fn(),
   insertField: vi.fn(),
   updateField: vi.fn(),
+  unansweredQuestion: () => null,
 }));
 vi.mock('@/services/templateService', () => ({
   republishTemplateVersion: vi.fn(),
   loadTemplateConfigStatus: vi.fn(),
-}));
-vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({user: {id: 'user-1'}}),
 }));
 vi.mock('sonner', () => ({
   toast: {error: vi.fn(), success: vi.fn()},
@@ -41,13 +37,10 @@ vi.mock('sonner', () => ({
 
 import {toast} from 'sonner';
 
-import {
-  checkProjectPermissions,
-  insertField,
-  updateField,
-} from '@/services/extractionFieldService';
+import {insertField, updateField} from '@/services/extractionFieldService';
 import {republishTemplateVersion} from '@/services/templateService';
 import {clearAllTemplateSaves, useRefusedQuestions} from '@/stores/templateSaves';
+import {ApiError} from '@/integrations/api/client';
 import {common} from '@/lib/copy/common';
 import {normalizeError} from '@/lib/error-utils';
 import {templateEntityTypesKeys} from '@/lib/query-keys/extraction';
@@ -56,7 +49,6 @@ import {
   useInsertTemplateField,
 } from '@/hooks/extraction/useInsertTemplateField';
 
-const permissionsMock = checkProjectPermissions as unknown as ReturnType<typeof vi.fn>;
 const insertMock = insertField as unknown as ReturnType<typeof vi.fn>;
 const updateMock = updateField as unknown as ReturnType<typeof vi.fn>;
 const republishMock = republishTemplateVersion as unknown as ReturnType<typeof vi.fn>;
@@ -128,10 +120,6 @@ const structureInvalidations = (spy: ReturnType<typeof vi.spyOn>) =>
 beforeEach(() => {
   vi.clearAllMocks();
   resetTemplateFieldInsertQueueForTests();
-  permissionsMock.mockResolvedValue({
-    ok: true,
-    data: {canView: true, canEdit: true, canDelete: true, canCreate: true, role: 'manager'},
-  });
   clearAllTemplateSaves();
   // B-7 arity: (projectId, templateId, row) — the field body is arg 2.
   insertMock.mockImplementation(
@@ -186,41 +174,6 @@ describe('useInsertTemplateField — queue serialization', () => {
     await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(2));
     expect(insertMock.mock.calls[0][2]).toMatchObject({name: 'peso', sort_order: 6});
     expect(insertMock.mock.calls[1][2]).toMatchObject({name: 'altura', sort_order: 7});
-  });
-
-  it('hoists the permission probe ONCE per queue session', async () => {
-    const {result, onDrained} = setup();
-    result.current.enqueueInsert({
-      entityTypeId: 'sec',
-      label: 'A one',
-      existingNames: [],
-      baseSortOrder: 0,
-    });
-    result.current.enqueueInsert({
-      entityTypeId: 'sec',
-      label: 'B two',
-      existingNames: [],
-      baseSortOrder: 0,
-    });
-    result.current.enqueueInsert({
-      entityTypeId: 'sec',
-      label: 'C three',
-      existingNames: [],
-      baseSortOrder: 0,
-    });
-
-    await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
-    expect(permissionsMock).toHaveBeenCalledTimes(1);
-
-    // A NEW chain after the drain is a NEW session — it probes again.
-    result.current.enqueueInsert({
-      entityTypeId: 'sec',
-      label: 'D four',
-      existingNames: [],
-      baseSortOrder: 0,
-    });
-    await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(2));
-    expect(permissionsMock).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -290,7 +243,7 @@ describe('useInsertTemplateField — reconcile + drain (rules 1, 2)', () => {
     );
   });
 
-  it('hands onDrained the confirmed clientKey → serverId map, so the panel can remap its selection', async () => {
+  it('an edit made under the client key after the drain still reaches the question', async () => {
     const {result, onDrained} = setup();
     const enqueued = result.current.enqueueInsert({
       entityTypeId: 'sec',
@@ -298,11 +251,10 @@ describe('useInsertTemplateField — reconcile + drain (rules 1, 2)', () => {
       existingNames: [],
       baseSortOrder: 0,
     });
-
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
-    expect(onDrained).toHaveBeenCalledWith(
-      new Map([[enqueued.clientKey, 'srv-peso']]),
-    );
+
+    result.current.enqueueUpdate(enqueued.clientKey, {description: 'In kg'});
+    await waitFor(() => expect(updateMock).toHaveBeenCalledExactlyOnceWith('p1', 't1', 'srv-peso', {description: 'In kg'}));
   });
 
   it('suppresses structure invalidation mid-chain and invalidates ONCE on drain', async () => {
@@ -381,7 +333,7 @@ describe('useInsertTemplateField — updates behind inserts (rule 5)', () => {
     );
   });
 
-  it('drops the queued update silently when its insert failed (the row is gone)', async () => {
+  it('keeps the queued update with the question when its insert was refused', async () => {
     insertMock.mockResolvedValueOnce({ok: false, error: {message: 'boom'}});
     const {result, onFailed, onDrained} = setup();
 
@@ -391,11 +343,13 @@ describe('useInsertTemplateField — updates behind inserts (rule 5)', () => {
       existingNames: [],
       baseSortOrder: 0,
     });
-    result.current.enqueueUpdate(enqueued.clientKey, {label: 'Peso corporal'});
+    result.current.enqueueUpdate(enqueued.clientKey, {label: 'Peso corporal', description: 'Em kg'});
 
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
     expect(onFailed).toHaveBeenCalledWith(enqueued.clientKey);
     expect(updateMock).not.toHaveBeenCalled();
+    const refused = renderHook(() => useRefusedQuestions('t1'));
+    expect(refused.result.current).toMatchObject([{label: 'Peso corporal', changes: {description: 'Em kg'}}]);
   });
 });
 
@@ -438,7 +392,9 @@ describe('useInsertTemplateField — failure paths', () => {
       baseSortOrder: 0,
     });
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
-    expect(refused.result.current).toEqual([{clientKey, sectionId: 'sec', label: 'Peso', reason: 'boom'}]);
+    expect(refused.result.current).toEqual([
+      {clientKey, sectionId: 'sec', label: 'Peso', firstLabel: 'Peso', changes: {}, reason: 'boom', requestId: null},
+    ]);
   });
 
   it('without a connection it says only that: nobody knows whether the question was added', async () => {
@@ -492,29 +448,15 @@ describe('useInsertTemplateField — failure paths', () => {
     );
   });
 
-  it('a denied permission probe fails every queued insert with ONE toast and no writes', async () => {
-    permissionsMock.mockResolvedValue({
-      ok: true,
-      data: {canView: true, canEdit: false, canDelete: false, canCreate: false, role: 'reviewer'},
-    });
-    const {result, onFailed, onDrained} = setup();
-
-    result.current.enqueueInsert({
-      entityTypeId: 'sec',
-      label: 'Peso',
-      existingNames: [],
-      baseSortOrder: 0,
-    });
-    result.current.enqueueInsert({
-      entityTypeId: 'sec',
-      label: 'Altura',
-      existingNames: [],
-      baseSortOrder: 0,
-    });
-
-    await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
-    expect(insertMock).not.toHaveBeenCalled();
-    expect(onFailed).toHaveBeenCalledTimes(2);
-    expect(toast.error).toHaveBeenCalledTimes(1);
+  it.each([
+    [403, 'Manager role required', 'Only project managers can add questions.'],
+    [401, common.errors_authRequired, common.errors_authRequired],
+  ])('a question refused with %i waits with the reason for it', async (status, said, shown) => {
+    insertMock.mockResolvedValue({ok: false, error: new ApiError('X', said, status)});
+    const {result, onFailed} = setup();
+    const refused = renderHook(() => useRefusedQuestions('t1'));
+    result.current.enqueueInsert({entityTypeId: 'sec', label: 'Peso', existingNames: [], baseSortOrder: 0});
+    await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
+    expect(refused.result.current).toMatchObject([{label: 'Peso', reason: shown}]);
   });
 });

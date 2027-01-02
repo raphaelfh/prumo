@@ -4,6 +4,7 @@
  */
 
 import {apiClient} from '@/integrations/api/client';
+import {createOnce} from '@/integrations/api/repeat';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {localToday} from '@/lib/search/sources';
 import type {components} from '@/types/api/schema';
@@ -83,10 +84,14 @@ export function retrySearchImport(projectId: string, searchId: string): Promise<
   );
 }
 
-/** A search made elsewhere that brings no records. */
+/** A search made elsewhere that brings no records. Sent again after a lost answer, it is stored once. */
 export function logSearch(projectId: string, body: SearchLog): Promise<ErrorResult<SearchRunRead>> {
   return toResult(
-    () => apiClient<SearchRunRead>(`/api/v1/projects/${projectId}/searches`, {method: 'POST', body}),
+    () =>
+      createOnce<SearchRunRead>({projectId, search: body}, (requestId) => [
+        `/api/v1/projects/${projectId}/searches`,
+        {...body, request_id: requestId},
+      ]),
     'searchService.logSearch',
   );
 }

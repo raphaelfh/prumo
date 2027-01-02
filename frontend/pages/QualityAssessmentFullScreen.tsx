@@ -432,12 +432,12 @@ export default function QualityAssessmentFullScreen() {
       reader={reader}
       projectId={projectId}
       articleId={articleId}
-      title={worklist.currentArticle?.title ?? ""}
       titleAdornment={
-        // Which tool this is: the title is the article's, as on the extraction screen.
+        // Which tool this is: the title is the article's, as on the extraction screen. On a phone
+        // the title needs the room, and the tool is only read out.
         <Badge
           variant="outline"
-          className="max-w-24 shrink-0 gap-1 border-warning/30 bg-warning/10 text-warning @[64rem]/headerbar:max-w-64"
+          className="max-w-24 shrink-0 gap-1 border-warning/30 bg-warning/10 text-warning @max-[40rem]/headerbar:sr-only @[64rem]/headerbar:max-w-64"
           data-testid="qa-kind-badge"
           title={template ? `${t("layout", "navQualityAssessment")} · ${template.name} v${template.version}` : t("layout", "navQualityAssessment")}
         >

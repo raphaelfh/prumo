@@ -31,6 +31,13 @@ const baseProps = {
   projectId: 'p',
 };
 
+it('the name of an entry is never cut', () => {
+  render(<InstanceCard {...baseProps} canRemove={false} />);
+  const name = screen.getByText('Model A');
+  expect(name).toHaveClass('wrap-break-word');
+  expect(name).not.toHaveClass('truncate');
+});
+
 describe('InstanceCard icon-button labels', () => {
   it('names the remove button after the instance label', () => {
     render(<InstanceCard {...baseProps} canRemove onRemove={vi.fn()} />);

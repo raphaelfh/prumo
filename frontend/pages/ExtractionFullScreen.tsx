@@ -78,9 +78,6 @@ export default function ExtractionFullScreen() {
     articleId,
     articleRoute: (id) => `/projects/${projectId}/extraction/${id}`,
   });
-  // Null when the article is not in the project's list: removed as a duplicate,
-  // and then its run may still open, or not the caller's to see.
-  const article = worklist.currentArticle;
   const loading = templatesQuery.isLoading || worklist.isLoading;
   // A failed read, or a project with no active extraction template, surfaces
   // one toast and bounces to the project's extraction tab (effect below).
@@ -304,11 +301,8 @@ export default function ExtractionFullScreen() {
   const updateIdentity = useUpdateInstanceIdentity(activeRunId);
   const [modelToRename, setModelToRename] = useState<string | null>(null);
   const handleRenameInstance = async (instanceId: string, changes: EntryIdentityChanges) => {
-    const instance = instances.find((i) => i.id === instanceId);
-    const entityType = entityTypes.find((et) => et.id === instance?.entity_type_id);
     await updateIdentity.mutateAsync({
       instanceId,
-      noun: entityType?.entry_label ?? DEFAULT_ENTRY_NOUN,
       body: {
         projectId: projectId ?? '',
         articleId: articleId ?? '',
@@ -480,7 +474,6 @@ export default function ExtractionFullScreen() {
         reader={reader}
         projectId={projectId || ''}
         articleId={articleId || ''}
-        title={article?.title ?? ''}
         progress={{ completed: progress.requiredTotal - progress.requiredLeft, total: progress.requiredTotal }}
         values={runValues}
         ai={{

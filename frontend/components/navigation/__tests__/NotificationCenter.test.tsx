@@ -293,6 +293,25 @@ describe("NotificationCenter", () => {
         await waitFor(() => expect(downloadFromUrl).toHaveBeenCalledWith(READY.download_url));
     });
 
+    it("counts a file downloaded from its message as read, and no other notification", async () => {
+        vi.mocked(getExtractionExportStatus).mockResolvedValue(READY);
+        act(() => {
+            useBackgroundJobs.setState({
+                jobs: [runningExportJobWithoutTemplateName("job-1"), {...completedExportJob("job-2"), completedAt: Date.now() + 1000}],
+                lastReadAt: Date.now() - 1,
+            });
+        });
+        render(
+            <MemoryRouter>
+                <NotificationCenter />
+            </MemoryRouter>,
+        );
+        await screen.findByRole("button", {name: "Notifications, 2 unread"});
+        const {action} = vi.mocked(toast.success).mock.calls[0][1] as unknown as {action: {onClick: () => void}};
+        act(() => action.onClick());
+        expect(await screen.findByRole("button", {name: "Notifications, 1 unread"})).toBeInTheDocument();
+    });
+
     it("goes on asking about a running export after one failed read", async () => {
         vi.mocked(getExtractionExportStatus).mockRejectedValue(new ApiError("NETWORK_ERROR", "x", 0));
         act(() => {

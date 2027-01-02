@@ -5,19 +5,18 @@
  * One pane for every section, varying on `depth` / `repeats` /
  * `ownsChildren` rather than the three kinds 0069 retired — a nested
  * group is a group AND a child, which no single kind could say. Every
- * edit commits IMMEDIATELY through the section PATCH (the
- * Section-combobox semantics — no draft/Save row):
+ * control saves the moment it is left or changed, as a question's do, and
+ * shows what the panel holds: an edit that was refused stays, with the
+ * reason and the two ways out of it.
  * - Repeats is an EDITABLE select on EVERY section (spec §5); the two
  *   refusals — the section owns children, or a parent already holds
- *   several entries — come back typed from the PATCH, the hook toasts
- *   the friendly copy and the select reverts here;
+ *   several entries — come back typed from the PATCH;
  * - a nested section (`depth > 0`) additionally shows its Placement,
  *   locked to the parent.
  *
  * Every section that REPEATS additionally shows the entry-group
  * controls: the
- * entry-label Input (blur/Enter; an unchanged or emptied value is a
- * no-op that reverts the display — the header rename revert rule) and
+ * entry-label Input (emptied, it goes back to what it held) and
  * the entry-key select (0059). One entry of a repeating section needs a
  * name and an identity whether or not it is the model container.
  *
@@ -26,42 +25,25 @@
  * identifying its entries; the run form never shows it. It commits on
  * blur like the entry label, except that a blank IS a commit (it clears).
  */
-import {useState} from 'react';
-
 import {Badge} from '@/components/ui/badge';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
-import {useUpdateTemplateSection} from '@/hooks/extraction/useUpdateTemplateSection';
 import {t} from '@/lib/copy';
+import type {UpdateSectionChanges} from '@/services/templateService';
+import type {FieldSave} from '@/stores/templateSaves';
 
-import {Label, ReadOnlyValue} from './inspectorShared';
-import type {GridSection} from './templateTree';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
+import {Label, ReadOnlyValue, RefusedSave} from './inspectorShared';
+import type {GridSection} from './templateTree';
+import {useCommitText} from './useCommitText';
 
-/**
- * The key the pane remounts on: an
- * external edit (another editor, a refetch after a commit) re-derives
- * the shown values instead of leaving a stale local draft; the pane's
- * own successful commit converges because the refetch serves exactly
- * what the controls already show.
- */
-export function sectionContentKey(section: GridSection): string {
-  return JSON.stringify([
-    section.id,
-    section.label,
-    section.entryNoun,
-    section.ownEntryLabel,
-    section.cardinality,
-    section.description,
-  ]);
-}
-
-/** What the entry-label input shows: the section's OWN raw noun, or ''
- * while unset with the fallback as the placeholder. A legacy group whose
- * noun is NULL now shows the placeholder rather than the resolved
- * fallback, so an empty field reads as empty in every case. */
-function shownEntryLabel(section: GridSection): string {
-  return section.ownEntryLabel ?? '';
+export interface SectionPaneActions {
+  /** Saves only the columns given. */
+  onSaveSection: (section: GridSection, changes: UpdateSectionChanges) => void;
+  /** Moves the "tells entries apart" mark to another question of the section. */
+  onChangeEntryKey: (section: GridSection, fieldId: string | null) => void;
+  onRetrySave: (save: FieldSave) => void;
+  onUndoSave: (save: FieldSave) => void;
 }
 
 /** The badge word. A nested group is BOTH a group and a child; "group" is
@@ -73,87 +55,31 @@ function kindCopyKey(section: GridSection): 'inspectorKindGroup' | 'inspectorKin
 }
 
 export function SectionInspectorForm({
-  projectId,
-  templateId,
   section,
   parentGroupLabel,
+  refused,
+  onSaveSection,
   onChangeEntryKey,
-}: {
-  projectId: string;
-  templateId: string;
+  onRetrySave,
+  onUndoSave,
+}: SectionPaneActions & {
   section: GridSection;
   /** Label of the group owning a groupChild — the locked Placement line. */
   parentGroupLabel: string | null;
-  onChangeEntryKey: (section: GridSection, fieldId: string | null) => void;
+  /** This section's edits the server refused. */
+  refused: readonly FieldSave[];
 }) {
-  const update = useUpdateTemplateSection(projectId, templateId);
-  const [entryLabel, setEntryLabel] = useState(shownEntryLabel(section));
-  const [cardinality, setCardinality] = useState(section.cardinality);
-  const [description, setDescription] = useState(section.description ?? '');
-
-  const repeats = cardinality === 'many';
+  const {repeats} = section;
+  const entryLabel = useCommitText(
+    section.ownEntryLabel ?? '',
+    (next) => onSaveSection(section, {entry_label: next}),
+    {required: true},
+  );
+  // A blank goes through: the server clears the column.
+  const description = useCommitText(section.description ?? '', (next) =>
+    onSaveSection(section, {description: next}),
+  );
   const entryKeyFieldId = section.fields.find((f) => f.isEntityKey)?.id ?? '';
-
-  // Own-save baseline (the field pane's contract): between a successful
-  // commit and the refetch-driven remount the `section` prop is STALE —
-  // comparing against it would swallow an immediate revert edit as a
-  // no-op and snap the control back. Guards and error-reverts compare
-  // against the last COMMITTED values instead; the remount on
-  // sectionContentKey still reconciles external changes.
-  const [lastCommitted, setLastCommitted] = useState({
-    entryLabel: shownEntryLabel(section),
-    cardinality: section.cardinality,
-    description: section.description ?? '',
-  });
-  const saving = update.isPending;
-
-  const commitEntryLabel = () => {
-    const next = entryLabel.trim();
-    if (next === '' || next === lastCommitted.entryLabel) {
-      // No-op commit: revert the display, never call (mirrors the
-      // grid header's rename revert rule).
-      setEntryLabel(lastCommitted.entryLabel);
-      return;
-    }
-    update.mutate(
-      {sectionId: section.id, changes: {entry_label: next}},
-      {
-        onSuccess: () =>
-          setLastCommitted((prev) => ({...prev, entryLabel: next})),
-      },
-    );
-  };
-
-  const commitDescription = () => {
-    const next = description.trim();
-    if (next === lastCommitted.description) {
-      // Whitespace-only edits normalize back; nothing to send.
-      setDescription(lastCommitted.description);
-      return;
-    }
-    // A blank goes through: the server clears the column.
-    update.mutate(
-      {sectionId: section.id, changes: {description: next}},
-      {
-        onSuccess: () =>
-          setLastCommitted((prev) => ({...prev, description: next})),
-      },
-    );
-  };
-
-  const commitCardinality = (value: string) => {
-    const next = value === 'many' ? 'many' : 'one';
-    if (next === lastCommitted.cardinality) return;
-    setCardinality(next);
-    update.mutate(
-      {sectionId: section.id, changes: {cardinality: next}},
-      {
-        onSuccess: () =>
-          setLastCommitted((prev) => ({...prev, cardinality: next})),
-        onError: () => setCardinality(lastCommitted.cardinality),
-      },
-    );
-  };
 
   return (
     <>
@@ -166,6 +92,14 @@ export function SectionInspectorForm({
           )}
         </Badge>
       </div>
+      {refused.map((failed) => (
+        <RefusedSave
+          key={failed.id}
+          save={failed}
+          onRetry={() => onRetrySave(failed)}
+          onUndo={() => onUndoSave(failed)}
+        />
+      ))}
       {section.repeats && section.ownsChildren && (
         <p className="mt-1 text-muted-foreground">
           {t('templateConfig', 'inspectorGroupKindLine').replace(
@@ -194,16 +128,9 @@ export function SectionInspectorForm({
           </Label>
           <Input
             id="inspector-section-entry-label"
-            value={entryLabel}
-            onChange={(e) => setEntryLabel(e.target.value)}
-            onBlur={commitEntryLabel}
-            onKeyDown={(e) => {
-              // Enter commits through the blur path (one commit).
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
+            {...entryLabel}
             // The fallback noun a legacy blank reads as — one word, spelled once.
             placeholder={DEFAULT_ENTRY_NOUN}
-            disabled={saving}
             className="h-7 text-[13px]"
           />
           <p className="mt-[3px] text-[11px] text-muted-foreground">
@@ -219,14 +146,15 @@ export function SectionInspectorForm({
           made cardinality a create-time choice for a root and a group.
           The two refusals — a section that owns children, and one whose
           parent already holds several entries — come back from the PATCH
-          as typed errors the hook toasts, and the select reverts here. */}
+          as typed errors. */}
       {/* Native select for the same reasons as the Section combobox:
           dense, keyboard-accessible, drivable in jsdom. */}
       <select
         id="inspector-section-repeats"
-        value={cardinality}
-        onChange={(e) => commitCardinality(e.target.value)}
-        disabled={saving}
+        value={repeats ? 'many' : 'one'}
+        onChange={(e) =>
+          onSaveSection(section, {cardinality: e.target.value === 'many' ? 'many' : 'one'})
+        }
         className="h-7 w-full rounded-md border border-input bg-background px-2 text-[13px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >
         {/* The scope a section repeats IN is its parent's entry, or the
@@ -288,9 +216,7 @@ export function SectionInspectorForm({
       </Label>
       <Textarea
         id="inspector-section-description"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        onBlur={commitDescription}
+        {...description}
         placeholder={t('extraction', 'inspectorDescriptionEmpty')}
         maxLength={500}
         className="text-[13px]"

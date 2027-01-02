@@ -125,7 +125,7 @@ describe('Topbar left slot: the views start at a fixed place', () => {
                 setCollapsed(collapsed);
                 const slot = slotAt(`/projects/p1?tab=${section}`);
                 // Screening's holds the menu button alone, its crumb is only read out.
-                const narrow = section === 'screening' ? 'w-auto' : 'w-[36%]';
+                const narrow = section === 'screening' ? 'w-auto' : 'min-w-[36%]';
                 expect(slot.split(' ')).toContain(narrow);
                 expect(slotAt(`/projects/p1?tab=${section}`, 'N'.repeat(62))).toBe(slot);
                 for (const {urlParam, value} of getSectionViews(section)) {
@@ -138,7 +138,8 @@ describe('Topbar left slot: the views start at a fixed place', () => {
     it('outside Screening it may shrink from 600, to 96px', () => {
         const classes = slotAt('/projects/p1?tab=extraction').split(' ');
         expect(classes).toEqual(expect.arrayContaining([
-            'shrink-0',
+            // On a phone the name of the section gives way before the switch beside it.
+            'shrink-[99999]',
             '@[37.5rem]/headerbar:shrink',
             '@[37.5rem]/headerbar:min-w-24',
             '@[37.5rem]/headerbar:w-48',

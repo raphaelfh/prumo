@@ -5,6 +5,7 @@ import * as React from 'react';
 
 import {buttonVariants} from '@/components/ui/button';
 import {overlayBackdrop, overlayCloseButton, overlayDescription, overlayHeader, overlayTitle, sheetFrame} from '@/components/ui/overlay-frame';
+import {TypedTextQuestion, useTypedText} from '@/components/ui/typed-text-question';
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
@@ -22,18 +23,25 @@ interface SheetContentProps
     VariantProps<typeof sheetFrame> {
   /** When false, hides the built-in corner close control (e.g. when the child provides its own dismiss UI). */
   showCloseButton?: boolean;
+  /** What is typed saves itself, or is there again the next time: closing the sheet asks nothing. */
+  keepsText?: boolean;
 }
 
 /** `default` (420px) holds persistent context beside the page; `narrow` (320px) is for navigation rails and inspectors. */
 const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(
-  ({side, size, className, children, showCloseButton = true, ...props}, ref) => {
+  (
+    {side, size, className, children, showCloseButton = true, keepsText = false, onEscapeKeyDown, onInteractOutside, onFocusCapture, ...props},
+    ref,
+  ) => {
     const active = useViewActive();
+    const typed = useTypedText(keepsText, {onEscapeKeyDown, onInteractOutside, onFocusCapture});
     if (!active) return null;
     return (
       <SheetPrimitive.Portal>
         <SheetOverlay />
-        <SheetPrimitive.Content ref={ref} className={cn(sheetFrame({side, size}), className)} {...props}>
+        <SheetPrimitive.Content ref={ref} className={cn(sheetFrame({side, size}), className)} {...typed.handlers} {...props}>
           {children}
+          <TypedTextQuestion {...typed.question} />
           {showCloseButton && (
             <SheetPrimitive.Close
               aria-label={t('common', 'close')}

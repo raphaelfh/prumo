@@ -6,12 +6,12 @@ import logging
 from collections.abc import AsyncGenerator
 from datetime import date
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.testing import capture_logs
 
@@ -69,6 +69,25 @@ async def test_a_logged_search_needs_zero_results_or_a_reason(
     response = await _post(project, _NEW | body)
 
     assert response.status_code == status, response.text
+
+
+async def test_a_search_sent_again_after_a_lost_answer_is_stored_once(
+    project: tuple[UUID, AsyncClient], db_session: AsyncSession
+) -> None:
+    pid, client = project
+    body = _NEW | {"reported_count": 0, "request_id": str(uuid4())}
+    first, again = await _post(project, body), await _post(project, body)
+    other = await _post(project, body | {"request_id": str(uuid4())})
+    unnamed = await _post(project, body | {"request_id": None})
+    elsewhere = await _post((await make_project(db_session), client), body)
+
+    assert {r.status_code for r in (first, again, other, unnamed, elsewhere)} == {201}
+    assert again.json()["data"] == first.json()["data"]
+    assert len({r.json()["data"]["id"] for r in (first, other, unnamed, elsewhere)}) == 4
+    stored = await db_session.scalar(
+        select(func.count()).select_from(SearchRun).where(SearchRun.project_id == pid)
+    )
+    assert stored == 3
 
 
 async def test_what_a_logged_search_stores(project: tuple[UUID, AsyncClient]) -> None:

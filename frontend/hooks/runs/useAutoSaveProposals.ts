@@ -99,7 +99,9 @@ export interface UseAutoSaveProposalsReturn {
   lastSavedAt: Date | null;
   error: string | null;
   hasUnsavedChanges: boolean;
-  /** A save failed and nothing succeeded since: leaving the article would lose the edit. */
+  /** A save failed and none succeeded since, also while the next try waits or runs. */
+  failing: boolean;
+  /** ``failing``, and there is still something to lose: leaving the article would lose the edit. */
   unsaved: boolean;
   /** *Leave without saving*: nothing is sent by itself any more, until the person types on. */
   discard: () => void;
@@ -470,8 +472,8 @@ export function useAutoSaveProposals(
   useEffect(() => {
     if (!enabled || !runId || !isWritableStage(stage)) return;
 
-    const dirty = computeDirtyEntries();
-    if (dirty.length === 0) return;
+    // With nothing to write, a failure that is still owed is settled by the same save.
+    if (computeDirtyEntries().length === 0 && failuresRef.current === 0) return;
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
@@ -596,12 +598,14 @@ export function useAutoSaveProposals(
     return result;
   };
 
+  const failing = status.failures > 0;
   return {
     saveState: status.state,
     lastSavedAt: status.lastSavedAt,
     error: status.error,
+    failing,
     // A published article shows what was published: the edit is no longer there to lose.
-    unsaved: status.failures > 0 && !status.closed && stage !== 'finalized',
+    unsaved: failing && !status.closed && stage !== 'finalized',
     discard: () => {
       discardedRef.current = valuesRef.current;
       takeBackPromise();

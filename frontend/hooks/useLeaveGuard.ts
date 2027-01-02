@@ -22,6 +22,7 @@ import {anyUnsavedAnswer, anyUnsavedNote} from '@/lib/screening/answerQueues';
 import {anyTypedText, useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 import {anyUnsavedStrategy} from '@/stores/strategyDrafts';
+import {anyUnsavedTemplate} from '@/stores/templateSaves';
 
 interface LeaveGuardOptions {
   /** Hears *Leave without saving*, for a page that would otherwise save as it unmounts. */
@@ -30,6 +31,8 @@ interface LeaveGuardOptions {
   save?: () => Promise<SaveOutcome>;
   /** What is held saves itself in a moment: an exit waits for that, and asks only when it fails or takes long. */
   savesItself?: boolean;
+  /** What is held is saved as the page goes: only the end of the session asks. It hears `confirmed` all the same. */
+  savesAsItGoes?: boolean;
 }
 
 /** How long an exit waits for a page that saves itself before it says so. */
@@ -46,12 +49,12 @@ const QUIET_MS = 600;
 export function useLeaveGuard(
   active: boolean,
   stays: (to: string) => boolean,
-  {confirmed, save, savesItself = false}: LeaveGuardOptions = {},
+  {confirmed, save, savesItself = false, savesAsItGoes = false}: LeaveGuardOptions = {},
 ): (run: () => void) => void {
-  const latest = useRef({stays, confirmed, save, savesItself});
+  const latest = useRef({stays, confirmed, save, savesItself, savesAsItGoes});
   useEffect(() => {
-    latest.current = {stays, confirmed, save, savesItself};
-  }, [stays, confirmed, save, savesItself]);
+    latest.current = {stays, confirmed, save, savesItself, savesAsItGoes};
+  }, [stays, confirmed, save, savesItself, savesAsItGoes]);
 
   const held = useRef<GuardedPage | null>(null);
   // Declared before the guard: on unmount the exit that asked about this page is forgotten first, so
@@ -72,6 +75,7 @@ export function useLeaveGuard(
       canSave: () => latest.current.save !== undefined,
       save: async () => latest.current.save?.() ?? 'saved',
       savesItself: () => latest.current.savesItself,
+      savesAsItGoes: () => latest.current.savesAsItGoes,
     };
     held.current = page;
     useLeaveGuardStore.setState(({pages}) => ({pages: [...pages, page]}));
@@ -87,8 +91,9 @@ export function useLeaveGuard(
   }, []);
 }
 
-/** What only the end of the session loses: start-box text, screening answers, their notes and search strategies not stored yet. */
-const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedNote() || anyUnsavedStrategy();
+/** What only the end of the session loses: start-box text, screening answers, their notes, search strategies and changes of a form not stored yet. */
+const sessionHoldsWork = (): boolean =>
+  anyStartText() || anyUnsavedAnswer() || anyUnsavedNote() || anyUnsavedStrategy() || anyUnsavedTemplate();
 
 /** Whether the end of the session would lose something that the person typed or chose. */
 export const holdsUnsavedWork = (): boolean => useLeaveGuardStore.getState().pages.length > 0 || anyTypedText() || sessionHoldsWork();
@@ -109,11 +114,15 @@ function release(page: GuardedPage): void {
   }
 }
 
-/** The pages whose edits going to `to` would lose. */
-function lostBy(to: string | null): readonly GuardedPage[] {
+/** The pages that going to `to` leaves; null is the end of the session, which leaves every one. */
+function leftBy(to: string | null): readonly GuardedPage[] {
   const {pages} = useLeaveGuardStore.getState();
   return to === null ? pages : pages.filter((page) => !page.stays(to));
 }
+
+/** Those of them whose edits it would lose. */
+const lostBy = (to: string | null): readonly GuardedPage[] =>
+  leftBy(to).filter((page) => to === null || !page.savesAsItGoes());
 
 /** Ask first when the exit would lose something; `to` is null for sign-out, which leaves every page. */
 function guard(to: string | null, run: () => void): void {
@@ -171,13 +180,16 @@ export function useGuardedNavigate(): (to: string, options?: NavigateOptions, on
   );
 }
 
+/** For a part of a page that Escape closes before the page itself, as `BACK_CLOSES`, where it is no dialog. */
+export const BACK_CLOSES = {'data-back-closes': ''};
+
 /**
- * Gives Escape to what lies over the page: a dialog, a sheet, a menu, or the side panel where it covers
- * everything. True when it was taken, also by a dialog that has to stay.
+ * Gives Escape to what lies over the page: a dialog, a sheet, a menu, a part marked with `BACK_CLOSES`,
+ * or the side panel where it covers everything. True when it was taken, also by a dialog that has to stay.
  */
 function closeWhatCovers(): boolean {
-  if (!isDialogOpen() && document.querySelector('main[inert]') === null) return false;
-  return !document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+  if (!isDialogOpen() && document.querySelector('main[inert], [data-back-closes]') === null) return false;
+  return !document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
 }
 
 /**
@@ -208,15 +220,17 @@ export function useGuardedAction(): (run: () => void) => void {
 }
 
 /**
- * The answer "Leave without saving": run what waited. The guard stays on: the
- * page's own unmount turns it off, so an exit that fails (a sign-out) leaves
+ * The answer "Leave without saving": run what waited. Every page it leaves hears it, one that it did not
+ * ask about included: it saves nothing either. The guard stays on: the page's own unmount turns it off, so an exit that fails (a sign-out) leaves
  * the edits protected.
  */
 export function confirmLeave(): void {
   const {waiting} = useLeaveGuardStore.getState();
   forgetExit();
-  waiting?.pages.forEach((page) => page.confirmed(waiting.to));
-  waiting?.run();
+  if (waiting === null) return;
+  const isInsidePage = waiting.to === null && !waiting.endsSession;
+  (isInsidePage ? waiting.pages : leftBy(waiting.to)).forEach((page) => page.confirmed(waiting.to));
+  waiting.run();
 }
 
 /**

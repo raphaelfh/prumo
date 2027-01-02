@@ -26,6 +26,7 @@ import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useHeldWhile} from '@/hooks/useHeldWhile';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
+import {BACK_CLOSES} from '@/hooks/useLeaveGuard';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
@@ -241,6 +242,8 @@ export function useRecordScreen(
     openView: openView?.label ?? null,
     isOpen,
     toggleView,
+    /** Criteria stands over the page, above the answer bar: this closes it, as Esc and Back do before they leave. */
+    closeSheet: cover && isOpen(CRITERIA_VIEW) ? panel.close : undefined,
     setupPlace: setup.place,
     /** Left out where the AI reads nothing. */
     openAtLine: hasLine ? setup.openAtLine : undefined,
@@ -342,7 +345,7 @@ function Frame({
   decidesOn,
   line,
 }: RecordFrameProps) {
-  const {phase, projectId, config, queue, state, records, criteria, cover, panel, setupPlace, otherViews, isOpen, toggleView, headingRef, bodyRef, openMenuRef, isFirst, isUnderText, criteriaRef} =
+  const {phase, projectId, config, queue, state, records, criteria, cover, panel, setupPlace, otherViews, isOpen, toggleView, closeSheet, headingRef, bodyRef, openMenuRef, isFirst, isUnderText, criteriaRef} =
     screen;
   const retryRef = useRef<HTMLButtonElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
@@ -499,7 +502,7 @@ function Frame({
   } else if (unread) body = <NotRead ref={reloadRef} text={unread.text} onRetry={unread.onRetry} />;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col" {...(asked || closeSheet ? BACK_CLOSES : undefined)}>
       <SetupButton open={isOpen(SETUP_VIEW)} onToggle={() => toggleView(SETUP_VIEW)} />
       {state.loaded && state.listStale && !unread?.isList && (
         <div className="shrink-0 border-b border-border/40">
@@ -549,11 +552,11 @@ function Frame({
       {read && !asked && terms.targets.length > 0 && (
         <SelectionMenu key={`menu-${read.id}`} targets={terms.targets} onPick={terms.onAdd} bodyRef={bodyRef} openRef={openMenuRef} />
       )}
-      {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
+      {(closeSheet || (asked && !isInPanel)) && (
         <CriteriaSheet
           ref={sheetRef}
           question={heading && {id: questionId, heading}}
-          onClose={cover && isOpen(CRITERIA_VIEW) ? panel.close : undefined}
+          onClose={closeSheet}
         >
           {criteriaIn(asked)}
         </CriteriaSheet>
@@ -678,7 +681,8 @@ function CriteriaSheet({ref, question, onClose, children}: CriteriaSheetProps) {
     <section
       ref={ref}
       aria-labelledby={question?.id ?? headingId}
-      className="flex max-h-[60%] shrink-0 flex-col border-t border-border bg-background"
+      // On a short screen with the note open it gives up height, so that the answers stay whole.
+      className="relative flex max-h-[60%] min-h-0 flex-col border-t border-border bg-background"
     >
       <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 px-4 pt-2">
         {question?.heading ?? (

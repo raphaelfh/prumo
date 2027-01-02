@@ -4,6 +4,7 @@ import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: null})}));
 
+import {COARSE_LINK_HIT} from '@/components/ui/touch';
 import {t} from '@/lib/copy';
 import Auth from '@/pages/Auth';
 
@@ -24,4 +25,15 @@ describe('the first form of the sign-in page', () => {
     open(address);
     expect(screen.getByRole('heading', {name: t('auth', 'welcomeBack')})).toBeInTheDocument();
   });
+});
+
+it.each([
+  ['/auth', ['forgotPassword', 'createAccount']],
+  ['/auth?view=register', ['signIn']],
+  ['/auth?view=forgotPassword', ['backToLoginArrow']],
+] as const)('the text links at %s have a taller area on touch', (address, links) => {
+  open(address);
+  for (const link of links) {
+    expect(screen.getByRole('button', {name: t('auth', link)})).toHaveClass(...COARSE_LINK_HIT.split(' '));
+  }
 });

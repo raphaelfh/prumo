@@ -2,7 +2,7 @@
  * The reading screen of the full-text queue: the PDF, the reason of an Exclude, and where the focus is
  * after each. Real copy, queues, panel, viewer and header; the API and the PDF engine are mocked.
  */
-import {cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -534,5 +534,45 @@ describe('Full text: the PDF', () => {
     await pdfBox();
     expect(state.ai).toEqual([]);
     expect(document.body.textContent).not.toMatch(/\bAI\b/);
+  });
+});
+
+describe("Full text: the browser's Back", () => {
+  const back = () => act(async () => window.history.back());
+
+  it.each([
+    ['the panel', false],
+    ['the raised list', true],
+  ])('closes the question in %s first, and keeps the note typed there', async (_where, covers) => {
+    cover.value = covers;
+    backend();
+    mount(undefined, {browser: true});
+    await reading('Barros');
+    await userEvent.click(button('Note'));
+    fireEvent.change(screen.getByRole('textbox', {name: /Note/}), {target: {value: 'Ask the authors'}});
+    await userEvent.click(button('Exclude'));
+    expect(question()).toBeInTheDocument();
+    await back();
+    await waitFor(noQuestion);
+    await waitFor(() => expect(address()).toContain('read=1'));
+    expect(screen.getByRole('textbox', {name: /Note/})).toHaveValue('Ask the authors');
+    await back();
+    await waitFor(() => expect(address()).not.toContain('read=1'));
+  });
+
+  it.each(['Back', 'Esc'])('closes Criteria over the page before %s leaves the article', async (how) => {
+    cover.value = true;
+    backend();
+    mount(undefined, {browser: true});
+    await reading('Barros');
+    const leave = how === 'Back' ? back : async () => void key('Escape');
+    await userEvent.click(button('Criteria'));
+    // It gives up height before the answer bar does, and stands over what is under it.
+    expect(screen.getByRole('region', {name: 'Criteria'})).toHaveClass('relative', 'min-h-0');
+    await leave();
+    await waitFor(() => expect(screen.queryByRole('region', {name: 'Criteria'})).toBeNull());
+    expect(address()).toContain('read=1');
+    await leave();
+    await waitFor(() => expect(address()).not.toContain('read=1'));
   });
 });

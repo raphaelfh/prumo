@@ -3,9 +3,10 @@ import {QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import {SlidersHorizontal} from 'lucide-react';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
+import {BrowserRouter, MemoryRouter, useLocation, useSearchParams} from 'react-router';
 import {expect, vi} from 'vitest';
 
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {SidePanelSlot} from '@/components/layout/SidePanel';
 import {
   assignmentFor,
@@ -214,25 +215,39 @@ function Screens() {
 }
 
 export let client: AppQueryClient;
-export function mount(path = 'full_text&read=1') {
+/** `browser`: on the browser's own history, whose Back is heard as in the app. */
+export function mount(path = 'full_text&read=1', {browser = false} = {}) {
+  const at = `/projects/p1?tab=screening&screeningTab=${path}`;
+  if (browser) {
+    window.history.replaceState({idx: 0}, '', '/projects/p1?tab=screening&screeningTab=full_text');
+    window.history.pushState({idx: 1}, '', at);
+  }
   client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
   client.setQueryData(screeningKeys.config('p1'), CFG);
+  const app = (
+    <ProjectProvider>
+      <SidebarProvider>
+        <HeaderActionsProvider>
+          <Header />
+          <main>
+            <Screens />
+          </main>
+          <SidePanelSlot />
+        </HeaderActionsProvider>
+      </SidebarProvider>
+    </ProjectProvider>
+  );
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${path}`]}>
-        <ProjectProvider>
-          <SidebarProvider>
-            <HeaderActionsProvider>
-              <Header />
-              <main>
-                <Screens />
-              </main>
-              <SidePanelSlot />
-            </HeaderActionsProvider>
-          </SidebarProvider>
-        </ProjectProvider>
-        </MemoryRouter>
+        {browser ? (
+          <BrowserRouter>
+            <LeaveGuardDialog />
+            {app}
+          </BrowserRouter>
+        ) : (
+          <MemoryRouter initialEntries={[at]}>{app}</MemoryRouter>
+        )}
       </TooltipProvider>
     </QueryClientProvider>,
   );

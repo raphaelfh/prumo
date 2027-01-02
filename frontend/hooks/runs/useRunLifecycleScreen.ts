@@ -30,7 +30,7 @@ import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissi
 import { useGuardedNavigate } from '@/hooks/useLeaveGuard';
 import { ApiError } from '@/integrations/api/client';
 import { t } from '@/lib/copy';
-import type { ErrorResult } from '@/lib/error-utils';
+import { isNoConnection, type ErrorResult } from '@/lib/error-utils';
 import { deriveCanReopenExtraction } from '@/lib/extraction/reopenExtraction';
 import { publishedBeforeMap } from '@/lib/extraction/publishedValues';
 import { isValueEmpty, toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
@@ -287,9 +287,9 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   // ---- Reviewers ----
   const reviewerSummary: ReviewerSummary = useReviewerSummary(runDetail);
   const reviewerProfiles = useRunReviewers(runId, { enabled: !!runId });
-  // Whom the run waits for, and how many of them finished: the server's count,
-  // as far as the caller may know it. Somebody who answered and then left the
-  // project is no longer waited for, and still took part.
+  // Whom the run waits for, and how many of them finished or answered: the server's
+  // counts, as far as the caller may know them. Somebody who answered and then left
+  // the project is no longer waited for, and still took part.
   const expectedReviewerCount = runDetail?.reviewer_count ?? 0;
   const others = runDetail?.others;
   const nextStep = nextStepFor(others);
@@ -318,12 +318,15 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const ownOwed = args.kind === 'extraction' ? args.ownLeft - requiredToKeep.length : 0;
   const hasAnswers = Object.values(args.values).some((v) => !isValueEmpty(v));
   const readyCount = runDetail?.ready_count ?? 0;
+  // Where nobody else can answer any more, whoever reads this is the only one waited for.
+  const answeredCount = others === 'left' ? null : runDetail?.answered_count ?? null;
   const reviewersHeader: RunHeaderValue['reviewers'] = {
     count: reviewerSummary.reviewers.length,
-    required: Math.max(expectedReviewerCount, reviewerSummary.reviewers.length),
+    expected: expectedReviewerCount,
+    answered: answeredCount,
     unresolved: resolution.conflictCount,
     toResolve: resolution.needsAttentionCount,
-    ...(stage === 'extract' && !alone && others !== 'left' ? { ready: readyCount, readyTotal: expectedReviewerCount } : {}),
+    ...(stage === 'extract' && !alone && others !== 'left' ? { ready: readyCount } : {}),
   };
   // The caller already flagged themselves ready.
   const isReady = (runDetail?.reviewers_ready ?? []).includes(currentUserId);
@@ -446,7 +449,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       await toastFailure(t('extraction', 'errors_advanceFailed'))(failure.err);
       return;
     }
-    const text = finalizeQuestion({ participants: 0, expected: 0, singleFiller: 0, unanswered: 0, dropped: droppedNow, unused: 0 });
+    const text = finalizeQuestion({ answered: null, expected: 0, singleFiller: 0, unanswered: 0, dropped: droppedNow, unused: 0 });
     void ask(text, () => exclusive(() => publish(call, droppedNow)));
   };
 
@@ -509,7 +512,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   const startConsensus = () =>
     ask(
-      startConsensusQuestion({ ready: readyCount, expected: expectedReviewerCount, othersLeft: others === 'left' }),
+      startConsensusQuestion(kind, { ready: readyCount, expected: expectedReviewerCount, othersLeft: others === 'left' }),
       () => exclusive(openConsensus),
     );
 
@@ -519,9 +522,9 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
   const [droppedShown, setDroppedShown] = useState(0);
   const askPublish = (): void | Promise<void> => {
     const text = finalizeQuestion({
-      participants: reviewerSummary.reviewers.length,
+      answered: answeredCount,
       expected: expectedReviewerCount,
-      // With one person, all of them are: the line above says so.
+      // With one person, all of them are.
       singleFiller: reviewerSummary.reviewers.length > 1 ? resolution.singleFillerCount : 0,
       unanswered: args.kind === 'qa' ? args.unanswered : 0,
       dropped: dropped.length,
@@ -539,6 +542,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   // A refusal says that the answer was not saved and why, and reads the article again; the editor keeps
   // what was written. Settled by somebody else since this page read it: show that answer, and ask.
+  // When no reply came, the run read again says whether it is stored.
   const settle = async ({ coord, seen, answer, stored }: Choice): Promise<void> => {
     if (!runId) return;
     const sent = { instance_id: coord.instanceId, field_id: coord.fieldId, seen_consensus_id: seen, ...answer };
@@ -549,13 +553,19 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       await queryClient.invalidateQueries({ queryKey: runsKeys.detail(runId), exact: true });
       return;
     }
-    const refused = toastFailure(t('consensus', 'answerNotSavedRetry'), t('consensus', 'answerNotSaved'));
-    const now = isSettledMeanwhile(failure.err) && !wentElsewhere()
+    const noReply = isNoConnection(failure.err);
+    const refused = toastFailure(t('consensus', 'answerNotSavedRetry'), t('consensus', noReply ? 'answerMaybeSaved' : 'answerNotSaved'));
+    const now = (noReply || isSettledMeanwhile(failure.err)) && !wentElsewhere()
       ? await queryClient.fetchQuery({ queryKey: runsKeys.detail(runId), queryFn: () => readRunView(runId), staleTime: 0 }).catch(() => null)
       : null;
     const key = coordKey(coord.instanceId, coord.fieldId);
     const theirs = now && settledAnswers(now.consensus_decisions, publishedByCoord(now.published_states)).get(key);
-    if (!theirs || wentElsewhere()) {
+    const standing = now?.consensus_decisions.find((d) => d.id === theirs?.id);
+    if (noReply && standing && standing.id !== seen && standing.consensus_user_id === currentUserId) {
+      stored?.();
+      return;
+    }
+    if (noReply || !theirs || wentElsewhere()) {
       await refused(failure.err);
       return;
     }

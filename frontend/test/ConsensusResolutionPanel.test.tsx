@@ -12,6 +12,7 @@ vi.mock('@/lib/copy', () => ({
 }));
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
+import { RefusedAnswersProvider } from '@/components/runs/RefusedAnswer';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import { deriveConsensusResolution } from '@/lib/runs/reconciliation';
 import type { ReviewerSummary } from '@/hooks/runs/useReviewerSummary';
@@ -72,7 +73,6 @@ const consensus = {
 
 const baseProps = {
   consensus,
-  refused: {},
   summary,
   entityTypes,
   instances,
@@ -110,8 +110,11 @@ describe('ConsensusResolutionPanel', () => {
   });
 
   it('beside the stored answer, a refused one reads as not saved', () => {
-    render(<ConsensusResolutionPanel {...baseProps} canResolve={false}
-      formValues={{ 'inst-1_field-1': 'Yes' }} refused={{ 'inst-1_field-1': 'Maybe' }} />);
+    render(
+      <RefusedAnswersProvider value={{ 'inst-1_field-1': 'Maybe' }}>
+        <ConsensusResolutionPanel {...baseProps} canResolve={false} formValues={{ 'inst-1_field-1': 'Yes' }} />
+      </RefusedAnswersProvider>,
+    );
     const mine = screen.getAllByRole('cell')[0];
     expect(mine).toHaveTextContent('Yes');
     expect(mine).toHaveTextContent('answerRefused');

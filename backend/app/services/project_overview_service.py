@@ -50,7 +50,12 @@ from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies, waiting_group_count
 from app.services.external_selection_service import selected_outside
 from app.services.prisma_service import identification
-from app.services.project_overview_actions import OverviewFacts, StageFacts, choose_next_action
+from app.services.project_overview_actions import (
+    OverviewFacts,
+    ReportFacts,
+    StageFacts,
+    choose_next_action,
+)
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
 from app.services.required_answers import incomplete_assessments
@@ -160,23 +165,18 @@ async def _stage(
     for them: those whose current run still takes answers, or that have none, and that they have
     not marked as finished. Of a colleague's mark only ``articles_ready_to_compare`` tells
     anything; what somebody finished alone is theirs to publish. A form that was published with no question asks nobody anything: no report is left
-    for it. ``external`` are the reports selected outside prumo that screening did not include: the
-    card counts them apart, but for the assessments that lack an answer: Methods tells one number."""
+    for it. ``external`` are the reports selected outside prumo that screening did not include: they
+    are counted apart, but for the assessments that lack an answer: Methods tells one number."""
     template_ids = [t.template_id for t in templates if t.is_active and t.kind == kind.value]
     questions = await ExtractionTemplateVersionRepository(db).questions_of(template_ids)
     resolver = CurrentRunResolver(db)
     published: set[UUID] = set()
-    external_published: set[UUID] = set()
     to_publish: set[UUID] = set()
     article_of: dict[UUID, UUID] = {}
-    article_by_run: dict[UUID, UUID] = {}
-    """As ``article_of``, with the reports selected outside prumo."""
     for template_id in template_ids:
         runs = await resolver.current_by_article(
             project_id=project_id, template_id=template_id, article_ids=[*in_scope, *external]
         )
-        article_by_run |= {run.id: a for a, run in runs.items()}
-        external_published |= _finalized({a: runs.pop(a) for a in external if a in runs})
         published |= _finalized(runs)
         to_publish |= {
             a for a, run in runs.items() if run.stage == ExtractionRunStage.CONSENSUS.value
@@ -190,37 +190,38 @@ async def _stage(
                 kind=kind.value,
             )
             or set()
-        ).intersection(in_scope)
+        )
         article_of |= {run.id: a for a, run in runs.items()}
-    incomplete = await incomplete_assessments(
-        db, project_id=project_id, run_ids=article_by_run.keys()
-    )
+    incomplete = await incomplete_assessments(db, project_id=project_id, run_ids=article_of.keys())
     asking = sum(published for published, _ in questions)
     finished = await ExtractionReviewerReadyRepository(db).ready_run_ids(
         reviewer_id=user_id, run_ids=article_of.keys()
     )
     others = await others_told(db, project_id=project_id, user_id=user_id, run_ids=finished)
     to_publish |= {article_of[run_id] for run_id, who in others.items() if who == "none"}
-    to_publish -= published
-    yours = 0
-    if can_review and asking:
-        yours = len(
-            set(in_scope) - published - to_publish - {article_of[run_id] for run_id in finished}
+    closed = published | to_publish | {article_of[run_id] for run_id in finished}
+
+    def facts(reports: Collection[UUID]) -> ReportFacts:
+        return ReportFacts(
+            published=len(published.intersection(reports)),
+            to_publish=len((to_publish - published).intersection(reports)),
+            yours=len(set(reports) - closed) if can_review and asking else 0,
         )
+
+    included, outside = facts(in_scope), facts(external)
     card = OverviewStage(
         active_templates=len(template_ids),
         in_scope=len(in_scope),
-        published=len(published),
+        published=included.published,
         external_in_scope=len(external),
-        external_published=len(external_published),
-        incomplete=len({article_by_run[run_id] for run_id in incomplete}),
+        external_published=outside.published,
+        incomplete=len({article_of[run_id] for run_id in incomplete}),
     )
     return card, StageFacts(
         templates=asking,
-        published=len(published),
-        to_publish=len(to_publish),
-        yours=yours,
         unpublished_form=not asking and any(drafted for _, drafted in questions),
+        included=included,
+        outside=outside,
     )
 
 
@@ -258,6 +259,7 @@ async def build_overview(
             project_id=project_id, assignment_ids=list(ft.undecided)
         )
     included = await included_article_ids(db, project_id, policy=policy)
+    outside = (await selected_outside(db, project_id, included=included.ids)).ids
     templates = await template_summaries(db, project_id=project_id)
     stage = partial(
         _stage,
@@ -265,7 +267,7 @@ async def build_overview(
         project_id,
         templates,
         in_scope=included.ids,
-        external=(await selected_outside(db, project_id, included=included.ids)).ids,
+        external=outside,
         user_id=user_id,
         can_review=roles.can_review,
     )
@@ -282,6 +284,7 @@ async def build_overview(
             can_review=roles.can_review,
             can_arbitrate=roles.can_arbitrate,
             total_references=found.total,
+            live_references=found.total - found.removed,
             eligibility_planned=protocol.inclusion_criteria + protocol.exclusion_reasons > 0
             or protocol.question_written,
             duplicate_groups=duplicate_groups or 0,
@@ -293,6 +296,7 @@ async def build_overview(
             conflicts=ta.conflicts + ft.conflicts,
             undecided=len(ta.undecided) + len(ft.undecided),
             in_scope=len(included.ids),
+            outside=len(outside),
             extraction=extraction_facts,
             quality=quality_facts,
             checking_duplicates=checking_duplicates,

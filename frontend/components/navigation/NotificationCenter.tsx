@@ -147,6 +147,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
       return;
     }
     downloadFromUrl(link.data.url);
+    updateJob(job.id, {read: true});
   };
 
     // Observe job status transitions to surface completion/failure toasts.
@@ -217,7 +218,7 @@ export function NotificationCenter({folded}: NotificationCenterProps = {}) {
     },
   });
 
-    // Count unread notifications (finished after the bell was last opened)
+    // Count unread notifications
   const unreadCount = countUnreadJobs(recentJobs, lastReadAt);
 
   const hasActiveBackgroundJobs = jobs.some(

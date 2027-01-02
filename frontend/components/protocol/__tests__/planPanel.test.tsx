@@ -447,6 +447,8 @@ describe('opening, closing and coming back', () => {
     await act(async () => window.history.back());
     await closed();
     expect(await screen.findByText(DATES_NOT_KEPT)).toBeVisible();
+    // The step back to the page lands after the panel has closed: a Back before that leaves from the wrong entry.
+    await waitFor(() => expect(window.location.search).toContain('protocolTab=search'));
     await act(async () => window.history.back());
     expect(await screen.findByLabelText('Title')).toBeVisible();
   });
