@@ -24,6 +24,7 @@ from app.schemas.search_strategy import (
     MeshHeadingQuery,
     MeshHeadingRead,
     MeshSearch,
+    ProtocolLimitFields,
     StrategyPageRead,
     StrategyRead,
     StrategySave,
@@ -79,6 +80,7 @@ async def test_a_save_is_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
         query_text="sepsis",
         updated_at=datetime(2026, 3, 1, tzinfo=UTC),
         updated_by_name=None,
+        protocol_fields=ProtocolLimitFields(),
     )
     gate = AsyncMock()
     service = AsyncMock(return_value=saved)

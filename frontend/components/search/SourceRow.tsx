@@ -19,7 +19,7 @@ import {cn} from '@/lib/utils';
 import type {SearchListRead, SearchRow} from '@/services/searchService';
 
 export interface SourceRowActions {
-  /** What a run's `strategy` was compared with; absent from an older API, which meant `working`. */
+  /** What a run's `strategy` was compared with; null when that cannot be told. */
   comparedWith: SearchListRead['compared_with'];
   /** The search that must take the focus: a fold that holds it opens. */
   focusId: string | null;
@@ -130,7 +130,7 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
   const next = register || (source === 'ictrp' && log);
   const plan = source === 'pubmed' && state === 'planned';
   // Until the protocol was read nobody knows whether a source is planned.
-  const waitingState = (group.planned || pubmed.sources.answered) && (
+  const waitingState = (group.planned || pubmed.sources.read !== null) && (
     <SourceState tone={group.planned ? 'planned' : 'plain'}>{waitingWords(group)}</SourceState>
   );
   return (

@@ -10,7 +10,7 @@ import pytest
 
 from app.api.v1.endpoints import reporting_methods
 from app.schemas.prisma import PrismaCountsRead
-from app.schemas.reporting_methods import MethodsFactsRead, MethodsPhaseFacts
+from app.schemas.reporting_methods import MethodsFactsRead, MethodsForms, MethodsPhaseFacts
 
 _handler = reporting_methods.get_methods_facts.__wrapped__
 
@@ -23,11 +23,15 @@ def _counts() -> PrismaCountsRead:
         records_not_found=0,
         other_removed=0,
         externally_selected=0,
-        externally_selected_groups=[],
+        selected_outside=0,
+        selected_outside_groups=[],
+        screening_began=True,
         screened=0,
         not_yet_screened=0,
         screened_decided=0,
         excluded=0,
+        excluded_by_automation=0,
+        kept_by_automation=0,
         excluded_by_reason=[],
         excluded_reasons_differ=0,
         excluded_without_reason=0,
@@ -74,6 +78,9 @@ async def test_handler_returns_the_facts(monkeypatch: pytest.MonkeyPatch) -> Non
         eligibility_changes_after_screening=None,
         counts=_counts(),
         searches_without_records=[],
+        forms=MethodsForms(in_review=0, forms=[]),
+        search_term_suggestions=[],
+        every_search_has_query=False,
     )
     patched = AsyncMock(return_value=facts)
     monkeypatch.setattr(reporting_methods.reporting_methods_service, "methods_facts", patched)

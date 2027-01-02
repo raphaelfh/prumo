@@ -107,8 +107,7 @@ class ExtractionRunRepository(BaseRepository[ExtractionRun]):
         MERGE (not REPLACE) so run-level data already recorded — notably the
         ``provenance`` snapshot the proposal choke-point
         (``ProposalLanding.land`` → ``merge_provenance_section``) writes —
-        survives completion. A REPLACE would clobber it. Callers whose run still has empty ``results`` (model extraction, the
-        batch primary run) are unaffected: merging into ``{}`` equals a replace.
+        survives completion. A REPLACE would clobber it.
 
         Args:
             run_id: the run to complete.
@@ -209,47 +208,15 @@ class ExtractionRunRepository(BaseRepository[ExtractionRun]):
         await self.db.flush()
         return run
 
-    async def freeze_engine(
-        self,
-        run_id: UUID,
-        candidate: dict[str, Any],
-        *,
-        repin: bool = False,
-    ) -> dict[str, Any] | None:
-        """Pin the run's LLM engine under ``results["provenance"]["engine"]``.
+    async def record_engine(self, run_id: UUID, engine: dict[str, Any]) -> None:
+        """Write the engine of the attempt that runs now to
+        ``results["provenance"]["engine"]``.
 
-        A thin wrapper over ``freeze_provenance_key``, which owns the storage
-        mechanics (row lock, reassign-to-track, first-writer guard). The
-        REASONS below are the engine's alone and would be stranded there.
-
-        First writer wins: ``candidate`` is installed only when the run names no
-        engine yet, and the run's effective engine is returned either way. That
-        is what makes a Celery retry reproducible — ``run_section_extraction_task``
-        re-invokes with the same payload, which carries no model, so every
-        attempt re-reads ``settings`` and attempt 2 would otherwise be free to
-        run a different engine than attempt 1.
-
-        ``repin=True`` overwrites instead: the caller is a HUMAN kickoff, not a
-        retry, so the manager's current engine choice wins. Reproducibility is
-        owed to the retry — which re-enters the task directly and never passes
-        the endpoint that sets this flag — not to the run for its whole life.
-        Without the escape the pin is permanent (one writer, no reset site) and
-        the one-live-run invariant keeps a run alive for weeks, so the first
-        model ever used on it silently outlives every later selection.
-        Per-proposal provenance (0056) is what makes the overwrite safe: each
-        version already carries the engine that produced it, so re-pinning
-        cannot relabel the values the previous engine wrote.
-
-        Args:
-            run_id: the run to pin.
-            candidate: ``LlmTarget.model_dump()``, used only if none is pinned
-                (always, when ``repin``).
-            repin: overwrite an existing pin — a human kickoff, not a retry.
-
-        Returns:
-            The run's effective engine payload, or None if the run does not exist.
+        The last attempt wins: what keeps a Celery retry on one engine is the
+        attempt's own frozen engine, and each proposal carries the engine that
+        produced it, so a later attempt relabels no value.
         """
-        return await self.freeze_provenance_key(run_id, "engine", candidate, repin=repin)
+        await self.freeze_provenance_key(run_id, "engine", engine, repin=True)
 
     async def freeze_provenance_key(
         self,

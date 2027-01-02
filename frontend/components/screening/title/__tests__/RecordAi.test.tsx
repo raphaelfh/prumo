@@ -32,7 +32,7 @@ import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 settleRequestsBetweenTests();
 stopAnswerClock();
 
-const ON = {ai: {title_abstract: {match: true}}, exclusion_reasons: ['Animal study']} as Partial<ScreeningConfigRead>;
+const ON = {ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}}, exclusion_reasons: ['Animal study']} as Partial<ScreeningConfigRead>;
 const AI_ONE = config({...ONE, ...ON});
 const AI_TWO = config({...TWO, ...ON});
 const CRITERIA = {inclusion: ['Adults', 'Randomised trial']};

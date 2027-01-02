@@ -16,13 +16,19 @@ from app.models.screening_ai import (
     ScreeningAiSuggestion,
     ScreeningAiView,
 )
-from app.schemas.screening_ai import CriterionSnapshot, RunPrompt
 from tests.integration.helpers.engine_setup import client_as
 
-DEFAULT_CRITERIA = (
-    CriterionSnapshot(n=1, kind="inclusion", text="Adults"),
-    CriterionSnapshot(n=2, kind="exclusion", text="Animal study"),
-)
+PROMPT: dict[str, Any] = {
+    "name": "screening_title_abstract",
+    "version": "v1",
+    "protocol_revision": 1,
+    "review_question": "Does early warning reduce mortality in adults?",
+    "criteria": [
+        {"n": 1, "kind": "inclusion", "text": "Adults"},
+        {"n": 2, "kind": "exclusion", "text": "Animal study"},
+    ],
+    "system_prompt": "You propose; humans decide.",
+}
 ENGINE: dict[str, Any] = {
     "provider": "openai",
     "model": "gpt-4o-mini",
@@ -40,22 +46,6 @@ SNAPSHOT: dict[str, Any] = {
 }
 
 
-def run_prompt(
-    *,
-    version: str = "v1",
-    protocol_revision: int = 1,
-    criteria: tuple[CriterionSnapshot, ...] = DEFAULT_CRITERIA,
-) -> RunPrompt:
-    return RunPrompt(
-        name="screening_title_abstract",
-        version=version,
-        protocol_revision=protocol_revision,
-        review_question="Does early warning reduce mortality in adults?",
-        criteria=list(criteria),
-        system_prompt="You propose; humans decide.",
-    )
-
-
 async def make_run(
     db: AsyncSession,
     project_id: UUID,
@@ -63,7 +53,6 @@ async def make_run(
     assignment_ids: list[UUID],
     *,
     engine: dict[str, Any] | None = None,
-    prompt: RunPrompt | None = None,
     cancelled_at: datetime | None = None,
     created_at: datetime | None = None,
 ) -> UUID:
@@ -71,7 +60,7 @@ async def make_run(
         project_id=project_id,
         created_by=created_by,
         engine=engine or dict(ENGINE),
-        prompt=(prompt or run_prompt()).model_dump(mode="json"),
+        prompt=dict(PROMPT),
         assignment_ids=assignment_ids,
         cancelled_at=cancelled_at,
     )

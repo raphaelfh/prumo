@@ -141,29 +141,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/articles/form-runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Form Runs
-         * @description Each article's resolved run for the extraction form (live, else
-         *     finalized; run_id=null when none — ``app.services.current_run``).
-         *     BOLA-gated via project_id in the body, which also scopes the resolution:
-         *     a member of P passing Q's article ids reads back no Q run ids.
-         */
-        post: operations["post_form_runs_api_v1_articles_form_runs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/articles/{article_id}/content-markdown": {
         parameters: {
             query?: never;
@@ -620,8 +597,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update My Connection */
-        put: operations["update_my_connection_api_v1_me_connections__connection_id__put"];
+        put?: never;
         post?: never;
         /** Delete My Connection */
         delete: operations["delete_my_connection_api_v1_me_connections__connection_id__delete"];
@@ -972,8 +948,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update Project Connection */
-        put: operations["update_project_connection_api_v1_projects__project_id__connections__connection_id__put"];
+        put?: never;
         post?: never;
         /** Delete Project Connection */
         delete: operations["delete_project_connection_api_v1_projects__project_id__connections__connection_id__delete"];
@@ -6636,13 +6611,13 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[Union[SaveCredentialsResponse, TestConnectionResponse, ListCollectionsResponse, FetchItemsResponse, FetchAttachmentsResponse, DownloadAttachmentResponse, SyncCollectionResponse, SyncStatusResponse, SyncRetryFailedResponse, SyncItemResultsResponse]] */
-        ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__FetchItemsResponse__FetchAttachmentsResponse__DownloadAttachmentResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__: {
+        /** ApiResponse[Union[SaveCredentialsResponse, TestConnectionResponse, ListCollectionsResponse, SyncCollectionResponse, SyncStatusResponse, SyncRetryFailedResponse, SyncItemResultsResponse]] */
+        ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__: {
             /**
              * Data
              * @description Response data
              */
-            data?: components["schemas"]["SaveCredentialsResponse"] | components["schemas"]["TestConnectionResponse"] | components["schemas"]["ListCollectionsResponse"] | components["schemas"]["FetchItemsResponse"] | components["schemas"]["FetchAttachmentsResponse"] | components["schemas"]["DownloadAttachmentResponse"] | components["schemas"]["SyncCollectionResponse"] | components["schemas"]["SyncStatusResponse"] | components["schemas"]["SyncRetryFailedResponse"] | components["schemas"]["SyncItemResultsResponse"] | null;
+            data?: components["schemas"]["SaveCredentialsResponse"] | components["schemas"]["TestConnectionResponse"] | components["schemas"]["ListCollectionsResponse"] | components["schemas"]["SyncCollectionResponse"] | components["schemas"]["SyncStatusResponse"] | components["schemas"]["SyncRetryFailedResponse"] | components["schemas"]["SyncItemResultsResponse"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6734,26 +6709,6 @@ export interface components {
              * @description Response data
              */
             data?: components["schemas"]["ArticleFileListItem"][] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
-        /** ApiResponse[list[ArticleRunRef]] */
-        ApiResponse_list_ArticleRunRef__: {
-            /**
-             * Data
-             * @description Response data
-             */
-            data?: components["schemas"]["ArticleRunRef"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -7226,7 +7181,7 @@ export interface components {
              * Published Unanswered
              * @description Required questions that a published quality assessment has no answer for; 0 while it is not published, and for extraction, which is not published with one.
              */
-            published_unanswered?: number;
+            published_unanswered: number;
             /**
              * Ready To Compare
              * @description Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.
@@ -7259,21 +7214,6 @@ export interface components {
             instance_id: string;
             /** Value */
             value: unknown;
-        };
-        /**
-         * ArticleRunRef
-         * @description Per-article run reference returned by POST /articles/form-runs.
-         *
-         *     ``run_id`` is None when the article has no matching run.
-         */
-        ArticleRunRef: {
-            /**
-             * Article Id
-             * Format: uuid
-             */
-            article_id: string;
-            /** Run Id */
-            run_id: string | null;
         };
         /**
          * ArticleScopeRead
@@ -7814,20 +7754,6 @@ export interface components {
              * @enum {string}
              */
             reason: "has_recorded_data" | "related_to_kept_node" | "name_taken_by_kept_node";
-        };
-        /**
-         * DownloadAttachmentResponse
-         * @description Attachment download response.
-         */
-        DownloadAttachmentResponse: {
-            /** Base64 */
-            base64: string;
-            /** Content Type */
-            content_type: string;
-            /** Filename */
-            filename: string;
-            /** Size */
-            size: number;
         };
         /**
          * DuplicateAnswerCreate
@@ -9078,54 +9004,6 @@ export interface components {
             type: "bug" | "suggestion" | "question" | "other";
         };
         /**
-         * FetchAttachmentsResponse
-         * @description Response for fetching attachments.
-         */
-        FetchAttachmentsResponse: {
-            /** Attachments */
-            attachments: {
-                [key: string]: unknown;
-            }[];
-        };
-        /**
-         * FetchItemsResponse
-         * @description Response for fetching items.
-         */
-        FetchItemsResponse: {
-            /**
-             * Has More
-             * @default false
-             */
-            has_more: boolean;
-            /** Items */
-            items: {
-                [key: string]: unknown;
-            }[];
-            /** Total Results */
-            total_results?: number | null;
-        };
-        /**
-         * FormRunsRequest
-         * @description Request body for POST /api/v1/articles/form-runs.
-         *
-         *     Resolves the latest relevant run for each article_id in the batch.
-         *     ``project_id`` is used for BOLA enforcement.
-         */
-        FormRunsRequest: {
-            /** Article Ids */
-            article_ids: string[];
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
-            /**
-             * Template Id
-             * Format: uuid
-             */
-            template_id: string;
-        };
-        /**
          * GlobalTemplateSummaryRead
          * @description A global template as the import pickers list it.
          */
@@ -9158,7 +9036,7 @@ export interface components {
              * Made For
              * @description The types of review a quality tool is made for; empty for a form. Another type may use it too.
              */
-            made_for?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping")[];
+            made_for: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping")[];
             /** Name */
             name: string;
             /** Version */
@@ -9727,25 +9605,6 @@ export interface components {
              * @enum {string}
              */
             validation_status: "unverified" | "ok" | "failed";
-        };
-        /**
-         * LlmConnectionUpdateRequest
-         * @description Full-replace ``label`` / ``base_url`` / ``allowed_models``; ``api_key``
-         *     tri-state: ``None`` keeps, ``""`` clears (host-bearing providers only —
-         *     the service refuses it elsewhere), non-empty re-encrypts.
-         */
-        LlmConnectionUpdateRequest: {
-            /**
-             * Allowed Models
-             * @default []
-             */
-            allowed_models: string[];
-            /** Api Key */
-            api_key?: string | null;
-            /** Base Url */
-            base_url?: string | null;
-            /** Label */
-            label: string;
         };
         /** LlmConnectionVerifyResult */
         LlmConnectionVerifyResult: {
@@ -10409,12 +10268,6 @@ export interface components {
         MethodsFactsRead: {
             /** @description Null while no result of a random check was accepted. */
             ai_decisions?: components["schemas"]["MethodsAiDecisions"] | null;
-            /**
-             * Arbitrators
-             * @description Retired; always 0.
-             * @default 0
-             */
-            arbitrators: number;
             counts: components["schemas"]["PrismaCountsRead"];
             /**
              * Dedup Bases
@@ -10442,19 +10295,13 @@ export interface components {
              * Every Search Has Query
              * @description Whether every search that was not withdrawn holds its query; false when there is no search.
              */
-            every_search_has_query?: boolean;
+            every_search_has_query: boolean;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
-            /** @description Always sent; null only from an older API. */
-            forms?: components["schemas"]["MethodsForms"] | null;
+            forms: components["schemas"]["MethodsForms"];
             full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
-            /**
-             * Full Text Reviewers
-             * @description Retired; always null.
-             */
-            full_text_reviewers?: null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
             /** @description Null while no AI read a record for screening here. */
@@ -10463,7 +10310,7 @@ export interface components {
              * Search Term Suggestions
              * @description The search terms that AI offered, per model; empty when none was asked.
              */
-            search_term_suggestions?: components["schemas"]["SearchAiUse"][];
+            search_term_suggestions: components["schemas"]["SearchAiUse"][];
             /**
              * Searches Without Records
              * @description Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.
@@ -10479,11 +10326,6 @@ export interface components {
             /** @description Null when the AI suggested no key term, while nobody has chosen who decides, and while two people decide and any record waits: the count would move with what one of them does. */
             term_suggestions?: components["schemas"]["MethodsTermSuggestions"] | null;
             title_abstract: components["schemas"]["MethodsPhaseFacts"];
-            /**
-             * Title Abstract Reviewers
-             * @description Retired; always null.
-             */
-            title_abstract_reviewers?: null;
         };
         /**
          * MethodsForm
@@ -10516,7 +10358,7 @@ export interface components {
              * Incomplete
              * @description Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
              */
-            incomplete?: number;
+            incomplete: number;
             /**
              * Kind
              * @enum {string}
@@ -10614,7 +10456,7 @@ export interface components {
              * Checks
              * @description Every random check, given up or not, the oldest first.
              */
-            checks?: components["schemas"]["MethodsAiCheck"][];
+            checks: components["schemas"]["MethodsAiCheck"][];
             /** Earlier Runs */
             earlier_runs: components["schemas"]["MethodsAiEarlierRun"][];
             /** @description Null while the AI match was never turned on. */
@@ -11056,7 +10898,7 @@ export interface components {
              * Outside
              * @description The action is about the articles selected outside prumo that screening did not include.
              */
-            outside?: boolean;
+            outside: boolean;
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
@@ -11064,7 +10906,7 @@ export interface components {
              * Answered By You
              * @description Records the caller answered: their own count, which says nothing of a colleague's answer.
              */
-            answered_by_you?: number;
+            answered_by_you: number;
             /**
              * Conflicts For You
              * @description Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.
@@ -11108,12 +10950,12 @@ export interface components {
              * Question Written
              * @description Whether an element of the question has a text.
              */
-            question_written?: boolean;
+            question_written: boolean;
             /**
              * Review Type
              * @description Null until somebody chose one.
              */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
+            review_type: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /**
              * To Register
              * @description Fields needed only to register the review and still short.
@@ -11126,17 +10968,17 @@ export interface components {
              * Checking Duplicates
              * @description A duplicate check is on its way, so the figures may still change and nobody is sent to screening yet.
              */
-            checking_duplicates?: boolean;
+            checking_duplicates: boolean;
             /**
              * Duplicate Groups
              * @description Groups of possible copies that wait for an answer; null for who may not answer them.
              */
-            duplicate_groups?: number | null;
+            duplicate_groups: number | null;
             /**
              * Identified
              * @description What every search and import found: the PRISMA identification figure.
              */
-            identified?: number;
+            identified: number;
             /**
              * Removed Duplicates
              * @description Of `identified`, the copies: merged on import or removed later. The PRISMA figure.
@@ -11151,7 +10993,7 @@ export interface components {
              * Unique
              * @description `identified` without the copies: the records to review.
              */
-            unique?: number;
+            unique: number;
         };
         /** OverviewScreening */
         OverviewScreening: {
@@ -11168,12 +11010,12 @@ export interface components {
              * External In Scope
              * @description Reports selected outside prumo that screening did not include: counted here, never in `in_scope`.
              */
-            external_in_scope?: number;
+            external_in_scope: number;
             /**
              * External Published
              * @description Of `external_in_scope`, those published.
              */
-            external_published?: number;
+            external_published: number;
             /**
              * In Scope
              * @description Included reports (the Included reports scope).
@@ -11183,7 +11025,7 @@ export interface components {
              * Incomplete
              * @description Of `published` and `external_published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
              */
-            incomplete?: number;
+            incomplete: number;
             /**
              * Published
              * @description Included reports with a finalized run on an active template.
@@ -11201,7 +11043,7 @@ export interface components {
              * Decided By Ai
              * @description Of `decided`, those that the AI alone decided: no person answered them.
              */
-            decided_by_ai?: number;
+            decided_by_ai: number;
             /**
              * Enrolled
              * @description Live records in the phase; at title/abstract, not those selected outside prumo that have no outcome.
@@ -11617,7 +11459,7 @@ export interface components {
              * Excluded By Automation
              * @description Of `excluded`, the records that the AI alone excluded: nobody read them.
              */
-            excluded_by_automation?: number;
+            excluded_by_automation: number;
             /** Excluded By Reason */
             excluded_by_reason: components["schemas"]["PrismaReasonCount"][];
             /** Excluded Reasons Differ */
@@ -11629,11 +11471,6 @@ export interface components {
              * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone: their part of identified_total, not in other_removed or not_yet_screened. What the review has from outside is `selected_outside`.
              */
             externally_selected: number;
-            /**
-             * Externally Selected Groups
-             * @description Retired; always empty.
-             */
-            externally_selected_groups?: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /** Identified */
@@ -11649,7 +11486,7 @@ export interface components {
              * Kept By Automation
              * @description Of `sought_for_retrieval`, the records that the AI alone kept.
              */
-            kept_by_automation?: number;
+            kept_by_automation: number;
             /**
              * Not Yet Screened
              * @description Records at title/abstract with none of them, and not selected elsewhere; 0 until screening began.
@@ -11680,19 +11517,18 @@ export interface components {
             /**
              * Screening Began
              * @description False until somebody chose who decides or answered a record; the records are then counted in other_removed.
-             * @default true
              */
             screening_began: boolean;
             /**
              * Selected Outside
              * @description Reports in the review only because they were selected outside prumo: not excluded, and not included by screening, whatever was answered so far.
              */
-            selected_outside?: number;
+            selected_outside: number;
             /**
              * Selected Outside Groups
              * @description The reports of `selected_outside`.
              */
-            selected_outside_groups?: components["schemas"]["PrismaExternalGroup"][];
+            selected_outside_groups: components["schemas"]["PrismaExternalGroup"][];
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**
@@ -11789,7 +11625,7 @@ export interface components {
              * Unsearched Count
              * @description Of `count`, the records that no logged search of this source found.
              */
-            unsearched_count?: number;
+            unsearched_count: number;
         };
         /**
          * ProjectArchiveRead
@@ -12015,7 +11851,7 @@ export interface components {
              * Quality Tool Fits
              * @description Whether prumo offers a quality tool made for the type of review; null until somebody chose a type. Without one, no quality tool is asked for.
              */
-            quality_tool_fits?: boolean | null;
+            quality_tool_fits: boolean | null;
             references: components["schemas"]["OverviewReferences"];
             screening: components["schemas"]["OverviewScreening"];
         };
@@ -12318,7 +12154,7 @@ export interface components {
          */
         ProtocolDraftRead: {
             /** @description The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. Never suggestions: those are in ``again``. */
-            ask?: components["schemas"]["ProtocolDraftAsk"] | null;
+            ask: components["schemas"]["ProtocolDraftAsk"] | null;
             /** Author Name */
             author_name: string | null;
             /**
@@ -12344,24 +12180,24 @@ export interface components {
              * Kept Fields
              * @description On the caller's own redraw that wrote: the fields it left because a person wrote them. Empty for anybody else.
              */
-            kept_fields?: string[];
+            kept_fields: string[];
             /**
              * Kind
              * @enum {string}
              */
-            kind?: "ask" | "draft" | "suggest";
+            kind: "ask" | "draft" | "suggest";
             /** Mine */
             mine: boolean;
             /**
              * Reading
              * @description The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.
              */
-            reading?: boolean;
+            reading: boolean;
             /**
              * Replaces
              * @description It draws again, from a chosen question or from the caller's own words, and may replace text idea drafts wrote. False for a suggestion.
              */
-            replaces?: boolean;
+            replaces: boolean;
             /**
              * Request Id
              * @description The id its author sent; null for anybody else.
@@ -12430,12 +12266,12 @@ export interface components {
          */
         ProtocolDraftState: {
             /** @description Set while the caller may try another question; null while a draft runs, their own suggestion aside. */
-            again?: components["schemas"]["ProtocolDraftAgain"] | null;
+            again: components["schemas"]["ProtocolDraftAgain"] | null;
             /**
              * Asks
-             * @description This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.
+             * @description Always true.
              */
-            asks?: boolean;
+            asks: boolean;
             draft: components["schemas"]["ProtocolDraftRead"] | null;
             /** @description Null while a problem with the engine stops a draft. */
             engine: components["schemas"]["ProtocolDraftEngine"] | null;
@@ -13310,7 +13146,7 @@ export interface components {
              * Is Unstarted
              * @description Nothing but the search part has been written to the protocol.
              */
-            is_unstarted?: boolean | null;
+            is_unstarted: boolean;
             /**
              * Labels
              * @description The PICOTS slot labels for the review type.
@@ -13319,7 +13155,7 @@ export interface components {
                 [key: string]: string;
             };
             /** @description Where the protocol stands: final or not. */
-            marks?: components["schemas"]["ProtocolMarks"] | null;
+            marks: components["schemas"]["ProtocolMarks"];
             /**
              * More Slots
              * @description Slots that wait behind More details for this review type.
@@ -13357,9 +13193,9 @@ export interface components {
             version: number | null;
             /**
              * Word
-             * @description Whether this API can make the Word file of the saved protocol now.
+             * @description Whether the Word file of the saved protocol can be made now.
              */
-            word?: boolean;
+            word: boolean;
         };
         /**
          * ProtocolRefusalCode
@@ -13543,7 +13379,7 @@ export interface components {
              * Marks
              * @description The marks on the versions of this page, oldest first.
              */
-            marks?: components["schemas"]["ProtocolMarkRead"][];
+            marks: components["schemas"]["ProtocolMarkRead"][];
             /**
              * Next Before
              * @description Pass as ``before`` for the next page; null on the last.
@@ -15584,13 +15420,11 @@ export interface components {
             /**
              * Accepted
              * @description A manager once let the AI decide alone, so there may be decisions to take back.
-             * @default false
              */
             accepted: boolean;
             /**
              * Checking
              * @description A random check is open: until it ends nothing the AI found is shown to anybody, and who decides cannot be changed.
-             * @default false
              */
             checking: boolean;
             /**
@@ -15601,7 +15435,6 @@ export interface components {
             /**
              * Shows
              * @description before: the match and the suggestion come before the answer.
-             * @default after
              * @enum {string}
              */
             shows: "after" | "before";
@@ -15879,7 +15712,7 @@ export interface components {
          * @description Screening setup of a project plus the caller's roles in it.
          */
         ScreeningConfigRead: {
-            ai?: components["schemas"]["ScreeningAiConfigRead"] | null;
+            ai: components["schemas"]["ScreeningAiConfigRead"];
             /** Can Arbitrate */
             can_arbitrate: boolean;
             /** Can Manage */
@@ -15891,7 +15724,7 @@ export interface components {
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /** Full Text Decides */
-            full_text_decides?: ("one_person" | "two_people" | "none" | "ai_only") | null;
+            full_text_decides: ("one_person" | "two_people" | "none" | "ai_only") | null;
             /** Full Text Enrolled */
             full_text_enrolled: number;
             /** Full Text Reviewer Count */
@@ -15901,7 +15734,7 @@ export interface components {
             /** Reviewer Count */
             reviewer_count: number | null;
             /** Title Abstract Decides */
-            title_abstract_decides?: ("one_person" | "two_people" | "none" | "ai_only") | null;
+            title_abstract_decides: ("one_person" | "two_people" | "none" | "ai_only") | null;
         };
         /**
          * ScreeningDecisionCreate
@@ -16165,10 +15998,7 @@ export interface components {
             form_answers: boolean;
             /** Has Pdf */
             has_pdf: boolean;
-            /**
-             * Held As Duplicate
-             * @default false
-             */
+            /** Held As Duplicate */
             held_as_duplicate: boolean;
             /** Ingestion Source */
             ingestion_source: string | null;
@@ -16481,19 +16311,19 @@ export interface components {
              * Compared With
              * @description What each row's strategy is compared with: the query in the protocol's text, or the working strategy; null when neither can be told.
              */
-            compared_with?: ("protocol" | "working") | null;
+            compared_with: ("protocol" | "working") | null;
             /** Searches */
             searches: components["schemas"]["SearchRow"][];
             /**
              * Unnamed Files
              * @description Files with records that no search stands for: imported with no source named, or under a search since withdrawn. Each one leaves the list once the same file is imported again with its source. A record is counted in one file only.
              */
-            unnamed_files?: components["schemas"]["UnnamedFileRead"][];
+            unnamed_files: components["schemas"]["UnnamedFileRead"][];
             /**
              * Unnamed Records
              * @description The other records with no search recorded: from Zotero or a list of PubMed IDs, or from a file imported before prumo kept what tells a file again. With those of the files they are all the records the counts have with no search recorded.
              */
-            unnamed_records?: number;
+            unnamed_records: number;
         };
         /**
          * SearchLog
@@ -17210,7 +17040,7 @@ export interface components {
             /** Document */
             document: components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"];
             /** @description The limits as the protocol would write them. */
-            protocol_fields?: components["schemas"]["ProtocolLimitFields"] | null;
+            protocol_fields: components["schemas"]["ProtocolLimitFields"];
             /**
              * Query Text
              * @description The PubMed query; "" when there is nothing to search.
@@ -17531,7 +17361,7 @@ export interface components {
              * Searchrunid
              * @description The search the import was saved under; null when it has none.
              */
-            searchRunId?: string | null;
+            searchRunId: string | null;
             /** Status */
             status: string;
             /** Syncrunid */
@@ -18732,7 +18562,7 @@ export interface components {
          * @description Actions available for Zotero.
          * @enum {string}
          */
-        ZoteroAction: "save-credentials" | "test-connection" | "list-collections" | "fetch-items" | "fetch-attachments" | "download-attachment" | "sync-collection" | "sync-status" | "sync-retry-failed" | "sync-item-result";
+        ZoteroAction: "save-credentials" | "test-connection" | "list-collections" | "sync-collection" | "sync-status" | "sync-retry-failed" | "sync-item-result";
     };
     responses: never;
     parameters: never;
@@ -18960,39 +18790,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ExportCancelResponse_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    post_form_runs_api_v1_articles_form_runs_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FormRunsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_list_ArticleRunRef__"];
                 };
             };
             /** @description Validation Error */
@@ -19775,41 +19572,6 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_LlmConnectionRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_my_connection_api_v1_me_connections__connection_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                connection_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmConnectionUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20707,42 +20469,6 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_LlmConnectionRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_project_connection_api_v1_projects__project_id__connections__connection_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-                connection_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmConnectionUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28185,7 +27911,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__FetchItemsResponse__FetchAttachmentsResponse__DownloadAttachmentResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__"];
+                    "application/json": components["schemas"]["ApiResponse_Union_SaveCredentialsResponse__TestConnectionResponse__ListCollectionsResponse__SyncCollectionResponse__SyncStatusResponse__SyncRetryFailedResponse__SyncItemResultsResponse__"];
                 };
             };
             /** @description Validation Error */

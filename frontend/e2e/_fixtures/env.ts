@@ -18,12 +18,6 @@ type E2EEnvConfig = {
   identityProjectId?: string;
   identityArticleId?: string;
   articleId?: string;
-  templateId?: string;
-  entityTypeId?: string;
-  schemaId?: string;
-  schemaVersionId?: string;
-  targetId?: string;
-  itemId?: string;
   supabaseUrl?: string;
   supabaseAnonKey?: string;
   supabaseServiceRoleKey?: string;
@@ -48,12 +42,6 @@ export function loadE2EEnv(): E2EEnvConfig {
     identityProjectId: process.env.E2E_IDENTITY_PROJECT_ID || F.IDENTITY_PROJECT_ID,
     identityArticleId: process.env.E2E_IDENTITY_ARTICLE_ID || F.IDENTITY_ARTICLE_ID,
     articleId: process.env.E2E_ARTICLE_ID || F.ARTICLE_ID,
-    templateId: process.env.E2E_TEMPLATE_ID,
-    entityTypeId: process.env.E2E_ENTITY_TYPE_ID,
-    schemaId: process.env.E2E_SCHEMA_ID,
-    schemaVersionId: process.env.E2E_SCHEMA_VERSION_ID,
-    targetId: process.env.E2E_TARGET_ID,
-    itemId: process.env.E2E_ITEM_ID,
     supabaseUrl: process.env.E2E_SUPABASE_URL,
     supabaseAnonKey: process.env.E2E_SUPABASE_ANON_KEY,
     supabaseServiceRoleKey: process.env.E2E_SUPABASE_SERVICE_ROLE_KEY,

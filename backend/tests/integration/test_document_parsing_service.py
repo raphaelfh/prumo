@@ -56,12 +56,6 @@ class FakeStorageAdapter(StorageAdapter):
     async def delete(self, bucket: str, path: str) -> bool:
         raise NotImplementedError
 
-    async def exists(self, bucket: str, path: str) -> bool:
-        raise NotImplementedError
-
-    async def get_public_url(self, bucket: str, path: str) -> str:
-        raise NotImplementedError
-
     async def get_signed_url(self, bucket: str, path: str, expires_in: int = 3600) -> str:
         raise NotImplementedError
 

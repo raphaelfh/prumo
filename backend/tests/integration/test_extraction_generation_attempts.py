@@ -27,7 +27,6 @@ from app.models.extraction import (
     ExtractionEvidence,
     ExtractionRun,
 )
-from app.models.extraction_attempt import ExtractionAttempt
 from app.models.extraction_instance import ExtractionInstance
 from app.models.extraction_versioning import ExtractionTemplateVersion
 from app.models.extraction_workflow import ExtractionProposalRecord
@@ -38,7 +37,7 @@ from app.services.ai_extraction._model_calls import ARTICLE_MARKDOWN_MARKER
 from app.services.extraction_attempt_service import ExtractionAttemptService
 from app.services.extraction_run_write import RunWriteError
 from app.services.llm_engine_service import LlmEngineService, resolve_engine
-from app.services.run_engine_freeze import freeze_attempt_engine, freeze_run_engine
+from app.services.run_engine_freeze import freeze_attempt_engine
 from tests.factories.template_factory import TemplateFactory
 from tests.fakes.recorded_llm import Call, RecordedLlm
 from tests.integration.conftest import SEED
@@ -81,23 +80,12 @@ async def _count(db: Any, model: Any, *where: Any) -> int:
     return await db.scalar(select(func.count()).select_from(model).where(*where))
 
 
-async def test_attempt_pin_survives_run_summary_repin(db_session):
+async def test_attempt_engine_survives_another_engine_on_the_run(db_session):
     run = await run_in_extract(db_session)
-    attempt = ExtractionAttempt(
-        request_id=uuid4(),
-        owner_id=SEED.primary_profile,
-        project_id=run.project_id,
-        article_id=run.article_id,
-        template_id=run.template_id,
-        run_id=run.id,
-        request_payload={},
-    )
-    db_session.add(attempt)
-    await db_session.flush()
-    first = LlmTarget(provider="openai", model="gpt-5.6-luna")
+    attempt = await attempt_on(db_session, run)
+    first = LlmTarget.model_validate(attempt.engine)
     other = LlmTarget(provider="anthropic", model="claude-sonnet-5")
-    assert await freeze_attempt_engine(db_session, attempt.id, first) == first
-    await freeze_run_engine(ExtractionRunRepository(db_session), run.id, other, repin=True)
+    await ExtractionRunRepository(db_session).record_engine(run.id, other.model_dump())
     assert await freeze_attempt_engine(db_session, attempt.id, other) == first
 
 

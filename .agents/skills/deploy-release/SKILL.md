@@ -16,8 +16,9 @@ frontend `https://prumoai.vercel.app`. Topology, env vars and the reasons:
 
 ## Normal release
 
-1. Everything lands on `dev` via squash-merged PRs behind the 8
-   required checks.
+1. Everything lands on `dev` via squash-merged PRs behind the
+   required checks (`docs/reference/deployment.md` § What CI gates the
+   deploy on).
 2. Pre-deploy gate: run `/preflight` (read-only; probes Vercel,
    Supabase advisors, the Coolify backend).
 3. Promote via a **merge-commit PR** — `dev → main` cannot fast-forward
@@ -30,7 +31,7 @@ frontend `https://prumoai.vercel.app`. Topology, env vars and the reasons:
    gh pr merge <n> --auto --merge   # merge commit — NOT squash, NOT fast-forward
    ```
 
-   `main` branch protection requires the 8 check contexts green on the
+   `main` branch protection requires every required check green on the
    head before the merge completes; the dev HEAD already carries them.
 
    The PR's head is the `dev` branch, not a SHA: it ships whatever `dev`

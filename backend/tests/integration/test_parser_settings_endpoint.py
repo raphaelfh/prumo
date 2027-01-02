@@ -23,7 +23,6 @@ def _make_token(profile_id: str) -> TokenPayload:
         sub=profile_id,
         email=f"{profile_id}@integration-test.prumo.local",
         role="authenticated",
-        aal="aal1",
     )
 
 

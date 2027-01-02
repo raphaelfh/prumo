@@ -99,18 +99,6 @@ describe('SecondLook', () => {
     rows.forEach((line, index) => expect(line).toHaveTextContent(sentences[index]));
   });
 
-  it('a row without second_look (old API) has no sentence and still opens', async () => {
-    const user = userEvent.setup();
-    serveLists([conflict(1, null)]);
-    show();
-    await screen.findByRole('heading', {name: '1 to resolve'});
-    const line = within(screen.getByRole('table')).getAllByRole('row')[1];
-    expect(line).not.toHaveTextContent(/differ|maybe/i);
-    await user.click(screen.getByRole('button', {name: 'Record 1'}));
-    expect(address().get('article')).toBe('art1');
-    expect(address().get('screeningTab')).toBe('second_look');
-  });
-
   it('two reasons for one Exclude: says so, with each by name', async () => {
     const because = (given: Given, reason: string): Given => ({...given, exclusion_reason: reason});
     serveLists([], [
@@ -131,7 +119,7 @@ describe('SecondLook', () => {
     expect(third).toHaveTextContent('You: Not retrieved');
   });
 
-  it('without exclusion_reason (old API) the answers differ, and the row still opens', async () => {
+  it('without a reason the answers differ, and the row still opens', async () => {
     const user = userEvent.setup();
     serveLists([], [
       conflict(1, {why: 'people_differ', answers: [mine('exclude'), theirs('exclude')]}, {phase: 'full_text'}),
@@ -232,7 +220,7 @@ describe('SecondLook', () => {
   const DIFFERENT = 'two people answered differently';
   const TWO = {title_abstract_decides: 'two_people', reviewer_count: 2} as const;
   const ONE = {title_abstract_decides: 'one_person', reviewer_count: 1} as const;
-  const AI = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+  const AI = {ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>;
   const NOT_FOUND = 'the AI found no reason for an exclusion';
   it.each<[string, Partial<ScreeningConfigRead>, string]>([
     ['one person, no full text', ONE, `${MAYBE}, or ${COPIES}`],

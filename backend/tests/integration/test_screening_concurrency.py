@@ -95,6 +95,7 @@ from app.worker.tasks import screening_ai_tasks
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ai_check import check_project
+from tests.integration.helpers.ai_extraction import attempt_on
 from tests.integration.helpers.ai_match import ABSTRACT, ready_to_read, save_choice, store_reading
 from tests.integration.helpers.ai_only import ai_decides, ai_only_project, finished_check
 from tests.integration.helpers.engine_setup import run_in_extract_at
@@ -912,6 +913,7 @@ async def _first_work(
             instance = await db.get(ExtractionInstance, entry)
             assert instance is not None
             section = await db.get(ExtractionEntityType, instance.entity_type_id)
+            attempt = await attempt_on(db, run)
             await ProposalLanding(db, user_id=str(MANAGER)).land(
                 run,
                 section,
@@ -921,7 +923,7 @@ async def _first_work(
                         field_id=field, field_name="answered", proposed_value={"value": "x"}
                     )
                 ],
-                Generation(LlmTarget(provider="openai", model="m"), None, None),
+                Generation(LlmTarget(provider="openai", model="m"), None, attempt.id),
             )
 
     return write
@@ -994,6 +996,7 @@ async def test_a_run_creator_takes_the_project_before_the_coordinate(
     session_factory: Factory, creator: str
 ) -> None:
     """Parked on the project, it holds no advisory lock that the project's holder could want."""
+    options = {"parameters": {}} if creator == "open_for_session" else {}
     async with _checkable(session_factory) as (project_id, _, copy, _assignment):
         template, _group = await _extraction_template(session_factory, project_id)
 
@@ -1004,7 +1007,7 @@ async def test_a_run_creator_takes_the_project_before_the_coordinate(
                     article_id=copy,
                     template_id=template,
                     user_id=MANAGER,
-                    parameters={},
+                    **options,
                 )
                 await s.commit()
 

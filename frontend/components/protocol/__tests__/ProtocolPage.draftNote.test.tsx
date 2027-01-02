@@ -21,7 +21,7 @@ import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFix
 import {server} from '@/test/mocks/server';
 
 const ROUTE = '*/api/v1/projects/p1/protocol';
-const empty = (can_edit = true): ProtocolRead => protocolReadWith({}, {is_empty: true, version: null, can_edit});
+const empty = (can_edit = true): ProtocolRead => protocolReadWith({}, {is_empty: true, is_unstarted: true, version: null, can_edit});
 
 /** The page over a fake server that answers `read`, after one failed read when asked. */
 function mount(read: ProtocolRead, {failFirstRead = false} = {}) {

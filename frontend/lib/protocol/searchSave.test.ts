@@ -99,11 +99,6 @@ describe('whySaveIsOff', () => {
     expect(whySaveIsOff(facts({strategy: text, query: saved(text), read}))).toBe('same');
   });
 
-  it.each([undefined, null])('without protocol_fields (%s) it is never same', (protocol_fields) => {
-    expect(whySaveIsOff(facts({strategy: {...concepts, protocol_fields}}))).toBeNull();
-    expect(whySaveIsOff(facts({strategy: {...text, protocol_fields}, query: saved(text)}))).toBeNull();
-  });
-
   it('with a text strategy an edit of the dates does not block, with concepts it does', () => {
     const edits: Edits = {[FROM]: '2015-01-01'};
     expect(whySaveIsOff(facts({edits}))).toBe('edits');
@@ -172,8 +167,6 @@ describe('handTypedLimits', () => {
     ['typed, beside a typed text', [protocolReadWith({[FROM]: '1999-01-01'}), concepts, null], [row]],
     ['a limit the strategy does not have', [protocolReadWith({[TO]: '1999-01-01'}), concepts, null], []],
     ['a text strategy', [protocolReadWith({[FROM]: '1999-01-01'}), text, null], []],
-    ['protocol_fields missing', [protocolReadWith({[FROM]: '1999-01-01'}), {...concepts, protocol_fields: undefined}, null], []],
-    ['protocol_fields null', [protocolReadWith({[FROM]: '1999-01-01'}), {...concepts, protocol_fields: null}, null], []],
   ])('%s', (_, args, rows) => {
     expect(handTypedLimits(...args)).toEqual(rows);
   });

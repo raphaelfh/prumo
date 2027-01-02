@@ -149,7 +149,10 @@ describe('one request id per text', () => {
     view.fake.state = draftState({draft: aDraft({request_id})});
     await userEvent.click(draftButton());
     expect(await screen.findByText(WAIT)).toBeInTheDocument();
-    expect(view.fake.posts).toEqual([{text: TEXT, request_id}, {text: TEXT, request_id}]);
+    expect(view.fake.posts).toEqual([
+      {text: TEXT, request_id, kind: 'ask'},
+      {text: TEXT, request_id, kind: 'ask'},
+    ]);
     expect(startTextOf('p1')).toBe('');
     expect(screen.queryByText('Your text is kept.')).toBeNull();
   });

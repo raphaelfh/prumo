@@ -22,13 +22,14 @@ import {MethodsView} from '@/components/reporting/MethodsView';
 
 const URL_ = '*/api/v1/projects/:projectId/reporting/methods';
 const FACTS = {
-  sources: [{source: 'pubmed', count: 10, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
+  sources: [{source: 'pubmed', count: 10, unsearched_count: 0, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
   dedup_bases: [], duplicates_by_rule: 0, duplicates_by_person: 0, duplicate_rule_version: null,
   title_abstract: {decided_by_one: 0, decided_by_two: 8, waiting: 0, settled_by_pair: 0, settled_by_other: 0, settled_after_merge: 0, choice_changes: []},
   full_text: {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0, settled_after_merge: 0, choice_changes: []},
   full_text_in_progress: null, reports_not_retrieved: null, external_groups: [], eligibility_changes_after_screening: null,
   counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10, not_yet_screened: 0,
     selected_outside: 0, selected_outside_groups: []},
+  searches_without_records: [], forms: {in_review: 0, forms: []}, search_term_suggestions: [], every_search_has_query: false,
 };
 const PROTOCOL_URL = '*/api/v1/projects/:projectId/protocol';
 const BEGAN = '2026-11-20T10:00:00Z';

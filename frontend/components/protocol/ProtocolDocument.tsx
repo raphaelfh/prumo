@@ -8,6 +8,7 @@ import {SectionLayout} from '@/components/settings/SectionLayout';
 import {useActiveSection} from '@/hooks/extraction/useActiveSection';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useSectionsLeft} from '@/hooks/protocol/useProtocolFacts';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {t} from '@/lib/copy';
 import type {ProtocolSectionId} from '@/lib/protocol/fields';
 import {PARAM_OF_SECTION, sectionOfParam} from '@/lib/protocol/sectionParam';
@@ -48,10 +49,7 @@ export function ProtocolDocument({doc}: {doc: ProtocolDocumentApi}) {
     scrollToSection(wanted);
   }, [wanted, request, scrollToSection]);
   // Taken once: the entry is replaced, so that a reload or Back is not a new request.
-  useEffect(() => {
-    if (request !== null) navigate(location, {replace: true, state: null});
-    // Only a new request: the rest are new values every render.
-  }, [request]);
+  useOwnRedirect(request, () => void navigate(location, {replace: true, state: null}));
   const select = (id: string) => {
     scrollToSection(id);
     const section = PROTOCOL_OUTLINE.find((item) => item.id === id)?.id;

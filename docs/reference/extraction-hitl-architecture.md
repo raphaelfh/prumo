@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 owner: '@raphaelfh'
 ---
 
@@ -159,7 +159,7 @@ and `extraction_instance_status` enum were dropped in HITL Phase 3 (migration
 ## 3. Database — final schema
 
 All tables live in the `public` schema with RLS enabled. Last
-migration that touched `extraction_*`, or the role helpers its policies ask: `0127_two_rules`
+migration that touched `extraction_*`, or the role helpers its policies ask: `0128_entry_removal_api_only`
 (post-squash numbering; the head of the whole schema is the last file of
 `backend/alembic/versions/`). Update this line in any PR that adds an
 `extraction_*` migration.
@@ -187,12 +187,11 @@ rows; usage behind a section that failed after answered calls, a degraded
 verify, or a flow that rolled back is in the ledger only — the ledger is
 authoritative for failed paths.
 
-**API-only work (0081, 0126).** `authenticated` holds nothing on
+**API-only work (0081, 0126, 0128).** `authenticated` holds nothing on
 `extraction_runs`, the ready marks and the extraction history tables
 (evidence, reviewer decisions and states, consensus decisions, published
 states, proposal records), and no write right on any other `extraction_*`
-table but DELETE on `extraction_instances`, for pages opened before 0126 and
-managers only by policy. The whole list of what a browser may write, with its
+table. The whole list of what a browser may write, with its
 reasons, is `backend/tests/integration/test_browser_rights.py`. The RLS
 policies remain the floor. The `refuse_append_only_change` trigger refuses
 UPDATE/DELETE on reviewer decisions, consensus decisions and proposal
@@ -217,8 +216,8 @@ a cancelled run included (export, agent reads, MCP article status); the
 (`ExtractionRunStage.resolvable()`: the session, the extraction form, article
 progress). The two writers take the `(article, template)` advisory lock:
 `open_for_session` reuses the resolved run (a finalized run is shown
-read-only) or creates one; `resolve_or_create_extract` (standalone AI
-extraction) reuses the live run or creates one, and refuses a run in
+read-only) or creates one; `resolve_or_create_extract` (an AI request that
+names no run) reuses the live run or creates one, and refuses a run in
 consensus with the oracle's `RunWriteError(reason="stage")`. The 0045 heal
 cancelled pre-existing duplicate live runs non-destructively (canonical = most
 recent human work; shadows flipped to `cancelled`/`failed`, all workflow rows
@@ -373,7 +372,7 @@ The result:
    session by locking the attempt row (`ExtractionAttemptRepository.lock`,
    `SELECT … FOR NO KEY UPDATE`). A duplicate delivery of the same attempt waits,
    then returns the recorded terminal result or error.
-3. Domain writes use a separate session. Retries read the pinned engine
+3. Domain writes use a separate session. Retries read the attempt's engine
    (`read_attempt_engine`) and re-validate access (`validate_attempt_engine`).
 
 No run-row lock spans an LLM call. Every write against a run — proposal,
@@ -430,7 +429,7 @@ read boundary, and every reader goes through it:
   - run details: `get_run_with_workflow_history` in
     `extraction_run_read_service.py`; run `results` also pass
     `scrub_results_ranby`
-  - exports: `exports/ai_proposal_projection.py::proposal_model_used`, which
+  - exports: `exports/ai_proposal_projection.py::proposal_engine`, which
     uses an empty reveal context; exports carry no identity column
 
 #### Accepted consequence: legacy proposals name no runner
@@ -530,7 +529,7 @@ Design: `docs/superpowers/specs/archive/2027-01-01-shipped-sweep/2026-09-15-ai-b
   (`HITLSessionService.open_or_resume`), creates the attempt with request id
   `uuid5(item.id)`, and enqueues `run_section_extraction_task` with
   `link`/`link_error` back to itself. Extraction templates run the full pass
-  (`run_id` + `extract_all_sections` → `AIExtractionService._full_pass`); QA runs
+  (`run_id` + `extract_all_sections` → `AiExtraction._full_pass`); QA runs
   take the top-level pass (`run_id` alone → `_top_level`). An attempt failing with `MISSING_API_KEY`,
   `ENGINE_RETIRED` or `LLM_ENDPOINT_UNAVAILABLE` stops the batch.
 - API: `/api/v1/extraction/batches` (`POST`, `GET`, `GET /{id}`,
@@ -570,7 +569,7 @@ The original 2026-04-27 cut had two transition shims (`ai_suggestions`,
 | Former table | Removed in | Replacement |
 | --- | --- | --- |
 | `ai_suggestions` | archived pre-squash migration `20260428_0019` | `extraction_proposal_records` (filter `source='ai'`) — `aiSuggestionService` reads here, derives status from the current reviewer_state. |
-| `extracted_values` | Migration `0002_drop_extracted_values` | `extraction_reviewer_decisions` for per-user values, `extraction_published_states` for canonical post-consensus values. `ExtractionValueService` (frontend) wraps the read/write path. |
+| `extracted_values` | Migration `0002_drop_extracted_values` | `extraction_reviewer_decisions` for per-user values, `extraction_published_states` for canonical post-consensus values. The frontend writes through `extractionRunService.appendReviewerDecision`. |
 | `suggestion_status` enum | archived pre-squash migration `20260428_0019` | Status derived from reviewer_state's current decision (accept_proposal / edit / reject). |
 | `extraction_source` enum | Migration `0002_drop_extracted_values` | `extraction_proposal_source` (ai/human/system) on ProposalRecord. |
 
@@ -1064,10 +1063,10 @@ publish, AI), keep it in the page-specific component.
     publishes and never imports `template_versioning`.
   - `app/services/qa_divergence_gate.py` — the finalize-time derived-judgment
     rationale rule; a rule module (pure `divergences_without_rationale` plus
-    its async loader), not a service class like the others in this list. Its
-    `_rationale_is_empty` deliberately mirrors the client's `rationaleIsEmpty`
-    rather than `value_semantics.is_value_filled`, so the backstop is never
-    stricter than the form that fed it.
+    its async loader), not a service class like the others in this list. It
+    refuses on the `rationale_required` flag that
+    `app/services/derived_judgment_payload.py` computes and the client renders,
+    so the backstop is never stricter than the form that fed it.
   - `app/services/template_versioning/` — the draft/published boundary;
     its `__init__` is the whole public API, the `_`-modules are private
     (`tests/unit/test_template_versioning_boundary.py`). `clone_template`

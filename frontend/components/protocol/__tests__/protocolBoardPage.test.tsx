@@ -201,7 +201,7 @@ describe('ProtocolPage on the board', () => {
   });
 
   it('an empty protocol opens on the start box at the board address, and Fill it in myself opens the document', async () => {
-    mount(BOARD, {}, {...protocolReadWith({}), is_empty: true});
+    mount(BOARD, {}, {...protocolReadWith({}), is_empty: true, is_unstarted: true});
     await userEvent.click(await screen.findByRole('button', {name: 'Fill it in myself'}));
     await at('protocol_metadata.review_question');
     expect(pane()).toBeNull();
@@ -209,7 +209,7 @@ describe('ProtocolPage on the board', () => {
   });
 
   it('a member who is not a manager sees the empty columns, not the start box', async () => {
-    mount(BOARD, {}, {...protocolReadWith({}), can_edit: false, is_empty: true});
+    mount(BOARD, {}, {...protocolReadWith({}), can_edit: false, is_empty: true, is_unstarted: true});
     await onBoard();
     expect(screen.queryByRole('button', {name: 'Fill it in myself'})).toBeNull();
   });

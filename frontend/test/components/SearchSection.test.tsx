@@ -286,7 +286,7 @@ describe('the imports that no search stands for', () => {
   });
 
   it('is not there once every import has its search', async () => {
-    serve(() => [row()], true, {unnamed_files: [], unnamed_records: 0});
+    serve(() => [row()]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     expect(screen.queryByRole('region', {name: 'No search recorded'})).toBeNull();
@@ -384,18 +384,13 @@ describe('the strategy a search ran', () => {
   it.each([
     ['protocol', FROM_PROTOCOL, FROM_WORKING],
     ['working', FROM_WORKING, FROM_PROTOCOL],
-    [undefined, FROM_WORKING, FROM_PROTOCOL],
   ] as const)('a run whose query differs says from what: %s', async (comparedWith, said, unsaid) => {
     const searches = [
       row({id: 'earlier', strategy: 'earlier'}),
       row({id: 'current', strategy: 'current'}),
       row({id: 'none', strategy: null}),
     ];
-    server.use(
-      http.get(URL, () =>
-        HttpResponse.json({ok: true, data: {searches, can_review: true, compared_with: comparedWith}}),
-      ),
-    );
+    serve(() => searches, true, {compared_with: comparedWith});
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     await openFolds();

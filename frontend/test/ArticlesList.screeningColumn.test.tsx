@@ -46,6 +46,9 @@ const config = (reviewerCount: number | null) => ({
   full_text_reviewer_count: null,
   reviewer_capable: 1,
   reviewer_count: reviewerCount,
+  title_abstract_decides: reviewerCount === null ? null : 'one_person',
+  full_text_decides: reviewerCount === null ? null : 'none',
+  ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}},
 });
 
 const row = (articleId: string, status: string) => ({

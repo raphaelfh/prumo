@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { landOnQuestion } from './questionRow';
 
@@ -11,7 +12,7 @@ function opening() {
   region.getAnimations = () => [{ finished } as unknown as Animation];
   const scroll = vi.fn();
   document.getElementById('review-question-i_a')!.scrollIntoView = scroll;
-  return { scroll, finish: async () => { finish(); await new Promise((r) => setTimeout(r, 50)); } };
+  return { scroll, finish };
 }
 
 describe('landOnQuestion', () => {
@@ -24,8 +25,8 @@ describe('landOnQuestion', () => {
     expect(document.querySelector('input')).toHaveFocus();
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(onRecentre).not.toHaveBeenCalled();
-    await finish();
-    expect(scroll).toHaveBeenCalledTimes(2);
+    finish();
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
     expect(onRecentre).toHaveBeenCalledOnce();
   });
 
@@ -33,7 +34,9 @@ describe('landOnQuestion', () => {
     const { scroll, finish } = opening();
     landOnQuestion(Q, 'control');
     document.querySelector('button')!.focus();
-    await finish();
+    finish();
+    // Past the frame that would have scrolled.
+    await new Promise((r) => setTimeout(r, 50));
     expect(scroll).toHaveBeenCalledTimes(1);
   });
 });

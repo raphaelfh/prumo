@@ -7,7 +7,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {useAskedQuestions} from '@/hooks/protocol/useAskedQuestions';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
-import {aDraft, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
+import {aDraft, draftState} from '@/test/helpers/protocolDraft';
 
 const questions = (over: Partial<ProtocolDraft> = {}, version = 0) => {
   const draft = aDraft({status: 'asked', input_text: 'an idea', ...over});
@@ -31,7 +31,6 @@ describe('useAskedQuestions', () => {
     expect(mount(beside).result.current?.draft).toBe(kept);
     expect(mount(draftState({draft: questions({mine: false})})).result.current).toBeNull();
     expect(mount(undefined).result.current).toBeNull();
-    expect(mount(previousDraftState({draft: aDraft()})).result.current).toBeNull();
   });
 
   it('goes when the page reads a newer version, and asks for the state once', async () => {

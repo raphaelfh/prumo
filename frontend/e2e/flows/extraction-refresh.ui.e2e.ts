@@ -35,6 +35,13 @@ async function readFormViewportScroll(page: Page): Promise<number> {
   }, FORM_VIEWPORT_SELECTOR);
 }
 
+async function readFormScrollRoom(page: Page): Promise<number> {
+  return page.evaluate((selector) => {
+    const el = document.querySelector(selector);
+    return el ? el.scrollHeight - el.clientHeight : 0;
+  }, FORM_VIEWPORT_SELECTOR);
+}
+
 test.describe.configure({ mode: "serial" });
 
 test.describe("Extraction refresh UX (smooth update after AI)", () => {
@@ -43,26 +50,28 @@ test.describe("Extraction refresh UX (smooth update after AI)", () => {
     test.skip(missing.length > 0, `Missing required env: ${missing.join(", ")}`);
 
     await openExtractionPage(page);
-    await page.waitForTimeout(500); // let entity_types render
 
     const SCROLL_TARGET = 480;
+    // The questions have rendered: the form is long enough to scroll there.
+    await expect.poll(() => readFormScrollRoom(page), { timeout: 15000 }).toBeGreaterThan(SCROLL_TARGET);
     await scrollFormViewportTo(page, SCROLL_TARGET);
-    await page.waitForTimeout(100);
 
     const beforeScroll = await readFormViewportScroll(page);
     expect(beforeScroll, "form viewport must accept the scroll").toBeGreaterThan(50);
 
-    // Simulate the same code path that the post-AI refresh exercises:
-    // state churn that triggers a re-render. We reach into the page to flip a
-    // dummy class on body so React can react via class observers in dev tools
-    // (no-op in production; test only cares that scroll was preserved).
+    // The page reads the run again, as it does after an AI run: here because its read is no
+    // longer fresh when the connection comes back.
+    await page.clock.setFixedTime(Date.now() + 6 * 60_000);
+    const refreshed = page.waitForResponse(
+      (response) => response.request().method() === "GET" && /\/api\/v1\/runs\/[^/]+\/view$/.test(new URL(response.url()).pathname),
+    );
     await page.evaluate(() => {
-      // Force a layout recalculation similar to what setInstances/setValues
-      // would cause, then yield two paints so the preserveScroll's restore
-      // window has had a chance to run.
-      document.body.dataset.refreshTick = String(Date.now());
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
     });
-    await page.waitForTimeout(500);
+    await (await refreshed).finished();
+    // Two frames: what was read has been drawn.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
     const afterScroll = await readFormViewportScroll(page);
     expect(

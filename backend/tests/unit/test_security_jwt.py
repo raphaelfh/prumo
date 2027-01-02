@@ -195,7 +195,6 @@ async def test_production_es256_valid_token(
     payload = await verify_supabase_jwt(_creds(_es256_token(private_key)))
 
     assert payload.sub == TEST_SUB
-    assert payload.aal == "aal1"
 
 
 @pytest.mark.usefixtures("production_env")

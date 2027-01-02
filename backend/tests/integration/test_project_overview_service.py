@@ -896,9 +896,11 @@ async def test_the_protocol_numbers_come_from_the_protocol_module(
     told = OverviewProtocol(
         inclusion_criteria=3,
         exclusion_reasons=1,
+        question_written=True,
         needed_missing=5,
         needed_total=9,
         to_register=2,
+        review_type="diagnostic",
     )
 
     async def told_counts(_db: AsyncSession, _project_id: UUID) -> OverviewProtocol:

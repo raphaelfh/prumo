@@ -33,14 +33,13 @@ _OUT_OF_SCOPE = "out-of-scope"
 
 
 def _rationale_is_empty(raw: Any) -> bool:
-    """Mirror of the client's ``rationaleIsEmpty`` — NOT ``is_value_filled``.
+    """Whether a stored rationale says nothing — NOT ``is_value_filled``.
 
     Two deliberate departures from the shared emptiness predicate, both so the
     requirement can never be stricter than the box that satisfies it:
     whitespace is empty here (``is_value_filled`` calls ``"  "`` filled), and a
     disposition marker peels to None and counts as empty (``is_value_filled``
-    calls any marker filled). A missing value is empty for the same reason the
-    client reads an absent key as empty.
+    calls any marker filled). A missing value is empty too.
     """
     value = unwrap_value_envelope(raw)
     return value is None or (isinstance(value, str) and value.strip() == "")

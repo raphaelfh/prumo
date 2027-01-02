@@ -30,7 +30,6 @@ class Logger {
         break;
       case 'error':
         console.error(`${prefix} ${message}`, data !== undefined ? data : '');
-          // TODO: Send to error tracking service in production
         break;
     }
   }

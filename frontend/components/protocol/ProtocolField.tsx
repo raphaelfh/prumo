@@ -28,7 +28,7 @@ import {
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {announcesQueries, announcesTexts} from '@/lib/protocol/frames';
+import {announcesQueries} from '@/lib/protocol/frames';
 import {isStartingField} from '@/lib/protocol/startingTexts';
 import {cn} from '@/lib/utils';
 
@@ -108,9 +108,7 @@ function ValueField({doc, fieldKey, idPrefix, bare = false}: ProtocolFieldProps 
     <div className="flex flex-wrap items-baseline gap-2">
       {heading}
       {aiDraft && <AiMark id={id} />}
-      {isStartingField(fieldKey) && canEdit && announcesTexts(doc.ledger.read) && (
-        <StartingTextMenu doc={doc} fieldKey={fieldKey} label={label} />
-      )}
+      {isStartingField(fieldKey) && canEdit && <StartingTextMenu doc={doc} fieldKey={fieldKey} label={label} />}
     </div>
   );
 

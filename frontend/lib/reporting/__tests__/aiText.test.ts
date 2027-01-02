@@ -26,7 +26,7 @@ const OPENING =
   'At title and abstract, AI (Claude Haiku 4.5; prompt version ab12) compared records with the criteria, on Dec 1, 2026 (UTC).';
 
 const facts = (screening_ai?: ScreeningAi | null) =>
-  ({screening_ai, search_term_suggestions: [], term_suggestions: null}) as unknown as MethodsFacts;
+  ({screening_ai, search_term_suggestions: [], term_suggestions: null, forms: {in_review: 0, forms: []}}) as unknown as MethodsFacts;
 const phase = (over: Partial<Phase>) => screeningAiSentences(facts({title_abstract: {...NOTHING, ...over}, earlier_runs: [], checks: []}));
 
 describe('what Methods says of the AI in screening', () => {
@@ -199,10 +199,6 @@ describe('what Methods says of the AI in screening', () => {
         'It is not finished.',
       ]);
     });
-
-    it('an older server names none', () => {
-      expect(screeningAiSentences(facts({title_abstract: null, earlier_runs: []} as unknown as ScreeningAi))).toEqual([]);
-    });
   });
 
   describe('what the AI decided alone', () => {
@@ -261,6 +257,7 @@ describe('what Methods says of the AI in screening', () => {
   });
 
   it('joins the AI use line of Methods, after the search terms', () => {
+    const NO_PHASE = {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0, settled_after_merge: 0, choice_changes: []};
     const all = {
       ...facts({title_abstract: NOTHING, earlier_runs: [], checks: []}),
       search_term_suggestions: [{model: 'Claude Haiku 4.5', offered: 5, accepted: 2}],
@@ -270,6 +267,9 @@ describe('what Methods says of the AI in screening', () => {
       reports_not_retrieved: 0,
       external_groups: [],
       dedup_bases: [],
+      searches_without_records: [],
+      title_abstract: NO_PHASE,
+      full_text: NO_PHASE,
     } as unknown as MethodsFacts;
     expect(buildMethodsText(all, null).split('\n').at(-1)).toBe(
       `AI use: For the search, AI offered terms (Claude Haiku 4.5): 2 of 5 were accepted. ${OPENING}`,

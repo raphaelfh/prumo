@@ -198,10 +198,6 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
                 failed.extend(chunk)
         return failed
 
-    async def exists(self, bucket: str, path: str) -> bool:
-        """True if the exact object exists; a storage failure raises ``StorageError``."""
-        return await self.object_size(bucket, path) is not None
-
     async def object_size(self, bucket: str, path: str) -> int | None:
         """
         Size of the exact object, asked of the storage API by key (the object-info call).
@@ -297,24 +293,6 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
                 return objects
         raise StorageError("Listing did not end", bucket, prefix)
 
-    async def get_public_url(self, bucket: str, path: str) -> str:
-        """
-        Get public URL of a file.
-
-        Args:
-            bucket: Bucket name.
-            path: File path.
-
-        Returns:
-            Public URL.
-        """
-        try:
-            self._require_exact_key(bucket, path)
-            response = self.client.storage.from_(bucket).get_public_url(path)
-            return response
-        except Exception as e:
-            raise StorageError(f"Failed to get public URL: {e}", bucket, path)
-
     async def get_signed_url(
         self,
         bucket: str,
@@ -338,81 +316,3 @@ class SupabaseStorageAdapter(StorageAdapter, LoggerMixin):
             return response.get("signedURL", "")
         except Exception as e:
             raise StorageError(f"Failed to get signed URL: {e}", bucket, path)
-
-    async def move(
-        self,
-        bucket: str,
-        from_path: str,
-        to_path: str,
-    ) -> bool:
-        """
-        Move a file within the bucket.
-
-        Args:
-            bucket: Bucket name.
-            from_path: Source path.
-            to_path: Destination path.
-
-        Returns:
-            True if moved successfully.
-        """
-        try:
-            self.client.storage.from_(bucket).move(from_path, to_path)
-
-            self.logger.info(
-                "storage_move_success",
-                bucket=bucket,
-                from_path=from_path,
-                to_path=to_path,
-            )
-
-            return True
-
-        except Exception as e:
-            self.logger.error(
-                "storage_move_error",
-                bucket=bucket,
-                from_path=from_path,
-                to_path=to_path,
-                error=str(e),
-            )
-            return False
-
-    async def copy(
-        self,
-        bucket: str,
-        from_path: str,
-        to_path: str,
-    ) -> bool:
-        """
-        Copy a file within the bucket.
-
-        Args:
-            bucket: Bucket name.
-            from_path: Source path.
-            to_path: Destination path.
-
-        Returns:
-            True if copied successfully.
-        """
-        try:
-            self.client.storage.from_(bucket).copy(from_path, to_path)
-
-            self.logger.info(
-                "storage_copy_success",
-                bucket=bucket,
-                from_path=from_path,
-                to_path=to_path,
-            )
-
-            return True
-
-        except Exception as e:
-            self.logger.error(
-                "storage_copy_error",
-                bucket=bucket,
-                from_path=from_path,
-                to_path=to_path,
-                error=str(e),
-            )
-            return False

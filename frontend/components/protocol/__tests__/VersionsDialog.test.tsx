@@ -80,7 +80,7 @@ interface Options {
   history?: ProtocolVersionRead[];
   pageSize?: number;
   screeningBeganAt?: string | null;
-  /** Oldest first; a page carries those of its own versions. Absent: the previous API. */
+  /** Oldest first; a page carries those of its own versions. */
   marks?: Mark[];
   values?: Parameters<typeof createProtocolServer>[0];
   read?: Partial<ProtocolRead>;
@@ -110,7 +110,7 @@ function mount(options: Options = {}) {
         ok: true,
         data: {
           items,
-          ...(options.marks && {marks: options.marks.filter((mark) => items.some((item) => item.number === mark.version))}),
+          marks: (options.marks ?? []).filter((mark) => items.some((item) => item.number === mark.version)),
           next_before: older.length > items.length ? items[items.length - 1].number : null,
           screening_began_at: options.screeningBeganAt === undefined ? at(9, 50) : options.screeningBeganAt,
         },

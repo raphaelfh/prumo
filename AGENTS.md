@@ -18,7 +18,8 @@ sake of concision.
   Otherwise act. Feature/creative work starts with `superpowers:brainstorming`.
 - **YAGNI.** Minimum code for the asked problem; complexity beyond a principle
   must be justified (constitution §Governance).
-- **Structural fix over minimal patch; dead code is deleted, never flagged.**
+- **Structural fix over minimal patch; dead code is deleted, never flagged**
+  (constitution §X).
   A replacement deletes the path it replaces in the same PR. Orphans found
   outside the task go in a sibling `refactor(<area>): ...` commit — stale code
   is context agents read as live.

@@ -322,7 +322,7 @@ describe('the press', () => {
         asked += 1;
         const searches = asked === 1 ? [] : [theirs];
         if (asked === 1) await old;
-        return HttpResponse.json({ok: true, data: {searches, can_review: true}});
+        return HttpResponse.json({ok: true, data: {searches, can_review: true, compared_with: null, unnamed_files: [], unnamed_records: 0}});
       }),
     );
     const client = new QueryClient();

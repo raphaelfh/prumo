@@ -154,7 +154,6 @@ export const extraction = {
     zoteroProgressError: 'Import error',
     zoteroItemTitleFallback: 'No title',
     zoteroTruncated: 'Only the first {{n}} items were read. The rest of the collection was not imported, and nothing was marked as removed.',
-    zoteroSearchNotSaved: 'The search was not saved with this import. When it ends, import the same collection again to add it.',
     zoteroPageFailed: 'Zotero stopped answering before the end of the collection. What was read is imported. Start the import again to get the rest.',
     zoteroTimeLimit: 'The import reached its time limit. What was read is imported. Start the import again to get the rest.',
     errors_noPermissionAddField: 'Only project managers can add questions.',

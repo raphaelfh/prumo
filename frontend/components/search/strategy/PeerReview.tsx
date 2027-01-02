@@ -88,9 +88,7 @@ export function PeerReview(props: PeerReviewProps) {
   // As the server stores it: the person's own save changes nothing in it.
   const review = documentToSave(document).peer_review ?? null;
   const earlier = isEarlierReview(review, saved);
-  // A server that does not send the key refuses a version 2, and with it every later save.
-  const canRecord = canReview && (saved === null || saved.protocol_fields !== undefined);
-  const shown = canRecord ? form : null;
+  const shown = canReview ? form : null;
   useUnfinished(shown !== null && hashKey([shown.written]) !== hashKey([shown.start]), onUnfinished);
 
   const opened = shown !== null;
@@ -183,7 +181,7 @@ export function PeerReview(props: PeerReviewProps) {
           {review.note && <p className="max-w-[36em] whitespace-pre-wrap text-foreground">{review.note}</p>}
         </div>
       )}
-      {canRecord && !shown && (
+      {canReview && !shown && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             ref={mainButton}

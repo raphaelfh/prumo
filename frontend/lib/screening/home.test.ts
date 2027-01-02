@@ -126,28 +126,24 @@ describe('new records after finishing', () => {
 
 describe('whoDecides', () => {
   const config = (overrides: Partial<ScreeningConfigRead>) =>
-    ({reviewer_count: null, full_text_reviewer_count: null, ...overrides}) as ScreeningConfigRead;
+    ({title_abstract_decides: null, full_text_decides: null, ...overrides}) as ScreeningConfigRead;
 
-  it('reads the new fields', () => {
-    expect(
-      whoDecides(config({reviewer_count: 2, title_abstract_decides: 'two_people', full_text_decides: 'none'})),
-    ).toEqual({title_abstract: 'two_people', full_text: 'none'});
+  it('reads the choice of each phase', () => {
+    expect(whoDecides(config({title_abstract_decides: 'two_people', full_text_decides: 'one_person'}))).toEqual({
+      title_abstract: 'two_people',
+      full_text: 'one_person',
+    });
   });
 
-  it('reads the counts where the new fields are missing', () => {
-    expect(whoDecides(config({reviewer_count: 1, full_text_reviewer_count: 2}))).toEqual({
-      title_abstract: 'one_person',
-      full_text: 'two_people',
-    });
-    expect(whoDecides(config({reviewer_count: 2}))).toEqual({title_abstract: 'two_people', full_text: 'none'});
+  it('without a choice for full text there is none once title and abstract has one', () => {
+    expect(whoDecides(config({title_abstract_decides: 'two_people'}))).toEqual({title_abstract: 'two_people', full_text: 'none'});
     expect(whoDecides(config({}))).toEqual({title_abstract: null, full_text: null});
   });
 
-  it('says whether there is a full-text step, with or without the new fields', () => {
+  it('says whether there is a full-text step', () => {
     expect(hasFullTextStep(config({full_text_decides: 'two_people'}))).toBe(true);
-    expect(hasFullTextStep(config({reviewer_count: 1, full_text_reviewer_count: 1}))).toBe(true);
-    expect(hasFullTextStep(config({reviewer_count: 1, full_text_decides: 'none'}))).toBe(false);
-    expect(hasFullTextStep(config({reviewer_count: 1}))).toBe(false);
+    expect(hasFullTextStep(config({title_abstract_decides: 'one_person', full_text_decides: 'none'}))).toBe(false);
+    expect(hasFullTextStep(config({title_abstract_decides: 'one_person'}))).toBe(false);
     expect(hasFullTextStep(config({}))).toBe(false);
   });
 });

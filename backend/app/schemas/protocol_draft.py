@@ -182,11 +182,8 @@ class ProtocolDraftRead(BaseModel):
     id: UUID
     request_id: UUID | None = Field(description="The id its author sent; null for anybody else.")
     status: Literal["running", "done", "nothing", "failed", "asked"]
-    # A factory, here and below: the previous API sends none of these keys, so the generated
-    # client type must not require them.
-    kind: DraftKind = Field(default_factory=lambda: "draft")
+    kind: DraftKind
     reading: bool = Field(
-        default_factory=lambda: False,
         description="The caller's own draft is still deciding whether to ask which question "
         "is meant. False for anybody else's.",
     )
@@ -203,18 +200,15 @@ class ProtocolDraftRead(BaseModel):
         "``again`` is set (the idea is there) and while a draft runs."
     )
     ask: ProtocolDraftAsk | None = Field(
-        default_factory=lambda: None,
         description="The caller's own questions, while nothing was saved since they were "
         "made; also on a draft chosen from them that gave back nothing. Never suggestions: "
         "those are in ``again``.",
     )
     replaces: bool = Field(
-        default_factory=lambda: False,
         description="It draws again, from a chosen question or from the caller's own words, and "
         "may replace text idea drafts wrote. False for a suggestion.",
     )
     kept_fields: list[str] = Field(
-        default_factory=list,
         description="On the caller's own redraw that wrote: the fields it left because a "
         "person wrote them. Empty for anybody else.",
     )
@@ -233,11 +227,8 @@ class ProtocolDraftEngine(BaseModel):
 class ProtocolDraftState(BaseModel):
     """Whether the caller can start a draft, the latest one, and their own unused text."""
 
-    asks: bool = Field(
-        default_factory=lambda: True,
-        description="This API can ask which question is meant: a start may send ``kind`` and "
-        "``choice``. Always true.",
-    )
+    # Delete this one the release after this one: a page loaded before it reads it.
+    asks: bool = Field(description="Always true.")
     engine_problem: EngineProblem | None = Field(
         description="Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they "
         "used all of theirs on the deployment's key; ``limit_until`` says when the next is free. "
@@ -255,7 +246,6 @@ class ProtocolDraftState(BaseModel):
         "that request, when it is not ``draft``."
     )
     again: ProtocolDraftAgain | None = Field(
-        default_factory=lambda: None,
         description="Set while the caller may try another question; null while a draft runs, "
         "their own suggestion aside.",
     )

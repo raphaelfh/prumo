@@ -19,7 +19,7 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 const FINAL_LABEL_ID = 'protocol-final-label';
 
 /** "Final · v14 · Dec 24, 2026", or the newest amendment, and how much changed since. */
-function labelOf(final: NonNullable<NonNullable<ProtocolRead['marks']>['final']>): string {
+function labelOf(final: NonNullable<ProtocolRead['marks']['final']>): string {
   const marked =
     final.amendment === null
       ? fillCopy(t('protocolFinal', 'label'), {n: final.version, date: formatLocalDate(final.date)})
@@ -57,9 +57,9 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendA
   // when a field to choose takes that away, or it is closed while being recorded and that fails.
   const [draft, setDraft] = useState<{reason: string; last: number | null} | null>(null);
   const off = doc.saving || clashing;
-  const markable = Boolean(marks && !marks.final && canEdit && !empty);
-  const amendable = Boolean(canEdit && marks?.final && marks.final.changed.length > 0);
-  const withdrawable = Boolean(canEdit && marks?.can_withdraw);
+  const markable = !marks.final && canEdit && !empty;
+  const amendable = Boolean(canEdit && marks.final && marks.final.changed.length > 0);
+  const withdrawable = canEdit && marks.can_withdraw;
   const [answered, setAnswered] = useState(amendAsked);
   /** What opened the amend dialog outside the bar. */
   const [amendOpener, setAmendOpener] = useState<HTMLElement | null>(null);
@@ -76,15 +76,14 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendA
   const toChoose = open === 'amend' && clashing && !doc.saving;
   if (gone || toChoose) setOpen(null);
   // After another mark, or with nothing left to amend, it would be the reason of other changes.
-  if (draft && (!amendable || (open !== 'amend' && draft.last !== (marks?.last ?? null)))) setDraft(null);
+  if (draft && (!amendable || (open !== 'amend' && draft.last !== marks.last))) setDraft(null);
 
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
   let fold: Fold = FOLD.alone;
   let exportFold: Fold = FOLD.besideMark;
-  // The previous API sends no marks: nothing is announced. On the start box only a final protocol,
-  // one whose text was emptied, has anything to say.
-  if (marks && (marks.final || !starting)) {
+  // On the start box only a final protocol, one whose text was emptied, has anything to say.
+  if (marks.final || !starting) {
     if (marks.final) {
       const label = labelOf(marks.final);
       // Who cannot edit has no Connect, Record or Save: everything fits much sooner.
@@ -192,7 +191,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendA
         onClose={closeAmend}
         unsaved={unsaved}
         reason={draft?.reason ?? ''}
-        onReasonChange={(reason) => setDraft({reason, last: marks?.last ?? null})}
+        onReasonChange={(reason) => setDraft({reason, last: marks.last})}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           focusAfterDialog(amendOpener);

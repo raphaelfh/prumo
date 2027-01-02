@@ -15,7 +15,7 @@ import {fieldId} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
 import {anyStartText, clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
-import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
+import {aDraft, anAgain, draftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
 import {HOUR, mountDraft, onAMovableClock} from './draftPage';
@@ -754,14 +754,5 @@ describe('try another question', () => {
     const panel = screen.getByTestId('try-another');
     expect(within(panel).getByText(CANDIDATES[0].question)).toBeInTheDocument();
     expect(panel.textContent).not.toMatch(/score|rank|recommend|best|%/i);
-  });
-
-  it('the previous API: no link, no panel, and the field holds what it did', async () => {
-    const {queryClient} = mount({prepare: (fake) => (fake.state = previousDraftState())});
-    await settled(queryClient);
-    noLink();
-    expect(screen.queryByTestId('try-another')).toBeNull();
-    // Label row, the text area: nothing under them.
-    expect([...question().parentElement!.children].map((child) => child.tagName)).toEqual(['DIV', 'TEXTAREA']);
   });
 });

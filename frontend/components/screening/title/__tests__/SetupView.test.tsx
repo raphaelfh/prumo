@@ -31,6 +31,9 @@ function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRe
     reviewer_count: 1,
     full_text_reviewer_count: 1,
     full_text_enrolled: 0,
+    title_abstract_decides: 'one_person',
+    full_text_decides: 'one_person',
+    ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}},
     ...overrides,
   };
 }
@@ -75,7 +78,7 @@ describe('SetupView', () => {
   it('has the switch of the own sorting, but not under AI first', async () => {
     const sorting = () => screen.queryByRole('switch', {name: /^Likely relevant first/});
     const chosen = (shows: 'before' | 'after') =>
-      config({title_abstract_decides: 'one_person', ai: {title_abstract: {match: true, shows}}} as Partial<ScreeningConfigRead>);
+      config({title_abstract_decides: 'one_person', ai: {title_abstract: {match: true, shows, checking: false, accepted: false}}} as Partial<ScreeningConfigRead>);
     server.use(
       http.get('*/api/v1/projects/:projectId/screening/order', () =>
         HttpResponse.json({ok: true, data: {is_on: true, learned_at: null, learned_from: null, kept: 0, excluded: 0}}),
@@ -92,7 +95,7 @@ describe('SetupView', () => {
 
   it('asks for the order by AI match only while it is open', async () => {
     const ai = serveAi();
-    const first = config({title_abstract_decides: 'one_person', ai: {title_abstract: {match: true, shows: 'before'}}} as Partial<ScreeningConfigRead>);
+    const first = config({title_abstract_decides: 'one_person', ai: {title_abstract: {match: true, shows: 'before', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>);
     const {setOpen} = renderSetup(first, false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(ai.asked).not.toContain('order');
@@ -124,9 +127,9 @@ describe('SetupView', () => {
       expect(screen.queryByRole('link')).toBeNull();
     });
 
-    it.each([
+    it.each<[string, Partial<ScreeningConfigRead>]>([
       ['with a criterion', {exclusion_reasons: ['Animal study']}],
-      ['without the full-text step', {full_text_reviewer_count: null}],
+      ['without the full-text step', {full_text_reviewer_count: null, full_text_decides: 'none'}],
     ])('are not said %s', (_, overrides) => {
       renderSetup(config(overrides));
       expect(screen.getByText('One person decides', {selector: 'section:first-of-type p'})).toBeInTheDocument();

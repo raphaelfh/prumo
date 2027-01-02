@@ -14,8 +14,10 @@ from uuid import uuid4
 
 import pytest
 
+from app.schemas.llm_target import LlmTarget
 from app.services.ai_extraction import _pipeline
 from app.services.ai_extraction._pipeline import Pipeline
+from app.services.engine_credentials import EngineCredentials
 from tests.fakes.usage_sink import RecordingUsageSink
 
 pytestmark = pytest.mark.asyncio
@@ -27,10 +29,9 @@ def _pipeline_on(db: Any) -> Pipeline:
         user_id=str(uuid4()),
         storage=MagicMock(),
         trace_id="memo",
-        credentials=None,
-        key_provider=None,
-        repin=False,
-        attempt_id=None,
+        engine=LlmTarget(provider="openai", model="gpt-x"),
+        credentials=EngineCredentials(None, None, None, None, None),
+        attempt_id=uuid4(),
         owns_transactions=False,
         llm=MagicMock(),
         usage_sink=RecordingUsageSink(),

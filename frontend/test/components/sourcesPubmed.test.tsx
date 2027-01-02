@@ -178,10 +178,8 @@ describe('what is run', () => {
     expect((await inPubmed()).getByText('Not searched')).toBeInTheDocument();
   });
 
-  it('the route missing: the working strategy with its version', async () => {
-    const protocol = protocolNaming();
-    protocol.query.fail = () => refusal(404, 'NOT_FOUND');
-    const {runs} = start({protocol, working: strategy()});
+  it('the working strategy runs with its version', async () => {
+    const {runs} = start({protocol: protocolNaming(), working: strategy()});
     await userEvent.click(await runReady());
     await waitFor(() => expect(runs.bodies).toMatchObject([{query_text: WORKING, strategy_version: 7}]));
     expect(screen.queryByText(DIFFERENT)).toBeNull();

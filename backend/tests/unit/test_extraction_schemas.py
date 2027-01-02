@@ -1,11 +1,6 @@
 """Pure-validation unit tests for ``app.schemas.extraction``.
 
-Targets the validation surface NOT already covered by
-``test_typed_envelope_schemas.py`` (which pins the discriminated
-``SectionExtractionResponseData`` union + wire shapes of
-``SingleSectionResult`` / ``BatchSectionResult`` / ``SectionOutcome`` /
-``ModelExtractionResult``). Here we exercise constraints, cross-field
-``model_validator``s, Literal fields, camelCase aliases, the
+Constraints, cross-field ``model_validator``s, camelCase aliases, the
 ``CitationAnchor`` discriminated union, ``PositionV1`` and the
 ``parse_position`` helper.
 
@@ -18,25 +13,18 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas.extraction import (
-    BatchSectionResult,
     CitationAnchor,
-    CreateInstanceRequest,
     EntryCreateRequest,
     EntryCreateResponse,
-    EvidencePassage,
     ExtractionOptions,
     HybridCitationAnchor,
-    InstanceResponse,
     PDFRect,
     PDFTextRange,
     PositionV1,
     RegionCitationAnchor,
-    SaveValueRequest,
     SectionExtractionRequest,
     SectionOutcome,
-    SingleSectionResult,
     TextCitationAnchor,
-    ValueResponse,
     parse_position,
 )
 
@@ -75,33 +63,6 @@ class TestExtractionOptions:
     def test_max_tokens_above_max_rejected(self) -> None:
         with pytest.raises(ValidationError):
             ExtractionOptions(max_tokens=16001)
-
-
-# =================== EvidencePassage ===================
-
-
-class TestEvidencePassage:
-    def test_minimal_construction(self) -> None:
-        ev = EvidencePassage(text="hello")
-        assert ev.text == "hello"
-        assert ev.page_number is None
-        assert ev.confidence is None
-
-    def test_confidence_bounds_just_inside(self) -> None:
-        assert EvidencePassage(text="x", confidence=0).confidence == 0
-        assert EvidencePassage(text="x", confidence=1).confidence == 1
-
-    def test_confidence_below_min_rejected(self) -> None:
-        with pytest.raises(ValidationError):
-            EvidencePassage(text="x", confidence=-0.01)
-
-    def test_confidence_above_max_rejected(self) -> None:
-        with pytest.raises(ValidationError):
-            EvidencePassage(text="x", confidence=1.01)
-
-    def test_missing_text_rejected(self) -> None:
-        with pytest.raises(ValidationError):
-            EvidencePassage()  # type: ignore[call-arg]
 
 
 # =================== SectionExtractionRequest ===================
@@ -363,38 +324,6 @@ class TestParsePosition:
             parse_position(bad)
 
 
-# =================== Literal fields ===================
-
-
-class TestSaveValueRequest:
-    def test_source_default_human(self) -> None:
-        v = SaveValueRequest(instanceId=uuid4(), fieldId=uuid4(), value="x")
-        assert v.source == "human"
-
-    def test_source_all_valid_literals(self) -> None:
-        for src in ("human", "ai", "rule"):
-            v = SaveValueRequest(
-                instanceId=uuid4(),
-                fieldId=uuid4(),
-                value="x",
-                source=src,
-            )
-            assert v.source == src
-
-    def test_source_invalid_rejected(self) -> None:
-        with pytest.raises(ValidationError):
-            SaveValueRequest(
-                instanceId=uuid4(),
-                fieldId=uuid4(),
-                value="x",
-                source="machine",
-            )
-
-    def test_construct_from_snake(self) -> None:
-        v = SaveValueRequest(instance_id=uuid4(), field_id=uuid4(), value=1)
-        assert v.evidence == []
-
-
 # =================== Remaining public classes (construction coverage) ===================
 
 
@@ -438,73 +367,7 @@ class TestRemainingConstruction:
         resp = EntryCreateResponse(instanceId=uuid4(), label="Model A")
         assert resp.label == "Model A"
 
-    def test_create_instance_request(self) -> None:
-        req = CreateInstanceRequest(
-            projectId=uuid4(),
-            articleId=uuid4(),
-            templateId=uuid4(),
-            entityTypeId=uuid4(),
-            label="Instance 1",
-        )
-        assert req.metadata == {}
-        assert req.parent_instance_id is None
-
-    def test_instance_response_from_camel(self) -> None:
-        now = "2026-06-13T00:00:00Z"
-        resp = InstanceResponse(
-            id=uuid4(),
-            projectId=uuid4(),
-            templateId=uuid4(),
-            entityTypeId=uuid4(),
-            label="L",
-            sortOrder=0,
-            createdAt=now,
-            updatedAt=now,
-        )
-        assert resp.article_id is None
-
-    def test_value_response_from_camel(self) -> None:
-        now = "2026-06-13T00:00:00Z"
-        resp = ValueResponse(
-            id=uuid4(),
-            instanceId=uuid4(),
-            fieldId=uuid4(),
-            value="v",
-            source="ai",
-            createdAt=now,
-            updatedAt=now,
-        )
-        assert resp.is_consensus is False
-        assert resp.confidence_score is None
-
     def test_section_outcome_light_construction(self) -> None:
-        # Wire shape pinned in test_typed_envelope_schemas; just a smoke
-        # construction here for full-class coverage.
         out = SectionOutcome(entity_type_id="et1", success=True)
         assert out.suggestions_created == 0
         assert out.skipped is False
-
-    def test_single_section_result_light_construction(self) -> None:
-        res = SingleSectionResult(
-            extractionRunId="r1",
-            suggestionsCreated=1,
-            entityTypeId="et1",
-            tokensPrompt=1,
-            tokensCompletion=1,
-            tokensTotal=2,
-            durationMs=1.0,
-        )
-        assert res.mode == "single"
-
-    def test_batch_section_result_light_construction(self) -> None:
-        res = BatchSectionResult(
-            extractionRunId="r1",
-            totalSections=0,
-            successfulSections=0,
-            failedSections=0,
-            totalSuggestionsCreated=0,
-            totalTokensUsed=0,
-            durationMs=1.0,
-        )
-        assert res.mode == "batch"
-        assert res.sections == []

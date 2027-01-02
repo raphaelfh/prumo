@@ -17,27 +17,17 @@ function start(fail: (() => Response) | null = null) {
   query.fail = fail;
   server.use(...handlers);
   const client = new QueryClient();
-  const seen: boolean[] = [];
-  const {result} = renderHook(
-    () => {
-      const sources = useSourcesQuery('p1', true);
-      seen.push(sources.answered);
-      return sources;
-    },
-    {wrapper: ({children}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>},
-  );
-  return {query, result, seen};
+  const {result} = renderHook(() => useSourcesQuery('p1', true), {
+    wrapper: ({children}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  return {query, result};
 }
 
-it('a missing route is an answer, no error, and stays one while it is asked again', async () => {
-  const {query, result, seen} = start(() => refusal(404, 'NOT_FOUND'));
-  await waitFor(() => expect(result.current.answered).toBe(true));
-  expect(result.current).toMatchObject({answered: true, read: null, error: null});
+it('no such project for this person is a failure, asked once', async () => {
+  const {query, result} = start(() => refusal(404, 'NOT_FOUND'));
+  await waitFor(() => expect(result.current.error).not.toBeNull());
+  expect(result.current.read).toBeNull();
   expect(query.gets).toBe(1);
-  await act(() => result.current.reload());
-  expect(query.gets).toBe(2);
-  expect(seen.slice(seen.indexOf(true))).not.toContain(false);
-  expect(result.current).toMatchObject({answered: true, read: null, error: null});
 });
 
 it('a later read that fails says so and keeps the earlier answer', async () => {
@@ -46,5 +36,5 @@ it('a later read that fails says so and keeps the earlier answer', async () => {
   query.fail = lostAnswer;
   await act(() => result.current.reload());
   await waitFor(() => expect(result.current.error).not.toBeNull());
-  expect(result.current).toMatchObject({answered: true, read: {databases: ['Embase']}});
+  expect(result.current).toMatchObject({read: {databases: ['Embase']}});
 });

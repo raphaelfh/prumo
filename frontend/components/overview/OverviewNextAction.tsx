@@ -101,7 +101,7 @@ function copyOf(
 ): {copy: ActionCopy | undefined; n: number | null | undefined} {
   // Another version of the server can name a step this one does not know: its link is enough.
   const copy = ACTIONS[action.label_key] as ActionCopy | undefined;
-  const incomplete = quality.incomplete ?? 0;
+  const incomplete = quality.incomplete;
   // Screening did not include these.
   if (action.outside && copy === ACTIONS.set_up_extraction) {
     return {copy: {...copy, reason: 'reasonToExtract', reasonOne: 'reasonToExtractOne'}, n: action.count};
@@ -120,7 +120,7 @@ function copyOf(
   }
   if (incomplete === 0) return {copy, n: null};
   // The count holds the reports selected outside prumo too, which the included list leaves out.
-  const scope = (quality.external_published ?? 0) > 0 ? 'all' : 'included';
+  const scope = quality.external_published > 0 ? 'all' : 'included';
   return {
     copy: {
       ...copy,
@@ -140,7 +140,7 @@ function waitsForOthers({screening, full_text: fullText, extraction, quality}: P
     [extraction, quality].some(
       (stage) =>
         stage.active_templates > 0 &&
-        stage.published + (stage.external_published ?? 0) < stage.in_scope + (stage.external_in_scope ?? 0),
+        stage.published + stage.external_published < stage.in_scope + stage.external_in_scope,
     )
   );
 }
@@ -170,7 +170,7 @@ export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {
   }
   const {copy: known, n} = copyOf(action, data);
   const isCounted = known !== undefined && t('overview', known.reason).includes('{{n}}');
-  // An older API sends no figure: then only "Next step" is known.
+  // A counted reason says nothing without its figure.
   const said = known && (!isCounted || n) ? count(known.reason, n ?? 0, known.reasonOne) : null;
   const line = known?.line ? t('overview', known.line) : title;
   const label = t('overview', known?.label ?? 'actionUnknown');

@@ -31,7 +31,7 @@ const IDS = ['a1', 'a2', 'a3', 'a4', 'a5'];
 const chosen = (checking: boolean, shows: 'before' | 'after' = 'after') =>
   config({
     title_abstract_decides: 'one_person',
-    ai: {title_abstract: {match: true, shows, checking}},
+    ai: {title_abstract: {match: true, shows, checking, accepted: false}},
   } as Partial<ScreeningConfigRead>);
 let client: AppQueryClient;
 let heard: string[];

@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 owner: '@raphaelfh'
 ---
 
@@ -34,6 +34,10 @@ purpose. What shipped is in `git log`, and its designs are in
 ### Engineering
 
 - **Test infrastructure, phase 3** — isolated databases and parallel backend tests on a local machine; [kickoff brief](superpowers/specs/2026-05-24-test-infra-phase3-kickoff.md).
+- **Leftovers that need a look at production first** (constitution §X):
+  the tables `article_highlights`, `article_boxes` and `article_annotations`, which no code reads (count the rows, then drop them);
+  the request fields `options` and `autoAdvanceToReview` and the `pdf_text` filter, which a stored extraction attempt may still carry;
+  `ProtocolDraftState.asks`, read only by a page opened before 2027-01-02.
 - **Supabase advisor backlog** — [plan](superpowers/plans/2026-07-01-supabase-advisor-backfill.md).
 
 ## Designed but never built

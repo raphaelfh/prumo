@@ -340,7 +340,7 @@ describe('useAnswerQueue', () => {
   it('the first answer of a project reads the setup again', async () => {
     const {state} = backend();
     state.chosen = false;
-    client.setQueryData(screeningKeys.config('p1'), {reviewer_count: null});
+    client.setQueryData(screeningKeys.config('p1'), config({reviewer_count: null}));
     mount();
     await screen.findByText('title: Title 1');
     press('include');

@@ -16,7 +16,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
-import {createProtocolServer, previousRead, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
 /** The top bar's slot, drawn the way the shell draws it. */
@@ -122,13 +122,10 @@ describe('ProtocolPage: the missing total on a narrow bar', () => {
   });
 });
 
-describe.each([
-  ['this API', (read: ProtocolRead) => read],
-  ['the previous API', (read: ProtocolRead) => previousRead(read)],
-])('ProtocolPage: registration is not in the header, %s', (_name, answered) => {
+describe('ProtocolPage: registration is not in the header', () => {
   it('says nothing is missing when only registration is open', async () => {
     hideFolded();
-    await mount(answered(registrationOnly()));
+    await mount(registrationOnly());
     expect(slot().getByText('Nothing missing')).toBeInTheDocument();
     expect(slot().queryByRole('button', {name: /left|register/})).toBeNull();
     await openMenu();
@@ -137,7 +134,7 @@ describe.each([
   });
 
   it('counts only the protocol, and jumps into it', async () => {
-    const read = answered(fiveAndRegistration());
+    const read = fiveAndRegistration();
     const protocol = read.needs.filter((need) => need.missing && need.section !== 'registration');
     await mount(read);
     await userEvent.click(slot().getByRole('button', {name: `${protocol.length} left`}));

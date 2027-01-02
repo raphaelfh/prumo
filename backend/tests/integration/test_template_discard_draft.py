@@ -1413,7 +1413,7 @@ async def test_endpoint_rejects_a_non_manager(
 ) -> None:
     async def _reviewer() -> TokenPayload:
         return TokenPayload(
-            sub=str(SEED.reviewer_profile), email="r@example.com", role="authenticated", aal="aal1"
+            sub=str(SEED.reviewer_profile), email="r@example.com", role="authenticated"
         )
 
     app.dependency_overrides[get_current_user] = _reviewer

@@ -4,7 +4,6 @@ Extraction Schemas.
 Pydantic schemas for data extraction from scientific articles.
 """
 
-from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -74,21 +73,8 @@ class ExtractionOptions(BaseModel):
         json_schema_extra={"deprecated": True},
     )
 
-    # extra="forbid" landed 2026-08-16, one release after the ``model`` field
-    # was dropped: queued Celery payloads from the pre-C1a era (whose options
-    # could carry ``model``) drained days ago, so an unknown key here is now
-    # always a live client's mistake and deserves a loud 422.
+    # Part of ``SectionExtractionRequest``: its rule on unknown keys applies.
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
-
-
-class EvidencePassage(BaseModel):
-    """Text passage cited as evidence."""
-
-    text: str = Field(..., description="Text extracted from the document")
-    page_number: int | None = Field(default=None, description="Page number")
-    confidence: float | None = Field(default=None, ge=0, le=1)
-
-    model_config = ConfigDict(populate_by_name=True)
 
 
 # =================== SECTION EXTRACTION SCHEMAS ===================
@@ -140,14 +126,10 @@ class SectionExtractionRequest(BaseModel):
         alias="skipFieldsWithHumanProposals",
     )
 
-    # extra="forbid" was deliberately deferred one release behind the
-    # ``model`` field's removal: this payload round-trips through Celery
-    # (``model_dump(mode="json")`` -> ``SectionExtractionRequest(**payload_json)``
-    # in the worker), and a job queued by a pre-C1a web process still carried
-    # the dropped key — under ``forbid`` that rebuild dies terminally, no
-    # retry. The pre-C1a era reached prod 2026-08-11 and the queue drains in
-    # minutes, so as of 2026-08-16 an unknown key is always a live client's
-    # mistake: a loud 422 rather than a silently-dropped key.
+    # An unknown key is a client's mistake: a loud 422, never a silently
+    # dropped key. The worker rebuilds this model from the queued payload, so a
+    # dropped field must leave every producer first: a queued message that
+    # still carries it fails for good, without a retry.
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
     @model_validator(mode="after")
@@ -182,46 +164,6 @@ class SectionOutcome(BaseModel):
     tokens_used: int = 0
     skipped: bool = False
     error: str | None = None
-
-
-class SingleSectionResult(BaseModel):
-    """Single-section extraction result."""
-
-    mode: Literal["single"] = "single"
-    extraction_run_id: str = Field(..., alias="extractionRunId")
-    suggestions_created: int = Field(..., alias="suggestionsCreated")
-    entity_type_id: str = Field(..., alias="entityTypeId")
-    tokens_prompt: int = Field(..., alias="tokensPrompt")
-    tokens_completion: int = Field(..., alias="tokensCompletion")
-    tokens_total: int = Field(..., alias="tokensTotal")
-    duration_ms: float = Field(..., alias="durationMs")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class BatchSectionResult(BaseModel):
-    """Batch extraction result."""
-
-    mode: Literal["batch"] = "batch"
-    extraction_run_id: str = Field(..., alias="extractionRunId")
-    total_sections: int = Field(..., alias="totalSections")
-    successful_sections: int = Field(..., alias="successfulSections")
-    failed_sections: int = Field(..., alias="failedSections")
-    total_suggestions_created: int = Field(..., alias="totalSuggestionsCreated")
-    total_tokens_used: int = Field(..., alias="totalTokensUsed")
-    duration_ms: float = Field(..., alias="durationMs")
-    sections: list[SectionOutcome] = Field(default=[], alias="sections")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-# Discriminated union: the ``mode`` tag lets OpenAPI consumers (and the
-# generated TypeScript types) narrow the payload instead of guessing by
-# field presence.
-SectionExtractionResponseData = Annotated[
-    SingleSectionResult | BatchSectionResult,
-    Field(discriminator="mode"),
-]
 
 
 # =================== MODEL EXTRACTION SCHEMAS ===================
@@ -332,76 +274,6 @@ class EntryCreateResponse(BaseModel):
     label: str
 
     model_config = ConfigDict(populate_by_name=True)
-
-
-# =================== INSTANCE SCHEMAS ===================
-
-
-class CreateInstanceRequest(BaseModel):
-    """Request to create an extraction instance."""
-
-    project_id: UUID = Field(..., alias="projectId")
-    article_id: UUID = Field(..., alias="articleId")
-    template_id: UUID = Field(..., alias="templateId")
-    entity_type_id: UUID = Field(..., alias="entityTypeId")
-    parent_instance_id: UUID | None = Field(default=None, alias="parentInstanceId")
-    label: str
-    metadata: dict[str, Any] = {}
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class InstanceResponse(BaseModel):
-    """Extraction instance response."""
-
-    id: UUID
-    project_id: UUID = Field(..., alias="projectId")
-    article_id: UUID | None = Field(default=None, alias="articleId")
-    template_id: UUID = Field(..., alias="templateId")
-    entity_type_id: UUID = Field(..., alias="entityTypeId")
-    parent_instance_id: UUID | None = Field(default=None, alias="parentInstanceId")
-    label: str
-    sort_order: int = Field(..., alias="sortOrder")
-    created_at: datetime = Field(..., alias="createdAt")
-    updated_at: datetime = Field(..., alias="updatedAt")
-
-    model_config = ConfigDict(populate_by_name=True, from_attributes=True)
-
-
-# =================== VALUE SCHEMAS ===================
-
-
-class SaveValueRequest(BaseModel):
-    """Request to save an extracted value."""
-
-    instance_id: UUID = Field(..., alias="instanceId")
-    field_id: UUID = Field(..., alias="fieldId")
-    value: Any
-    source: Literal["human", "ai", "rule"] = "human"
-    unit: str | None = None
-    evidence: list[EvidencePassage] = []
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class ValueResponse(BaseModel):
-    """Extracted value response."""
-
-    id: UUID
-    instance_id: UUID = Field(..., alias="instanceId")
-    field_id: UUID = Field(..., alias="fieldId")
-    value: Any
-    source: str
-    confidence_score: float | None = Field(default=None, alias="confidenceScore")
-    unit: str | None = None
-    is_consensus: bool = Field(default=False, alias="isConsensus")
-    created_at: datetime = Field(..., alias="createdAt")
-    updated_at: datetime = Field(..., alias="updatedAt")
-
-    model_config = ConfigDict(populate_by_name=True, from_attributes=True)
-
-
-# =================== SUGGESTION SCHEMAS ===================
 
 
 # =================== EXTRACTION JOB SCHEMAS ===================

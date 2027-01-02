@@ -42,7 +42,7 @@ async def test_reviewer_is_403_on_every_write_verb(
 ) -> None:
     """A manager-created row exists; the reviewer client (built INSIDE the
     test, same reasoning as ``test_member_and_outsider_are_403``) is
-    refused on PUT/DELETE/verify. Reads/403s only — never a write past
+    refused on DELETE/verify. Reads/403s only — never a write past
     this guard, so no handler rollback is exercised here."""
     created = await client_as_manager.post(
         _base(), json={"provider": "openai", "label": "shared", "api_key": "sk-shared"}
@@ -50,7 +50,6 @@ async def test_reviewer_is_403_on_every_write_verb(
     assert created.status_code == 201, created.text
     row_id = created.json()["data"]["id"]
     reviewer = engine_setup.client_as(str(SEED.reviewer_profile), db_session)
-    assert (await reviewer.put(f"{_base()}/{row_id}", json={"label": "x"})).status_code == 403
     assert (await reviewer.post(f"{_base()}/{row_id}/verify")).status_code == 403
     assert (await reviewer.delete(f"{_base()}/{row_id}")).status_code == 403
 
@@ -66,8 +65,6 @@ async def test_manager_crud_and_llama_cloud_is_offered(client_as_manager: AsyncC
     assert row["has_api_key"] is True and "lc-shared" not in created.text
     listed = await client_as_manager.get(_base())
     assert [r["id"] for r in listed.json()["data"]] == [row["id"]]
-    renamed = await client_as_manager.put(f"{_base()}/{row['id']}", json={"label": "renamed"})
-    assert renamed.status_code == 200 and renamed.json()["data"]["label"] == "renamed"
     deleted = await client_as_manager.delete(f"{_base()}/{row['id']}")
     assert deleted.status_code == 200
     assert deleted.json()["data"] == {"deleted": True, "id": row["id"]}
@@ -99,8 +96,5 @@ async def test_row_of_another_project_is_404(client_as_manager: AsyncClient) -> 
     ).json()["data"]
     # The manager also manages the secondary project (seed graph); the row is not there.
     other = _base(SEED.secondary_project)
-    assert (
-        await client_as_manager.put(f"{other}/{row['id']}", json={"label": "x"})
-    ).status_code == 404
     assert (await client_as_manager.post(f"{other}/{row['id']}/verify")).status_code == 404
     assert (await client_as_manager.delete(f"{other}/{row['id']}")).status_code == 404

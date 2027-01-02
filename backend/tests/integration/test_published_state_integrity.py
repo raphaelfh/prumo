@@ -1,17 +1,9 @@
-"""D5.1 (spec 2026-07-02): the canonical published record must survive
-instance deletion.
+"""A published record outlives the deletion of its instance.
 
-``extraction_instances`` DELETE arrives PostgREST-direct (no API stage
-guard); with the baseline ``ON DELETE CASCADE`` it silently destroyed the
-``extraction_published_states`` rows — the canonical published record —
-and could leave a FINALIZED run with zero published rows (breaking the
-``advance_stage`` >=1-published invariant and constitution §IX
-append-only). Migration ``0040_published_state_restrict`` flips the FK to
-NO ACTION DEFERRABLE INITIALLY DEFERRED: a bare client DELETE fails at
-its request-transaction commit, while the legitimate articles/projects
-cascade (whose runs branch removes the published rows by commit time)
-still passes. Both behaviors are pinned here; ``SET CONSTRAINTS ALL
-IMMEDIATE`` stands in for the commit-time check inside the
+The foreign key from ``extraction_published_states`` to ``extraction_instances`` is NO ACTION
+DEFERRABLE INITIALLY DEFERRED: deleting an instance that carries a published value fails at
+commit, while deleting the article or the project, whose runs take the published rows with them,
+passes. ``SET CONSTRAINTS ALL IMMEDIATE`` stands in for the check at commit inside the
 savepoint-isolated test session.
 """
 

@@ -55,12 +55,6 @@ class _RecordingStorage(StorageAdapter):
         self.deletes.append((bucket, path))
         return True
 
-    async def exists(self, bucket: str, path: str) -> bool:
-        raise NotImplementedError
-
-    async def get_public_url(self, bucket: str, path: str) -> str:
-        raise NotImplementedError
-
 
 @pytest.fixture
 async def built(db_session: AsyncSession) -> tuple[EvalFixture, _RecordingStorage]:

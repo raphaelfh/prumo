@@ -11,19 +11,17 @@ vi.mock('@/integrations/supabase/client', () => {
 import {supabase} from '@/integrations/supabase/client';
 import {disconnectZotero, loadZoteroIntegration, ZoteroImportService} from '@/services/zoteroImportService';
 import {t} from '@/lib/copy';
-import type {ImportOptions, ImportProgress, ZoteroSyncStatus} from '@/types/zotero';
+import type {ImportProgress, ZoteroSyncStatus} from '@/types/zotero';
 
 async function runImport(
     end: Partial<ZoteroSyncStatus>,
     itemResults = async (): Promise<unknown> => ({items: []}),
-    started: {searchRunId?: string | null} = {},
-    search?: ImportOptions['search'],
 ) {
     const service = new ZoteroImportService();
     vi.spyOn(service as unknown as {
         callZoteroApi: (action: string) => Promise<unknown>
     }, 'callZoteroApi').mockImplementation(async (action) => {
-        if (action === 'sync-collection') return {syncRunId: 'run-1', ...started};
+        if (action === 'sync-collection') return {syncRunId: 'run-1'};
         if (action === 'sync-item-result') return itemResults();
         return {
             syncRunId: 'run-1',
@@ -41,7 +39,6 @@ async function runImport(
         updateExisting: true,
         importTags: true,
         conflictResolution: 'update',
-        search,
     }, (p) => progress.push(p));
     return {result, progress, last: progress.at(-1)};
 }
@@ -89,32 +86,6 @@ describe('ZoteroImportService and the last try of the worker', () => {
         const {last} = await runImport({status: 'failed', errorCode: 'LATER' as ZoteroSyncStatus['errorCode']});
 
         expect(last?.message).toBe(t('extraction', 'zoteroProgressError'));
-    });
-});
-
-describe('ZoteroImportService and the search it sent', () => {
-    const search = {source: 'embase', searched_on: '2026-12-01'} as const;
-
-    it.each([
-        ['the answer names it', {searchRunId: 'search-1'}, search, undefined],
-        ['an older API leaves it out', {}, search, true],
-        ['the answer has none', {searchRunId: null}, search, true],
-        ['none was sent', {searchRunId: null}, undefined, undefined],
-    ])('%s', async (_name, answer, sent, notSaved) => {
-        const {result, progress} = await runImport({status: 'completed'}, undefined, answer, sent);
-
-        expect(result.searchNotSaved).toBe(notSaved);
-        expect(progress.map((p) => p.searchNotSaved)).toEqual(progress.map(() => notSaved));
-        expect(progress).not.toHaveLength(0);
-    });
-
-    it('still says it when a later call fails', async () => {
-        const {result, last} = await runImport({status: 'failed'}, async () => {
-            throw new Error('network down');
-        }, {}, search);
-
-        expect(last).toMatchObject({phase: 'error', searchNotSaved: true});
-        expect(result.searchNotSaved).toBe(true);
     });
 });
 

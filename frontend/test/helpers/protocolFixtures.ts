@@ -162,6 +162,7 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
     revision: 7,
     can_edit: true,
     is_empty: false,
+    is_unstarted: false,
     // The route's rule: a saved protocol that is not empty has a Word file.
     word: !over.is_empty,
     ai_fields: [],
@@ -198,31 +199,11 @@ export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {})
   return protocolRead({document: nest(flat), needs: needsOf(flat), review_type_chosen: flat.review_type != null, ...over});
 }
 
-/** A read of the API before the planned use of AI: its document has no such key. */
-export function readBeforeTexts(read: ProtocolRead = protocolRead()): ProtocolRead {
-  const metadata: Record<string, unknown> = {...read.document.protocol_metadata};
-  delete metadata.planned_ai_use;
-  return {...read, document: {...read.document, protocol_metadata: metadata}} as ProtocolRead;
-}
-
 /** A read of the API before the queries by database: its document has no such key. */
 export function readBeforeQueries(read: ProtocolRead = protocolRead()): ProtocolRead {
   const metadata: Record<string, unknown> = {...read.document.protocol_metadata};
   delete metadata.database_queries;
   return {...read, document: {...read.document, protocol_metadata: metadata}} as ProtocolRead;
-}
-
-/** What the previous API answers: its 21 needs, neither of the keys that announce the frames, no marks, no Word file, no planned use of AI and no queries by database. */
-export function previousRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
-  const read: Partial<ProtocolRead> = readBeforeQueries(readBeforeTexts(protocolRead(over)));
-  delete read.review_type_chosen;
-  delete read.more_slots;
-  delete read.marks;
-  delete read.word;
-  const labels = {...read.labels};
-  delete labels.condition_studied;
-  const needs = (read.needs ?? []).filter((need) => need.key !== 'review_type' && need.key !== 'search_strategy');
-  return {...read, labels, needs} as ProtocolRead;
 }
 
 // ---- The fake server -------------------------------------------------------------------------
@@ -520,7 +501,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
     recordOutside();
     frozen ??= query.read.origin === 'saved' && query.read.saved_at !== null ? [query.read] : [];
     const text = String(live.search_strategy);
-    const working = {query_text: strategy.query_text, written: strategy.protocol_fields ?? {}};
+    const working = {query_text: strategy.query_text, written: strategy.protocol_fields};
     const held = [...frozen, working].find((one) => blockOf(text, one.query_text ?? ''));
     const block = held && blockOf(text, held.query_text ?? '');
     const appended = `${text}\n\nPubMed strategy:\n${query_}`;
@@ -530,7 +511,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
     else if (body.placement === 'replace') after = query_;
     else if (body.placement === 'append' && blockOf(appended, query_)) after = appended;
     if (after === null) return refusal('STRATEGY_TEXT_TYPED', [{key: 'search_strategy', current: text}]);
-    const next: LimitFields = strategy.protocol_fields ?? {};
+    const next: LimitFields = strategy.protocol_fields;
     const computed: Flat = {search_strategy: after};
     for (const name of LIMITS) {
       const key = `protocol_metadata.${name}`;

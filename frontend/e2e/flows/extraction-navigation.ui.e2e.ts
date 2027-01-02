@@ -90,8 +90,8 @@ test.describe("Extraction page navigation", () => {
     await loginViaUi(page);
     await page.goto(`${env.frontendUrl}/projects/${env.projectId}/extraction/${env.articleId}`);
 
-    await waitForBackButton(page);
-    await page.waitForTimeout(500);
+    // Loading and failing show a Back button too; the questions are there only once all was read.
+    await expect(page.locator("tr[data-field-row]").first()).toBeVisible({ timeout: 15000 });
 
     watcher.assertNone();
   });

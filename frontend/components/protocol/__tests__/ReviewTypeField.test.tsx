@@ -16,9 +16,8 @@ import {ProtocolField} from '@/components/protocol/ProtocolField';
 import {useProtocolDocument, type ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {fieldId, type ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
-import {type ReviewType} from '@/types/project';
 
 const SENTENCE = 'Nobody has confirmed this yet';
 const LATER = 'The elements and what is left follow the new type once you save.';
@@ -29,15 +28,13 @@ interface Options {
   type?: string | null;
   chosen?: boolean;
   over?: Partial<ProtocolRead>;
-  previous?: boolean;
 }
 
-function mount({type = null, chosen = type !== null, over = {}, previous = false}: Options = {}) {
+function mount({type = null, chosen = type !== null, over = {}}: Options = {}) {
   const values = {review_type: type};
   const fake = createProtocolServer(values, 'p1', {chosen});
   server.use(...fake.handlers);
-  let read = protocolReadWith(values, {review_type_chosen: chosen, ...over});
-  if (previous) read = previousRead({...over, document: read.document});
+  const read = protocolReadWith(values, {review_type_chosen: chosen, ...over});
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   queryClient.setQueryData(protocolKeys.document('p1'), read);
   const probe: {doc: ProtocolDocumentApi | null} = {doc: null};
@@ -186,44 +183,7 @@ describe('ReviewTypeField', () => {
     expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
   });
 
-  it('the previous API: six options, no sentence, no Confirm; a save works', async () => {
-    const {fake, probe} = mount({type: 'interventional', chosen: false, previous: true});
-    // The previous API's answer to the save: its own read, with what was sent stored.
-    const stored = fake.read().document;
-    const saved: unknown[] = [];
-    server.use(
-      http.patch('*/api/v1/projects/p1/protocol', async ({request}) => {
-        const {fields} = (await request.json()) as {fields: {review_type: string}};
-        saved.push(fields);
-        const document = {...stored, review_type: fields.review_type as ReviewType};
-        return HttpResponse.json({ok: true, data: previousRead({document, version: 4, base_version: 4})});
-      }),
-    );
-    expect(screen.queryByText(SENTENCE)).toBeNull();
-    expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
-    await userEvent.click(trigger());
-    expect(await screen.findAllByRole('option')).toHaveLength(6);
-    expect(screen.queryByRole('option', {name: /Scoping/})).toBeNull();
-    await userEvent.click(screen.getByRole('option', {name: /^Diagnostic tests/}));
-    expect(screen.queryByText(LATER)).toBeNull();
-    await act(async () => void (await (probe.doc as ProtocolDocumentApi).save('')));
-    expect(saved).toEqual([{review_type: 'diagnostic'}]);
-    // The page stays as with the previous API.
-    expect((probe.doc as ProtocolDocumentApi).ledger.read.base_version).toBe(4);
-    expect(trigger()).toHaveTextContent('Diagnostic tests');
-    expect(screen.queryByText(SENTENCE)).toBeNull();
-    expect(screen.queryByRole('button', {name: /Confirm/})).toBeNull();
-    await userEvent.click(trigger());
-    expect(await screen.findAllByRole('option')).toHaveLength(6);
-    expect(screen.queryByRole('option', {name: /Scoping/})).toBeNull();
-  });
-
-  it('a stored scoping keeps its name against the previous API', () => {
-    mount({type: 'scoping', previous: true});
-    expect(trigger()).toHaveTextContent('Scoping review');
-  });
-
-  it.each([null, 'diagnostic'])('Scoping review is offered, with its line, when the API announces the slice (stored: %s)', async (type) => {
+  it.each([null, 'diagnostic'])('Scoping review is offered, with its line (stored: %s)', async (type) => {
     mount({type});
     await userEvent.click(trigger());
     const option = await screen.findByRole('option', {name: 'Scoping review'});

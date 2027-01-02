@@ -14,6 +14,7 @@ import pytest
 
 from app.api.v1.endpoints import screening as endpoint
 from app.schemas.screening import ScreeningConfigRead
+from app.schemas.screening_ai import ScreeningAiConfigRead, ScreeningAiPhaseConfigRead
 
 PROJECT = uuid4()
 CALLER = uuid4()
@@ -32,6 +33,13 @@ def _config() -> ScreeningConfigRead:
         can_review=True,
         can_arbitrate=True,
         exclusion_reasons=[],
+        title_abstract_decides="two_people",
+        full_text_decides="none",
+        ai=ScreeningAiConfigRead(
+            title_abstract=ScreeningAiPhaseConfigRead(
+                match=False, shows="after", checking=False, accepted=False
+            )
+        ),
     )
 
 

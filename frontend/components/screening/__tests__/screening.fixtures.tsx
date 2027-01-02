@@ -53,7 +53,11 @@ export const REVIEWER = {can_manage: false, can_review: true, can_arbitrate: fal
 export const MANAGER = {can_manage: true, can_review: true, can_arbitrate: true};
 export const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false};
 
+const decidesOf = (count: number | null) => (count === null ? null : count > 1 ? 'two_people' : 'one_person');
+
+/** Who decides follows the counts, as on the server. */
 export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRead {
+  const {reviewer_count: titleAbstract = 2, full_text_reviewer_count: fullText = null} = overrides;
   return {
     ...REVIEWER,
     enrolled: 3,
@@ -62,6 +66,9 @@ export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningC
     reviewer_count: 2,
     full_text_reviewer_count: null,
     full_text_enrolled: 0,
+    title_abstract_decides: decidesOf(titleAbstract),
+    full_text_decides: decidesOf(fullText) ?? (titleAbstract === null ? null : 'none'),
+    ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}},
     ...overrides,
   };
 }

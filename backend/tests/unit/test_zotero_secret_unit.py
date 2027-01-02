@@ -33,7 +33,7 @@ async def traced(capfire: CaptureLogfire) -> AsyncIterator[AsyncClient]:
     app.dependency_overrides[get_db] = lambda: AsyncMock(spec=AsyncSession)
     app.dependency_overrides[get_supabase] = lambda: MagicMock()
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(
-        sub=str(uuid4()), email="a@b.test", role="authenticated", aal="aal1"
+        sub=str(uuid4()), email="a@b.test", role="authenticated"
     )
     with instrument_api(app):
         transport = ASGITransport(app=app, raise_app_exceptions=False)

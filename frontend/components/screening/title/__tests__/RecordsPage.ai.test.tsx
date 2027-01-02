@@ -25,7 +25,7 @@ beforeEach(() => {
   onAiMatch.mockClear();
 });
 
-const ON = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+const ON = {ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>;
 const titles = () => [...document.querySelectorAll('[data-row-open]')].map((one) => one.textContent);
 const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
@@ -83,12 +83,9 @@ describe('the AI match on the page', () => {
     expect(screen.queryByText(/moved/)).toBeNull();
   });
 
-  it.each([
-    ['off', {ai: {title_abstract: {match: false}}}],
-    ['an old API', {}],
-  ])('%s: neither drawn nor asked for', async (_, over) => {
+  it('off: neither drawn nor asked for', async () => {
     const ai = serveAi();
-    serve([row(), answered(1)], config({...MANAGER, ...over} as Partial<ScreeningConfigRead>));
+    serve([row(), answered(1)], config(MANAGER));
     const {user} = renderPage();
     await heading('1 left');
     await user.click(screen.getByRole('button', {name: 'All 2'}));
@@ -177,7 +174,7 @@ describe('AI matches nobody asked for', () => {
 });
 
 describe('AI first on the page', () => {
-  const FIRST = {ai: {title_abstract: {match: true, shows: 'before'}}} as Partial<ScreeningConfigRead>;
+  const FIRST = {ai: {title_abstract: {match: true, shows: 'before', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>;
 
   it('an order that fails to load leaves the usual one and says so; Retry asks again', async () => {
     const ai = serveAi();

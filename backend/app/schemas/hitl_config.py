@@ -54,9 +54,3 @@ class HitlConfigRead(BaseModel):
     consensus_rule: ConsensusRuleLiteral
     arbitrator_id: UUID | None = None
     inherited: bool
-
-
-class HitlConfigUpdateResponse(BaseModel):
-    """Response for upsert/delete operations."""
-
-    config: HitlConfigRead

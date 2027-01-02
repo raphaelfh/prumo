@@ -22,7 +22,7 @@ import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 settleRequestsBetweenTests();
 stopAnswerClock();
 
-const ON = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+const ON = {ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>;
 const AI_ONE = config({...ONE, ...ON});
 const AI_TWO = config({...TWO, ...ON});
 const WAITS = {status: 'awaiting_me'} as const;
@@ -170,7 +170,6 @@ describe('The match of the last record', () => {
   it.each([
     ['with the AI off', ONE, {}],
     ['for who does not review', {...AI_ONE, can_review: false}, {}],
-    ['with an older server', config({...ONE, ai: undefined} as Partial<ScreeningConfigRead>), {}],
     ['while a second answer is waited for', AI_TWO, {status: 'awaiting_others', outcome: null, can_change: false}],
   ] as Array<[string, ScreeningConfigRead, Partial<ScreeningAssignmentRead>]>)('asks for nothing %s', async (_, cfg, over) => {
     backend({

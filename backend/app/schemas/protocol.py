@@ -162,9 +162,7 @@ class ProtocolRead(BaseModel):
     revision: int = Field(description="The counter the AI context is checked against.")
     can_edit: bool
     is_empty: bool = Field(description="Nothing has been written to the protocol yet.")
-    # Always sent; the default only makes it optional in the generated type, for an older API.
-    is_unstarted: bool | None = Field(
-        default_factory=lambda: None,
+    is_unstarted: bool = Field(
         description="Nothing but the search part has been written to the protocol.",
     )
     ai_fields: list[str] = Field(
@@ -185,13 +183,9 @@ class ProtocolRead(BaseModel):
     more_slots: list[PicotsSlotKey] = Field(
         description="Slots that wait behind More details for this review type."
     )
-    # Always sent; the default only makes it optional in the generated type, for an older API.
-    marks: ProtocolMarks | None = Field(
-        default_factory=lambda: None, description="Where the protocol stands: final or not."
-    )
+    marks: ProtocolMarks = Field(description="Where the protocol stands: final or not.")
     word: bool = Field(
-        default_factory=lambda: False,
-        description="Whether this API can make the Word file of the saved protocol now.",
+        description="Whether the Word file of the saved protocol can be made now.",
     )
 
 
@@ -374,8 +368,7 @@ class ProtocolVersionPage(BaseModel):
         "the earlier; null before."
     )
     marks: list[ProtocolMarkRead] = Field(
-        default_factory=list,
-        description="The marks on the versions of this page, oldest first.",
+        description="The marks on the versions of this page, oldest first."
     )
 
 

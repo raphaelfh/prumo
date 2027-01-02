@@ -8,8 +8,9 @@ import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
 import {arriveInDocument, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {isFieldKey} from '@/lib/protocol/fields';
-import {editsOutsideSearches, isUnstarted} from '@/lib/protocol/ledger';
+import {editsOutsideSearches} from '@/lib/protocol/ledger';
 import {sectionOfParam} from '@/lib/protocol/sectionParam';
 import {viewOf} from '@/lib/protocol/view';
 
@@ -39,14 +40,14 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
 
   // The research question asked for there while nothing is written or typed outside the section Searches:
   // always the start box, whatever was open before. Taken once, so that "Fill it in myself" is not sent back to it.
-  const untouched = !useProtocolFact(doc, editsOutsideSearches) && isUnstarted(doc.ledger.read) && doc.ledger.read.can_edit;
+  const untouched = !useProtocolFact(doc, editsOutsideSearches) && doc.ledger.read.is_unstarted && doc.ledger.read.can_edit;
   const asksStart = state?.goToSection === true && section === 'question' && untouched ? location.key : null;
   useEffect(() => {
-    if (asksStart === null) return;
-    doc.backToStart();
-    navigate(location, {replace: true, state: null});
-    // Only a new request: the rest are new values every render.
+    if (asksStart !== null) doc.backToStart();
+    // Only a new request: `doc` is new every render.
   }, [asksStart]);
+  // Apart from it: where the document is drawn, it has taken the request out of the entry already.
+  useOwnRedirect(asksStart, () => void navigate(location, {replace: true, state: null}));
 
   // "Fill it in myself" opens the document: the review question is where the person goes next.
   const [wasShowingStart, setWasShowingStart] = useState(showStart);
@@ -70,12 +71,10 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   // is replaced, so that a reload does not jump there again. Runs after the document's own ?section=
   // effect, being the parent's.
   const goesTo = showStart ? null : asked;
-  useEffect(() => {
-    if (goesTo === null) return;
-    navigate(location, {replace: true, state: null});
-    arriveInDocument(goesTo);
-    // Only a new request: the rest are new values every render.
-  }, [goesTo]);
+  useOwnRedirect(goesTo, () => {
+    void navigate(location, {replace: true, state: null});
+    if (goesTo !== null) arriveInDocument(goesTo);
+  });
 
   if (view === 'search') return null;
   if (showStart) return <ProtocolStartBox doc={doc} />;

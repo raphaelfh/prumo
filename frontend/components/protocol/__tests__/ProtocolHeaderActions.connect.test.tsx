@@ -46,7 +46,7 @@ function fiveLeft(): ProtocolRead {
 }
 const reader = (): ProtocolRead => ({...fiveLeft(), can_edit: false});
 /** An empty protocol: a manager gets the start box. */
-const empty = (version: number | null = null): ProtocolRead => protocolReadWith({}, {is_empty: true, version});
+const empty = (version: number | null = null): ProtocolRead => protocolReadWith({}, {is_empty: true, is_unstarted: true, version});
 
 /** Returns how many times the connections have been asked for. */
 function connections(rows: OAuthConnectionRead[] | 'fail' = []) {
@@ -94,8 +94,9 @@ function Elsewhere() {
 async function mount({read = fiveLeft(), path = PAGE}: {read?: ProtocolRead; path?: string} = {}) {
   server.use(...createProtocolServer({}).handlers);
   server.use(http.get('*/api/v1/projects/p1/protocol', () => HttpResponse.json({ok: true, data: read})));
+  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, refetchOnWindowFocus: false}}});
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false, refetchOnWindowFocus: false}}})}>
+    <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <HeaderActionsProvider>
           <Slot />
@@ -107,6 +108,8 @@ async function mount({read = fiveLeft(), path = PAGE}: {read?: ProtocolRead; pat
     </QueryClientProvider>,
   );
   await screen.findByLabelText(/^(Title|Your question or idea)$/);
+  /** Every read the page asked for has its answer. */
+  return {answered: () => waitFor(() => expect(queryClient.isFetching()).toBe(0))};
 }
 
 /** jsdom has no container queries: this stands for the width at which the bar hides its buttons. */
@@ -172,8 +175,8 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
 
   const versionsButton = () => slot().getByRole('button', {name: 'Versions v3'});
 
-  /** No marks, so nothing of the final mark takes room in the bar. */
-  const unmarked = (): ProtocolRead => ({...fiveLeft(), marks: undefined});
+  /** An empty protocol cannot be marked, so nothing of the final mark takes room in the bar. */
+  const unmarked = (): ProtocolRead => empty(3);
 
   it('Connect and Versions are buttons from 440, with words from 824', async () => {
     await mount({read: unmarked()});
@@ -196,6 +199,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
 
   it('Save has its word from 740 and keeps its name under that', async () => {
     await mount({read: unmarked()});
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
     fireEvent.change(await screen.findByLabelText('Title'), {target: {value: 'Unsaved title'}});
     const save = slot().getByRole('button', {name: 'Save'});
     expect(save).toHaveAttribute('title', 'Save');
@@ -240,9 +244,9 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
     ['cannot be read', 'fail' as const, CONNECT],
   ])('reads Connected only when a connection can edit: it %s', async (_name, rows, label) => {
     const calls = connections(rows);
-    await mount();
+    const {answered} = await mount();
     await waitFor(() => expect(calls()).toBeGreaterThan(0));
-    await settle();
+    await answered();
     expect(await slot().findByRole('button', {name: label})).toBeInTheDocument();
   });
 
@@ -269,8 +273,8 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   });
 
   it('changes to Connected when the dialog finds the connection', async () => {
-    await mount();
-    await settle();
+    const {answered} = await mount();
+    await answered();
     connections([row()]);
     await userEvent.click(connectButton());
     await waitFor(() => expect(slot().getByRole('button', {name: CONNECTED, hidden: true})).toBeInTheDocument());
@@ -345,8 +349,8 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
 
   it('reads again when the network returns after a failed read', async () => {
     connections('fail');
-    await mount();
-    await settle();
+    const {answered} = await mount();
+    await answered();
     const calls = connections([row()]);
     onTestFinished(() => onlineManager.setOnline(true));
     act(() => onlineManager.setOnline(false));

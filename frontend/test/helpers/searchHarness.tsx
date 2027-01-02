@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {http, HttpResponse} from 'msw';
+import {expect} from 'vitest';
 
 import {ArticlesPage} from '@/components/articles/ArticlesPage';
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
@@ -79,6 +80,14 @@ export const searchRow = (over: Partial<SearchRow> = {}): SearchRow => ({
 /** Serves the list; counts its reads. `hold` keeps the next answers back until it is called. */
 export function serveSearches(searches: () => SearchRow[], canReview = true, unnamed: Partial<SearchListRead> = {}) {
   let gate: Promise<void> | null = null;
+  const listed = (): SearchListRead => ({
+    searches: searches(),
+    can_review: canReview,
+    compared_with: null,
+    unnamed_files: [],
+    unnamed_records: 0,
+    ...unnamed,
+  });
   const reads = {
     count: 0,
     /** Answers instead of the list. */
@@ -96,7 +105,7 @@ export function serveSearches(searches: () => SearchRow[], canReview = true, unn
     http.get(SEARCHES_URL, async () => {
       reads.count += 1;
       await gate;
-      return reads.fail?.() ?? HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview, ...unnamed}});
+      return reads.fail?.() ?? HttpResponse.json({ok: true, data: listed()});
     }),
   );
   return reads;
@@ -247,7 +256,7 @@ export const refusal = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
 
 /** `limit_fields` of the server: nulls for a text strategy, whose limits are inside the query. */
-function limitFields(document: StrategyDocument): NonNullable<StrategyRead['protocol_fields']> {
+function limitFields(document: StrategyDocument): StrategyRead['protocol_fields'] {
   const {dates, languages} = (document.mode === 'blocks' && document.limits) || {};
   return {
     search_date_from: dates?.from_date ?? null,
@@ -296,20 +305,13 @@ export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
  * The strategy routes, answering as the server does: a save over another
  * version is a 409 with the stored one, unless the two documents are equal.
  * `projectId` serves that project alone, over one served for all. No term was ever
- * suggested: for another state, call `serveSuggestions` after this. `beforeReview` is a server
- * that knows no peer review: what it reads has no key `protocol_fields`.
+ * suggested: for another state, call `serveSuggestions` after this.
  */
 export function serveStrategy(
   initial: StrategyRead | null = null,
-  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId', beforeReview = false} = {},
+  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId'} = {},
 ) {
   const url = STRATEGY_URL.replace(':projectId', projectId);
-  const sentBack = (strategy: StrategyRead | null) => {
-    if (!strategy || !beforeReview) return strategy;
-    const older = {...strategy};
-    delete older.protocol_fields;
-    return older;
-  };
   let gate: Promise<void> | null = null;
   const server_ = {
     stored: initial,
@@ -331,7 +333,7 @@ export function serveStrategy(
     http.get(`${url}/suggestions`, () => HttpResponse.json({ok: true, data: NO_SUGGESTIONS})),
     http.get(url, async () => {
       server_.gets += 1;
-      const data = {strategy: sentBack(server_.stored), concepts, keywords, can_review: canReview};
+      const data = {strategy: server_.stored, concepts, keywords, can_review: canReview};
       await gate;
       return HttpResponse.json({ok: true, data});
     }),
@@ -347,11 +349,11 @@ export function serveStrategy(
       const equal = JSON.stringify(stored?.document) === JSON.stringify(body.document);
       if (!matches && !stored) return failure(409, 'STRATEGY_CHANGED');
       if (!matches && !equal) {
-        return failure(409, 'STRATEGY_CHANGED', {current: sentBack(stored), your_query_text: queryOf(body.document)});
+        return failure(409, 'STRATEGY_CHANGED', {current: stored, your_query_text: queryOf(body.document)});
       }
       if (matches) server_.stored = strategyRead(asStored(body.document), (body.row_version ?? 0) + 1);
       if (next) return next.response();
-      return HttpResponse.json({ok: true, data: sentBack(server_.stored)});
+      return HttpResponse.json({ok: true, data: server_.stored});
     }),
   );
   return server_;
@@ -537,7 +539,12 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
       </BrowserRouter>
     </QueryClientProvider>,
   );
-  return {...view, queryClient};
+  /** What the page asked for has arrived and is drawn. First wait for what was asked. */
+  const landed = async () => {
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  };
+  return {...view, queryClient, landed};
 }
 
 export const REGISTER_URL = '*/api/v1/projects/:projectId/searches/clinicaltrials';

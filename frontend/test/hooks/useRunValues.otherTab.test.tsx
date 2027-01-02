@@ -89,6 +89,12 @@ function open(runDetail = read(), debounceMs = 20) {
 /** Past the debounce: whatever would be written by itself has been. */
 const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 120)));
 const answers = () => stored.map(d => d.value!.value);
+/** The form has saved itself: the server holds these answers, and nothing waits to be sent. */
+const saved = (form: ReturnType<typeof open>, ...expected: unknown[]) =>
+  waitFor(() => {
+    expect(answers()).toEqual(expected);
+    expect(form.result.current.saveState).toBe('saved');
+  });
 
 describe('a newer answer from another tab', () => {
   it.each(KINDS)('%s: an answer nobody touched here becomes the newer one, and nothing is written', async kind => {
@@ -100,14 +106,13 @@ describe('a newer answer from another tab', () => {
     await settle();
     expect(requests).toEqual([]);
     form.type('after it');
-    await settle();
-    expect(answers()).toEqual(['old', 'newer', 'after it']);
+    await saved(form, 'old', 'newer', 'after it');
   });
 
   it('also where this tab had saved its own answer before', async () => {
     const form = open();
     form.type('mine');
-    await settle();
+    await saved(form, 'mine');
     store('a', {value: 'newer'});
     await form.refetch();
     expect(form.result.current.values).toEqual({i_a: 'newer'});
@@ -215,24 +220,23 @@ describe('a step on an answer that another tab changed', () => {
   it('Undo shows the newer answer, forgets its steps, and the one before on another question still works', async () => {
     const form = open();
     form.type('other', 'b');
-    await settle();
-    for (const typed of ['one', 'two']) {
-      form.type(typed);
-      await settle();
-    }
+    await saved(form, 'other');
+    form.type('one');
+    await saved(form, 'other', 'one');
+    form.type('two');
+    await saved(form, 'other', 'one', 'two');
     store('a', {value: 'newer'});
     await taken(form, () => form.result.current.undoLatestLocalDecision());
     expect(form.result.current.undoTarget?.fieldId).toBe('b');
     await act(async () => {expect(await form.result.current.undoLatestLocalDecision()).toBe(true);});
     form.type('after it');
-    await settle();
-    expect(answers()).toEqual(['other', 'one', 'two', 'newer', null, 'after it']);
+    await saved(form, 'other', 'one', 'two', 'newer', null, 'after it');
   });
 
   it('Redo does the same', async () => {
     const form = open();
     form.type('one');
-    await settle();
+    await saved(form, 'one');
     await act(async () => {await form.result.current.undoLatestLocalDecision();});
     store('a', {value: 'newer'});
     await taken(form, () => form.result.current.redoLatestLocalDecision());
@@ -255,7 +259,7 @@ describe('a refetch around this tab\'s own writes', () => {
     const before = read();
     const form = open(before);
     form.type('typed');
-    await settle();
+    await saved(form, 'old', 'typed');
     await form.refetch({...before});
     expect(form.result.current.values).toEqual({i_a: 'typed'});
     await settle();
@@ -287,8 +291,7 @@ describe('a refetch around this tab\'s own writes', () => {
     expect(answers()).toEqual(['old', 'typed']);
     expect(form.result.current.conflicted).toBe(false);
     form.type('typed on');
-    await settle();
-    expect(answers()).toEqual(['old', 'typed', 'typed on']);
+    await saved(form, 'old', 'typed', 'typed on');
   });
 
   it.each([
@@ -368,8 +371,7 @@ describe('leaving, and an article that moved on', () => {
     act(() => useLeaveGuardStore.getState().pages[0].confirmed(null));
     network = 'up';
     form.type('typed on');
-    await settle();
-    expect(answers()).toEqual(['typed on']);
+    await saved(form, 'typed on');
   });
 
   it.each(['up', 'down'] as const)('consensus began elsewhere, network %s: the change is said to be lost', async connection => {

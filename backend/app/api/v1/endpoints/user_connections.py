@@ -24,7 +24,6 @@ from app.schemas.common import ApiResponse
 from app.schemas.llm_connection import (
     LlmConnectionDeleteResult,
     LlmConnectionRead,
-    LlmConnectionUpdateRequest,
     LlmConnectionVerifyResult,
     ProviderRead,
     UserConnectionCreateRequest,
@@ -80,28 +79,6 @@ async def create_my_connection(
     try:
         data = await LlmConnectionService(db).create_user(user_id=user_id, payload=body)
     except (EndpointUrlError, ValueError) as e:  # sanitized URL reason / duplicate label
-        await db.rollback()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-    await db.commit()
-    return ApiResponse.success(data, trace_id=_trace_id(request))
-
-
-@router.put("/connections/{connection_id}", response_model=ApiResponse[LlmConnectionRead])
-@limiter.limit("20/minute")
-async def update_my_connection(
-    connection_id: UUID,
-    body: LlmConnectionUpdateRequest,
-    request: Request,
-    db: DbSession,
-    user_id: UUID = Depends(get_current_user_sub),
-) -> ApiResponse[LlmConnectionRead]:
-    try:
-        data = await LlmConnectionService(db).update_user(
-            user_id=user_id, connection_id=connection_id, payload=body
-        )
-    except ConnectionNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
-    except (EndpointUrlError, ValueError) as e:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     await db.commit()

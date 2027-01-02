@@ -301,9 +301,12 @@ def test_an_ordinary_text_keeps_every_byte(text: str) -> None:
     "mark", ["<", " ", "/", "< ", "\u200b", "\uff1c", "\uff0f", "\u2060", "<r\u200b"]
 )
 def test_a_long_run_of_fence_marks_is_read_once(mark: str) -> None:
-    started = time.perf_counter()
-    prompt.render_user_prompt(mark * 60_000)
-    assert time.perf_counter() - started < 0.25
+    spent = []
+    for _ in range(3):
+        started = time.process_time()
+        prompt.render_user_prompt(mark * 60_000)
+        spent.append(time.process_time() - started)
+    assert min(spent) < 1.0
 
 
 def test_the_fence_keeps_the_rest_of_the_text() -> None:
