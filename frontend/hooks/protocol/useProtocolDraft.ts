@@ -215,6 +215,16 @@ export function useFinishedDraft(projectId: string): number | null {
   });
 }
 
+/** Whether an AI draft runs, as last read; it only looks at the cache, as `useDocumentReadFailed`. */
+export function useDrafting(projectId: string): boolean {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback((notify: () => void) => queryClient.getQueryCache().subscribe(notify), [queryClient]);
+  return useSyncExternalStore(
+    subscribe,
+    () => queryClient.getQueryData<ProtocolDraftState>(protocolKeys.draft(projectId))?.draft?.status === 'running',
+  );
+}
+
 /** Where focus lands when a wait that held it is over. */
 export const OUTCOME = {'data-draft-outcome': true, tabIndex: -1};
 

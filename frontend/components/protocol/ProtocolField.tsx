@@ -5,7 +5,9 @@ import {ReviewTypeField} from '@/components/protocol/ReviewTypeField';
 import {StrategyFieldLine} from '@/components/protocol/search/StrategyFieldLine';
 import {StageField} from '@/components/protocol/StageField';
 import {StartingTextMenu} from '@/components/protocol/StartingTextMenu';
+import {StrategyTabs} from '@/components/protocol/StrategyTabs';
 import {TryAnother} from '@/components/protocol/TryAnother';
+import {UsualDatabases} from '@/components/protocol/UsualDatabases';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
@@ -26,7 +28,7 @@ import {
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {announcesTexts} from '@/lib/protocol/frames';
+import {announcesQueries, announcesTexts} from '@/lib/protocol/frames';
 import {isStartingField} from '@/lib/protocol/startingTexts';
 import {cn} from '@/lib/utils';
 
@@ -55,10 +57,14 @@ export function ProtocolField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
   if (control === 'criteria') return <CriteriaField doc={doc} fieldKey={fieldKey} />;
   if (control === 'stage') return <StageField doc={doc} fieldKey={fieldKey} />;
   if (control === 'reviewType') return <ReviewTypeField doc={doc} />;
+  if (fieldKey === 'search_strategy' && !idPrefix && announcesQueries(doc.ledger.read)) {
+    return <StrategyTabs doc={doc}>{(inTab) => <ValueField doc={doc} fieldKey={fieldKey} inTab={inTab} />}</StrategyTabs>;
+  }
   return <ValueField doc={doc} fieldKey={fieldKey} idPrefix={idPrefix} />;
 }
 
-function ValueField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
+/** `inTab`: the tabs of the strategy draw its label. */
+function ValueField({doc, fieldKey, idPrefix, inTab = false}: ProtocolFieldProps & {inTab?: boolean}) {
   const {value, setValue, onBlur, aiDraft, error} = useProtocolField<FieldValue>(doc, fieldKey);
   // Only a tag list has one; for any other field it stays empty.
   const tags = useListDraft(Array.isArray(value) ? value : NO_TAGS, setValue, {unique: true});
@@ -148,6 +154,9 @@ function ValueField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
             onRemove={(index) => tags.setRows(tags.rows.filter((_, at) => at !== index))}
           />
           <FieldError id={id} message={error} />
+          {fieldKey === 'protocol_metadata.databases' && canEdit && (
+            <UsualDatabases doc={doc} databases={value as string[]} boxId={id} />
+          )}
         </div>
       );
     case 'status': {
@@ -200,7 +209,7 @@ function ValueField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
     case 'prose':
       return (
         <div className="space-y-1.5">
-          {head}
+          {!inTab && head}
           <Textarea
             grip={false}
             {...common}
