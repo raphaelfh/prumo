@@ -105,6 +105,12 @@ describe('the tabs', () => {
 });
 
 describe('one database', () => {
+  it.each([/^Embase/, /^CINAHL/])('an empty box asks what the PubMed one asks: %s', async (name) => {
+    mountStrategy({values: values()});
+    await open(name);
+    expect(queryBox()).toHaveAttribute('placeholder', 'Which terms and filters will you use?');
+  });
+
   it('without a query: says so, and converts on a press; the focus stays on the button', async () => {
     const {queries} = mountStrategy({values: values()});
     await open(/^Embase/);

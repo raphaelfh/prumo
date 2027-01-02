@@ -152,7 +152,7 @@ export function DatabaseQueryPanel({
         grip={false}
         size="sm"
         aria-label={fillCopy(t('protocolSearch', 'queryFor'), {name})}
-        placeholder={canEdit ? undefined : t('protocol', 'notSpecified')}
+        placeholder={canEdit ? t('protocolFields', 'searchStrategyAsk') : t('protocol', 'notSpecified')}
         readOnly={!canEdit}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={[describedBy(id, aiDraft, error), lines.length > 0 ? linesId : ''].filter(Boolean).join(' ') || undefined}
