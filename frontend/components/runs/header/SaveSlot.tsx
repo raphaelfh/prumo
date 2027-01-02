@@ -74,8 +74,9 @@ export function SaveSlot({ state, lastSavedAt, hidden, onRetry }: { state: SaveS
           sr-only below 34rem. Kept at 34rem (not pushed wider) so the "Not
           saved" WORD stays visible on tablet/mid widths — the aria-live region
           is the only other failure signal and (being conditionally mounted) is an
-          unreliable SR announcement, so the visible word must not fold early. */}
-      <span className="whitespace-nowrap sr-only @[34rem]/headerbar:not-sr-only">{label}</span>
+          unreliable SR announcement, so the visible word must not fold early.
+          Beside "Try again", which tells it too, it folds below 64rem. */}
+      <span className={cn('whitespace-nowrap sr-only', failed && onRetry ? '@[64rem]/headerbar:not-sr-only' : '@[34rem]/headerbar:not-sr-only')}>{label}</span>
     </span>
   );
   if (!failed || !onRetry) return status;

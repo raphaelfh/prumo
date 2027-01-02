@@ -32,6 +32,7 @@ import { RunHeader } from '@/components/runs/header';
 // app-wide NotificationCenter, which reaches the supabase client, and the
 // shared compound must stay free of that.
 import { Utility } from '@/components/runs/header/Utility';
+import { useHeaderCompact } from '@/components/runs/header/useHeaderCompact';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebar } from '@/contexts/SidebarContext';
 import type { RunLifecycleScreen, RunWorklist } from '@/hooks/runs/useRunLifecycleScreen';
@@ -101,6 +102,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
     setPaletteOpen(true);
   };
   const [statusOpen, setStatusOpen] = useState(false);
+  const { ref: headerRef, compact: tightTitle } = useHeaderCompact(1024);
   const withheld = answersWithheld(runDetail, permissions.userRole);
 
   // Every run-screen binding ([ / ], ⌘K, Escape) lives in the one shared hook,
@@ -152,6 +154,19 @@ export function RunScreenShell(props: RunScreenShellProps) {
   const paged = pageable && worklist.articles.some((a) => a.id === worklist.currentId);
   const articlesOnly = paletteOpener !== 'keys';
 
+  const save = (
+    <RunHeader.Save
+      state={values.saveState}
+      lastSavedAt={values.lastSavedAt}
+      // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
+      onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
+      hidden={stage === null || lifecycle.finalized || runDetail?.removed_duplicate?.takes_answers === false}
+    />
+  );
+  // Below 64rem a failed save stands with its button among the controls, which are never cut. The
+  // other states stay by the title: they come and go at each save, and may not move a control.
+  const failedInControls = tightTitle && values.saveState === 'error';
+
   // HeaderShell (inside RunHeader) owns the @container/headerbar. The palette
   // is a SIBLING of the header, not a child: it renders above it.
   const header = (
@@ -185,13 +200,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
               current={runDetail.project_protocol_revision}
             />
           )}
-          <RunHeader.Save
-            state={values.saveState}
-            lastSavedAt={values.lastSavedAt}
-            // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
-            onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
-            hidden={stage === null || lifecycle.finalized || runDetail?.removed_duplicate?.takes_answers === false}
-          />
+          {!failedInControls && save}
         </RunHeader.Left>
 
         <RunHeader.Center>
@@ -206,6 +215,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
         </RunHeader.Center>
 
         <RunHeader.Right>
+          <span ref={headerRef} aria-hidden="true" className="hidden" />
+          {failedInControls && save}
           {stage != null && <RunHeader.RunStatus open={statusOpen} onOpenChange={setStatusOpen} />}
           {compare.available && (
             <RunHeader.CompareToggle

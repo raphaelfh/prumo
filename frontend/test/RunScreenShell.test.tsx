@@ -214,6 +214,25 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     expect(await screen.findByTestId("run-status-popover")).toBeInTheDocument();
   });
 
+  it.each([
+    [390, "error", false],
+    [768, "error", false],
+    [1200, "error", true],
+    [390, "saving", true],
+  ] as const)("at %ipx a save in state '%s' is told by the title: %s", (width, saveState, byTitle) => {
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
+    renderShell(kind, { values: { ...noValues, saveState } });
+    const titleRow = screen.getByRole("navigation", { name: "breadcrumb" }).parentElement!;
+    const told = screen.getByText(saveState === "error" ? "Not saved" : /^Saving/);
+    expect(titleRow.contains(told)).toBe(byTitle);
+    if (saveState === "error") {
+      const again = screen.getAllByRole("button", { name: "Try again" });
+      expect(again).toHaveLength(1);
+      expect(titleRow.contains(again[0])).toBe(byTitle);
+    }
+    rect.mockRestore();
+  });
+
   it("the primary button label carries no parenthetical", () => {
     renderShell(kind);
     const btn = screen.getByRole("button", { name: /^finish (extraction|assessment)/i });
