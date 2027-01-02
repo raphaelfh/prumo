@@ -32,6 +32,8 @@ export function createQueueList() {
   let goesBy: RecordRef['by'];
   /** The open record was on the reading screen. */
   let isShown = false;
+  /** It was opened as the first of the list, by nobody's move. */
+  let isFirst = false;
   /** The records left without an answer to go to the next, as they were open, the newest last. */
   let passed: RecordRef[] = [];
 
@@ -48,14 +50,17 @@ export function createQueueList() {
 
   return {
     find,
-    /** True when the open record gives way: no screen has shown it, and the list starts or stops to go by AI match or a draw. */
+    /** True when the open record gives way to the first of `next`: no screen has shown it, and it was opened as the first
+     *  of an older list, or the list starts or stops to go by AI match or a draw. */
     read(next: ListedRecord[], at: string | null, by?: RecordRef['by']): boolean {
       records = next;
       order = at;
       const turned = by !== goesBy;
       goesBy = by;
-      return turned && !isShown;
+      return !isShown && (isFirst || turned);
     },
+    /** Nobody has come to the open record yet: whatever takes its place is the first again. */
+    isUntouched: () => isFirst && !isShown,
     shown() {
       isShown = true;
     },
@@ -84,8 +89,9 @@ export function createQueueList() {
       );
     },
     pass: (record: RecordRef) => void passed.push(record),
-    opened(id: string | undefined) {
+    opened(id: string | undefined, asFirst: boolean) {
       isShown = false;
+      isFirst = asFirst;
       passed = passed.filter((record) => record.id !== id);
     },
     clear() {

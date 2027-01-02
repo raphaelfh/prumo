@@ -358,13 +358,13 @@ async function run(
   const dropped: string[] = [];
   /** After an undo without a response, only the next list read tells what Undo takes back. */
   let untold = false;
-  /** How the list on screen was ordered each time a record opened. */
+  /** How the list on screen was ordered each time it brought the open record: one that nobody has seen yet, a newer list too. */
   const openings = new Map<string, Set<boolean>>();
-  let seenTurn = 0;
+  let seen = {turn: 0, order: null as string | null};
   const seeOpening = () => {
     const {open: record, turn} = queue.snapshot();
-    if (!record || turn === seenTurn) return;
-    seenTurn = turn;
+    if (!record || (turn === seen.turn && record.order === seen.order)) return;
+    seen = {turn, order: record.order};
     const isSorted = client.getQueryData<ScreeningRecordsRead>(listKey)?.my_order_at != null;
     openings.set(record.id, (openings.get(record.id) ?? new Set()).add(isSorted));
   };
@@ -391,6 +391,7 @@ async function run(
     const {open: record, failed} = queue.snapshot();
     // Nothing is answered before its text is there.
     if (!record || !cached(record.id)) return;
+    act(() => queue.shown());
     // The field is closed while the record is about to give way to the next one; a change that was not
     // saved has its own screen.
     const writable = !queue.snapshot().leaving && (failed === null || failed.kind === 'answer');
