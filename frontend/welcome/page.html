@@ -313,9 +313,6 @@ $('.menu').onclick = (event) => { if (event.target.closest('a')) $('.menu').open
 $('.menu').addEventListener('focusout', (event) => { if (event.relatedTarget && !$('.menu').contains(event.relatedTarget)) $('.menu').open = false; });
 $('.menu').onkeydown = (event) => { if (event.key === 'Escape') { $('.menu').open = false; $('.menu summary').focus(); } };
 
-/* the sign-in page asks again even when a session is open: take that visitor to the app */
-try { if (Object.keys(localStorage).some((key) => /^sb-.+-auth-token$/.test(key))) all('a[href="/auth"]').forEach((link) => { link.href = '/'; }); } catch { /* storage is blocked */ }
-
 /* film: a link to YouTube, which plays here instead. Nothing loads from YouTube before the click */
 $('#play').onclick = (event) => {
   if (event.metaKey || event.ctrlKey || event.shiftKey) return;
