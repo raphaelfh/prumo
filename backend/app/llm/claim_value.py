@@ -59,6 +59,33 @@ def normalize_options(allowed_values: Any) -> list[dict[str, str]]:
     return [opt for opt in map(_option_item, options) if opt is not None]
 
 
+#: The answers of a signaling question, by code, in the words of the instruments.
+_SIGNALING_ANSWERS = {
+    "y": "Yes",
+    "py": "Probably yes",
+    "pn": "Probably no",
+    "n": "No",
+    "ni": "No information",
+}
+
+
+def readable_options(allowed_values: Any) -> list[dict[str, str]]:
+    """The options as the form shows them, for an export: an unlabeled signaling scale
+    (it offers both Y and N) is spelled out. Display only: ``value`` stays the stored
+    code, and whatever edits or compares a form reads the stored labels
+    (``normalize_options``). Mirrors ``readableOptions`` in
+    ``frontend/lib/extraction/options.ts``."""
+    options = normalize_options(allowed_values)
+    if not {"y", "n"} <= {o["value"].strip().lower() for o in options}:
+        return options
+    return [
+        {**o, "label": _SIGNALING_ANSWERS.get(o["value"].strip().lower(), o["label"])}
+        if o["label"] == o["value"]
+        else o
+        for o in options
+    ]
+
+
 def choice_without_options(field_type: str, allowed_values: Any) -> bool:
     """A choice question nobody can answer by choosing. The questionnaire lint, the
     publish check and the template file format all ask this one predicate; an "Other"

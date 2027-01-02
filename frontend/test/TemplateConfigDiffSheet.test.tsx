@@ -125,6 +125,31 @@ describe('TemplateConfigDiffSheet — tier groups expand to rows (D7)', () => {
 });
 
 
+describe('TemplateConfigDiffSheet — what a new required question means for published articles', () => {
+  const base: RowSeed = {id: 'r1', variant: 'field_modified', tier: 'semantic', attribute: 'is_required', before: false, after: true};
+
+  it.each<[string, RowSeed]>([
+    ['a question becomes required', base],
+    ['a required question is added', {id: 'r2', variant: 'field_added', tier: 'semantic'}],
+    ['a section with a required question is added', {id: 'r3', variant: 'entity_type_added', tier: 'semantic'}],
+  ])('says that they stay as they are when %s', async (_when, seed) => {
+    loadTemplateConfigDiff.mockResolvedValue(diffOk([seed]));
+    renderSheet();
+    expect(await screen.findByText(templateConfig.diffPublishedStay)).toBeVisible();
+  });
+
+  it.each<[string, RowSeed]>([
+    ['a question is no longer required', {...base, before: true, after: false}],
+    ['a question that may stay empty is added', {id: 'r4', variant: 'field_added', tier: 'additive'}],
+    ['a section itself is marked as required', {...base, variant: 'entity_type_modified'}],
+  ])('says nothing when %s', async (_when, seed) => {
+    loadTemplateConfigDiff.mockResolvedValue(diffOk([seed]));
+    renderSheet();
+    await group(seed.tier);
+    expect(screen.queryByText(templateConfig.diffPublishedStay)).toBeNull();
+  });
+});
+
 describe('TemplateConfigDiffSheet — recorded-work badge (D6)', () => {
   /** Every tier flagged, so only the render rule can explain one badge. */
   const FLAGGED: RowSeed[] = ONE_PER_TIER.map((seed) => ({

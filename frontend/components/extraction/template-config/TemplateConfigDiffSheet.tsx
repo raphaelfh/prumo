@@ -159,6 +159,13 @@ function rowsOf(diff: TemplateConfigDiff, tier: ChangeTier): TemplateChangeRow[]
   return diff.changes?.[tier] ?? [];
 }
 
+/** Publishing this row asks for an answer that published articles may lack. An added
+ * question or section is `semantic` exactly when it brings a required question. */
+function requiresAnswer(row: TemplateChangeRow): boolean {
+  if (row.variant === 'field_modified') return row.attribute === 'is_required' && row.after === true;
+  return row.tier === 'semantic' && (row.variant === 'field_added' || row.variant === 'entity_type_added');
+}
+
 /**
  * The row's headline. The two reorder variants deliberately do NOT share
  * a sentence: they count different populations (see the copy keys). A
@@ -324,51 +331,56 @@ function DiffBody({
   if (populated.length === 0) return <DiffNotice copyKey="diffEmpty" />;
 
   return (
-    <Accordion type="multiple" defaultValue={DEFAULT_OPEN}>
-      {populated.map((tier) => {
-        const rows = rowsOf(diff, tier);
-        return (
-          <AccordionItem
-            key={tier}
-            value={tier}
-            data-testid={`template-diff-group-${tier}`}
-          >
-            <AccordionTrigger className="px-5 py-3 text-sm hover:no-underline">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate">
-                  {t('templateConfig', TIER_COPY[tier])}
+    <>
+      {rowsOf(diff, 'semantic').some(requiresAnswer) && (
+        <p className="border-b px-5 py-3 text-[13px] leading-5">{t('templateConfig', 'diffPublishedStay')}</p>
+      )}
+      <Accordion type="multiple" defaultValue={DEFAULT_OPEN}>
+        {populated.map((tier) => {
+          const rows = rowsOf(diff, tier);
+          return (
+            <AccordionItem
+              key={tier}
+              value={tier}
+              data-testid={`template-diff-group-${tier}`}
+            >
+              <AccordionTrigger className="px-5 py-3 text-sm hover:no-underline">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate">
+                    {t('templateConfig', TIER_COPY[tier])}
+                  </span>
+                  <Badge variant="secondary" className="text-[0.6875rem]">
+                    {rows.length}
+                  </Badge>
                 </span>
-                <Badge variant="secondary" className="text-[0.6875rem]">
-                  {rows.length}
-                </Badge>
-              </span>
-            </AccordionTrigger>
-            <AccordionContent className="p-0">
-              <ul>
-                {rows.map((row) => (
-                  <DiffRow
-                    key={row.id}
-                    row={row}
-                    tier={tier}
-                    // Spec §1: additive/cosmetic are pre-approved and
-                    // semantic is expand-to-view. Only destructive is
-                    // gated, so only destructive gets a checkbox.
-                    ack={
-                      tier === 'destructive'
-                        ? {
-                            checked: acked.has(row.id),
-                            onToggle: () => onToggleAck(row.id),
-                          }
-                        : undefined
-                    }
-                  />
-                ))}
-              </ul>
-            </AccordionContent>
-          </AccordionItem>
-        );
-      })}
-    </Accordion>
+              </AccordionTrigger>
+              <AccordionContent className="p-0">
+                <ul>
+                  {rows.map((row) => (
+                    <DiffRow
+                      key={row.id}
+                      row={row}
+                      tier={tier}
+                      // Spec §1: additive/cosmetic are pre-approved and
+                      // semantic is expand-to-view. Only destructive is
+                      // gated, so only destructive gets a checkbox.
+                      ack={
+                        tier === 'destructive'
+                          ? {
+                              checked: acked.has(row.id),
+                              onToggle: () => onToggleAck(row.id),
+                            }
+                          : undefined
+                      }
+                    />
+                  ))}
+                </ul>
+              </AccordionContent>
+            </AccordionItem>
+          );
+        })}
+      </Accordion>
+    </>
   );
 }
 
