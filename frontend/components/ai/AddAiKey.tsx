@@ -11,6 +11,7 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {useAddConnection} from '@/hooks/user/useLlmConnections';
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {useWayBack} from '@/hooks/useWayBack';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
@@ -104,6 +105,8 @@ function KeyForm({projectId, providers, projectUses, onSaved, onCancel}: KeyForm
   const [name, setName] = useState('');
   const [host, setHost] = useState('');
   const id = useId();
+  // Kept here alone, so every way off the page asks.
+  useLeaveGuard([key, name, host].some((text) => text.trim() !== ''), () => false);
 
   // Whoever does not know which to take gets the one that works here.
   const suggested = projectUses?.id ?? providers.find((provider) => provider.is_default)?.id;
