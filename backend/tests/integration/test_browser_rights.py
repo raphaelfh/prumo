@@ -60,10 +60,6 @@ _ORIGIN = frozenset({"ingestion_source", "source_lineage", "sync_state"})
 # (table, right) -> why the browser holds it.
 _TABLE_WRITES = {
     ("article_files", "DELETE"): "a reviewer removes a file of an article (articlesService)",
-    ("extraction_instances", "DELETE"): (
-        "a page opened before 0126 removes an entry here, managers only by policy; "
-        "the API does it now, so the next release drops this line and the grant"
-    ),
 }
 # (table, right) -> (columns, why).
 _COLUMN_WRITES = {
