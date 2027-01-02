@@ -21,6 +21,12 @@ export function typeChangeUpdates(fieldType: string): ExtractionFieldUpdate {
   };
 }
 
+/** Whether a question of this type has what `updates` writes: options only a choice, units only a number. */
+export function fitsType(fieldType: string, updates: ExtractionFieldUpdate): boolean {
+  const cleared = new Map<string, unknown>(Object.entries(typeChangeUpdates(updates.field_type ?? fieldType)));
+  return Object.entries(updates).every(([column, value]) => !cleared.has(column) || cleared.get(column) === value);
+}
+
 /** What each column a question's edits can write holds now. */
 function columnsOf(field: GridField) {
   return {
@@ -44,12 +50,14 @@ function columnsOf(field: GridField) {
   } satisfies ExtractionFieldUpdate;
 }
 
-/** The write that puts back what `updates` is about to change. */
+/** The write that puts back what `updates` is about to change. An earlier type
+ * comes back as any new type does: without what it does not have. */
 export function undoUpdates(
   field: GridField,
   updates: ExtractionFieldUpdate,
 ): ExtractionFieldUpdate {
-  return Object.fromEntries(
-    Object.entries(columnsOf(field)).filter(([column]) => column in updates),
-  );
+  return {
+    ...('field_type' in updates ? typeChangeUpdates(field.fieldType) : {}),
+    ...Object.fromEntries(Object.entries(columnsOf(field)).filter(([column]) => column in updates)),
+  };
 }

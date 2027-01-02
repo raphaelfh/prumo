@@ -1,10 +1,19 @@
-import {render, screen, waitFor} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
 
+vi.mock('@/contexts/AuthContext', async () => {
+  const {create} = await import('zustand');
+  return {useAuth: create(() => ({session: {} as object | null}))};
+});
+
+import {useAuth} from '@/contexts/AuthContext';
+
 import {AddEntryDialog, RenameEntryDialog} from './AddEntryDialog';
+
+const session = useAuth as unknown as {setState: (next: {session: object | null}) => void};
 
 /**
  * Every repeating section is an entry group: these dialogs are what the
@@ -139,24 +148,35 @@ describe('RenameEntryDialog', () => {
     await user.click(screen.getByRole('button', {name: 'Save'}));
   }
 
-  it('rename shows duplicate-key 409 message', async () => {
-    const message = "An entry with the key 'catboost' already exists here.";
-    const onConfirm = vi
-      .fn()
-      .mockRejectedValue(new ApiError('ENTRY_KEY_DUPLICATE', message, 409));
-    await confirmRekey(onConfirm);
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.getByRole('heading', {name: /Rename model/})).toBeInTheDocument();
+  const ROLE = 'Your role in this project changed, or you are no longer in it. Ask a manager.';
+  const DUPLICATE = "An entry with the key 'catboost' already exists here.";
+  const OFFLINE = 'prumo could not be reached. Check your internet connection and try again.';
+  it.each([
+    ['a name that is taken', new ApiError('ENTRY_KEY_DUPLICATE', DUPLICATE, 409), `The model was not renamed. ${DUPLICATE}`],
+    ['an entry that is gone', new ApiError('NOT_FOUND', 'Instance abc not found', 404), 'The model was not renamed. It is no longer in this article.'],
+    ['a role that changed', new ApiError('FORBIDDEN', 'Not a reviewer of project abc', 403), `The model was not renamed. ${ROLE}`],
+    // It may have arrived all the same.
+    ['no answer', new TypeError('Failed to fetch'), OFFLINE],
+  ])('says why it was not renamed: %s', async (_name, err, shown) => {
+    await confirmRekey(vi.fn().mockRejectedValue(err));
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Model name/)).toHaveValue('CatBoost');
   });
 
-  it.each([
-    ['404', new ApiError('NOT_FOUND', 'Instance abc not found', 404)],
-    ['403', new ApiError('FORBIDDEN', 'Not a reviewer of project abc', 403)],
-    ['network', new TypeError('Failed to fetch')],
-  ])('rename shows the generic message for a %s failure', async (_name, err) => {
-    await confirmRekey(vi.fn().mockRejectedValue(err));
-    expect(await screen.findByText('Error updating model')).toBeInTheDocument();
-    expect(screen.queryByText(err.message)).toBeNull();
+  it('a name refused for want of a session stays, and the reason goes once the person is back', async () => {
+    const signedOut = 'The model was not renamed. You are signed out. Sign in to go on.';
+    session.setState({session: null});
+    await confirmRekey(vi.fn().mockRejectedValue(new ApiError('AUTH_REQUIRED', 'You are signed out. Sign in to go on.', 401)));
+    expect(await screen.findByText(signedOut)).toBeInTheDocument();
+    act(() => session.setState({session: {}}));
+    expect(screen.queryByText(signedOut)).toBeNull();
+    const key = screen.getByLabelText(/Model name/);
+    expect(key).toHaveValue('CatBoost');
+
+    await userEvent.clear(key);
+    await userEvent.type(key, 'lightgbm');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+    expect(screen.getByText('A model with this model name already exists')).toBeInTheDocument();
   });
 
   it('has no identity input on a keyless section and confirms a null key', async () => {

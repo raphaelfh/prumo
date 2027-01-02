@@ -50,6 +50,17 @@ describe('RunHeader.Breadcrumb', () => {
   });
 });
 
+it('the slot never gets narrower than the back arrow, where that is shown', () => {
+  render(
+    <RunHeader value={base}>
+      <RunHeader.Left>
+        <RunHeader.Breadcrumb onBack={vi.fn()} title="My Run" />
+      </RunHeader.Left>
+    </RunHeader>,
+  );
+  expect(screen.getByRole('navigation', { name: 'breadcrumb' })).toHaveClass('min-w-7', '[@media(pointer:coarse)]:min-w-9');
+});
+
 describe('RunHeader.Menu + RunHeader.MenuItem', () => {
   it('opens menu on trigger click and fires onSelect when a MenuItem is clicked', async () => {
     const onSelect = vi.fn();

@@ -348,29 +348,6 @@ export async function takeOverDraftLock(
 // `loadTemplateEntityTypes` this file used to export was its last caller's
 // private reload protocol and went with the B-9c2 editor migration.
 
-// --- Entity type label update ---
-
-/**
- * Update the label of an entity type (section rename) via the typed
- * rename endpoint — the label is the only client-editable attribute
- * after creation.
- * NOTE: on success the caller should show a toast using the extraction
- * 'labelUpdatedSuccess' copy key.
- */
-export async function updateEntityTypeLabel(
-  projectId: string,
-  templateId: string,
-  entityTypeId: string,
-  label: string,
-): Promise<ErrorResult<void>> {
-  return toResult(async () => {
-    await apiClient<SectionRead>(
-      `/api/v1/projects/${projectId}/templates/${templateId}/sections/${entityTypeId}`,
-      {method: 'PATCH', body: {label}},
-    ).catch(rethrowTemplateRefusal);
-  }, 'updateEntityTypeLabel');
-}
-
 // --- Section update (B-8 D5) ---
 
 /** Partial section update — provided keys only; explicit nulls are
@@ -446,12 +423,14 @@ export interface CreateSectionParams {
    * every repeating section, refused on one that does not repeat. */
   entryLabel?: string | null;
   isRequired: boolean;
+  /** The place a deleted section comes back to. */
+  sortOrder?: number;
 }
 
 /**
- * Create a root entity type via the typed endpoint. `sort_order` is
- * deliberately NOT sent: the server computes max+1 inside the INSERT,
- * killing the old read-then-write race.
+ * Create a section via the typed endpoint. A new one sends no `sort_order`:
+ * the server computes max+1 inside the INSERT, killing the old
+ * read-then-write race.
  * NOTE: caller toasts success using extraction 'sectionCreatedSuccess' copy key.
  */
 export async function createSection(
@@ -473,6 +452,7 @@ export async function createSection(
         parent_entity_type_id: params.parentEntityTypeId ?? null,
         entry_label: params.entryLabel ?? null,
         is_required: params.isRequired,
+        ...(params.sortOrder === undefined ? {} : {sort_order: params.sortOrder}),
         request_id: requestId,
       },
     ]).catch(rethrowTemplateRefusal);

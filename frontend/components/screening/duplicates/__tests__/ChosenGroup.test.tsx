@@ -77,7 +77,7 @@ describe('DuplicatesView: articles a person selected', () => {
     await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('?tab=articles'));
   });
 
-  it('Undo waits for them, and never says that they cannot be compared', async () => {
+  it('once answered they are not asked for again; Undo waits for them, and never says that they cannot be compared', async () => {
     let gate: Promise<void> | null = null;
     let isBack = () => {};
     const chosen = group('k1', ['a1']);
@@ -92,8 +92,8 @@ describe('DuplicatesView: articles a person selected', () => {
     quiet();
     press('s');
     await screen.findByText('Your answer is saved.');
-    await waitFor(() => expect(asked.length).toBeGreaterThan(1));
     await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(asked).toHaveLength(1);
 
     gate = new Promise((done) => (isBack = done));
     press('u');

@@ -29,17 +29,14 @@ export function usePendingInserts({
   projectId,
   templateId,
   entityTypes,
-  onDrained,
 }: {
   projectId: string;
   templateId: string;
   entityTypes: TemplateEntityTypeWithFields[];
-  /** Client key → server id of every row that just got its real id. */
-  onDrained: (confirmed: ReadonlyMap<string, string>) => void;
 }) {
   const [pending, setPending] = useState<PendingInsert[]>([]);
-  // Client key → server id for confirmed pending rows: the grid's focus
-  // coordinate follows the identity when the drain refetch swaps the row.
+  // Client key → server id for confirmed pending rows: the grid's focus and
+  // the panel's selection follow the identity when the list serves the row.
   const [rowIdRemaps, setRowIdRemaps] = useState<ReadonlyMap<string, string>>(new Map());
 
   const queue = useInsertTemplateField({
@@ -54,11 +51,10 @@ export function usePendingInserts({
     onFailed: (clientKey) => {
       setPending((prev) => prev.filter((p) => p.clientKey !== clientKey));
     },
-    onDrained: (confirmed) => {
+    onDrained: () => {
       // The drain invalidation awaited its refetch: confirmed rows are
       // served by the cache now — drop the optimistic copies.
       setPending((prev) => prev.filter((p) => p.serverId === null));
-      onDrained(confirmed);
     },
   });
 
@@ -114,8 +110,13 @@ export function usePendingInserts({
 
   /** Ghost-row commit: the queue resolves the collision-suffixed key
    * synchronously so the optimistic row can render at once; sort_order is
-   * provisional for display — the DB value is computed at dequeue time. */
-  const insertField = (sectionId: string, label: string) => {
+   * provisional for display — the DB value is computed at dequeue time.
+   * For a question that is added again: `changes` follow it, and it is known by its `firstLabel`. */
+  const insertField = (
+    sectionId: string,
+    label: string,
+    {changes = {}, firstLabel}: {changes?: ExtractionFieldUpdate; firstLabel?: string} = {},
+  ) => {
     const committed = entityTypes.find((et) => et.id === sectionId)?.fields ?? [];
     const baseSortOrder = committed.reduce((max, f) => Math.max(max, f.sort_order), 0);
     const sortOrder =
@@ -125,6 +126,7 @@ export function usePendingInserts({
     const {clientKey, name} = queue.enqueueInsert({
       entityTypeId: sectionId,
       label,
+      firstLabel,
       existingNames: committed.map((f) => f.name),
       baseSortOrder,
     });
@@ -140,6 +142,7 @@ export function usePendingInserts({
         overrides: {},
       },
     ]);
+    if (Object.keys(changes).length > 0) updatePending(clientKey, changes);
   };
 
   return {pendingRowIds, rowIdRemaps, withPending, pendingNames, updatePending, insertField};

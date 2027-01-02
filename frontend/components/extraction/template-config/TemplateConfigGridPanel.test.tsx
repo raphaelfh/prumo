@@ -134,7 +134,6 @@ describe('applyRetentionToFilter', () => {
  * the single commit through (plus delete). Shared across suites; no
  * panel test asserts on it. */
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn()};
 
@@ -158,7 +157,7 @@ const panel = () => (
 /** Every edit of a saved question goes through `save`. */
 const mockSave = () => {
   const save = vi.fn(async () => true);
-  vi.mocked(useFieldSaves).mockReturnValue({saves: [], save, retry: vi.fn(), undo: vi.fn()});
+  vi.mocked(useFieldSaves).mockReturnValue({saves: [], save, saveSection: vi.fn(), retry: vi.fn(), undo: vi.fn()});
   return save;
 };
 
@@ -223,10 +222,9 @@ describe('TemplateConfigGridPanel — retention wiring', () => {
     await userEvent.click(label);
     await userEvent.keyboard('Cohort type{Enter}');
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
-      {label: 'Cohort type'},
-    );
+    expect(save).toHaveBeenCalledWith([
+      {rowId: 'f1', label: 'Study design', updates: {label: 'Cohort type'}},
+    ]);
 
     // The refetch lands the new label — the row must NOT vanish.
     mockEntityTypes('Cohort type');
@@ -364,7 +362,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     // must be pruned — ONE row, no duplicate.
     mockEntityTypes([field('srv-9', 'sec', 'peso', 'Peso', 3)]);
     act(() => {
-      hookArgs.onDrained?.(new Map([['pending-1', 'srv-9']]));
+      hookArgs.onDrained?.();
     });
     rerender(panel());
     expect(screen.getAllByRole('button', {name: 'Peso'})).toHaveLength(1);
@@ -396,7 +394,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     });
     mockEntityTypes([field('srv-9', 'sec', 'peso', 'Peso', 3)]);
     act(() => {
-      hookArgs.onDrained?.(new Map([['pending-1', 'srv-9']]));
+      hookArgs.onDrained?.();
     });
     rerender(panel());
 
@@ -412,7 +410,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     await userEvent.type(screen.getByLabelText('inspectorLabelLabel'), ' 2');
     await userEvent.tab();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith({fieldId: 'srv-9', label: 'Peso'}, {label: 'Peso 2'});
+    expect(save).toHaveBeenCalledWith([{rowId: 'srv-9', label: 'Peso', updates: {label: 'Peso 2'}}]);
   });
 });
 
@@ -459,10 +457,9 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
       screen.getAllByRole('checkbox', {name: /gridRequiredToggleAria/})[0],
     );
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
-      {is_required: true},
-    );
+    expect(save).toHaveBeenCalledWith([
+      {rowId: 'f1', label: 'Study design', updates: {is_required: true}},
+    ]);
   });
 
   it('routes a Required toggle on a PENDING row through the insert queue', async () => {
@@ -494,16 +491,15 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
     );
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
-      {
+    expect(save).toHaveBeenCalledWith([
+      {rowId: 'f1', label: 'Study design', updates: {
         field_type: 'number',
         allowed_values: null,
         allow_other: false,
         other_label: null,
         other_placeholder: null,
-      },
-    );
+      }},
+    ]);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -650,10 +646,9 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
     await userEvent.keyboard('{Enter}');
 
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
-      {name: 'new_key'},
-    );
+    expect(save).toHaveBeenCalledWith([
+      {rowId: 'f1', label: 'Study design', updates: {name: 'new_key'}},
+    ]);
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox', {name: 'gridEditKeyAria'})).toBeNull();
   });

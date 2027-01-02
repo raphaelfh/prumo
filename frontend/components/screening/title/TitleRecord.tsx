@@ -137,7 +137,7 @@ function QueueRecord(props: RecordScreenProps) {
     onNext: () => (isFullText ? queue.skip() : queue.step(1)),
     onPrevious: () => queue.step(-1),
     onLookAgain: lastShown ? () => lookAgain(lastShown.articleId) : undefined,
-    onBack: goHome,
+    onBack: screen.closeSheet ?? goHome,
     onCriterion: ai.onCriterion,
     onShowNow: ai.onShowNow,
     onMarks: terms.toggleMarks,

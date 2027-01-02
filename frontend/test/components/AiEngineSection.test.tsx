@@ -20,6 +20,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {toast} from 'sonner';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {AiEngineSection} from '@/components/project/settings/AiEngineSection';
 
 const ok = <T,>(data: T) => HttpResponse.json({ok: true, data});
@@ -153,6 +154,16 @@ describe('AiEngineSection', () => {
       expect(posted).toEqual([{provider: 'openai', label: 'OpenAI', api_key: 'sk-1', base_url: null, allowed_models: []}]);
       await waitFor(() => expect(screen.queryByText(t('aiKey', 'missing'))).toBeNull());
       expect(await screen.findByRole('list', {name: t('aiKey', 'projectTitle')})).toHaveTextContent('OpenAI');
+    });
+
+    it('a key that is typed holds the page until it is saved or given up, and is kept nowhere', async () => {
+      const holds = () => useLeaveGuardStore.getState().pages.length;
+      renderSection();
+      await userEvent.type(await screen.findByLabelText('Key'), 'sk-typed');
+      expect(holds()).toBe(1);
+      expect(JSON.stringify({...localStorage}) + JSON.stringify({...sessionStorage})).not.toContain('sk-typed');
+      await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(holds()).toBe(0);
     });
 
     it('a reviewer learns that they can add one or ask a manager', async () => {

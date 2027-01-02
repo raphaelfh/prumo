@@ -57,6 +57,16 @@ describe('a create whose answer is lost', () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it.each([
+    ['the next try', ['lost', 'lost', 401, 200]],
+    ['the one that goes by itself', ['lost', 429, 200]],
+  ] as const)('keeps its id when the server said no to %s: the lost one may have arrived', async (_what, list) => {
+    answers(...list);
+    for (let refused = ids.length; refused < list.length; refused = ids.length) await create('f').catch(() => null);
+    expect(ids).toHaveLength(list.length);
+    expect(new Set(ids).size).toBe(1);
+  });
+
   it('keeps its id after an error of the server, which may have come too late', async () => {
     answers(503, 200);
     await expect(create('d')).rejects.toThrow();

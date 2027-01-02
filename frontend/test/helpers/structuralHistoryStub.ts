@@ -21,6 +21,7 @@ export function stubStructuralHistory(
     push: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
+    clear: vi.fn(),
     ...overrides,
   };
 }

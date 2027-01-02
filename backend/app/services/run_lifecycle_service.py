@@ -236,6 +236,8 @@ class RunLifecycleService:
         target = (
             target_stage.value if isinstance(target_stage, ExtractionRunStage) else target_stage
         )
+        if target in (ExtractionRunStage.CONSENSUS.value, ExtractionRunStage.FINALIZED.value):
+            await hold_run_for_work(self.db, run_id, ends_answering=True)
         # Lock the row for the duration of the transaction so two concurrent
         # callers cannot both pass the precondition check and silently
         # overwrite each other's transition.
@@ -314,7 +316,7 @@ class RunLifecycleService:
         it was. Refused while somebody else can answer, or did before they left
         (``others_on_runs``): their work is compared first.
         """
-        await hold_run_for_work(self.db, run_id)
+        await hold_run_for_work(self.db, run_id, ends_answering=True)
         run = await load_run_for_update(self.db, run_id)
         if run is None:
             raise ValueError(RUN_NOT_FOUND_MESSAGE)
@@ -356,6 +358,7 @@ class RunLifecycleService:
         (mark ready → start consensus → approve) mirrors extraction; only the
         required-field completeness gate stays extraction-only (ADR-0009).
         """
+        await hold_run_for_work(self.db, run_id, ends_answering=True)
         run = await load_run_for_update(self.db, run_id)
         if run is None:
             raise ValueError(RUN_NOT_FOUND_MESSAGE)

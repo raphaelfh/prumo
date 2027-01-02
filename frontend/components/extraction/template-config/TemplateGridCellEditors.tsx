@@ -3,7 +3,7 @@ import {useState} from 'react';
 import {Input} from '@/components/ui/input';
 import {t} from '@/lib/copy';
 
-import {useTypedCell} from './useTypedCell';
+import {useTypedCell, type CommitVia} from './useTypedCell';
 
 /**
  * Inline editor for a text cell — the compiler-safe recipe (plan Global
@@ -14,32 +14,35 @@ import {useTypedCell} from './useTypedCell';
  * rename input to preserve the 30px rows.
  */
 export function TextCellEditor({
-  initialValue,
-  selectOnFocus,
+  value,
+  seed,
   ariaLabel,
   onCommit,
   onCancel,
 }: {
-  initialValue: string;
-  selectOnFocus: boolean;
+  value: string;
+  /** The key that opened the editor and replaces `value`; null when it opens on `value`. */
+  seed: string | null;
   ariaLabel: string;
-  onCommit: (draft: string, via: 'enter' | 'blur') => void;
+  onCommit: (draft: string, via: CommitVia) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState(initialValue);
-  const {onBlur} = useTypedCell(draft.trim() !== initialValue, () => onCommit(draft, 'blur'));
+  const [draft, setDraft] = useState(seed ?? value);
+  const {onBlur, settle} = useTypedCell(draft.trim() !== value, (via) => onCommit(draft, via));
   return (
     <Input
       value={draft}
       autoFocus
       aria-label={ariaLabel}
       onFocus={(event) => {
-        if (selectOnFocus) event.currentTarget.select();
+        // Coming back to a text already typed does not put it up for replacing.
+        if (draft === value) event.currentTarget.select();
       }}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
           event.preventDefault();
+          settle();
           onCommit(draft, 'enter');
         }
         if (event.key === 'Escape') {
@@ -47,6 +50,7 @@ export function TextCellEditor({
           // panel's Esc listener would also clear the search/selection.
           event.preventDefault();
           event.stopPropagation();
+          settle();
           onCancel();
         }
       }}
@@ -76,11 +80,11 @@ export function SectionRenameEditor({
   rowId: string;
   spanCols: string;
   tabIndex: 0 | -1;
-  onCommit: (draft: string, via: 'enter' | 'blur') => void;
+  onCommit: (draft: string, via: CommitVia) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initialValue);
-  const {onBlur} = useTypedCell(draft.trim() !== initialValue, () => onCommit(draft, 'blur'));
+  const {onBlur, settle} = useTypedCell(draft.trim() !== initialValue, (via) => onCommit(draft, via));
   return (
     <Input
       value={draft}
@@ -93,12 +97,14 @@ export function SectionRenameEditor({
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
           event.preventDefault();
+          settle();
           onCommit(draft, 'enter');
         }
         if (event.key === 'Escape') {
           // Rung 1 belongs to the editor (see TextCellEditor).
           event.preventDefault();
           event.stopPropagation();
+          settle();
           onCancel();
         }
       }}

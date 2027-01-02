@@ -564,6 +564,7 @@ describe('what the server says about a record', () => {
 
   it('an open record that is gone is said once, and the next loads', () => {
     queue.seen(server.read('r1'));
+    queue.shown();
     server.byOthers.add('r1');
     list();
     expect(queue.snapshot()).toMatchObject({open: {id: 'r2'}, notice: {kind: 'gone', record: {id: 'r1'}}});

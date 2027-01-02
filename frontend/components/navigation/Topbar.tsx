@@ -36,7 +36,7 @@ const WIDE_START = 'shrink-0 -mr-1 @[31rem]/headerbar:mr-0 @[31rem]/headerbar:w-
 /**
  * The left slot's width beside views, so that they start at a fixed place: it
  * depends on the window, the bar and the sidebar, never on a text or the active
- * view. `usual` may shrink when Save appears on a full row; its window variants
+ * view, except on a phone (`narrowStart`). `usual` may shrink when Save appears on a full row; its window variants
  * are stacked on the container ones, so they win.
  * `wide` (Screening) never shrinks: only some of its views have a panel toggle,
  * so shrinking would slide the tabs. It follows the bar alone, which a docked
@@ -45,8 +45,8 @@ const WIDE_START = 'shrink-0 -mr-1 @[31rem]/headerbar:mr-0 @[31rem]/headerbar:w-
  */
 const VIEWS_START = {
   usual: {
-    open: 'shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 lg:@[37.5rem]/headerbar:w-48',
-    closed: 'shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 xl:@[37.5rem]/headerbar:w-80',
+    open: 'shrink-[99999] @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 lg:@[37.5rem]/headerbar:w-48',
+    closed: 'shrink-[99999] @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 xl:@[37.5rem]/headerbar:w-80',
   },
   wide: {
     open: `${WIDE_START} @[62.5rem]/headerbar:w-48`,
@@ -57,11 +57,12 @@ const VIEWS_START = {
 /**
  * The same slot on a phone. Screening's views have a count and Setup beside them: its crumb is only
  * read out, and the slot holds the menu button, and the way back's icon when there is one, with no
- * pixel to spare at 390 on touch.
+ * pixel to spare at 390 on touch. The others are as wide as the section's name, and give way before
+ * the switch does, down to the 36% that a short name gets too.
  */
 function narrowStart(section: string, hasBack: boolean): string {
   if (hasWideViews(section)) return hasBack ? 'w-[4.875rem] gap-0 @[31rem]/headerbar:gap-2' : 'w-auto';
-  return 'w-[36%]';
+  return 'min-w-[36%]';
 }
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {

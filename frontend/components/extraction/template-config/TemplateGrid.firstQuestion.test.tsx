@@ -31,11 +31,11 @@ const question = (id: string, fieldType: string, options: string[] | null) => ({
   sort_order: 1,
 });
 
-const REFUSED = {clientKey: 'k1', sectionId: 'sec', label: 'Country', reason: 'No connection.'};
+const REFUSED = {clientKey: 'k1', sectionId: 'sec', label: 'Country', firstLabel: 'Country', changes: {}, requestId: null, reason: 'No connection.'};
 
 function renderGrid(
   sections: GridSection[],
-  unsavedFieldIds?: ReadonlySet<string>,
+  unsavedRowIds?: ReadonlySet<string>,
   refused?: ComponentProps<typeof TemplateGrid>['refused'],
 ) {
   const onInsertField = vi.fn();
@@ -60,7 +60,7 @@ function renderGrid(
         showKeyColumn={false}
         showOptionsColumn={false}
         isFiltering={false}
-        unsavedFieldIds={unsavedFieldIds}
+        unsavedRowIds={unsavedRowIds}
         refused={refused}
       />
     </TooltipProvider>,
@@ -88,23 +88,22 @@ describe('TemplateGrid and a question that was not added', () => {
   const sections = buildTemplateTree([section('sec', 'Study information', 1)], [question('f1', 'text', null)]);
 
   it('keeps the text in its field with the reason, and sends it again', async () => {
-    const refused = {questions: [REFUSED], onChange: vi.fn(), onDrop: vi.fn()};
-    const {onInsertField} = renderGrid(sections, undefined, refused);
+    const refused = {questions: [REFUSED], onChange: vi.fn(), onRetry: vi.fn(), onDrop: vi.fn()};
+    renderGrid(sections, undefined, refused);
     expect(screen.getByRole('textbox', {name: 'New question'})).toHaveValue('Country');
     expect(screen.getByRole('alert')).toHaveTextContent('No connection.');
     await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
-    expect(refused.onDrop).toHaveBeenCalledWith(REFUSED);
-    expect(onInsertField).toHaveBeenCalledWith('sec', 'Country');
+    expect(refused.onRetry).toHaveBeenCalledExactlyOnceWith(REFUSED);
   });
 
   it('can be changed or removed', async () => {
-    const refused = {questions: [REFUSED], onChange: vi.fn(), onDrop: vi.fn()};
-    const {onInsertField} = renderGrid(sections, undefined, refused);
+    const refused = {questions: [REFUSED], onChange: vi.fn(), onRetry: vi.fn(), onDrop: vi.fn()};
+    renderGrid(sections, undefined, refused);
     await userEvent.type(screen.getByRole('textbox', {name: 'New question'}), 's');
     expect(refused.onChange).toHaveBeenCalledWith({...REFUSED, label: 'Countrys'});
     await userEvent.click(screen.getByRole('button', {name: 'Remove this question'}));
     expect(refused.onDrop).toHaveBeenCalledWith(REFUSED);
-    expect(onInsertField).not.toHaveBeenCalled();
+    expect(refused.onRetry).not.toHaveBeenCalled();
   });
 });
 

@@ -15,8 +15,26 @@ export const withFieldChange = (rows: Rows, fieldId: string, updates: Extraction
     fields.map((field) => (field.id === fieldId ? {...field, ...updates} : field)),
   );
 
-export const withoutField = (rows: Rows, fieldId: string): Rows =>
-  mapFields(rows, (fields) => fields.filter((field) => field.id !== fieldId));
+/** Whether the form has this question or section. */
+export const hasRow = (rows: Rows, rowId: string): boolean =>
+  rows.some(({id, fields}) => id === rowId || fields.some((field) => field.id === rowId));
+
+/** A question, or a section with all that goes with it: its questions, and the sections inside. */
+export function rowsUnder(rows: Rows, rowId: string): Set<string> {
+  const inside = (parentId: string): string[] =>
+    rows
+      .filter((section) => section.parent_entity_type_id === parentId)
+      .flatMap(({id}) => [id, ...inside(id)]);
+  const sections = new Set([rowId, ...inside(rowId)]);
+  const questions = rows.filter(({id}) => sections.has(id)).flatMap(({fields}) => fields.map(({id}) => id));
+  return new Set([...sections, ...questions]);
+}
+
+export const withoutRows = (rows: Rows, rowIds: ReadonlySet<string>): Rows =>
+  mapFields(
+    rows.filter(({id}) => !rowIds.has(id)),
+    (fields) => fields.filter(({id}) => !rowIds.has(id)),
+  );
 
 /** Puts new questions in their sections; one the list has already is left as it was read. */
 export function withNewFields(rows: Rows, added: readonly ExtractionField[]): Rows {

@@ -17,7 +17,14 @@
  * replaced. The whole-draft rewind that a real history would compete with
  * already exists and is honest about its granularity: Discard.
  *
- * `push` retires the redo branch, the usual editor semantics: a fresh edit
+ * `push` takes the edit while it is still on its way: the slot is its own
+ * once it is stored, in the order the edits were made, and an Undo pressed
+ * meanwhile waits for it, so it always takes back what was done last. The
+ * Undo of a message takes back the step the message names, whatever was
+ * done since: a press on it takes the focus out of a box first, and what was
+ * typed there is then an edit of its own.
+ *
+ * It also retires the redo branch, the usual editor semantics: a fresh edit
  * makes the previously-undone one unreachable rather than leaving a
  * redo that would re-apply an edit the manager has since diverged from.
  *
@@ -35,7 +42,12 @@ import {toast} from 'sonner';
 
 import {t} from '@/lib/copy';
 
-/** The ONE toast slot for the whole Configuration surface. */
+/** What a dispatch came to: the step that reverses it; null when its target is
+ * gone; false when it did not work and the same step can be pressed again. */
+export type StepResult = StructuralStep | null | false;
+
+/** The ONE toast slot for the whole Configuration surface. One that was closed is not
+ * opened again: the library closes it a frame later, with what it shows by then. */
 export const STRUCTURAL_UNDO_TOAST_ID = 'template-config-structural-undo';
 
 export interface StructuralStep {
@@ -46,25 +58,28 @@ export interface StructuralStep {
   /**
    * Performs the write and resolves the step that reverses it.
    *
-   * Resolves null when the write was refused or the target no longer
-   * exists; the slot then empties rather than offering a button that
-   * dispatches against a ghost. Callers own their own error toast — this
-   * layer never invents one.
+   * On null the slot empties rather than offering a button that dispatches
+   * against a ghost; on false the step keeps its place, or what it gives
+   * back could be lost for one dropped connection. Callers own their own
+   * error toast — this layer never invents one.
    */
-  apply: () => Promise<StructuralStep | null>;
+  apply: () => Promise<StepResult>;
 }
 
 export interface StructuralHistory {
   undoStep: StructuralStep | null;
   redoStep: StructuralStep | null;
-  /** A dispatch is in flight; both buttons disable until it lands. */
+  /** A dispatch is in flight, or waits for an edit; both buttons disable until it lands. */
   busy: boolean;
-  /** Register the step that undoes a just-completed edit. It is announced,
-   * unless `quiet`: an edit the person watched happen needs no message over
-   * the pane they are working in, and the toolbar's Undo is there. */
-  push: (step: StructuralStep, options?: {quiet: boolean}) => void;
+  /** Registers an edit: it resolves to the step that undoes it, or to null
+   * when it was refused. It is announced, unless `quiet`: an edit the person
+   * watched happen needs no message over the pane they are working in, and
+   * the toolbar's Undo is there. */
+  push: (edit: Promise<StepResult>, options?: {quiet: boolean}) => void;
   undo: () => void;
   redo: () => void;
+  /** The form went back to another version: no step fits it, those on their way included. */
+  clear: () => void;
 }
 
 interface Slot {
@@ -91,46 +106,111 @@ export function useStructuralHistory(): StructuralHistory {
   const ref = useRef<Slot>(EMPTY);
   const [slot, setSlot] = useState<Slot>(EMPTY);
 
+  /** The edits on their way: resolves to the step of the last one. Null while there are none. */
+  const coming = useRef<Promise<StepResult> | null>(null);
+  /** One more each time the slot is cleared: what started before it registers nothing. */
+  const cleared = useRef(0);
+
   const commit = useCallback((next: Slot) => {
     ref.current = next;
     setSlot(next);
   }, []);
 
-  const dispatch = useCallback(
-    (direction: 'undo' | 'redo') => {
-      const step = ref.current[direction];
+  const closed = useRef(0);
+  const messageId = useCallback(() => `${STRUCTURAL_UNDO_TOAST_ID}-${closed.current}`, []);
+  const closeMessage = useCallback(() => {
+    toast.dismiss(messageId());
+    closed.current += 1;
+  }, [messageId]);
+
+  const run = useCallback(
+    (direction: 'undo' | 'redo', named?: StructuralStep) => {
+      const left = ref.current[direction];
+      const step = named ?? left;
       if (!step || ref.current.busy) return;
       const opposite = direction === 'undo' ? 'redo' : 'undo';
       // The consumed side empties BEFORE the write lands: the button must
-      // not stay armed while its own dispatch is in flight.
-      commit({...ref.current, [direction]: null, busy: true});
-      toast.dismiss(STRUCTURAL_UNDO_TOAST_ID);
-      void step.apply().then((inverse) => {
-        commit({...ref.current, [opposite]: inverse, busy: false});
+      // not stay armed while its own dispatch is in flight. An edit made
+      // after the step of a message keeps its place.
+      commit({...ref.current, [direction]: left === step ? null : left, busy: true});
+      closeMessage();
+      const startedAt = cleared.current;
+      const held = ref.current.undo;
+      void step.apply().then((result) => {
+        if (startedAt !== cleared.current) return;
+        if (result !== false) {
+          commit({...ref.current, [opposite]: result, busy: false});
+          return;
+        }
+        // Not done: the step is there again, unless an edit made meanwhile took the slot.
+        const isFree = ref.current.undo === held;
+        commit({...ref.current, ...(isFree ? {[direction]: left ?? step} : {}), busy: false});
       });
     },
-    [commit],
+    [commit, closeMessage],
+  );
+
+  const dispatch = useCallback(
+    (direction: 'undo' | 'redo') => {
+      if (coming.current === null || ref.current.busy) {
+        run(direction);
+        return;
+      }
+      commit({...ref.current, busy: true});
+      closeMessage();
+      const startedAt = cleared.current;
+      void coming.current.then((last) => {
+        if (startedAt !== cleared.current) return;
+        commit({...ref.current, busy: false});
+        // Refused: what was done last is not there to take back.
+        if (last) run(direction);
+      });
+    },
+    [commit, closeMessage, run],
   );
 
   const undo = useCallback(() => dispatch('undo'), [dispatch]);
   const redo = useCallback(() => dispatch('redo'), [dispatch]);
 
-  const push = useCallback(
-    (step: StructuralStep, {quiet} = {quiet: false}) => {
+  const arm = useCallback(
+    (step: StructuralStep, quiet: boolean) => {
       commit({...ref.current, undo: step, redo: null});
-      if (quiet) {
-        // An older message's Undo would now act on this step.
-        toast.dismiss(STRUCTURAL_UNDO_TOAST_ID);
-        return;
-      }
+      if (quiet) return;
+      const id = messageId();
       toast(step.label, {
-        id: STRUCTURAL_UNDO_TOAST_ID,
+        id,
         duration: 6000,
-        action: {label: t('templateConfig', 'undoAction'), onClick: undo},
+        action: {
+          label: t('templateConfig', 'undoAction'),
+          // A closed message can be pressed until it has faded.
+          onClick: () => {
+            if (id === messageId()) run('undo', step);
+          },
+        },
       });
     },
-    [commit, undo],
+    [commit, messageId, run],
   );
 
-  return {undoStep: slot.undo, redoStep: slot.redo, busy: slot.busy, push, undo, redo};
+  const push = useCallback(
+    (edit: Promise<StepResult>, {quiet} = {quiet: false}) => {
+      const startedAt = cleared.current;
+      const last = Promise.all([edit, coming.current]).then(([step]) => {
+        if (step && startedAt === cleared.current) arm(step, quiet);
+        if (coming.current === last) coming.current = null;
+        return step;
+      });
+      coming.current = last;
+    },
+    [arm],
+  );
+
+  const clear = useCallback(() => {
+    cleared.current += 1;
+    coming.current = null;
+    commit(EMPTY);
+    closeMessage();
+  }, [commit, closeMessage]);
+
+  return {undoStep: slot.undo, redoStep: slot.redo, busy: slot.busy, push, undo, redo, clear};
 }

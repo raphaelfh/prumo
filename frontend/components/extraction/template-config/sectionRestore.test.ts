@@ -12,7 +12,7 @@
  */
 import {describe, expect, it, vi} from 'vitest';
 
-import {captureSection, replaySection} from './sectionRestore';
+import {captureSection, replaySection, type ReplayProgress} from './sectionRestore';
 import type {TemplateEntityTypeWithFields} from '@/hooks/extraction/useTemplateEntityTypes';
 
 const GROUP = {
@@ -50,6 +50,7 @@ const GROUP = {
       validation_schema: {minLength: 2},
       analysis_role: 'estimate',
       measure: 'c-statistic',
+      is_entity_key: true,
       sort_order: 0,
     },
   ],
@@ -177,6 +178,7 @@ describe('captureSection', () => {
 });
 
 describe('replaySection', () => {
+  const fresh = (): ReplayProgress => ({sections: new Map(), fields: new Set()});
   function deps(overrides: Partial<Parameters<typeof replaySection>[1]> = {}) {
     return {
       createSection: vi.fn(async (_params: {parentEntityTypeId?: string | null}) => ({
@@ -199,7 +201,7 @@ describe('replaySection', () => {
       return {ok: true, data: {id: `new-${params.name}`}};
     });
 
-    const restoredRootId = await replaySection(snapshot, d);
+    const restoredRootId = await replaySection(snapshot, d, fresh());
 
     // The ROOT's new id comes back — Redo has no other handle on rows
     // that were re-created rather than un-tombstoned.
@@ -219,7 +221,7 @@ describe('replaySection', () => {
       data: {id: `new-${params.name}`},
     }));
 
-    await replaySection(snapshot, d);
+    await replaySection(snapshot, d, fresh());
 
     const targets = vi
       .mocked(d.insertField)
@@ -235,7 +237,7 @@ describe('replaySection', () => {
       data: {id: `new-${params.name}`},
     }));
 
-    await replaySection(snapshot, d);
+    await replaySection(snapshot, d, fresh());
 
     expect(d.insertField).toHaveBeenCalledWith({
       entity_type_id: 'new-models',
@@ -256,6 +258,7 @@ describe('replaySection', () => {
       allows_no_information: true,
       analysis_role: 'estimate',
       measure: 'c-statistic',
+      is_entity_key: true,
       validation_schema: {minLength: 2},
       sort_order: 0,
     });
@@ -286,7 +289,7 @@ describe('replaySection', () => {
     const snapshot = captureSection([legacy], 'sel')!;
     const d = deps();
 
-    await replaySection(snapshot, d);
+    await replaySection(snapshot, d, fresh());
 
     expect(vi.mocked(d.insertField).mock.calls[0][0].allowed_values).toEqual([
       {value: 'Yes', label: 'Yes'},
@@ -304,7 +307,7 @@ describe('replaySection', () => {
       error: new Error('nope'),
     } as never);
 
-    expect(await replaySection(snapshot, d)).toBeNull();
+    expect(await replaySection(snapshot, d, fresh())).toBeNull();
     expect(d.insertField).not.toHaveBeenCalled();
   });
 
@@ -316,7 +319,26 @@ describe('replaySection', () => {
       error: new Error('nope'),
     } as never);
 
-    expect(await replaySection(snapshot, d)).toBeNull();
+    expect(await replaySection(snapshot, d, fresh())).toBeNull();
+  });
+
+  it('goes on from where it failed: nothing is made twice', async () => {
+    const snapshot = captureSection(TREE, 'grp')!;
+    const d = deps();
+    vi.mocked(d.createSection).mockImplementation(async (params) => ({ok: true, data: {id: `new-${params.name}`}}));
+    vi.mocked(d.insertField).mockResolvedValueOnce({ok: true, data: {}}).mockResolvedValueOnce({ok: false, error: new Error('nope')});
+    const progress = fresh();
+
+    expect(await replaySection(snapshot, d, progress)).toBeNull();
+    expect(await replaySection(snapshot, d, progress)).toBe('new-models');
+    expect(vi.mocked(d.createSection).mock.calls.map(([params]) => params.name)).toEqual(['models', 'performance', 'calibration']);
+    expect(vi.mocked(d.insertField).mock.calls.map(([payload]) => payload.name)).toEqual(['model_name', 'auc', 'auc']);
+  });
+
+  it('asks for the place that each section had', async () => {
+    const d = deps();
+    await replaySection(captureSection(TREE, 'grp')!, d, fresh());
+    expect(vi.mocked(d.createSection).mock.calls.map(([params]) => params.sortOrder)).toEqual([0, 1, 0]);
   });
 
   it('posts the fallback noun for a legacy repeating section whose row carried none', async () => {
@@ -335,7 +357,7 @@ describe('replaySection', () => {
     const snapshot = captureSection([legacy], 'legacy')!;
     const d = deps();
 
-    await replaySection(snapshot, d);
+    await replaySection(snapshot, d, fresh());
 
     expect(d.createSection).toHaveBeenCalledWith(
       expect.objectContaining({cardinality: 'many', entryLabel: 'entry'}),

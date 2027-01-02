@@ -2,7 +2,6 @@ import {useRef} from 'react';
 import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -29,6 +28,7 @@ import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 
 import {ACTIONS_CELL, AI_CELL, ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
+import {NotSavedMark} from './templateConfigAtoms';
 import {TextCellEditor} from './TemplateGridCellEditors';
 import {
   FIELD_TYPE_OPTIONS,
@@ -36,6 +36,7 @@ import {
   type GridField,
   type TemplateMatchHint,
 } from './templateTree';
+import type {CommitVia} from './useTypedCell';
 
 /** Columns that edit inline as free text. */
 export type TextCellColumn = 'label' | 'key';
@@ -151,7 +152,7 @@ export function FieldRow({
   dragLocked: DragLockReason | null;
   /** The ⋯ menu's Move up/down/to-section items (B-6 T7). */
   move: FieldRowMoveActions;
-  onEditorCommit: (column: TextCellColumn, draft: string, via: 'enter' | 'blur') => void;
+  onEditorCommit: (column: TextCellColumn, draft: string, via: CommitVia) => void;
   onEditorCancel: () => void;
   onToggleRequired: (isRequired: boolean) => void;
   onChangeType: (fieldType: string) => void;
@@ -213,7 +214,7 @@ export function FieldRow({
       </Tooltip>
       <td
         role="gridcell"
-        className={cn('min-w-0 px-2', indent, ringClass(focus, rowId, ['label']))}
+        className={cn('min-w-0 px-2', indent, editing?.column !== 'label' && ringClass(focus, rowId, ['label']))}
       >
         {/* The roving target is the button, not the td: Enter/Space select
             natively; a second click / Enter / F2 / typing swaps it for the
@@ -224,8 +225,8 @@ export function FieldRow({
             would also hit whatever the row bound behind it. */}
         {editing?.column === 'label' ? (
           <TextCellEditor
-            initialValue={editing.seed ?? field.label}
-            selectOnFocus={editing.seed === null}
+            value={field.label}
+            seed={editing.seed}
             ariaLabel={t('extraction', 'gridEditLabelAria')}
             onCommit={(draft, via) => onEditorCommit('label', draft, via)}
             onCancel={onEditorCancel}
@@ -251,19 +252,15 @@ export function FieldRow({
           >
             <span
               className={cn(
-                'truncate',
+                // A finger opens no tooltip: on touch the whole name stands in the row.
+                'truncate [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:wrap-break-word',
                 (field.isRequired || selected) && 'font-medium',
                 selected && 'text-foreground',
               )}
             >
               {field.label}
             </span>
-            {unsaved && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-destructive">
-                <AlertTriangle className="size-3" aria-hidden />
-                {t('templateConfig', 'changeNotSavedMark')}
-              </span>
-            )}
+            {unsaved && <NotSavedMark />}
             {hintKey && (
               <span className="shrink-0 text-[11px] text-muted-foreground">
                 · {t('extraction', hintKey)}
@@ -284,13 +281,13 @@ export function FieldRow({
           }
           className={cn(
             'max-w-[160px] truncate px-2 font-mono text-[11px] text-muted-foreground',
-            ringClass(focus, rowId, ['key']),
+            editing?.column !== 'key' && ringClass(focus, rowId, ['key']),
           )}
         >
           {editing?.column === 'key' ? (
             <TextCellEditor
-              initialValue={editing.seed ?? field.key}
-              selectOnFocus={editing.seed === null}
+              value={field.key}
+              seed={editing.seed}
               ariaLabel={t('extraction', 'gridEditKeyAria')}
               onCommit={(draft, via) => onEditorCommit('key', draft, via)}
               onCancel={onEditorCancel}
@@ -406,9 +403,13 @@ export function FieldRow({
           data-cell-row={rowId}
           data-cell-cols="sparkle"
           tabIndex={rovingTabIndex(focus, rowId, ['sparkle'])}
-          icon={field.hasAiInstruction ? (
-            <Sparkles className="text-primary" aria-hidden />
-          ) : null}
+          icon={
+            <Sparkles
+              // With nothing written the button shows itself by its hover. Touch has none, so there it is faint.
+              className={field.hasAiInstruction ? 'text-primary' : 'hidden text-muted-foreground/50 [@media(pointer:coarse)]:block'}
+              aria-hidden
+            />
+          }
         />
       </td>
       <td

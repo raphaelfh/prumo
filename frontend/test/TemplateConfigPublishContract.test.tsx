@@ -19,7 +19,7 @@ vi.mock('@/services/templateService', async () => {
   return templateServiceMock();
 });
 vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), {error: vi.fn(), success: vi.fn(), info: vi.fn()}),
+  toast: Object.assign(vi.fn(), {error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn()}),
 }));
 
 import {toast} from 'sonner';
@@ -29,6 +29,7 @@ import {extraction, templateConfig} from '@/lib/copy';
 
 import {
   loadTemplateConfigDiff,
+  loadTemplateConfigStatus,
   republishTemplateVersion,
 } from './mocks/templateService';
 
@@ -75,23 +76,26 @@ function diffOk(rows: RowSeed[], fingerprint = 'fp-1') {
   };
 }
 
-function renderSheet() {
+function renderSheet(version: number | null = 1) {
+  const onClose = vi.fn();
   const queryClient = new QueryClient({
     defaultOptions: {queries: {retry: false}},
   });
   const wrapper = ({children}: {children: ReactNode}) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return render(
+  render(
     <TemplateConfigDiffSheet
       projectId="p1"
       templateId="t1"
-      onClose={vi.fn()}
+      version={version}
+      onClose={onClose}
       blockers={[]}
       onShowInGrid={vi.fn()}
     />,
     {wrapper},
   );
+  return {onClose};
 }
 
 beforeEach(() => {
@@ -192,6 +196,58 @@ describe('TemplateConfigDiffSheet — the publish contract (B-9b2b)', () => {
     await waitFor(() =>
       expect(toast.info).toHaveBeenCalledWith(templateConfig.publishNoteNotRecorded),
     );
+  });
+});
+
+describe('TemplateConfigDiffSheet — a publish whose answer is lost', () => {
+  const LOST = {ok: false, error: new Error('Failed to fetch')};
+  const status = (active_version: number, has_pending_changes: boolean) =>
+    loadTemplateConfigStatus.mockResolvedValue({ok: true, data: {active_version, has_pending_changes}});
+  async function publishWithNote() {
+    loadTemplateConfigDiff.mockResolvedValue(diffOk([]));
+    const sheet = renderSheet(1);
+    await userEvent.type(await screen.findByLabelText(templateConfig.publishNoteLabel), 'why');
+    await userEvent.click(screen.getByRole('button', {name: extraction.configPublishButton}));
+    return sheet;
+  }
+
+  it('says which version was stored, and closes', async () => {
+    republishTemplateVersion.mockResolvedValue(LOST);
+    status(2, false);
+    const {onClose} = await publishWithNote();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Published v2');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the version did not move', () => status(1, true)],
+    ['the version cannot be read either', () => loadTemplateConfigStatus.mockResolvedValue(LOST)],
+  ])('says that no answer came, and stays with the note, when %s', async (_when, answer) => {
+    republishTemplateVersion.mockResolvedValue(LOST);
+    answer();
+    const {onClose} = await publishWithNote();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(templateConfig.errors_publishNoAnswer));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(templateConfig.publishNoteLabel)).toHaveValue('why');
+  });
+
+  it('pressed again, it names the version the first press stored, with its note', async () => {
+    republishTemplateVersion.mockResolvedValueOnce(LOST).mockResolvedValueOnce({
+      ok: true,
+      data: {version_id: 'v2', version: 2, changed: false, repinned_run_count: 0},
+    });
+    loadTemplateConfigStatus.mockResolvedValue(LOST);
+    await publishWithNote();
+    const publish = screen.getByRole('button', {name: extraction.configPublishButton});
+    await waitFor(() => expect(publish).toBeEnabled());
+    await userEvent.click(publish);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Published v2'));
+    expect(toast.info).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 /** A person's own sorted list: a new one changes what comes next, never what is on screen. */
-import {describe, expect, it} from 'vitest';
+import {beforeEach, describe, expect, it} from 'vitest';
 
 import {
   list,
@@ -20,7 +20,50 @@ setUpAnswerServer();
 
 const ahead = () => queue.snapshot().ahead.map(({id}) => id);
 
+describe('nobody has come to the open record yet', () => {
+  it('the first of the newest list is open, and the list is the same read again', () => {
+    sort('A', 'r9', 'r5');
+    expect(open()).toBe('r9');
+    const {turn} = queue.snapshot();
+    list();
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r9'}, turn});
+    sort('B', 'r5', 'r9');
+    expect(open()).toBe('r5');
+  });
+
+  it('full texts that come one by one: Start opens the first of the list, also after one left it and came back', () => {
+    const listed = (...ids: string[]) =>
+      queue.list({
+        records: ids.map((id) => ({...ref(id), awaitsMe: true, queued: true})),
+        order: null,
+        undoable: null,
+        started: true,
+        begun: queue.mark(),
+      });
+    listed();
+    expect(open()).toBeNull();
+    listed('r5');
+    listed('r3', 'r5');
+    expect(open()).toBe('r3');
+    listed('r5', 'r8');
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r5'}, notice: null});
+    listed('r3', 'r5', 'r8');
+    expect(open()).toBe('r3');
+    queue.shown();
+    listed('r1', 'r3', 'r5', 'r8');
+    expect(open()).toBe('r3');
+  });
+
+  it('a record the person went to stays, though it has not been read yet', () => {
+    queue.step(1);
+    sort('A', 'r9');
+    expect(open()).toBe('r2');
+  });
+});
+
 describe('a new order arrives', () => {
+  beforeEach(() => queue.shown());
+
   it('the open record stays, with its note, and the next is the first of the new list', async () => {
     press('exclude');
     await pass(300);
@@ -187,6 +230,8 @@ describe('K after a new order', () => {
 });
 
 describe('the mark of an answer', () => {
+  beforeEach(() => queue.shown());
+
   it('the record open when the first order arrives sends none, the next one does', async () => {
     sort('A', 'r9', 'r5');
     press('exclude');

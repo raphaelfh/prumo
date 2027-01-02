@@ -13,7 +13,6 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {from: () => ({select: () => ({eq: () => ({order})})})},
 }));
 vi.mock('@/services/extractionFieldService', () => ({
-  checkProjectPermissions: async () => ({ok: true, data: {canCreate: true}}),
   insertField: vi.fn(),
   updateField: vi.fn(),
   deleteField: vi.fn(async () => ({ok: true, data: undefined})),
@@ -22,7 +21,6 @@ vi.mock('@/services/templateService', async (original) => ({
   ...(await original<object>()),
   updateSection: vi.fn(),
 }));
-vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {error: vi.fn(), success: vi.fn()}}));
 
 import {toast} from 'sonner';
@@ -33,20 +31,20 @@ import {useDeleteTemplateField} from '@/hooks/extraction/useDeleteTemplateField'
 import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {resetTemplateFieldInsertQueueForTests} from '@/hooks/extraction/useInsertTemplateField';
 import {useTemplateEntityTypes} from '@/hooks/extraction/useTemplateEntityTypes';
-import {useUpdateTemplateSection} from '@/hooks/extraction/useUpdateTemplateSection';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {insertField, updateField} from '@/services/extractionFieldService';
 import {updateSection} from '@/services/templateService';
 import {
   clearAllTemplateSaves,
   fieldSaves,
+  forgetSavesOf,
   trackTemplateWrite,
   useTemplateSaving,
   withFieldSaves,
 } from '@/stores/templateSaves';
 import type {ExtractionField} from '@/types/extraction';
 
-const AGE = {fieldId: 'f1', label: 'Age'};
+const AGE = {rowId: 'f1', label: 'Age'};
 const REFUSED = {ok: false, error: new Error('The server did not answer.')} as const;
 const choices = (...values: string[]) => values.map((value) => ({value, label: value}));
 
@@ -60,17 +58,17 @@ function mount() {
   });
   return renderHook(
     () => {
-      const {saves, save, retry} = useFieldSaves('p1', 't1');
+      const {saves, save, saveSection, retry} = useFieldSaves('p1', 't1');
       const {entityTypes} = useTemplateEntityTypes('t1');
-      const pending = usePendingInserts({projectId: 'p1', templateId: 't1', entityTypes, onDrained: () => {}});
+      const pending = usePendingInserts({projectId: 'p1', templateId: 't1', entityTypes});
       return {
         saves,
         save,
+        saveSection,
         retry,
         pending,
         label: entityTypes[0]?.label,
         remove: useDeleteTemplateField('p1', 't1'),
-        editSection: useUpdateTemplateSection('p1', 't1'),
         saving: useTemplateSaving('t1'),
         shown: withFieldSaves(
           pending.withPending(entityTypes.flatMap((et) => et.fields) as never),
@@ -116,7 +114,7 @@ describe('a read that fails after the save', () => {
     const add = (value: string) =>
       act(async () => {
         const options = result.current.shown[0].allowed_values ?? [];
-        await result.current.save(AGE, {allowed_values: [...options, ...choices(value)]});
+        await result.current.save([{...AGE, updates: {allowed_values: [...options, ...choices(value)]}}]);
       });
     readFails();
     await add('B');
@@ -146,7 +144,7 @@ describe('a read that fails after the save', () => {
     vi.mocked(updateSection).mockResolvedValue({ok: true, data: {label: 'Participants'} as never});
     const {result} = await mounted();
     readFails();
-    await act(() => result.current.editSection.mutateAsync({sectionId: 's1', changes: {label: 'Participants'}}));
+    await act(() => result.current.saveSection({rowId: 's1', label: 'People'}, {label: 'Participants'}));
     await waitFor(() => expect(result.current.label).toBe('Participants'));
   });
 });
@@ -156,7 +154,7 @@ describe('a refused edit with a newer one behind it', () => {
     const {result} = await mounted();
     vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
     await act(async () => {
-      await Promise.all([result.current.save(AGE, {label: 'Old'}), result.current.save(AGE, {label: 'New'})]);
+      await Promise.all([result.current.save([{...AGE, updates: {label: 'Old'}}]), result.current.save([{...AGE, updates: {label: 'New'}}])]);
     });
     await waitFor(() => expect(result.current.saves).toEqual([]));
     expect(result.current.shown[0].label).toBe('New');
@@ -168,8 +166,8 @@ describe('a refused edit with a newer one behind it', () => {
     vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
     await act(async () => {
       await Promise.all([
-        result.current.save(AGE, {label: 'Old', description: 'In years'}),
-        result.current.save(AGE, {label: 'New'}),
+        result.current.save([{...AGE, updates: {label: 'Old', description: 'In years'}}]),
+        result.current.save([{...AGE, updates: {label: 'New'}}]),
       ]);
     });
     await waitFor(() => expect(result.current.saves).toHaveLength(1));
@@ -193,17 +191,29 @@ describe('a refused edit with a newer one behind it', () => {
 it('deleting a question takes its refused edit with it', async () => {
   const {result} = await mounted();
   vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
-  await act(async () => void (await result.current.save(AGE, {label: 'Old'})));
+  await act(async () => void (await result.current.save([{...AGE, updates: {label: 'Old'}}])));
   expect(result.current.saves).toHaveLength(1);
   await act(() => result.current.remove.mutateAsync({fieldId: 'f1'}));
   expect(result.current.saves).toEqual([]);
+});
+
+it('deleting a section takes what waits in it with it, and nothing else', async () => {
+  vi.mocked(updateSection).mockResolvedValue(REFUSED);
+  const {result} = await mounted();
+  vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
+  await act(async () => {
+    await result.current.save([{...AGE, updates: {label: 'Old'}}]);
+    await result.current.saveSection({rowId: 's1', label: 'People'}, {label: 'Participants'});
+  });
+  act(() => forgetSavesOf('t1', new Set(['s1'])));
+  expect(result.current.saves).toEqual([expect.objectContaining({rowId: 'f1'})]);
 });
 
 describe('another account', () => {
   it('text half typed is neither sent nor kept for the next person', async () => {
     function Pane() {
       const {save} = useFieldSaves('p1', 't1');
-      const control = useCommitText('Age', (label) => void save(AGE, {label}));
+      const control = useCommitText('Age', (label) => void save([{...AGE, updates: {label}}]));
       return <input aria-label="Question" {...control} />;
     }
     const {unmount} = render(
@@ -225,7 +235,7 @@ describe('another account', () => {
     vi.mocked(updateField).mockReturnValueOnce(new Promise((done) => (refuse = () => done(REFUSED))));
     let ended!: Promise<unknown>;
     act(() => {
-      ended = Promise.all([result.current.save(AGE, {label: 'One'}), result.current.save(AGE, {unit: 'y'})]);
+      ended = Promise.all([result.current.save([{...AGE, updates: {label: 'One'}}]), result.current.save([{...AGE, updates: {unit: 'y'}}])]);
     });
     await waitFor(() => expect(updateField).toHaveBeenCalledTimes(1));
     act(() => clearAllTemplateSaves());

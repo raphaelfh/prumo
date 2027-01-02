@@ -296,7 +296,7 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
     onRetry: retry,
     onUndo: undoes ? undo : undefined,
     onLookAgain: lookAgain,
-    onBack: back,
+    onBack: screen.closeSheet ?? back,
     onCriterion: ai.onCriterion,
     onShowNow: ai.onShowNow,
     onMarks: terms.toggleMarks,

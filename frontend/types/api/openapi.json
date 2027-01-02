@@ -17029,6 +17029,11 @@
             ],
             "title": "Label Key",
             "type": "string"
+          },
+          "outside": {
+            "description": "The action is about the articles selected outside prumo that screening did not include.",
+            "title": "Outside",
+            "type": "boolean"
           }
         },
         "required": [
@@ -24324,8 +24329,19 @@
         "type": "object"
       },
       "RunReadyStateResponse": {
-        "description": "Who has finished, of the people this run waits for. Advisory: it gates nothing.\n\nExpected (``reviewer_count``) are the members whose role is to review, and a\nmanager who answered or finished here; with no reviewer, the managers.\n``ready_count`` counts those of them who finished. That a manager did is told\nonly to themselves and to a caller who sees the others' work (ADR-0012), and\n``reviewers_ready`` holds only the caller's own entry for everybody else.",
+        "description": "Who has finished, of the people this run waits for. Advisory: it gates nothing.\n\nExpected (``reviewer_count``) are the members whose role is to review, and a\nmanager who answered or finished here; with no reviewer, the managers.\n``ready_count`` counts those of them who finished. That a manager did is told\nonly to themselves and to a caller who sees the others' work (ADR-0012), and\n``reviewers_ready`` holds only the caller's own entry for everybody else.\n``answered_count`` counts those of them who answered, null for a caller who does\nnot see the others' work.",
         "properties": {
+          "answered_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered Count"
+          },
           "ready_count": {
             "title": "Ready Count",
             "type": "integer"
@@ -24345,6 +24361,7 @@
         },
         "required": [
           "ready_count",
+          "answered_count",
           "reviewer_count",
           "reviewers_ready"
         ],
@@ -25021,7 +25038,7 @@
         "type": "object"
       },
       "RunViewRemovedDuplicate": {
-        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`.",
+        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`. Finishing, starting consensus and publishing always are.",
         "properties": {
           "kept_article_id": {
             "format": "uuid",
@@ -25042,9 +25059,22 @@
           "takes_answers": {
             "title": "Takes Answers",
             "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The title of this article, which no list shows any more.",
+            "title": "Title"
           }
         },
         "required": [
+          "title",
           "kept_article_id",
           "kept_title",
           "takes_answers"
@@ -25055,6 +25085,17 @@
       "RunViewResponse": {
         "description": "``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three\npieces the run-open form needs server-side: the frozen entity_types tree,\nthe caller's current_values, and the instances for the run's\n(article_id, template_id) scope.",
         "properties": {
+          "answered_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered Count"
+          },
           "consensus_decisions": {
             "items": {
               "$ref": "#/components/schemas/ConsensusDecisionResponse"
@@ -29005,6 +29046,19 @@
             "description": "0 for zero results; beside a reason, null or at least 1.",
             "title": "Reported Count"
           },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
+          },
           "searched_on": {
             "description": "At most tomorrow in UTC.",
             "format": "date",
@@ -30029,7 +30083,7 @@
       },
       "SectionCreateRequest": {
         "additionalProperties": false,
-        "description": "Create a section (entity type) in the path template.\n\n``role`` is gone (0069): a section's place in the tree is its\n``parent_entity_type_id`` plus its ``cardinality``. ``sort_order`` is\ndeliberately ABSENT: the server computes max+1 template-wide inside\nthe INSERT itself, killing the frontend's read-then-write race.\nWhether the named parent may HAVE children \u2014 it must repeat \u2014 is the\nservice's job, because it needs the parent row; parent OWNERSHIP\n(parent belongs to THIS template) is the service's BOLA job.\n``entry_label`` is a repeating section's entry noun (B-8, D3 \u2014 unlocked\nfrom the container in the entry-group train): REQUIRED, non-blank, on\nevery ``cardinality='many'`` section, container included, and refused\non a section that does not repeat. The rule lives at this API boundary:\nrows created before it may still carry NULL, the portable importer keeps\na bundle's NULL verbatim, and the column stays nullable until the\nentry-group trees spec makes it NOT NULL; every reader falls back to\n:data:`app.models.extraction.DEFAULT_ENTRY_LABEL` meanwhile.",
+        "description": "Create a section (entity type) in the path template.\n\n``role`` is gone (0069): a section's place in the tree is its\n``parent_entity_type_id`` plus its ``cardinality``. A new section sends\nno ``sort_order``: the server computes max+1 template-wide inside the\nINSERT itself, killing the frontend's read-then-write race. Undo of a\ndelete sends the one the section had; the service makes room for it.\nWhether the named parent may HAVE children \u2014 it must repeat \u2014 is the\nservice's job, because it needs the parent row; parent OWNERSHIP\n(parent belongs to THIS template) is the service's BOLA job.\n``entry_label`` is a repeating section's entry noun (B-8, D3 \u2014 unlocked\nfrom the container in the entry-group train): REQUIRED, non-blank, on\nevery ``cardinality='many'`` section, container included, and refused\non a section that does not repeat. The rule lives at this API boundary:\nrows created before it may still carry NULL, the portable importer keeps\na bundle's NULL verbatim, and the column stays nullable until the\nentry-group trees spec makes it NOT NULL; every reader falls back to\n:data:`app.models.extraction.DEFAULT_ENTRY_LABEL` meanwhile.",
         "properties": {
           "cardinality": {
             "enum": [
@@ -30106,6 +30160,18 @@
             ],
             "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
             "title": "Request Id"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
           }
         },
         "required": [

@@ -437,7 +437,7 @@ describe('the focus when it closes', () => {
   it('created while the question about unsaved edits is open: the question keeps it, then the button', async () => {
     onCreate.mockImplementation(async () => {
       host.close();
-      const edited = {stays: () => false, confirmed: () => {}, canSave: () => false, save: async () => 'saved' as const, savesItself: () => false};
+      const edited = {stays: () => false, confirmed: () => {}, canSave: () => false, save: async () => 'saved' as const, savesItself: () => false, savesAsItGoes: () => false};
       useLeaveGuardStore.setState({
         waiting: {run: () => {}, to: null, pages: [edited], canSave: false, saving: false, quiet: false, endsSession: false, refused: []},
         asker: document.body,

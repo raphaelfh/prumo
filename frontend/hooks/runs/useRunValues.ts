@@ -16,6 +16,9 @@
  *    Another run or another caller replaces the form outright — the old run's
  *    pending edit is carried by the autosave's run-keyed flush, never by state
  *    bleeding into the new run.
+ *  - Where the caller's answers are not taken any more (consensus, a viewer, a
+ *    removed article) the form shows what is stored; what was typed and never
+ *    stored is `refused`.
  *  - An entry removed from the run takes its coordinates out of the form. A write
  *    that meets the removal first says so and reads the run again.
  *
@@ -51,7 +54,7 @@ import { currentValuesToValuesMap, publishedBeforeMap } from '@/lib/extraction/p
 import { isValueEmpty, toConsensusValueEnvelope, valueAbsentReason } from '@/lib/extraction/valueSemantics';
 import { dispatchValueUpdates } from '@/lib/extraction/valueUpdates';
 import { coordKey, parseCoordKey, type Coord } from '@/lib/runs/coord';
-import { continueOver, hydrate, overtaken, readRun, sameValue, type Known, type RunForm } from '@/lib/runs/runForm';
+import { continueOver, hydrate, overtaken, readRun, sameValue, storedForm, type Known, type RunForm } from '@/lib/runs/runForm';
 import { isArticleRemoved, isEntryRemoved } from '@/lib/runs/refusedSave';
 import { decisionMatchesVersion } from '@/lib/runs/valueEquality';
 import { appendReviewerDecision, keepPublishedValues, type WriteProposalParams } from '@/services/extractionRunService';
@@ -103,9 +106,9 @@ export function useRunValues(args: UseRunValuesArgs) {
   // ---- Hydration (render-phase; this render already uses the hydrated form) ----
   const read = useMemo(() => readRun(runDetail, currentUserId), [runDetail, currentUserId]);
   const scope = `${currentUserId ?? ''}/${runId ?? ''}`;
-  const [storedForm, setForm] = useState<RunForm>(() => hydrate(null, scope, read));
-  const form = storedForm.scope === scope && storedForm.read === read ? storedForm : hydrate(storedForm, scope, read);
-  if (form !== storedForm) setForm(form);
+  const [lastForm, setForm] = useState<RunForm>(() => hydrate(null, scope, read));
+  const form = lastForm.scope === scope && lastForm.read === read ? lastForm : hydrate(lastForm, scope, read);
+  if (form !== lastForm) setForm(form);
   const values = form.values;
   const publishedBefore = useMemo(
     () => (runDetail?.run.stage === 'extract' ? publishedBeforeMap(runDetail) : EMPTY_VALUES), [runDetail]);
@@ -494,8 +497,11 @@ export function useRunValues(args: UseRunValuesArgs) {
   const activeState = state.session === session ? state : {saving: false, pending: null, conflicted: false, error: null, stack: [], redo: []};
   const undoable = activeState.stack.filter(entry => !form.removed.has(entry.instanceId));
   const redoable = activeState.redo.filter(entry => !form.removed.has(entry.instanceId));
+  const closed = useMemo(() => (enabled && stage === 'extract' ? null : storedForm(form)), [enabled, stage, form]);
   return {
-    values,
+    values: closed?.values ?? values,
+    /** Typed and never stored, where the run takes no answer any more: shown beside `values`, as not saved. */
+    refused: closed?.refused ?? EMPTY_VALUES,
     updateValue,
     publishedBefore,
     /** Published before, and with no answer on this person's form. */
@@ -507,6 +513,7 @@ export function useRunValues(args: UseRunValuesArgs) {
     acceptedProposalIdFor,
     /** Saving that a conflict stopped is not saved either: the header offers to try again. */
     saveState: activeState.conflicted ? 'error' as const : autosave.saveState,
+    failing: activeState.conflicted || autosave.failing,
     lastSavedAt: autosave.lastSavedAt,
     saveNow,
     undoLatestLocalDecision,

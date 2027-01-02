@@ -620,7 +620,7 @@ it('what is typed while an undo is refused stays on the form', async () => {
   expect(view.result.current.values.i_a).toBe('typing during undo');
   // It is the typed answer that would overwrite the newer one, so that one is asked about.
   await act(async () => {await expect(view.result.current.saveNow()).rejects.toThrow();});
-  expect(view.result.current).toMatchObject({conflicted: true, saveState: 'error', error: extraction.reviewDecisionConflict});
+  expect(view.result.current).toMatchObject({conflicted: true, saveState: 'error', failing: true, error: extraction.reviewDecisionConflict});
   expect(history.at(-1)?.value).toEqual({value: 'external'});
 });
 

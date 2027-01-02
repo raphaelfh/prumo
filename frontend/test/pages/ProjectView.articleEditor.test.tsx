@@ -88,7 +88,7 @@ describe('ProjectView article editor URL wiring', () => {
             confirmed: vi.fn(),
             canSave: () => false,
             save: vi.fn(),
-            savesItself: () => false,
+            savesItself: () => false, savesAsItGoes: () => false,
         };
         act(() => useLeaveGuardStore.setState({pages: [page]}));
 

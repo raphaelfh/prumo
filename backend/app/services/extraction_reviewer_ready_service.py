@@ -1,8 +1,8 @@
 """Who is expected to answer an article, and who of them has finished.
 
 Owns the write path of the "ready" mark (HITL Phase 2) and the ONE rule of whom a run waits
-for: the "N/M reviewers ready" figure, the questions before consensus and before publishing,
-and "Ready to compare" in the lists all come from it. Advisory: it never gates a stage.
+for: the "N/M finished" and "N of M reviewers answered" figures, the questions before consensus
+and before publishing, and "Ready to compare" in the lists all come from it. Advisory: it never gates a stage.
 
 Expected are the members whose role is to review. A manager, or a member who settles
 differences, counts once they have answered or finished in that run; in a project with no
@@ -10,7 +10,9 @@ reviewer the managers are the ones expected. Somebody who left is not waited for
 
 Blind review (ADR-0012): that a manager answered or finished is told only to the caller
 themselves and to whoever the run reveals peers to. Everybody else gets both figures without
-them, except in a project with no reviewer, where the managers are the ones expected. WHO finished follows the same line: ``reviewers_ready`` holds the caller's own entry only.
+them, except in a project with no reviewer, where the managers are the ones expected. How many
+answered is told only to whoever the run reveals peers to. WHO finished follows the same line:
+``reviewers_ready`` holds the caller's own entry only.
 """
 
 from collections.abc import Collection, Iterable
@@ -55,14 +57,14 @@ class ExtractionReviewerReadyService:
         self._repo = ExtractionReviewerReadyRepository(db)
 
     async def mark_ready(self, *, run_id: UUID, reviewer_id: UUID, is_ready: bool) -> None:
-        """Raises ``ArticleRemovedDuplicateError`` when the article was removed before any work."""
-        await hold_run_for_work(self.db, run_id)
+        """Raises ``ArticleRemovedDuplicateError`` when the article was removed as a duplicate."""
+        await hold_run_for_work(self.db, run_id, ends_answering=is_ready)
         await self._repo.upsert(run_id=run_id, reviewer_id=reviewer_id, is_ready=is_ready)
 
     async def ready_summary(
         self, *, run_id: UUID, caller_id: UUID, include_peers: bool = False
     ) -> RunReadyStateResponse:
-        """Of the people this run waits for, how many have finished."""
+        """Of the people this run waits for, how many have finished, and how many answered."""
         expected = expected_on_run(
             await self._repo.members_on_run(run_id),
             caller_id=caller_id,
@@ -71,6 +73,7 @@ class ExtractionReviewerReadyService:
         ready = [member.user_id for member in expected if member.ready]
         return RunReadyStateResponse(
             ready_count=len(ready),
+            answered_count=sum(member.answered for member in expected) if include_peers else None,
             reviewer_count=len(expected),
             reviewers_ready=ready if include_peers else [uid for uid in ready if uid == caller_id],
         )

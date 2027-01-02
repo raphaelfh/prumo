@@ -3,6 +3,7 @@ import { SidebarProvider, useSidebar } from '@/contexts/SidebarContext';
 import { ProjectSidebar } from '@/components/layout/ProjectSidebar';
 import { CONTENT_ID, SkipToContent } from '@/components/layout/SkipToContent';
 import { MobileSidebar } from '@/components/layout/MobileSidebar';
+import { useProjectsQuery } from '@/hooks/useProjectsQuery';
 import { useKeyboardShortcuts, type Binding } from '@/hooks/useKeyboardShortcuts';
 import type { SidebarTabId } from '@/components/layout/sidebarConfig';
 
@@ -15,6 +16,8 @@ interface RunWorkspaceShellProps {
 function ShellInner({ projectId, activeTab, children }: RunWorkspaceShellProps) {
   const { toggleSidebar, mobileOpen, setMobileOpen } = useSidebar();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // The shared list entry, which the switcher and the notices read too.
+  const projectName = useProjectsQuery().data?.find((project) => project.id === projectId)?.name;
 
   // Focus shell only wires ⌘B (sidebar). G-nav is out of scope here so the
   // sidebar nav items navigate OUT of focus mode to the project tab.
@@ -25,13 +28,10 @@ function ShellInner({ projectId, activeTab, children }: RunWorkspaceShellProps) 
     <div className="relative flex h-dvh flex-col overflow-clip bg-background">
       <SkipToContent />
       <div className="flex flex-1 overflow-hidden">
-        {/* projectName is intentionally omitted: ProjectSidebar is unmounted
-            while collapsed (the focus default), and SidebarHeader fetches the
-            project list itself for the switcher when expanded. Fetching it here
-            would be wasted work in the common collapsed case. */}
         <ProjectSidebar
           projectId={projectId}
           activeTab={activeTab}
+          projectName={projectName}
           switcherOpen={switcherOpen}
           onSwitcherOpenChange={setSwitcherOpen}
         />
@@ -43,6 +43,7 @@ function ShellInner({ projectId, activeTab, children }: RunWorkspaceShellProps) 
           onOpenChange={setMobileOpen}
           projectId={projectId}
           activeTab={activeTab}
+          projectName={projectName}
         />
         <main id={CONTENT_ID} className="flex min-w-0 flex-1 flex-col overflow-hidden focus:outline-hidden">{children}</main>
       </div>

@@ -94,6 +94,8 @@ interface TemplateDiscardDialogProps {
    * IS one. Warning of a loss that will not happen is exactly what this
    * pane exists to avoid. */
   instructionPresent: boolean;
+  /** The draft is gone, and the steps of Undo with it. */
+  onRewound?: () => void;
   onClose: () => void;
 }
 
@@ -103,6 +105,7 @@ export function TemplateDiscardDialog({
   activeVersion,
   draftChangeCount,
   instructionPresent,
+  onRewound,
   onClose,
 }: TemplateDiscardDialogProps) {
   const {invalidateAfterDiscard} = useTemplateConfigCaches(projectId, templateId);
@@ -142,6 +145,7 @@ export function TemplateDiscardDialog({
     }
 
     forgetRefused(templateId);
+    onRewound?.();
     await invalidateAfterDiscard();
     if (result.data.kept.length === 0) {
       toast.success(t('templateConfig', 'discardSuccessToast'));

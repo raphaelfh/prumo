@@ -7,9 +7,10 @@
  * A change of type on a question with answers is not blocked here: the
  * Publish review lists it and asks for a confirmation.
  */
+import {useLayoutEffect, useRef} from 'react';
 import {ChevronRight, Sparkles} from 'lucide-react';
+import {toast} from 'sonner';
 
-import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Switch} from '@/components/ui/switch';
 import {Textarea} from '@/components/ui/textarea';
@@ -20,8 +21,8 @@ import type {ExtractionFieldUpdate} from '@/types/extraction';
 import {AllowedUnitsList} from '../dialogs/AllowedUnitsList';
 import {AllowedValuesList} from '../dialogs/AllowedValuesList';
 import {AnalysisRoleControl} from './AnalysisRoleControl';
-import {typeChangeUpdates} from './fieldEdits';
-import {Label} from './inspectorShared';
+import {fitsType, typeChangeUpdates} from './fieldEdits';
+import {Label, RefusedSave} from './inspectorShared';
 import {
   FIELD_TYPE_OPTIONS,
   hasNoOptions,
@@ -43,6 +44,7 @@ export interface FieldPaneActions {
   /** A move is an action of its own, with its own Undo. */
   onMoveField: (field: GridField, toSectionId: string) => void;
   onRetrySave: (save: FieldSave) => void;
+  /** Gives up a refused edit. */
   onUndoSave: (save: FieldSave) => void;
 }
 
@@ -73,39 +75,6 @@ function SwitchRow({
   );
 }
 
-/** What the server refused, and the two ways out of it. */
-function RefusedSave({
-  save,
-  onRetry,
-  onUndo,
-}: {
-  save: FieldSave;
-  onRetry: () => void;
-  onUndo: () => void;
-}) {
-  return (
-    <div
-      role="alert"
-      // Stays in sight while the pane scrolls: an opaque base under the tint.
-      className="sticky top-0 z-10 mt-2 rounded-md bg-card text-[12px]"
-    >
-      <div className="space-y-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5">
-        <p>
-          {t('templateConfig', 'changeNotSavedBody').replace('{{reason}}', save.reason ?? '')}
-        </p>
-        <div className="flex gap-1.5">
-          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-            {t('templateConfig', 'changeTryAgain')}
-          </Button>
-          <Button type="button" variant="ghost" size="xs" onClick={onUndo}>
-            {t('templateConfig', 'changeUndo')}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function FieldInspectorForm({
   field,
   owningSection,
@@ -127,7 +96,21 @@ export function FieldInspectorForm({
   moveDisabled: boolean;
   focusTarget: InspectorFocusTarget | null;
 }) {
-  const save = (updates: ExtractionFieldUpdate) => onSaveField(field, updates);
+  // A control that a new type took off the page saves what it held: by then the question has no such list.
+  const typeNow = useRef(field.fieldType);
+  useLayoutEffect(() => {
+    typeNow.current = field.fieldType;
+  }, [field.fieldType]);
+  const save = (updates: ExtractionFieldUpdate) => {
+    if (fitsType(typeNow.current, updates)) onSaveField(field, updates);
+    else {
+      toast.error(
+        t('templateConfig', 'changeNotSaved')
+          .replace('{{field}}', field.label)
+          .replace('{{reason}}', t('templateConfig', 'typeHasNoList')),
+      );
+    }
+  };
 
   const label = useCommitText(field.label, (next) => save({label: next}), {required: true});
   const key = useCommitText(field.key, (next) => onRenameKey(field, next), {required: true});

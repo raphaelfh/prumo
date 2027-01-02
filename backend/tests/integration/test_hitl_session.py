@@ -1508,6 +1508,7 @@ async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
     assert resumed.status_code == 200, resumed.text
     assert resumed.json()["data"]["run_id"] == opened.json()["data"]["run_id"]
     assert resumed.json()["data"]["run_view"]["removed_duplicate"] == {
+        "title": "worked",
         "kept_article_id": str(last),
         "kept_title": "last",
         "takes_answers": True,
@@ -1545,3 +1546,51 @@ async def test_a_form_open_on_a_removed_duplicate_reads_as_closed_and_cannot_be_
         refused = await db_client.post(f"{run}/{door}", json=body)
         assert refused.status_code == 409, refused.text
         assert refused.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"
+
+
+@pytest.mark.asyncio
+async def test_a_removed_duplicate_keeps_its_answers_and_no_step_moves_it_on(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_as_seed_primary: UUID,  # noqa: ARG001
+) -> None:
+    """The review does not use a removed copy: not finished, compared or published, whoever worked on it."""
+    answering, comparing = [
+        await make_article(db_session, SEED.primary_project, title)
+        for title in ("answering", "comparing")
+    ]
+    runs: dict[UUID, str] = {}
+    for article_id in (answering, comparing):
+        opened = await db_client.post(
+            _SESSION_URL,
+            json={
+                "kind": "extraction",
+                "project_id": str(SEED.primary_project),
+                "article_id": str(article_id),
+                "project_template_id": str(SEED.primary_template),
+            },
+        )
+        assert opened.status_code == 201, opened.text
+        run = await db_session.get(ExtractionRun, UUID(opened.json()["data"]["run_id"]))
+        assert run is not None
+        await answer_form(db_session, run)
+        runs[article_id] = f"/api/v1/runs/{run.id}"
+    begun = await db_client.post(f"{runs[comparing]}/advance", json={"target_stage": "consensus"})
+    assert begun.status_code == 200, begun.text
+    for article_id in (answering, comparing):
+        await remove_as_duplicate(db_session, SEED.primary_project, article_id)
+
+    for article_id, door, body in (
+        (answering, "ready", {"ready": True}),
+        (answering, "finish-and-publish", {}),
+        (answering, "advance", {"target_stage": "consensus"}),
+        (comparing, "approve-finalize", {}),
+        (comparing, "advance", {"target_stage": "finalized"}),
+    ):
+        refused = await db_client.post(f"{runs[article_id]}/{door}", json=body)
+        assert refused.status_code == 409, f"{door}: {refused.text}"
+        assert refused.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"
+
+    view = (await db_client.get(f"{runs[answering]}/view")).json()["data"]
+    assert view["run"]["stage"] == "extract"
+    assert view["removed_duplicate"]["takes_answers"] is True

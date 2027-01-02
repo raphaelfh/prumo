@@ -15,6 +15,7 @@ import {
 import {
   cellKindAt,
   coordFromTarget,
+  clientKeyOf,
   findFocusTarget,
   interpretsActivation,
   isPrintableKey,
@@ -25,9 +26,10 @@ import {FieldRow, type TextCellColumn} from './TemplateGridFieldRow';
 import {AddSectionMenuRow, GhostRow, RefusedQuestionRow} from './TemplateGridGhostRow';
 import {
   SectionHeaderRow,
-  type TemplateSectionActions,
+  type GridSectionActions,
 } from './TemplateGridSectionHeaderRow';
 import {findField, type GridField, type GridSection} from './templateTree';
+import type {CommitVia} from './useTypedCell';
 
 // Re-exported (B-6 T0 split) so existing import sites keep working.
 export type {TextCellColumn} from './TemplateGridFieldRow';
@@ -107,6 +109,7 @@ interface TemplateGridProps {
   refused?: {
     questions: readonly RefusedQuestion[];
     onChange: (question: RefusedQuestion) => void;
+    onRetry: (question: RefusedQuestion) => void;
     onDrop: (question: RefusedQuestion) => void;
   };
   /** Required-cell toggle (Task 5): the panel routes the write (update
@@ -140,7 +143,7 @@ interface TemplateGridProps {
    * (deleting a field right after creating it is rare enough not to buy
    * a queue-cancel path). */
   pendingRowIds?: ReadonlySet<string>;
-  sectionActions: TemplateSectionActions;
+  sectionActions: GridSectionActions;
   onAddSection: () => void;
   /** Bottom `＋▾` menu's "Add repeating group…" (B-8 D8) — opens
    * AddSectionDialog in group mode. Disabled in the menu itself while a
@@ -157,7 +160,7 @@ interface TemplateGridProps {
   showOptionsColumn: boolean;
   isFiltering: boolean;
   /** Questions with an edit the server refused: marked until it is settled. */
-  unsavedFieldIds?: ReadonlySet<string>;
+  unsavedRowIds?: ReadonlySet<string>;
 }
 
 /** Indentation ladder from the mock: sub-header +14px per level, fields
@@ -212,7 +215,7 @@ export function TemplateGrid({
   showKeyColumn,
   showOptionsColumn,
   isFiltering,
-  unsavedFieldIds,
+  unsavedRowIds,
 }: TemplateGridProps) {
   // grab · label · [key] · type · [options] · required · ai · row actions
   const columnCount = 6 + (showKeyColumn ? 1 : 0) + (showOptionsColumn ? 1 : 0);
@@ -461,7 +464,7 @@ export function TemplateGrid({
   const handleEditorCommit = (
     target: CommitTarget,
     draft: string,
-    via: 'enter' | 'blur',
+    via: CommitVia,
   ) => {
     const next =
       via === 'enter'
@@ -495,6 +498,8 @@ export function TemplateGrid({
       // the mounted editor keeps the draft for an in-place fix.
       return;
     }
+    // The editor is gone because the grid moved on: where it is now stands.
+    if (via === 'gone') return;
     setGridState(next);
     // On Enter the commit owns where focus goes (down — or back onto the
     // reopened ghost editor); on blur the world already moved it —
@@ -546,7 +551,7 @@ export function TemplateGrid({
         gridState.mode === 'edit' && focus.coord?.rowId === rowId
           ? {seed: gridState.editSeed}
           : null,
-      onCommit: (draft: string, via: 'enter' | 'blur') =>
+      onCommit: (draft: string, via: CommitVia) =>
         handleEditorCommit({kind: 'ghost', sectionId}, draft, via),
       onCancel: handleEditorCancel,
       onDraftEmptyChange: handleGhostDraftEmpty,
@@ -568,7 +573,8 @@ export function TemplateGrid({
             : null;
         return (
           <FieldRow
-            key={field.id}
+            // The same row once it has its real id: a text typed in it meanwhile stays.
+            key={rowIdRemaps ? clientKeyOf(rowIdRemaps, field.id) : field.id}
             field={field}
             indent={indent}
             selected={isSelected('field', field.id)}
@@ -597,7 +603,7 @@ export function TemplateGrid({
             onDeepLink={(group) => onDeepLink(field, group)}
             showKeyColumn={showKeyColumn}
             showOptionsColumn={showOptionsColumn}
-            unsaved={unsavedFieldIds?.has(field.id) ?? false}
+            unsaved={unsavedRowIds?.has(field.id) ?? false}
           />
         );
       })}
@@ -631,6 +637,7 @@ export function TemplateGrid({
           onNewField={() => openGhostEditor(section.id)}
           newFieldDisabled={isFiltering}
           actions={sectionActions}
+          unsaved={unsavedRowIds?.has(section.id) ?? false}
         />
         {!isCollapsed && (
           <>
@@ -646,10 +653,7 @@ export function TemplateGrid({
                     columnCount={columnCount}
                     indent={fieldIndent}
                     onChange={(label) => refused.onChange({...question, label})}
-                    onRetry={() => {
-                      refused.onDrop(question);
-                      onInsertField(question.sectionId, question.label.trim());
-                    }}
+                    onRetry={() => refused.onRetry(question)}
                     onDrop={() => refused.onDrop(question)}
                   />
                 ))}

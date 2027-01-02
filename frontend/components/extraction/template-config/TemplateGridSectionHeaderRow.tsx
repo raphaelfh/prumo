@@ -22,23 +22,24 @@ import {cn} from '@/lib/utils';
 
 import {ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
 import {SectionRenameEditor} from './TemplateGridCellEditors';
-import {DescriptionDot} from './templateConfigAtoms';
+import {DescriptionDot, NotSavedMark} from './templateConfigAtoms';
 import type {GridSection} from './templateTree';
+import type {CommitVia} from './useTypedCell';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 
-/**
- * Section-level actions the accordion used to expose through its `⋮` menu.
- * Kept whole so replacing the accordion is not a capability regression.
- * Since Task 6 the ROW owns rename mode and its draft (SectionHeaderRow);
- * the parent owns only the write — ONE commit per rename, called with a
- * CHANGED, non-empty, trimmed label (a revert never reaches it).
- */
+/** What the editor does for a section of the grid. */
 export interface TemplateSectionActions {
-  onCommitRename: (sectionId: string, label: string) => void;
   onDelete: (section: GridSection) => void;
   /** Opens AddSectionDialog in per-model mode preset to this GROUP (B-8
    * D8) — reached from the group menu and the per-group ghost row. */
   onAddPerGroupSection: (group: GridSection) => void;
+}
+
+/** The row owns rename mode and its draft (Task 6); the panel saves. ONE
+ * commit per rename, with a CHANGED, non-empty, trimmed label: a revert
+ * never reaches it. */
+export interface GridSectionActions extends TemplateSectionActions {
+  onCommitRename: (section: GridSection, label: string) => void;
 }
 
 export function SectionHeaderRow({
@@ -54,6 +55,7 @@ export function SectionHeaderRow({
   onNewField,
   newFieldDisabled,
   actions,
+  unsaved,
 }: {
   section: GridSection;
   columnCount: number;
@@ -69,7 +71,9 @@ export function SectionHeaderRow({
    * filtering — the ghost rows are hidden. */
   onNewField: () => void;
   newFieldDisabled: boolean;
-  actions: TemplateSectionActions;
+  actions: GridSectionActions;
+  /** Its last change was refused. */
+  unsaved: boolean;
 }) {
   // New-field and Rename both mount an autoFocus editor. Neither may
   // open from onSelect: the menu's FocusScope is still trapping at that
@@ -94,12 +98,12 @@ export function SectionHeaderRow({
     queueMicrotask(() => labelButtonRef.current?.focus());
   };
 
-  const commitRename = (draft: string, via: 'enter' | 'blur') => {
+  const commitRename = (draft: string, via: CommitVia) => {
     setRenaming(false);
     const value = draft.trim();
     // An unchanged (or emptied) draft is a revert, never a write.
     if (value !== '' && value !== section.label) {
-      actions.onCommitRename(section.id, value);
+      actions.onCommitRename(section, value);
     }
     // On Enter the editor unmounts while focused (no blur follows) —
     // put focus back on the label control. On blur the world already
@@ -198,6 +202,7 @@ export function SectionHeaderRow({
               {section.label}
             </button>
           )}
+          {unsaved && <NotSavedMark />}
           {section.hasDescription && <DescriptionDot />}
           <span className="truncate text-[11px] text-muted-foreground">
             · {meta.join(' · ')}

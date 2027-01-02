@@ -91,7 +91,6 @@ const field = (
 });
 
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn(),
 };
@@ -138,7 +137,7 @@ function renderGrid(over: Partial<Parameters<typeof TemplateGrid>[0]> = {}) {
     onChangeType: vi.fn(),
     onDeepLink: vi.fn(),
     onMoveField: vi.fn(() => null),
-    sectionActions,
+    sectionActions: {...sectionActions, onCommitRename: vi.fn()},
     onAddSection: vi.fn(),
     onAddGroup: vi.fn(),
     onEscapeEscalate: vi.fn(),
@@ -404,6 +403,8 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useReorderTemplateFields>);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
     confirmStructure: async () => undefined,
+    readStructure: () => undefined,
+    isListed: () => true,
     invalidateStructure: vi.fn(async () => undefined),
     invalidateAll: vi.fn(async () => undefined),
     invalidateAfterDiscard: vi.fn(async () => undefined),
@@ -418,6 +419,7 @@ beforeEach(() => {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });
@@ -592,6 +594,8 @@ describe('TemplateConfigGridPanel — moveFieldTo dispatcher', () => {
     const invalidateStructure = vi.fn(async () => undefined);
     vi.mocked(useTemplateConfigCaches).mockReturnValue({
       confirmStructure: async () => undefined,
+      readStructure: () => undefined,
+      isListed: () => true,
       invalidateStructure,
       invalidateAll: vi.fn(async () => undefined),
       invalidateAfterDiscard: vi.fn(async () => undefined),

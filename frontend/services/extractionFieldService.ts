@@ -1,11 +1,9 @@
 /**
- * Extraction field service — field writes on the typed B-7 endpoints,
- * plus the project permission check.
+ * Extraction field service — field writes on the typed B-7 endpoints.
  *
  * Writes (insert/update/delete/move/reorder) go through apiClient onto
  * `/api/v1/projects/{pid}/templates/{tid}/fields...` — manager-gated,
- * BOLA-checked and server-validated. The permission check still reads
- * PostgREST until the read-path consolidation reaches `project_members`.
+ * BOLA-checked and server-validated.
  *
  * Service-layer contract (zero-bailouts spec): exported functions never
  * throw across the boundary; they return ErrorResult<T>. try/catch and
@@ -15,9 +13,10 @@
  * @module services/extractionFieldService
  */
 
+import {v5 as uuidv5} from 'uuid';
+
 import {apiClient} from '@/integrations/api/client';
-import {createOnce} from '@/integrations/api/repeat';
-import {supabase} from '@/integrations/supabase/client';
+import {createOnce, unansweredId} from '@/integrations/api/repeat';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {rethrowTemplateRefusal} from '@/services/templateRefusals';
 import type {components} from '@/types/api/schema';
@@ -25,8 +24,6 @@ import type {
   ExtractionField,
   ExtractionFieldInsert,
   ExtractionFieldUpdate,
-  PermissionCheckResult,
-  ProjectMemberRole,
 } from '@/types/extraction';
 
 type TemplateFieldRead = components['schemas']['TemplateFieldRead'];
@@ -46,57 +43,43 @@ function toExtractionField(row: TemplateFieldRead): ExtractionField {
 }
 
 // ---------------------------------------------------------------------------
-// Permission check
-// ---------------------------------------------------------------------------
-
-/**
- * Check what actions the given user is allowed to perform on a project.
- * Returns a full PermissionCheckResult — never throws.
- */
-export function checkProjectPermissions(
-  userId: string,
-  projectId: string,
-): Promise<ErrorResult<PermissionCheckResult>> {
-  return toResult(async () => {
-    const {data, error} = await supabase
-      .from('project_members')
-      .select('role')
-      .eq('project_id', projectId)
-      .eq('user_id', userId)
-      .single();
-
-    if (error) throw error;
-
-    const role = data?.role as ProjectMemberRole;
-    const isManager = role === 'manager';
-
-    return {
-      canView: true,
-      canEdit: isManager,
-      canDelete: isManager,
-      canCreate: isManager,
-      role,
-    } satisfies PermissionCheckResult;
-  }, 'checkProjectPermissions');
-}
-
-// ---------------------------------------------------------------------------
 // Field CRUD (typed endpoints — B-7)
 // ---------------------------------------------------------------------------
+
+/** What makes two creates the same question. Its name comes from the label and the list, which may show the
+ * first try by now, and its position from the list. */
+function sameQuestion(
+  templateId: string,
+  {name: _name, sort_order: _position, ...same}: ExtractionFieldInsert,
+  firstLabel: string,
+): object {
+  return {templateId, field: {...same, label: firstLabel}};
+}
+
+/** The request of a create of this question that got no answer. */
+export const unansweredQuestion = (
+  templateId: string,
+  field: ExtractionFieldInsert,
+  firstLabel: string,
+): string | null => unansweredId(sameQuestion(templateId, field, firstLabel)) ?? null;
+
+/** The id of the question which that request made, if it arrived (`hold_new_id` on the server). */
+export const questionMadeBy = (templateId: string, requestId: string): string => uuidv5(templateId, requestId);
 
 /**
  * Create a field in a section of the template and return the created
  * row. A name taken in the section is refused (`templateRefusals`).
+ * `firstLabel` is the label it was first sent with, when that got no answer
+ * and the person changed it since: it is the same question.
  */
 export function insertField(
   projectId: string,
   templateId: string,
   newField: ExtractionFieldInsert,
+  firstLabel = newField.label,
 ): Promise<ErrorResult<ExtractionField>> {
   return toResult(async () => {
-    // The name is made from the label and the list, which may show the first try by now.
-    const {name: _name, sort_order: _position, ...same} = newField;
-    const row = await createOnce<TemplateFieldRead>({templateId, field: same}, (requestId) => [
+    const row = await createOnce<TemplateFieldRead>(sameQuestion(templateId, newField, firstLabel), (requestId) => [
       `/api/v1/projects/${projectId}/templates/${templateId}/fields`,
       {...newField, request_id: requestId},
     ]).catch(rethrowTemplateRefusal);

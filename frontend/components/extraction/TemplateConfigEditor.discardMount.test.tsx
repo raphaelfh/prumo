@@ -28,7 +28,7 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 // `toast` is CALLABLE as well as a namespace: the B-9d undo arms
 // `toast(message, {action})`, which a namespace-only mock cannot receive.
 vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), {error: vi.fn(), success: vi.fn(), info: vi.fn()}),
+  toast: Object.assign(vi.fn(), {error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn()}),
 }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
@@ -48,7 +48,6 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/services/templateService', () => ({
   discardTemplateDraft: vi.fn(),
-  updateEntityTypeLabel: vi.fn(),
   // Only ever reached through `instanceof` on a FAILED discard, which this
   // file never produces — the binding just has to exist.
   TemplateDiscardRefusal: class TemplateDiscardRefusal extends Error {},
@@ -135,6 +134,8 @@ beforeEach(() => {
   } as never);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
     confirmStructure: async () => undefined,
+    readStructure: () => undefined,
+    isListed: () => true,
     invalidateStructure: vi.fn(async () => {}),
     invalidateAll: vi.fn(async () => {}),
     invalidateAfterImport: vi.fn(async () => {}),

@@ -25,7 +25,7 @@ import {
 } from '@/services/templateService';
 import {forgetRefused} from '@/stores/templateSaves';
 
-export function useRestoreTemplateVersion(projectId: string, templateId: string) {
+export function useRestoreTemplateVersion(projectId: string, templateId: string, onRewound?: () => void) {
   const queryClient = useQueryClient();
   const {invalidateStructure} = useTemplateConfigCaches(projectId, templateId);
   const [restoring, setRestoring] = useState(false);
@@ -42,6 +42,7 @@ export function useRestoreTemplateVersion(projectId: string, templateId: string)
       return null;
     }
     forgetRefused(templateId);
+    onRewound?.();
     await invalidateStructure();
     await Promise.all([
       queryClient.invalidateQueries({

@@ -12,6 +12,7 @@ import {
   type ComparisonInstance,
   type ConsensusTraceContext,
 } from '@/components/runs/RunReviewerComparison';
+import { useRefusedAnswers } from '@/components/runs/RefusedAnswer';
 import { isValueEmpty } from '@/lib/extraction/valueSemantics';
 import { t } from '@/lib/copy';
 
@@ -26,8 +27,6 @@ export interface ConsensusResolutionPanelProps {
   formValues: Record<string, unknown>;
   reviewerLabelById: Record<string, string>;
   reviewerAvatarById: Record<string, string | null | undefined>;
-  /** The caller's answers that were refused, by `coordKey`. */
-  refused: Record<string, unknown>;
   consensus: Pick<RunLifecycleScreen['consensus'], 'resolution' | 'resolving' | 'dropped' | 'drafts' | 'onSelectExisting' | 'onManualOverride'>;
   peersRevealed: boolean;
   /** Whether this caller may resolve (arbitrator for extraction; reviewer for QA). */
@@ -45,12 +44,12 @@ export function ConsensusResolutionPanel({
   formValues,
   reviewerLabelById,
   reviewerAvatarById,
-  refused,
   consensus,
   peersRevealed,
   canResolve,
   aiTrace,
 }: ConsensusResolutionPanelProps) {
+  const refused = useRefusedAnswers();
   // A viewer, or a reviewer who gave no answer, sees nobody's: an empty column would say that there are none.
   const nothingToRead =
     !canResolve && summary.decisionsByCoord.size === 0 && Object.values(formValues).every(isValueEmpty) &&
@@ -64,7 +63,6 @@ export function ConsensusResolutionPanel({
         entityTypes={entityTypes}
         instances={instances}
         formValues={formValues}
-        refused={refused}
         finalized={false}
         currentUserId={aiTrace?.currentUserId ?? null}
         reviewerLabelById={reviewerLabelById}

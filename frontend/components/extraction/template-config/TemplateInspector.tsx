@@ -7,7 +7,7 @@ import {
   type FieldPaneActions,
   type InspectorFocusTarget,
 } from './TemplateInspectorFieldPane';
-import {SectionInspectorForm, sectionContentKey} from './TemplateInspectorSectionPane';
+import {SectionInspectorForm, type SectionPaneActions} from './TemplateInspectorSectionPane';
 import {TemplateInspectorTemplatePane} from './TemplateInspectorTemplatePane';
 import type {GridField, GridSection, MoveTargetSection} from './templateTree';
 
@@ -50,9 +50,7 @@ interface TemplateInspectorProps {
   /** Label of the group owning a selected nested section — the locked
    * Placement line (null otherwise). */
   parentGroupLabel: string | null;
-  actions: FieldPaneActions;
-  /** Moves the "tells entries apart" mark of a section to another question. */
-  onChangeEntryKey: (section: GridSection, fieldId: string | null) => void;
+  actions: FieldPaneActions & SectionPaneActions;
   /** Destinations for the Section combobox (current template only). */
   sections: MoveTargetSection[];
   /** True on PENDING rows — no server id to move yet (delete's gating). */
@@ -77,7 +75,6 @@ export function TemplateInspector({
   owningSection,
   parentGroupLabel,
   actions,
-  onChangeEntryKey,
   sections,
   moveDisabled,
   focusGroup,
@@ -86,6 +83,8 @@ export function TemplateInspector({
   style,
 }: TemplateInspectorProps) {
   const panelClass = cn(PANEL_CLASS, className);
+  const refusedOf = (rowId: string) =>
+    saves.filter((save) => save.rowId === rowId && save.status === 'failed');
   if (field) {
     return (
       <aside data-details-pane data-testid="template-inspector" style={style} className={panelClass}>
@@ -94,9 +93,7 @@ export function TemplateInspector({
           field={field}
           owningSection={owningSection}
           sections={sections}
-          refused={saves.filter(
-            (save) => save.fieldId === field.id && save.status === 'failed',
-          )}
+          refused={refusedOf(field.id)}
           moveDisabled={moveDisabled}
           focusTarget={focusGroup?.group ?? null}
           {...actions}
@@ -109,14 +106,11 @@ export function TemplateInspector({
     return (
       <aside data-details-pane data-testid="template-inspector" style={style} className={panelClass}>
         <SectionInspectorForm
-          // Content-keyed remount (B-8 T6): an external edit re-derives
-          // the entry-label/Repeats controls.
-          key={sectionContentKey(section)}
-          projectId={projectId}
-          templateId={templateId}
+          key={section.id}
           section={section}
           parentGroupLabel={parentGroupLabel}
-          onChangeEntryKey={onChangeEntryKey}
+          refused={refusedOf(section.id)}
+          {...actions}
         />
       </aside>
     );

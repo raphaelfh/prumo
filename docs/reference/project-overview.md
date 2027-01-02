@@ -29,17 +29,21 @@ viewer gets none.
 | `screen_full_text` | reviewer | full texts with a PDF wait for the caller |
 | `attach_missing_pdfs` | reviewer | the caller's full texts that are left have no PDF |
 | `import_references` | manager | there are no references |
-| `plan_eligibility` | manager | no criterion of either side and no element of the question is written, and nobody chose who decides or answered a record |
+| `plan_eligibility` | manager | not every article was selected outside prumo, no criterion of either side and no element of the question is written, and nobody chose who decides or answered a record |
 | `compare_duplicates` | manager | groups of possible duplicates wait |
-| `set_up_screening` | manager | nobody chose who decides |
+| `set_up_screening` | manager | nobody chose who decides, and not every article was selected outside prumo |
 | `attach_missing_pdfs` | manager | a full text needs a PDF |
-| `publish_form` | manager | articles are included and the form has questions, but none that is published |
-| `set_up_extraction` | manager | articles are included and there is no form, or one without a question |
+| `publish_form` | manager | the review has articles and the form has questions, but none that is published |
+| `set_up_extraction` | manager | the review has articles and there is no form, or one without a question |
 | `publish_extraction` | manager, consensus | the answers of an article are being compared, or everybody has finished it (`articles_ready_to_compare`), or the caller finished one they have to themselves (`others` is `none`) |
-| `extract_reports` | manager, reviewer | an included article is not finished by the caller |
-| `choose_quality_tool` | manager | every included article has a published extraction, there is no quality tool, and prumo offers one for the type of review or nobody chose the type (`quality_tool_fits`) |
+| `extract_reports` | manager, reviewer | an article of the review is not finished by the caller |
+| `choose_quality_tool` | manager | every article of the review has a published extraction, there is no quality tool, and prumo offers one for the type of review or nobody chose the type (`quality_tool_fits`) |
 | `publish_quality`, `assess_reports` | as for the extraction | the same, for the assessments |
-| `open_reporting` | manager, reviewer | every record has an outcome and every included article is published in both stages, or in extraction alone where prumo has no quality tool for the type of review and nobody chose another. It says how many published assessments have required questions without an answer |
+| `open_reporting` | manager, reviewer | screening does not have to start first (`set_up_screening`), every record has an outcome and every article of the review is published in both stages, or in extraction alone where prumo has no quality tool for the type of review and nobody chose another. It says how many published assessments have required questions without an answer |
+
+The articles of the review are the included ones and those selected outside prumo that screening did not
+exclude. In each stage the included ones come first; the step for the others says that they were selected outside prumo
+(`outside`) and opens the list with that scope.
 
 While a duplicate check is on its way (`references.checking_duplicates`), nobody is sent to screening or to
 compare duplicates: the page says that duplicates are looked for and reads itself again until the check ends.
@@ -48,7 +52,7 @@ Until somebody chose who decides, a manager gets the steps of the set-up and not
 Only somebody who may compare the answers is told that everybody finished an article. What waits for a
 colleague is no step.
 
-With no step left, the page says whether records or included articles still wait for other people.
+With no step left, the page says whether records or articles of the review still wait for other people.
 
 An empty project shows the ways to get references (`components/articles/ProjectEntryActions.tsx`) and how
 many needed fields the protocol has left. A viewer is offered none of them and reads who can.

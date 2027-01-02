@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from app.llm.claim_value import normalize_options
+from app.llm.claim_value import readable_options
 from app.models.extraction import (
     ExtractionCardinality,
     ExtractionFieldType,
@@ -126,5 +126,5 @@ def _absent_codes(view: RunViewField) -> tuple[str, ...]:
 
 def _normalize_allowed_values(raw: Any) -> tuple[AllowedValue, ...]:
     """Normalise the ``allowed_values`` jsonb into ordered value+label pairs,
-    read through ``normalize_options``."""
-    return tuple(AllowedValue(value=o["value"], label=o["label"]) for o in normalize_options(raw))
+    read through ``readable_options``: an export writes what the form shows."""
+    return tuple(AllowedValue(value=o["value"], label=o["label"]) for o in readable_options(raw))

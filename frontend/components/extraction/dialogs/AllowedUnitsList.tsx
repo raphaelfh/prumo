@@ -2,7 +2,7 @@
  * Component to manage list of alternative units
  *
  * Features:
- * - Add unit via input + button, or by leaving the input with text in it
+ * - Add unit via input + button, or by leaving them with text in the input
  * - Common unit suggestions (integrated with UnitEditor)
  * - Remove unit from list
  * - Reorder units (first is default)
@@ -12,12 +12,13 @@
  * @component
  */
 
-import {useRef, useState} from 'react';
+import {useState} from 'react';
 import {Input} from '@/components/ui/input';
 import {Button} from '@/components/ui/button';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {ArrowDown, ArrowUp, ChevronDown, GripVertical, Plus, Star, X} from 'lucide-react';
+import {useAddBox} from '@/components/extraction/template-config/useTypedCell';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
 import {Popover, PopoverContent, PopoverTrigger,} from '@/components/ui/popover';
@@ -65,7 +66,6 @@ export function AllowedUnitsList({
   onChange,
   disabled = false,
 }: AllowedUnitsListProps) {
-  const listRef = useRef<HTMLDivElement>(null);
   const [inputValue, setInputValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -94,6 +94,8 @@ export function AllowedUnitsList({
     setInputValue('');
     setError(null);
   };
+
+  const {onBlur, opened} = useAddBox(inputValue, () => handleAdd());
 
   const handleRemove = (index: number) => {
     const newValues = values.filter((_, i) => i !== index);
@@ -127,9 +129,10 @@ export function AllowedUnitsList({
   };
 
   return (
-    <div className="space-y-3" ref={listRef}>
+    <div className="space-y-3">
       {/* Input to add */}
-      <div className="flex flex-wrap gap-2">
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- it hears the focus leave it, and is no control */}
+      <div className="flex flex-wrap gap-2" onBlur={onBlur}>
         <div className="min-w-40 flex-1">
           <Input
             value={inputValue}
@@ -138,10 +141,6 @@ export function AllowedUnitsList({
               setError(null);
             }}
             onKeyDown={handleKeyDown}
-            // Typed and left: it was meant. The buttons beside it act themselves.
-            onBlur={(e) => {
-              if (inputValue.trim() && !listRef.current?.contains(e.relatedTarget)) handleAdd();
-            }}
             maxLength={50}
             aria-label={t('extraction', 'unitAdd')}
             placeholder={t('extraction', 'placeholderUnits')}
@@ -174,7 +173,7 @@ export function AllowedUnitsList({
               <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-[250px] p-0" align="end">
+          <PopoverContent ref={opened} className="w-[250px] p-0" align="end">
             <Command>
               <CommandInput placeholder={t('extraction', 'searchUnit')} />
               {/* CommandList is the scroll box (max-h-[300px] overflow-y-auto).

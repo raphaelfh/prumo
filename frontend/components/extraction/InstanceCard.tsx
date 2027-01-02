@@ -90,10 +90,10 @@ export function InstanceCard(props: InstanceCardProps) {
   return (
     <div hidden={props.review?.navigation.focused && props.review.navigation.current?.instanceId !== instance.id} className={props.presentation === 'review-table' ? "bg-background" : "bg-muted/30 rounded-lg border border-border/60 shadow-elev-card"}>
         {/* Instance header */}
-      <div className={props.presentation === 'review-table' ? "px-2 py-1 border-b border-border/40" : "px-8 py-5 border-b border-border/40"}>
+      <div className={props.presentation === 'review-table' ? "px-2 py-1 border-b border-border/40" : "px-4 py-5 sm:px-8 border-b border-border/40"}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <span className="text-sm font-semibold truncate" title={instance.label}>
+            <span className="min-w-0 text-sm font-semibold wrap-break-word">
               {instance.label}
             </span>
 

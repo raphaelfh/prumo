@@ -190,7 +190,7 @@ describe('the form', () => {
     await userEvent.click(radio('It found nothing'));
     await userEvent.click(save());
     await waitFor(() => expect(calls.count).toBe(1));
-    expect(calls.body).toEqual({source: 'embase', searched_on: TODAY, reported_count: 0});
+    expect(calls.body).toEqual({source: 'embase', searched_on: TODAY, reported_count: 0, request_id: expect.any(String)});
   });
 
   it('records left out need a reason and send the count when given', async () => {
@@ -209,6 +209,7 @@ describe('the form', () => {
       query_text: MARKER,
       reported_count: 37,
       not_imported_reason: 'No format',
+      request_id: expect.any(String),
     });
     expect(calls.body).not.toHaveProperty('query_origin');
   });
@@ -358,6 +359,31 @@ describe('the form', () => {
     expect(await inPanel().findByText(/^No answer came back/)).toBeInTheDocument();
     expect(query()).toHaveValue(MARKER);
     expect(save()).toBeEnabled();
+  });
+
+  it('a press after a lost answer asks for the same search again, and a changed one is another', async () => {
+    const ids: unknown[] = [];
+    let answers = false;
+    const calls = postLog(() => {
+      ids.push(calls.body.request_id);
+      return answers ? ok({id: 'new'}, 201) : HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 504});
+    });
+    await open();
+    await nothingFound();
+    await userEvent.click(save());
+    expect(
+      await inPanel().findByText('No answer came back. Press “Log the search” again without a change: it is saved only once.'),
+    ).toBeInTheDocument();
+    await userEvent.type(query(), '2');
+    await userEvent.click(save());
+    await waitFor(() => expect(ids).toHaveLength(2));
+    await waitFor(() => expect(save()).toBeEnabled());
+    answers = true;
+    await userEvent.click(save());
+    await waitFor(() => expect(noPanel()).toBeNull());
+    expect(ids[0]).toEqual(expect.any(String));
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(ids[2]).toBe(ids[1]);
   });
 });
 

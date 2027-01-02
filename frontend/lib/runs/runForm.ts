@@ -10,9 +10,8 @@
 import type {ReviewerDecisionResponse, RunViewResponse} from '@/hooks/runs/types';
 import {reviewerHistoriesByCoord} from '@/lib/extraction/proposalDecisionState';
 import {currentValuesToValuesMap, publishedStatesToValuesMap} from '@/lib/extraction/publishedValues';
-import {isValueFilled} from '@/lib/extraction/valueSemantics';
 import {parseCoordKey} from '@/lib/runs/coord';
-import {stableStringify} from '@/lib/runs/valueEquality';
+import {sameAnswer, stableStringify} from '@/lib/runs/valueEquality';
 
 /** The stored answer of one coordinate, as this form last knew it. */
 export interface Known {
@@ -45,12 +44,9 @@ export interface RunForm {
   updated: string[];
   /** Entries removed since the form opened. */
   removed: ReadonlySet<string>;
-  /** What the last of those reads took along: the instances that held an answer on the form. */
-  lost: readonly string[];
 }
 
 const NONE_REMOVED: ReadonlySet<string> = new Set();
-const NONE_LOST: readonly string[] = [];
 const NOTHING: Known = {value: undefined, link: null, head: null, startedFrom: null};
 
 export const sameValue = (a: unknown, b: unknown) => stableStringify(a) === stableStringify(b);
@@ -85,7 +81,7 @@ export function readRun(run: RunViewResponse | undefined, caller: string | null)
 }
 
 const replaced = (scope: string, read: ServerRead): RunForm =>
-  ({scope, read, values: read.values, known: read.known, updated: read.finalized ? [] : Object.keys(read.values), removed: NONE_REMOVED, lost: NONE_LOST});
+  ({scope, read, values: read.values, known: read.known, updated: read.finalized ? [] : Object.keys(read.values), removed: NONE_REMOVED});
 
 /** Another scope, or a stage that is not edited, replaces the form. */
 export function hydrate(prev: RunForm | null, scope: string, read: ServerRead): RunForm {
@@ -93,8 +89,6 @@ export function hydrate(prev: RunForm | null, scope: string, read: ServerRead): 
   const gone = prev.read.entries.filter(id => !read.entries.includes(id));
   // A write to a removed entry can only fail. An entry the view does not list YET (just added) is not one.
   const removed = gone.length > 0 ? new Set([...prev.removed, ...gone]) : prev.removed;
-  const lost = gone.length === 0 ? prev.lost
-    : [...new Set(Object.entries(prev.values).filter(([, value]) => isValueFilled(value)).map(([key]) => parseCoordKey(key).instanceId))].filter(id => gone.includes(id));
   const values = gone.length === 0 ? {...prev.values}
     : Object.fromEntries(Object.entries(prev.values).filter(([key]) => !removed.has(parseCoordKey(key).instanceId)));
   const known = {...prev.known};
@@ -117,7 +111,17 @@ export function hydrate(prev: RunForm | null, scope: string, read: ServerRead): 
     }
   }
   const changed = updated.length > 0 || gone.length > 0;
-  return {scope, read, values: changed ? values : prev.values, known, updated: changed ? updated : prev.updated, removed, lost};
+  return {scope, read, values: changed ? values : prev.values, known, updated: changed ? updated : prev.updated, removed};
+}
+
+/** The form where the run takes no answer from this person any more: what is stored is the answer, and what
+ * was typed and never stored is `refused`. An answer saved here after the last read counts as stored. */
+export function storedForm({read, values, known, removed}: RunForm): {values: Record<string, unknown>; refused: Record<string, unknown>} {
+  const stored = {...read.values};
+  for (const [key, {head, value}] of Object.entries(known)) {
+    if (head !== null && !read.decisionIds.has(head) && !removed.has(parseCoordKey(key).instanceId)) stored[key] = value;
+  }
+  return {values: stored, refused: Object.fromEntries(Object.entries(values).filter(([key, value]) => !sameAnswer(stored[key], value)))};
 }
 
 /** The person goes on with what the form shows, on top of whatever is stored now. */

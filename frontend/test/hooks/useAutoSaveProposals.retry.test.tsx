@@ -52,7 +52,7 @@ describe('useAutoSaveProposals — after a failed save', () => {
     apiClientMock.mockResolvedValue(DECISION_RESPONSE);
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(apiClientMock).toHaveBeenCalledTimes(2);
-    expect(result.current).toMatchObject({ saveState: 'saved', unsaved: false });
+    expect(result.current).toMatchObject({ saveState: 'saved', unsaved: false, failing: false });
     await act(() => vi.advanceTimersByTimeAsync(120_000));
     expect(apiClientMock).toHaveBeenCalledTimes(2);
   });
@@ -120,7 +120,10 @@ describe('useAutoSaveProposals — after a failed save', () => {
   it('still counts as unsaved while the person types on', async () => {
     const { result, rerender } = await failed();
     rerender({ runId: 'run-1', stage: 'extract', values: { 'inst-1_field-1': 'hello!' } });
-    expect(result.current).toMatchObject({ saveState: 'dirty', unsaved: true });
+    expect(result.current).toMatchObject({ saveState: 'dirty', unsaved: true, failing: true });
+    apiClientMock.mockReturnValue(new Promise(() => undefined));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(result.current).toMatchObject({ saveState: 'saving', unsaved: true, failing: true });
   });
 
   it('is settled when the edit that failed is taken back', async () => {
@@ -128,6 +131,15 @@ describe('useAutoSaveProposals — after a failed save', () => {
     rerender({ runId: 'run-1', stage: 'extract', values: {} });
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(result.current).toMatchObject({ saveState: 'idle', unsaved: false });
+  });
+
+  it('is settled as soon as the person types on and takes all of it back', async () => {
+    const { result, rerender } = await failed();
+    rerender({ runId: 'run-1', stage: 'extract', values: { 'inst-1_field-1': 'hello!' } });
+    rerender({ runId: 'run-1', stage: 'extract', values: {} });
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(result.current).toMatchObject({ saveState: 'idle', unsaved: false });
+    expect(apiClientMock).not.toHaveBeenCalled();
   });
 
   it("is not the next article's failure: that one starts clean, and what was lost is said", async () => {

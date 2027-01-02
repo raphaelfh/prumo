@@ -51,7 +51,6 @@ vi.mock('@/integrations/supabase/client', () => ({
   },
 }));
 vi.mock('@/services/templateService', () => ({
-  updateEntityTypeLabel: vi.fn(),
 }));
 vi.mock('@/services/extractionFieldService', () => ({
   deleteField: vi.fn(),
@@ -68,11 +67,12 @@ vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({
 vi.mock('@/hooks/extraction/useTemplateEntityTypes', () => ({
   useTemplateEntityTypes: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useFieldSaves', () => ({
+vi.mock('@/hooks/extraction/useFieldSaves', async (original) => ({
+  ...(await original<object>()),
   useFieldSaves: vi.fn(),
-  keepRefusedEdit: vi.fn(),
 }));
-vi.mock('@/hooks/extraction/useInsertTemplateField', () => ({
+vi.mock('@/hooks/extraction/useInsertTemplateField', async (original) => ({
+  ...(await original<object>()),
   useInsertTemplateField: vi.fn(),
 }));
 vi.mock('@/hooks/shared/useContainerNarrow', () => ({
@@ -180,6 +180,8 @@ beforeEach(() => {
   pgrst.rows = [];
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
     confirmStructure: async () => {},
+    readStructure: () => undefined,
+    isListed: () => true,
     invalidateStructure,
     invalidateAll: vi.fn(async () => {}),
     invalidateAfterDiscard: vi.fn(async () => {}),
@@ -195,6 +197,7 @@ beforeEach(() => {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });

@@ -15,7 +15,6 @@ vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {error: vi.fn(), success: vi.fn(), info: vi.fn()}),
 }));
 vi.mock('@/services/templateService', () => ({
-  updateEntityTypeLabel: vi.fn(),
   createSection: vi.fn(),
   deleteSection: vi.fn(),
 }));

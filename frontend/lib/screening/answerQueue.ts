@@ -18,7 +18,8 @@
  *
  * At title and abstract the list may be the person's own sorted one, or by AI match, and a new one can
  * come at any time (`queueList`). It changes what comes next, never the open record; only one that no
- * screen has `shown` and no Undo brought gives way as the records start or stop to go by AI match. An answer says
+ * screen has `shown` and no Undo brought gives way: to the first of the new list when it was opened as the
+ * first itself, and always as the records start or stop to go by AI match. An answer says
  * whether the person's own sorted list brought its record, as it was when that record opened.
  *
  * An undo, a change and a ruling run alone: from the press no answer is taken, what is pending ends,
@@ -156,10 +157,16 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     listeners.forEach((listener) => listener());
   };
 
-  const go = (record: RecordRef | null) => {
+  const go = (record: RecordRef | null, asFirst = false) => {
     open = record;
-    listed.opened(record?.id);
+    listed.opened(record?.id, asFirst);
     turn += 1;
+  };
+  const goFirst = () => {
+    const first = left().at(0) ?? null;
+    // The same record, as the newest list has it.
+    if (first && first.id === open?.id) open = first;
+    else if (first || open) go(first, true);
   };
   /** The record to open after `from`: where an undo was pressed, else the next in order, from the start again at the end. */
   const following = (from: RecordRef): RecordRef | null => {
@@ -179,8 +186,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return;
     }
     if (open === null) {
-      const [first] = left();
-      if (first) go(first);
+      goFirst();
       return;
     }
     const {id} = open;
@@ -188,7 +194,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     // Its answer, given from a list, or a refusal has already said why.
     const isSaid = (notice?.kind === 'saved' || notice?.kind === 'refused') && notice.record.id === id;
     if (readable.has(id) && !isSaid) notice = {kind: 'gone', record: open};
-    go(following(open));
+    if (listed.isUntouched()) goFirst();
+    else go(following(open));
   };
 
   const learnNote = ({my_decision: mine}: ScreeningAssignmentRead) => {
@@ -610,8 +617,6 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     list(read) {
       if (closed) return;
       const givesWay = listed.read(read.records, read.order, read.by);
-      // The first of the new list takes its place.
-      if (givesWay && !typing && !failed && !alone && !sending) open = null;
       loaded = true;
       listStale = false;
       undoable = read.undoable;
@@ -619,6 +624,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       skipped.forEach((learned, id) => {
         if (learned < read.begun) skipped.delete(id);
       });
+      if (givesWay && !typing && !failed && !alone && !sending) goFirst();
       settle();
       emit();
     },

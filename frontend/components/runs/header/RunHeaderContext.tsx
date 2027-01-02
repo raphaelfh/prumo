@@ -33,15 +33,18 @@ export interface RunHeaderValue {
   onReveal?: () => void;
   progress: { completed: number; total: number };
   reviewers: {
+    /** Everybody who answered, somebody who then left the project too: one dot each. */
     count: number;
-    required: number;
+    /** Whom the run waits for. */
+    expected: number;
+    /** How many of those answered. Null: not for the caller to know, or nobody else to wait for. */
+    answered: number | null;
     /** Diverging fields without a consensus decision. */
     unresolved: number;
     /** What stands between the run and publishing: those, and required fields nobody answered. */
     toResolve: number;
-    /** "N/M reviewers ready" advisory count (extract stage). Omitted when N/A or not known yet. */
+    /** How many of those finished (extract stage). Omitted when N/A or not known yet. */
     ready?: number;
-    readyTotal?: number;
   };
   transition: StageTransition | null;
   submitting?: boolean;
