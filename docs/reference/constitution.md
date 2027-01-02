@@ -55,14 +55,14 @@ are managed exclusively by **Supabase CLI**. These domains MUST NOT cross.
 
 **Supabase CLI owns**:
 
-- Storage buckets and their limits only (`supabase/migrations/`, for example `0001_storage_bucket_articles.sql`).
+- Storage buckets, their limits, and the access policies that need nothing but the bucket itself (`supabase/migrations/`, for example `20260530221846_feedback_media_bucket.sql`).
 - The `auth.users` trigger that auto-creates `profiles` (`supabase/migrations/0002_handle_new_user_trigger.sql`).
 - **Do NOT add new application-table migrations to `supabase/migrations/`.**
 
 **Alembic autogenerate safeguards**:
 
 - `env.py` `include_object` filter excludes all non-`public` schemas and Supabase-injected tables.
-- Alembic migration files MUST NOT reference `auth.*` or `storage.*` objects.
+- Alembic migration files MUST NOT reference `auth.*` or `storage.*` objects. The exception is an access policy on `storage.objects` that reads application tables: it lives in Alembic (for example `0003_storage_object_policies.py`).
 - A CI script (`scripts/validate_migration_boundaries.sh`) enforces this automatically.
 
 **Remaining rules (unchanged)**:
@@ -243,7 +243,8 @@ This constitution is the authoritative reference for all architectural and proce
 
 > 2.5.1: facts that had drifted from the code: migration file names, the mypy
 > ratchet, the exposed headers, the rate-limit key, the AI providers, the
-> injected dependencies. No rule changes, so it is a PATCH.
+> injected dependencies, and which side owns an access policy on stored files.
+> No rule changes, so it is a PATCH.
 >
 > 2.5.0: §IX gains the screening clause (ADR-0032): the role an AI may have
 > in a screening outcome, when its result is hidden, and how it is reported.
