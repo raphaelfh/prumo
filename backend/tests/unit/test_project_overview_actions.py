@@ -12,6 +12,7 @@ from app.schemas.project_overview import OverviewActionKey
 from app.services.project_overview_actions import (
     HREFS,
     OverviewFacts,
+    ReportFacts,
     StageFacts,
     choose_next_action,
 )
@@ -26,6 +27,8 @@ _TABS = {
     "prisma",
     "settings",
 }
+_EXTRACTION_OUTSIDE = "?tab=extraction&scope=external"
+_QUALITY_OUTSIDE = "?tab=quality&scope=external"
 _TA = "?tab=screening&screeningTab=title_abstract"
 _FT = "?tab=screening&screeningTab=full_text"
 _SECOND_LOOK = "?tab=screening&screeningTab=second_look"
@@ -40,14 +43,18 @@ def stage(
     to_publish: int = 0,
     yours: int = 0,
     unpublished_form: bool = False,
+    outside: ReportFacts | None = None,
 ) -> StageFacts:
     return StageFacts(
         templates=templates,
-        published=published,
-        to_publish=to_publish,
-        yours=yours,
         unpublished_form=unpublished_form,
+        included=reports(published, to_publish, yours),
+        outside=outside or reports(),
     )
+
+
+def reports(published: int = 0, to_publish: int = 0, yours: int = 0) -> ReportFacts:
+    return ReportFacts(published=published, to_publish=to_publish, yours=yours)
 
 
 def facts(**over: Any) -> OverviewFacts:
@@ -57,6 +64,7 @@ def facts(**over: Any) -> OverviewFacts:
         can_review=True,
         can_arbitrate=True,
         total_references=10,
+        live_references=10,
         eligibility_planned=True,
         duplicate_groups=0,
         screening_configured=True,
@@ -67,6 +75,7 @@ def facts(**over: Any) -> OverviewFacts:
         conflicts=0,
         undecided=0,
         in_scope=0,
+        outside=0,
         extraction=stage(),
         quality=stage(),
         checking_duplicates=False,
@@ -291,3 +300,46 @@ def test_without_a_quality_tool_for_the_type_of_review_the_next_step_is_reportin
     chosen = replace(none_fits, quality=stage(yours=5))
     assert pick(chosen) == ("assess_reports", _QUALITY, 5)
     assert pick(replace(chosen, quality=stage())) is None
+
+
+def test_what_was_selected_outside_prumo_comes_after_the_included_ones_of_each_stage() -> None:
+    f = facts(
+        in_scope=5,
+        outside=2,
+        extraction=stage(published=4, yours=1, outside=reports(yours=1, to_publish=1)),
+        quality=stage(templates=0),
+    )
+    assert pick(f) == ("extract_reports", _EXTRACTION, 1)
+    f = replace(f, extraction=stage(published=5, outside=reports(yours=1, to_publish=1)))
+    assert pick(f) == ("publish_extraction", _EXTRACTION_OUTSIDE, 1)
+    action = choose_next_action(f)
+    assert action is not None and action.outside
+    # Who may not compare the answers still has one to answer.
+    reviewer = replace(f, can_manage=False, can_arbitrate=False)
+    assert pick(reviewer) == ("extract_reports", _EXTRACTION_OUTSIDE, 1)
+    # One waits for somebody else: no tool is asked for, and Reporting is not next.
+    waiting = replace(f, extraction=stage(published=5, outside=reports(published=1)))
+    assert pick(waiting) is None
+    assert pick(replace(waiting, quality_tool_fits=False)) is None
+    f = replace(f, extraction=stage(published=5, outside=reports(published=2)))
+    assert pick(f) == ("choose_quality_tool", "?tab=quality", 7)
+    f = replace(f, quality=stage(published=5, outside=reports(published=1, yours=1)))
+    assert pick(f) == ("assess_reports", _QUALITY_OUTSIDE, 1)
+    f = replace(f, quality=stage(published=5, outside=reports(published=2)))
+    assert pick(f) == ("open_reporting", "?tab=prisma", 7)
+
+
+def test_with_every_article_selected_outside_prumo_nobody_is_asked_to_start_screening() -> None:
+    f = facts(
+        screening_configured=False,
+        eligibility_planned=False,
+        outside=10,
+        extraction=stage(templates=0),
+    )
+    action = choose_next_action(f)
+    assert action is not None
+    assert (action.label_key, action.count, action.outside) == ("set_up_extraction", 10, True)
+    # One record more, and it is to be screened.
+    f = replace(f, live_references=11)
+    assert pick(f) == ("plan_eligibility", "?tab=protocol&section=eligibility", None)
+    assert pick(replace(f, eligibility_planned=True)) == ("set_up_screening", _TA, None)

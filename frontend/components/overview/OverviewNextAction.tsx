@@ -102,6 +102,10 @@ function copyOf(
   // Another version of the server can name a step this one does not know: its link is enough.
   const copy = ACTIONS[action.label_key] as ActionCopy | undefined;
   const incomplete = quality.incomplete ?? 0;
+  // Screening did not include these.
+  if (action.outside && copy === ACTIONS.set_up_extraction) {
+    return {copy: {...copy, reason: 'reasonToExtract', reasonOne: 'reasonToExtractOne'}, n: action.count};
+  }
   if (copy !== ACTIONS.open_reporting) return {copy, n: action.count};
   if (quality.active_templates === 0 && toolFits === false) {
     return {
@@ -129,11 +133,15 @@ function copyOf(
   };
 }
 
-/** Records or included articles that somebody else, and not the caller, still has to answer or publish. */
+/** Records or articles of the review, those selected outside prumo too, that somebody else, and not the caller, still has to answer or publish. */
 function waitsForOthers({screening, full_text: fullText, extraction, quality}: ProjectOverviewRead): boolean {
   return (
     [screening.title_abstract, fullText.progress].some((phase) => phase && phase.team.decided < phase.team.enrolled) ||
-    [extraction, quality].some((stage) => stage.active_templates > 0 && stage.published < stage.in_scope)
+    [extraction, quality].some(
+      (stage) =>
+        stage.active_templates > 0 &&
+        stage.published + (stage.external_published ?? 0) < stage.in_scope + (stage.external_in_scope ?? 0),
+    )
   );
 }
 
@@ -164,6 +172,7 @@ export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {
   const isCounted = known !== undefined && t('overview', known.reason).includes('{{n}}');
   // An older API sends no figure: then only "Next step" is known.
   const said = known && (!isCounted || n) ? count(known.reason, n ?? 0, known.reasonOne) : null;
+  const line = known?.line ? t('overview', known.line) : title;
   const label = t('overview', known?.label ?? 'actionUnknown');
   return (
     <section
@@ -172,7 +181,11 @@ export function OverviewNextAction({data}: {data: ProjectOverviewRead}) {
     >
       <div className="min-w-0">
         <h3 className="text-base font-semibold text-foreground">{said ?? title}</h3>
-        {said !== null && <p className="text-[13px] text-muted-foreground">{known?.line ? t('overview', known.line) : title}</p>}
+        {said !== null && (
+          <p className="text-[13px] text-muted-foreground">
+            {action.outside ? `${t('overview', 'lineOutside')} ${line}` : line}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         {known?.other && (

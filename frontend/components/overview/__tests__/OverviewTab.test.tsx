@@ -174,7 +174,7 @@ describe('OverviewTab next action', () => {
     expect(
       await screen.findByText('2 published assessments have required questions without an answer'),
     ).toBeInTheDocument();
-    expect(screen.queryByText('The answers of every included article are published')).toBeNull();
+    expect(screen.queryByText('The answers of every article in the review are published')).toBeNull();
     expect(within(nextStep()).getByRole('link', {name: 'Open Reporting'})).toBeInTheDocument();
     expect(within(nextStep()).getByRole('link', {name: 'Open quality assessment'})).toHaveAttribute(
       'href',
@@ -196,7 +196,7 @@ describe('OverviewTab next action', () => {
     serve({quality_tool_fits: false, next_action: REPORTING});
     renderTab();
 
-    expect(await screen.findByText('The data of every included article are published')).toBeInTheDocument();
+    expect(await screen.findByText('The data of every article in the review are published')).toBeInTheDocument();
     expect(within(nextStep()).getByText(/^prumo has no quality tool for your type of review/)).toBeInTheDocument();
     expect(within(nextStep()).getByRole('link', {name: 'Open Reporting'})).toBeInTheDocument();
     expect(within(nextStep()).getByRole('link', {name: 'See the quality tools'})).toBeInTheDocument();
@@ -250,6 +250,19 @@ describe('OverviewTab next action', () => {
     expect(await screen.findByText(/^Nothing for you to do now\./)).toBeInTheDocument();
   });
 
+  it('says it too while a colleague still has one that was selected outside prumo', async () => {
+    const done = phaseFixture({team: {enrolled: 5, decided: 5}, personal: {to_screen: 0, conflicts_for_you: 0}});
+    serve({
+      screening: {configured: true, title_abstract: done},
+      full_text: {enabled: true, missing_pdfs: 0, progress: done},
+      extraction: {active_templates: 1, in_scope: 5, published: 5, external_in_scope: 2, external_published: 1},
+      next_action: null,
+    });
+    renderTab();
+
+    expect(await screen.findByText(/^Nothing for you to do now\./)).toBeInTheDocument();
+  });
+
   it('says nothing needs attention when a reviewer has no action and everything is decided and published', async () => {
     const done = phaseFixture({team: {enrolled: 5, decided: 5}, personal: {to_screen: 0, conflicts_for_you: 0}});
     serve({
@@ -292,8 +305,8 @@ describe('OverviewTab heading', () => {
 describe('OverviewTab next step reason', () => {
   type Action = NonNullable<ProjectOverviewRead['next_action']>;
 
-  const serveReason = async (label_key: Action['label_key'], count: number | null | undefined) => {
-    serve({next_action: {label_key, href: '?tab=articles', count} as Action});
+  const serveReason = async (label_key: Action['label_key'], count: number | null | undefined, outside?: boolean) => {
+    serve({next_action: {label_key, href: '?tab=articles', count, outside} as Action});
     renderTab();
     return within(await screen.findByRole('region', {name: 'Next step'}));
   };
@@ -323,15 +336,28 @@ describe('OverviewTab next step reason', () => {
     ['extract_reports', 4, '4 articles to extract', 'Answer the questions of each article, then finish it.'],
     ['publish_extraction', 1, 'Data of 1 article to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
     ['publish_extraction', 5, 'Data of 5 articles to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
-    ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every included article is published. This step is optional: without it, go to Reporting.'],
+    ['choose_quality_tool', null, 'No quality tool chosen yet', 'The data of every article in the review is published. This step is optional: without it, go to Reporting.'],
     ['assess_reports', 2, '2 articles to assess', 'Answer the questions of each article, then finish it.'],
     ['publish_quality', 1, 'Assessment of 1 article to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
-    ['open_reporting', null, 'The answers of every included article are published', 'The flow diagram and the methods are in Reporting.'],
+    ['open_reporting', null, 'The answers of every article in the review are published', 'The flow diagram and the methods are in Reporting.'],
   ])('says why for %s with %s', async (labelKey, n, reason, context) => {
     const panel = await serveReason(labelKey, n);
 
     expect(panel.getByRole('heading', {level: 3, name: reason})).toHaveClass('text-base');
     expect(panel.getByText(context)).toHaveClass('text-muted-foreground');
+  });
+
+  it.each<[Action['label_key'], string, string]>([
+    ['set_up_extraction', '2 articles to extract', 'Choose what data to extract from them.'],
+    ['extract_reports', '2 articles to extract', 'Answer the questions of each article, then finish it.'],
+    ['publish_extraction', 'Data of 2 articles to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
+    ['assess_reports', '2 articles to assess', 'Answer the questions of each article, then finish it.'],
+    ['publish_quality', 'Assessments of 2 articles to publish', 'Open each article, compare the answers if two people gave them, and publish.'],
+  ])('says for %s that the articles were selected outside prumo', async (labelKey, reason, line) => {
+    const panel = await serveReason(labelKey, 2, true);
+
+    expect(panel.getByRole('heading', {level: 3, name: reason})).toBeInTheDocument();
+    expect(panel.getByText(`Selected outside prumo. ${line}`)).toBeInTheDocument();
   });
 
   it.each([null, undefined, 0])('says only "Next step" when the server sends %s for a figure', async (n) => {

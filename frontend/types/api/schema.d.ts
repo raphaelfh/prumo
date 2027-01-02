@@ -11031,6 +11031,11 @@ export interface components {
              * @enum {string}
              */
             label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "publish_form" | "extract_reports" | "publish_extraction" | "choose_quality_tool" | "assess_reports" | "publish_quality" | "open_reporting";
+            /**
+             * Outside
+             * @description The action is about the articles selected outside prumo that screening did not include.
+             */
+            outside?: boolean;
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
