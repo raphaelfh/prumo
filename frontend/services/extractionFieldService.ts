@@ -13,8 +13,10 @@
  * @module services/extractionFieldService
  */
 
+import {v5 as uuidv5} from 'uuid';
+
 import {apiClient} from '@/integrations/api/client';
-import {createOnce} from '@/integrations/api/repeat';
+import {createOnce, unansweredId} from '@/integrations/api/repeat';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {rethrowTemplateRefusal} from '@/services/templateRefusals';
 import type {components} from '@/types/api/schema';
@@ -44,6 +46,26 @@ function toExtractionField(row: TemplateFieldRead): ExtractionField {
 // Field CRUD (typed endpoints — B-7)
 // ---------------------------------------------------------------------------
 
+/** What makes two creates the same question. Its name comes from the label and the list, which may show the
+ * first try by now, and its position from the list. */
+function sameQuestion(
+  templateId: string,
+  {name: _name, sort_order: _position, ...same}: ExtractionFieldInsert,
+  firstLabel: string,
+): object {
+  return {templateId, field: {...same, label: firstLabel}};
+}
+
+/** The request of a create of this question that got no answer. */
+export const unansweredQuestion = (
+  templateId: string,
+  field: ExtractionFieldInsert,
+  firstLabel: string,
+): string | null => unansweredId(sameQuestion(templateId, field, firstLabel)) ?? null;
+
+/** The id of the question which that request made, if it arrived (`hold_new_id` on the server). */
+export const questionMadeBy = (templateId: string, requestId: string): string => uuidv5(templateId, requestId);
+
 /**
  * Create a field in a section of the template and return the created
  * row. A name taken in the section is refused (`templateRefusals`).
@@ -57,9 +79,7 @@ export function insertField(
   firstLabel = newField.label,
 ): Promise<ErrorResult<ExtractionField>> {
   return toResult(async () => {
-    // The name is made from the label and the list, which may show the first try by now.
-    const {name: _name, sort_order: _position, ...same} = newField;
-    const row = await createOnce<TemplateFieldRead>({templateId, field: {...same, label: firstLabel}}, (requestId) => [
+    const row = await createOnce<TemplateFieldRead>(sameQuestion(templateId, newField, firstLabel), (requestId) => [
       `/api/v1/projects/${projectId}/templates/${templateId}/fields`,
       {...newField, request_id: requestId},
     ]).catch(rethrowTemplateRefusal);

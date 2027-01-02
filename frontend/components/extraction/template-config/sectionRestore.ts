@@ -34,6 +34,7 @@ interface CapturedSection {
   cardinality: 'one' | 'many';
   isRequired: boolean;
   entryLabel: string | null;
+  sortOrder: number;
   fields: CapturedField[];
 }
 
@@ -63,6 +64,8 @@ interface CapturedField {
    * silently unmap its fields. */
   analysisRole: AnalysisRole | null;
   measure: string | null;
+  /** Names the entries of its group: the AI reads none without it. */
+  isEntityKey: boolean;
   validationSchema: Record<string, unknown>;
   sortOrder: number;
 }
@@ -110,6 +113,7 @@ function capture(entityType: TemplateEntityTypeWithFields): CapturedSection {
     cardinality: entityType.cardinality === 'many' ? 'many' : 'one',
     isRequired: Boolean(entityType.is_required),
     entryLabel: entityType.entry_label ?? null,
+    sortOrder: entityType.sort_order ?? 0,
     fields: [...(entityType.fields ?? [])]
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
       .map((field) => {
@@ -136,6 +140,7 @@ function capture(entityType: TemplateEntityTypeWithFields): CapturedSection {
           allowsNoInformation: field.allows_no_information !== false,
           analysisRole: field.analysis_role ?? null,
           measure: field.measure ?? null,
+          isEntityKey: Boolean(field.is_entity_key),
           validationSchema: (field.validation_schema ?? {}) as Record<string, unknown>,
           sortOrder: field.sort_order ?? 0,
         };
@@ -152,6 +157,7 @@ interface ReplayDeps {
     parentEntityTypeId?: string | null;
     entryLabel?: string | null;
     isRequired: boolean;
+    sortOrder: number;
   }) => Promise<{ok: true; data: {id: string}} | {ok: false; error: Error}>;
   insertField: (payload: {
     entity_type_id: string;
@@ -172,13 +178,22 @@ interface ReplayDeps {
     allows_no_information: boolean;
     analysis_role: AnalysisRole | null;
     measure: string | null;
+    is_entity_key: boolean;
     validation_schema: Record<string, unknown>;
     sort_order: number;
   }) => Promise<{ok: true; data: unknown} | {ok: false; error: Error}>;
 }
 
+/** What is back already: the next try of the same replay leaves it alone. */
+export interface ReplayProgress {
+  /** Captured section id → the id it came back with. */
+  sections: Map<string, string>;
+  fields: Set<CapturedField>;
+}
+
 /**
- * Re-create the captured subtree. Resolves null on the FIRST failure.
+ * Re-create the captured subtree. Resolves null on the FIRST failure; called
+ * again with the same `progress`, it goes on from there.
  *
  * Sections go back parents-first, and each child's dead `parentId` is
  * rewritten to the id its parent just received — the one step that cannot
@@ -195,32 +210,39 @@ interface ReplayDeps {
 export async function replaySection(
   snapshot: SectionSnapshot,
   deps: ReplayDeps,
+  progress: ReplayProgress,
 ): Promise<string | null> {
-  const newIdByOldId = new Map<string, string>();
+  const newIdByOldId = progress.sections;
 
   for (const section of snapshot.sections) {
     const parentEntityTypeId =
       section.parentId === null ? null : (newIdByOldId.get(section.parentId) ?? null);
 
-    const created = await deps.createSection({
-      name: section.name,
-      label: section.label,
-      description: section.description,
-      cardinality: section.cardinality,
-      parentEntityTypeId,
-      // The create rule requires a noun on a repeating section; a legacy row
-      // that carried none is replayed with the fallback every reader already
-      // uses, so Undo never 422s on a pre-0068 clone's group.
-      entryLabel:
-        section.cardinality === 'many' ? (section.entryLabel ?? DEFAULT_ENTRY_NOUN) : null,
-      isRequired: section.isRequired,
-    });
-    if (!created.ok) return null;
-    newIdByOldId.set(section.id, created.data.id);
+    let sectionId = newIdByOldId.get(section.id);
+    if (sectionId === undefined) {
+      const created = await deps.createSection({
+        name: section.name,
+        label: section.label,
+        description: section.description,
+        cardinality: section.cardinality,
+        parentEntityTypeId,
+        // The create rule requires a noun on a repeating section; a legacy row
+        // that carried none is replayed with the fallback every reader already
+        // uses, so Undo never 422s on a pre-0068 clone's group.
+        entryLabel:
+          section.cardinality === 'many' ? (section.entryLabel ?? DEFAULT_ENTRY_NOUN) : null,
+        isRequired: section.isRequired,
+        sortOrder: section.sortOrder,
+      });
+      if (!created.ok) return null;
+      sectionId = created.data.id;
+      newIdByOldId.set(section.id, sectionId);
+    }
 
     for (const field of section.fields) {
+      if (progress.fields.has(field)) continue;
       const inserted = await deps.insertField({
-        entity_type_id: created.data.id,
+        entity_type_id: sectionId,
         name: field.name,
         label: field.label,
         description: field.description,
@@ -238,10 +260,12 @@ export async function replaySection(
         allows_no_information: field.allowsNoInformation,
         analysis_role: field.analysisRole,
         measure: field.measure,
+        is_entity_key: field.isEntityKey,
         validation_schema: field.validationSchema,
         sort_order: field.sortOrder,
       });
       if (!inserted.ok) return null;
+      progress.fields.add(field);
     }
   }
   // Parents-first, so the first captured section IS the root.

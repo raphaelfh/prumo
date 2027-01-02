@@ -19,12 +19,14 @@ import {
   type TemplateConfigCaches,
 } from '@/hooks/extraction/useTemplateRepublish';
 import {ApiError} from '@/integrations/api/client';
+import {settleUnanswered} from '@/integrations/api/repeat';
 import {t} from '@/lib/copy';
 import type {ErrorResult} from '@/lib/error-utils';
-import {rowsUnder, withFieldChange, withoutRows, withSectionChange} from '@/lib/extraction/structureRows';
-import {updateField} from '@/services/extractionFieldService';
+import {hasRow, rowsUnder, withFieldChange, withoutRows, withSectionChange} from '@/lib/extraction/structureRows';
+import {questionMadeBy, updateField} from '@/services/extractionFieldService';
 import {updateSection, type UpdateSectionChanges} from '@/services/templateService';
 import {
+  dropRefusedQuestion,
   fieldSaves,
   forgetSavesOf,
   savesAccount,
@@ -254,8 +256,9 @@ export interface FieldSaves {
 }
 
 export function useFieldSaves(projectId: string, templateId: string): FieldSaves {
-  const {confirmStructure, invalidateStructure, isListed} = useTemplateConfigCaches(projectId, templateId);
+  const {confirmStructure, readStructure, invalidateStructure, isListed} = useTemplateConfigCaches(projectId, templateId);
   const saves = useFieldSaveList(templateId);
+  const questions = useRefusedQuestions(templateId);
   const [account] = useState(savesAccount);
   const context = {projectId, templateId, account, confirmStructure, invalidateStructure, isListed};
   const keepAndSend = async (made: readonly RowEdit[]) => {
@@ -265,6 +268,20 @@ export function useFieldSaves(projectId: string, templateId: string): FieldSaves
     const choice = lastId + 1;
     return sendAll(context, edits.map((edit) => addSave(templateId, edit, choice)));
   };
+  // A new question whose answer was lost is in the list after all: nothing is left to send again, and
+  // what was typed for it goes to it, once its row is left. After every render: a new list is one.
+  useEffect(() => {
+    for (const {clientKey, requestId, label, firstLabel, changes} of questions) {
+      const rowId = requestId && questionMadeBy(templateId, requestId);
+      if (!rowId || !hasRow(readStructure() ?? [], rowId)) continue;
+      if (document.activeElement?.closest(`[data-refused-question="${clientKey}"]`)) continue;
+      dropRefusedQuestion(templateId, clientKey);
+      settleUnanswered(requestId);
+      const name = label.trim() || firstLabel;
+      const updates = name === firstLabel ? changes : {...changes, label: name};
+      if (Object.keys(updates).length > 0) void keepAndSend([{kind: 'question', rowId, label: name, updates}]);
+    }
+  });
   return {
     saves,
     save: (edits) => keepAndSend(edits.map((edit) => ({kind: 'question' as const, ...edit}))),

@@ -11,6 +11,7 @@ import {toast} from 'sonner';
 import {
   STRUCTURAL_UNDO_TOAST_ID,
   useStructuralHistory,
+  type StepResult,
   type StructuralHistory,
   type StructuralStep,
 } from './useStructuralHistory';
@@ -229,6 +230,44 @@ describe('useStructuralHistory', () => {
     expect(log).toEqual([]);
     expect(result.current.busy).toBe(false);
     expect(result.current.undoStep?.label).toBe('older');
+  });
+
+  it('a step that did not work keeps its place, and works the next time', async () => {
+    const log: string[] = [];
+    const apply = vi.fn(async (): Promise<StepResult> => pingPong('back', log)).mockResolvedValueOnce(false);
+    const {result} = renderHook(() => useStructuralHistory());
+    await edited(result, {label: 'deleted', apply});
+    await act(async () => result.current.undo());
+    expect(result.current).toMatchObject({undoStep: {label: 'deleted'}, redoStep: null, busy: false});
+
+    await act(async () => result.current.undo());
+    expect(result.current).toMatchObject({undoStep: null, redoStep: {label: 'back'}});
+  });
+
+  it('a step that did not work gives way to an edit made meanwhile', async () => {
+    let end!: (result: StepResult) => void;
+    const {result} = renderHook(() => useStructuralHistory());
+    await edited(result, {label: 'deleted', apply: () => new Promise((done) => (end = done))});
+    act(() => result.current.undo());
+    await edited(result, pingPong('typed', []));
+    await act(async () => end(false));
+    expect(result.current.undoStep?.label).toBe('typed');
+  });
+
+  it('clear forgets the steps, the message and what is still on its way', async () => {
+    const log: string[] = [];
+    let stored!: (step: StructuralStep) => void;
+    const {result} = renderHook(() => useStructuralHistory());
+    await edited(result, pingPong('deleted', log));
+    act(() => result.current.push(new Promise((done) => (stored = done))));
+    act(() => result.current.clear());
+    await act(async () => stored(pingPong('moved', log)));
+    await act(async () => toastOptions()?.action?.onClick());
+    expect(log).toEqual([]);
+    expect(result.current).toMatchObject({undoStep: null, redoStep: null, busy: false});
+
+    await edited(result, pingPong('later', log));
+    expect(result.current.undoStep?.label).toBe('later');
   });
 
   it('the edit made last holds the slot, whichever was stored first', async () => {

@@ -60,7 +60,7 @@ function mount() {
     () => {
       const {saves, save, saveSection, retry} = useFieldSaves('p1', 't1');
       const {entityTypes} = useTemplateEntityTypes('t1');
-      const pending = usePendingInserts({projectId: 'p1', templateId: 't1', entityTypes, onDrained: () => {}});
+      const pending = usePendingInserts({projectId: 'p1', templateId: 't1', entityTypes});
       return {
         saves,
         save,

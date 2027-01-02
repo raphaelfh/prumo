@@ -177,7 +177,7 @@ export function TemplateConfigGridPanel({
   useLeaveGuard(unsavedRowIds.size > 0 || refusedQuestions.length > 0, () => false, {
     confirmed: () => forgetRefused(templateId),
   });
-  const [selection, setSelection] = useState<TemplateGridSelection | null>(null);
+  const [picked, setSelection] = useState<TemplateGridSelection | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState('');
   const [onlyNumbers, setOnlyNumbers] = useState(false);
@@ -207,19 +207,9 @@ export function TemplateConfigGridPanel({
       projectId,
       templateId,
       entityTypes,
-      // Follow the row's identity wherever the panel still points at it, or
-      // the details pane empties in the middle of an edit.
-      onDrained: (confirmed) => {
-        setSelection((prev) => {
-          const serverId = prev?.kind === 'field' ? confirmed.get(prev.id) : undefined;
-          return serverId ? {kind: 'field', id: serverId} : prev;
-        });
-        setFocusGroup((prev) => {
-          const serverId = prev ? confirmed.get(prev.fieldId) : undefined;
-          return prev && serverId ? {...prev, fieldId: serverId} : prev;
-        });
-      },
     });
+  /** A question is edited under its client key until the list serves it. */
+  const isNew = ({id}: GridField) => pendingRowIds.has(id) || rowIdRemaps.has(id);
 
   /** A question that was not added goes again, with what was changed in it. */
   const addAgain = ({clientKey, sectionId, label, firstLabel, changes}: RefusedQuestion) => {
@@ -262,6 +252,11 @@ export function TemplateConfigGridPanel({
     restoreField: onRestoreField,
     history,
   });
+  // A new question gets its real id in the draw that first serves it: one draw
+  // without it would close the details pane in the middle of a word.
+  const idNow = (id: string) => (findField(displayTree, id) ? id : (rowIdRemaps.get(id) ?? id));
+  const selection: TemplateGridSelection | null =
+    picked?.kind === 'field' ? {kind: 'field', id: idNow(picked.id)} : picked;
   const filtered = useMemo(
     () => filterTemplateTree(displayTree, query, {onlyNumbers}),
     [displayTree, query, onlyNumbers],
@@ -344,7 +339,7 @@ export function TemplateConfigGridPanel({
   // A deep-link only travels with ITS field — selecting another row keeps
   // the inspector from stealing focus to a stale group.
   const inspectorFocusGroup: InspectorFocusGroup | null =
-    focusGroup && selectedField && focusGroup.fieldId === selectedField.id
+    focusGroup && selectedField && idNow(focusGroup.fieldId) === selectedField.id
       ? {group: focusGroup.group, seq: focusGroup.seq}
       : null;
 
@@ -411,12 +406,12 @@ export function TemplateConfigGridPanel({
    * waits behind its insert, every other goes to the server now, in order.
    * True once the server holds those. */
   const sendFieldEdits = (edits: readonly FieldWrite[]): Promise<boolean> => {
-    const held = edits.filter(({field}) => !pendingRowIds.has(field.id));
+    const held = edits.filter(({field}) => !isNew(field));
     const sent = held.length === 0
       ? Promise.resolve(true)
       : save(held.map(({field, updates}) => ({rowId: field.id, label: field.label, updates})));
     for (const {field, updates} of edits) {
-      if (pendingRowIds.has(field.id)) updatePending(field.id, updates);
+      if (isNew(field)) updatePending(field.id, updates);
     }
     return sent;
   };
@@ -430,7 +425,7 @@ export function TemplateConfigGridPanel({
    * `test_field_type_change_is_acked_not_blocked.py`).
    */
   const saveFieldUpdates = (field: GridField, updates: ExtractionFieldUpdate) => {
-    if (pendingRowIds.has(field.id)) void sendFieldEdits([{field, updates}]);
+    if (isNew(field)) void sendFieldEdits([{field, updates}]);
     else editFieldsWithUndo([{fieldId: field.id, updates}], field.label);
   };
 

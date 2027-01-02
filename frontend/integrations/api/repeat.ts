@@ -23,6 +23,14 @@ export async function sendRepeatable<T>(endpoint: string, options: ApiRequestOpt
 /** The creates that got no answer, each with the id it was sent with: the same one is asked for again. */
 const unanswered = new Map<string, string>();
 
+/** The id that a create without an answer was sent with: by it, what it made can be told from the rest. */
+export const unansweredId = (same: object): string | undefined => unanswered.get(JSON.stringify(same));
+
+/** What the create made was found: the next one alike is another thing. */
+export function settleUnanswered(requestId: string): void {
+  for (const [key, id] of unanswered) if (id === requestId) unanswered.delete(key);
+}
+
 /** Whether the server said no: then this try made nothing. */
 const isRefusal = (error: unknown): boolean => {
   const {status} = (error ?? {}) as {status?: unknown};

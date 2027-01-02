@@ -10,8 +10,9 @@
  * dispatch plans from the LATEST local order — a working per-section
  * order accumulated across the burst, so rapid keyboard repeats
  * coalesce instead of re-planning from the stale tree. The working
- * order resets when the chain drains (or a write fails, after which it
- * would lie); the next burst re-derives from the refetched tree. A
+ * order resets once the refetched tree is drawn after the chain drained: an
+ * Undo that waited for the move runs before that (or when a write fails, after
+ * which it would lie); the next burst re-derives from that tree. A
  * failure also refetches (a cross-section move is still TWO HTTP calls
  * — move then reorder — so the move may have landed while the atomic
  * renumber failed) and poisons the rest of the burst:
@@ -33,7 +34,7 @@
  * screen — same order, no flicker) and on failure (the overlay must
  * never lie about a write that did not land).
  */
-import {useMemo, useRef, useState} from 'react';
+import {useLayoutEffect, useMemo, useRef, useState} from 'react';
 
 import {useMoveTemplateField} from '@/hooks/extraction/useMoveTemplateField';
 import {useReorderTemplateFields} from '@/hooks/extraction/useReorderTemplateFields';
@@ -100,6 +101,11 @@ export function useMoveFieldTo(args: {
     order: null,
     inflight: 0,
     epoch: 0,
+  });
+
+  // Any draw after the drain is of the refetched tree.
+  useLayoutEffect(() => {
+    if (stateRef.current.inflight === 0) stateRef.current.order = null;
   });
 
   const moveFieldTo = (
@@ -180,13 +186,11 @@ export function useMoveFieldTo(args: {
     );
     state.chain = settled.then((ok) => {
       state.inflight -= 1;
-      // Drain — or a failed write, after which the working order lies:
-      // the next dispatch re-derives from the (refetched) tree, and the
-      // display overlay retires with it.
-      if (!ok || state.inflight === 0) {
-        state.order = null;
-        setLocalOrder(null);
-      }
+      // A failed write: the working order lies, and the next dispatch
+      // re-derives from the (refetched) tree. On drain it is the truth until
+      // that tree is drawn. The display overlay retires on both.
+      if (!ok) state.order = null;
+      if (!ok || state.inflight === 0) setLocalOrder(null);
       if (ok) {
         setAnnouncement(
           t('templateConfig', 'moveAnnouncement')

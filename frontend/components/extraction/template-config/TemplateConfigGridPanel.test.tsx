@@ -362,7 +362,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     // must be pruned — ONE row, no duplicate.
     mockEntityTypes([field('srv-9', 'sec', 'peso', 'Peso', 3)]);
     act(() => {
-      hookArgs.onDrained?.(new Map([['pending-1', 'srv-9']]));
+      hookArgs.onDrained?.();
     });
     rerender(panel());
     expect(screen.getAllByRole('button', {name: 'Peso'})).toHaveLength(1);
@@ -394,7 +394,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     });
     mockEntityTypes([field('srv-9', 'sec', 'peso', 'Peso', 3)]);
     act(() => {
-      hookArgs.onDrained?.(new Map([['pending-1', 'srv-9']]));
+      hookArgs.onDrained?.();
     });
     rerender(panel());
 

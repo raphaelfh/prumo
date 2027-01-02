@@ -423,12 +423,14 @@ export interface CreateSectionParams {
    * every repeating section, refused on one that does not repeat. */
   entryLabel?: string | null;
   isRequired: boolean;
+  /** The place a deleted section comes back to. */
+  sortOrder?: number;
 }
 
 /**
- * Create a root entity type via the typed endpoint. `sort_order` is
- * deliberately NOT sent: the server computes max+1 inside the INSERT,
- * killing the old read-then-write race.
+ * Create a section via the typed endpoint. A new one sends no `sort_order`:
+ * the server computes max+1 inside the INSERT, killing the old
+ * read-then-write race.
  * NOTE: caller toasts success using extraction 'sectionCreatedSuccess' copy key.
  */
 export async function createSection(
@@ -450,6 +452,7 @@ export async function createSection(
         parent_entity_type_id: params.parentEntityTypeId ?? null,
         entry_label: params.entryLabel ?? null,
         is_required: params.isRequired,
+        ...(params.sortOrder === undefined ? {} : {sort_order: params.sortOrder}),
         request_id: requestId,
       },
     ]).catch(rethrowTemplateRefusal);

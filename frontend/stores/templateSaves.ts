@@ -41,6 +41,8 @@ export interface RefusedQuestion {
   /** What was changed in it since it was named. */
   changes: ExtractionFieldUpdate;
   reason: string;
+  /** The request that got no answer: the question may be there. Null when it is not. */
+  requestId: string | null;
 }
 
 interface TemplateSaves {

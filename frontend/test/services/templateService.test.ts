@@ -87,6 +87,12 @@ describe('createSection — typed create endpoint', () => {
     expect(body).not.toHaveProperty('sort_order');
   });
 
+  it('sends the place of a section that comes back after a delete', async () => {
+    apiClientMock.mockResolvedValue({id: 'sec-new'});
+    await createSection({...PARAMS, sortOrder: 3});
+    expect(apiClientMock.mock.calls[0][1]).toMatchObject({body: {sort_order: 3}});
+  });
+
   it('threads entry_label and parent_entity_type_id into the body (B-8 D3), defaulting both to null', async () => {
     apiClientMock.mockResolvedValue({id: 'sec-new'});
     await createSection({

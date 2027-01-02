@@ -42,6 +42,10 @@ import {toast} from 'sonner';
 
 import {t} from '@/lib/copy';
 
+/** What a dispatch came to: the step that reverses it; null when its target is
+ * gone; false when it did not work and the same step can be pressed again. */
+export type StepResult = StructuralStep | null | false;
+
 /** The ONE toast slot for the whole Configuration surface. One that was closed is not
  * opened again: the library closes it a frame later, with what it shows by then. */
 export const STRUCTURAL_UNDO_TOAST_ID = 'template-config-structural-undo';
@@ -54,12 +58,12 @@ export interface StructuralStep {
   /**
    * Performs the write and resolves the step that reverses it.
    *
-   * Resolves null when the write was refused or the target no longer
-   * exists; the slot then empties rather than offering a button that
-   * dispatches against a ghost. Callers own their own error toast — this
-   * layer never invents one.
+   * On null the slot empties rather than offering a button that dispatches
+   * against a ghost; on false the step keeps its place, or what it gives
+   * back could be lost for one dropped connection. Callers own their own
+   * error toast — this layer never invents one.
    */
-  apply: () => Promise<StructuralStep | null>;
+  apply: () => Promise<StepResult>;
 }
 
 export interface StructuralHistory {
@@ -71,9 +75,11 @@ export interface StructuralHistory {
    * when it was refused. It is announced, unless `quiet`: an edit the person
    * watched happen needs no message over the pane they are working in, and
    * the toolbar's Undo is there. */
-  push: (edit: Promise<StructuralStep | null>, options?: {quiet: boolean}) => void;
+  push: (edit: Promise<StepResult>, options?: {quiet: boolean}) => void;
   undo: () => void;
   redo: () => void;
+  /** The form went back to another version: no step fits it, those on their way included. */
+  clear: () => void;
 }
 
 interface Slot {
@@ -101,7 +107,9 @@ export function useStructuralHistory(): StructuralHistory {
   const [slot, setSlot] = useState<Slot>(EMPTY);
 
   /** The edits on their way: resolves to the step of the last one. Null while there are none. */
-  const coming = useRef<Promise<StructuralStep | null> | null>(null);
+  const coming = useRef<Promise<StepResult> | null>(null);
+  /** One more each time the slot is cleared: what started before it registers nothing. */
+  const cleared = useRef(0);
 
   const commit = useCallback((next: Slot) => {
     ref.current = next;
@@ -126,8 +134,17 @@ export function useStructuralHistory(): StructuralHistory {
       // after the step of a message keeps its place.
       commit({...ref.current, [direction]: left === step ? null : left, busy: true});
       closeMessage();
-      void step.apply().then((inverse) => {
-        commit({...ref.current, [opposite]: inverse, busy: false});
+      const startedAt = cleared.current;
+      const held = ref.current.undo;
+      void step.apply().then((result) => {
+        if (startedAt !== cleared.current) return;
+        if (result !== false) {
+          commit({...ref.current, [opposite]: result, busy: false});
+          return;
+        }
+        // Not done: the step is there again, unless an edit made meanwhile took the slot.
+        const isFree = ref.current.undo === held;
+        commit({...ref.current, ...(isFree ? {[direction]: left ?? step} : {}), busy: false});
       });
     },
     [commit, closeMessage],
@@ -141,7 +158,9 @@ export function useStructuralHistory(): StructuralHistory {
       }
       commit({...ref.current, busy: true});
       closeMessage();
+      const startedAt = cleared.current;
       void coming.current.then((last) => {
+        if (startedAt !== cleared.current) return;
         commit({...ref.current, busy: false});
         // Refused: what was done last is not there to take back.
         if (last) run(direction);
@@ -174,9 +193,10 @@ export function useStructuralHistory(): StructuralHistory {
   );
 
   const push = useCallback(
-    (edit: Promise<StructuralStep | null>, {quiet} = {quiet: false}) => {
+    (edit: Promise<StepResult>, {quiet} = {quiet: false}) => {
+      const startedAt = cleared.current;
       const last = Promise.all([edit, coming.current]).then(([step]) => {
-        if (step) arm(step, quiet);
+        if (step && startedAt === cleared.current) arm(step, quiet);
         if (coming.current === last) coming.current = null;
         return step;
       });
@@ -185,5 +205,12 @@ export function useStructuralHistory(): StructuralHistory {
     [arm],
   );
 
-  return {undoStep: slot.undo, redoStep: slot.redo, busy: slot.busy, push, undo, redo};
+  const clear = useCallback(() => {
+    cleared.current += 1;
+    coming.current = null;
+    commit(EMPTY);
+    closeMessage();
+  }, [commit, closeMessage]);
+
+  return {undoStep: slot.undo, redoStep: slot.redo, busy: slot.busy, push, undo, redo, clear};
 }

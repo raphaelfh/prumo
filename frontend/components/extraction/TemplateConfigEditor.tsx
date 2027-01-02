@@ -50,10 +50,11 @@ import {
   type TemplateConfigCaches,
 } from "@/hooks/extraction/useTemplateRepublish";
 import { useFieldSaveList } from "@/stores/templateSaves";
-import { insertField } from "@/services/extractionFieldService";
+import { insertField, reorderFields } from "@/services/extractionFieldService";
 import {
   captureSection,
   replaySection,
+  type ReplayProgress,
   type SectionSnapshot,
 } from "@/components/extraction/template-config/sectionRestore";
 import {
@@ -137,7 +138,7 @@ export function TemplateConfigEditor({
   // field moves/deletes from there — both must land in the same slot.
   const history = useStructuralHistory();
   const caches = useTemplateConfigCaches(projectId, templateId);
-  const { confirmStructure, invalidateStructure } = caches;
+  const { confirmStructure, readStructure, invalidateStructure } = caches;
   useForgetDeleted(templateId, caches.isListed);
 
   /** Undo a delete: re-create the field in the slot it came from (B-9d).
@@ -150,12 +151,19 @@ export function TemplateConfigEditor({
    * bare name/type pair — including the ✨ AI instruction, the "Other"
    * option, the ADR-0016 disposition flags and the validation schema,
    * which the first ship silently dropped.
+   *
+   * It takes its own position again, not its row number: positions keep the
+   * gaps of earlier deletes. When another question has that position by now,
+   * the section is renumbered around it.
    */
   const restoreFieldNow = async (
     field: GridField,
     sectionId: string,
     index: number,
   ): Promise<string | null> => {
+    const siblings = () =>
+      [...(readStructure()?.find(({ id }) => id === sectionId)?.fields ?? [])]
+        .sort((a, b) => a.sort_order - b.sort_order);
     const result = await insertField(projectId, templateId, {
       entity_type_id: sectionId,
       name: field.key,
@@ -175,21 +183,42 @@ export function TemplateConfigEditor({
       analysis_role: field.analysisRole,
       measure: field.measure,
       validation_schema: field.validationSchema ?? {},
+      // One per section: another question may name the entries by now.
+      is_entity_key:
+        field.isEntityKey && !siblings().some((other) => other.is_entity_key),
       allowed_values: field.allowedValues,
       unit: field.unit,
       allowed_units: field.allowedUnits,
-      sort_order: index,
+      sort_order: field.sortOrder,
     });
     if (!result.ok) {
       console.error("[TemplateConfigEditor] restore failed:", result.error);
       toast.error(
         `${t("templateConfig", "errors_restoreField")}: ${result.error.message}`,
       );
+      // Only the answer may be lost: then the question is there.
+      await invalidateStructure();
       return null;
     }
+    const restoredId = result.data.id;
     await confirmStructure((rows) => withNewFields(rows, [result.data]));
+    const others = siblings().filter(({ id }) => id !== restoredId);
+    if (others.some((other) => other.sort_order === field.sortOrder)) {
+      const order = others.map(({ id }) => id);
+      order.splice(index, 0, restoredId);
+      const placed = await reorderFields(
+        projectId,
+        templateId,
+        order.map((id, at) => ({ id, sort_order: at + 1 })),
+      );
+      if (!placed.ok) {
+        toast.error(
+          `${t("templateConfig", "errors_reorderFields")}: ${placed.error.message}`,
+        );
+      }
+    }
     await invalidateStructure();
-    return result.data.id;
+    return restoredId;
   };
 
   /**
@@ -359,6 +388,7 @@ export function TemplateConfigEditor({
             onDiffSheetOpenChange={setDiffSheetOpen}
             blockers={publishBlockers}
             onShowInGrid={showInGrid}
+            onRewound={history.clear}
           />
         </div>
       </div>
@@ -513,6 +543,8 @@ function restoreSectionStep(
   label: string,
 ): StructuralStep {
   const { projectId, templateId, caches } = deps;
+  // Kept by the step: pressed again after a failure, it goes on from there.
+  const progress: ReplayProgress = { sections: new Map(), fields: new Set() };
   return {
     label: t("templateConfig", "undoDeleteSectionToast").replace(
       "{{section}}",
@@ -523,11 +555,11 @@ function restoreSectionStep(
         createSection: (params) =>
           createSection({ projectId, templateId, ...params }),
         insertField: (payload) => insertField(projectId, templateId, payload),
-      });
+      }, progress);
       await caches.invalidateStructure();
       if (!restoredId) {
         toast.error(t("templateConfig", "errors_restoreSection"));
-        return null;
+        return false;
       }
       return deleteSectionStep(deps, restoredId, label);
     },

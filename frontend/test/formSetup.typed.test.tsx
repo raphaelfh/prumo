@@ -28,7 +28,7 @@ vi.mock('@/integrations/supabase/client', () => ({
     },
   },
 }));
-vi.mock('@/services/extractionFieldService', () => ({insertField: vi.fn(), updateField: vi.fn()}));
+vi.mock('@/services/extractionFieldService', () => ({insertField: vi.fn(), updateField: vi.fn(), unansweredQuestion: () => null}));
 vi.mock('@/services/templateService', async (original) => ({
   ...(await original<object>()),
   updateSection: vi.fn(),

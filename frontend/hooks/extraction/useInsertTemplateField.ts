@@ -41,7 +41,7 @@ import {t} from '@/lib/copy';
 import {isNoConnection} from '@/lib/error-utils';
 import {uniqueKey} from '@/lib/extraction/slug';
 import {withNewFields} from '@/lib/extraction/structureRows';
-import {insertField, updateField} from '@/services/extractionFieldService';
+import {insertField, unansweredQuestion, updateField} from '@/services/extractionFieldService';
 import {
   changeRefusedQuestion,
   keepRefusedQuestion,
@@ -86,12 +86,8 @@ export interface UseInsertTemplateFieldArgs {
   /** The insert failed: drop the row. What was typed waits in `templateSaves`. */
   onFailed: (clientKey: string) => void;
   /** The queue drained AND the one structure refetch landed: confirmed
-   * pending rows are now served by the cache and can be pruned.
-   * `confirmed` maps client key → server id for every insert this
-   * session landed, so the panel can remap its selection/inspector
-   * focus to the row's new identity (the grid's focus coordinate
-   * already follows via `rowIdRemaps`). */
-  onDrained: (confirmed: ReadonlyMap<string, string>) => void;
+   * pending rows are now served by the cache and can be pruned. */
+  onDrained: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -141,6 +137,8 @@ interface QueueSession {
 let session: QueueSession | null = null;
 let queueTail: Promise<void> = Promise.resolve();
 let clientKeySeq = 0;
+/** The rows of the sessions that ended: a control that still knew the client key may save after that. */
+const landed = new Map<string, ExtractionField>();
 /** Resolves once every new question sent so far has its answer, and the list shows it. */
 export const questionsSent = (): Promise<void> => queueTail;
 
@@ -185,12 +183,17 @@ function failTask(s: QueueSession, clientKey: string | null, error: unknown): vo
 }
 
 /** The question is not in the form: its text stays, with the reason, until the person is done with it. */
-function refuseInsert(s: QueueSession, clientKey: string, reason: string): void {
+function refuseInsert(
+  s: QueueSession,
+  clientKey: string,
+  reason: string,
+  requestId: string | null = null,
+): void {
   const asked = s.askedByClientKey.get(clientKey);
   const {templateId, account, isListed, onFailed} = s.deps;
   // With its section deleted, there is no row left to show it in.
   if (asked && account === savesAccount() && isListed(asked.sectionId)) {
-    const question = {clientKey, ...asked, changes: {}, reason};
+    const question = {clientKey, ...asked, changes: {}, reason, requestId};
     keepRefusedQuestion(templateId, withChanges(question, s.changesByClientKey.get(clientKey) ?? {}));
   }
   onFailed(clientKey);
@@ -220,7 +223,8 @@ async function finishTask(s: QueueSession): Promise<void> {
   await s.deps.confirmStructure((read) => withNewFields(read, [...rows.values()]));
   if (s.activeTasks > 0) return;
   if (session === s) session = null;
-  s.deps.onDrained(new Map([...rows].map(([clientKey, row]) => [clientKey, row.id])));
+  for (const [clientKey, row] of rows) landed.set(clientKey, row);
+  s.deps.onDrained();
 }
 
 async function runInsert(
@@ -288,7 +292,7 @@ async function runInsert(
         ? reason
         : t('templateConfig', 'questionNotAdded').replace('{{field}}', label).replace('{{reason}}', reason),
     );
-    refuseInsert(s, clientKey, reason);
+    refuseInsert(s, clientKey, reason, unansweredQuestion(templateId, newField, firstLabel));
     return;
   }
 
@@ -304,12 +308,14 @@ async function runUpdate(
   clientKey: string,
   updates: ExtractionFieldUpdate,
 ): Promise<void> {
-  const row = s.rowByClientKey.get(clientKey);
+  const row = s.rowByClientKey.get(clientKey) ?? landed.get(clientKey);
   if (!row) return; // its insert was refused: the edit waits with the question
   const {projectId, templateId, account, isListed, confirmStructure} = s.deps;
   // The other half of the same choice may be on its way for a question that is there already.
   await savesSent();
-  if (account !== savesAccount() || !isListed(row.entity_type_id)) return;
+  // A row of this session may not be in the list yet; an earlier one that is not there was deleted.
+  const listed = s.rowByClientKey.has(clientKey) ? row.entity_type_id : row.id;
+  if (account !== savesAccount() || !isListed(listed)) return;
   const result = await updateField(projectId, templateId, row.id, updates);
   if (result.ok) {
     s.rowByClientKey.set(clientKey, {...row, ...updates});
@@ -352,11 +358,9 @@ function enqueueUpdateTask(
   deps: SessionDeps,
 ): void {
   changeRefusedQuestion(deps.templateId, clientKey, updates);
-  // No session ⇒ the chain drained and the panel pruned its pending rows;
-  // the row now lives under its server id and takes the normal mutation.
-  if (!session) return;
-  const s = session;
-  s.deps = deps;
+  // No session and no row: its insert was refused.
+  if (!session && !landed.has(clientKey)) return;
+  const s = ensureSession(deps);
   s.changesByClientKey.set(clientKey, {...s.changesByClientKey.get(clientKey), ...updates});
   // A key EDIT on the still-pending row renames it: later ghost inserts
   // must suffix against the NEW name too (rule 4). The old name stays
@@ -381,6 +385,7 @@ export function resetTemplateFieldInsertQueueForTests(): void {
   session = null;
   queueTail = Promise.resolve();
   clientKeySeq = 0;
+  landed.clear();
 }
 
 // ---------------------------------------------------------------------------

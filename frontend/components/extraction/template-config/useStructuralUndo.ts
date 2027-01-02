@@ -216,7 +216,8 @@ function moveStep(
       const record = latest.current.moveFieldTo(current, target.sectionId, target.index, {
         exactIndex: true,
       });
-      if (!record || !(await record.settled)) return null;
+      // Nothing moved: the step stays, to press again.
+      if (!record || !(await record.settled)) return false;
       return moveStep(latest, fieldId, label, origin, target);
     },
   };
@@ -235,7 +236,7 @@ function restoreStep(
         origin.sectionId,
         origin.index,
       );
-      if (!restoredId) return null;
+      if (!restoredId) return false;
       // Redo addresses the RE-CREATED row, never the id the manager
       // deleted — that one no longer exists anywhere.
       return deleteStep(latest, {...field, id: restoredId}, origin);

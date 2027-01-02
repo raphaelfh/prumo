@@ -25,6 +25,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/services/extractionFieldService', () => ({
   insertField: vi.fn(),
   updateField: vi.fn(),
+  unansweredQuestion: () => null,
 }));
 vi.mock('@/services/templateService', () => ({
   republishTemplateVersion: vi.fn(),
@@ -242,7 +243,7 @@ describe('useInsertTemplateField — reconcile + drain (rules 1, 2)', () => {
     );
   });
 
-  it('hands onDrained the confirmed clientKey → serverId map, so the panel can remap its selection', async () => {
+  it('an edit made under the client key after the drain still reaches the question', async () => {
     const {result, onDrained} = setup();
     const enqueued = result.current.enqueueInsert({
       entityTypeId: 'sec',
@@ -250,11 +251,10 @@ describe('useInsertTemplateField — reconcile + drain (rules 1, 2)', () => {
       existingNames: [],
       baseSortOrder: 0,
     });
-
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
-    expect(onDrained).toHaveBeenCalledWith(
-      new Map([[enqueued.clientKey, 'srv-peso']]),
-    );
+
+    result.current.enqueueUpdate(enqueued.clientKey, {description: 'In kg'});
+    await waitFor(() => expect(updateMock).toHaveBeenCalledExactlyOnceWith('p1', 't1', 'srv-peso', {description: 'In kg'}));
   });
 
   it('suppresses structure invalidation mid-chain and invalidates ONCE on drain', async () => {
@@ -393,7 +393,7 @@ describe('useInsertTemplateField — failure paths', () => {
     });
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
     expect(refused.result.current).toEqual([
-      {clientKey, sectionId: 'sec', label: 'Peso', firstLabel: 'Peso', changes: {}, reason: 'boom'},
+      {clientKey, sectionId: 'sec', label: 'Peso', firstLabel: 'Peso', changes: {}, reason: 'boom', requestId: null},
     ]);
   });
 

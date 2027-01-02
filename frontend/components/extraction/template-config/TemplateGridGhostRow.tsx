@@ -163,6 +163,9 @@ export function RefusedQuestionRow({
   return (
     <tr
       className="border-b border-border/50 bg-destructive/5"
+      data-refused-question={question.clientKey}
+      // Nothing takes the row away while it is typed in (`useFieldSaves`): told that it was left.
+      onBlur={() => onChange(label)}
       // The grid's own keys do not hear what is typed here.
       onKeyDown={(event) => event.stopPropagation()}
     >
