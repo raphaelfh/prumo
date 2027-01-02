@@ -20,15 +20,18 @@ const KEYS = [
   'picots.population.description', // slot description: stripped by the server
   'review_keywords', // list: items stripped, blanks dropped
   'picots_enabled', // switch
+  'protocol_metadata.database_queries', // map by name: one value
 ] as const satisfies readonly ProtocolFieldKey[];
 type Flat = Record<string, FieldValue>;
 
+const ENTRY = {query: 'a', state: 'converted', base: 'f1'};
 const VALUES: Record<(typeof KEYS)[number], FieldValue[]> = {
   review_title: ['', 'a', 'b', 'a '],
   'protocol_metadata.funding': ['', 'a', 'b'],
   'picots.population.description': ['', 'a', 'a ', 'ab', 'b'],
   review_keywords: [[], ['a'], ['a', ' '], ['a', 'b']],
   picots_enabled: [true, false],
+  'protocol_metadata.database_queries': [{}, {'a.b': ENTRY}, {'a.b': {...ENTRY, state: 'edited'}}, {'a.b': ENTRY, Embase: ENTRY}],
 };
 const STEPS = 40;
 const SEEDS = Number(process.env.FUZZ_SEEDS ?? 1200);
@@ -77,7 +80,7 @@ function run(seed: number): {bad: string[]; log: string[]} {
   const bad: string[] = [];
   const log: string[] = [];
 
-  let live: Flat = {review_title: 'a', 'protocol_metadata.funding': 'a', 'picots.population.description': 'a', review_keywords: ['a'], picots_enabled: true};
+  let live: Flat = {review_title: 'a', 'protocol_metadata.funding': 'a', 'picots.population.description': 'a', review_keywords: ['a'], picots_enabled: true, 'protocol_metadata.database_queries': {'a.b': ENTRY}};
   let latest = 3;
   const snapshots = new Map<number, Flat>([[3, structuredClone(live)]]);
   const read = (): ProtocolRead => protocolReadWith(structuredClone(live), {base_version: latest, version: latest});

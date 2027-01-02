@@ -240,18 +240,19 @@ describe('StartingTextMenu', () => {
     expect(menu.textContent).not.toMatch(/recommended/i);
   });
 
-  it('databases: adds the missing ones, says which, and keeps a name typed and not added, once', async () => {
-    const {edits} = mount({values: {[DATABASES]: ['embase']}});
+  it('databases: offers the shortcut alone, adds what is missing, says which, and keeps a name typed and not added, once', async () => {
+    const {edits} = mount({values: {[DATABASES]: ['embase'], [OTHER]: protocolTexts.dbShortText}});
     await userEvent.type(field(DATABASES), 'Scopus');
     const menu = await open('Databases');
     expect(within(menu).getByText(protocolTexts.menuHintItems)).toBeInTheDocument();
-    await userEvent.click(within(menu).getByRole('menuitem', {name: 'Usual databases'}));
+    expect(items(menu)).toEqual([`${protocolTexts.dbShort}${protocolTexts.alsoOther}`, CHOOSE]);
+    await userEvent.click(within(menu).getByRole('menuitem', {name: /^Shortcut: two databases/}));
 
     await waitFor(() => expect(trigger('Databases')).toHaveFocus());
     expect(rows()).toEqual(['embase', 'Scopus', PUBMED]);
     expect(field(DATABASES)).toHaveValue('');
     expect(edits()).toEqual({[DATABASES]: ['embase', 'Scopus', PUBMED]});
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith(`Added to Databases: ${PUBMED}`, undefined);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(`Added to Databases: ${PUBMED}`, {description: protocolTexts.moreThanTwo});
   });
 
   it('two databases: says before the click that Other sources gets the limit; both change in one save', async () => {
@@ -306,17 +307,9 @@ describe('StartingTextMenu', () => {
     await waitFor(() => expect(trigger('Study selection')).toHaveFocus());
   });
 
-  it('a diagnostic review is offered QUADAS-3, then QUADAS-2; for interventions Databases says where registers go', async () => {
-    const {doc} = mount({values: {review_type: 'diagnostic'}});
+  it('a diagnostic review is offered QUADAS-3, then QUADAS-2', async () => {
+    mount({values: {review_type: 'diagnostic'}});
     expect(items(await open('Risk of bias'))).toEqual(['QUADAS-3', 'QUADAS-2']);
-    await userEvent.keyboard('{Escape}');
-    let menu = await open('Databases');
-    expect(within(menu).queryByText('Trial registers go in Other sources')).toBeNull();
-    await userEvent.keyboard('{Escape}');
-
-    act(() => doc().form.setValue('review_type', 'interventional', {shouldDirty: true}));
-    menu = await open('Databases');
-    expect(within(menu).getByRole('menuitem', {name: /^Usual databases/})).toHaveTextContent('Trial registers go in Other sources');
   });
 
   it('over the limit: nothing changes in either field, and the toast says the limit', async () => {

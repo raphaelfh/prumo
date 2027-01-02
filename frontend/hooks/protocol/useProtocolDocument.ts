@@ -1,5 +1,5 @@
 import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-query';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
 import {useForm, type UseFormReturn} from 'react-hook-form';
 import {toast} from 'sonner';
 
@@ -7,6 +7,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {invalidateProtocol} from '@/hooks/protocol/invalidateProtocol';
 import {useFinishedDraft} from '@/hooks/protocol/useProtocolDraft';
 import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
+import type {ClearedQueries} from '@/lib/protocol/databaseQueries';
 import {isNoConnection} from '@/lib/error-utils';
 import {t} from '@/lib/copy';
 import {
@@ -138,6 +139,9 @@ export interface ProtocolDocumentApi {
   /** The save note: it lives here, one place, for the life of the project's page. The save dialog reads and writes it. */
   note: string;
   setNote(note: string): void;
+  /** The queries cleared by hand and not stored since. Here, as the note is: the tabs come and go with their section. */
+  cleared: ClearedQueries;
+  setCleared: Dispatch<SetStateAction<ClearedQueries>>;
   validate(): Promise<boolean>;
   save(note: string): Promise<SaveOutcome>;
   /** The strategy into the protocol, with the edits of its section only. It toasts nothing, and asks nothing on the page. */
@@ -179,6 +183,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const [saving, setSaving] = useState(false);
   // Cleared by any stored save (Keep mine included) and by Discard; a refusal or a failure keeps it.
   const [note, setNote] = useState('');
+  const [cleared, setCleared] = useState<ClearedQueries>(new Map());
   // The ledger a handler sees is always the latest one, also right after it set a new one.
   const latest = useRef(ledger);
   const busy = useRef(false);
@@ -323,6 +328,9 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return true;
   };
 
+  /** A save was stored: only what was cleared after it began is still remembered. */
+  const forgetCleared = () => setCleared((now) => new Map([...now].filter(([id, one]) => cleared.get(id) !== one)));
+
   /** The newer read `sent` must be measured from, when it needs one (`needsNewBase`). */
   const newerBase = async (sent: Edits): Promise<ProtocolRead | 'notNeeded' | 'unread'> => {
     if (!needsNewBase(latest.current, form.getValues(), sent)) return 'notNeeded';
@@ -359,6 +367,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     if (result.ok) {
       setNote('');
       await land(result.data, sent);
+      forgetCleared();
       if (result.data.version !== null) toast.success(fillCopy(t('protocol', 'savedAs'), {n: result.data.version}));
       return 'saved';
     }
@@ -423,6 +432,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       const filled: ProtocolFieldKey[] = ['search_strategy', ...limitsHeld(result.data, strategy)];
       const computed: Edits = Object.fromEntries(filled.map((key) => [key, readValue(result.data.document, key)]));
       await land(result.data, sent, computed);
+      forgetCleared();
       // A save that only froze the strategy changed neither number the comparison is kept by.
       void queryClient.invalidateQueries({queryKey: protocolKeys.searchQueries(projectId)});
       return {kind: 'saved', base: result.data.base_version};
@@ -476,6 +486,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       const result = await forThisAccount(restoreProtocolVersion(projectId, number, shownBase));
       if (result.ok) {
         await land(result.data, {});
+        forgetCleared();
         return 'restored';
       }
       if (isStale(result.error)) {
@@ -530,9 +541,10 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const discard = () => {
     if (busy.current) return;
     setNote('');
-    const cleared: Ledger = {...latest.current, clashes: [], kept: [], refused: null};
+    setCleared(new Map());
+    const settled: Ledger = {...latest.current, clashes: [], kept: [], refused: null};
     const newest = queryClient.getQueryData<ProtocolRead>(documentKey);
-    const next = newest ? adopt(cleared, newest, {}) : cleared;
+    const next = newest ? adopt(settled, newest, {}) : settled;
     form.reset(next.read.document);
     commit(next);
   };
@@ -576,6 +588,8 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     saving,
     note,
     setNote,
+    cleared,
+    setCleared,
     validate: () => form.trigger(),
     save,
     saveSearch,

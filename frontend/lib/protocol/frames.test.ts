@@ -1,9 +1,14 @@
 import {describe, expect, it} from 'vitest';
 
-import {isUnconfirmed, waitingSlots} from '@/lib/protocol/frames';
-import {protocolRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {announcesQueries, isUnconfirmed, waitingSlots} from '@/lib/protocol/frames';
+import {protocolRead, protocolReadWith, readBeforeQueries} from '@/test/helpers/protocolFixtures';
 
 describe('frames', () => {
+  it('the queries by database are announced by their key, empty or not', () => {
+    expect(announcesQueries(protocolRead())).toBe(true);
+    expect(announcesQueries(readBeforeQueries())).toBe(false);
+  });
+
   it('names the waiting elements of the read', () => {
     expect(waitingSlots(protocolRead({more_slots: ['comparator_models', 'outcomes', 'timing']}))).toEqual(['comparator_models', 'outcomes', 'timing']);
     expect(waitingSlots(protocolRead())).toEqual([]);

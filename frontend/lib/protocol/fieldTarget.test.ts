@@ -7,6 +7,7 @@ import type {ProtocolView} from './view';
 const TITLE = 'review_title';
 const CRITERIA = 'picots.outcomes.inclusion';
 const TEXT = 'search_strategy';
+const QUERIES = 'protocol_metadata.database_queries';
 const PANEL = [
   'protocol_metadata.databases',
   'protocol_metadata.search_date_from',
@@ -25,6 +26,8 @@ const ROWS: Row[] = [
   ['board', CRITERIA, ['here', 'here'], ['here', 'here']],
   ['search', CRITERIA, IN_DOCUMENT, IN_DOCUMENT],
   ...VIEWS.map((view): Row => [view, TEXT, ['document', 'search'], IN_DOCUMENT]),
+  // Its tabs are in the document alone.
+  ...VIEWS.map((view): Row => [view, QUERIES, IN_DOCUMENT, IN_DOCUMENT]),
   ...VIEWS.flatMap((view) => PANEL.map((key): Row => [view, key, ['panel', 'panel'], IN_DOCUMENT])),
 ];
 const CASES = ROWS.flatMap(([view, key, clean, typed]) =>

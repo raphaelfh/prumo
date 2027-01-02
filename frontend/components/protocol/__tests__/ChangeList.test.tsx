@@ -8,6 +8,16 @@ const render1 = (...changes: FieldChange[]) => render(<ChangeList changes={chang
 const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
 
 describe('ChangeList', () => {
+  it('queries that are the same on both sides: nothing else on either, never "Empty"', () => {
+    const same = {Embase: {query: 'a', state: 'written', base: ''}};
+    const {unmount} = render(<ClashSides fieldKey="protocol_metadata.database_queries" theirs={same} mine={same} />);
+    expect(screen.getAllByText('Nothing else')).toHaveLength(2);
+    expect(screen.queryByText('Empty')).toBeNull();
+    unmount();
+    render(<ClashSides fieldKey="protocol_metadata.database_queries" theirs={{}} mine={{}} />);
+    expect(screen.getAllByText('Empty')).toHaveLength(2);
+  });
+
   it('clamps a text of more than three lines, however short', () => {
     render(<ClashSides fieldKey="review_rationale" theirs={'a\n'.repeat(59) + 'a'} mine={'b\nb\nb'} />);
     expect(screen.getAllByRole('button', {name: 'Show more'})).toHaveLength(1);
@@ -135,5 +145,80 @@ describe('ClashSides', () => {
     expect(container.querySelector('del, ins')).toBeNull();
     expect(container.innerHTML).not.toMatch(/line-through|destructive|success/);
     expect(container.textContent).toBe('TheirsTheir titleYoursMy title');
+  });
+});
+
+describe('the queries by database', () => {
+  const KEY = 'protocol_metadata.database_queries';
+  type Map = Record<string, {query: string; state: string; base: string}>;
+  const entry = (query: string, state = 'written', base = '') => ({query, state, base});
+  const lines = (before: Map, after: Map) => {
+    const {container, unmount} = render1({key: KEY, before, after});
+    const said = [...container.querySelectorAll('del, ins, p:not(.font-medium)')].map((el) => `${el.tagName}|${el.textContent}`);
+    unmount();
+    return said;
+  };
+
+  it('one added, one removed, one replaced, by name; one that stays is not shown', () => {
+    expect(
+      lines(
+        {Scopus: entry('old'), CINAHL: entry('gone'), LILACS: entry('same')},
+        {Scopus: entry('new', 'converted', 'f1'), Embase: entry('in', 'edited', 'f1'), LILACS: entry('same')},
+      ),
+    ).toEqual([
+      'DEL|CINAHL:\ngone',
+      'INS|Embase (converted from PubMed, then edited, not run on the site):\nin',
+      'DEL|Scopus:\nold',
+      'INS|Scopus (converted from PubMed, not run on the site):\nnew',
+    ]);
+  });
+
+  it('a change of base or of state alone is told in words, without the text', () => {
+    expect(lines({Embase: entry('a', 'edited', 'f1')}, {Embase: entry('a', 'edited', 'f2')})).toEqual([
+      'P|Embase: same text, kept for a changed PubMed strategy.',
+    ]);
+    expect(lines({Embase: entry('a', 'converted', 'f1')}, {Embase: entry('a', 'edited', 'f2')})).toEqual([
+      'P|Embase: same text, now converted from PubMed, then edited, not run on the site.',
+    ]);
+    expect(lines({Embase: entry('a')}, {Embase: entry('a', 'converted', 'f2')})).toEqual([
+      'P|Embase: same text, now converted from PubMed, not run on the site.',
+    ]);
+    expect(lines({Embase: entry('a', 'edited', 'f2')}, {Embase: entry('a')})).toEqual(['P|Embase: same text, now written by hand.']);
+  });
+
+  it('chosen over the same stored value, it is shown as it stands', () => {
+    const same = {Embase: entry('a', 'converted', 'f1')};
+    expect(lines(same, same)).toEqual(['P|Embase (converted from PubMed, not run on the site):\na']);
+    expect(lines({}, {})).toEqual(['P|Kept as it is']);
+  });
+
+  const sides = (theirs: Map, mine: Map) => {
+    const {unmount, container} = render(<ClashSides fieldKey={KEY} theirs={theirs} mine={mine} />);
+    const read = (name: string) => [...screen.getByRole('group', {name}).querySelectorAll('p:not([id])')].map((el) => el.textContent);
+    const said = {theirs: read('Theirs'), mine: read('Yours'), common: container.querySelector('.space-y-1\\.5 > p')?.textContent};
+    unmount();
+    return said;
+  };
+
+  it('a clash shows each database that differs on both sides, and names those that do not', () => {
+    expect(
+      sides(
+        {Embase: entry('their text'), CINAHL: entry('c'), LILACS: entry('l')},
+        {Embase: entry('my text', 'converted', 'f1'), Scopus: entry('s'), LILACS: entry('l')},
+      ),
+    ).toEqual({
+      theirs: ['CINAHL:\nc', 'Embase:\ntheir text', 'Scopus: no strategy'],
+      mine: ['CINAHL: no strategy', 'Embase (converted from PubMed, not run on the site):\nmy text', 'Scopus:\ns'],
+      common: 'The same on both sides: LILACS',
+    });
+  });
+
+  it('a clash on the base alone says so, as both sides read the same', () => {
+    const text = 'Embase (converted from PubMed, then edited, not run on the site):\na';
+    expect(sides({Embase: entry('a', 'edited', 'f1')}, {Embase: entry('a', 'edited', 'f2')})).toEqual({
+      theirs: [text],
+      mine: [text],
+      common: 'Embase: same text, kept for a changed PubMed strategy.',
+    });
   });
 });

@@ -17,6 +17,7 @@ from app.services.protocol_fields import (
 from app.services.protocol_marks import changes_since, standing_of
 
 _VALUES: dict[str, ProtocolFieldValue] = {
+    "queries": {"Embase": {"query": "a", "state": "written", "base": ""}},
     "text": "x",
     "list": ["x"],
     "choice": "scoping",

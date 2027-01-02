@@ -8,6 +8,7 @@ import type {Resolver} from 'react-hook-form';
 import {z} from 'zod';
 
 import {t} from '@/lib/copy';
+import type {ProtocolFieldsCopyKey} from '@/lib/copy/protocolFields';
 import {
   editsOf,
   listItems,
@@ -119,6 +120,38 @@ function listRule({items, item}: ListBound): z.ZodType {
   });
 }
 
+/** The queries by database. No schema declares `inAll`: the API checks the sum by itself. */
+const QUERIES = {entries: 20, name: 120, query: 50_000, base: 32, inAll: 200_000} as const;
+
+/** A surrogate pair is two units of a JavaScript string and one character for the API. */
+const charactersOf = (text: string): number => text.length - (text.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g)?.length ?? 0);
+
+/** Whether the texts hold more than `max` characters in all. They are read only when their length leaves it open. */
+function holdMoreThan(max: number, texts: string[]): boolean {
+  const units = texts.reduce((sum, text) => sum + text.length, 0);
+  if (units <= max || units > 2 * max) return units > max;
+  return texts.reduce((sum, text) => sum + charactersOf(text), 0) > max;
+}
+
+// As for a list: each message names its database and lands on the field, whose names hold dots.
+const queriesRule = z.custom<Record<string, {query: string; base: string}>>().superRefine((queries, ctx) => {
+  const say = (key: ProtocolFieldsCopyKey, values: Record<string, string | number>) =>
+    ctx.addIssue({code: 'custom', message: fillCopy(t('protocolFields', key), values)});
+  const all = Object.entries(queries);
+  if (all.length > QUERIES.entries) say('limitQueries', {n: QUERIES.entries});
+  for (const [name, {query, base}] of all) {
+    if (!name || holdMoreThan(QUERIES.name, [name])) {
+      say('limitQueryName', {name: name && `${[...name.slice(0, 80)].slice(0, 40).join('')}...`, n: QUERIES.name});
+    }
+    if (!query) say('queryEmpty', {name});
+    if (holdMoreThan(QUERIES.query, [query])) say('limitQueryCharacters', {name, n: QUERIES.query});
+    if (holdMoreThan(QUERIES.base, [base])) say('limitQueryBase', {name, n: QUERIES.base});
+    if (hasNul(name) || hasNul(query) || hasNul(base)) say('queryNullCharacter', {name});
+  }
+  const texts = all.map(([, {query}]) => query);
+  if (holdMoreThan(QUERIES.inAll, texts)) say('limitQueriesCharacters', {n: QUERIES.inAll});
+});
+
 function ruleOf(key: ProtocolFieldKey): z.ZodType {
   switch (PROTOCOL_FIELDS[key].control) {
     case 'tags':
@@ -130,6 +163,8 @@ function ruleOf(key: ProtocolFieldKey): z.ZodType {
       return z.record(z.string(), z.string());
     case 'reviewType':
       return z.string().nullable();
+    case 'queries':
+      return queriesRule;
     default:
       return textRule(TEXT[key]);
   }

@@ -12,7 +12,10 @@ import {searchViewLink, VIEW_PARAM, viewOf} from '@/lib/protocol/view';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {strategySessionOf} from '@/stores/strategyDrafts';
 
-/** Asked of the sections: open whatever hides this field ("More details"). */
+/**
+ * Asked of the document: open whatever hides this field, "More details" or another tab of the strategy.
+ * Who will draw another element for it says so by `preventDefault`.
+ */
 export const REVEAL_FIELD = 'protocol:reveal-field';
 
 /** A closed section needs a render before its field exists; a few frames are plenty. */
@@ -38,10 +41,11 @@ function revealSelection(area: HTMLTextAreaElement): void {
   area.scrollTop = end - area.clientHeight / 2;
 }
 
-function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, select?: Selection): void {
+/** `leaving`: the element that has the field's id now and is about to give way to another. */
+function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, select?: Selection, leaving: HTMLElement | null = null): void {
   const field = document.getElementById(fieldId(key));
-  if (!field) {
-    if (framesLeft > 0) requestAnimationFrame(() => arrive(key, onBoard, framesLeft - 1, select));
+  if (!field || field === leaving) {
+    if (framesLeft > 0) requestAnimationFrame(() => arrive(key, onBoard, framesLeft - 1, select, leaving));
     return;
   }
   if (onBoard) {
@@ -57,10 +61,10 @@ function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, sel
   }
 }
 
-/** Puts the cursor in a field of the document on screen. One behind "More details" opens it first. */
+/** Puts the cursor in a field of the document on screen. What hides it, "More details" or another tab, opens first. */
 export function arriveInDocument(key: ProtocolFieldKey, select?: Selection): void {
-  if (!document.getElementById(fieldId(key))) window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
-  arrive(key, false, FRAMES_TO_WAIT, select);
+  const stays = window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key, cancelable: true}));
+  arrive(key, false, FRAMES_TO_WAIT, select, stays ? null : document.getElementById(fieldId(key)));
 }
 
 /** Counts the requests of the whole page, which come from several places: only the last one may move the person. */

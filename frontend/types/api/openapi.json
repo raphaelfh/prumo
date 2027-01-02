@@ -9905,6 +9905,41 @@
         "title": "CreateRunRequest",
         "type": "object"
       },
+      "DatabaseQuery": {
+        "additionalProperties": false,
+        "description": "The search query of one database other than PubMed.",
+        "properties": {
+          "base": {
+            "default": "",
+            "description": "Fingerprint of the PubMed strategy it was converted from; empty when written.",
+            "maxLength": 32,
+            "title": "Base",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "state": {
+            "default": "written",
+            "description": "Written by hand, converted from the PubMed strategy, or converted and then changed by a person.",
+            "enum": [
+              "written",
+              "converted",
+              "edited"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "DatabaseQuery",
+        "type": "object"
+      },
       "DateLimit": {
         "additionalProperties": false,
         "description": "A limit on the publication date, open on one side at most.",
@@ -19325,6 +19360,15 @@
                 "type": "object"
               },
               {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -20319,6 +20363,15 @@
                 "type": "object"
               },
               {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -20341,6 +20394,15 @@
               {
                 "additionalProperties": {
                   "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
                 },
                 "type": "object"
               },
@@ -20858,6 +20920,19 @@
             "title": "Data Synthesis Strategy",
             "type": "string"
           },
+          "database_queries": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatabaseQuery"
+            },
+            "description": "The query of each database other than PubMed, by database name. One value: a write replaces every entry.",
+            "maxProperties": 20,
+            "propertyNames": {
+              "maxLength": 120,
+              "minLength": 1
+            },
+            "title": "Database Queries",
+            "type": "object"
+          },
           "databases": {
             "items": {
               "maxLength": 120,
@@ -21045,7 +21120,7 @@
         "type": "object"
       },
       "ProtocolMetadataRead": {
-        "description": "``ProtocolMetadata`` without its bounds: the same 37 keys and defaults.",
+        "description": "``ProtocolMetadata`` without its bounds: the same 38 keys and defaults.",
         "properties": {
           "additional_info": {
             "default": "",
@@ -21091,6 +21166,16 @@
             "default": "",
             "title": "Data Synthesis Strategy",
             "type": "string"
+          },
+          "database_queries": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Database Queries",
+            "type": "object"
           },
           "databases": {
             "items": {
@@ -21681,7 +21766,7 @@
             "items": {
               "$ref": "#/components/schemas/ProtocolClash"
             },
-            "maxItems": 68,
+            "maxItems": 69,
             "title": "Keep",
             "type": "array"
           },
@@ -21759,7 +21844,7 @@
             "items": {
               "$ref": "#/components/schemas/ProtocolClash"
             },
-            "maxItems": 68,
+            "maxItems": 69,
             "title": "Keep",
             "type": "array"
           },

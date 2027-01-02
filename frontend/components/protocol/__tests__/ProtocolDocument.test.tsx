@@ -113,11 +113,13 @@ describe('ProtocolDocument', () => {
     const {edits} = mount(values);
     const control = PROTOCOL_FIELDS[key].control;
     const value = sampleValue(key);
+    // The queries by database stand in the tabs of the search strategy.
+    if (control === 'queries') await userEvent.click(screen.getByRole('tab', {name: /^Embase/}));
     const el = byId(key);
     expect(el, 'the field has its place on the page').toBeTruthy();
 
     if (control === 'tags') {
-      for (const item of value as string[]) expect(screen.getByText(item)).toBeInTheDocument();
+      for (const item of value as string[]) expect(screen.getByText(item, {selector: 'li'})).toBeInTheDocument();
       await userEvent.type(el, 'added{Enter}');
     } else if (control === 'criteria') {
       for (const item of value as string[]) expect(screen.getByDisplayValue(item)).toBeInTheDocument();
@@ -134,6 +136,9 @@ describe('ProtocolDocument', () => {
       expect(el).toHaveTextContent('Completed');
       await userEvent.click(el);
       await userEvent.click(await screen.findByRole('option', {name: 'Started'}));
+    } else if (control === 'queries') {
+      expect(el).toHaveValue((value as Record<string, {query: string}>).Embase.query);
+      fireEvent.change(el, {target: {value: 'edited'}});
     } else {
       expect(el).toHaveValue(value as string);
       fireEvent.change(el, {target: {value: control === 'date' ? '2024-02-02' : 'edited'}});

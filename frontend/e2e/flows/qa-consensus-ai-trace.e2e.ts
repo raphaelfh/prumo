@@ -26,6 +26,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { FIELD_SHAPE_COLUMNS, pickOptionCode, type FieldShape } from "../_fixtures/field-values";
 import { authHeaders, parseEnvelope } from "../_fixtures/api";
 import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
+import { escapeRegex } from "../_fixtures/regex";
 import { createTraceId, loadE2EEnv, missingEnvKeys } from "../_fixtures/env";
 import {
   FIXTURE_PASSWORD,
@@ -82,10 +83,6 @@ function newestDecision(
       (d) => d.instance_id === coord.instanceId && d.field_id === coord.fieldId,
     )
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
-}
-
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Open the section accordion containing the coord if its row is hidden.

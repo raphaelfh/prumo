@@ -217,7 +217,8 @@ of its own, `suggest`, not the `draft` of protocol drafts. The row holds no text
 Backend `app/services/search/`: `runs` (log and reads), `strategy` (one structured document per project, row version),
 `render/` (pure: document + database → query and warnings; one small module per database, golden tests), `sources/pubmed`,
 `sources/clinicaltrials`, `suggest` (AI). Frontend `components/search/`, component → hook → service → apiClient. The
-npm translator of Bond University is not used: we hold a structure, so there is nothing to parse.
+npm translator of Bond University is not used: we hold a structure, so there is nothing to parse. (The protocol's text is
+parsed since 2027-01-02, by a small reader of its own.)
 
 ## 7. Security, privacy, terms
 
@@ -281,11 +282,13 @@ Each slice is its own PR to `dev`, safe alone in production. Two manifests, beca
 agent can produce, and a manifest promotes only when all its slices have landed:
 
 - **This run:** `ris | runs | sources | builder | registers | suggest | report`
-- **Second run, when its input exists:** `translate` (each database waits for a person with access who runs the test
-  strings on the real site), `handover` (waits for the screening session's `DuplicateCheckService` on `dev`).
+- **Second run, when its input exists:** `translate` (the conversion ships in the protocol since 2027-01-02; what is left
+  is its place in Sources), `handover` (waits for the screening session's `DuplicateCheckService` on `dev`).
 
 Until `translate`, the licensed databases are already usable: their card takes the query the user writes or pastes, the
-date, the count and the files. Nothing shows a translation that was not tested.
+date, the count and the files. A translation that was not run on the site says so
+(owner, 2027-01-02, replacing "Nothing shows a translation that was not tested"): the protocol converts the PubMed query
+for each database, see `2027-01-02-search-per-database-design.md`.
 
 ### 8.1 `ris`: a file is imported whole (no migration)
 
@@ -465,9 +468,10 @@ The report is the third view of the Search section.
 
 ### 8.8 Second run: `translate`, `handover`
 
-`translate`: a pure renderer per database with golden strings, *Copy*, "I ran it as copied" or "I changed it" (then the
-final text is required); a card shows its translation only when the release list
-names the tester and the date. Headings are never claimed as checked; Scopus and Web of Science get words; Cochrane uses
+`translate` (the conversion itself is now in `2027-01-02-search-per-database-design.md`; this is what is left for Sources):
+a pure renderer per database with golden strings, *Copy*, "I ran it as copied" or "I changed it" (then the
+final text is required); a card says that its translation was not run on the site until a
+tester with access has run it. Headings are never claimed as checked; Scopus and Web of Science get words; Cochrane uses
 `NEXT` for a phrase with truncation; BVS says what it cannot express and asks for Portuguese and Spanish terms.
 `handover`: import stops skipping; only "same id from the same source" is not a new article; after each committed batch the
 import asks for the duplicate check as in §5, and the check covers the whole project. Not started before
@@ -480,7 +484,7 @@ import asks for the duplicate check as in §5, and the check covers the whole pr
 3. AI term suggestions on the user's own key only (read as in the rest of prumo: a person's or a project's key, never the
    deployment's).
 4. Open: who has access to Embase, Scopus and Web of Science to run one test string on each and export one file. Blocks
-   only `translate`.
+   nothing since 2027-01-02: converted queries ship with the notice "Not run on the site".
 
 ## 10. States every screen must have
 

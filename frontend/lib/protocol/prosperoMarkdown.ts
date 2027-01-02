@@ -3,7 +3,9 @@
  * document it is given holds, so a text that looks like Markdown stays text.
  */
 import {projectSlug} from '@/lib/projectSlug';
+import {labelledQueries, queriesIn} from '@/lib/protocol/databaseQueries';
 import {
+  DATABASE_QUERIES,
   readValue,
   REVIEW_STATUSES,
   STAGE_STATES,
@@ -129,6 +131,11 @@ export function prosperoMarkdown(
     line('Link to published search strategy', text('protocol_metadata.published_search_url')),
     '',
     block('Search strategy', 'search_strategy'),
+    // Nothing when there is none: a database simply has no query yet.
+    ...labelledQueries(queriesIn(readValue(document, DATABASE_QUERIES))).flatMap(([label, query]) => [
+      '',
+      `#### ${oneLine(label)}\n\n${bodyText(query)}`,
+    ]),
     '',
     block('Other study identification methods', 'protocol_metadata.other_id_methods'),
     '',

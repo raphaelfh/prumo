@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 from uuid import UUID
 from weakref import WeakKeyDictionary
@@ -30,6 +30,11 @@ def schema_names(node: Any) -> set[str]:
     return names.union(*map(schema_names, node.values()))
 
 
+def masked_place(place: Sequence[Any], declared: Collection[str]) -> tuple[Any, ...]:
+    """``place`` with ``*`` for each key that is not ``declared``: the caller made it up."""
+    return tuple(part if isinstance(part, int) or part in declared else "*" for part in place)
+
+
 def _declared_names(app: FastAPI) -> frozenset[str]:
     """Every parameter and property name the API declares; walked once per app."""
     if app not in _DECLARED:
@@ -48,10 +53,7 @@ def cleaned_errors(app: FastAPI, errors: Sequence[Any]) -> list[dict[str, Any]]:
     return [
         {
             "type": error.get("type"),
-            "loc": [
-                part if isinstance(part, int) or part in declared else "*"
-                for part in error.get("loc", ())
-            ],
+            "loc": list(masked_place(error.get("loc", ()), declared)),
         }
         for error in errors
     ]

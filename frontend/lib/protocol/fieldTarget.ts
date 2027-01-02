@@ -1,5 +1,5 @@
 import {columnOf} from '@/lib/protocol/criteria';
-import {PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {DATABASE_QUERIES, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import type {ProtocolView} from '@/lib/protocol/view';
 
 /** Where a field is gone to: on the board as it stands, in the document, in the Search view, or in its panel. */
@@ -14,7 +14,8 @@ export function fieldTarget(
   {view, typedOrRefused, hasStrategy}: {view: ProtocolView; typedOrRefused: boolean; hasStrategy: boolean},
 ): FieldTarget {
   if (view === 'board' && columnOf(key)) return 'here';
-  if (PROTOCOL_FIELDS[key].section !== 'searches' || typedOrRefused) return 'document';
+  // The queries by database stand in the tabs of the document's strategy, and nowhere else.
+  if (PROTOCOL_FIELDS[key].section !== 'searches' || typedOrRefused || key === DATABASE_QUERIES) return 'document';
   if (key === 'search_strategy') return hasStrategy ? 'search' : 'document';
   return 'panel';
 }

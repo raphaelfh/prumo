@@ -1,14 +1,14 @@
 /** What the protocol holds beside what a save from Search would write over it. Nothing is written before the choice. */
 import {useEffect, useId, useRef, useState} from 'react';
 
-import {Clamped} from '@/components/protocol/ChangeList';
+import {ClashSides, Clamped} from '@/components/protocol/ChangeList';
 import {Button} from '@/components/ui/button';
 import {Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import type {SaveQuestion} from '@/hooks/protocol/useSaveSearch';
 import {t} from '@/lib/copy';
-import {fieldLabel, listItems, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {DATABASE_QUERIES, fieldLabel, listItems, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {writtenByStrategy, type Placement} from '@/lib/protocol/searchSave';
 import type {StrategyRead} from '@/services/strategyService';
 
@@ -82,6 +82,7 @@ function rowsOf(question: SaveQuestion): {key: ProtocolFieldKey; stored: FieldVa
   ];
 }
 
+/** Never of the queries by database: they are no text (`ClashSides`). */
 const textOf = (value: FieldValue): string => (Array.isArray(value) ? listItems(value).join(', ') : String(value ?? ''));
 
 interface RowProps {
@@ -100,16 +101,23 @@ const whereItGoes = (placement: Placement) =>
 function Row({doc, fieldKey, stored, strategy, placement}: RowProps) {
   const id = useId();
   // As the page has it now: an edit can change while the question waits.
-  const typed = useProtocolFact(doc, (edits, {read}) => textOf(edits[fieldKey] ?? readValue(read.document, fieldKey)));
+  // A fact is no object, so the value travels as its JSON.
+  const fact = useProtocolFact(doc, (edits, {read}) => JSON.stringify(edits[fieldKey] ?? readValue(read.document, fieldKey)));
+  const typed = JSON.parse(fact) as FieldValue;
+  const names = {theirs: t('protocolSearch', 'now'), mine: t('protocolSearch', 'new')};
   return (
     <div role="group" aria-labelledby={id} className="space-y-1.5">
       <p id={id} className="font-medium text-foreground">
         {fieldLabel(fieldKey, doc.ledger.read.labels)}
       </p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Side name={t('protocolSearch', 'now')} text={textOf(stored)} />
-        <Side name={t('protocolSearch', 'new')} text={writtenByStrategy(strategy, fieldKey) ?? typed} />
-      </div>
+      {fieldKey === DATABASE_QUERIES ? (
+        <ClashSides fieldKey={fieldKey} theirs={stored} mine={typed} names={names} columns="sm:grid-cols-2" />
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Side name={names.theirs} text={textOf(stored)} />
+          <Side name={names.mine} text={writtenByStrategy(strategy, fieldKey) ?? textOf(typed)} />
+        </div>
+      )}
       {fieldKey === 'search_strategy' && placement !== undefined && textOf(stored).trim() !== '' && (
         <p className="text-muted-foreground">{t('protocolSearch', whereItGoes(placement))}</p>
       )}

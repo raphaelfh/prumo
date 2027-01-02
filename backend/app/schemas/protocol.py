@@ -22,8 +22,7 @@ from pydantic import (
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import InitErrorDetails
 
-from app.core.redaction import schema_names
-from app.schemas.common import refuse_nul
+from app.core.redaction import masked_place, schema_names
 from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
 from app.schemas.project_details import ReviewTypeValue
 from app.schemas.project_protocol import (
@@ -38,9 +37,9 @@ from app.utils.nul import nul_path
 from app.utils.opaque_cursor import INT4_MAX
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
-ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
+ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch", "queries"]
 ProtocolOrigin = Literal["edit", "ai_draft", "agent", "restore", "baseline", "external"]
-ProtocolFieldValue = str | bool | list[str] | dict[str, str] | None
+ProtocolFieldValue = str | bool | list[str] | dict[str, str] | dict[str, dict[str, str]] | None
 
 REVIEW_STAGE_PHASES = ("pilot", "searching", "screening", "extraction", "rob", "synthesis")
 REVIEW_STAGE_STATES = ("not_started", "started", "completed")
@@ -51,7 +50,7 @@ def _not_started() -> dict[str, str]:
 
 
 class ProtocolMetadataRead(BaseModel):
-    """``ProtocolMetadata`` without its bounds: the same 37 keys and defaults."""
+    """``ProtocolMetadata`` without its bounds: the same 38 keys and defaults."""
 
     original_language_title: str = ""
     review_question: str = ""
@@ -63,6 +62,7 @@ class ProtocolMetadataRead(BaseModel):
     search_date_from: str = ""
     search_date_to: str = ""
     language_restrictions: str = ""
+    database_queries: dict[str, dict[str, str]] = Field(default_factory=dict)
     other_id_methods: str = ""
     unpublished_studies: str = ""
     published_search_url: str = ""
@@ -218,7 +218,7 @@ class ProtocolSave(BaseModel):
     )
     keep: list[ProtocolClash] = Field(
         default_factory=list,
-        max_length=68,
+        max_length=69,
         description='"Keep mine": the clashes a refusal showed, sent with the same fields and '
         "the same ``base_version``. A kept field is written only while its stored value is still "
         "the ``current`` shown; otherwise it clashes again. An entry for a field that does not "
@@ -228,7 +228,12 @@ class ProtocolSave(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _no_nul(cls, data: Any) -> Any:
-        return refuse_nul(data)
+        # Not ``refuse_nul``: its words would repeat a key the caller made up.
+        if (found := nul_path(data)) is not None:
+            declared = schema_names(cls.model_json_schema())
+            where = ".".join(map(str, masked_place(found, declared)))
+            raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
+        return data
 
     @model_validator(mode="after")
     def _keep_once(self) -> ProtocolSave:
@@ -254,14 +259,6 @@ class ProtocolSearchSave(ProtocolSave):
         "after it. Null: refuse it (STRATEGY_TEXT_TYPED).",
     )
 
-    @model_validator(mode="before")
-    @classmethod
-    def _no_nul(cls, data: Any) -> Any:
-        # Replaces the inherited one, whose message names the place: a key the caller made up.
-        if nul_path(data) is not None:
-            raise ValueError("Strings must not contain the NUL character (U+0000)")
-        return data
-
     @model_validator(mode="wrap")
     @classmethod
     def _repeats_no_key(cls, data: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
@@ -275,10 +272,7 @@ class ProtocolSearchSave(ProtocolSave):
                 [
                     InitErrorDetails(
                         type=error["type"],
-                        loc=tuple(
-                            part if isinstance(part, int) or part in declared else "*"
-                            for part in error["loc"]
-                        ),
+                        loc=masked_place(error["loc"], declared),
                         input=None,
                         ctx=error.get("ctx", {}),
                     )

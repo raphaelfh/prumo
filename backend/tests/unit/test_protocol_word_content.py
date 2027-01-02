@@ -94,6 +94,10 @@ def _marker(key: str) -> str:
     return "<" + key + ">"
 
 
+def _entry(query: str, state: str = "written", base: str = "") -> dict[str, str]:
+    return {"query": query, "state": state, "base": base}
+
+
 def _filled() -> dict[str, Any]:
     values: dict[str, Any] = {}
     for field in PROTOCOL_FIELDS:
@@ -101,6 +105,8 @@ def _filled() -> dict[str, Any]:
             values[field.key] = [_marker(field.key)]
         elif field.kind == "stage":
             values[field.key] = {"pilot": _marker(field.key)}
+        elif field.kind == "queries":
+            values[field.key] = {"Embase": _entry(_marker(field.key))}
         elif field.kind == "bool":
             values[field.key] = True
         elif field.kind != "switch":
@@ -175,7 +181,11 @@ _CELLS = {
 }
 
 
-@pytest.mark.parametrize("key", [k for k in _SECTIONS_1_TO_7 if k != "review_type"])
+_QUERIES = "protocol_metadata.database_queries"
+
+
+# No query for another database is no gap: nothing is printed for it.
+@pytest.mark.parametrize("key", [k for k in _SECTIONS_1_TO_7 if k not in ("review_type", _QUERIES)])
 def test_an_empty_protocol_field_says_so(key: str) -> None:
     blocks = word_blocks(_inputs())
 
@@ -585,6 +595,26 @@ def test_the_working_strategy_beside_the_field(
     assert _strategy_part(word_blocks(inputs)) == printed
 
 
+def test_each_query_follows_the_strategy_uncut() -> None:
+    value = {
+        "Scopus": _entry("c", "edited", "1"),
+        "LILACS": _entry("b"),
+        "Embase": _entry(_LONG, "converted", "1"),
+    }
+    inputs = _inputs(
+        values={"search_strategy": "a AND b", _QUERIES: value}, strategy=_query("a OR b")
+    )
+
+    assert _strategy_part(word_blocks(inputs)) == [
+        _field("a AND b"),
+        Text(_WORKING),
+        Text("a OR b"),
+        Text(_LONG, label="Embase (converted from PubMed, not run on the site)"),
+        Text("b", label="LILACS"),
+        Text("c", label="Scopus (converted from PubMed, then edited, not run on the site)"),
+    ]
+
+
 def _row(**over: Any) -> AmendmentRow:
     base: dict[str, Any] = {
         "number": 1,
@@ -708,6 +738,37 @@ def test_a_long_cell_is_cut_and_names_its_version() -> None:
     (row,) = _cells((_row(before=["a" * 4000, "b"], after=["a" * 4001]),))
     assert row[3] == [Bullets(("a" * 4000, named.format(3)))]
     assert row[4] == [Bullets(("a" * 4000 + named.format(14),))]
+
+
+def test_an_amendment_of_the_queries_prints_by_database() -> None:
+    before = {"Embase": _entry("a", "converted", "1"), "LILACS": _entry("b")}
+    after = {"Embase": _entry("a", "edited", "1"), "Scopus": _entry("x" * 5000)}
+
+    (row,) = _cells((_row(key=_QUERIES, before=before, after=after),))
+
+    assert row[2] == [Text("Search strategies for other databases")]
+    assert row[3] == [Text("Embase (converted from PubMed, not run on the site):\na\n\nLILACS:\nb")]
+    whole = (
+        "Embase (converted from PubMed, then edited, not run on the site):\na\n\n"
+        "Scopus:\n" + "x" * 5000
+    )
+    cut = "… (cut here; the whole text is in version 14 in prumo)"
+    assert row[4] == [Text(whole[:4000] + cut)]
+
+
+def test_a_change_of_the_base_alone_is_told() -> None:
+    before = {"Embase": _entry("a", "edited", "1"), "Scopus": _entry("b", "converted", "1")}
+    after = {"Embase": _entry("a", "edited", "2"), "Scopus": _entry("c", "converted", "2")}
+
+    (row,) = _cells((_row(key=_QUERIES, before=before, after=after),))
+
+    assert len(row[3]) == 1
+    assert row[4][0] == Text("Embase: same text, kept for a changed PubMed strategy.")
+    assert len(row[4]) == 2
+
+    (row,) = _cells((_row(key=_QUERIES, before=None, after=after),))
+    assert row[3] == [Text("Not yet decided", muted=True)]
+    assert len(row[4]) == 1
 
 
 _BEGAN = datetime(2027, 1, 2, 12, tzinfo=UTC)

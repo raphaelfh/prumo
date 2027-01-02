@@ -56,7 +56,7 @@ def _accept(
 
 def test_every_registry_field_has_a_draft_rule() -> None:
     assert set(DRAFT_RULES) == {f.key for f in PROTOCOL_FIELDS}
-    assert Counter(DRAFT_RULES.values()) == {"idea": 24, "paste": 24, "quote": 16, "never": 4}
+    assert Counter(DRAFT_RULES.values()) == {"idea": 24, "paste": 24, "quote": 16, "never": 5}
 
 
 def test_a_question_has_no_place_for_a_fact_about_the_review() -> None:
@@ -70,6 +70,7 @@ def test_the_fields_no_draft_fills_are_in_neither_schema() -> None:
         "protocol_metadata.is_living_review",
         "protocol_metadata.review_stage",
         "protocol_metadata.planned_ai_use",
+        "protocol_metadata.database_queries",
     }
     assert _names(output_model("protocol", HINTS)) == {f.key for f in PROTOCOL_FIELDS} - never
 

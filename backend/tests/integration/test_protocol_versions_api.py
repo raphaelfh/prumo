@@ -425,6 +425,29 @@ async def test_restoring_a_version_from_before_the_field_empties_it(
 
 
 @pytest.mark.asyncio
+async def test_versions_show_the_queries_and_restoring_an_older_one_removes_them(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    await _set_column(db_session, pid, "protocol_metadata", {"funding": "A"})
+    queries = {"Embase": {"query": "a", "state": "converted", "base": "1"}}
+    second = await _edit(db_session, pid, {"protocol_metadata": {"database_queries": queries}})
+    key = "protocol_metadata.database_queries"
+
+    detail = await _request(db_session, "GET", f"{pid}/protocol/versions/2")
+    assert detail.json()["data"]["changes"] == [{"key": key, "before": {}, "after": queries}]
+
+    response = await _restore(db_session, pid, 1, second["base_version"])
+
+    assert response.status_code == 200, response.text
+    metadata = response.json()["data"]["document"]["protocol_metadata"]
+    assert metadata["database_queries"] == {}
+    assert await _column(db_session, pid, "protocol_metadata") == {"funding": "A"}
+    back = await _request(db_session, "GET", f"{pid}/protocol/versions/3")
+    assert back.json()["data"]["changes"] == [{"key": key, "before": queries, "after": {}}]
+
+
+@pytest.mark.asyncio
 async def test_restore_writes_a_legacy_shape_as_it_was_stored(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     legacy = {

@@ -587,6 +587,8 @@ async def test_the_tool_says_what_leaving_a_key_out_means(mcp_client, pat_primar
     description = tools["update_project_details"].description
     assert "a key left out is kept" in description
     assert "not_started clears one" in description
+    assert "database_queries is replaced whole" in description
+    assert "{} clears it" in description
 
 
 async def test_planned_ai_use_survives_a_write_that_leaves_it_out(
@@ -616,3 +618,58 @@ async def test_planned_ai_use_survives_a_write_that_leaves_it_out(
     assert body["after"]["protocol_metadata"]["planned_ai_use"] == "Screening"
     stored = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
     assert (stored["planned_ai_use"], stored["funding"]) == ("Screening", "X")
+
+
+async def test_a_write_of_the_queries_replaces_the_whole_map(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+):
+    async def write(metadata: dict[str, object]) -> dict:
+        expected = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
+        body = structured(
+            await call_tool(
+                mcp_client,
+                pat_primary_rw,
+                "update_project_details",
+                {
+                    "project_id": str(P),
+                    "fields": {"protocol_metadata": metadata},
+                    "expected": {"protocol_metadata": expected},
+                },
+            )
+        )
+        return body["after"]["protocol_metadata"]
+
+    embase, scopus = {"Embase": {"query": "a"}}, {"Scopus": {"query": "b", "state": "edited"}}
+    assert (await write({"database_queries": embase}))["database_queries"] == embase
+    version = (await versions_of(db_session, P))[-1]
+    assert version["changed_fields"] == ["protocol_metadata.database_queries"]
+
+    assert (await write({"database_queries": scopus}))["database_queries"] == scopus
+    assert (await write({"funding": "X"}))["database_queries"] == scopus
+    assert (await write({"database_queries": {}}))["database_queries"] == {}
+
+
+@pytest.mark.parametrize(
+    ("entry", "place"),
+    [({"query": "zztext", "x": 1}, "x"), ({"query": "zztext\x00"}, "query")],
+    ids=["unknown-key", "nul"],
+)
+async def test_refused_queries_are_one_invalid_argument(
+    mcp_client, pat_primary_rw, db_session: AsyncSession, entry: dict[str, object], place: str
+):
+    expected = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
+    result = await call_tool(
+        mcp_client,
+        pat_primary_rw,
+        "update_project_details",
+        {
+            "project_id": str(P),
+            "fields": {"protocol_metadata": {"database_queries": {"Embase": entry}}},
+            "expected": {"protocol_metadata": expected},
+        },
+    )
+    error = error_payload(result)
+    assert error["code"] == "INVALID_ARGUMENT"
+    assert error["field"].endswith(f"protocol_metadata.database_queries.Embase.{place}")
+    assert "Embase" not in error["message"]
+    assert "zztext" not in str(error)

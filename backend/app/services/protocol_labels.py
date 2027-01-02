@@ -8,6 +8,7 @@ one. The names of the PICOTS elements come from ``page_labels``, which the page 
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
+from typing import cast
 
 from app.schemas.protocol import ProtocolFieldValue
 from app.services.protocol_fields import PROTOCOL_FIELDS
@@ -20,6 +21,7 @@ GENERAL_CRITERIA = "General criteria"
 
 _META = "protocol_metadata"
 _LIVING = f"{_META}.is_living_review"
+DATABASE_QUERIES = f"{_META}.database_queries"
 
 FIELD_LABELS: Mapping[str, str] = {
     "review_title": "Title",
@@ -44,6 +46,7 @@ FIELD_LABELS: Mapping[str, str] = {
     f"{_META}.search_date_to": "Search to",
     f"{_META}.language_restrictions": "Languages",
     "search_strategy": "Search strategy",
+    DATABASE_QUERIES: "Search strategies for other databases",
     f"{_META}.other_id_methods": "Other sources",
     f"{_META}.unpublished_studies": "Unpublished studies",
     f"{_META}.published_search_url": "Link to the search strategy",
@@ -107,6 +110,36 @@ STATUS_LABELS: Mapping[str, str] = {
 }
 
 
+_QUERY_ORIGINS: Mapping[str, str] = {
+    "written": "",
+    "converted": " (converted from PubMed, not run on the site)",
+    "edited": " (converted from PubMed, then edited, not run on the site)",
+}
+
+
+def _entries(value: ProtocolFieldValue) -> dict[str, dict[str, str]]:
+    """The queries by database, as the field reads them; nothing when nobody decided them."""
+    return cast("dict[str, dict[str, str]]", value or {})
+
+
+def labelled_queries(value: ProtocolFieldValue) -> list[tuple[str, str]]:
+    """Each database with where its query came from, and the query, by database name."""
+    return [
+        (f"{name}{_QUERY_ORIGINS[entry['state']]}", entry["query"])
+        for name, entry in sorted(_entries(value).items())
+    ]
+
+
+def rebased_queries(before: ProtocolFieldValue, after: ProtocolFieldValue) -> list[str]:
+    """What to say of each query whose PubMed base alone changed: both sides print the same."""
+    old = _entries(before)
+    return [
+        f"{name}: same text, kept for a changed PubMed strategy."
+        for name, entry in sorted(_entries(after).items())
+        if name in old and old[name] != entry and old[name] == {**entry, "base": old[name]["base"]}
+    ]
+
+
 def field_name(key: str, labels: Mapping[str, str]) -> str:
     """What a field is called out of its section: "Population: Include". ``labels`` are
     ``page_labels``."""
@@ -137,10 +170,12 @@ def printed(
         return "No" if living_set else None
     if isinstance(value, list):
         return "; ".join(value) or None
+    if key == DATABASE_QUERIES:
+        return "\n\n".join(f"{label}:\n{query}" for label, query in labelled_queries(value)) or None
     if isinstance(value, dict):
         started = [
             f"{PHASE_LABELS.get(phase, phase)}: {STATE_LABELS.get(state, state)}"
-            for phase, state in value.items()
+            for phase, state in cast("dict[str, str]", value).items()
             if state != "not_started"
         ]
         return "\n".join(started) or None

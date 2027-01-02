@@ -41,7 +41,12 @@ const typeField = (page: Page): Locator => page.getByRole("combobox", { name: "R
 const insertButton = (page: Page, label: string): Locator =>
   page.getByRole("button", { name: new RegExp(`^Insert a starting text ?: ${label}$`) });
 const item = (page: Page, name: RegExp): Locator => page.getByRole("menuitem", { name });
-const databases = (page: Page): Locator => page.getByRole("region", { name: "Searches", exact: true }).getByRole("listitem");
+/** The databases of the protocol. The usual ones offered under them are items of a list too, with nothing to remove. */
+const databases = (page: Page): Locator =>
+  page
+    .getByRole("region", { name: "Searches", exact: true })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Remove", exact: true }) });
 
 /** The document of a protocol nobody has written yet, opened by hand. */
 async function openByHand(page: Page, projectId: string): Promise<void> {

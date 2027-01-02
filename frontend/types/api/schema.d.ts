@@ -7645,6 +7645,27 @@ export interface components {
             project_template_id: string;
         };
         /**
+         * DatabaseQuery
+         * @description The search query of one database other than PubMed.
+         */
+        DatabaseQuery: {
+            /**
+             * Base
+             * @description Fingerprint of the PubMed strategy it was converted from; empty when written.
+             * @default
+             */
+            base: string;
+            /** Query */
+            query: string;
+            /**
+             * State
+             * @description Written by hand, converted from the PubMed strategy, or converted and then changed by a person.
+             * @default written
+             * @enum {string}
+             */
+            state: "written" | "converted" | "edited";
+        };
+        /**
          * DateLimit
          * @description A limit on the publication date, open on one side at most.
          */
@@ -11947,6 +11968,10 @@ export interface components {
             /** Current */
             current: string | boolean | string[] | {
                 [key: string]: string;
+            } | {
+                [key: string]: {
+                    [key: string]: string;
+                };
             } | null;
             /** Key */
             key: string;
@@ -12389,10 +12414,18 @@ export interface components {
             /** After */
             after: string | boolean | string[] | {
                 [key: string]: string;
+            } | {
+                [key: string]: {
+                    [key: string]: string;
+                };
             } | null;
             /** Before */
             before: string | boolean | string[] | {
                 [key: string]: string;
+            } | {
+                [key: string]: {
+                    [key: string]: string;
+                };
             } | null;
             /** Key */
             key: string;
@@ -12679,6 +12712,13 @@ export interface components {
              * @default
              */
             data_synthesis_strategy: string;
+            /**
+             * Database Queries
+             * @description The query of each database other than PubMed, by database name. One value: a write replaces every entry.
+             */
+            database_queries?: {
+                [key: string]: components["schemas"]["DatabaseQuery"];
+            };
             /** Databases */
             databases?: string[];
             /**
@@ -12815,7 +12855,7 @@ export interface components {
         };
         /**
          * ProtocolMetadataRead
-         * @description ``ProtocolMetadata`` without its bounds: the same 37 keys and defaults.
+         * @description ``ProtocolMetadata`` without its bounds: the same 38 keys and defaults.
          */
         ProtocolMetadataRead: {
             /**
@@ -12863,6 +12903,12 @@ export interface components {
              * @default
              */
             data_synthesis_strategy: string;
+            /** Database Queries */
+            database_queries?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
             /** Databases */
             databases?: string[];
             /**
