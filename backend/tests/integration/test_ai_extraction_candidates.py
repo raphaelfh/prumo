@@ -28,6 +28,7 @@ from tests.fakes.recorded_llm import RecordedLlm
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ai_extraction import (
     extraction,
+    pipeline,
     request,
     run_in_extract,
     seed_article_text,
@@ -196,8 +197,8 @@ async def test_evidence_grounding_log_carries_retries(db_session: AsyncSession) 
         }
     }
     with capture_logs() as entries:
-        p = extraction(db_session, RecordedLlm())._p
-        await p.assemble_prompt_text(SEED.primary_article, settings.LLM_DEFAULT_MODEL)
+        p = pipeline(db_session, RecordedLlm())
+        await p.assemble_prompt_text(SEED.primary_article)
         await build_candidates(
             p,
             run=run,
@@ -470,8 +471,8 @@ async def _build(
 ) -> ProposalCandidate:
     """``build_candidates`` on a hand-built model answer for ``sample_size``."""
     run = await run_in_extract(db)
-    p = extraction(db, fake or RecordedLlm())._p
-    await p.assemble_prompt_text(SEED.primary_article, settings.LLM_DEFAULT_MODEL)
+    p = pipeline(db, fake or RecordedLlm())
+    await p.assemble_prompt_text(SEED.primary_article)
     _, (candidate,), _usage = await build_candidates(
         p,
         run=run,

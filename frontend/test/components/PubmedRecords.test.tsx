@@ -398,7 +398,7 @@ describe('records that do not come', () => {
     ['404 without the envelope', () => HttpResponse.json({detail: 'Not Found'}, {status: 404})],
     ['405', () => HttpResponse.json({detail: 'Method Not Allowed'}, {status: 405})],
     ['503 without a contact address', () => refusal(503, 'NCBI_EMAIL_NOT_CONFIGURED')],
-  ])('an older server says it is not available: %s', async (_, answer) => {
+  ])('the records cannot be asked for, and it says so: %s', async (_, answer) => {
     start((p) => (p.recordsAnswer = answer));
     await pressBest();
     expect(await list().findByText('Searching is not available now. Try again later.')).toBeInTheDocument();

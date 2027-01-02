@@ -150,7 +150,7 @@ class ScreeningAiRun(Base, UUIDMixin):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # ``LlmTarget`` as pinned at start (provider, model, mode_requested, connection_id, deviation).
     engine: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    # ``RunPrompt``: name, version, protocol_revision, review_question, criteria, system_prompt.
+    # ``ReadingPrompt``; a run without a consent holds an older shape.
     prompt: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     assignment_ids: Mapped[list[UUID]] = mapped_column(ARRAY(PG_UUID(as_uuid=True)), nullable=False)
     phase: Mapped[str] = mapped_column(Text, nullable=False, server_default="title_abstract")

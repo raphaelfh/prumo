@@ -39,11 +39,6 @@ describe('the start box', () => {
     });
     expect(await screen.findByRole('heading', HEADING)).toBeInTheDocument();
   });
-
-  it('with the previous API an empty protocol shows the box', async () => {
-    await mount({values: {}, read: (stored) => ({...stored, is_empty: true}), waitFor: null});
-    expect(await screen.findByRole('heading', HEADING)).toBeInTheDocument();
-  });
 });
 
 /** The sidebar's Research question. */

@@ -64,19 +64,6 @@ class ProjectConnectionCreateRequest(_ConnectionCreateRequest):
     scope = "project"
 
 
-class LlmConnectionUpdateRequest(BaseModel):
-    """Full-replace ``label`` / ``base_url`` / ``allowed_models``; ``api_key``
-    tri-state: ``None`` keeps, ``""`` clears (host-bearing providers only —
-    the service refuses it elsewhere), non-empty re-encrypts."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    label: str = Field(min_length=1, max_length=80)
-    api_key: SecretStr | None = None
-    base_url: str | None = Field(default=None, max_length=_BASE_URL_MAX)
-    allowed_models: list[ModelId] = Field(default=[], max_length=200)
-
-
 class LlmConnectionRead(BaseModel):
     id: UUID
     scope: Literal["user", "project"]

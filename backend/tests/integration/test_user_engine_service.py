@@ -8,14 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.llm import catalog
-from app.repositories import ExtractionRunRepository
 from app.services.llm_connection_service import LlmConnectionService, availability_map
 from app.services.llm_engine_service import (
     EngineRetiredError,
     get_user_engine,
     resolve_engine,
 )
-from app.services.run_engine_freeze import freeze_run_engine, resolve_engine_for_run
+from app.services.run_engine_freeze import freeze_attempt_engine, read_attempt_engine
 from app.services.user_engine_service import (
     EngineLockedError,
     EngineNeedsKeyError,
@@ -24,6 +23,7 @@ from app.services.user_engine_service import (
 )
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
+from tests.integration.helpers.ai_extraction import kickoff, request
 
 _P = SEED.primary_project
 
@@ -158,25 +158,22 @@ async def test_deviation_is_pinned_once_and_survives_a_later_default_change(
 ) -> None:
     """§7.2 'set and stable across a later default change' (§3.2: computed
     at pin time, never recomputed). Live resolution flips it back to False
-    once the default catches up with the user's pair; the run's pin — the
-    retry path, ``repin=False`` — must keep True."""
+    once the default catches up with the user's pair; the attempt's engine —
+    what a retry runs — must keep True."""
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-ant-global")
     await engine_setup.set_project_engine(db_session, "openai", "gpt-5.6-terra")
     await _set(db_session, SEED.reviewer_profile)  # anthropic / claude-haiku-4-5
     run = await engine_setup.run_in_extract(db_session)
-    pinned = await freeze_run_engine(
-        ExtractionRunRepository(db_session),
-        run.id,
-        await resolve_engine(db_session, _P, SEED.reviewer_profile),
-        repin=True,
-    )
-    assert pinned.deviation is True
+    attempt = await kickoff(db_session, request(run_id=run.id), SEED.reviewer_profile)
+    assert (await read_attempt_engine(db_session, attempt.id)).deviation is True
     await engine_setup.set_project_engine(db_session, "anthropic", "claude-haiku-4-5")
     assert (
         await resolve_engine(db_session, _P, SEED.reviewer_profile)
     ).deviation is False  # live: recomputed
-    retry = await resolve_engine_for_run(
-        db_session, run_id=run.id, project_id=_P, repin=False, user_id=SEED.reviewer_profile
+    retry = await freeze_attempt_engine(
+        db_session,
+        attempt.id,
+        await resolve_engine(db_session, _P, SEED.reviewer_profile),
     )
     assert (retry.provider, retry.model, retry.deviation) == (
         "anthropic",

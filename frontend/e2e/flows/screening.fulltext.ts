@@ -27,6 +27,7 @@ import {
   idOf,
   panelView,
   projectToScreen,
+  quiet,
   recordsOf,
   recordTitle,
   storedAnswers,
@@ -210,10 +211,8 @@ export function fullTextTests() {
       await expect(page.getByText("There is no PDF for this article yet.")).toBeVisible();
       await expect(answers(page).getByRole("button")).toHaveText([/^Add PDF/, /^Not retrieved/]);
       await pastKeyGuard(page);
-      for (const key of ["e", "4", "i"]) {
-        await page.keyboard.press(key);
-        await page.waitForTimeout(300);
-      }
+      for (const key of ["e", "4", "i"]) await page.keyboard.press(key);
+      await quiet(page);
       await expect(question(page)).toHaveCount(0);
       await page.keyboard.press("j");
       await expect(fullTextTitle(page, second)).toBeFocused();

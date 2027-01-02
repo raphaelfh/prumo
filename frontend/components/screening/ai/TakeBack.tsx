@@ -21,7 +21,7 @@ export function TakeBack({projectId, config}: {projectId: string; config: Screen
   const leadTo = useStepAfterAnswer();
   const isInForce = isAiOnly(config);
   const checking = isCheckOpen(config);
-  const wasLetDecide = config.ai?.title_abstract.accepted === true;
+  const wasLetDecide = config.ai.title_abstract.accepted;
   const read = useAiDecisions(projectId, config, isOpen && (isInForce || (wasLetDecide && !checking)));
   const write = useWriteAiDecisions(projectId);
   if (!read || !(isInForce || read.take_back.returned + read.take_back.answered > 0)) return null;

@@ -3,7 +3,7 @@
 Interface:
 
 - :class:`AiExtraction` — ``AiExtraction(db, user_id, storage, trace_id, ...)
-  .run_from_request(request, engine)``, the one entry point (the Celery
+  .run_from_request(request)``, the one entry point (the Celery
   extraction task). Section, entry-group, ancestry, verify, field-filter and
   provenance steps are private to this package.
 - :class:`ProposalLanding` — the one seam every AI candidate lands through:

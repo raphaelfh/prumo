@@ -43,8 +43,7 @@ const afterDelay = () => act(() => new Promise((resolve) => setTimeout(resolve, 
 function start(path = STRATEGY_PATH, strategy = strategyRead(), options?: Parameters<typeof serveStrategy>[1]) {
   serveSearches(() => [], options?.canReview ?? true);
   const api = serveStrategy(strategy, options);
-  renderSearch(path);
-  return api;
+  return Object.assign(api, {landed: renderSearch(path).landed});
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -227,8 +226,8 @@ describe('StrategyView', () => {
     act(() => focusManager.setFocused(false));
     act(() => focusManager.setFocused(true));
     await waitFor(() => expect(api.gets).toBe(2));
-    // The answer has landed, under a box that keeps its own text.
-    await afterDelay();
+    // Under a box that keeps its own text.
+    await api.landed();
     await userEvent.clear(box());
     await afterDelay();
     expect(api.puts).toHaveLength(0);
@@ -252,8 +251,8 @@ describe('StrategyView', () => {
     act(() => focusManager.setFocused(false));
     act(() => focusManager.setFocused(true));
     await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
-    // The answer has landed, under a box that keeps its own text.
-    await afterDelay();
+    // Under a box that keeps its own text.
+    await api.landed();
     act(() => focusManager.setFocused(undefined));
     await userEvent.clear(box());
     expect(screen.getByRole('alert')).toHaveTextContent('Write or paste a query.');

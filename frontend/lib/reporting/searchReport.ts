@@ -157,7 +157,7 @@ function sourcesOf(read: SearchReportRead): Map<string, Source> {
   return sources;
 }
 
-/** Of a source's records, those that no logged search found; an older server sends no such figure. */
+/** Of a source's records, those that no logged search found. */
 const unsearchedOf = ({row, runs}: Source): number =>
   (runs.length === 0 ? row?.count : row?.unsearched_count) ?? 0;
 

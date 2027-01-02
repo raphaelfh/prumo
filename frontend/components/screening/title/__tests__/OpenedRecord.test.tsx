@@ -334,7 +334,7 @@ describe('OpenedRecord: settling', () => {
 
   it('there is no Maybe without a full-text step', async () => {
     const {state} = backend({1: DIFFER});
-    mount(config({...TWO, full_text_reviewer_count: null}), 'second_look&article=art1');
+    mount(config({...TWO, full_text_reviewer_count: null, full_text_decides: 'none'}), 'second_look&article=art1');
     await reading('Barros');
     expect(answers()).toEqual(['Exclude', 'Include']);
     key('m');

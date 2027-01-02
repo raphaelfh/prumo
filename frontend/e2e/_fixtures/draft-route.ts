@@ -69,14 +69,13 @@ export async function onlyThisMachine(page: Page): Promise<void> {
 /**
  * The draft route of one page, answered from `state`, which a test changes as the run goes on. A
  * start is recorded and answered as the server does: its draft running, under its request id, or the
- * refusal that `refuse` holds for the next one. With `marks` false the page's reads answer as the
- * API did before the final mark: no `marks` key; with `word` false, as before the Word file: no
- * `word` key.
+ * refusal that `refuse` holds for the next one. With `reading` a draft of an idea starts at its
+ * question step; without, that step is over at once, as for a clear idea.
  */
-export async function draftRoute(page: Page, { asks = false, marks = true, word = true } = {}) {
+export async function draftRoute(page: Page, { reading = false } = {}) {
   await onlyThisMachine(page);
   const server = {
-    state: { ...(asks ? { asks } : {}), engine_problem: null, engine: null, limit_until: null, draft: null, kept: null } as State,
+    state: { asks: true, engine_problem: null, engine: null, limit_until: null, draft: null, kept: null, again: null } as State,
     /** The idea of the latest start that sent a text: what a later state gives back. */
     idea: "",
     posts: [] as Start[],
@@ -149,9 +148,11 @@ export async function draftRoute(page: Page, { asks = false, marks = true, word 
       filled: [],
       skipped: [],
       input_text: null,
-      // The previous API says neither.
-      ...(asks ? { kind, reading: kind === "ask" && source === "idea" } : {}),
-      ...(start.again ? { replaces: kind !== "suggest" } : {}),
+      kind,
+      reading: reading && kind === "ask" && source === "idea",
+      ask: null,
+      replaces: Boolean(start.again) && kind !== "suggest",
+      kept_fields: [],
     };
   }
   await page.route("**/api/v1/projects/*/protocol/draft", async (route) => {
@@ -190,18 +191,8 @@ export async function draftRoute(page: Page, { asks = false, marks = true, word 
       const marked = Object.entries(server.written).filter(([key, value]) => valueAt(body.data.document, key) === value);
       body.data.ai_fields = [...new Set([...body.data.ai_fields, ...marked.map(([key]) => key)])];
     }
-    if (!marks && body.data) delete body.data.marks;
-    if (!word && body.data) delete body.data.word;
     await route.fulfill({ response, json: body });
   });
-  if (!marks) {
-    await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol\/versions(\?|$)/, async (route) => {
-      const response = await route.fetch();
-      const body = await response.json();
-      if (body.data) delete body.data.marks;
-      await route.fulfill({ response, json: body });
-    });
-  }
   return server;
 }
 

@@ -18,31 +18,27 @@ from pydantic import BaseModel, ConfigDict
 
 
 class LlmTarget(BaseModel):
-    """The provider + model an extraction run is pinned to for its whole life.
+    """The provider + model an extraction attempt is pinned to for its whole life.
 
-    Frozen on the run's first LLM call and reused by every later one — a Celery
-    retry re-enters with the same payload but a fresh ``settings`` read, so
-    without the pin attempt 2 could run a different engine than attempt 1.
+    Frozen on the attempt before its first LLM call and reused by every retry —
+    a Celery retry re-enters with the same payload but a fresh ``settings``
+    read, so without the pin it could run a different engine.
 
     ``mode_requested`` / ``mode_executed`` (C1b, §5) ride on the same spine so
     the freeze dump/validate contract stays single-sourced; they default to
-    ``"fast"`` so pre-C1b pinned snapshots (which carry only the pair) still
-    validate. Both frozen fields are a REQUEST-ECHO — frozen before
-    execution, per-run; sections can diverge individually — never an
+    ``"fast"``. Both frozen fields are a REQUEST-ECHO — frozen before
+    execution, per-attempt; sections can diverge individually — never an
     execution claim. Execution truth lives ONLY in
     ``results.provenance.sections[et_id].mode_executed`` / ``passes``;
     renderers must never surface these engine-level fields as what actually
-    ran. They stay bare ``str`` on purpose: ``read_pinned_engine``
-    model_validates legacy pinned snapshots, and a Literal would turn a
-    corrupt old snapshot into a hard read failure on a pinned run.
+    ran. They stay bare ``str`` on purpose: a Literal would turn a corrupt
+    stored snapshot into a hard read failure.
 
     ``connection_id`` (§3.1) pins the caller's own host connection an
     ``openai_compatible`` engine runs through — a plain ``str`` so the
     pinned JSONB stays a bag of JSON scalars. ``deviation`` (§3.2) says the
     pinned engine differed from the project default at pin time; computed
-    once, never recomputed. Both default so every older snapshot — including
-    one carrying the retired ``endpoint_id`` key, which is ignored — keeps
-    validating.
+    once, never recomputed.
     """
 
     provider: str

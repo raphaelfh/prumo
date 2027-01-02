@@ -8,6 +8,7 @@ seeded ``article_text_blocks`` (so evidence anchors resolve), the landing.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -18,8 +19,17 @@ from app.llm.extractor import StructuredCall
 from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.extraction_attempt import ExtractionAttempt
 from app.schemas.extraction import SectionExtractionRequest
-from app.services.ai_extraction import AiExtraction
+from app.schemas.llm_target import LlmTarget
+from app.services.ai_extraction import (
+    AiExtraction,
+    BatchExtractionResult,
+    SectionExtractionResult,
+)
+from app.services.ai_extraction._pipeline import Pipeline
 from app.services.engine_credentials import EngineCredentials
+from app.services.extraction_attempt_service import ExtractionAttemptService
+from app.services.llm_engine_service import resolve_engine
+from app.services.run_engine_freeze import freeze_attempt_engine, read_attempt_engine
 from app.services.run_lifecycle_service import RunLifecycleService
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
@@ -28,6 +38,49 @@ from tests.integration.conftest import SEED
 TEST_CREDENTIALS = EngineCredentials("sk-test", None, None, None, None)
 
 _BBOX = {"x": 0.0, "y": 0.0, "width": 400.0, "height": 12.0}
+
+
+async def kickoff(
+    db: AsyncSession,
+    payload: SectionExtractionRequest,
+    user_id: UUID = SEED.primary_profile,
+    engine: LlmTarget | None = None,
+) -> ExtractionAttempt:
+    """The attempt a person's request starts, on ``engine`` or the one in force now."""
+    attempt = await ExtractionAttemptService(db).prepare_request(
+        payload, user_id, job_id=str(uuid4())
+    )
+    await db.begin_nested()  # the commit ended the savepoint ``db_session`` lives in
+    await freeze_attempt_engine(
+        db, attempt.id, engine or await resolve_engine(db, payload.project_id, user_id)
+    )
+    return attempt
+
+
+@dataclass(frozen=True)
+class Delivery:
+    """A request run the way the worker runs it: under an attempt, on its
+    frozen engine and its stored payload."""
+
+    db: AsyncSession
+    user_id: UUID
+    attempt_id: UUID | None
+    options: dict[str, Any]
+
+    async def run_from_request(
+        self, payload: SectionExtractionRequest, engine: LlmTarget | None = None
+    ) -> SectionExtractionResult | BatchExtractionResult:
+        attempt_id = self.attempt_id
+        if attempt_id is None:
+            attempt = await kickoff(self.db, payload, self.user_id, engine)
+            attempt_id, payload = attempt.id, SectionExtractionRequest(**attempt.request_payload)
+        return await AiExtraction(
+            self.db,
+            str(self.user_id),
+            attempt_id=attempt_id,
+            engine=await read_attempt_engine(self.db, attempt_id),
+            **self.options,
+        ).run_from_request(payload)
 
 
 def extraction(
@@ -39,20 +92,41 @@ def extraction(
     owns_transactions: bool = False,
     storage: Any = None,
     usage_sink: RecordingUsageSink | None = None,
-) -> AiExtraction:
-    """The real service on ``llm``, a fake unless the test replaces the wire; metering goes to
+    credentials: EngineCredentials = TEST_CREDENTIALS,
+) -> Delivery:
+    """The real service on ``llm``, a fake unless the test replaces the wire,
+    under ``attempt_id`` or the attempt its request prepares; metering goes to
     ``usage_sink`` (a fresh recording fake when omitted), never to the
     ledger table on the shared test connection."""
-    return AiExtraction(
+    return Delivery(
         db,
-        str(user_id),
-        storage,
-        "ai-extraction-test",
-        TEST_CREDENTIALS,
-        attempt_id=attempt_id,
-        owns_transactions=owns_transactions,
+        user_id,
+        attempt_id,
+        {
+            "storage": storage,
+            "trace_id": "ai-extraction-test",
+            "credentials": credentials,
+            "owns_transactions": owns_transactions,
+            "llm": llm,
+            "usage_sink": usage_sink if usage_sink is not None else RecordingUsageSink(),
+        },
+    )
+
+
+def pipeline(db: AsyncSession, llm: StructuredCall) -> Pipeline:
+    """One request's pipeline, for the steps that land nothing."""
+    return Pipeline(
+        db,
+        user_id=str(SEED.primary_profile),
+        storage=None,  # type: ignore[arg-type]
+        trace_id="ai-extraction-test",
+        engine=LlmTarget(provider="openai", model="gpt-5.6-luna"),
+        credentials=TEST_CREDENTIALS,
+        attempt_id=uuid4(),
+        owns_transactions=False,
         llm=llm,
-        usage_sink=usage_sink if usage_sink is not None else RecordingUsageSink(),
+        usage_sink=RecordingUsageSink(),
+        allow_global_key=True,
     )
 
 

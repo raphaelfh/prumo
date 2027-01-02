@@ -1,7 +1,8 @@
-import {useEffect, useRef} from 'react';
+import {useRef} from 'react';
 import {useLocation, useNavigate, useSearchParams} from 'react-router';
 
 import {PILL} from '@/components/ui/pill';
+import {useOwnRedirect} from '@/hooks/useOwnRedirect';
 import {t} from '@/lib/copy';
 import {VIEW_PARAM, viewOf} from '@/lib/protocol/view';
 
@@ -16,13 +17,11 @@ export function ProtocolViewTabs() {
   const active = useRef<HTMLButtonElement>(null);
   const switched = (location.state as {switchedView?: unknown} | null)?.switchedView === true;
   const board = viewOf(params) === 'board';
-  useEffect(() => {
-    if (!switched) return;
+  useOwnRedirect(switched, () => {
     active.current?.focus({preventScroll: true});
     // Taken once: a reload or Back does not move the focus here again.
-    navigate(location, {replace: true, state: null});
-    // Only a new switch: the rest are new values every render.
-  }, [switched]);
+    void navigate(location, {replace: true, state: null});
+  });
 
   const show = (toBoard: boolean) => {
     if (toBoard === board) return;

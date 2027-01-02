@@ -163,7 +163,6 @@ async def test_concurrent_settings_puts_keep_every_sibling_key(_engine: AsyncEng
             sub=str(SEED.primary_profile),
             email="manager@integration-test.prumo.local",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_db] = database

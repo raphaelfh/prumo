@@ -72,7 +72,7 @@ export function MarkFinalDialog({doc, open, onClose, unsaved, onGoToField, onClo
 
   const mark = async () => {
     // What this dialog is drawn from: a read that lands meanwhile makes the server refuse.
-    const outcome = await doc.mark({kind: 'final'}, {base: read.base_version, last: read.marks?.last ?? null});
+    const outcome = await doc.mark({kind: 'final'}, {base: read.base_version, last: read.marks.last});
     if (outcome === 'marked') toast.success(t('protocolFinal', 'marked'));
     if (outcome === 'marked' || outcome === 'refused') onClose();
   };

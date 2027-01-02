@@ -48,7 +48,7 @@ class TestZoteroEndpoints:
         self,
         client: AsyncClient,
     ) -> None:
-        """Test that test-connection without credentials returns an error."""
+        """Without credentials the answer is 200 and says it is not connected."""
         with patch("app.services.zotero_service.ZoteroService._get_credentials") as mock_creds:
             mock_creds.side_effect = ValueError("Credentials not found")
 
@@ -57,54 +57,9 @@ class TestZoteroEndpoints:
                 json={},
             )
 
-            # The endpoint catches the error and returns it as the response
-            data = response.json()
-
-            # May be 200 with success=false, or 400
-            if response.status_code == 200:
-                assert data.get("ok") is True or data.get("data", {}).get("success") is False
-
-    @pytest.mark.asyncio
-    async def test_fetch_items_validation(
-        self,
-        client: AsyncClient,
-    ) -> None:
-        """Test fetch-items validation."""
-        response = await client.post(
-            "/api/v1/zotero/fetch-items",
-            json={
-                "collectionKey": "ABC123",
-                "limit": 200,  # Maximum is 100
-            },
-        )
-
-        assert response.status_code in (400, 422)
-
-    @pytest.mark.asyncio
-    async def test_fetch_items_valid_request(
-        self,
-        client: AsyncClient,
-    ) -> None:
-        """Test fetch-items with a valid request."""
-        with patch("app.services.zotero_service.ZoteroService.fetch_items") as mock_fetch:
-            mock_fetch.return_value = {
-                "items": [],
-                "total_results": 0,
-                "has_more": False,
-            }
-
-            response = await client.post(
-                "/api/v1/zotero/fetch-items",
-                json={
-                    "collectionKey": "ABC123",
-                    "limit": 50,
-                    "start": 0,
-                },
-            )
-
             assert response.status_code == 200
-            data = response.json()
-            assert data.get("ok") is True
+            assert response.json()["data"]["success"] is False
+            assert response.json()["data"]["problem"] == "not_configured"
 
     @pytest.mark.asyncio
     async def test_list_collections(
@@ -121,16 +76,3 @@ class TestZoteroEndpoints:
             )
 
             assert response.status_code == 200
-
-    @pytest.mark.asyncio
-    async def test_download_attachment_validation(
-        self,
-        client: AsyncClient,
-    ) -> None:
-        """Test download-attachment validation."""
-        response = await client.post(
-            "/api/v1/zotero/download-attachment",
-            json={},  # Missing attachmentKey
-        )
-
-        assert response.status_code in (400, 422)

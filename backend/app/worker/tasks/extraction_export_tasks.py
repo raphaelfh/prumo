@@ -51,7 +51,6 @@ def export_extraction_task(
     include_ai_metadata: bool = False,
     anonymize_reviewer_names: bool = False,
     shape: str = "complete",
-    article_scope: str | None = None,  # noqa: ARG001 — accepted for one release: messages queued before the rename
 ) -> dict[str, Any]:
     """Async extraction export job.
 

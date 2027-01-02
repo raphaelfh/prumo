@@ -42,7 +42,7 @@ function Body({initial}: {initial: ProtocolRead}) {
         <button
           key={kind}
           type="button"
-          onClick={() => void doc.mark({kind}, {base: doc.ledger.read.base_version, last: doc.ledger.read.marks?.last ?? null})}>
+          onClick={() => void doc.mark({kind}, {base: doc.ledger.read.base_version, last: doc.ledger.read.marks.last})}>
           mark {kind}
         </button>
       ))}
@@ -83,7 +83,7 @@ export function mountDraft({
   server.use(...page.handlers);
   const fake = serveDraft(state);
   prepare?.(fake);
-  const initial: ProtocolRead = empty ? {...page.read(), is_empty: true, version: null} : page.read();
+  const initial: ProtocolRead = empty ? {...page.read(), is_empty: true, is_unstarted: true, version: null} : page.read();
   const queryClient = new QueryClient({defaultOptions: {...queryDefaultOptions, queries: {networkMode: 'always', retry: false}}});
   queryClient.setQueryData(protocolKeys.document('p1'), initial);
   if (cachedState) queryClient.setQueryData(protocolKeys.draft('p1'), fake.state);

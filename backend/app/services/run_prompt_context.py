@@ -15,9 +15,9 @@ answer; putting the write in the resolver means an absent pin (every run that
 predates this change) is built, pinned and used on its next call rather than
 stranded at ``None`` for the weeks the one-live-run invariant keeps it alive.
 
-**No ``repin``.** ``freeze_engine`` may overwrite because per-proposal
-provenance (0056) records the engine on every row, so re-pinning cannot relabel
-what a previous engine wrote. Nothing records the review context per proposal,
+**No ``repin``.** ``record_engine`` may overwrite because per-proposal
+provenance (0056) records the engine on every row, so a later attempt cannot
+relabel what a previous engine wrote. Nothing records the review context per proposal,
 so an overwrite would make the run-level field misdescribe sections extracted
 under the previous text — the unattributable claim the pin exists to prevent
 (§IX). A manager who edits PICOT mid-run starts a new run.
@@ -97,7 +97,7 @@ async def resolve_run_prompt_context(db: AsyncSession, run: ExtractionRun) -> Ru
     Scope comes from ``run.project_id`` — never a caller-supplied project id —
     so the context can only ever be the run's own project's.
 
-    Runs in the CALLER's transaction, alongside ``freeze_run_engine``: the row
+    Runs in the CALLER's transaction, alongside ``record_engine``: the row
     lock the two share is re-entrant within one transaction and would deadlock
     across two.
     """

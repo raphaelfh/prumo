@@ -43,18 +43,18 @@ Mid-run, pytest has printed no `^FAILED`/`^ERROR` lines yet (they come from the 
 
 ## Backend: pytest
 
-`asyncio_mode = "auto"`; many files still add `@pytest.mark.asyncio`, so match the file. Markers: `integration` (auto-applied under `tests/integration/`), `e2e`, `performance`, `llm`. `addopts` deselects `llm`; your own `-m` replaces that, so write `-m "e2e and not llm"`.
+`asyncio_mode = "auto"`; many files still add `@pytest.mark.asyncio`, so match the file. Markers: `integration` (auto-applied under `tests/integration/`), `e2e`, `performance`, `llm`. `addopts` deselects `llm` and `e2e` (the one that needs an API running at `E2E_API_URL`); your own `-m` replaces that, so write `-m "performance and not llm and not e2e"`.
 
 | Fixture (`backend/tests/conftest.py`) | What it is | Use for |
 |---|---|---|
 | `client` | mocked database and auth | transport, validation and 401 paths only |
 | `db_session` | real Postgres; each test runs in an outer transaction + SAVEPOINT rolled back at teardown, so commits are allowed and undone | the default |
-| `db_client` | HTTP client over `db_session`; auth is a fake `test-user-id` that belongs to no project | endpoint tests |
+| `db_client` | HTTP client over `db_session`; auth is the fixed id `UNSEEDED_USER_ID` (`tests/conftest.py`), which belongs to no project | endpoint tests |
 | `db_session_real` | commits for real | DEFERRED triggers, cross-session reads; delete what you insert |
 
-- **RLS never runs here**: tests connect as `postgres`, a superuser. Prove a policy with `set_config('request.jwt.claims', …, true)` + `SET LOCAL ROLE authenticated`, as `tests/integration/test_llm_connection_rls.py` does. CI runs these on plain `postgres:15` with a stubbed `auth` schema, so a probe green locally can go red there: pair every "0 rows" assertion with a positive-visibility one. For a CI-faithful scratch DB, override both `DATABASE_URL` and `DIRECT_DATABASE_URL` (alembic prefers DIRECT).
+- **RLS never runs here**: tests connect as `postgres`, a superuser. Prove a policy with `set_config('request.jwt.claims', …, true)` + `SET LOCAL ROLE authenticated`, as `tests/integration/test_llm_connection_rls.py` does. CI runs these on plain `postgres:17` with a stubbed `auth` schema, so a probe green locally can go red there: pair every "0 rows" assertion with a positive-visibility one. For a CI-faithful scratch DB, override both `DATABASE_URL` and `DIRECT_DATABASE_URL` (alembic prefers DIRECT).
 - **Passing a guard** needs a real member: override `get_current_user` with a seeded profile, as the `auth_as_profile` fixture in `tests/integration/test_hitl_session.py` does.
-- **Seed.** The autouse `seeded_integration_db` fixture creates the seed graph; reference its ids through `SEED` (`tests/integration/conftest.py`). Never skip on a missing seed: CI caps skipped tests at 25 because a missing seed once skipped about 196.
+- **Seed.** The autouse `seeded_integration_db` fixture creates the seed graph; reference its ids through `SEED` (`tests/integration/conftest.py`). Never skip on a missing seed: CI allows no skipped test, so a skip there fails the build.
 - **Builders.** `backend/tests/factories/` (`TemplateFactory`, `make_entity_type`) and the helpers in `tests/integration/conftest.py` (`open_session`, `make_proposal`, `make_ai_proposal`). Integration helpers scope article and template queries by `project_id`.
 - **Authorization.** Every state-changing endpoint gets one test per guard it depends on: a non-member (403), a member with the wrong role (403), and a foreign row id (the guard's own refusal, 404-class).
 - **Time and order.** No clock library is installed: inject `now`. pytest-randomly shuffles test order; rerun with the seed it prints (`--randomly-seed=<n>`) or pin it with `-p no:randomly`.
@@ -86,12 +86,12 @@ Mid-run, pytest has printed no `^FAILED`/`^ERROR` lines yet (they come from the 
 - `locator.click()` waits forever on an `aria-disabled` control; pass `force: true` when the control is deliberately clickable.
 - A `keepalive` fetch on unload (the autosave `pagehide` flush) never shows in the trace or network log: arm `page.waitForResponse` on the save POST before the trigger and await it before any `goto` or reload. The backend log or the DB row is the ground truth.
 - Against a worktree's own servers, set `E2E_FRONTEND_URL` and `E2E_API_URL` after confirming the :8080 listener's cwd (`lsof -a -p <pid> -d cwd`). Leave `E2E_USER_EMAIL` and the password unset: `playwright.config.ts` defaults them from `_fixtures/fixture-ids.ts`. Markup you just renamed still showing means stale Vite modules: `make frontend-stop && make frontend-start`.
-- Accessibility: `new AxeBuilder({ page }).withTags([...]).analyze()` from `@axe-core/playwright`; `extraction-review-workspace.ui.e2e.ts` is the flow that asserts it today.
+- Accessibility: `new AxeBuilder({ page }).withTags([...]).analyze()` from `@axe-core/playwright`; `extraction-review-workspace.ui.e2e.ts` is one example.
 - There are no screenshot baselines; `design-review` is the visual check.
 
 ## CI
 
-`.github/workflows/ci.yml` runs its test jobs in parallel: backend (four `Backend Tests (part n)` jobs that `scripts/ci/backend_test_part.py` deals the files to, joined by `Backend Tests`: coverage ≥ 62%, a 25-skip budget, diff coverage ≥ 80% on PRs, critical-path coverage ≥ 85%), frontend (`npm run test:run`, no coverage), the backend `-m e2e` suite, and Playwright on ephemeral stacks (`Frontend E2E (part n)`: `test:e2e:local:core` dealt out by `--shard`, and `:hitl`; joined by `Frontend E2E (ephemeral stack)`). Playwright artifacts upload on every run: open the trace before guessing.
+`.github/workflows/ci.yml` runs its test jobs in parallel: backend (four `Backend Tests (part n)` jobs that `scripts/ci/backend_test_part.py` deals the files to, joined by `Backend Tests`: coverage ≥ 62%, no skipped test, diff coverage ≥ 80% on PRs, critical-path coverage ≥ 85%), frontend (`npm run test:run`, no coverage), the backend `-m e2e` suite against an API it boots, and Playwright on ephemeral stacks (`Frontend E2E (part n)`: `test:e2e:local:core` dealt out by `--shard`, and `:hitl`; joined by `Frontend E2E (ephemeral stack)`). Playwright artifacts upload on every run: open the trace before guessing.
 
 Handler lines driven through the httpx ASGITransport fixtures register no coverage, so a new endpoint fails diff-cover even with full integration tests. Add a direct-call unit test of the endpoint coroutine with patched collaborators (`tests/unit/test_entry_create_endpoint_unit.py`; for a `@limiter.limit` endpoint call `fn.__wrapped__`). Reproduce: `cd backend && uv run pytest tests/ --cov=app --cov-report=xml -q && uv run diff-cover coverage.xml --compare-branch=origin/dev --fail-under=80`.
 

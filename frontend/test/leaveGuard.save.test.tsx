@@ -212,8 +212,7 @@ describe('leave guard: a page that saves itself in a moment', () => {
     await press('leave');
     await wait(200);
     expect(question()).toBeNull();
-    await wait(600);
-    expect(button(layout.leaveSaving)).toBeDisabled();
+    await waitFor(() => expect(button(layout.leaveSaving)).toBeDisabled());
     await press(layout.leaveStay);
     await saved(page.edit);
     await gone();

@@ -65,7 +65,7 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
  */
 function externalLines(counts: PrismaCountsRead): Line[] {
   return [
-    ...(counts.selected_outside_groups ?? []).map(({source, selected_on, count}) => ({
+    ...counts.selected_outside_groups.map(({source, selected_on, count}) => ({
       id: `external:${source}:${selected_on ?? ''}`,
       label: t('screening', 'prismaExternalLine')
         .replace('{{source}}', source)
@@ -79,9 +79,9 @@ function externalLines(counts: PrismaCountsRead): Line[] {
   ];
 }
 
-/** Before screening began, nobody removed these records: they were not screened here. An older server sends no flag. */
+/** Before screening began, nobody removed these records: they were not screened here. */
 function otherRemovedLabel(counts: PrismaCountsRead): string {
-  return t('screening', counts.screening_began === false ? 'prismaNotScreenedInPrumo' : 'prismaOtherRemoved');
+  return t('screening', counts.screening_began ? 'prismaOtherRemoved' : 'prismaNotScreenedInPrumo');
 }
 
 function identificationLines(counts: PrismaCountsRead): Line[] {
@@ -109,10 +109,7 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
     ...(counts.screened_decided === counts.screened
       ? []
       : [{id: 'with-outcome', label: t('screening', 'prismaDecided'), count: counts.screened_decided, nested: true}]),
-    // An older server sends no such count.
-    ...(counts.not_yet_screened === undefined
-      ? []
-      : [{id: 'not-yet-screened', label: t('screening', 'prismaNotYetScreened'), count: counts.not_yet_screened}]),
+    {id: 'not-yet-screened', label: t('screening', 'prismaNotYetScreened'), count: counts.not_yet_screened},
     {id: 'excluded', label: t('screening', 'prismaExcluded'), count: counts.excluded},
     ...by.map(({key, count}) => ({id: key, label: t('reporting', key), count, nested: true})),
     ...exclusionReasons(counts).map(({id, reason, count}) => ({id, label: reason, count, nested})),

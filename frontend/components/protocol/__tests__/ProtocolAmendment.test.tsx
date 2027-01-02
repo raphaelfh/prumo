@@ -11,7 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
-import {previousRead, sampleValue} from '@/test/helpers/protocolFixtures';
+import {sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import {type Fake, ROUTE, type Values, closed, dialog, hideFolded, markButton, mount, mountMarked, openMenu, slot, versions, wordsFrom} from '@/test/helpers/protocolPage';
 
@@ -507,7 +507,7 @@ describe('recording an amendment', () => {
     const {fake, reread} = await mountAmendable();
     const newer = () => {
       const read = fake.read();
-      const marks = read.marks!;
+      const marks = read.marks;
       return {...read, marks: {...marks, final: {...marks.final!, changed}}};
     };
     server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: newer()})));
@@ -566,16 +566,13 @@ describe('recording an amendment', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Record an amendment');
   });
 
-  it('no changes, a reader, or the previous API: no button', async () => {
+  it('no changes, or a reader: no button', async () => {
     const {reread, fake} = await mountMarked();
     expect(recordButton()).toBeNull();
     fake.externalWrite({review_title: 'Another'});
     await reread();
     expect(recordButton()).toBeInTheDocument();
     server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: {...fake.read(), can_edit: false}})));
-    await reread();
-    expect(recordButton()).toBeNull();
-    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: previousRead({document: fake.read().document})})));
     await reread();
     expect(recordButton()).toBeNull();
   });

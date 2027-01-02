@@ -71,7 +71,7 @@ async def _used(
     db: AsyncSession, count: int, *, age: timedelta, user: UUID = _USER, kind: str | None = None
 ) -> None:
     """``count`` uses, the oldest ``age`` ago and each next one a minute later. Without a
-    ``kind``, the row the previous API writes."""
+    ``kind`` the column's default counts."""
     column, value = (", kind", ", :kind") if kind else ("", "")
     await db.execute(
         text(

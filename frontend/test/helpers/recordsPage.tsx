@@ -45,6 +45,7 @@ export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningC
     full_text_decides: 'one_person',
     full_text_reviewer_count: null,
     full_text_enrolled: 0,
+    ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}},
     ...overrides,
   };
 }

@@ -85,7 +85,7 @@ function sourceLine(source: string, n: number): Line {
 }
 
 /** Who excluded the records, as PRISMA 2020 asks where automation tools did; nothing where people excluded all. People come last: the reasons, all of them theirs, stand under them. */
-export function excludedBy({excluded, excluded_by_automation: ai = 0}: PrismaCountsRead): {key: 'byPerson' | 'byAutomation'; count: number}[] {
+export function excludedBy({excluded, excluded_by_automation: ai}: PrismaCountsRead): {key: 'byPerson' | 'byAutomation'; count: number}[] {
   if (ai === 0) return [];
   return [
     {key: 'byAutomation' as const, count: ai},
@@ -126,7 +126,7 @@ function groupOf({source, kind}: Identified[number]): (typeof GROUPS)[number][0]
 /** One line per source, under a heading per kind once a logged search names a source of the project. */
 function identifiedLines(identified: Identified): Line[] {
   const lines = (rows: Identified) => rows.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count));
-  // No logged search names a source of the project, or an older server sends no kind.
+  // No logged search names a source of the project.
   if (!identified.some((s) => s.kind)) return lines(identified);
   const isUnnamed = ({source}: Identified[number]) => UNNAMED.includes(source);
   const grouped = GROUPS.flatMap(([group, key]) => {
@@ -146,7 +146,7 @@ function identifiedLines(identified: Identified): Line[] {
  * manager answered whether two reports are one study: before that the figure would be a guess.
  */
 function includedBox(c: PrismaCountsRead, inProgress: boolean): Pick<Spec, 'title' | 'lines'> {
-  const {studies_included: studies, selected_outside: outside = 0} = c;
+  const {studies_included: studies, selected_outside: outside} = c;
   const screened = (c.reports_assessed === null ? c.ta_included : c.reports_included) ?? 0;
   const reports = fill(t('reporting', 'lineReports'), {
     n: inProgress ? t('screening', 'prismaInProgress') : screened + outside,
@@ -194,8 +194,8 @@ function specs(c: PrismaCountsRead): Spec[] {
       id: 'removed', title: t('reporting', 'boxRemoved'), col: 'right', row: 0,
       lines: [
         fill(t('reporting', 'lineDuplicates'), {n: c.duplicates_removed}),
-        // Before screening began nobody removed them. An older server sends no flag.
-        fill(t('reporting', c.screening_began === false ? 'lineNotScreened' : 'lineOther'), {n: c.other_removed}),
+        // Before screening began nobody removed them.
+        fill(t('reporting', c.screening_began ? 'lineOther' : 'lineNotScreened'), {n: c.other_removed}),
         fill(t('reporting', 'lineNotFound'), {n: c.records_not_found}),
       ],
     },
@@ -248,7 +248,7 @@ function specs(c: PrismaCountsRead): Spec[] {
       id: 'external', title: t('reporting', 'boxExternal'), col: 'right', row: includedRow,
       lines: [
         fill(t('reporting', 'lineReports'), {n: c.selected_outside}),
-        ...(c.selected_outside_groups ?? []).map((g) => sourceLine(g.source, g.count)),
+        ...c.selected_outside_groups.map((g) => sourceLine(g.source, g.count)),
         t('reporting', 'lineBeforeSelection'),
       ],
     });

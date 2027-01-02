@@ -210,9 +210,7 @@ async def test_rekey_race_past_the_precheck_maps_the_index_violation(
 
 async def _authenticated(profile_id: UUID) -> AsyncGenerator[UUID, None]:
     async def _override() -> TokenPayload:
-        return TokenPayload(
-            sub=str(profile_id), email="x@example.com", role="authenticated", aal="aal1"
-        )
+        return TokenPayload(sub=str(profile_id), email="x@example.com", role="authenticated")
 
     app.dependency_overrides[get_current_user] = _override
     yield profile_id

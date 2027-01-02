@@ -239,13 +239,15 @@ async def _reads(
 async def list_versions(
     db: AsyncSession, project_id: UUID, *, before: int | None, limit: int
 ) -> ProtocolVersionPage:
-    """A page of versions, newest first; one extra row says whether another page follows."""
+    """A page of versions, newest first, without their marks (``versions_with_marks``); one extra
+    row says whether another page follows."""
     rows = await ProtocolVersionRepository(db).page(project_id, before=before, limit=limit + 1)
     shown = rows[:limit]
     return ProtocolVersionPage(
         items=await _reads(db, project_id, shown),
         next_before=shown[-1].number if len(rows) > limit else None,
         screening_began_at=await screening_began_at(db, project_id),
+        marks=[],
     )
 
 

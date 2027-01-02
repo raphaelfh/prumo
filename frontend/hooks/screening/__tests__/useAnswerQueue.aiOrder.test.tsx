@@ -37,7 +37,7 @@ settleRequestsBetweenTests();
 
 const IDS = ['a1', 'a2', 'a3', 'a4'];
 const chosen = (shows: 'before' | 'after', decides: 'one_person' | 'two_people' = 'one_person') =>
-  config({title_abstract_decides: decides, ai: {title_abstract: {match: true, shows}}} as Partial<ScreeningConfigRead>);
+  config({title_abstract_decides: decides, ai: {title_abstract: {match: true, shows, checking: false, accepted: false}}} as Partial<ScreeningConfigRead>);
 const FIRST = chosen('before');
 const placed = (above: string[], below: string[] = [], not_scored: string[] = []) => ({line: 45, above, below, not_scored});
 let client: AppQueryClient;
@@ -313,7 +313,7 @@ describe('another choice', () => {
     const {result} = renderHook(() => useSetScreeningPolicy('p1'), {wrapper: inClient});
     act(() => result.current.mutate({} as Parameters<typeof result.current.mutate>[0]));
     await waitFor(() => expect(client.getQueryData(screeningKeys.config('p1'))).toMatchObject({
-      title_abstract_decides: 'two_people', ai: {title_abstract: {match: true, shows: 'after'}},
+      title_abstract_decides: 'two_people', ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}},
     }));
   });
 });

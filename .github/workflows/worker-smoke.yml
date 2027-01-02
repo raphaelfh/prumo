@@ -91,7 +91,6 @@ jobs:
                       "template_id": "00000000-0000-0000-0000-000000000000",
                       "mode": "consensus",
                       "article_ids": ["00000000-0000-0000-0000-000000000000"],
-                      "article_scope": "current_list",
                       "user_id": "00000000-0000-0000-0000-000000000000",
                       "reviewer_id": None,
                       "include_ai_metadata": False,

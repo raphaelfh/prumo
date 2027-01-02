@@ -28,8 +28,6 @@ from app.llm import registry
 from app.llm.registry import provider_ids
 from app.models.base import Base, BaseModel
 
-VALIDATION_STATUSES = ("unverified", "ok", "failed")
-
 
 def _quoted(ids: tuple[str, ...]) -> str:
     return ", ".join(f"'{pid}'" for pid in ids)

@@ -1395,7 +1395,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0127_two_rules"
+    expected_head = "0128_entry_removal_api_only"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -5575,8 +5575,9 @@ async def test_0126_narrows_the_rights_of_the_browser_and_gives_them_back(
     assert not [r for r in after if r[0] in {"extraction_runs", "calculate_model_progress"}]
     _run_alembic("downgrade", "0125_project_invitations", database_url=migration_db_url)
     assert await rights() == before
-    _run_alembic("upgrade", "head", database_url=migration_db_url)
+    _run_alembic("upgrade", "0126_browser_rights", database_url=migration_db_url)
     assert await rights() == after
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
 
 
 # --- 0127: an article stays in its project; the role helpers answer for oneself --------------
@@ -5622,3 +5623,30 @@ async def test_0127_adds_two_rules_and_takes_them_back(
     assert grants(await rules()) == grants(before)
     _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await rules() == after
+
+
+# --- 0128: an entry is removed by the API alone ----------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_0128_takes_the_right_to_remove_an_entry_and_gives_it_back(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    async def may_delete() -> bool:
+        found = await migration_session.execute(
+            text(
+                "SELECT has_table_privilege('authenticated', 'public.extraction_instances', "
+                "'DELETE')"
+            )
+        )
+        await migration_session.rollback()
+        return found.scalar_one()
+
+    _run_alembic("downgrade", "0127_two_rules", database_url=migration_db_url)
+    assert await may_delete()
+    _run_alembic("upgrade", "0128_entry_removal_api_only", database_url=migration_db_url)
+    assert not await may_delete()
+    _run_alembic("downgrade", "0127_two_rules", database_url=migration_db_url)
+    assert await may_delete()
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert not await may_delete()

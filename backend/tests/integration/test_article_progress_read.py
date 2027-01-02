@@ -672,7 +672,7 @@ async def _call_handler(db: AsyncSession, project_id: UUID, template_id: UUID, k
 
 def _pin_token_subject(user_id: UUID) -> None:
     async def override_get_current_user() -> TokenPayload:
-        return TokenPayload(sub=str(user_id), email=None, role="authenticated", aal="aal1")
+        return TokenPayload(sub=str(user_id), email=None, role="authenticated")
 
     app.dependency_overrides[get_current_user] = override_get_current_user
 

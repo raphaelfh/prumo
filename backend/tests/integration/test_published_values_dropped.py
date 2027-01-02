@@ -31,9 +31,7 @@ from tests.integration.conftest import SEED
 
 def _sign_in(profile_id: UUID) -> None:
     async def user() -> TokenPayload:
-        return TokenPayload(
-            sub=str(profile_id), email="test@example.com", role="authenticated", aal="aal1"
-        )
+        return TokenPayload(sub=str(profile_id), email="test@example.com", role="authenticated")
 
     app.dependency_overrides[get_current_user] = user
 

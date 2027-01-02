@@ -49,7 +49,6 @@ __all__ = [
     "TemplateNotFoundError",
     "TakeOverResult",
     "claim_draft_lock",
-    "release_draft_lock",
     "take_over_draft_lock",
 ]
 
@@ -160,19 +159,6 @@ async def take_over_draft_lock(
     return TakeOverResult(
         previous_holder_id=previous_id if previous_id != user_id else None,
         previous_holder_name=previous_name if previous_id != user_id else None,
-    )
-
-
-async def release_draft_lock(db: AsyncSession, *, template_id: UUID) -> None:
-    """Drop the holder. Called wherever the draft itself ends.
-
-    Publish and Discard both end the draft, so leaving a holder behind
-    would show "being edited by …" over a template with no draft at all.
-    """
-    await db.execute(
-        update(ProjectExtractionTemplate)
-        .where(ProjectExtractionTemplate.id == template_id)
-        .values(config_draft_by=None)
     )
 
 

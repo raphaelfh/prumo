@@ -1,10 +1,4 @@
-"""Integration tests for article-scoped run-resolution endpoints.
-
-Tests three endpoints:
-  GET /api/v1/articles/{article_id}/finalized-run?template_id=...
-  POST /api/v1/articles/form-runs  body: {article_ids, template_id, project_id}
-
-TDD: written RED first, then made GREEN by the implementation.
+"""Integration tests for GET /api/v1/articles/{article_id}/finalized-run?template_id=...
 
 Pattern mirrors test_run_view_endpoint.py:
 - db_client / db_session fixtures from conftest
@@ -48,7 +42,6 @@ async def auth_as_profile(
             sub=str(profile_id),
             email="primary@integration-test.prumo.local",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override_get_current_user
@@ -96,7 +89,6 @@ async def outsider_user(
             sub=str(outsider_id),
             email=email,
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override_get_current_user
@@ -193,106 +185,3 @@ async def test_finalized_run_returns_403_for_non_member(
     article_id = str(SEED.primary_article)
     resp = await db_client.get(f"{_ARTICLES_URL}/{article_id}/finalized-run")
     assert resp.status_code == 403, resp.text
-
-
-@pytest.mark.asyncio
-async def test_form_runs_returns_article_run_refs(
-    db_client: AsyncClient,
-    db_session: AsyncSession,  # noqa: ARG001
-    auth_as_profile: UUID,  # noqa: ARG001
-) -> None:
-    """POST /form-runs returns one ArticleRunRef per input article."""
-    created = await _create_extraction_run(db_client)
-    run_id = created["id"]
-    article_id = str(SEED.primary_article)
-
-    body = {
-        "article_ids": [article_id],
-        "template_id": str(SEED.primary_template),
-        "project_id": str(SEED.primary_project),
-    }
-    resp = await db_client.post(f"{_ARTICLES_URL}/form-runs", json=body)
-    assert resp.status_code == 200, resp.text
-
-    payload = resp.json()
-    assert payload["ok"] is True
-    data = payload["data"]
-    assert isinstance(data, list)
-    assert len(data) == 1
-    ref = data[0]
-    assert ref["article_id"] == article_id
-    assert ref["run_id"] == run_id
-
-
-@pytest.mark.asyncio
-async def test_form_runs_returns_null_run_id_when_no_run(
-    db_client: AsyncClient,
-    db_session: AsyncSession,  # noqa: ARG001
-    auth_as_profile: UUID,  # noqa: ARG001
-) -> None:
-    """POST /form-runs returns run_id=null when article has no runs."""
-    article_id = str(SEED.primary_article)
-
-    body = {
-        "article_ids": [article_id],
-        "template_id": str(SEED.primary_template),
-        "project_id": str(SEED.primary_project),
-    }
-    resp = await db_client.post(f"{_ARTICLES_URL}/form-runs", json=body)
-    assert resp.status_code == 200, resp.text
-
-    payload = resp.json()
-    assert payload["ok"] is True
-    data = payload["data"]
-    assert len(data) == 1
-    assert data[0]["article_id"] == article_id
-    assert data[0]["run_id"] is None
-
-
-@pytest.mark.asyncio
-async def test_form_runs_returns_403_for_non_member(
-    db_client: AsyncClient,
-    db_session: AsyncSession,  # noqa: ARG001
-    outsider_user: UUID,  # noqa: ARG001
-) -> None:
-    """BOLA gate: non-member of project gets 403 on /form-runs."""
-    body = {
-        "article_ids": [str(SEED.primary_article)],
-        "template_id": str(SEED.primary_template),
-        "project_id": str(SEED.primary_project),
-    }
-    resp = await db_client.post(f"{_ARTICLES_URL}/form-runs", json=body)
-    assert resp.status_code == 403, resp.text
-
-
-@pytest.mark.asyncio
-async def test_form_runs_scopes_resolution_to_body_project_id(
-    db_client: AsyncClient,
-    db_session: AsyncSession,  # noqa: ARG001
-    auth_as_profile: UUID,  # noqa: ARG001
-) -> None:
-    """BOLA: runs are resolved only within the body's project_id.
-
-    Confused-deputy regression. ``primary_profile`` is a member of BOTH
-    projects, so claiming ``secondary_project`` passes the membership gate.
-    The article's run lives in ``primary_project``; scoping the resolver by
-    ``project_id`` must therefore return ``run_id=None`` instead of leaking
-    the cross-project run id. Before the fix the form-run read filtered
-    only on ``article_ids``+``template_id`` and returned the foreign run.
-    """
-    created = await _create_extraction_run(db_client)  # run in primary_project
-    assert created["id"]
-    article_id = str(SEED.primary_article)
-
-    body = {
-        "article_ids": [article_id],
-        "template_id": str(SEED.primary_template),
-        "project_id": str(SEED.secondary_project),  # claimed project != run's project
-    }
-    resp = await db_client.post(f"{_ARTICLES_URL}/form-runs", json=body)
-    assert resp.status_code == 200, resp.text
-
-    data = resp.json()["data"]
-    assert len(data) == 1
-    assert data[0]["article_id"] == article_id
-    assert data[0]["run_id"] is None, "a run from another project must not leak"

@@ -26,7 +26,7 @@ beforeEach(() => {
   clearAnswerQueues();
 });
 
-const ON = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+const ON = {ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>;
 
 describe('L', () => {
   it.each([
@@ -53,7 +53,7 @@ describe('L', () => {
     await waitFor(() => expect(screen.getByRole('slider', {name: 'Line'})).toHaveFocus());
     // Nothing of one record was asked for: the differences are the number on To resolve.
     expect([...ai.askedResults, ...ai.askedFindings]).toEqual([]);
-    expect(new Set(ai.asked)).toEqual(new Set(['progress', 'offer', 'differences']));
+    expect(new Set(ai.asked)).toEqual(new Set(['progress', 'offer', 'differences', 'check']));
     // A slider takes no text: Esc leaves Setup from it.
     fireEvent.keyDown(screen.getByRole('slider', {name: 'Line'}), {key: 'Escape'});
     await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull());

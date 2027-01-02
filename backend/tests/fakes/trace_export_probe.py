@@ -133,7 +133,7 @@ async def _main() -> dict[str, Any]:
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_supabase] = lambda: MagicMock()
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(
-        sub=str(uuid.uuid4()), email="a@b.test", role="authenticated", aal="aal1"
+        sub=str(uuid.uuid4()), email="a@b.test", role="authenticated"
     )
     instrument_api(app)
 

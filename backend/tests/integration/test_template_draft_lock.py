@@ -16,6 +16,7 @@ that keep it advisory rather than a mutex:
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from uuid import UUID, uuid4
 
 import pytest
@@ -27,9 +28,9 @@ from app.services.project_template_active_service import ProjectTemplateNotFound
 from app.services.template_draft_lock_service import (
     DraftLockHeldError,
     claim_draft_lock,
-    release_draft_lock,
     take_over_draft_lock,
 )
+from app.services.template_versioning import TemplateVersionService, discard_draft
 from tests.integration.conftest import SEED
 from tests.integration.helpers.template_fixtures import fresh_charms
 
@@ -174,15 +175,31 @@ async def test_the_displaced_holder_is_refused_on_their_next_write(
         )
 
 
+async def _publish(db: AsyncSession, project_id: UUID, template_id: UUID) -> None:
+    await TemplateVersionService(db).republish(
+        project_id=project_id, project_template_id=template_id, user_id=SEED.primary_profile
+    )
+
+
+async def _discard(db: AsyncSession, project_id: UUID, template_id: UUID) -> None:
+    await discard_draft(
+        db, project_id=project_id, template_id=template_id, user_id=SEED.primary_profile
+    )
+
+
 @pytest.mark.asyncio
-async def test_releasing_clears_the_holder(db_session: AsyncSession) -> None:
+@pytest.mark.parametrize("end_draft", [_publish, _discard], ids=["publish", "discard"])
+async def test_ending_the_draft_clears_the_holder(
+    db_session: AsyncSession, end_draft: Callable[[AsyncSession, UUID, UUID], Awaitable[None]]
+) -> None:
     """Publish and Discard end the draft, so they end the lock with it."""
     project_id, template_id, _ = await fresh_charms(db_session)
     await claim_draft_lock(
         db_session, project_id=project_id, template_id=template_id, user_id=SEED.primary_profile
     )
+    assert await _holder(db_session, template_id) == SEED.primary_profile
 
-    await release_draft_lock(db_session, template_id=template_id)
+    await end_draft(db_session, project_id, template_id)
 
     assert await _holder(db_session, template_id) is None
 

@@ -422,7 +422,6 @@ async def test_endpoint_translates_invalid_stage_transition_to_409(
             sub=str(profile_id),
             email="t@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_db] = override_get_db

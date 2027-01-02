@@ -46,9 +46,7 @@ type Phase = NonNullable<ProjectOverviewRead['screening']['title_abstract']>;
  * answered. Their own count: it is the same whether or not a colleague answered.
  */
 export function YourWork({phaseLabel, personal, team}: {phaseLabel: string} & Pick<Phase, 'team'> & {personal: NonNullable<Phase['personal']>}) {
-  const {to_screen: left, conflicts_for_you: conflicts} = personal;
-  // An older server sends no such count.
-  const answered = personal.answered_by_you ?? 0;
+  const {to_screen: left, conflicts_for_you: conflicts, answered_by_you: answered} = personal;
   const said = count('youAnswered', answered);
   const isWaiting = team.decided + conflicts < answered;
   let lead = <State>{t('overview', 'nothingToScreen')}</State>;
@@ -72,8 +70,7 @@ export function YourWork({phaseLabel, personal, team}: {phaseLabel: string} & Pi
 /** `note` is one more muted fact about the phase, printed under the team's progress. */
 export function OverviewPhaseGroups({phaseLabel, phase, note}: {phaseLabel: string; phase: Phase; note?: string}) {
   const {team, personal} = phase;
-  // An older server sends no such count.
-  const byAi = team.decided_by_ai ?? 0;
+  const byAi = team.decided_by_ai;
   const decided = t('overview', byAi > 0 ? 'teamDecidedAi' : 'teamDecided')
     .replace('{{ai}}', String(byAi))
     .replace('{{decided}}', String(team.decided))

@@ -12,8 +12,7 @@ export const USUAL_TOOL = {
 } as const;
 
 export function fitsReviewType({made_for: types}: Tool, reviewType: string | null): boolean {
-  // The previous API does not say it: no tool is then marked as made for a type.
-  return types?.some((type) => type === reviewType) ?? false;
+  return types.some((type) => type === reviewType);
 }
 
 /** Those made for this type of review first; otherwise in the order given. */

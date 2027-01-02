@@ -73,7 +73,6 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
             sub=CALLER_USER_ID,
             email="caller@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     def override_get_supabase() -> MagicMock:

@@ -54,9 +54,6 @@ export const newLedger = (read: ProtocolRead): Ledger => ({read, clashes: [], ke
 
 const keys = (edits: Edits): ProtocolFieldKey[] => Object.keys(edits) as ProtocolFieldKey[];
 
-/** Nothing outside the section Searches is stored. The previous API does not say: then an empty protocol. */
-export const isUnstarted = (read: ProtocolRead): boolean => read.is_unstarted ?? read.is_empty;
-
 /** An unsaved edit of a field outside the section Searches. */
 export const editsOutsideSearches = (edits: Edits): boolean =>
   keys(edits).some((key) => PROTOCOL_FIELDS[key].section !== 'searches');

@@ -11,12 +11,12 @@ Allowed pattern (the convention introduced by `frontend/lib/query-keys/`):
     useQuery({ queryKey: projectKeys.detail(id), ... })   // OK — factory call
 
 The check is regex-based — it does NOT parse TypeScript. False positives are
-possible (and a `.baseline` file grandfathers known call sites). False
+possible; no `.baseline` file is kept, so any literal key fails. False
 negatives are also possible (multi-line key expressions that bend the regex).
 The intent is to catch the **common** case at PR time; the LLM scanner
 covers the rest.
 
-Exit codes: 0 (baseline matched) | 1 (new literal queryKey) | 2 (internal).
+Exit codes: 0 (no literal queryKey) | 1 (at least one) | 2 (internal).
 """
 
 from __future__ import annotations
@@ -56,9 +56,6 @@ class Violation:
     line: int
     snippet: str
 
-    def stable_id(self) -> str:
-        return f"{self.file}:{self.line}"
-
 
 def _walk(start: Path):
     for p in start.rglob("*"):
@@ -95,36 +92,20 @@ def scan(root: Path) -> list[Violation]:
     return out
 
 
-def load_baseline(path: Path) -> set[str]:
-    if not path.is_file():
-        return set()
-    return {
-        line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.strip().startswith("#")
-    }
-
-
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description="prumo TanStack-Query key factory enforcement")
     p.add_argument("--repo-root", default=None)
-    p.add_argument("--baseline", default=None)
     p.add_argument("--emit-telemetry", default=None)
     p.add_argument("--jsonl-out", default=None)
     args = p.parse_args(argv)
 
     root = Path(args.repo_root).resolve() if args.repo_root else DEFAULT_REPO_ROOT
-    baseline_path = (
-        Path(args.baseline) if args.baseline else SCRIPT_DIR / "check_react_query_keys.baseline"
-    )
 
     started = time.time()
     violations = scan(root)
     duration_ms = int((time.time() - started) * 1000)
 
-    baseline = load_baseline(baseline_path)
-    new_violations = [v for v in violations if v.stable_id() not in baseline]
-    exit_code = 1 if new_violations else 0
+    exit_code = 1 if violations else 0
 
     if args.jsonl_out:
         rows = [
@@ -138,7 +119,7 @@ def main(argv: list[str]) -> int:
                 "suggested_action": "Route the queryKey through a factory in frontend/lib/query-keys/ — see that dir's README.",
                 "source": "fitness:check_react_query_keys",
             }
-            for v in new_violations
+            for v in violations
         ]
         Path(args.jsonl_out).write_text(
             "\n".join(json.dumps(r) for r in rows) + ("\n" if rows else "")
@@ -153,29 +134,23 @@ def main(argv: list[str]) -> int:
                 "duration_ms": duration_ms,
                 "exit_code": exit_code,
                 "violation_count": len(violations),
-                "new_violation_count": len(new_violations),
-                "baseline_size": len(baseline),
             }
         )
         with open(args.emit_telemetry, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
 
-    if new_violations:
+    if violations:
         print(
             f"check_react_query_keys.py: FAIL ({duration_ms} ms; "
-            f"{len(new_violations)} new literal queryKeys, {len(baseline)} grandfathered)"
+            f"{len(violations)} literal queryKeys)"
         )
-        print("NEW literal queryKey violations (route through frontend/lib/query-keys/<ns>):")
-        for v in new_violations[:10]:
+        print("Literal queryKey violations (route through frontend/lib/query-keys/<ns>):")
+        for v in violations[:10]:
             print(f"  {v.file}:{v.line}  {v.snippet[:100]}")
-        if len(new_violations) > 10:
-            print(f"  ... ({len(new_violations) - 10} more; use --jsonl-out to capture all)")
-        print(f"To grandfather a known site: add 'file:line' to {baseline_path.relative_to(root)}.")
+        if len(violations) > 10:
+            print(f"  ... ({len(violations) - 10} more; use --jsonl-out to capture all)")
     else:
-        msg = f"{len(violations)} literal queryKeys found"
-        if baseline:
-            msg += f", {len(baseline)} grandfathered"
-        print(f"check_react_query_keys.py: OK ({duration_ms} ms; {msg})")
+        print(f"check_react_query_keys.py: OK ({duration_ms} ms; no literal queryKey)")
 
     return exit_code
 

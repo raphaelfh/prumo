@@ -90,7 +90,7 @@ Each entry: file → invariant it pins → what breaks if it's removed.
   (`test_session_backfills_singleton_children_added_after_model_creation`,
   `test_session_backfill_is_idempotent`).
   - One instance per (parent_instance, child_entity_type) — the
-    invariant the form's `getInstancesForModel` lookup depends on.
+    form finds a child section's instance by its parent instance.
   - Backfill only fires for cardinality='one' children; many-cardinality
     children stay user-driven.
   - Metadata stamp `created_via='hitl_session_backfill'` so the auditor
@@ -105,7 +105,7 @@ Each entry: file → invariant it pins → what breaks if it's removed.
 
 ### 3.4 Schema drift catch-all
 
-- **`tests/integration/test_schema_drift.py`** — 13 catalog assertions:
+- **`tests/integration/test_schema_drift.py`** — catalog assertions:
   template_kind / extraction_run_stage / extraction_reviewer_decision
   enum values; composite FKs that prevent cross-run leaks (migrations
   0005 and 0012); confirmation that `extracted_values` and `ai_suggestions`

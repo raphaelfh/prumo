@@ -137,24 +137,13 @@ pythonpath = ["scripts"]
 # --strict-markers: typo'd marker (@pytest.mark.intergration vs integration)
 # now fails the test instead of silently being ignored. Catches the class
 # of "marker doesn't filter what you think it filters" bug.
-addopts = "-v --tb=short --strict-markers -m 'not llm'"
+addopts = "-v --tb=short --strict-markers -m 'not llm and not e2e'"
 markers = [
-    "e2e: end-to-end tests against live stack",
+    "e2e: end-to-end tests against live stack; deselected by default via addopts, run with -m e2e",
     "performance: performance-sensitive or long-running tests",
     "integration: integration test requiring db_session + seeded fixtures from tests/integration/conftest.py",
     "llm: live LLM smoke test; deselected by default via addopts, run with -m llm and PRUMO_LLM_SMOKE=1",
     "mcp_real_sessions: MCP test whose tool sessions get their own connections and real commits (race tests); the test deletes its own rows",
-]
-
-
-[tool.coverage.run]
-# Focus coverage on code that is actually exercised and maintained.
-# Directories listed here are intentionally excluded — `app/worker/*`
-# was previously here but PR 2 of the worker-hardening plan added real
-# tests (loop-isolation regression + eager-mode integration + drift
-# guard), so it has real coverage numbers now.
-omit = [
-    "app/schemas/read_models/*",
 ]
 
 [dependency-groups]

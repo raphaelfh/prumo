@@ -77,7 +77,7 @@ export function PubmedPlan(props: PubmedPlanProps) {
   const active = useViewActive();
   const offers = waiting && canReview;
   const saved = read?.origin === 'saved';
-  const unsaved = offers && sources.answered && !saved && reading.unsaved;
+  const unsaved = offers && read !== null && !saved && reading.unsaved;
   const check = useSourceCheck(projectId, offer, offers && active && state === 'fresh' && !unsaved);
 
   const refused = offer && run.variables?.query === offer.query ? refusedCount(run.error) : null;
@@ -85,7 +85,7 @@ export function PubmedPlan(props: PubmedPlanProps) {
   const counted = unsaved ? undefined : (refused ?? check.result);
   const over = counted !== undefined && counted.count > counted.limit;
   const checking =
-    offers && !unsaved && !counted && (check.checking || (state === 'asking' && !check.error && (offer !== null || !sources.answered)));
+    offers && !unsaved && !counted && (check.checking || (state === 'asking' && !check.error && (offer !== null || read === null)));
   // One that failed stays said, with its button, while the two are asked again.
   const notCounted =
     offers &&
@@ -99,7 +99,7 @@ export function PubmedPlan(props: PubmedPlanProps) {
   const typed = offers && read?.origin === 'typed' ? read.protocol_text : null;
   // Until the strategy was read nobody knows that there is none.
   const nothingToRun =
-    offers && sources.answered && read?.origin !== 'typed' && offer === null && !unsaved &&
+    offers && read !== null && read.origin !== 'typed' && offer === null && !unsaved &&
     reading.page !== undefined;
 
   const statusId = `${id}-status`;

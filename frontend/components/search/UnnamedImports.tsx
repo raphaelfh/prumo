@@ -19,8 +19,7 @@ interface UnnamedImportsProps {
 
 export function UnnamedImports({list, onImport}: UnnamedImportsProps) {
   const headingId = useId();
-  // An older server sends neither.
-  const {unnamed_files: files = [], unnamed_records: others = 0, can_review: canReview} = list;
+  const {unnamed_files: files, unnamed_records: others, can_review: canReview} = list;
   if (files.length === 0 && others === 0) return null;
   return (
     <section aria-labelledby={headingId}>

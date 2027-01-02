@@ -21,7 +21,7 @@ import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
 import {useProtocolDocument, type ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, framesOf, previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, framesOf, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import {type ReviewType} from '@/types/project';
 
@@ -310,8 +310,8 @@ describe('ProtocolDocument: the elements follow the review type', () => {
     expect(screen.getByLabelText('Condition')).toBe(byId('condition_studied'));
   });
 
-  it('no more_slots: as today', () => {
-    mount({review_type: 'other'}, {...previousRead({labels: LABELS}), needs: [], unknown: 1} as never);
+  it('a type that leaves no element waiting shows them all', () => {
+    mount({review_type: 'other'}, framesOf('other', LABELS));
     for (const slot of WAITING) expect(description(slot)).toBeInTheDocument();
   });
 });

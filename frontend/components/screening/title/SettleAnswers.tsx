@@ -18,14 +18,14 @@ interface GivenBy {
   mine: boolean;
   reviewer_name: string | null;
   decision: ScreeningDecisionCreate['decision'];
-  /** Of an Exclude at full text. An old API gives none. */
+  /** Of an Exclude at full text. */
   exclusion_reason?: string | null;
 }
 
 const nameOf = ({mine, reviewer_name}: GivenBy) =>
   mine ? t('screeningLists', 'you') : (reviewer_name ?? t('screeningLists', 'unnamed'));
 
-/** The same Exclude for different reasons. An answer without its reason (an old API) says nothing of it. */
+/** The same Exclude for different reasons. An answer without a reason says nothing of it. */
 function reasonsDiffer(answers: GivenBy[]): boolean {
   const reasons = new Set(answers.map((answer) => answer.exclusion_reason || null));
   return answers.every(({decision}) => decision === 'exclude') && reasons.size > 1 && !reasons.has(null);

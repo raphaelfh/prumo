@@ -1,25 +1,13 @@
 /**
  * Section-specific extraction service via FastAPI
  *
- * Service layer to call FastAPI backend (Render) for data extraction.
+ * Service layer to call the FastAPI backend for data extraction.
  * Encapsulates API communication and error handling.
  *
  * FOCUS: Section extraction pipeline - granular extraction per section (entity type).
  *
  * USAGE: Called by extraction hooks to process articles with AI. The engine is
  * server-owned (C1a) — no request built here carries a model.
- *
- * @example
- * ```typescript
- * const result = await SectionExtractionService.extractSection({
- *   projectId: '...',
- *   articleId: '...',
- *   templateId: '...',
- *   entityTypeId: '...',
- * });
- *
- * console.warn(`Created ${result.data?.suggestionsCreated} suggestions`);
- * ```
  */
 
 import {ApiError, apiClient} from '@/integrations/api/client';
@@ -27,8 +15,6 @@ import type {
     BatchSectionExtractionRequest,
     BatchSectionExtractionResponse,
     BatchSectionResult,
-    SectionExtractionRequest,
-    SectionExtractionResponse,
 } from "@/types/ai-extraction";
 import {APIError, getErrorCode} from "@/lib/ai-extraction/errors";
 import {toResult, type ErrorResult} from '@/lib/error-utils';
@@ -37,12 +23,6 @@ import type {components} from '@/types/api/schema';
 
 type SectionOutcome = components['schemas']['SectionOutcome'];
 type ExtractionJobResult = components['schemas']['ExtractionJobResult'];
-
-// Re-export types for compatibility
-export type {
-  SectionExtractionRequest,
-  SectionExtractionResponse,
-};
 
 /** Maps a SectionOutcome (snake_case wire format) to BatchSectionResult (camelCase). */
 function mapSectionOutcome(s: SectionOutcome): BatchSectionResult {
@@ -95,77 +75,11 @@ async function pollUntilDone(jobId: string): Promise<ErrorResult<ExtractionJobRe
  * Service class for section extraction via FastAPI
  *
  * RESPONSIBILITIES:
- * - Call FastAPI (Render) endpoints
+ * - Call the FastAPI backend's endpoints
  * - Parse responses and convert to expected format
  * - Handle errors consistently
  */
 export class SectionExtractionService {
-  /**
-   * Extracts data for a specific section via FastAPI (async job pattern).
-   *
-   * FLOW:
-   * 1. POST → 202 with { job_id }
-   * 2. Poll getExtractionJobStatus every 2000ms until terminal (max 300 polls)
-   * 3. Map completed result to SectionExtractionResponse shape
-   * 4. On failure/timeout returns { ok: false } shape
-   *
-   * @param request - Extraction params (projectId, articleId, templateId, entityTypeId)
-   * @returns Response with runId and metadata (old SectionExtractionResponse shape)
-   */
-  static async extractSection(request: SectionExtractionRequest): Promise<SectionExtractionResponse> {
-    const traceId = crypto.randomUUID();
-
-    console.warn('[SectionExtractionService] Starting extraction via FastAPI', {
-      traceId,
-      request,
-    });
-
-    // POST — get job_id
-    const raw = await apiClient<{ job_id: string }>('/api/v1/extraction/sections', {
-      method: 'POST',
-      body: {
-        projectId: request.projectId,
-        articleId: request.articleId,
-        templateId: request.templateId,
-        entityTypeId: request.entityTypeId,
-        parentInstanceId: request.parentInstanceId,
-        runId: request.runId,
-        // C1a: no `model` key — the engine is server-owned.
-      },
-    }).catch((err: unknown) => {
-      if (err instanceof ApiError) {
-        throw new APIError(err.message, err.status, { traceId: err.traceId }, err.code);
-      }
-      throw new APIError(err instanceof Error ? err.message : String(err), undefined, { originalError: String(err) });
-    });
-
-    const jobId = raw.job_id;
-
-    // Poll until done
-    const jobResult = await pollUntilDone(jobId);
-
-    if (!jobResult.ok) {
-      throw new APIError(jobResult.error.message, undefined, { traceId }, getErrorCode(jobResult.error) ?? 'API_ERROR');
-    }
-
-    const result = jobResult.data;
-
-    console.warn('[SectionExtractionService] FastAPI extraction completed', {
-      extractionRunId: result.extractionRunId,
-      suggestionsCreated: result.suggestionsCreated,
-    });
-
-    return {
-      ok: true,
-      data: {
-        runId: result.extractionRunId,
-        entityTypeId: result.entityTypeId ?? '',
-        suggestionsCreated: result.suggestionsCreated ?? 0,
-      },
-      traceId,
-    };
-  }
-
   /**
    * Extracts all sections of a model in one go via FastAPI (async job pattern).
    *

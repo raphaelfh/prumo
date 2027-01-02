@@ -76,12 +76,6 @@ class _MinimalStorage(StorageAdapter):
             raise RuntimeError("boom")
         return path not in self.bad
 
-    async def exists(self, bucket: str, path: str) -> bool:
-        return True
-
-    async def get_public_url(self, bucket: str, path: str) -> str:
-        return ""
-
     async def get_signed_url(self, bucket: str, path: str, expires_in: int = 3600) -> str:
         return ""
 

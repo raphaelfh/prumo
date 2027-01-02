@@ -16,7 +16,7 @@ function show(facts: Record<string, unknown>) {
   server.use(
     http.get('*/api/v1/projects/:projectId/reporting/methods', () => {
       asked += 1;
-      return HttpResponse.json({ok: true, data: facts});
+      return HttpResponse.json({ok: true, data: {search_term_suggestions: [], forms: {in_review: 0, forms: []}, ...facts}});
     }),
   );
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -31,10 +31,10 @@ function show(facts: Record<string, unknown>) {
 describe('AiUseStatement', () => {
   it('says an earlier pre-screen, with a button that copies it', async () => {
     show({
-      search_term_suggestions: [],
       screening_ai: {
         title_abstract: null,
         earlier_runs: [{ran_at: '2026-11-03T10:00:00Z', model: 'Claude Haiku 4.5', records: 40}],
+        checks: [],
       },
     });
     expect(
@@ -45,7 +45,7 @@ describe('AiUseStatement', () => {
   });
 
   it('draws nothing where no use of AI is stored', async () => {
-    const asked = show({search_term_suggestions: []});
+    const asked = show({});
     await waitFor(() => expect(asked()).toBe(1));
     expect(screen.queryByText(/\bAI\b/)).toBeNull();
   });

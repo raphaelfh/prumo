@@ -146,7 +146,7 @@ async def test_set_for_project_locks_the_project_row(
     ``projects.settings``, shared with ``ParserSettingsService`` — an
     unlocked read lets two writers interleave (read A, read B, write A,
     write B) and silently drop one sub-key. The read must take the row
-    lock (``SELECT … FOR UPDATE``), mirroring ``freeze_engine``'s
+    lock (``SELECT … FOR UPDATE``), mirroring ``freeze_provenance_key``'s
     reasoning in ``extraction_run_repository``."""
     executed: list[str] = []
     real_execute = db_session.execute

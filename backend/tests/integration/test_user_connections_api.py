@@ -21,14 +21,12 @@ _OPENAI = {"provider": "openai", "label": "mine", "api_key": "sk-user-secret"}
 
 
 @pytest.mark.asyncio
-async def test_create_list_update_delete_own_rows(client_as_reviewer: AsyncClient) -> None:
+async def test_create_list_delete_own_rows(client_as_reviewer: AsyncClient) -> None:
     created = await client_as_reviewer.post(_BASE, json=_OPENAI)
     assert created.status_code == 201, created.text
     row = created.json()["data"]
     assert row["has_api_key"] is True and "sk-user-secret" not in created.text
     assert (await client_as_reviewer.get(_BASE)).json()["data"][0]["id"] == row["id"]
-    updated = await client_as_reviewer.put(f"{_BASE}/{row['id']}", json={"label": "renamed"})
-    assert updated.status_code == 200 and updated.json()["data"]["label"] == "renamed"
     deleted = await client_as_reviewer.delete(f"{_BASE}/{row['id']}")
     assert deleted.status_code == 200 and deleted.json()["data"] == {
         "deleted": True,
@@ -46,7 +44,6 @@ async def test_another_user_cannot_touch_my_row(
     set up last and the guard would never be exercised."""
     row = (await client_as_reviewer.post(_BASE, json=_OPENAI)).json()["data"]
     other = engine_setup.client_as(str(SEED.primary_profile), db_session)
-    assert (await other.put(f"{_BASE}/{row['id']}", json={"label": "x"})).status_code == 404
     assert (await other.delete(f"{_BASE}/{row['id']}")).status_code == 404
     assert (await other.post(f"{_BASE}/{row['id']}/verify")).status_code == 404
     assert all(r["id"] != row["id"] for r in (await other.get(_BASE)).json()["data"])
@@ -68,7 +65,7 @@ async def test_duplicate_is_400_and_the_session_survives_it(
     assert "sk-user-secret" not in duplicate.text
     after = await client_as_reviewer.get(_BASE)
     assert after.status_code == 200, after.text
-    missing = await client_as_reviewer.put(f"{_BASE}/{uuid4()}", json={"label": "x"})
+    missing = await client_as_reviewer.delete(f"{_BASE}/{uuid4()}")
     assert missing.status_code == 404, missing.text
 
 

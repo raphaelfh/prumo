@@ -40,7 +40,6 @@ from app.services.llm_engine_service import resolve_engine
 __all__ = [
     "EngineCredentials",
     "assert_engine_ready",
-    "rekey_for_adopted_engine",
     "resolve_engine_credentials",
 ]
 
@@ -120,35 +119,6 @@ async def resolve_engine_credentials(
         base_url=None,
         connection_id=None,
         output_mode=None,
-    )
-
-
-async def rekey_for_adopted_engine(
-    db: AsyncSession,
-    *,
-    user_id: UUID | str,
-    project_id: UUID,
-    engine: LlmTarget,
-    current: EngineCredentials,
-    keyed_for: str | None,
-    allow_global_key: bool = True,
-) -> EngineCredentials | None:
-    """Credentials for ``engine`` when ``current`` was resolved for another
-    engine — ``None`` when they still fit. The identity is the PAIR
-    ``(provider, connection_id)``; ``keyed_for=None`` (direct/legacy callers)
-    keeps the injected credentials unless they carry a connection identity,
-    which only the engine that settled can vouch for."""
-    if keyed_for is None:
-        if current.connection_id is None:
-            return None
-    elif keyed_for == engine.provider and current.connection_id == engine.connection_id:
-        return None
-    return await resolve_engine_credentials(
-        db,
-        user_id=user_id,
-        project_id=project_id,
-        engine=engine,
-        allow_global_key=allow_global_key,
     )
 
 

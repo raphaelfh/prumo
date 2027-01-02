@@ -2,8 +2,7 @@
 
 One run lock, one stage gate, one coordinate bind for all candidates, then N
 rows + evidence; the per-row rules (ADR-0019 source refusal, ADR-0016
-disposition normalization, attempt idempotency, value dedupe + verdict heal)
-and the post-model re-read of authorization and assessor exclusions.
+disposition normalization, attempt idempotency) and the post-model re-read of authorization and assessor exclusions.
 """
 
 from __future__ import annotations
@@ -42,7 +41,7 @@ from app.services.extraction_run_write import RunWriteError
 from app.services.run_lifecycle_service import RunLifecycleService
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED, first_entity_type_id
-from tests.integration.helpers.ai_extraction import run_in_extract
+from tests.integration.helpers.ai_extraction import attempt_on, run_in_extract
 from tests.integration.helpers.template_fixtures import (
     add_field,
     add_instance,
@@ -144,19 +143,14 @@ def _statements(db: AsyncSession) -> Iterator[list[str]]:
         event.remove(engine, "before_cursor_execute", record)
 
 
-async def _attempt(db: AsyncSession, run: ExtractionRun) -> ExtractionAttempt:
-    attempt = ExtractionAttempt(
-        request_id=uuid4(),
-        owner_id=SEED.primary_profile,
-        project_id=run.project_id,
-        article_id=run.article_id,
-        template_id=run.template_id,
-        run_id=run.id,
-        request_payload={},
-    )
-    db.add(attempt)
-    await db.flush()
-    return attempt
+async def _generation(
+    db: AsyncSession,
+    run: ExtractionRun,
+    snapshot: dict[str, Any] | None = None,
+    engine: LlmTarget = ENGINE,
+) -> Generation:
+    """A generation under a fresh attempt on ``run``."""
+    return Generation(engine, snapshot, (await attempt_on(db, run)).id)
 
 
 async def _setup_qa_run_with_instance_field(
@@ -269,7 +263,7 @@ async def test_lands_one_row_per_candidate_with_its_evidence(db_session: AsyncSe
         await _section(db_session),
         await _instance(db_session),
         [candidate],
-        Generation(ENGINE, None, None),
+        await _generation(db_session, run),
     )
 
     assert written == 1
@@ -297,7 +291,7 @@ async def test_refused_outside_the_extract_stage(db_session: AsyncSession) -> No
             await _section(db_session),
             await _instance(db_session),
             [_candidate(1)],
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
         )
     assert refused.value.reason == "stage"
     assert await _rows(db_session, run.id) == []
@@ -311,7 +305,7 @@ async def test_a_missing_run_is_refused(db_session: AsyncSession) -> None:
             await _section(db_session),
             await _instance(db_session),
             [_candidate(1)],  # type: ignore[arg-type]
-            Generation(ENGINE, None, None),
+            Generation(ENGINE, None, uuid4()),
         )
     assert refused.value.reason == "missing"
 
@@ -330,7 +324,7 @@ async def test_one_off_coordinate_field_refuses_the_whole_batch(db_session: Asyn
             await _section(db_session),
             await _instance(db_session),
             [_candidate(1), _candidate("x", field_id=foreign_field, field_name="foreign")],
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
         )
     assert refused.value.reason == "coordinate"
     assert await _rows(db_session, run.id) == []
@@ -351,7 +345,7 @@ async def test_an_instance_of_another_article_is_off_coordinate(db_session: Asyn
             await _section(db_session),
             SimpleNamespace(id=stranger),
             [_candidate(1)],  # type: ignore[arg-type]
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
         )
 
 
@@ -366,7 +360,7 @@ async def test_human_source_is_refused_on_an_extraction_run(db_session: AsyncSes
             await _section(db_session),
             await _instance(db_session),
             [_candidate("leaked")],
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
             source=ExtractionProposalSource.HUMAN,
         )
     assert await _rows(db_session, run.id) == []
@@ -383,7 +377,7 @@ async def test_human_source_is_refused_before_any_read(db_session: AsyncSession)
             section,
             SimpleNamespace(id=uuid4()),  # type: ignore[arg-type]
             [_candidate("leaked")],
-            Generation(ENGINE, None, None),
+            Generation(ENGINE, None, uuid4()),
             source=ExtractionProposalSource.HUMAN,
         )
     assert [s for s in sent if not s.startswith(("SAVEPOINT", "RELEASE", "ROLLBACK"))] == []
@@ -404,7 +398,7 @@ async def test_human_source_is_refused_on_a_qa_run(db_session: AsyncSession) -> 
             section,
             instance,
             [ProposalCandidate(field_id, "qa_field", {"value": "Y"})],
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
             source=ExtractionProposalSource.HUMAN,
         )
 
@@ -437,7 +431,11 @@ async def test_assessor_exclusions_are_reread_at_landing(db_session: AsyncSessio
         },
     )
     written = await _landing(db_session).land(
-        run, section, await _instance(db_session), [_candidate(1)], Generation(ENGINE, None, None)
+        run,
+        section,
+        await _instance(db_session),
+        [_candidate(1)],
+        await _generation(db_session, run),
     )
     assert written == 0
     assert await _rows(db_session, run.id) == []
@@ -467,6 +465,7 @@ async def test_the_gate_reads_the_pinned_rules_once_and_never_walks_the_tree(
             ]
         },
     )
+    instance, generation = await _instance(db_session), await _generation(db_session, run)
     with (
         patch("app.services.llm_field_filter.logger") as log,
         _statements(db_session) as sent,
@@ -474,9 +473,9 @@ async def test_the_gate_reads_the_pinned_rules_once_and_never_walks_the_tree(
         written = await _landing(db_session).land(
             run,
             section,
-            await _instance(db_session),
+            instance,
             [_candidate(1)],
-            Generation(ENGINE, None, None),
+            generation,
         )
     assert written == 1
     assert not log.warning.called
@@ -487,9 +486,8 @@ async def test_the_gate_reads_the_pinned_rules_once_and_never_walks_the_tree(
 async def test_a_section_lands_with_one_read_of_its_prior_rows(
     db_session: AsyncSession,
 ) -> None:
-    """Dedupe and disposition lookups are batched per landing: N candidates
-    cost one read of the coordinate's prior rows and one of the field domains,
-    and a re-landed value still dedupes per field."""
+    """Replay and disposition lookups are batched per landing: N candidates
+    cost one read of the attempt's own rows and one of the field domains."""
     run = await run_in_extract(db_session)
     section_id = await add_section(db_session, SEED.primary_template, f"batch_{uuid4().hex[:6]}")
     fields = [await add_field(db_session, section_id, f"f{i}") for i in range(3)]
@@ -511,12 +509,11 @@ async def test_a_section_lands_with_one_read_of_its_prior_rows(
         ]
 
     await landing.land(
-        run, section, SingletonSlot(None), batch("Yes"), Generation(ENGINE, None, None)
+        run, section, SingletonSlot(None), batch("Yes"), await _generation(db_session, run)
     )
+    generation = await _generation(db_session, run)
     with _statements(db_session) as sent:
-        written = await landing.land(
-            run, section, SingletonSlot(None), batch("No"), Generation(ENGINE, None, None)
-        )
+        written = await landing.land(run, section, SingletonSlot(None), batch("No"), generation)
     assert written == 3
     reads = [s for s in sent if s.lstrip().startswith("SELECT")]
     # The hold of the article asks whether it has work; it is not a read of prior rows.
@@ -532,8 +529,8 @@ async def test_a_section_lands_with_one_read_of_its_prior_rows(
         for f, v in [
             (fields[0], {"value": "Yes"}),
             (fields[0], {"value": "No"}),
-            (fields[1], {"value": None, "absent_reason": "no_information"}),
-            (fields[2], {"value": "Yes"}),
+            *[(fields[1], {"value": None, "absent_reason": "no_information"})] * 2,
+            *[(fields[2], {"value": "Yes"})] * 2,
         ]
     )
 
@@ -556,7 +553,7 @@ async def test_a_singleton_slot_creates_the_instance_once(db_session: AsyncSessi
             section,
             SingletonSlot(None),
             [ProposalCandidate(field_id, "note", {"value": value})],
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
         )
 
     instances = list(
@@ -596,7 +593,7 @@ async def test_a_singleton_under_a_foreign_parent_is_refused(db_session: AsyncSe
             await _section(db_session, section_id),
             SingletonSlot(stranger),
             [ProposalCandidate(field_id, "note", {"value": "x"})],
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
         )
     assert await _rows(db_session, run.id) == []
 
@@ -617,7 +614,7 @@ async def test_the_row_carries_engine_identity_never_the_runner(db_session: Asyn
         await _section(db_session),
         await _instance(db_session),
         [_candidate(1)],
-        Generation(ENGINE, SNAPSHOT, None),
+        await _generation(db_session, run, SNAPSHOT),
     )
     (row,) = await _rows(db_session, run.id)
     assert row.provenance == {
@@ -630,7 +627,7 @@ async def test_the_row_carries_engine_identity_never_the_runner(db_session: Asyn
         "mode_executed": "fast",
         "passes": 1,
     }
-    assert row.generation_snapshot is None, "only attempts store the call snapshot"
+    assert row.generation_snapshot == {k: v for k, v in SNAPSHOT.items() if k != "ran_by_user_id"}
     await db_session.refresh(run)
     merged = run.results["provenance"]["sections"][str(SEED.primary_entity_type)]
     assert merged["ran_by_user_id"] == str(SEED.primary_profile)
@@ -644,7 +641,7 @@ async def test_without_a_snapshot_the_row_is_unattributed(db_session: AsyncSessi
         await _section(db_session),
         await _instance(db_session),
         [_candidate(1)],
-        Generation(ENGINE, None, None),
+        await _generation(db_session, run),
     )
     (row,) = await _rows(db_session, run.id)
     assert row.provenance is None
@@ -653,37 +650,8 @@ async def test_without_a_snapshot_the_row_is_unattributed(db_session: AsyncSessi
 
 
 # --------------------------------------------------------------------------
-# Per-row rules without an attempt: dedupe + verdict heal
+# Per-row rules
 # --------------------------------------------------------------------------
-
-
-async def test_an_identical_replay_keeps_the_original_row_and_engine(
-    db_session: AsyncSession,
-) -> None:
-    """Corroboration under another engine is a separate fact (a new row with
-    a link), never a mutation of the stored one (§IX)."""
-    run = await run_in_extract(db_session)
-    landing, section, instance = (
-        _landing(db_session),
-        await _section(db_session),
-        await _instance(db_session),
-    )
-    other = LlmTarget(provider="anthropic", model="claude-sonnet-5")
-
-    await landing.land(
-        run, section, instance, [_candidate("same")], Generation(ENGINE, SNAPSHOT, None)
-    )
-    again = await landing.land(
-        run,
-        section,
-        instance,
-        [_candidate("same")],
-        Generation(other, {**SNAPSHOT, "provider": "anthropic"}, None),
-    )
-
-    assert again == 1, "a write without an attempt still counts its replay"
-    (row,) = await _rows(db_session, run.id)
-    assert row.provenance["model"] == "gpt-5.6-luna"
 
 
 async def test_a_changed_value_appends_a_row_with_its_own_engine(db_session: AsyncSession) -> None:
@@ -696,10 +664,14 @@ async def test_a_changed_value_appends_a_row_with_its_own_engine(db_session: Asy
     other = LlmTarget(provider="anthropic", model="claude-sonnet-5")
 
     await landing.land(
-        run, section, instance, [_candidate("v1")], Generation(ENGINE, SNAPSHOT, None)
+        run, section, instance, [_candidate("v1")], await _generation(db_session, run, SNAPSHOT)
     )
     await landing.land(
-        run, section, instance, [_candidate("v2")], Generation(other, SNAPSHOT, None)
+        run,
+        section,
+        instance,
+        [_candidate("v2")],
+        await _generation(db_session, run, SNAPSHOT, other),
     )
 
     rows = await _rows(db_session, run.id)
@@ -707,33 +679,6 @@ async def test_a_changed_value_appends_a_row_with_its_own_engine(db_session: Asy
         ("v1", "gpt-5.6-luna"),
         ("v2", "claude-sonnet-5"),
     ]
-
-
-async def test_a_moved_verdict_heals_in_place_with_its_execution_record(
-    db_session: AsyncSession,
-) -> None:
-    """Same value, new verify verdict: the ANNOTATION and the execution facts
-    of that pass move together on the existing row; a later value WITHOUT a
-    verdict (fast re-run, flaked verify) never clears it."""
-    run = await run_in_extract(db_session)
-    landing, section, instance = (
-        _landing(db_session),
-        await _section(db_session),
-        await _instance(db_session),
-    )
-    fast = {**SNAPSHOT, "mode_executed": "fast", "passes": 1}
-    verified = {**SNAPSHOT, "mode_executed": "verified", "passes": 2}
-
-    await landing.land(run, section, instance, [_candidate(142)], Generation(ENGINE, fast, None))
-    annotated = _candidate(142)
-    annotated.proposed_value = {"value": 142, "verification": {"verdict": "confirmed"}}
-    await landing.land(run, section, instance, [annotated], Generation(ENGINE, verified, None))
-    await landing.land(run, section, instance, [_candidate(142)], Generation(ENGINE, fast, None))
-
-    (row,) = await _rows(db_session, run.id)
-    await db_session.refresh(row)
-    assert row.proposed_value == {"value": 142, "verification": {"verdict": "confirmed"}}
-    assert (row.provenance["mode_executed"], row.provenance["passes"]) == ("verified", 2)
 
 
 def _pass(kind: str, total: int) -> dict[str, Any]:
@@ -744,53 +689,6 @@ def _pass(kind: str, total: int) -> dict[str, Any]:
         "tokens": {"prompt": total, "completion": 0, "total": total},
         "request_ids": [f"{kind}-{total}"],
     }
-
-
-async def test_an_attempt_owned_row_is_never_healed_by_a_write_without_one(
-    db_session: AsyncSession,
-) -> None:
-    """An attempt's row is its immutable call record: a later attempt-less
-    write of the same value does not move its verdict or execution facts, so
-    the row never claims two passes while its ``passes_detail`` lists no
-    verify pass. The section's run-level snapshot still takes the new call."""
-    run = await run_in_extract(db_session)
-    landing, section, instance = (
-        _landing(db_session),
-        await _section(db_session),
-        await _instance(db_session),
-    )
-    fast = {
-        **SNAPSHOT,
-        "mode_executed": "fast",
-        "passes": 1,
-        "passes_detail": [_pass("extract", 10)],
-    }
-    verified = {
-        **SNAPSHOT,
-        "mode_executed": "verified",
-        "passes": 2,
-        "passes_detail": [_pass("extract", 20), _pass("verify", 10)],
-    }
-    attempt = await _attempt(db_session, run)
-    await landing.land(
-        run, section, instance, [_candidate(142)], Generation(ENGINE, fast, attempt.id)
-    )
-    annotated = _candidate(142)
-    annotated.proposed_value = {"value": 142, "verification": {"verdict": "confirmed"}}
-    written = await landing.land(
-        run, section, instance, [annotated], Generation(ENGINE, verified, None)
-    )
-
-    assert written == 1, "the unchanged value still counts"
-    (row,) = await _rows(db_session, run.id)
-    await db_session.refresh(row)
-    assert row.proposed_value == {"value": 142}
-    assert (row.provenance["mode_executed"], row.provenance["passes"]) == ("fast", 1)
-    assert row.generation_snapshot["passes"] == 1
-    assert [p["kind"] for p in row.generation_snapshot["passes_detail"]] == ["extract"]
-    await db_session.refresh(run)
-    merged = run.results["provenance"]["sections"][str(SEED.primary_entity_type)]
-    assert (merged["passes"], len(merged["passes_detail"])) == (2, 2)
 
 
 async def test_a_legacy_disposition_string_lands_as_the_coded_marker(
@@ -813,7 +711,7 @@ async def test_a_legacy_disposition_string_lands_as_the_coded_marker(
         await _section(db_session, section_id),
         SingletonSlot(None),
         [ProposalCandidate(field_id, "status", {"value": "No information"})],
-        Generation(ENGINE, None, None),
+        await _generation(db_session, run),
     )
     (row,) = await _rows(db_session, run.id)
     assert row.proposed_value == {"value": None, "absent_reason": "no_information"}
@@ -847,7 +745,7 @@ async def test_a_listed_not_applicable_option_follows_the_field_flag(
         await _section(db_session, section_id),
         SingletonSlot(None),
         [ProposalCandidate(field_id, "status", {"value": "Not applicable"})],
-        Generation(ENGINE, None, None),
+        await _generation(db_session, run),
     )
     (row,) = await _rows(db_session, run.id)
     assert row.proposed_value == expected
@@ -863,7 +761,7 @@ async def test_an_attempt_replay_lands_nothing_new(db_session: AsyncSession) -> 
     evidence re-attached); a fresh attempt with the same value appends, each
     row carrying its own sanitized call snapshot."""
     run = await run_in_extract(db_session)
-    first, second = await _attempt(db_session, run), await _attempt(db_session, run)
+    first, second = await attempt_on(db_session, run), await attempt_on(db_session, run)
     landing, section, instance = (
         _landing(db_session),
         await _section(db_session),
@@ -915,7 +813,7 @@ async def test_a_failed_evidence_write_rolls_the_landing_back(
             await _section(db_session),
             await _instance(db_session),
             [candidate],
-            Generation(ENGINE, None, None),
+            await _generation(db_session, run),
         )
     assert await _rows(db_session, run.id) == []
 

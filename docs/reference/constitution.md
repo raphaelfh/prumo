@@ -158,6 +158,20 @@ Every AI-assisted value MUST be explainable and every human choice MUST be audit
 
 **Rationale**: AI-assisted extraction is only trustworthy when a reviewer can see what produced a value and an auditor can reconstruct every human decision. Provenance-by-default and append-only selection make the system's reasoning legible and its review trail tamper-evident.
 
+### X. Code That Stays Easy to Change (NON-NEGOTIABLE)
+
+Every change MUST leave the code at least as easy to read, test and change as it found it.
+
+- **No dead code.** Code, copy, documentation, database objects and dependencies that nothing uses are deleted, never commented out or kept in case. A replacement removes what it replaces in the same PR. What must outlive one release, so that the old page and the new API can meet, says so in a comment and goes in the next one. CI: `knip` in two modes, `vulture`, `check_copy_keys.py`.
+- **No failing test, and no silent one.** `dev` and `main` stay green. A red check is fixed at its cause: no test is skipped, loosened, rerun until it passes or deleted to turn it green. Playwright's one retry in CI reports a flaky test, it does not excuse it. In CI the backend suite skips nothing.
+- **A test proves something.** A fix starts with a test that failed without it. A rule the database holds is tested against the real database. A test fails when its rule is broken. It waits for a state, not for an amount of time; a fixed wait only proves that nothing happens.
+- **One rule, one implementation.** A rule that two places need is a function both call, never a copy. CI holds this for ownership predicates (`check_scope_guards.py`).
+- **The least code that solves the problem.** No option, layer or abstraction without a present use, and the structural fix before the patch. Files stay small (`check_file_size.py`).
+- **Exceptions only shrink.** The baseline of a CI gate is a debt list: a PR that clears an entry removes its line. A new line is accepted only for something the tool cannot see, with the reason in the same PR.
+- **Documentation says what is true now.** It changes in the PR that changes the code. Shipped plans move to the archive, and history stays in `git log` and the ADRs.
+
+**Rationale**: Code is read and changed far more often than it is written. Dead code is read as live, a test that is ignored hides the next failure, and a rule with two copies drifts apart. Gates in CI keep this true without anybody having to remember it.
+
 ## Technology & Tooling Constraints
 
 The following technology choices are binding for all contributors:
@@ -171,6 +185,7 @@ The following technology choices are binding for all contributors:
 | Frontend linter          | ESLint                                           | typescript-eslint + react-hooks plugins                                                 |
 | Backend test framework   | pytest                                           | Ratcheted gates: 62% global / 80% diff / 85% critical-path (see ci.yml; never lowered)  |
 | Frontend test framework  | Vitest                                           | @testing-library/react + MSW for mocking                                                |
+| Dead code                | knip + vulture                                   | knip at zero in two modes; `backend/.vulture_baseline` only shrinks                     |
 | Structured logging       | structlog                                        | All backend logging via `LoggerMixin` or `get_logger()`                                 |
 | Rate limiting            | slowapi                                          | Keyed by a hash of the bearer token, else the address (`app/utils/rate_limiter.py`)     |
 | Database migrations      | Alembic (public schema) + Supabase CLI (storage) | `make db-generate MSG=...` for app tables; Supabase CLI for storage bucket changes only |
@@ -239,8 +254,14 @@ This constitution is the authoritative reference for all architectural and proce
 - Added complexity beyond what a principle prescribes MUST be justified in the PR description.
 - Use `AGENTS.md` as the runtime development guidance companion to this constitution.
 
-**Version**: 2.5.1 | **Ratified**: 2026-02-16 | **Last Amended**: 2027-01-02
+**Version**: 2.6.0 | **Ratified**: 2026-02-16 | **Last Amended**: 2027-01-02
 
+> 2.6.0: §X, new: no dead code, no failing or silent test, one implementation
+> per rule, exceptions that only shrink, documentation that is true now. A new
+> principle, so it is a MINOR. The leftovers of earlier releases and the
+> backend tests that CI skipped went in the same PR; what stays open is in
+> [`docs/ROADMAP.md`](../ROADMAP.md) § Engineering.
+>
 > 2.5.1: facts that had drifted from the code: migration file names, the mypy
 > ratchet, the exposed headers, the rate-limit key, the AI providers, the
 > injected dependencies, and which side owns an access policy on stored files.

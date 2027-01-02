@@ -52,10 +52,10 @@ The app is available at:
 
 ## Pull request process
 
-1. Fork the repository and create a topic branch.
+1. Fork the repository and create a topic branch from `dev`.
 2. Implement the change and add/update tests.
 3. Run local checks (`npm run lint`, `npm run test`).
-4. Open a PR with a clear description and linked issue.
+4. Open a PR against `dev` (squash-merged) with a clear description and linked issue.
 5. Address review feedback until approval.
 
 ## Code of conduct

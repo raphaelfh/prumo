@@ -26,7 +26,7 @@ import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 settleRequestsBetweenTests();
 stopAnswerClock();
 
-const ON = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+const ON = {ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>;
 const AI_ONE = config({...ONE, full_text_reviewer_count: null, full_text_decides: 'none', ...ON});
 const AI_TWO = config({...TWO, full_text_reviewer_count: null, full_text_decides: 'none', ...ON});
 const WHY = 'The AI found no reason to exclude. Randomised trial: unclear.';
@@ -62,7 +62,7 @@ describe('To resolve from the AI', () => {
   });
 
   it.each([
-    ['with the AI off', config({...AI_ONE, ai: undefined} as Partial<ScreeningConfigRead>)],
+    ['with the AI off', config({...AI_ONE, ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}}})],
     ['for a manager who does not review', {...AI_ONE, can_manage: true, can_review: false}],
   ])('asks for nothing %s', async (_, cfg) => {
     backend({1: CHANGEABLE});
@@ -82,7 +82,7 @@ describe('To resolve from the AI', () => {
     const count = counted();
     await screen.findByText(WHY);
     await waitFor(() => expect(count.current.second_look).toBe(1));
-    choose(config({...AI_ONE, ai: {title_abstract: {match: false}}} as Partial<ScreeningConfigRead>));
+    choose(config({...AI_ONE, ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>));
     expect(screen.queryByText(WHY)).toBeNull();
     await waitFor(() => expect(count.current.second_look).toBe(0));
   });

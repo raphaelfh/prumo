@@ -26,7 +26,6 @@ import {
   adopt,
   editsIn,
   holdsDraftBack,
-  isUnstarted,
   keep,
   needsNewBase,
   newLedger,
@@ -556,7 +555,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   };
 
   // Something is written now: a note still waiting for the first draft read has nothing to start.
-  const unstarted = isUnstarted(ledger.read);
+  const unstarted = ledger.read.is_unstarted;
   useEffect(() => {
     if (!unstarted) forgetArrival();
   }, [unstarted]);
@@ -565,7 +564,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   // its own, which must run first.
   useEffect(() => {
     // Nothing to open: the note goes too, or the start box would send the text when it next shows.
-    if (!isUnstarted(initial) || !initial.can_edit) forgetArrival();
+    if (!initial.is_unstarted || !initial.can_edit) forgetArrival();
     else if (takeArrival(projectId, 'hand')) startByHand();
     // On mount only.
   }, []);

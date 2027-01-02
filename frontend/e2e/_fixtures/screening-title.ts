@@ -118,6 +118,9 @@ export function countAnswers(page: Page): () => number {
   return () => sent;
 }
 
+/** One second with nothing sent: an answer leaves in the same tick as its key. */
+export const quiet = (page: Page) => page.waitForTimeout(1_000);
+
 /** The record's text is on screen and may be answered: the bar stands before it, and takes no answer until then. */
 export async function readyToAnswer(page: Page): Promise<void> {
   // Three reads in a row on the first open: who decides, the records, the record.

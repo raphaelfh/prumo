@@ -22,7 +22,7 @@ import {
   useDismissedDrafts,
   useStartTextStore,
 } from '@/stores/protocolStartText';
-import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
+import {aDraft, anAgain, draftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
 import {box, mountDraft} from './draftPage';
@@ -181,14 +181,6 @@ describe('the text still waiting', () => {
     await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
     await screen.findByText(RUNNING);
     expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String), kind: 'draft'}]);
-  });
-
-  it('and to the previous API, text and request_id only', async () => {
-    keepStartText('p1', 'Do statins help?');
-    const {fake} = mountDraft({...written, prepare: (f) => (f.state = previousDraftState())});
-    await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
-    await screen.findByText(RUNNING);
-    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
   });
 
   it('over a protocol still empty, filled by hand, it may ask', async () => {
@@ -543,21 +535,5 @@ describe('another question', () => {
     const clashes = await screen.findByRole('list', {name: 'Fields that changed under you'});
     expect(clashes).toHaveTextContent('AI title');
     expect(clashes).toHaveTextContent('Mine');
-  });
-
-  it('the previous API: the notices of today', async () => {
-    const markup = async (state: Parameters<typeof mountDraft>[0]) => {
-      const {queryClient, container, unmount} = mountDraft(state);
-      await settled(queryClient);
-      const html = [...container.querySelectorAll('[role="status"]')].map((node) => node.outerHTML).join('');
-      unmount();
-      return html;
-    };
-    for (const draft of [aDraft({mine: false, kind: 'draft'}), done({kind: 'draft'})]) {
-      const today = await markup({...written, state: {draft}});
-      const before = await markup({...written, prepare: (f) => (f.state = previousDraftState({draft}))});
-      expect(today).toContain(draft.status === 'done' ? DONE : RUNNING);
-      expect(before).toBe(today);
-    }
   });
 });

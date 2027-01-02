@@ -1,6 +1,5 @@
 /**
- * Error tracking and observability service
- * Centralizes error handling and application metrics
+ * Reports the errors the error boundary catches to the browser console.
  */
 
 interface ErrorContext {
@@ -10,13 +9,6 @@ interface ErrorContext {
   component?: string;
   action?: string;
   metadata?: Record<string, any>;
-}
-
-interface PerformanceMetric {
-  name: string;
-  value: number;
-  unit: 'ms' | 'bytes' | 'count';
-  context?: ErrorContext;
 }
 
 interface ErrorReport {
@@ -31,12 +23,10 @@ interface ErrorReport {
 }
 
 class ErrorTrackingService {
-  private errors: ErrorReport[] = [];
-  private metrics: PerformanceMetric[] = [];
   private isDevelopment = import.meta.env.DEV;
 
   /**
-   * Captures and reports an error
+   * Logs an error report and returns its id
    */
   captureError(error: Error, context: ErrorContext = {}): string {
     const errorId = this.generateErrorId();
@@ -55,145 +45,17 @@ class ErrorTrackingService {
       severity: this.determineSeverity(error, context),
     };
 
-      // Add to local list
-    this.errors.push(errorReport);
-
-      // Log to console in development
     if (this.isDevelopment) {
       console.group(`🚨 Error Captured: ${errorId}`);
       console.error('Error:', error);
         console.warn('Context:', context);
         console.warn('Report:', errorReport);
       console.groupEnd();
-    }
-
-      // In production, send to monitoring service
-    if (!this.isDevelopment) {
-      this.sendToMonitoring(errorReport);
+    } else {
+      console.error('Error report:', errorReport);
     }
 
     return errorId;
-  }
-
-  /**
-   * Captures performance metrics
-   */
-  captureMetric(metric: PerformanceMetric): void {
-    this.metrics.push(metric);
-
-    if (this.isDevelopment) {
-        console.warn(`📊 Metric: ${metric.name} = ${metric.value}${metric.unit}`);
-    }
-
-      // In production, send to metrics service
-    if (!this.isDevelopment) {
-      this.sendMetric(metric);
-    }
-  }
-
-  /**
-   * Starts performance measurement
-   */
-  startPerformanceMeasurement(name: string, context?: ErrorContext): () => void {
-    const startTime = performance.now();
-    
-    return () => {
-      const endTime = performance.now();
-      const duration = endTime - startTime;
-      
-      this.captureMetric({
-        name,
-        value: duration,
-        unit: 'ms',
-        context,
-      });
-    };
-  }
-
-  /**
-   * Captures memory usage
-   */
-  captureMemoryUsage(context?: ErrorContext): void {
-    if ('memory' in performance && (performance as any).memory) {
-      const memory = (performance as any).memory;
-      
-      this.captureMetric({
-        name: 'memory.used',
-        value: Math.round(memory.usedJSHeapSize / 1024 / 1024),
-        unit: 'bytes',
-        context,
-      });
-      
-      this.captureMetric({
-        name: 'memory.total',
-        value: Math.round(memory.totalJSHeapSize / 1024 / 1024),
-        unit: 'bytes',
-        context,
-      });
-    }
-  }
-
-  /**
-   * Captures AI metrics
-   */
-  captureAIUsage(model: string, tokens: number, duration: number, context?: ErrorContext): void {
-    this.captureMetric({
-      name: `ai.${model}.tokens`,
-      value: tokens,
-      unit: 'count',
-      context: { ...context, metadata: { ...context?.metadata, model } },
-    });
-
-    this.captureMetric({
-      name: `ai.${model}.duration`,
-      value: duration,
-      unit: 'ms',
-      context: { ...context, metadata: { ...context?.metadata, model } },
-    });
-  }
-
-  /**
-   * Captures PDF metrics
-   */
-  capturePDFMetrics(pages: number, loadTime: number, fileSize: number, context?: ErrorContext): void {
-    this.captureMetric({
-      name: 'pdf.pages',
-      value: pages,
-      unit: 'count',
-      context,
-    });
-
-    this.captureMetric({
-      name: 'pdf.load_time',
-      value: loadTime,
-      unit: 'ms',
-      context,
-    });
-
-    this.captureMetric({
-      name: 'pdf.file_size',
-      value: Math.round(fileSize / 1024 / 1024),
-      unit: 'bytes',
-      context,
-    });
-  }
-
-  /**
-   * Gets error report
-   */
-  getErrorReport(): { errors: ErrorReport[]; metrics: PerformanceMetric[] } {
-    return {
-      errors: [...this.errors],
-      metrics: [...this.metrics],
-    };
-  }
-
-  /**
-   * Clears local data
-   */
-  clear(): void {
-    this.errors = [];
-    this.metrics = [];
   }
 
   private generateErrorId(): string {
@@ -216,28 +78,7 @@ class ErrorTrackingService {
     
     return 'medium';
   }
-
-  private async sendToMonitoring(errorReport: ErrorReport): Promise<void> {
-    try {
-        // Here you would integrate with Sentry, LogRocket, etc.
-        // For now, just simulate send
-        console.warn('Sending error to monitoring service:', errorReport);
-    } catch (err) {
-      console.error('Failed to send error to monitoring:', err);
-    }
-  }
-
-  private async sendMetric(metric: PerformanceMetric): Promise<void> {
-    try {
-        // Here you would integrate with DataDog, New Relic, etc.
-        console.warn('Sending metric to monitoring service:', metric);
-    } catch (err) {
-      console.error('Failed to send metric to monitoring:', err);
-    }
-  }
 }
 
 // Singleton instance
 export const errorTracker = new ErrorTrackingService();
-
-// Hook for use in React

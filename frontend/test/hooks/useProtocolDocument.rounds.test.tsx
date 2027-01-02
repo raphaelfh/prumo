@@ -17,7 +17,7 @@ import {protocolKeys} from '@/lib/query-keys/protocol';
 import {saveProtocol} from '@/services/protocolService';
 import {protocolRead} from '@/test/helpers/protocolFixtures';
 import type {ProtocolRead} from '@/lib/protocol/fields';
-import {COND, FUNDING, ROUTE, setup, TITLE, type} from '@/test/helpers/protocolHook';
+import {COND, FUNDING, type Hook, ROUTE, setup, TITLE, type} from '@/test/helpers/protocolHook';
 
 import {server} from '../mocks/server';
 
@@ -32,12 +32,18 @@ describe('useProtocolDocument, fix round', () => {
 
   const queryClientBase = (read: unknown) => (read as ProtocolRead).base_version;
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const focusAgain = () =>
-    act(async () => {
+  /** The person comes back to the page, and what it reads again has arrived. */
+  const focusAgain = async (h: Hook) => {
+    const asked = h.fake.requests.length;
+    act(() => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
-      await wait(60);
     });
+    await waitFor(() => expect(h.fake.requests.length).toBeGreaterThan(asked));
+    await waitFor(() => expect(h.queryClient.isFetching()).toBe(0));
+  };
+  /** The server has the read that Load latest asked for: what it answers is settled. */
+  const readArrived = (h: Hook) => waitFor(() => expect(h.fake.requests.at(-1)).toMatchObject({method: 'GET', path: 'protocol'}));
   async function clashed() {
     const h = setup();
     h.fake.externalWrite({[TITLE]: 'theirs'});
@@ -76,25 +82,25 @@ describe('useProtocolDocument, fix round', () => {
     });
     await act(async () => {
       expect(await h.result.current.doc.save('')).toBe('saved');
-      await wait(30);
     });
     h.fake.duringSave(null);
+    await waitFor(() => expect(h.result.current.funding.value).toBe('theirs'));
     expect(h.result.current.title.value).toBe('old');
-    expect(h.result.current.funding.value).toBe('theirs');
     expect(h.fake.stored(TITLE)).toBe('a');
   });
 
   it('2. text typed in the clashed field after Load latest was clicked survives and is asked about again', async () => {
     const h = await clashed();
     const release = h.fake.holdGets();
+    let load: Promise<boolean> | undefined;
     act(() => {
-      void h.result.current.doc.loadLatest();
+      load = h.result.current.doc.loadLatest();
     });
-    await act(() => wait(30));
+    await readArrived(h);
     await type(h, 'title', 'mine, typed after the click');
     await act(async () => {
       release();
-      await wait(60);
+      await load;
     });
     expect(h.result.current.title.value).toBe('mine, typed after the click');
     expect(h.result.current.doc.ledger.clashes).toEqual([{key: TITLE, current: 'theirs'}]);
@@ -112,8 +118,7 @@ describe('useProtocolDocument, fix round', () => {
         done = value;
       });
     });
-    await act(() => wait(100));
-    expect(done).toBe(false);
+    await waitFor(() => expect(done).toBe(false));
     expect(h.result.current.doc.ledger).toBe(before);
     expect(h.result.current.title.value).toBe('mine');
   });
@@ -150,7 +155,7 @@ describe('useProtocolDocument, fix round', () => {
     act(() => {
       load = h.result.current.doc.loadLatest();
     });
-    await act(() => wait(30));
+    await readArrived(h);
     expect(h.result.current.doc.saving).toBe(true);
     await act(async () => {
       expect(await h.result.current.doc.keepMine()).toBe('busy');
@@ -184,12 +189,12 @@ describe('useProtocolDocument, fix round', () => {
     const h = setup({[TITLE]: 'old'});
     await type(h, 'title', 'x');
     h.fake.externalWrite({[TITLE]: 'by an agent'});
-    await focusAgain();
+    await focusAgain(h);
     expect(h.result.current.title.value).toBe('x');
     await type(h, 'title', 'old');
     await waitFor(() => expect(h.result.current.title.value).toBe('by an agent'));
     expect(h.result.current.doc.ledger.read.base_version).toBe(4);
-    await focusAgain();
+    await focusAgain(h);
     expect(h.result.current.title.value).toBe('by an agent');
   });
 
@@ -291,13 +296,12 @@ describe('useProtocolDocument, fix round', () => {
     h.invalidate.mockImplementation(() => new Promise<void>(() => undefined));
     await type(h, 'title', 'a');
     let outcome: unknown = 'pending';
-    await act(async () => {
+    act(() => {
       void h.result.current.doc.save('').then((value) => {
         outcome = value;
       });
-      await wait(100);
     });
-    expect(outcome).toBe('saved');
+    await waitFor(() => expect(outcome).toBe('saved'));
     expect(h.result.current.doc.saving).toBe(false);
     expect(h.result.current.title.value).toBe('a');
   });
@@ -443,7 +447,7 @@ describe('useProtocolDocument, fix round', () => {
     act(() => {
       load = h.result.current.doc.loadLatest();
     });
-    await act(() => wait(30));
+    await readArrived(h);
     h.fake.externalWrite({[TITLE]: 'v5'});
     await act(async () => {
       h.queryClient.setQueryData(protocolKeys.document('p1'), h.fake.read());

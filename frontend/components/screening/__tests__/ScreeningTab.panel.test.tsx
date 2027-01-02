@@ -27,6 +27,7 @@ vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div dat
 
 import {config, MANAGER, ok} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
+import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
 import {
   address,
   backend,
@@ -47,6 +48,7 @@ import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
 settleRequestsBetweenTests();
+stopAnswerClock();
 
 type Screen = keyof typeof SCREENS;
 
@@ -220,7 +222,7 @@ describe('ScreeningTab: Setup and the panel', () => {
     await screen.findByRole('button', {name: /^Not retrieved/});
     await userEvent.click(setupButton());
     await setupPanel();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    quiet();
     press('n');
     expect(await SCREENS['full-text queue']()).toBeInTheDocument();
     expect(answers).toBe(0);
@@ -296,7 +298,7 @@ describe('ScreeningTab: Setup and the panel', () => {
     await userEvent.click(setupButton());
     await setupPanel();
     expect(screen.getByText('Answer keys wait while Setup is open. Esc closes it.')).toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    quiet();
     press('s');
     press('d');
 

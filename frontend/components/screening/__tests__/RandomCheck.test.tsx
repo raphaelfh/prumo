@@ -49,13 +49,13 @@ const RESULT = {
 const FINISHED = checkRead({state: 'result', ended_how: 'finished', kept: 10, answered: 187, result: RESULT});
 const NONE = checkRead({state: 'none', check_id: null, number: null, can_start: true, pool: 1664});
 
-const chosen = (over: Partial<ScreeningConfigRead> = {}, checking: boolean | null = true, shows: 'before' | 'after' = 'after') =>
+const chosen = (over: Partial<ScreeningConfigRead> = {}, checking = true, shows: 'before' | 'after' = 'after') =>
   config({
     title_abstract_decides: 'one_person',
     ...FULL_TEXT,
     ...over,
-    ai: {title_abstract: {match: true, shows, ...(checking === null ? {} : {checking})}},
-  } as Partial<ScreeningConfigRead>);
+    ai: {title_abstract: {match: true, shows, checking, accepted: false}},
+  });
 
 /** The two servers as one: a write of the check changes the setup too. */
 function serve(cfg: ScreeningConfigRead, check: ScreeningAiCheckRead) {
@@ -63,7 +63,7 @@ function serve(cfg: ScreeningConfigRead, check: ScreeningAiCheckRead) {
   const state = backend(cfg);
   ai.check = check;
   const follow = (checking: boolean) => {
-    state.config = {...state.config, ai: {...state.config.ai!, title_abstract: {...state.config.ai!.title_abstract, checking}}};
+    state.config = {...state.config, ai: {title_abstract: {...state.config.ai.title_abstract, checking}}};
   };
   return {ai, state, follow};
 }
@@ -267,16 +267,13 @@ describe('the start', () => {
     expect(await setup.findByText('Wait until the AI has read all articles.')).toBeInTheDocument();
   });
 
-  it.each([
-    ['who cannot manage', chosen({}, false), 1],
-    ['an older server', chosen(MANAGER, null), 0],
-  ])('is not offered to %s', async (_name, cfg, asked) => {
-    const {ai} = serve(cfg, {...NONE, can_start: null, pool: null});
+  it('is not offered to who cannot manage', async () => {
+    const {ai} = serve(chosen({}, false), {...NONE, can_start: null, pool: null});
     open(LIST);
     await SCREENS.list();
     const setup = await openSetup();
     await setup.findByRole('heading', {name: 'AI match'});
-    await waitFor(() => expect(ai.asked.filter((name) => name === 'check')).toHaveLength(asked));
+    await waitFor(() => expect(ai.asked.filter((name) => name === 'check')).toHaveLength(1));
     expect(setup.queryByText('Check the AI on random articles')).toBeNull();
     expect(setup.queryByRole('heading', {name: 'Random check'})).toBeNull();
   });

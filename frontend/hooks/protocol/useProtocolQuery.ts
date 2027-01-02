@@ -11,9 +11,9 @@ async function readProtocolQuery(projectId: string): Promise<ProtocolQueryRead> 
   return result.data;
 }
 
-/** The previous API has no such route. */
-const isMissing = (error: Error) => error instanceof ApiError && error.status === 404;
-const retry = (failures: number, error: Error) => !isMissing(error) && failures < 1;
+/** Once more, but not after a 404, no such project for this person: a second answer would be the same. */
+const retry = (failures: number, error: Error) =>
+  !(error instanceof ApiError && error.status === 404) && failures < 1;
 
 /**
  * The query the protocol holds, for the protocol on the page and this version of the strategy: a change
@@ -41,24 +41,18 @@ export function useProtocolQuery(
 
 /** What Sources knows of the protocol's query and databases. */
 export interface SourcesRead {
-  /** The last answer: a read that fails later keeps it. */
+  /** The last answer, null until the first one: a read that fails later keeps it. */
   read: ProtocolQueryRead | null;
-  /** It answered at least once, a missing route included; never false again. */
-  answered: boolean;
   /** Why the last read failed. */
   error: Error | null;
   reload(): Promise<unknown>;
 }
 
-/** Sources has no protocol on its page, so its key holds no version. A missing route is the answer `null`. */
+/** Sources has no protocol on its page, so its key holds no version. */
 export const sourcesQueryOptions = (projectId: string) =>
-  queryOptions<ProtocolQueryRead | null, Error>({
+  queryOptions<ProtocolQueryRead, Error>({
     queryKey: protocolKeys.sourcesQuery(projectId),
-    queryFn: () =>
-      readProtocolQuery(projectId).catch((error: Error) => {
-        if (isMissing(error)) return null;
-        throw error;
-      }),
+    queryFn: () => readProtocolQuery(projectId),
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
@@ -69,7 +63,6 @@ export function useSourcesQuery(projectId: string, enabled: boolean): SourcesRea
   const {data, error, refetch} = useQuery({...sourcesQueryOptions(projectId), enabled});
   return {
     read: data ?? null,
-    answered: data !== undefined,
     error,
     reload: () => refetch(),
   };

@@ -32,7 +32,7 @@ def _signed_out_after() -> Generator[None]:
 
 def _sign_in(user_id: UUID) -> None:
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(
-        sub=str(user_id), email="x@example.com", role="authenticated", aal="aal1"
+        sub=str(user_id), email="x@example.com", role="authenticated"
     )
 
 

@@ -49,7 +49,7 @@ _MARKER = "PASTED-MARKER-7f3a"
 _ENGINE = DraftEngine(LlmTarget(provider="openai", model="gpt-test"), deployment_key=False)
 _BODY = ProtocolDraftStart(text="Does X help?", request_id=uuid4())
 _STATE = ProtocolDraftState(
-    asks=True, engine_problem=None, engine=None, limit_until=None, draft=None, kept=None
+    asks=True, engine_problem=None, engine=None, limit_until=None, draft=None, kept=None, again=None
 )
 
 
@@ -348,8 +348,10 @@ def _asked_state() -> ProtocolDraftState:
         "skipped": [],
         "input_text": _MARKER,
         "ask": {"draft_id": uuid4(), "candidates": [candidate, candidate], "version": 0},
+        "replaces": False,
+        "kept_fields": [],
     }
-    return ProtocolDraftState.model_validate({**_STATE.model_dump(), "asks": True, "draft": draft})
+    return ProtocolDraftState.model_validate({**_STATE.model_dump(), "draft": draft})
 
 
 @pytest.mark.parametrize("method", ["GET", "POST"])

@@ -26,9 +26,7 @@ class GlobalTemplateSummaryRead(BaseModel):
     version: str
     kind: TemplateKindLiteral
     entity_types_count: int
-    # Always sent; the factory only makes it optional in the generated type, for an older API.
     made_for: list[ReviewTypeValue] = Field(
-        default_factory=list,
         description="The types of review a quality tool is made for; empty for a form. Another "
         "type may use it too.",
     )

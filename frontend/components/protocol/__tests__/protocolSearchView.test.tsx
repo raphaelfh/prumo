@@ -27,7 +27,7 @@ import {
 } from '@/test/helpers/searchHarness';
 
 const START_BOX = {name: 'What do you want to find out?'};
-const empty = (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: true, version: null});
+const empty = (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: true, is_unstarted: true, version: null});
 
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 const title = () => screen.findByLabelText('Title');

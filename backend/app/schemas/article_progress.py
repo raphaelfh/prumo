@@ -39,9 +39,7 @@ class ArticleProgressItemRead(BaseModel):
     others: OthersOnRun | None = Field(
         description=f"{OTHERS_DESCRIPTION} Null too while the article has no run."
     )
-    # Always sent; the factory only makes it optional in the generated type, for an older API.
     published_unanswered: int = Field(
-        default_factory=lambda: 0,
         description="Required questions that a published quality assessment has no answer for; 0 "
         "while it is not published, and for extraction, which is not published with one.",
     )

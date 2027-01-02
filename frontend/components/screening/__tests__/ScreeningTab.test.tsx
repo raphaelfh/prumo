@@ -37,7 +37,6 @@ import {
 } from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
-import type {ScreeningConfigRead} from '@/services/screeningService';
 import {
   address,
   backend,
@@ -538,43 +537,9 @@ describe('ScreeningTab: one live region', () => {
   });
 });
 
-describe('ScreeningTab: on a response of the old API', () => {
-  /** Without the fields the new screens added to the reads. */
-  function oldApi(cfg: ScreeningConfigRead) {
-    const state = backend(cfg);
-    for (const list of [state.title, state.fullText]) {
-      for (const read of list) {
-        expect(read).not.toHaveProperty('second_look');
-        expect(read).not.toHaveProperty('my_answered_at');
-      }
-    }
-    expect(cfg).not.toHaveProperty('title_abstract_decides');
-    expect(cfg).not.toHaveProperty('full_text_decides');
-    return state;
-  }
-
-  it.each<[Screen, string]>([
-    ['list', 'title_abstract'],
-    ['queue', 'title_abstract&read=1'],
-    ['every record', 'title_abstract&show=all'],
-    ['to resolve', 'second_look'],
-    ['record', 'second_look&article=art2'],
-  ])('%s opens', async (shown, place) => {
-    oldApi(config(FULL_TEXT));
-    open(`screeningTab=${place}`);
-    expect(await SCREENS[shown]()).toBeInTheDocument();
-  });
-
-  it('Setup reads the old counts', async () => {
-    oldApi(config({...VIEWER, reviewer_count: 1, full_text_reviewer_count: 2}));
-    open('screeningTab=settings');
-    const panel = await setupPanel();
-    expect(within(panel).getByText('One person decides')).toBeInTheDocument();
-    expect(within(panel).getByText(/^Two people decide/)).toBeInTheDocument();
-  });
-
-  it('with no choice the records read is refused: one line and Retry', async () => {
-    oldApi(config({...MANAGER, ...NO_CHOICE}));
+describe('ScreeningTab: nobody has chosen who decides', () => {
+  it('the records read is refused: one line and Retry', async () => {
+    backend(config({...MANAGER, ...NO_CHOICE}));
     let reads = 0;
     server.use(
       http.get(RECORDS_URL, () => {

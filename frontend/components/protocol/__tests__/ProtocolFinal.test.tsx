@@ -13,7 +13,6 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn(
 
 import {protocolFinal} from '@/lib/copy/protocolFinal';
 import {fieldId, fieldLabel, type ProtocolRead} from '@/lib/protocol/fields';
-import {previousRead} from '@/test/helpers/protocolFixtures';
 import {serveStrategy} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {type Fake, ROUTE, closed, dialog, hideFolded, markButton, more, mount, mountMarked, openMenu, slot, versions, wordsFrom, written} from '@/test/helpers/protocolPage';
@@ -47,18 +46,9 @@ beforeEach(() => {
 });
 
 describe('the final mark in the header', () => {
-  it('the previous API: nothing new in the bar or the menu', async () => {
-    hideFolded();
-    await mount({read: (stored) => previousRead({document: stored.document})});
-    expect(markButton()).toBeNull();
-    expect(slot().queryByText(/Final/)).toBeNull();
-    await openMenu();
-    expect(screen.queryByRole('menuitem', {name: /final/i})).toBeNull();
-  });
-
   it('an empty protocol, and the start box: nothing', async () => {
     hideFolded();
-    await mount({values: {}, read: (stored) => ({...stored, is_empty: true, version: null}), waitFor: null});
+    await mount({values: {}, read: (stored) => ({...stored, is_empty: true, is_unstarted: true, version: null}), waitFor: null});
     const byHand = await screen.findByRole('button', {name: 'Fill it in myself'});
     expect(markButton()).toBeNull();
     await userEvent.click(byHand);
@@ -72,13 +62,13 @@ describe('the final mark in the header', () => {
     const more = () => slot().getByRole('button', {name: 'More actions'});
     const startBox = () => screen.getByRole('button', {name: 'Fill it in myself'});
     async function mountEmptied() {
-      const view = await mount({read: (stored) => ({...stored, is_empty: true}), waitFor: null});
+      const view = await mount({read: (stored) => ({...stored, is_empty: true, is_unstarted: true}), waitFor: null});
       await screen.findByRole('button', {name: 'Fill it in myself'});
       // A mark answers with the same emptied protocol.
       server.use(
         http.post(`${ROUTE}/marks`, async ({request}) => {
           const answer = await (await getResponse(view.fake.handlers, request))!.json();
-          return HttpResponse.json({...answer, data: {...answer.data, is_empty: true}});
+          return HttpResponse.json({...answer, data: {...answer.data, is_empty: true, is_unstarted: true}});
         }),
       );
       view.fake.externalMark('final');
@@ -318,7 +308,7 @@ describe('the final mark in the header', () => {
 
   it.each([
     ['may no longer edit', (stored: ProtocolRead): ProtocolRead => ({...stored, can_edit: false})],
-    ['the protocol was emptied', (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: true})],
+    ['the protocol was emptied', (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: true, is_unstarted: true})],
   ])('under the open mark dialog, %s: it closes', async (_why, change) => {
     const {fake, reread} = await mount();
     await openMark();

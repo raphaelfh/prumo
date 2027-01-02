@@ -10,6 +10,7 @@ import {useLocation, useNavigate, useSearchParams} from 'react-router';
 
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import {useGuardedNavigate, useLeaveGuard} from '@/hooks/useLeaveGuard';
+import {useIsInForce} from '@/hooks/useOwnRedirect';
 import {staysInSection} from '@/lib/projectSection';
 import {ARTICLES_VIEW_PARAM, articlesViewOf} from '@/lib/protocol/view';
 
@@ -34,6 +35,8 @@ export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackF
   const guardedNavigate = useGuardedNavigate();
   const [searchParams] = useSearchParams();
   const active = useViewActive();
+  // The effects below write the address on screen: not over another one the person asked for meanwhile.
+  const isInForce = useIsInForce();
 
   // The panel on screen. The URL names it, but for two moments: while Articles is shown it stays as it
   // was, and on return it holds against the entry `until`, until the effect below has put it in the URL.
@@ -82,7 +85,7 @@ export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackF
   useEffect(() => {
     if (arrived.current) return;
     arrived.current = true;
-    if (panel === null) return;
+    if (panel === null || !isInForce()) return;
     navigate(url(null), {replace: true});
     navigate(url(panel));
   });
@@ -92,7 +95,7 @@ export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackF
   useEffect(() => {
     if (reached.current === location.key) return;
     reached.current = location.key;
-    if (isLost) navigate(url(null), {replace: true});
+    if (isLost && isInForce()) navigate(url(null), {replace: true});
   });
 
   // The URL moved to another panel, or to none.
@@ -102,7 +105,7 @@ export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackF
     if (!active || returned) {
       // A move between the views, or one under Articles, drops nothing and asks nothing.
       last.current = {key: location.key, panel, active};
-      if (returned && panel !== named) navigate(url(panel), {replace: true});
+      if (returned && panel !== named && isInForce()) navigate(url(panel), {replace: true});
       return;
     }
     if (last.current.key === location.key) return;
@@ -151,7 +154,9 @@ export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackF
         setKept((current) => ({...current, panel: null, finished: current.panel}));
         if (named === null) return;
       }
-      navigate(url(null), {replace: true});
+      if (isInForce()) navigate(url(null), {replace: true});
+      // Another page was asked for: this entry keeps its address, and opens nothing if the person comes back.
+      else setKept((current) => ({...current, panel: null, until: location.key, finished: named}));
     },
   };
 }

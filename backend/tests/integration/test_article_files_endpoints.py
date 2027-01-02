@@ -43,7 +43,7 @@ async def member_article(
     await db_session.commit()
 
     async def _override() -> TokenPayload:
-        return TokenPayload(sub=str(member_id), email="m@x.com", role="authenticated", aal="aal1")
+        return TokenPayload(sub=str(member_id), email="m@x.com", role="authenticated")
 
     app.dependency_overrides[get_current_user] = _override
     try:
@@ -101,7 +101,7 @@ async def test_confirm_rejects_non_member(db_client: AsyncClient, member_article
     project_id, _, article_id = member_article
 
     async def _outsider() -> TokenPayload:
-        return TokenPayload(sub=str(uuid4()), email="o@x.com", role="authenticated", aal="aal1")
+        return TokenPayload(sub=str(uuid4()), email="o@x.com", role="authenticated")
 
     app.dependency_overrides[get_current_user] = _outsider
     res = await db_client.post(
@@ -356,7 +356,7 @@ async def test_list_files_rejects_non_member(db_client: AsyncClient, member_arti
     _, _, article_id = member_article
 
     async def _outsider() -> TokenPayload:
-        return TokenPayload(sub=str(uuid4()), email="o@x.com", role="authenticated", aal="aal1")
+        return TokenPayload(sub=str(uuid4()), email="o@x.com", role="authenticated")
 
     app.dependency_overrides[get_current_user] = _outsider
     res = await db_client.get(f"/api/v1/articles/{article_id}/files")

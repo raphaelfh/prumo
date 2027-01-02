@@ -1,7 +1,7 @@
 -- Supabase auth/storage stub for plain-Postgres databases.
 --
 -- Single source of truth for the bootstrap that CI's backend-test and
--- backend-e2e jobs apply to their scratch postgres:15 service container
+-- backend-e2e jobs apply to their scratch postgres:17 service container
 -- (.github/workflows/ci.yml, "Bootstrap auth schema stub" steps), and that
 -- the migration_db_url fixture in tests/integration/test_migration_roundtrip.py
 -- applies to its ephemeral round-trip database. Idempotent: every statement

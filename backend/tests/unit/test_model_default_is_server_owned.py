@@ -1,26 +1,8 @@
-"""The server owns the extraction engine — the client cannot choose it (C1a).
+"""The server owns the extraction engine: a client cannot choose it.
 
-C1 removed the frontend's own `'gpt-4o-mini'` from three request builders,
-but the *schema* still accepted a `model` string and `run_from_request` /
-`extract_models` preferred it over `settings.LLM_DEFAULT_MODEL`. That left
-the real hole open: the frontend is not the only client, and any browser
-could POST `{"model": "<anything>"}` and have that string reach
-`build_model()` with no allow-list in between.
-
-C1a deleted the field; the surviving schemas set `extra='forbid'` and REJECT
-an unknown key with a loud 422 rather than dropping the caller's choice in
-silence. `SectionExtractionRequest` / `ExtractionOptions` arrived one release
-later than the retired `ModelExtractionRequest`, on purpose: they round-trip
-through Celery, and a job queued by a pre-C1a web process still carried the
-dropped key — under `forbid` that rebuild dies terminally, with no retry. The
-pre-C1a era reached prod on 2026-08-11 and the queue drains in minutes, so by
-2026-08-16 the straddle window was provably empty
-(`app/schemas/extraction.py` records the full sequencing). Trees B6 retired
-`ModelExtractionRequest` with its route; the two schemas a client can still
-reach keep their guards below.
-
-The engine actually resolved in its place — `settings.LLM_DEFAULT_MODEL`, on
-every dispatch branch — is pinned in `test_run_from_request.py`.
+The frontend is not the only client, so the schemas a client can reach set
+``extra='forbid'``: a ``model`` key is refused with a loud 422, never dropped in
+silence and never passed on to ``build_model()``.
 """
 
 from __future__ import annotations

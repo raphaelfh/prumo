@@ -86,11 +86,9 @@ export async function adminDelete(table: string, query: string): Promise<void> {
 
 /**
  * Resolve the active extraction template for a project at test runtime.
- * Hardcoding E2E_TEMPLATE_ID in .env is fragile because backend pytest
- * (test_template_clone_extraction.py) reseeds the project's templates,
- * inventing fresh UUIDs every time `make test-backend` runs. Discovering
- * the template through the DB at the moment the test needs it removes
- * that coupling.
+ * No fixed id would do: backend pytest (test_template_clone_extraction.py)
+ * reseeds the project's templates, with fresh UUIDs every time
+ * `make test-backend` runs.
  */
 export async function resolveActiveExtractionTemplateId(projectId: string): Promise<string> {
   const rows = await adminSelect<{ id: string }>(

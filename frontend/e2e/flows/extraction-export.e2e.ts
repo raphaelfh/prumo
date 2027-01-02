@@ -18,7 +18,8 @@
  * Required env (see `frontend/e2e/_fixtures/env.ts`):
  *   * E2E_AUTH_TOKEN  — pre-seeded JWT for the manager user
  *   * E2E_USER_EMAIL  + E2E_USER_PASSWORD  — login creds (UI mode)
- *   * E2E_PROJECT_ID, E2E_TEMPLATE_ID  — seeded resources
+ *   * E2E_PROJECT_ID  — seeded project; its active template is resolved at run time
+ *   * E2E_SUPABASE_URL  + E2E_SUPABASE_SERVICE_ROLE_KEY  — resolve that template
  *   * E2E_ARTICLE_ID  — at least one finalized article
  */
 
@@ -112,8 +113,9 @@ test.describe("Extraction export — API surface", () => {
 
   test("non-member call returns 403 with the envelope error.message", async ({ request }) => {
     const env = loadE2EEnv();
-    const required = missingEnvKeys(["E2E_AUTH_TOKEN", "E2E_TEMPLATE_ID"]);
+    const required = missingEnvKeys(["E2E_AUTH_TOKEN", "E2E_SUPABASE_URL", "E2E_SUPABASE_SERVICE_ROLE_KEY"]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
 
     const stranger = "00000000-0000-0000-0000-deadbeef0000"; // not a project we belong to
     const traceId = createTraceId("e2e-export-403");
@@ -122,7 +124,7 @@ test.describe("Extraction export — API surface", () => {
       {
         headers: authHeaders(env.authToken!, traceId),
         data: {
-          template_id: env.templateId,
+          template_id: templateId,
           mode: "consensus",
           scope: "all",
           article_ids: ["00000000-0000-0000-0000-000000000001"],
@@ -143,17 +145,19 @@ test.describe("Extraction export — API surface", () => {
     const required = missingEnvKeys([
       "E2E_AUTH_TOKEN",
       "E2E_PROJECT_ID",
-      "E2E_TEMPLATE_ID",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
       "E2E_ARTICLE_ID",
     ]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
 
     const res = await request.post(
       `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export`,
       {
         headers: authHeaders(env.authToken!, createTraceId("e2e-export-400")),
         data: {
-          template_id: env.templateId,
+          template_id: templateId,
           mode: "single_user",
           // reviewer_id intentionally omitted
           scope: "all",
@@ -171,10 +175,12 @@ test.describe("Extraction export — API surface", () => {
     const required = missingEnvKeys([
       "E2E_AUTH_TOKEN",
       "E2E_PROJECT_ID",
-      "E2E_TEMPLATE_ID",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
       "E2E_ARTICLE_ID",
     ]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
 
     const traceId = createTraceId("e2e-export-consensus");
     const res = await request.post(
@@ -182,7 +188,7 @@ test.describe("Extraction export — API surface", () => {
       {
         headers: authHeaders(env.authToken!, traceId),
         data: {
-          template_id: env.templateId,
+          template_id: templateId,
           mode: "consensus",
           scope: "all",
           article_ids: [env.articleId],
@@ -217,16 +223,18 @@ test.describe("Extraction export — API surface", () => {
     const required = missingEnvKeys([
       "E2E_AUTH_TOKEN",
       "E2E_PROJECT_ID",
-      "E2E_TEMPLATE_ID",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
     ]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
 
     const res = await request.post(
       `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export`,
       {
         headers: authHeaders(env.authToken!, createTraceId("e2e-export-external")),
         data: {
-          template_id: env.templateId,
+          template_id: templateId,
           mode: "consensus",
           scope: "external",
           shape: "dictionary",
@@ -244,16 +252,18 @@ test.describe("Extraction export — API surface", () => {
     const required = missingEnvKeys([
       "E2E_AUTH_TOKEN",
       "E2E_PROJECT_ID",
-      "E2E_TEMPLATE_ID",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
     ]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
 
     const res = await request.post(
       `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export`,
       {
         headers: authHeaders(env.authToken!, createTraceId("e2e-export-dictionary")),
         data: {
-          template_id: env.templateId,
+          template_id: templateId,
           mode: "consensus",
           scope: "all",
           shape: "dictionary",
@@ -269,12 +279,14 @@ test.describe("Extraction export — API surface", () => {
     const required = missingEnvKeys([
       "E2E_AUTH_TOKEN",
       "E2E_PROJECT_ID",
-      "E2E_TEMPLATE_ID",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
     ]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
 
     const res = await request.get(
-      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export/reviewers?template_id=${env.templateId}`,
+      `${env.apiUrl}/api/v1/projects/${env.projectId}/extraction-export/reviewers?template_id=${templateId}`,
       { headers: authHeaders(env.authToken!, createTraceId("e2e-export-rev")) },
     );
     expect(res.ok()).toBeTruthy();
@@ -288,10 +300,12 @@ test.describe("Extraction export — API surface", () => {
     const required = missingEnvKeys([
       "E2E_AUTH_TOKEN",
       "E2E_PROJECT_ID",
-      "E2E_TEMPLATE_ID",
+      "E2E_SUPABASE_URL",
+      "E2E_SUPABASE_SERVICE_ROLE_KEY",
       "E2E_ARTICLE_ID",
     ]);
     test.skip(required.length > 0, `Missing required env: ${required.join(", ")}`);
+    const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
 
     const traceId = createTraceId("e2e-export-ai");
     const res = await request.post(
@@ -299,7 +313,7 @@ test.describe("Extraction export — API surface", () => {
       {
         headers: authHeaders(env.authToken!, traceId),
         data: {
-          template_id: env.templateId,
+          template_id: templateId,
           mode: "consensus",
           scope: "all",
           article_ids: [env.articleId],
@@ -505,7 +519,6 @@ test.describe("Extraction export - analysis dataset API", () => {
       "/api/v1/projects/{project_id}/extraction-analysis",
     );
 
-    // Resolved at run time like the other flows: E2E_TEMPLATE_ID is never set in CI.
     const templateId = await resolveActiveExtractionTemplateId(env.projectId!);
     const query = `template_id=${templateId}&scope=all`;
     const res = await request.get(

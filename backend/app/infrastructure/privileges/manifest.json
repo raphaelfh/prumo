@@ -626,7 +626,6 @@
     "extraction_instances": {
       "anon": [],
       "authenticated": [
-        "DELETE",
         "SELECT"
       ],
       "public": []

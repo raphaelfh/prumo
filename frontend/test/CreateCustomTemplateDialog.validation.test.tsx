@@ -53,18 +53,6 @@ async function submitName(name: string) {
 }
 
 describe('CreateCustomTemplateDialog name validation', () => {
-  it('rejects a whitespace-padded short name without calling the API', async () => {
-    createCustomTemplate.mockClear();
-    await submitName('  ab  ');
-
-    // Raw length is 6, so an untrimmed min(3) would let this through and the
-    // server would answer 422. Asserted on the call rather than the message:
-    // the second test is what makes this non-vacuous — the same harness DOES
-    // reach the service for a valid name, so the pair shows validation
-    // discriminating rather than the form never submitting.
-    await waitFor(() => expect(createCustomTemplate).not.toHaveBeenCalled());
-  });
-
   it('submits the trimmed name, matching what the server stores', async () => {
     createCustomTemplate.mockClear();
     createCustomTemplate.mockResolvedValue({
@@ -99,6 +87,7 @@ describe('CreateCustomTemplateDialog validation feedback', () => {
     // raw 6 characters would pass, so this doubles as a guard on `.trim()`.
     expect(await screen.findByText(copy.createValidationNameMin)).toBeInTheDocument();
     expect(nameInput()).toHaveAttribute('aria-invalid', 'true');
+    expect(createCustomTemplate).not.toHaveBeenCalled();
   });
 
   it('shows the max-length message past 100 characters', async () => {

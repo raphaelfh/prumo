@@ -149,7 +149,6 @@ const ofOnly = (key: OnlyKey, vars: Record<string, string> = {}) => fill(t('scre
 
 /** Who let the AI decide on the strength of a check, and since when it decides no more. */
 function acceptedSentences({accepted_by: by, accepted_at: at, stopped_at: stopped}: Check): string[] {
-  // An older server sends no such field.
   if (!at) return [];
   const on = (time: string) => ofOnly('mUtc', {date: formatCalendarDate(time)});
   return [
@@ -215,11 +214,10 @@ function checkSentences(check: Check): (string | null)[] {
   ];
 }
 
-/** `ai` is null while no AI was ever let read here, `decided` while it never decided alone. An older server sends neither. */
+/** `ai` is null while no AI was ever let read here, `decided` while it never decided alone. */
 export function screeningAiSentences({screening_ai: ai, ai_decisions: decided}: MethodsFactsRead): string[] {
   return [
     ...(ai?.title_abstract ? phaseSentences(ai.title_abstract) : []),
-    // An older server sends no such field.
     ...(ai?.checks ?? []).flatMap(checkSentences),
     ...(decided ? decisionSentences(decided) : []),
     ...(ai?.earlier_runs ?? []).map(({ran_at: at, model, records: n}) =>
@@ -231,8 +229,7 @@ export function screeningAiSentences({screening_ai: ai, ai_decisions: decided}: 
 /** One sentence per model, which the server lists apart by whether the review question went with the request. */
 function searchTermSentences(facts: MethodsFactsRead): string[] {
   const byModel = new Map<string, {offered: number; accepted: number}>();
-  // An older server sends no such field.
-  for (const {model, offered, accepted} of facts.search_term_suggestions ?? []) {
+  for (const {model, offered, accepted} of facts.search_term_suggestions) {
     const sum = byModel.get(model) ?? {offered: 0, accepted: 0};
     byModel.set(model, {offered: sum.offered + offered, accepted: sum.accepted + accepted});
   }
@@ -245,7 +242,7 @@ function searchTermSentences(facts: MethodsFactsRead): string[] {
 
 /**
  * The key terms AI suggested. Null while a figure would tell of a colleague's work, and when there was
- * none. An older server sends no such field.
+ * none.
  */
 export function keyTermText({term_suggestions: terms}: MethodsFactsRead): string | null {
   if (!terms) return null;
@@ -258,8 +255,7 @@ export function keyTermText({term_suggestions: terms}: MethodsFactsRead): string
 
 /** One sentence per form in which AI suggested answers of a published report. */
 function formSentences({forms: facts}: MethodsFactsRead): string[] {
-  // An older server sends no such field.
-  return (facts?.forms ?? [])
+  return facts.forms
     .filter((form) => form.ai_reports > 0)
     .map((form) =>
       fill(t('reporting', form.kind === 'extraction' ? 'mFormAiExtraction' : 'mFormAiQuality'), {

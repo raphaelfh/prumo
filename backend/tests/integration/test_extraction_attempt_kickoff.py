@@ -113,7 +113,6 @@ async def test_http_replay_enqueue_failure_and_revoked_membership(graph, monkeyp
             sub=str(SEED.primary_profile),
             email="attempt@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
@@ -208,7 +207,7 @@ async def test_legacy_stored_article_text_key_replays_over_http(graph, monkeypat
 
     async def user():
         return TokenPayload(
-            sub=str(SEED.primary_profile), email="a@example.com", role="authenticated", aal="aal1"
+            sub=str(SEED.primary_profile), email="a@example.com", role="authenticated"
         )
 
     enqueued = []

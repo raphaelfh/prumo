@@ -48,8 +48,7 @@ function start(document: StrategyDocument = ASTHMA, options: Parameters<typeof s
   serveSearches(() => [], options.canReview);
   const api = serveStrategy(strategyRead(document), options);
   servePubmed();
-  renderSearch(STRATEGY_PATH);
-  return api;
+  return Object.assign(api, {landed: renderSearch(STRATEGY_PATH).landed});
 }
 
 const settle = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -73,12 +72,12 @@ const clipboard = () => {
 };
 
 /** A colleague saved `document`, and the page reads the strategy again. */
-async function colleague(api: ReturnType<typeof serveStrategy>, document: StrategyDocument) {
+async function colleague(api: ReturnType<typeof start>, document: StrategyDocument) {
   const reads = api.gets;
   api.stored = strategyRead(document, (api.stored?.row_version ?? 0) + 1);
   act(() => void window.dispatchEvent(new Event('visibilitychange')));
   await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
-  await settle(50);
+  await api.landed();
 }
 
 afterEach(() => {
@@ -486,15 +485,6 @@ describe('Copy for review', () => {
     start(ASTHMA, {canReview: false});
     const row = await section();
     expect(within(row).getByText('None')).toBeVisible();
-    noForm();
-    await press('Copy for review');
-    await waitFor(() => expect(write).toHaveBeenCalledWith(reviewText(ASTHMA, QUERY)));
-  });
-
-  it('a server before peer review offers no form, and copies', async () => {
-    const write = clipboard();
-    start(ASTHMA, {beforeReview: true});
-    await section();
     noForm();
     await press('Copy for review');
     await waitFor(() => expect(write).toHaveBeenCalledWith(reviewText(ASTHMA, QUERY)));
