@@ -101,7 +101,7 @@ class OverviewFacts:
     """Full texts that wait for the caller and have none."""
     conflicts: int
     undecided: int
-    """Records of both phases with no outcome yet, whoever they wait for."""
+    """Records of both phases with no outcome yet, whoever they wait for; see ``screening_must_start``."""
     in_scope: int
     """The reports that screening included."""
     outside: int
@@ -117,8 +117,10 @@ class OverviewFacts:
         return self.quality.templates == 0 and self.quality_tool_fits is False
 
     @property
-    def nothing_to_screen(self) -> bool:
-        return 0 < self.outside == self.live_references
+    def screening_must_start(self) -> bool:
+        """Nobody chose who decides, and not every record was selected outside prumo. ``undecided``
+        need not count the records that wait for it."""
+        return not self.screening_configured and not 0 < self.outside == self.live_references
 
     def all_published(self, stage: StageFacts) -> bool:
         return (
@@ -152,12 +154,11 @@ def _personal_work(f: OverviewFacts) -> OverviewNextAction | None:
 def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
     if f.total_references == 0:
         return _action("import_references")
-    starts_screening = not f.screening_configured and not f.nothing_to_screen
-    if not f.eligibility_planned and starts_screening:
+    if not f.eligibility_planned and f.screening_must_start:
         return _action("plan_eligibility")
     if f.duplicate_groups > 0:
         return _action("compare_duplicates", f.duplicate_groups)
-    if starts_screening:
+    if f.screening_must_start:
         return _action("set_up_screening")
     if f.missing_pdfs > 0:
         return _action("attach_missing_pdfs", f.missing_pdfs)
@@ -204,7 +205,8 @@ def _all_published(f: OverviewFacts) -> bool:
     no quality step."""
     stages = (f.extraction,) if f.no_quality_step else (f.extraction, f.quality)
     return (
-        f.undecided == 0
+        not f.screening_must_start
+        and f.undecided == 0
         and f.in_scope + f.outside > 0
         and all(f.all_published(stage) for stage in stages)
     )

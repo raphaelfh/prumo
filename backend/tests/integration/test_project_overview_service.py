@@ -616,6 +616,32 @@ async def test_what_was_selected_outside_prumo_is_done_before_reporting(
     assert await step(MANAGER) == await step(reviewer) == reporting
 
 
+async def test_reporting_is_not_next_while_screening_has_not_started(
+    db_session: AsyncSession,
+) -> None:
+    """Articles with extraction work keep a reviewer from starting it; what was selected outside
+    prumo and published does not finish the project."""
+    db = db_session
+    project_id = await make_project(db)
+    people = [await add_member(db, project_id, role) for role in ("reviewer", "consensus")]
+    outside = await _articles(db, project_id, 2)
+    for article in outside:
+        await _select(db, project_id, article)
+    for kind in (TemplateKind.EXTRACTION, TemplateKind.QUALITY_ASSESSMENT):
+        runs = await _runs_of(db, project_id, outside, kind)
+        await _move(db, runs, ExtractionRunStage.FINALIZED)
+
+    async def steps() -> list[str | None]:
+        actions = [(await _overview(db, user, project_id)).next_action for user in people]
+        return [action and action.label_key for action in actions]
+
+    assert await steps() == ["open_reporting"] * 2
+    [open_article] = await _articles(db, project_id, 1)
+    [run] = await _runs_of(db, project_id, [open_article], TemplateKind.EXTRACTION)
+    await answer_form(db, run)
+    assert await steps() == [None, None]
+
+
 async def test_what_a_colleague_did_on_an_article_selected_outside_prumo_changes_nothing_before_it_is_published(
     db_session: AsyncSession,
 ) -> None:

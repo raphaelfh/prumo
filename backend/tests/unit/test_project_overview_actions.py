@@ -343,3 +343,23 @@ def test_with_every_article_selected_outside_prumo_nobody_is_asked_to_start_scre
     f = replace(f, live_references=11)
     assert pick(f) == ("plan_eligibility", "?tab=protocol&section=eligibility", None)
     assert pick(replace(f, eligibility_planned=True)) == ("set_up_screening", _TA, None)
+
+
+def test_reporting_waits_for_screening_to_start_while_an_article_is_still_to_be_screened() -> None:
+    """Until somebody chose who decides, a project with such an article has records without an
+    outcome, also where ``undecided`` counts none for the caller."""
+    done = reports(published=2)
+    f = facts(
+        can_manage=False,
+        screening_configured=False,
+        live_references=7,
+        outside=2,
+        extraction=stage(outside=done),
+        quality=stage(outside=done),
+    )
+    assert pick(f) is None
+    assert pick(replace(f, can_review=False)) is None
+    assert pick(replace(f, can_manage=True)) == ("set_up_screening", _TA, None)
+    reporting = ("open_reporting", "?tab=prisma", 2)
+    assert pick(replace(f, screening_configured=True)) == reporting
+    assert pick(replace(f, live_references=2)) == reporting

@@ -39,7 +39,7 @@ viewer gets none.
 | `extract_reports` | manager, reviewer | an article of the review is not finished by the caller |
 | `choose_quality_tool` | manager | every article of the review has a published extraction, there is no quality tool, and prumo offers one for the type of review or nobody chose the type (`quality_tool_fits`) |
 | `publish_quality`, `assess_reports` | as for the extraction | the same, for the assessments |
-| `open_reporting` | manager, reviewer | every record has an outcome and every article of the review is published in both stages, or in extraction alone where prumo has no quality tool for the type of review and nobody chose another. It says how many published assessments have required questions without an answer |
+| `open_reporting` | manager, reviewer | screening does not have to start first (`set_up_screening`), every record has an outcome and every article of the review is published in both stages, or in extraction alone where prumo has no quality tool for the type of review and nobody chose another. It says how many published assessments have required questions without an answer |
 
 The articles of the review are the included ones and those selected outside prumo that screening did not
 exclude. In each stage the included ones come first; the step for the others says that they were selected outside prumo
