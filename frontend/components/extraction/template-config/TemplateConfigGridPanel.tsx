@@ -688,7 +688,7 @@ export function TemplateConfigGridPanel({
             every capability stays editable on narrow containers. */}
         {isNarrow ? (
           <Sheet open={inspector.sheetOpen && !diffSheetOpen} onOpenChange={inspector.setSheetOpen}>
-            <SheetContent side="right" size="narrow">
+            <SheetContent side="right" size="narrow" keepsText>
               <SheetHeader className="sr-only">
                 <SheetTitle>{t('extraction', 'inspectorSheetTitle')}</SheetTitle>
                 <SheetDescription>

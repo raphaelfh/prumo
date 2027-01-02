@@ -1,8 +1,9 @@
 /**
- * The one rule for typed text in a dialog: Escape, the browser's Back and a click outside ask before they
+ * The one rule for typed text in a dialog or a sheet: Escape, the browser's Back and a click outside ask before they
  * close a dialog that holds some. The corner button and Cancel say what they do, and do not ask.
  */
-import {useCallback, useEffect, useRef, useState, type FocusEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type ComponentPropsWithoutRef} from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 
 import {
   AlertDialog,
@@ -18,6 +19,7 @@ import {
 import {t} from '@/lib/copy';
 import {noteDialog} from '@/stores/leaveGuard';
 
+type ContentProps = ComponentPropsWithoutRef<typeof DialogPrimitive.Content>;
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
 const TEXT_TYPES = ['text', 'email', 'url', 'tel', 'number', 'password'];
@@ -27,8 +29,18 @@ const isTextField = (target: EventTarget): target is Field =>
   target instanceof HTMLTextAreaElement ||
   (target instanceof HTMLInputElement && TEXT_TYPES.includes(target.type) && target.getAttribute('role') !== 'combobox');
 
-/** `keepsText`: the dialog has the text again when it is opened next, or asks by itself. */
-export function useTypedText(keepsText: boolean) {
+interface Handlers {
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  onInteractOutside?: ContentProps['onInteractOutside'];
+  onFocusCapture?: ContentProps['onFocusCapture'];
+}
+
+/**
+ * For the content of a dialog or a sheet: spread `handlers` on it, after its own, and put
+ * `<TypedTextQuestion {...question} />` inside. `keepsText`: it has the text again when it is opened next, saves
+ * it as the person goes, or asks by itself.
+ */
+export function useTypedText(keepsText: boolean, {onEscapeKeyDown, onInteractOutside, onFocusCapture}: Handlers) {
   // Each field the person was in, with what stood there before.
   const before = useRef(new Map<Field, string>());
   const [asking, setAsking] = useState(false);
@@ -39,38 +51,52 @@ export function useTypedText(keepsText: boolean) {
   // Also where the text is kept: what outlives the dialog need not outlive the session.
   useEffect(() => noteDialog(holdsText), [holdsText]);
 
-  return {
-    asking,
-    setAsking,
-    noteField: ({target}: FocusEvent) => {
+  /** For the events that close a dialog by the way. */
+  const askFirst = (event: Event) => {
+    if (keepsText || event.defaultPrevented || !holdsText()) return;
+    event.preventDefault();
+    setAsking(true);
+  };
+
+  const handlers: Handlers = {
+    onEscapeKeyDown: (event) => {
+      onEscapeKeyDown?.(event);
+      askFirst(event);
+    },
+    onInteractOutside: (event) => {
+      onInteractOutside?.(event);
+      askFirst(event);
+    },
+    onFocusCapture: (event) => {
+      onFocusCapture?.(event);
+      const {target} = event;
       if (isTextField(target) && !before.current.has(target)) before.current.set(target, target.value);
     },
-    /** For the events that close a dialog by the way. */
-    askFirst: (event: Event) => {
-      if (keepsText || event.defaultPrevented || !holdsText()) return;
-      event.preventDefault();
-      setAsking(true);
-    },
   };
+  return {handlers, question: {open: asking, onOpenChange: setAsking}};
 }
 
-export function TypedTextQuestion({open, onOpenChange, onClose}: {open: boolean; onOpenChange: (open: boolean) => void; onClose: () => void}) {
+export function TypedTextQuestion({open, onOpenChange}: {open: boolean; onOpenChange: (open: boolean) => void}) {
+  const close = useRef<HTMLButtonElement>(null);
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('common', 'typedTitle')}</AlertDialogTitle>
-        </AlertDialogHeader>
-        <AlertDialogBody>
-          <AlertDialogDescription>{t('common', 'typedBody')}</AlertDialogDescription>
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('layout', 'leaveStay')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onClose}>
-            {t('common', 'typedClose')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <DialogPrimitive.Close ref={close} hidden />
+      <AlertDialog open={open} onOpenChange={onOpenChange}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('common', 'typedTitle')}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('common', 'typedBody')}</AlertDialogDescription>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('layout', 'leaveStay')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => close.current?.click()}>
+              {t('common', 'typedClose')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

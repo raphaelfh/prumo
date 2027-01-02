@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {describe, expect, it} from 'vitest';
 
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from './dialog';
+import {Sheet, SheetContent, SheetDescription, SheetTitle} from './sheet';
 
 function open(content: ReactElement) {
   render(<Dialog open>{content}</Dialog>);
@@ -99,19 +100,22 @@ describe('DialogContent frame', () => {
   });
 });
 
-describe('typed text and a dialog that closes', () => {
+describe.each([
+  ['dialog', {Root: Dialog, Content: DialogContent, Title: DialogTitle, Description: DialogDescription}],
+  ['sheet', {Root: Sheet, Content: SheetContent, Title: SheetTitle, Description: SheetDescription}],
+])('typed text and a %s that closes', (_kind, {Root, Content, Title, Description}) => {
   function Typing({keepsText, was = ''}: {keepsText?: boolean; was?: string}) {
     const [shown, setShown] = useState(true);
     const [text, setText] = useState(was);
     return (
-      <Dialog open={shown} onOpenChange={setShown}>
-        <DialogContent keepsText={keepsText}>
-          <DialogTitle>New section</DialogTitle>
-          <DialogDescription>D</DialogDescription>
+      <Root open={shown} onOpenChange={setShown}>
+        <Content keepsText={keepsText}>
+          <Title>New section</Title>
+          <Description>D</Description>
           <input aria-label="name" value={text} onChange={(event) => setText(event.target.value)} />
           <input aria-label="find" type="search" />
-        </DialogContent>
-      </Dialog>
+        </Content>
+      </Root>
     );
   }
   const dialog = () => screen.queryByRole('dialog', {name: 'New section', hidden: true});
