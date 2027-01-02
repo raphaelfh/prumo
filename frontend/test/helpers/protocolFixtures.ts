@@ -334,15 +334,18 @@ const apiSchemas = (
 ).components.schemas;
 const deref = (node: SchemaNode): SchemaNode => (node.$ref ? deref(apiSchemas[node.$ref.split('/').pop() as string]) : node);
 
+/** As Python's `len`: a character outside the basic plane is one, not two units. */
+const lengthOf = (text: string): number => [...text].length;
+
 /** What FastAPI refuses before the service runs: the bounds the schema declares, and U+0000. */
 function refused(value: unknown, node: SchemaNode, loc: (string | number)[]): {type: string; loc: (string | number)[]; msg: string}[] {
   const schema = deref(node);
   if (typeof value === 'string') {
     if (value.includes('\u0000')) return [{type: 'value_error', loc, msg: 'Strings must not contain the NUL character (U+0000)'}];
-    if (schema.maxLength !== undefined && value.length > schema.maxLength) {
+    if (schema.maxLength !== undefined && lengthOf(value) > schema.maxLength) {
       return [{type: 'string_too_long', loc, msg: `String should have at most ${schema.maxLength} characters`}];
     }
-    if (schema.minLength !== undefined && value.length < schema.minLength) {
+    if (schema.minLength !== undefined && lengthOf(value) < schema.minLength) {
       return [{type: 'string_too_short', loc, msg: `String should have at least ${schema.minLength} character`}];
     }
     return [];
@@ -369,7 +372,7 @@ function refused(value: unknown, node: SchemaNode, loc: (string | number)[]): {t
       ...(names ? refused(name, names, [...loc, name, '[key]']) : []),
       ...refused(child, entry, [...loc, name]),
     ]);
-    const size = Object.values(value as Record<string, {query: string}>).reduce((sum, {query}) => sum + query.length, 0);
+    const size = Object.values(value as Record<string, {query: string}>).reduce((sum, {query}) => sum + lengthOf(query), 0);
     if (own.length > 0 || size <= QUERIES_MAX) return own;
     return [{type: 'value_error', loc, msg: 'Value error, The queries hold at most 200,000 characters in all'}];
   }

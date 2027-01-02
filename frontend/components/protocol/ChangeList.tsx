@@ -293,14 +293,30 @@ function Side({name, lines}: {name: string; lines: string[]}) {
   );
 }
 
+interface ClashSidesProps {
+  fieldKey: ProtocolFieldKey;
+  theirs: FieldValue;
+  mine: FieldValue;
+  /** What each side is called, when not "Theirs" and "Yours". */
+  names?: {theirs: string; mine: string};
+  /** When the two stand side by side. */
+  columns?: string;
+}
+
 /** A field two people changed: two valid values to choose from, so neither is marked as removed or added. */
-export function ClashSides({fieldKey, theirs, mine}: {fieldKey: ProtocolFieldKey; theirs: FieldValue; mine: FieldValue}) {
+export function ClashSides({
+  fieldKey,
+  theirs,
+  mine,
+  names = {theirs: t('protocol', 'clashTheirs'), mine: t('protocol', 'clashYours')},
+  columns = '@[40rem]/view:grid-cols-2',
+}: ClashSidesProps) {
   const sides = sidesOf(fieldKey, theirs, mine);
   return (
     <div className="space-y-1.5">
-      <div className="grid gap-2 @[40rem]/view:grid-cols-2">
-        <Side name={t('protocol', 'clashTheirs')} lines={sides.theirs} />
-        <Side name={t('protocol', 'clashYours')} lines={sides.mine} />
+      <div className={cn('grid gap-2', columns)}>
+        <Side name={names.theirs} lines={sides.theirs} />
+        <Side name={names.mine} lines={sides.mine} />
       </div>
       {sides.common && <p className="text-muted-foreground">{sides.common}</p>}
     </div>

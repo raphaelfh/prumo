@@ -148,8 +148,14 @@ function headingNames(pubmed: string): string[] {
     // Without quotes the name is what stands after the last operator.
     const bare = () => before.split(/[()[\]"]/).at(-1)?.split(/\b(?:and|or|not)\s/i).at(-1) ?? '';
     const name = before.endsWith('"') ? before.slice(before.lastIndexOf('"', before.length - 2) + 1, -1) : bare();
-    return /^(?:humans?|animals?)$/i.test(name.trim()) ? [] : [name];
+    return /^(?:humans?|animals?)$/i.test(name.trim()) ? [] : [name.trim().toLowerCase()];
   });
+}
+
+/** By name: the converter can mark one heading more than once. */
+function headingsBecameWords(pubmed: string, marks: string[]): boolean {
+  const marked = new Set(marks.flatMap((mark) => headingNames(mark.replace(/^⟦not converted: |⟧$/g, ''))));
+  return headingNames(pubmed).some((name) => !marked.has(name));
 }
 
 interface QueryNotices {
@@ -172,7 +178,7 @@ export function noticesOf(entry: DatabaseQuery, target: Target | null, todaysBas
     changed: entry.base !== todaysBase,
     marks: marks.length,
     headings: (target && HEADINGS[target]?.(entry.query.replace(MARK, ' '))) ?? 0,
-    words: (target === 'scopus' || target === 'wos') && headingNames(pubmed).length > headingNames(marks.join(' ')).length,
+    words: (target === 'scopus' || target === 'wos') && headingsBecameWords(pubmed, marks),
   };
 }
 

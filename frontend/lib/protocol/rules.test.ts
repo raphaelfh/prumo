@@ -100,6 +100,22 @@ describe('protocol rules', () => {
       ]);
     });
 
+    it('counts characters as the server does, not the units of a JavaScript string', () => {
+      const wide = (n: number) => '\u{1D538}'.repeat(n);
+      expect(said({[wide(120)]: entry(wide(50_000), wide(32))})).toEqual([]);
+      expect(said(many(4, wide(50_000)))).toEqual([]);
+      expect(said({Embase: entry(wide(50_001))})).toEqual(['Embase: at most 50000 characters']);
+      expect(said({Embase: entry('a', wide(33))})).toEqual(['Embase: its link to the PubMed strategy holds at most 32 characters']);
+      // Cut between characters, never inside one.
+      expect(said({[wide(121)]: entry('a')})).toEqual([`${wide(40)}...: the name of a database holds 1 to 120 characters`]);
+      expect(said({...many(4, wide(50_000)), Embase: entry('a')})).toEqual([
+        'The strategies for other databases hold at most 200000 characters in all',
+      ]);
+      // Half a pair is one character, as Python reads it.
+      expect(said({Embase: entry('\uD835'.repeat(50_000))})).toEqual([]);
+      expect(said({Embase: entry('\uD835'.repeat(50_001))})).toEqual(['Embase: at most 50000 characters']);
+    });
+
     it('puts the error on the field, also for a name with dots, and only when it was edited', async () => {
       const over = {'a.b': entry('q'.repeat(50_001))};
       const read = protocolReadWith({[KEY]: over});

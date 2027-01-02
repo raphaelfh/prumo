@@ -266,6 +266,12 @@ describe('noticesOf', () => {
     expect(words('a[tiab] NOT "Letter"[mh]', 'a AND NOT ⟦not converted: "Letter"[mh]⟧')).toBe(false);
     expect(words('"Asthma"[mh] NOT "Letter"[mh]', 'a AND NOT ⟦not converted: "Letter"[mh]⟧')).toBe(true);
   });
+
+  it('a marked heading met twice does not hide another that became words', () => {
+    const twice = 'a AND NOT ⟦not converted: "Letter"[mh]⟧ AND NOT ⟦not converted: "Letter"[mh]⟧';
+    expect(words('"Asthma"[mh] NOT "Letter"[mh]', twice)).toBe(true);
+    expect(words('a[tiab] NOT "Letter"[mh] NOT letter [MeSH Terms]', 'a AND NOT ⟦not converted: "Letter"[mh]⟧')).toBe(false);
+  });
 });
 
 describe('labelledQueries', () => {
