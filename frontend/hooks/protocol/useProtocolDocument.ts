@@ -487,6 +487,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       const result = await forThisAccount(restoreProtocolVersion(projectId, number, shownBase));
       if (result.ok) {
         await land(result.data, {});
+        forgetCleared();
         return 'restored';
       }
       if (isStale(result.error)) {

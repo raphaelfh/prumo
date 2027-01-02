@@ -760,6 +760,17 @@ describe('a text cut from a tab', () => {
     expect(queries()).toEqual({Embase: entry(old.query, 'written')});
   });
 
+  it('a restore forgets it', async () => {
+    const {queries, doc, fake, colleagueSaves} = mountStrategy({values: values()});
+    const before = fake.versions();
+    await colleagueSaves({[DATABASE_QUERIES]: {Embase: old}} as never);
+    await open(/^Embase/);
+    await cut();
+    await act(async () => expect(await doc().restore(before, doc().ledger.read.base_version)).toBe('restored'));
+    await paste('by hand');
+    expect(queries()).toEqual({Embase: entry('by hand', 'written')});
+  });
+
   it('a read that brings a query to the tab forgets it', async () => {
     const {queries, colleagueSaves} = mountStrategy({values: values()});
     await open(/^Embase/);

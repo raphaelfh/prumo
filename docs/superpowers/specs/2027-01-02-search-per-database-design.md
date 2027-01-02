@@ -59,8 +59,8 @@ The converter is TypeScript, in the browser: it works on text not yet saved and 
 
 An API that does not announce the key (`undefined` in the read) gets the page as it was: no tabs, nothing sent.
 A rollback leaves the key stored and unread; merges keep it. **Order:** roll back the page before the API. With the API back first, a new page
-still open is refused when it saves this field, until it is reloaded. A restore made through an old page or an old API takes the queries
-away with the rest of that column; they can be recovered from the earlier version.
+still open is refused when it saves this field, until it is reloaded. A restore of a version from before this field takes the
+queries away, and an old page does not show that in its change list; they can be recovered from the version before it.
 
 ## 4. The page
 
@@ -95,7 +95,7 @@ marked "Not in your databases", with "Remove", which asks first. So no stored te
 - Typing turns `converted` into `edited`; clearing the box removes the entry.
 - **A text cut and pasted back keeps where it came from.** While the page is open it remembers the last entry cleared by hand in each
   tab. The next text in that tab is `edited`, with the old `base`, when the cleared entry was `converted` or `edited`; so an undo
-  does not lose "Not run on the site". It is forgotten on a save, on a discard and when the tab has an entry again. "Remove" is not remembered.
+  does not lose "Not run on the site". It is forgotten on a save, a discard or a restore, and when the tab has an entry again. "Remove" is not remembered.
 - Clearing the box of a database not in the list leaves its tab open, empty and with the cursor, until the person opens another tab or
   saves. Typing goes on in the same tab.
 - "Headings became words" is judged from today's PubMed text, not from the one that was converted: a known limit, when PubMed changed since.
@@ -172,7 +172,7 @@ or digit (a bullet, a dash) is not part of a phrase; a `*` glued to a word or to
 - **Not converted**, printed `⟦not converted: original⟧` in its place: dates, languages, publication types, subheadings,
   any other tag, proximity of more than two words, and, on a site without headings, headings inside what `NOT` removes
   (as words they would remove wanted records). The site refuses the mark, so it can never run unseen.
-- **Under `NOT`, nothing gets wider.** A part that would find more on the target than in PubMed is a mark there too, whole: on Embase, words with an
+- **Under `NOT`, these parts are a mark too, whole,** since they would find more on the target than in PubMed: on Embase, words with an
   apostrophe; on CENTRAL, truncated words with an apostrophe; on LILACS, `[ot]`, proximity, truncated phrases and truncated words with an apostrophe.
 
 ## 6. Errors and limits
