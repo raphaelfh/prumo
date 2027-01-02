@@ -9,9 +9,10 @@
  * when it lands) dispatches through `moveFieldWithUndo`, so exactly one
  * step reaches the slot per gesture.
  *
- * The step is pushed only when the record's `settled` resolves true —
- * never before the write. A failed write already error-toasts through
- * the T1 mutation hooks; arming Undo first would double-toast a failure.
+ * What is pushed is the edit on its way: it resolves to its step only when
+ * the record's `settled` resolves true — never before the write. A failed
+ * write already error-toasts through the T1 mutation hooks; arming Undo
+ * first would double-toast a failure.
  *
  * A step re-enters through the RAW dispatcher, NOT this wrapper: an undo
  * is not a new undoable, so reverting pushes nothing while still
@@ -24,7 +25,7 @@
  * a gentle info toast and empties the slot instead of dispatching against
  * a ghost.
  */
-import {useEffect, useRef} from 'react';
+import {useLayoutEffect, useRef} from 'react';
 import {toast} from 'sonner';
 
 import {t} from '@/lib/copy';
@@ -95,16 +96,17 @@ export function useStructuralUndo(args: {
   history: StructuralHistory;
 }): {
   moveFieldWithUndo: StructuralMoveDispatcher;
-  deleteFieldWithUndo: (field: GridField) => Promise<void>;
+  deleteFieldWithUndo: (field: GridField) => void;
   /** Saves the edits in order, as ONE step named after `label`. */
-  editFieldsWithUndo: (edits: readonly FieldEdit[], label: string) => Promise<void>;
+  editFieldsWithUndo: (edits: readonly FieldEdit[], label: string) => void;
 } {
   const {tree, moveFieldTo, saveFields, deleteField, restoreField, history} = args;
   // The Undo click lands SECONDS after the gesture: resolve the field and
   // the dispatcher from the LATEST render, never the gesture-time closure
-  // (a stale dispatcher would plan from a stale tree).
+  // (a stale dispatcher would plan from a stale tree). Set before a control
+  // that left the page in the same render saves what it held.
   const latest = useRef<LatestRef>({tree, moveFieldTo, saveFields, restoreField, deleteField});
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = {tree, moveFieldTo, saveFields, restoreField, deleteField};
   });
 
@@ -113,9 +115,7 @@ export function useStructuralUndo(args: {
     if (!record) return record;
     const {from, to} = record;
     const step = moveStep(latest, field.id, field.label, from, to);
-    void record.settled.then((ok) => {
-      if (ok) history.push(step);
-    });
+    history.push(record.settled.then((ok) => (ok ? step : null)));
     return record;
   };
 
@@ -138,26 +138,21 @@ export function useStructuralUndo(args: {
    * would have refused. The delete runs through the SAME step a Redo
    * would, so the write itself exists in one place.
    */
-  const deleteFieldWithUndo = async (field: GridField): Promise<void> => {
+  const deleteFieldWithUndo = (field: GridField): void => {
     if (!deleteField) return;
     const origin = locateField(latest.current.tree, field.id);
     if (!origin) {
       // Nothing to put back into — delete, offer no Undo.
-      await deleteField(field.id);
+      void deleteField(field.id);
       return;
     }
-    const undoStep = await deleteStep(latest, field, origin).apply();
-    if (undoStep) history.push(undoStep);
+    history.push(deleteStep(latest, field, origin).apply());
   };
 
-  const editFieldsWithUndo = async (
-    edits: readonly FieldEdit[],
-    label: string,
-  ): Promise<void> => {
-    const undoStep = await editStep(latest, edits, label).apply();
+  const editFieldsWithUndo = (edits: readonly FieldEdit[], label: string): void => {
     // A new type also takes the options or units away: that is said.
     const quiet = !edits.some(({updates}) => 'field_type' in updates);
-    if (undoStep) history.push(undoStep, {quiet});
+    history.push(editStep(latest, edits, label).apply(), {quiet});
   };
 
   return {moveFieldWithUndo, deleteFieldWithUndo, editFieldsWithUndo};

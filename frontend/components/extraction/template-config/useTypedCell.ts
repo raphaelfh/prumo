@@ -5,7 +5,7 @@
  * session and, unless the control saves as it goes (`savedOnExit`), another page. A question on screen is not
  * a way of leaving the control.
  */
-import {useEffect, useRef, type FocusEvent} from 'react';
+import {useEffect, useRef, type FocusEvent, type RefObject} from 'react';
 
 import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 
@@ -32,7 +32,8 @@ export function useTypedCell(
     },
     [],
   );
-  useLeaveGuard(typed, () => savedOnExit, {
+  useLeaveGuard(typed, () => false, {
+    savesAsItGoes: savedOnExit,
     // *Leave without saving*: the page goes, and the text with it.
     confirmed: () => {
       given.current = true;
@@ -47,6 +48,30 @@ export function useTypedCell(
       if (relatedTarget?.closest('[role="alertdialog"]')) return;
       settle();
       commit('blur');
+    },
+  };
+}
+
+/**
+ * The box that adds to a list, with the buttons beside it: what waits in it is entered once the focus is on
+ * none of them, so before anything else can act on the question.
+ */
+export function useAddBox(
+  text: string,
+  add: () => void,
+): {
+  onBlur: (event: FocusEvent) => void;
+  /** What one of the buttons opens elsewhere on the page. */
+  opened: RefObject<HTMLDivElement | null>;
+} {
+  const opened = useRef<HTMLDivElement>(null);
+  const isTyped = text.trim() !== '';
+  const {onBlur} = useTypedCell(isTyped, add);
+  return {
+    opened,
+    onBlur: (event) => {
+      const isBeside = [event.currentTarget, opened.current].some((part) => part?.contains(event.relatedTarget));
+      if (isTyped && !isBeside) onBlur(event);
     },
   };
 }

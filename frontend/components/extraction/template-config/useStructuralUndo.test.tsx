@@ -187,7 +187,7 @@ describe('useStructuralUndo — hook contract', () => {
     expect(toast).toHaveBeenCalledTimes(1);
     const {message, data} = toastCall();
     expect(message).toBe('Moved Beta');
-    expect(data.id).toBe(STRUCTURAL_UNDO_TOAST_ID);
+    expect(data.id).toContain(STRUCTURAL_UNDO_TOAST_ID);
     expect(data.duration).toBe(6000);
     expect(data.action?.label).toBe('Undo');
   });
@@ -208,8 +208,8 @@ describe('useStructuralUndo — hook contract', () => {
     result.current.moveFieldWithUndo(mustField(treeOf(baseFields), 'f3'), 'sec2', 0);
     await flush();
     expect(toast).toHaveBeenCalledTimes(2);
-    expect(toastCall(0).data.id).toBe(STRUCTURAL_UNDO_TOAST_ID);
-    expect(toastCall(1).data.id).toBe(STRUCTURAL_UNDO_TOAST_ID);
+    expect(toastCall(0).data.id).toContain(STRUCTURAL_UNDO_TOAST_ID);
+    expect(toastCall(1).data.id).toBe(toastCall(0).data.id);
   });
 
   it('undo re-dispatches the RAW dispatcher: from-slot + the CURRENT field by id, no second toast', async () => {
@@ -294,6 +294,8 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useReorderTemplateFields>);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
     confirmStructure: async () => undefined,
+    readStructure: () => undefined,
+    isListed: () => true,
     invalidateStructure: vi.fn(async () => undefined),
     invalidateAll: vi.fn(async () => undefined),
     invalidateAfterDiscard: vi.fn(async () => undefined),
@@ -362,7 +364,7 @@ describe('TemplateConfigGridPanel — undo wiring', () => {
     chord(beta, 'ArrowDown');
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toastCall().message).toBe('Moved Beta');
-    expect(toastCall().data.id).toBe(STRUCTURAL_UNDO_TOAST_ID);
+    expect(toastCall().data.id).toContain(STRUCTURAL_UNDO_TOAST_ID);
   });
 
   it('the combobox chokepoint arms the same single-slot toast', async () => {
@@ -372,7 +374,7 @@ describe('TemplateConfigGridPanel — undo wiring', () => {
     await user.selectOptions(screen.getByLabelText('Section'), 'sec2');
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toastCall().message).toBe('Moved Beta');
-    expect(toastCall().data.id).toBe(STRUCTURAL_UNDO_TOAST_ID);
+    expect(toastCall().data.id).toContain(STRUCTURAL_UNDO_TOAST_ID);
   });
 
   it('a failed write arms no undo toast', async () => {
@@ -563,7 +565,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
     expect(toast).toHaveBeenCalledTimes(1);
     const {message, data} = toastCall();
     expect(message).toBe('Deleted Beta');
-    expect(data.id).toBe(STRUCTURAL_UNDO_TOAST_ID);
+    expect(data.id).toContain(STRUCTURAL_UNDO_TOAST_ID);
     expect(data.duration).toBe(6000);
   });
 
@@ -665,7 +667,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
     // Both toasts share the one id, so sonner replaced the first.
     expect(toast).toHaveBeenCalledTimes(2);
     for (const call of vi.mocked(toast).mock.calls) {
-      expect((call[1] as {id?: string}).id).toBe(STRUCTURAL_UNDO_TOAST_ID);
+      expect((call[1] as {id?: string}).id).toContain(STRUCTURAL_UNDO_TOAST_ID);
     }
     // The LAST toast is the delete: it replaced the move's slot.
     expect(toastCall(1).message).toBe('Deleted Beta');

@@ -25,6 +25,8 @@ export interface GuardedPage {
   save: () => Promise<SaveOutcome>;
   /** Is it about to save what it holds without being asked? */
   savesItself: () => boolean;
+  /** Does it save as it goes? Then another page asks nothing about it. */
+  savesAsItGoes: () => boolean;
 }
 
 export interface WaitingExit {

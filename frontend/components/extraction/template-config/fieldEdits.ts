@@ -21,6 +21,12 @@ export function typeChangeUpdates(fieldType: string): ExtractionFieldUpdate {
   };
 }
 
+/** Whether a question of this type has what `updates` writes: options only a choice, units only a number. */
+export function fitsType(fieldType: string, updates: ExtractionFieldUpdate): boolean {
+  const cleared = new Map<string, unknown>(Object.entries(typeChangeUpdates(updates.field_type ?? fieldType)));
+  return Object.entries(updates).every(([column, value]) => !cleared.has(column) || cleared.get(column) === value);
+}
+
 /** What each column a question's edits can write holds now. */
 function columnsOf(field: GridField) {
   return {

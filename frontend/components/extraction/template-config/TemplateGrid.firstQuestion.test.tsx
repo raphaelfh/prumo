@@ -31,7 +31,7 @@ const question = (id: string, fieldType: string, options: string[] | null) => ({
   sort_order: 1,
 });
 
-const REFUSED = {clientKey: 'k1', sectionId: 'sec', label: 'Country', changes: {}, reason: 'No connection.'};
+const REFUSED = {clientKey: 'k1', sectionId: 'sec', label: 'Country', firstLabel: 'Country', changes: {}, reason: 'No connection.'};
 
 function renderGrid(
   sections: GridSection[],
