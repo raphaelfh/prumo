@@ -1,9 +1,17 @@
-import {useId, useState} from 'react';
+import {Fragment, useId, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 import type {FieldChange} from '@/lib/protocol/changes';
+import {
+  changeInWords,
+  entryOf,
+  labelledQueries,
+  queriesIn,
+  queryLabel,
+  type DatabaseQuery,
+} from '@/lib/protocol/databaseQueries';
 import {
   fieldLabel,
   listItems,
@@ -113,6 +121,40 @@ function stageDifferences(a: FieldValue, b: FieldValue): {phase: string; from: s
     }));
 }
 
+/** A database with its query as one text, as the Word file prints it. */
+const queryText = (name: string, entry: DatabaseQuery): string => `${queryLabel(name, entry)}:\n${entry.query}`;
+
+/** Every database of two maps by name, with its query on each side. */
+function queryPairs(a: FieldValue, b: FieldValue) {
+  const [was, will] = [queriesIn(a), queriesIn(b)];
+  return [...new Set([...Object.keys(was), ...Object.keys(will)])].sort().map((name) => {
+    const [from, to] = [entryOf(was, name), entryOf(will, name)];
+    const same = from?.query === to?.query && from?.state === to?.state && from?.base === to?.base;
+    return {name, from, to, same, words: from && to ? changeInWords(name, from, to) : null};
+  });
+}
+
+function QueryChanges({before, after}: {before: FieldValue; after: FieldValue}) {
+  const differ = queryPairs(before, after).filter(({same}) => !same);
+  if (differ.length > 0) {
+    return differ.map(({name, from, to, words}) =>
+      words ? (
+        <p key={name}>{words}</p>
+      ) : (
+        <Fragment key={name}>
+          {from && <Removed>{queryText(name, from)}</Removed>}
+          {to && <Added>{queryText(name, to)}</Added>}
+        </Fragment>
+      ),
+    );
+  }
+  const stand = labelledQueries(queriesIn(after));
+  if (stand.length === 0) return <Kept />;
+  return stand.map(([label, query]) => (
+    <p key={label} className="whitespace-pre-wrap break-words">{`${label}:\n${query}`}</p>
+  ));
+}
+
 const Kept = () => <p className="text-muted-foreground">{t('protocol', 'changeKept')}</p>;
 
 function Change({change}: {change: FieldChange}) {
@@ -130,6 +172,7 @@ function Change({change}: {change: FieldChange}) {
       </>
     );
   }
+  if (control === 'queries') return <QueryChanges before={change.before} after={change.after} />;
   if (Array.isArray(change.before) && Array.isArray(change.after)) {
     const before = change.before;
     const after = change.after;
@@ -190,15 +233,31 @@ export function ChangeList({
 interface Sides {
   theirs: string[];
   mine: string[];
-  /** Said under both: what the two lists have in common, or that only their order differs. */
+  /** Said under both: what the two have in common, or how they differ when both read the same. */
   common?: string;
 }
 
-/** What to read on each side: for a list or the stage only where they differ, for anything else the value. */
+/** What to read on each side: for a list, the stage or the queries only where they differ, for anything else the value. */
 function sidesOf(key: ProtocolFieldKey, theirs: FieldValue, mine: FieldValue): Sides {
   if (PROTOCOL_FIELDS[key].control === 'stage') {
     const phases = stageDifferences(theirs, mine);
     return {theirs: phases.map(({phase, from}) => `${phase}: ${from}`), mine: phases.map(({phase, to}) => `${phase}: ${to}`)};
+  }
+  if (PROTOCOL_FIELDS[key].control === 'queries') {
+    const pairs = queryPairs(theirs, mine);
+    const differ = pairs.filter(({same}) => !same);
+    const side = (name: string, entry?: DatabaseQuery) => (entry ? queryText(name, entry) : fillCopy(t('protocol', 'queryNone'), {name}));
+    const equal = pairs.filter(({same}) => same).map(({name}) => name);
+    const common = [
+      // The state is in the label of each side; the base alone is on neither.
+      ...differ.flatMap(({from, to, words}) => (words && from?.state === to?.state ? [words] : [])),
+      ...(equal.length > 0 ? [fillCopy(t('protocol', 'querySame'), {names: equal.join(', ')})] : []),
+    ];
+    return {
+      theirs: differ.map(({name, from}) => side(name, from)),
+      mine: differ.map(({name, to}) => side(name, to)),
+      common: common.join(' ') || undefined,
+    };
   }
   if (Array.isArray(theirs) && Array.isArray(mine)) {
     const [left, right] = [listItems(theirs), listItems(mine)];

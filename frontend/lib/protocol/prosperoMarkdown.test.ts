@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {protocolReadWith, protocolRead, readBeforeTexts, sampleValue} from '@/test/helpers/protocolFixtures';
+import {protocolReadWith, protocolRead, readBeforeQueries, readBeforeTexts, sampleValue} from '@/test/helpers/protocolFixtures';
 import {REVIEW_TYPES} from '@/types/project';
 
 import {PROTOCOL_FIELDS, type FieldValue, type ProtocolFieldKey} from './fields';
@@ -29,7 +29,12 @@ describe('prosperoMarkdown', () => {
       else if (control === 'status') expect(text, key).toContain('Ongoing');
       else if (control === 'stage') expect(text, key).toMatch(/\| Pilot work \| Completed \|/);
       else if (control === 'switch') expect(text, key).toContain('Living systematic review:** Yes');
-      else expect(text, key).toContain(value as string);
+      else if (control === 'queries') {
+        for (const [name, {query}] of Object.entries(value as Record<string, {query: string}>)) {
+          expect(text, key).toContain(name);
+          expect(text, key).toContain(query);
+        }
+      } else expect(text, key).toContain(value as string);
     }
     for (const label of Object.values(LABELS)) expect(text).toContain(label);
   });
@@ -48,6 +53,34 @@ describe('prosperoMarkdown', () => {
     expect(text.startsWith('# My project\n')).toBe(true);
     expect(text).toContain('| Pilot work | Not started |');
     expect(text).toContain('_Not specified_');
+  });
+
+  it('writes the query of each database after the search strategy, by name, with where it came from', () => {
+    const entry = (query: string, state = 'written', base = '') => ({query, state, base});
+    const long = `${'x'.repeat(49_990)} the end`;
+    const written = protocolReadWith({
+      search_strategy: 'asthma[tiab]',
+      'protocol_metadata.database_queries': {
+        Scopus: entry('TITLE-ABS-KEY(asthma)', 'edited', 'f1'),
+        'My\nbase': entry(long),
+        Embase: entry('asthma:ti,ab,kw\n# Injected', 'converted', 'f1'),
+      },
+    });
+    expect(prosperoMarkdown(written.document, LABELS, 'P')).toContain(
+      [
+        '### Search strategy\n\nasthma[tiab]',
+        '#### Embase (converted from PubMed, not run on the site)\n\nasthma:ti,ab,kw\n\\# Injected',
+        `#### My base\n\n${long}`,
+        '#### Scopus (converted from PubMed, then edited, not run on the site)\n\nTITLE-ABS-KEY(asthma)',
+        '### Other study identification methods',
+      ].join('\n\n'),
+    );
+  });
+
+  it('writes nothing of the other databases when none has a query, or the API has no such key', () => {
+    const none = prosperoMarkdown(protocolReadWith({search_strategy: 'a'}).document, LABELS, 'P');
+    expect(none).toContain('### Search strategy\n\na\n\n### Other study identification methods');
+    expect(prosperoMarkdown(readBeforeQueries(protocolReadWith({search_strategy: 'a'})).document, LABELS, 'P')).toBe(none);
   });
 
   it('writes the planned use of AI when there is one, and no heading when there is none or no key', () => {

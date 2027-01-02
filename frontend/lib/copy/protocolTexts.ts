@@ -32,7 +32,6 @@ export const protocolTexts = {
     synDescribe: 'Describe only',
     synMap: 'Map the evidence',
     synThematic: 'Thematic synthesis',
-    dbUsual: 'Usual databases',
     dbShort: 'Shortcut: two databases',
 
     selectTwoText: 'Two reviewers will screen titles and abstracts, and then full texts, independently against the eligibility criteria. They will settle disagreements by discussion or, if needed, with [a third reviewer]. The reason for each exclusion at full text will be recorded.',

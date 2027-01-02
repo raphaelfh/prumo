@@ -3,7 +3,7 @@
  * compared, counted and written. Pure; the page's state is built on these.
  *
  * A field's key is its path in `ProtocolDocument`, and also the name RHF reads it by.
- * Lists and the review stage are one value each: always replaced whole.
+ * Lists, the review stage and the queries by database are one value each: always replaced whole.
  */
 import {t} from '@/lib/copy';
 import type {ProtocolFieldsCopyKey} from '@/lib/copy/protocolFields';
@@ -29,7 +29,7 @@ type LeafPaths<V, P extends string> = V extends Leaf
 
 /** Every leaf path of the document. A new field on the server fails the typecheck until it has a place here. */
 export type ProtocolFieldKey = LeafPaths<ProtocolDocument, ''>;
-export type FieldValue = string | boolean | string[] | Record<string, string> | null;
+export type FieldValue = string | boolean | string[] | Record<string, string> | Record<string, Record<string, string>> | null;
 export type ProtocolSectionId = 'question' | 'eligibility' | 'searches' | 'methods' | 'registration';
 export type SlotKey =
   | 'population'
@@ -50,7 +50,8 @@ export type FieldControl =
   | 'switch'
   | 'reviewType'
   | 'status'
-  | 'stage';
+  | 'stage'
+  | 'queries';
 
 export interface FieldSpec {
   section: ProtocolSectionId;
@@ -182,6 +183,9 @@ export const PROTOCOL_FIELDS: Record<ProtocolFieldKey, FieldSpec> = {
   'protocol_metadata.additional_info': field('registration', 'prose', 'additionalInfoLabel', 'additionalInfoAsk', rare),
 };
 
+/** The query of each database other than PubMed, by name: one value, as the names hold dots. */
+export const DATABASE_QUERIES = 'protocol_metadata.database_queries' satisfies ProtocolFieldKey;
+
 /** Every field in page order: the one place the order is read from. */
 export const PROTOCOL_KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 
@@ -203,6 +207,8 @@ function emptyValue(control: FieldControl): FieldValue {
       return null;
     case 'stage':
       return notStartedStage();
+    case 'queries':
+      return {};
     default:
       return '';
   }
@@ -223,9 +229,24 @@ export function readValue(document: ProtocolDocument, key: ProtocolFieldKey): Fi
 /** The one rule for a list as it is stored: items stripped, blank ones dropped. */
 export const listItems = (items: string[]): string[] => items.map((item) => item.trim()).filter(Boolean);
 
+/** The same names, each with the same texts; the order of the keys says nothing. */
+function sameEntries(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => {
+      if (!Object.hasOwn(b, name)) return false;
+      const [left, right] = [a[name], b[name]];
+      if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return left === right;
+      return sameEntries(left as Record<string, unknown>, right as Record<string, unknown>);
+    })
+  );
+}
+
 /**
  * Equal as the server stores it (`canonical_value`): list items stripped and blank ones dropped, a
- * PICOTS slot description stripped, the stage's key order ignored; every other text exactly.
+ * PICOTS slot description stripped, the key order of the stage and of the queries by database
+ * ignored; every other text exactly.
  * `key` says which field the values are of.
  */
 export function sameValue(a: FieldValue, b: FieldValue, key?: ProtocolFieldKey): boolean {
@@ -239,19 +260,22 @@ export function sameValue(a: FieldValue, b: FieldValue, key?: ProtocolFieldKey):
     return left.length === right.length && left.every((item, index) => item === right[index]);
   }
   if (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    if (spec?.control === 'queries') return sameEntries(a, b);
     const names = new Set([...Object.keys(a), ...Object.keys(b)]);
     return [...names].every((name) => (a[name] ?? NOT_STARTED) === (b[name] ?? NOT_STARTED));
   }
   return a === b;
 }
 
-/** How much a value holds, for a need's minimum: filled text 1, non-blank list items, true 1, a started stage 1. */
+/** How much a value holds, for a need's minimum: filled text 1, non-blank list items, true 1, a started stage 1, the queries by database. */
 export function contentCount(value: FieldValue): number {
   if (typeof value === 'string') return value.trim() ? 1 : 0;
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (Array.isArray(value)) return listItems(value).length;
   if (value !== null && typeof value === 'object') {
-    return Object.values(value).some((state) => state !== NOT_STARTED) ? 1 : 0;
+    const held: unknown[] = Object.values(value);
+    const entries = held.filter((entry) => typeof entry === 'object').length;
+    return entries || (held.some((state) => state !== NOT_STARTED) ? 1 : 0);
   }
   return 0;
 }
@@ -267,15 +291,12 @@ function setPath(target: Record<string, unknown>, key: string, value: unknown): 
   node[leaf] = value;
 }
 
-const copyOf = (value: FieldValue): FieldValue =>
-  Array.isArray(value) ? [...value] : value !== null && typeof value === 'object' ? {...value} : value;
-
 /** The document with the edits laid over it. The document given is not touched. */
 export function applyEdits(document: ProtocolDocument, edits: Edits): ProtocolDocument {
   const result = structuredClone(document) as unknown as Record<string, unknown>;
   for (const key of PROTOCOL_KEYS) {
     const value = edits[key];
-    if (value !== undefined) setPath(result, key, copyOf(value));
+    if (value !== undefined) setPath(result, key, structuredClone(value));
   }
   return result as unknown as ProtocolDocument;
 }
@@ -290,13 +311,13 @@ export function editsOf(values: ProtocolDocument, read: ProtocolRead): Edits {
   return edits;
 }
 
-/** The nested body of a save: edited leaves only, lists as they are stored, the stage whole. */
+/** The nested body of a save: edited leaves only, lists as they are stored, the stage and the queries whole. */
 export function fieldsOf(edits: Edits): ProtocolFieldsWrite {
   const body: Record<string, unknown> = {};
   for (const key of PROTOCOL_KEYS) {
     const value = edits[key];
     if (value === undefined) continue;
-    setPath(body, key, Array.isArray(value) ? listItems(value) : copyOf(value));
+    setPath(body, key, Array.isArray(value) ? listItems(value) : structuredClone(value));
   }
   // The generated type marks the leaves with a default as required; the server takes any subset.
   return body as unknown as ProtocolFieldsWrite;

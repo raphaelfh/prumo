@@ -16,12 +16,12 @@ const OTHER_SOURCES: ProtocolFieldKey = 'protocol_metadata.other_id_methods';
 const ITEM = 'flex-col items-start justify-center text-[13px] [@media(pointer:coarse)]:min-h-11';
 
 /** What was added to Databases; a text put into a text field needs no word. */
-function tellAdded(added: string[], otherToo: boolean, shortcut: boolean, listed: string[]) {
+function tellAdded(added: string[], otherToo: boolean, listed: string[]) {
   const names = {items: added.join(', ')};
   const message = !added.length
     ? t('protocolTexts', 'addedOther')
     : fillCopy(t('protocolTexts', otherToo ? 'addedItemsAndOther' : 'addedItems'), names);
-  const more = shortcut && listItems(listed).length > 2;
+  const more = listItems(listed).length > 2;
   toast.success(message, more ? {description: t('protocolTexts', 'moreThanTwo')} : undefined);
 }
 
@@ -44,7 +44,7 @@ export function StartingTextMenu({doc, fieldKey, label}: {doc: ProtocolDocumentA
     writeFields(doc, Object.entries(edits) as [ProtocolFieldKey, FieldValue][]);
     if (option.items) {
       const listed = readValue(doc.form.getValues(), fieldKey) as string[];
-      tellAdded(added, OTHER_SOURCES in edits, Boolean(option.text), listed);
+      tellAdded(added, OTHER_SOURCES in edits, listed);
     }
     if (select) after.current = () => goTo(select.key, select.range);
   };

@@ -8,6 +8,7 @@ import type {Resolver} from 'react-hook-form';
 import {z} from 'zod';
 
 import {t} from '@/lib/copy';
+import type {ProtocolFieldsCopyKey} from '@/lib/copy/protocolFields';
 import {
   editsOf,
   listItems,
@@ -119,6 +120,28 @@ function listRule({items, item}: ListBound): z.ZodType {
   });
 }
 
+/** The queries by database. No schema declares `inAll`: the API checks the sum by itself. */
+const QUERIES = {entries: 20, name: 120, query: 50_000, base: 32, inAll: 200_000} as const;
+
+// As for a list: each message names its database and lands on the field, whose names hold dots.
+const queriesRule = z.custom<Record<string, {query: string; base: string}>>().superRefine((queries, ctx) => {
+  const say = (key: ProtocolFieldsCopyKey, values: Record<string, string | number>) =>
+    ctx.addIssue({code: 'custom', message: fillCopy(t('protocolFields', key), values)});
+  const all = Object.entries(queries);
+  if (all.length > QUERIES.entries) say('limitQueries', {n: QUERIES.entries});
+  for (const [name, {query, base}] of all) {
+    if (!name || name.length > QUERIES.name) {
+      say('limitQueryName', {name: name.length > 40 ? `${name.slice(0, 40)}...` : name, n: QUERIES.name});
+    }
+    if (!query) say('queryEmpty', {name});
+    if (query.length > QUERIES.query) say('limitQueryCharacters', {name, n: QUERIES.query});
+    if (base.length > QUERIES.base) say('limitQueryBase', {name, n: QUERIES.base});
+    if (hasNul(name) || hasNul(query) || hasNul(base)) say('queryNullCharacter', {name});
+  }
+  const size = all.reduce((sum, [, {query}]) => sum + query.length, 0);
+  if (size > QUERIES.inAll) say('limitQueriesCharacters', {n: QUERIES.inAll});
+});
+
 function ruleOf(key: ProtocolFieldKey): z.ZodType {
   switch (PROTOCOL_FIELDS[key].control) {
     case 'tags':
@@ -130,6 +153,8 @@ function ruleOf(key: ProtocolFieldKey): z.ZodType {
       return z.record(z.string(), z.string());
     case 'reviewType':
       return z.string().nullable();
+    case 'queries':
+      return queriesRule;
     default:
       return textRule(TEXT[key]);
   }

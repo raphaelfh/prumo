@@ -14,6 +14,12 @@ export function announcesTexts(read: ProtocolRead): boolean {
   return metadata?.planned_ai_use !== undefined;
 }
 
+/** An API without the queries by database refuses them: no tab is drawn, so none is ever sent. */
+export function announcesQueries(read: ProtocolRead): boolean {
+  const metadata: {database_queries?: unknown} | undefined = read.document.protocol_metadata;
+  return metadata?.database_queries !== undefined;
+}
+
 /** "Scoping review" is offered only to an API that knows it. */
 export function offersType(read: ProtocolRead, type: string): boolean {
   return type !== 'scoping' || announcesFrames(read);

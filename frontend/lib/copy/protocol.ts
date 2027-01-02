@@ -63,6 +63,14 @@ export const protocol = {
     clashNothingElse: 'Nothing else',
     clashShared: 'In both lists: {{n}}',
     clashOrder: 'The same items in another order',
+    // The queries by database: the words of the Word file (protocol_labels.py).
+    queryConverted: 'converted from PubMed, not run on the site',
+    queryEdited: 'converted from PubMed, then edited, not run on the site',
+    queryWritten: 'written by hand',
+    queryRebased: '{{name}}: same text, kept for a changed PubMed strategy.',
+    queryRestated: '{{name}}: same text, now {{state}}.',
+    queryNone: '{{name}}: no strategy',
+    querySame: 'The same on both sides: {{names}}',
     // After a refused save Keep mine sends it again; for a clash the page found by itself it only settles the choice.
     clashChoicesRefused: 'Load latest uses their text in these fields. Keep mine saves yours over it.',
     clashChoicesFound: 'Load latest uses their text in these fields. Keep mine keeps yours: it is stored when you save.',

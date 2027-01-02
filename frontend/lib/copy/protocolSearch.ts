@@ -80,4 +80,6 @@ export const protocolSearch = {
     openSearch: 'Open Search',
     sameWorking: 'Same as the working strategy',
     differentWorking: 'Different from the working strategy',
+    convertUnreadable: 'Could not read the PubMed strategy near "{{near}}". Nothing was changed.',
+    convertRefused: 'Nothing was converted. {{reason}}.',
 } as const;

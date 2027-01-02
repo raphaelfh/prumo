@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {startingTexts} from '@/lib/protocol/startingTexts';
+import {startingTexts, usualDatabases} from '@/lib/protocol/startingTexts';
 import {namesHeldIn, sourceOfName} from './sourceNames';
 
 const TYPES = ['', 'interventional', 'predictive_model', 'diagnostic', 'prognostic', 'qualitative', 'scoping', 'other'];
@@ -21,9 +21,10 @@ const SUGGESTED = new Map<string, object>([
 describe('sourceOfName', () => {
   it('every name the protocol suggests', () => {
     const names = new Set(
-      TYPES.flatMap((type) =>
-        startingTexts('protocol_metadata.databases', type).options.flatMap((option) => option.items ?? []),
-      ),
+      TYPES.flatMap((type) => [
+        ...usualDatabases(type).items,
+        ...startingTexts('protocol_metadata.databases', type).options.flatMap((option) => option.items ?? []),
+      ]),
     );
     // A name missing in the table, or one no longer suggested, fails here.
     expect([...names].sort()).toEqual([...SUGGESTED.keys()].sort());

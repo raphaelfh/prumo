@@ -42,6 +42,8 @@ function emptyOf(key: ProtocolFieldKey): FieldValue {
       return null;
     case 'stage':
       return stage();
+    case 'queries':
+      return {};
     default:
       return '';
   }
@@ -61,6 +63,11 @@ export function sampleValue(key: ProtocolFieldKey): FieldValue {
       return 'ongoing';
     case 'stage':
       return stage({pilot: 'completed', searching: 'started'});
+    case 'queries':
+      return {
+        Embase: {query: `'text of ${key}':ti,ab,kw`, state: 'converted', base: 'f1'},
+        CINAHL: {query: `TI text of ${key}`, state: 'written', base: ''},
+      };
     case 'email':
       return 'ana@example.org';
     case 'url':
@@ -198,9 +205,16 @@ export function readBeforeTexts(read: ProtocolRead = protocolRead()): ProtocolRe
   return {...read, document: {...read.document, protocol_metadata: metadata}} as ProtocolRead;
 }
 
-/** What the previous API answers: its 21 needs, neither of the keys that announce the frames, no marks, no Word file and no planned use of AI. */
+/** A read of the API before the queries by database: its document has no such key. */
+export function readBeforeQueries(read: ProtocolRead = protocolRead()): ProtocolRead {
+  const metadata: Record<string, unknown> = {...read.document.protocol_metadata};
+  delete metadata.database_queries;
+  return {...read, document: {...read.document, protocol_metadata: metadata}} as ProtocolRead;
+}
+
+/** What the previous API answers: its 21 needs, neither of the keys that announce the frames, no marks, no Word file, no planned use of AI and no queries by database. */
 export function previousRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
-  const read: Partial<ProtocolRead> = readBeforeTexts(protocolRead(over));
+  const read: Partial<ProtocolRead> = readBeforeQueries(readBeforeTexts(protocolRead(over)));
   delete read.review_type_chosen;
   delete read.more_slots;
   delete read.marks;
@@ -213,8 +227,21 @@ export function previousRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
 
 // ---- The fake server -------------------------------------------------------------------------
 
+const QUERIES = 'protocol_metadata.database_queries';
+/** `_QUERIES_MAX_CHARS`: no schema declares it. */
+const QUERIES_MAX = 200_000;
+
+/** `_queries`: entries without a text left out, a missing state or base filled. */
+const canonicalQueries = (value: unknown): Record<string, Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries((value ?? {}) as Record<string, Record<string, string>>)
+      .filter(([, entry]) => entry.query.trim())
+      .map(([name, entry]) => [name, {query: entry.query, state: entry.state ?? 'written', base: entry.base ?? ''}]),
+  );
+
 /** `canonical_value`: list items stripped and blanks dropped; a PICOTS slot description stripped (`_texts`); other text as it is. */
 const canonical = (key: string, value: FieldValue): FieldValue => {
+  if (key === QUERIES) return canonicalQueries(value);
   if (Array.isArray(value)) return value.map((item) => item.trim()).filter(Boolean);
   if (typeof value === 'string' && /^picots\.[a-z_]+\.description$/.test(key)) return value.trim();
   return value;
@@ -229,9 +256,9 @@ function sorted(value: unknown): unknown {
   return value;
 }
 
-/** The leaves a body sets, flat: `submitted_values`. A stage is one leaf. */
+/** The leaves a body sets, flat: `submitted_values`. A stage is one leaf, and so are the queries by database. */
 function flatten(node: unknown, at = '', into: Flat = {}): Flat {
-  const leaf = at === 'protocol_metadata.review_stage' || node === null || typeof node !== 'object' || Array.isArray(node);
+  const leaf = at === 'protocol_metadata.review_stage' || at === QUERIES || node === null || typeof node !== 'object' || Array.isArray(node);
   if (leaf) {
     if (at) into[at] = canonical(at, node as FieldValue);
     return into;
@@ -292,6 +319,10 @@ interface SearchSaveBody {
 type SchemaNode = {
   $ref?: string;
   properties?: Record<string, SchemaNode>;
+  additionalProperties?: SchemaNode | boolean;
+  propertyNames?: SchemaNode;
+  maxProperties?: number;
+  minLength?: number;
   maxLength?: number;
   maxItems?: number;
   items?: SchemaNode;
@@ -311,6 +342,9 @@ function refused(value: unknown, node: SchemaNode, loc: (string | number)[]): {t
     if (schema.maxLength !== undefined && value.length > schema.maxLength) {
       return [{type: 'string_too_long', loc, msg: `String should have at most ${schema.maxLength} characters`}];
     }
+    if (schema.minLength !== undefined && value.length < schema.minLength) {
+      return [{type: 'string_too_short', loc, msg: `String should have at least ${schema.minLength} character`}];
+    }
     return [];
   }
   if (Array.isArray(value)) {
@@ -324,6 +358,20 @@ function refused(value: unknown, node: SchemaNode, loc: (string | number)[]): {t
     return Object.entries(value).flatMap(([name, child]) =>
       schema.properties?.[name] ? refused(child, schema.properties[name], [...loc, name]) : [],
     );
+  }
+  // A map: the queries by database are the only one.
+  const {additionalProperties: entry, propertyNames: names} = schema;
+  if (value !== null && typeof value === 'object' && typeof entry === 'object') {
+    if (schema.maxProperties !== undefined && Object.keys(value).length > schema.maxProperties) {
+      return [{type: 'too_long', loc, msg: `Dictionary should have at most ${schema.maxProperties} items`}];
+    }
+    const own = Object.entries(value).flatMap(([name, child]) => [
+      ...(names ? refused(name, names, [...loc, name, '[key]']) : []),
+      ...refused(child, entry, [...loc, name]),
+    ]);
+    const size = Object.values(value as Record<string, {query: string}>).reduce((sum, {query}) => sum + query.length, 0);
+    if (own.length > 0 || size <= QUERIES_MAX) return own;
+    return [{type: 'value_error', loc, msg: 'Value error, The queries hold at most 200,000 characters in all'}];
   }
   return [];
 }

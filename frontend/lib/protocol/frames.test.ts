@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
-import {announcesFrames, announcesTexts, isUnconfirmed, offersType, waitingSlots} from '@/lib/protocol/frames';
-import {previousRead, protocolRead, protocolReadWith, readBeforeTexts} from '@/test/helpers/protocolFixtures';
+import {announcesFrames, announcesQueries, announcesTexts, isUnconfirmed, offersType, waitingSlots} from '@/lib/protocol/frames';
+import {previousRead, protocolRead, protocolReadWith, readBeforeQueries, readBeforeTexts} from '@/test/helpers/protocolFixtures';
 
 const old = protocolReadWith({review_type: 'interventional'}, {review_type_chosen: false});
 
@@ -19,6 +19,14 @@ describe('frames', () => {
     expect(announcesTexts(readBeforeTexts())).toBe(false);
     expect(announcesFrames(readBeforeTexts())).toBe(true);
     expect(announcesTexts(previousRead())).toBe(false);
+  });
+
+  it('the queries by database are announced by their key, empty or not, and by nothing else', () => {
+    expect(announcesQueries(protocolRead())).toBe(true);
+    expect(announcesQueries(readBeforeTexts())).toBe(true);
+    expect(announcesQueries(readBeforeQueries())).toBe(false);
+    expect(announcesTexts(readBeforeQueries())).toBe(true);
+    expect(announcesQueries(previousRead())).toBe(false);
   });
 
   it('offers scoping only when the slice is announced, and every other type always', () => {

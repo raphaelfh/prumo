@@ -8,8 +8,10 @@ import {PROTOCOL_RULES} from '@/lib/protocol/rules';
 import {
   insertion,
   isStartingField,
+  missingUsual,
   shownType,
   startingTexts,
+  usualDatabases,
   type Insertion,
   type StartingField,
   type StartingText,
@@ -75,8 +77,8 @@ const ALL = FIELDS.flatMap((field) =>
   ['', ...SEVEN_TYPES].flatMap((type) => startingTexts(field, type).options.map((entry) => ({field, type, entry}))),
 );
 const isShortcut = (entry: StartingText) => t('protocolTexts', entry.label).startsWith('Shortcut: ');
-const sentenceOf = (entry: StartingText) => (entry.text ? t('protocolTexts', entry.text) : '');
-const TEXTS = [...new Set(ALL.map(({entry}) => sentenceOf(entry)).filter(Boolean))];
+const sentenceOf = (entry: StartingText) => t('protocolTexts', entry.text);
+const TEXTS = [...new Set(ALL.map(({entry}) => sentenceOf(entry)))];
 
 describe('which options', () => {
   it.each(SEVEN_TYPES)('offers the options of the table for %s, in its order', (type) => {
@@ -84,12 +86,10 @@ describe('which options', () => {
     expect(labels(EXTRACTION, type)).toEqual(['extractTwo', 'extractShort']);
     expect(labels(ROB, type)).toEqual(ROB_LABELS[type]);
     expect(labels(SYNTHESIS, type)).toEqual(SYN_LABELS[type]);
-    expect(labels(DATABASES, type)).toEqual(['dbUsual', 'dbShort']);
-    expect(option(DATABASES, type, 'dbUsual').items).toEqual(SETS[type]);
+    expect(labels(DATABASES, type)).toEqual(['dbShort']);
     expect(option(DATABASES, type, 'dbShort').items).toEqual([PUBMED, type === 'qualitative' ? 'CINAHL' : 'Embase']);
     expect(option(DATABASES, type, 'dbShort').text).toBe('dbShortText');
     expect(option(DATABASES, type, 'dbShort').note).toBe('alsoOther');
-    expect(option(DATABASES, type, 'dbUsual').note).toBe(type === 'interventional' ? 'registers' : undefined);
     if (POOL_TEXT[type]) expect(option(SYNTHESIS, type, 'synPool').text).toBe(POOL_TEXT[type]);
     for (const label of ROB_LABELS[type]) expect(option(ROB, type, label).text).toBe(`${label}Text`);
   });
@@ -102,9 +102,8 @@ describe('which options', () => {
         ['extractTwo', 'extractShort'],
         [],
         ['synDescribe'],
-        ['dbUsual', 'dbShort'],
+        ['dbShort'],
       ]);
-      expect(option(DATABASES, type, 'dbUsual').items).toEqual(CORE);
       expect(FIELDS.map((field) => startingTexts(field, type).more)).toEqual([false, false, true, true, true]);
     },
   );
@@ -137,6 +136,25 @@ describe('which options', () => {
   });
 });
 
+describe('the usual databases', () => {
+  it.each(SEVEN_TYPES)('of %s, with the note on trial registers for interventions alone', (type) => {
+    expect(usualDatabases(type).items).toEqual(SETS[type]);
+    expect(usualDatabases(type).note).toBe(type === 'interventional' ? 'registers' : undefined);
+  });
+
+  it.each(['', 'something-old', 'toString', '__proto__'])('without a usable type (%s): the core ones', (type) => {
+    expect(usualDatabases(type)).toEqual({items: CORE});
+  });
+
+  it('missingUsual: those not in the list under any spelling, in their order; none when all are there', () => {
+    expect(missingUsual('interventional', [])).toEqual(SETS.interventional);
+    expect(missingUsual('interventional', ['Ours', 'Cochrane Library', 'MEDLINE (PubMed)'])).toEqual(['Embase']);
+    expect(missingUsual('qualitative', [' apa psycinfo ', 'cinahl'])).toEqual([PUBMED, 'Embase']);
+    expect(missingUsual('', ['scopus', 'EMBASE', 'PubMed'])).toEqual([]);
+    expect(missingUsual('', ['Embase (Ovid)', 'PubMed', 'Scopus'])).toEqual(['Embase']);
+  });
+});
+
 describe('the wording', () => {
   it('says what will be done, never that something was done, checked, verified, approved or validated', () => {
     expect(TEXTS).toHaveLength(20);
@@ -165,8 +183,7 @@ describe('the wording', () => {
   });
 
   it('no set of databases holds a trial register', () => {
-    const items = ALL.flatMap(({entry}) => entry.items ?? []);
-    expect(items.length).toBeGreaterThan(0);
+    const items = [...ALL.flatMap(({entry}) => entry.items ?? []), ...['', ...SEVEN_TYPES].flatMap((type) => usualDatabases(type).items)];
     for (const item of items) expect(item).not.toMatch(/clinicaltrials|ictrp|registry|trials register/i);
   });
 
@@ -177,7 +194,7 @@ describe('the wording', () => {
     }
     for (const {field, entry} of ALL) {
       if (entry.items) expect(PROTOCOL_RULES[field].safeParse([...entry.items]).success).toBe(true);
-      if (entry.text) expect(PROTOCOL_RULES[entry.items ? OTHER : field].safeParse(sentenceOf(entry)).success).toBe(true);
+      expect(PROTOCOL_RULES[entry.items ? OTHER : field].safeParse(sentenceOf(entry)).success).toBe(true);
     }
   });
 
@@ -236,17 +253,19 @@ describe('the insertion', () => {
     expect(insertSelection(`Before.\n\n${TWO}\n\nAfter.`)).toEqual({kind: 'present'});
   });
 
-  it('adds the databases that are missing, in order, whatever the case of those there', () => {
-    const usual = option(DATABASES, 'interventional', 'dbUsual');
-    const result = inserted(insertion(DATABASES, usual, documentWith({[DATABASES]: ['Ours', ' embase ']})));
-    expect(result.edits[DATABASES]).toEqual(['Ours', ' embase ', PUBMED, SETS.interventional[2]]);
-    expect(result.added).toEqual([PUBMED, SETS.interventional[2]]);
-    expect(result.select).toBeUndefined();
-    expect(insertion(DATABASES, usual, documentWith({[DATABASES]: SETS.interventional}))).toEqual({kind: 'present'});
-  });
-
   const short = option(DATABASES, '', 'dbShort');
   const SHORT = protocolTexts.dbShortText;
+
+  it('adds the databases that are missing, in order, and none that is there under another spelling', () => {
+    const into = (there: string[], entry = short) => inserted(insertion(DATABASES, entry, documentWith({[DATABASES]: there})));
+    expect(into(['Ours', ' embase ']).edits[DATABASES]).toEqual(['Ours', ' embase ', PUBMED]);
+    expect(into(['Ours', ' embase ']).added).toEqual([PUBMED]);
+    expect(into(['EMBASE.com']).added).toEqual([PUBMED]);
+    expect(into(['PubMed (MEDLINE)']).added).toEqual(['Embase']);
+    // A platform that sells it is another database.
+    expect(into(['Embase (Ovid)']).added).toEqual([PUBMED, 'Embase']);
+    expect(into([' cinahl '], option(DATABASES, 'qualitative', 'dbShort')).added).toEqual([PUBMED]);
+  });
 
   it('the two-database shortcut fills Databases and Other sources in one insertion, and selects the first blank of Other sources', () => {
     const result = inserted(insertion(DATABASES, short, documentWith()));
@@ -269,10 +288,10 @@ describe('the insertion', () => {
     expect(items.select).toBeUndefined();
   });
 
-  it('over the limit nothing is added: 3,990 characters; 49 databases and a set of three; a full Other sources stops both', () => {
+  it('over the limit nothing is added: 3,990 characters; 49 databases and two more; a full Other sources stops both', () => {
     expect(insertSelection('x'.repeat(3990))).toEqual({kind: 'refused', reason: 'At most 4000 characters'});
     const many = Array.from({length: 49}, (_, index) => `Database ${index}`);
-    expect(insertion(DATABASES, option(DATABASES, '', 'dbUsual'), documentWith({[DATABASES]: many}))).toEqual({
+    expect(insertion(DATABASES, short, documentWith({[DATABASES]: many}))).toEqual({
       kind: 'refused',
       reason: 'At most 50 items',
     });
@@ -287,7 +306,7 @@ describe('the insertion', () => {
     const before = structuredClone(values);
     for (const {field, entry} of ALL) {
       const result = inserted(insertion(field, entry, values));
-      const allowed = entry.items && entry.text ? [field, OTHER] : [field];
+      const allowed = entry.items ? [field, OTHER] : [field];
       expect(Object.keys(result.edits)).toEqual(allowed);
     }
     expect(values).toEqual(before);

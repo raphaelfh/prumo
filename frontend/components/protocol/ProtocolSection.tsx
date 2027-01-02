@@ -19,6 +19,7 @@ import {t} from '@/lib/copy';
 import {columnKeys, columnOf, type CriteriaColumn} from '@/lib/protocol/criteria';
 import {
   contentCount,
+  DATABASE_QUERIES,
   PROTOCOL_FIELDS,
   PROTOCOL_KEYS,
   readValue,
@@ -112,7 +113,8 @@ export function ProtocolSection({
   const headingId = useId();
   const {icon: Icon, title, intro} = PROTOCOL_OUTLINE.find(({id}) => id === section) ?? PROTOCOL_OUTLINE[0];
   // An API that does not announce it would refuse it: no field, so it is never sent.
-  const keys = keysOf(section).filter((key) => key !== PLANNED_AI_USE || announcesTexts(read));
+  // The queries by database have no block of their own: they stand in the tabs of the search strategy.
+  const keys = keysOf(section).filter((key) => key !== DATABASE_QUERIES && (key !== PLANNED_AI_USE || announcesTexts(read)));
   // Decided once, by what was loaded: a field typed behind "More details" never moves or remounts while
   // the page is open, a save included. It moves on the next visit.
   const [inPage] = useState(() => new Set(filledRare(read, keys)));
