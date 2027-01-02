@@ -115,6 +115,8 @@ describe.each(Object.keys(WELCOME_COPY) as WelcomeLanguage[])('the welcome page 
     }
     expect(page.querySelector('.hero a[href="/auth?view=register"]')).not.toBeNull();
     expect(page.querySelector('nav a[href="/auth"]')).not.toBeNull();
+    const repo = page.querySelector('nav a[href="https://github.com/raphaelfh/prumo"]');
+    expect(repo?.getAttribute('aria-label')).toBe('GitHub');
   });
 
   it('sends "Sign in" to the sign-in page, which alone decides whether a session is open', () => {
