@@ -117,6 +117,12 @@ describe.each(Object.keys(WELCOME_COPY) as WelcomeLanguage[])('the welcome page 
     expect(page.querySelector('nav a[href="/auth"]')).not.toBeNull();
   });
 
+  it('sends "Sign in" to the sign-in page, which alone decides whether a session is open', () => {
+    const links = [...page.querySelectorAll('a')].filter((link) => link.textContent === copy.signIn);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/auth', '/auth']);
+    expect([...page.scripts].some((script) => script.text.includes('auth-token'))).toBe(false);
+  });
+
   it('links to its film on YouTube, and loads nothing from there by itself', () => {
     expect(copy.film).toMatch(/^[\w-]{11}$/);
     expect(page.querySelector('#play')?.getAttribute('href')).toBe(`https://www.youtube.com/watch?v=${copy.film}`);
