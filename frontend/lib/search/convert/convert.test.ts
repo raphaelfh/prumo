@@ -74,6 +74,36 @@ describe('a heading on a site without headings', () => {
     expect(converted(`a[tiab] OR ${LIST}`, 'wos')).toBe('TS=(a OR ("health knowledge" AND attitudes AND practice))');
   });
 
+  it('loses its "as topic", which no author writes', () => {
+    expect(converted('"Randomized Controlled Trials as Topic"[mh]', 'scopus')).toBe('TITLE-ABS-KEY("randomized controlled trials")');
+    expect(converted('"Clinical Trials, Phase III as Topic"[mh]', 'wos')).toBe('TS=("phase iii clinical trials")');
+    expect(converted('"Clinical Trials as Topic"[mh]', 'embase')).toBe("'clinical trials as topic'/exp");
+  });
+
+  const CHECK_TAGS = [
+    'Adult', 'Aged', 'Middle Aged', 'Young Adult', 'Adolescent', 'Child', 'Child, Preschool', 'Infant', 'Infant, Newborn', 'Male', 'Female', 'Pregnancy',
+  ];
+  it.each([...CHECK_TAGS, 'Aged, 80 and over', 'Human', 'Animal'])('%s is a mark when it would narrow', (name) => {
+    const tag = `"${name}"[mh]`;
+    const mark = `⟦not converted: ${tag}⟧`;
+    expect(converted(`a[ti] AND ${tag}`, 'wos')).toBe(`TI=(a) AND ${mark}`);
+    expect(converted(`a[ti] AND (${tag} OR "Female"[majr] OR english[la])`, 'scopus')).toBe(
+      `TITLE(a) AND (${mark} OR ⟦not converted: "Female"[majr]⟧ OR ⟦not converted: english[la]⟧)`,
+    );
+    expect(converted(`b[ti] OR (a[ti] AND ${tag})`, 'wos')).toBe(`TI=(b) OR (TI=(a) AND ${mark})`);
+  });
+  it('a check tag beside another term of an OR only adds records, so it is words', () => {
+    expect(converted('a[ti] AND ("Child"[mh] OR "Infant, Newborn"[mh] OR child*[tiab])', 'wos')).toBe('TI=(a) AND TS=(child OR "newborn infant" OR child*)');
+    for (const name of ['Aged, 80 and over', 'Humans', 'Human', 'Animal']) {
+      expect(converted(`"${name}"[mh] OR a[ti]`, 'scopus')).toBe(`⟦not converted: "${name}"[mh]⟧ OR TITLE(a)`);
+    }
+    expect(converted('"Child"[mh]', 'embase')).toBe("'child'/exp");
+    // The term that is not a check tag is only what the other side leaves out.
+    expect(converted('"Child"[mh] OR ("Infant"[mh] NOT a[ti])', 'wos')).toBe(
+      '⟦not converted: "Child"[mh]⟧ OR (⟦not converted: "Infant"[mh]⟧ NOT TI=(a))',
+    );
+  });
+
   it.each(['mh', 'mh:noexp', 'majr', 'majr:noexp'])('Humans and Animals [%s] are marks wherever they stand', (tag) => {
     for (const heading of [`"Humans"[${tag}]`, `"animals"[${tag}]`]) {
       const mark = `⟦not converted: ${heading}⟧`;
@@ -93,6 +123,17 @@ describe('words each site would misread', () => {
     ]);
     expect(converted('"Crohn’s disease"[tiab]', 'embase')).toBe("'crohn* disease':ti,ab,kw");
     expect(converted("\"Crohn's-like disease\"[ti]", 'embase')).toBe("'crohn*-like disease':ti");
+  });
+
+  it('fewer than three characters before an apostrophe are not truncated: the term is a mark', () => {
+    for (const term of ["O'Brien[ti]", '"l\'hopital sign"[tiab]', '"O\'Brien sign"[tiab:~1]']) {
+      expect(converted(term, 'embase')).toBe(`⟦not converted: ${term}⟧`);
+    }
+    expect(converted("O'Brien[ti]", 'central')).toBe(`"O'Brien":ti`);
+    expect(converted("O'Brien*[ti]", 'central')).toBe("⟦not converted: O'Brien*[ti]⟧");
+    expect(converted("O'Brien*[ti]", 'lilacs')).toBe("⟦not converted: O'Brien*[ti]⟧");
+    expect(converted("d'Alembert*[ti] OR b[ti]", 'lilacs')).toBe("⟦not converted: d'Alembert*[ti]⟧ OR ti:b");
+    expect(converted('"Bell\'s palsy"[tiab:~1]', 'embase')).toBe('(bell* NEAR/2 palsy):ti,ab,kw');
   });
 
   it('a heading with an apostrophe or a truncation is marked where headings cannot hold it', () => {
@@ -253,6 +294,71 @@ describe('finding the query in the field', () => {
   });
 });
 
+describe('a line break never joins words', () => {
+  it.each([
+    ['asthma[tiab]\nAND\nIntervention\nsalbutamol[tiab]', 'Intervention'],
+    ['asthma[tiab]\nAND\nIntervention\n"salbutamol"[tiab]', 'Intervention'],
+    ['asthma[tiab]\nAND\nIntervention\n(salbutamol[tiab])', 'Intervention'],
+    ['asthma[tiab]\nAND\nChildren\npediatric*[tiab]', 'Children'],
+    ['asthma[tiab]\nAND\n# Drug\nsalbutamol[tiab]', 'Drug'],
+    ['#1 Population\nasthma[tiab]', '#1 Population'],
+    ['# Drug\nsalbutamol[tiab]', 'Drug'],
+    ['1. asthma[tiab]\n2. Intervention\nsalbutamol[tiab]\n3. #1 AND #2', 'Intervention'],
+    ['heart\nattack[tiab]', 'heart'],
+    ['a[ti] OR heart\nattack[tiab]', 'heart'],
+    ['a[ti] OR heart\nattack', 'heart'],
+  ])('%j', (text, expected) => {
+    expect(near(text)).toBe(expected);
+  });
+
+  it.each(['Population:\nasthma[tiab]', 'Population\n\nasthma[tiab]', 'Population\n"asthma"[tiab]'])(
+    'a label above the query is a note: %j',
+    (text) => expect(convertFromPubmed(text, 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: true}),
+  );
+
+  it('the name of the site on a line of its own is a header', () => {
+    expect(convertFromPubmed('PubMed\nasthma[tiab]', 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: false});
+  });
+});
+
+describe('a line the query would lose', () => {
+  it.each([
+    ['a[ti]\nNot statin', 'a:ti NOT statin:ti,ab,kw'],
+    ['a[ti]\nnot statin', 'a:ti NOT statin:ti,ab,kw'],
+    ['a[ti]\nNot (letter or editorial or comment or news or review or case)',
+      'a:ti NOT (letter:ti,ab,kw OR editorial:ti,ab,kw OR comment:ti,ab,kw OR news:ti,ab,kw OR review:ti,ab,kw OR case:ti,ab,kw)'],
+    ['(statin or fibrate)\nAND\n(asthma or copd)', '(statin:ti,ab,kw OR fibrate:ti,ab,kw) AND (asthma:ti,ab,kw OR copd:ti,ab,kw)'],
+    ['#1 a[ti]\n#2 b[ti]\n#1 Not #2', 'a:ti NOT b:ti'],
+  ])('is part of it: %j', (text, expected) => {
+    expect(convertFromPubmed(text, 'embase')).toEqual({ok: true, query: expected, notesLeft: false});
+  });
+
+  it.each([
+    ['a[ti]\n(statin or fibrate)', '(statin or fibrate)'],
+    ['(heart attack and stroke)\na[ti]', 'attack and stroke)'],
+    ['a[ti]\nA note.\nNot statin', 'A note.'],
+    ['a[ti]\nAND (statin', '(statin'],
+  ])('is an error when it cannot be joined: %j', (text, expected) => {
+    expect(near(text)).toBe(expected);
+  });
+});
+
+describe('a word with no letter or digit', () => {
+  it.each([
+    ['- asthma[ti]\n- OR\n- "b c"[ti]', "asthma:ti OR 'b c':ti"],
+    ['* asthma[ti]\n* OR b[ti]', 'asthma:ti OR b:ti'],
+    ['•asthma[ti]', 'asthma:ti'],
+    ['a[ti] OR – heart attack[ti].', "a:ti OR 'heart attack':ti"],
+    ['"heart attack"*[ti]', "'heart attack*':ti"],
+    ['asthma*[ti]', 'asthma*:ti'],
+  ])('%j', (text, expected) => {
+    expect(converted(text, 'embase')).toBe(expected);
+  });
+  it.each([['asthma *[ti]', 'asthma *[ti]'], ['Asthma / OR b[ti]', 'Asthma / OR b[ti]']])('not dropped unseen: %j', (text, expected) => {
+    expect(near(text)).toBe(expected);
+  });
+});
+
 describe('numbered lines', () => {
   it.each([
     '#1 "Asthma"[mh]\n#2 statin OR b[ti]\n#3 #1 AND #2',
@@ -394,6 +500,36 @@ describe('properties', () => {
         expect(converted(text, target)).toBe(query);
       }
     }
+  });
+
+  it('a line break or a label line inside a term is an error, or joins no words of two lines', () => {
+    const TERMS: ((w: string) => string)[] = [
+      (w) => `${w} x${w}[tiab]`, (w) => `${w} x${w} y${w}*[ti]`, (w) => `"${w} x${w}"[ab]`, (w) => `${w} x${w}[mh]`, (w) => w, (w) => `${w} x${w}[la]`,
+    ];
+    let errors = 0;
+    for (let seed = 1; seed <= 600; seed += 1) {
+      const random = seeded(seed);
+      const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
+      const flat = Array.from({length: 2 + Math.floor(random() * 5)}, (_, n) => `${n ? pick([' AND ', '\nOR ', ' OR\n', '\nNOT\n']) : ''}${pick(TERMS)(`w${n}q`)}`).join('');
+      // A space outside quotes becomes a line break, or a label on its own line.
+      const spaces = [...flat.matchAll(/ /g)].map(({index}) => index).filter((n) => flat.slice(0, n).split('"').length % 2 === 1);
+      if (spaces.length === 0) continue;
+      const at = pick(spaces);
+      const text = `first[tiab] OR ${flat.slice(0, at)}${pick(['\n', '\r\n', '\nlabelq\n', '\n# labelq two\n', '\n- '])}${flat.slice(at + 1)} OR last[tiab]`;
+      const lineOf = new Map(text.split(/\r?\n/).flatMap((line, n) => (line.match(/[a-z0-9]+/g) ?? []).map((word) => [word, n] as const)));
+      for (const target of TARGETS) {
+        const result = convertFromPubmed(text, target);
+        if (!result.ok) {
+          errors += 1;
+          continue;
+        }
+        for (const [phrase] of result.query.replace(MARK, '').matchAll(/"[^"]*"|'[^']*'|\([^()]* NEXT [^()]*\)/g)) {
+          const rows = new Set((phrase.match(/[a-z0-9]+/g) ?? []).map((word) => lineOf.get(word)));
+          expect(rows.size, `${target}: ${text}\n${result.query}`).toBe(1);
+        }
+      }
+    }
+    expect(errors).toBeGreaterThan(0);
   });
 
   it('means what PubMed reads from left to right', () => {

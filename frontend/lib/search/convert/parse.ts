@@ -39,7 +39,8 @@ const MAX_TERMS = 30_000;
 const NEAR_LENGTH = 40;
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
-const excerpt = (text: string) => [...oneLine(text.slice(0, 200))].slice(0, NEAR_LENGTH).join('').trim();
+/** The start of the first line of `text`. */
+const excerpt = (text: string) => [...oneLine(text.slice(0, 200).trim().split('\n')[0])].slice(0, NEAR_LENGTH).join('').trim();
 
 interface Token {
   kind: 'open' | 'close' | 'quoted' | 'tag' | 'operator' | 'line' | 'word';
@@ -63,13 +64,19 @@ function tokensOf(source: string): Token[] {
     const add = (kind: Token['kind'], text = raw) => tokens.push({kind, text, start, end: start + raw.length});
     // A mark inside a mark could not be told from its end.
     if (raw === '"' || raw === '[' || raw === ']' || /[⟦⟧]/.test(raw)) throw new Unreadable(excerpt(source.slice(start)));
+    const before = tokens[tokens.length - 1];
     if (quoted !== undefined) add('quoted', oneLine(quoted));
+    else if (raw === '*' && before?.kind === 'quoted' && before.end === start) {
+      before.text += '*';
+      before.end += 1;
+    }
     else if (tag !== undefined) add('tag', tag);
     else if (raw === '(') add('open');
     else if (raw === ')') add('close');
     else if (/^(?:and|or|not)$/i.test(raw)) add('operator', raw.toLowerCase());
     else if (/^#\d+$/.test(raw)) add('line', raw.slice(1));
-    else add('word');
+    // A dash or a full stop is no word. A lone `*`, `/` or `:` may be a truncation, Ovid's or a range: it is read, or an error.
+    else if (LETTER.test(raw) || /^[*/:]/.test(raw)) add('word');
   }
   return tokens;
 }
@@ -133,11 +140,14 @@ function readQuery(source: string, lineOf?: (number: string) => Node | null): No
     return inside;
   }
 
-  /** One quoted phrase, or the words up to the next tag, operator or bracket. */
+  /** One quoted phrase, or the words up to the next tag, operator, bracket or end of the line. */
   function phrase(): Token[] {
     const from = at;
     if (tokens[at]?.kind === 'quoted') at += 1;
-    else while (tokens[at]?.kind === 'word') at += 1;
+    else {
+      do at += 1;
+      while (tokens[at]?.kind === 'word' && !source.slice(tokens[at - 1].end, tokens[at].start).includes('\n'));
+    }
     return tokens.slice(from, at);
   }
 
@@ -153,12 +163,17 @@ function readQuery(source: string, lineOf?: (number: string) => Node | null): No
     const marked = (): Mark => ({kind: 'mark', original: oneLine(source.slice(start, tokens[at - 1].end))});
     const words = phrase();
     const quoted = words[0].kind === 'quoted';
+    const last = words[words.length - 1];
+    const follows = tokens[at];
+    const broken = follows && source.slice(last.end, follows.start).includes('\n');
+    // A label on a line of its own ("Intervention") would become part of the phrase, or a term.
+    if (!quoted && broken && !['operator', 'close', 'tag'].includes(follows.kind)) fail(start);
     const tag = tagOf(start);
 
     // `"2015"[dp] : "2020"[dp]`, with or without the first tag, is one range.
     const next = tokens[at];
     const colon = next?.kind === 'word' && next.text.startsWith(':');
-    const split = !quoted && tag === null && next?.kind === 'quoted' && words[words.length - 1].text.endsWith(':');
+    const split = !quoted && tag === null && next?.kind === 'quoted' && last.text.endsWith(':');
     if (colon || split) {
       if (next.text === ':') at += 1;
       const end = phrase();
@@ -172,7 +187,7 @@ function readQuery(source: string, lineOf?: (number: string) => Node | null): No
       // A quote that is missing makes the query between two terms look like a phrase.
       if ([...text.matchAll(/\[([^[\]]*)\]/g)].some(([, inside]) => readTag(inside) !== null)) fail(start);
     } else {
-      if (words.some((word) => OTHER_SYNTAX.test(word.text) || word.text.endsWith(':'))) fail(start);
+      if (words.some((word) => word.text === '*' || OTHER_SYNTAX.test(word.text) || word.text.endsWith(':'))) fail(start);
       if (tag === null) {
         if (words.length > 1) fail(words[1].start);
         if (/^\d[\d/]*:\d/.test(text) || (lineOf && /^\d+$/.test(text))) fail(start);

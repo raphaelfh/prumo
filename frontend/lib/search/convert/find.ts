@@ -9,12 +9,16 @@ export interface Found {
   notesLeft: boolean;
 }
 
-const HEADER = /^ *pubmed(?: strategy)? *: */im;
+/** With a colon, or alone on its line. */
+const HEADER = /^ *pubmed(?: strategy)? *(?::|$) */im;
+/** The sign a list puts before a line; the number of a search history is not one. */
+const BULLET = /^(?:[•▪◦‣●○■·]|[^\p{L}\p{N}\s()"[\]⟦⟧:/]+ )+ */u;
 const BRACKETS = /\[([^[\]]*)\]/g;
 const QUOTED_BESIDE_OPERATOR = /"[^"]*"[ )]*(?:and|or|not)\b|\b(?:and|or|not)[ (]*"/i;
 const OPERATOR_ALONE = /^[ ()]*(?:and|or|not)[ ()]*$/i;
-/** "Not" with one capital begins a sentence of a note more often than a line of a query. */
+/** "Not" with one capital begins a sentence of a note more often than a line of a query: see `isExclusion`. */
 const OPERATOR_FIRST = /^[ )]*(?:and|And|AND|or|Or|OR|not|NOT)\b/;
+const ANY_OPERATOR = /\b(?:and|or|not)\b/i;
 const OPERATOR_LAST = /\b(?:and|or|not)[ (]*$/i;
 const NUMBERED = /^ *(?:#(\d+)[.:)]?|(\d+)[.:)])(?: (.*))?$/;
 
@@ -34,7 +38,7 @@ export function plainText(text: string): string {
 export function numberedLine(line: string): {number: string; text: string} | null {
   const [, hash, plain, text = ''] = NUMBERED.exec(line) ?? [];
   const number = hash ?? plain;
-  return number === undefined || OPERATOR_FIRST.test(text) ? null : {number, text};
+  return number === undefined || /^(?:and|or|not)\b/i.test(text) ? null : {number, text};
 }
 
 /** What a line leaves open: brackets, a quote, an operator. Two shapes add up to the shape of the two lines. */
@@ -81,40 +85,72 @@ function readsAsBlock(line: string): boolean {
   return parts.length > 1 && parts.every((part) => /^[ (]*[^ ()]+(?: [^ ()]+){0,2}[ )]*$/.test(part));
 }
 
+/** In parentheses, with an operator: a block, in capitals or not. */
+const isInParentheses = (line: string) => /^\(.*\)$/.test(line) && ANY_OPERATOR.test(line);
+
+const isFewWords = (line: string) => line.split(' ').length <= 5 && !/[.;:!?](?: |$)/.test(line);
+
+/** "Not statin", "Not (letter or comment)"; a longer text or a sentence that begins with "Not" is a note. */
+function isExclusion(line: string): boolean {
+  const rest = /^not\b *(.*)$/i.exec(line)?.[1];
+  return rest !== undefined && (isFewWords(line) || isInParentheses(rest));
+}
+
+/** `above` may be the first half of the phrase `below` begins with: both have words alone where they meet. */
+const mayBreakPhrase = (above: Line, below: Line) =>
+  below.row === above.row + 1 && /[^\s()"[\]]$/.test(above.text) && /^[^\s()"[\]]/.test(below.text);
+
+interface Line {
+  text: string;
+  row: number;
+}
+
 /** Null when no line is of a query. */
 export function findQuery(text: string): Found | null {
-  const lines = plainText(text)
+  const rows = plainText(text)
     .replace(HEADER, '')
     .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+    .map((line, row): Line => ({text: line.trim().replace(BULLET, ''), row}))
+    .filter((line) => line.text !== '');
+  const lines = rows.map((line) => line.text);
   const sure = lines.map(isOfQuery);
   if (!sure.includes(true)) return null;
   const numbered = lines.some((line, n) => sure[n] && numberedLine(line) !== null);
-  const kept = lines.map((line, n) => sure[n] || readsAsBlock(line) || (numbered && (numberedLine(line) !== null || /^[ (]*#\d/.test(line))));
-  const [from, to] = grown(lines, kept.indexOf(true), kept.lastIndexOf(true));
+  const kept = lines.map(
+    (line, n) =>
+      sure[n] || readsAsBlock(line) || isInParentheses(line) || isExclusion(line) ||
+      (numbered && (numberedLine(line) !== null || /^[ (]*#\d/.test(line))),
+  );
+  const [from, to] = grown(rows, kept.indexOf(true), kept.lastIndexOf(true));
   return {lines: lines.slice(from, to + 1), numbered, notesLeft: from > 0 || to < lines.length - 1};
 }
 
 /**
  * The range with the lines beside it that the query cannot be read without: a term with no tag on a line
- * of its own is not a note. When they do not close what is open, the range as it was, whose error is nearer.
+ * of its own is not a note, nor is the half of a phrase that a line break cut. When they do not close what the
+ * range leaves open, the range as it was, whose error is nearer.
  */
-function grown(lines: string[], first: number, last: number): [number, number] {
+function grown(lines: Line[], first: number, last: number): [number, number] {
   let from = first;
   let to = last;
-  let shape = lines.slice(from, to + 1).map(shapeOf).reduce(joinShapes);
+  const own = lines.slice(from, to + 1).map((line) => shapeOf(line.text)).reduce(joinShapes);
+  let shape = own;
+  const cut = (n: number) => {
+    const [above, below] = [lines[n], lines[n + 1]];
+    return mayBreakPhrase(above, below) && isFewWords(n < first ? above.text : below.text);
+  };
   for (;;) {
-    const before = from > 0 ? shapeOf(lines[from - 1]) : null;
-    const after = to < lines.length - 1 ? shapeOf(lines[to + 1]) : null;
-    if (after && (isOpen(shape) || after.operatorFirst)) {
+    const before = from > 0 ? shapeOf(lines[from - 1].text) : null;
+    const after = to < lines.length - 1 ? shapeOf(lines[to + 1].text) : null;
+    if (after && (isOpen(shape) || after.operatorFirst || cut(to))) {
       shape = joinShapes(shape, after);
       to += 1;
-    } else if (before && (shape.lowest < 0 || shape.quoteOpen || shape.operatorFirst || before.operatorLast)) {
+    } else if (before && (shape.lowest < 0 || shape.quoteOpen || shape.operatorFirst || before.operatorLast || cut(from - 1))) {
       shape = joinShapes(before, shape);
       from -= 1;
     } else break;
   }
-  const closed = !isOpen(shape) && shape.lowest === 0 && !shape.operatorFirst;
-  return closed ? [from, to] : [first, last];
+  const isClosed = (range: Shape) => !isOpen(range) && range.lowest === 0 && !range.operatorFirst;
+  // A range that reads alone is not given back: the line it would lose is why it grew.
+  return isClosed(shape) || isClosed(own) ? [from, to] : [first, last];
 }

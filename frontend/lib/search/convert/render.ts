@@ -13,15 +13,24 @@ const inQuotes = (text: string, quote: string) =>
 /** Wildcards and escapes of the other sites: punctuation, so a space, to PubMed. */
 const withoutWildcards = (text: string) => text.replace(/[?$\\{}]/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** The word from its apostrophe on, truncated: `Crohn's` is `Crohn*`. */
-const cutAtApostrophe = (word: string) => word.replace(/(^|[^\p{L}\p{M}\p{N}*])'+/gu, '$1').replace(/'[\p{L}\p{M}\p{N}'*]*/gu, '*');
+/**
+ * Each word from its apostrophe on, truncated: `Crohn's` is `Crohn*`. Null when a stem is under three characters,
+ * as in `O'Brien`: `o*` finds everything, or is refused.
+ */
+function cutAtApostrophe(text: string): string | null {
+  const plain = text.replace(/(^|[^\p{L}\p{M}\p{N}*])'+/gu, '$1');
+  if (/(?:^|[^\p{L}\p{M}\p{N}*])[\p{L}\p{M}\p{N}*]{1,2}'/u.test(plain)) return null;
+  return plain.replace(/'[\p{L}\p{M}\p{N}'*]*/gu, '*');
+}
 
-/** The words one by one, for a site where quotes do not truncate. */
-const wordsOf = (text: string) =>
-  text
+/** The words one by one, joined by `operator`, for a site where quotes do not truncate. Null when one cannot be cut. */
+function wordByWord(text: string, operator: string): Inside | null {
+  const words = text
     .split(/[^\p{L}\p{M}\p{N}'*]+/u)
     .filter((word) => /[\p{L}\p{N}]/u.test(word))
-    .map((word) => inQuotes(word.includes('*') ? cutAtApostrophe(word) : word, '"'));
+    .map((word) => (word.includes('*') ? cutAtApostrophe(word) : word));
+  return words.includes(null) ? null : joined(words.map((word) => inQuotes(word ?? '', '"')), operator);
+}
 
 /** What goes in the field of a term. `compound`: more than one word or phrase, so it needs parentheses beside another. */
 interface Inside {
@@ -37,8 +46,8 @@ interface Site {
   always?: boolean;
   /** Closes the field of a term: `:ti,ab,kw`. */
   suffix?: (term: Term) => string;
-  /** Null: the site cannot say it. */
-  inside: (term: Term) => Inside | null;
+  /** Null: the site cannot say it. `onlyAdds`: the term stands in an OR with one that is not a check tag. */
+  inside: (term: Term, onlyAdds: boolean) => Inside | null;
   /** The converted term finds more than the original, or other records: under NOT it would remove wanted ones. */
   removesMore: (term: Term) => boolean;
 }
@@ -57,6 +66,7 @@ function embaseInside({field, words, near, explode, major}: Term): Inside | null
     return one(`'${name}'${narrower}${major ? '/mj' : ''}`);
   }
   const text = cutAtApostrophe(withoutWildcards(words).toLowerCase());
+  if (text === null) return null;
   if (near === undefined) return one(inQuotes(text, "'"));
   return joined(text.split(' ').map((word) => inQuotes(word, "'")), ` NEAR/${near + 1} `);
 }
@@ -64,31 +74,40 @@ function embaseInside({field, words, near, explode, major}: Term): Inside | null
 function centralInside({field, words, near, explode, major}: Term): Inside | null {
   if (field === 'mh') return words.includes('*') ? null : one(`[mh ${explode ? '' : '^'}"${words}"${major ? ' [mj]' : ''}]`);
   const text = withoutWildcards(words);
-  if (near !== undefined) return joined(wordsOf(text), ` NEAR/${near + 1} `);
-  return text.includes('*') ? joined(wordsOf(text), ' NEXT ') : one(inQuotes(text, '"'));
+  if (near !== undefined) return wordByWord(text, ` NEAR/${near + 1} `);
+  return text.includes('*') ? wordByWord(text, ' NEXT ') : one(inQuotes(text, '"'));
 }
 
 function lilacsInside({field, words, near}: Term): Inside | null {
   if (field === 'mh') return words.includes('*') ? null : one(`"${words}"`);
   const text = withoutWildcards(words);
-  return near !== undefined || text.includes('*') ? joined(wordsOf(text), ' AND ') : one(inQuotes(text, '"'));
+  return near !== undefined || text.includes('*') ? wordByWord(text, ' AND ') : one(inQuotes(text, '"'));
 }
 
 /**
  * A heading as a person writes it: "Arthroplasty, Replacement" is "replacement arthroplasty". With more parts the
- * order is not known, and a phrase nobody writes finds nothing: each part is searched. Null for the two headings
- * nearly every record has and few say: as words they would narrow the search.
+ * order is not known, and a phrase nobody writes finds nothing: each part is searched. "As Topic" is
+ * of the heading, and no author writes it.
  */
-function headingAsWords(heading: string): Inside | null {
-  const name = withoutWildcards(heading.toLowerCase());
-  if (name === 'humans' || name === 'animals') return null;
+function headingAsWords(heading: string): Inside {
+  const name = withoutWildcards(heading.toLowerCase()).replace(/ as topic$/, '');
   const parts = name.split(/, +/);
   const phrases = parts.length > 2 ? parts : [parts.reverse().join(' ')];
   return joined(phrases.map((phrase) => inQuotes(phrase, '"')), ' AND ');
 }
 
+/** Headings the indexers give by rule and authors seldom write: as words, they would narrow the search. */
+const NEVER_WORDS = new Set(['humans', 'human', 'animals', 'animal', 'aged, 80 and over']);
+const CHECK_TAGS = new Set([
+  'adult', 'aged', 'middle aged', 'young adult', 'adolescent', 'child', 'child, preschool', 'infant', 'infant, newborn', 'male', 'female', 'pregnancy',
+]);
+const isNeverWords = ({field, words}: Term) => field === 'mh' && NEVER_WORDS.has(words.toLowerCase());
+const isCheckTag = (term: Term) => isNeverWords(term) || (term.field === 'mh' && CHECK_TAGS.has(term.words.toLowerCase()));
+
 /** For a site with no headings. */
-const wordsInside = (nearOperator: string) => ({field, words, near}: Term): Inside | null => {
+const wordsInside = (nearOperator: string) => (term: Term, onlyAdds: boolean): Inside | null => {
+  const {field, words, near} = term;
+  if (isNeverWords(term) || (isCheckTag(term) && !onlyAdds)) return null;
   if (field === 'mh') return headingAsWords(words);
   const text = withoutWildcards(words);
   if (near === undefined) return one(inQuotes(text, '"'));
@@ -156,10 +175,11 @@ export function render(node: Node, target: Target): string {
 
   /** The items of an OR: those of one field together, at the place of the first. */
   function alternatives(items: Node[]): string[] {
+    const onlyAdds = items.some((item) => item.kind === 'term' && !isCheckTag(item));
     const fields = new Map<string, Inside[]>();
     const parts: (string | {prefix: string})[] = [];
     for (const item of items) {
-      const inside = item.kind === 'term' && site.prefix ? site.inside(item) : null;
+      const inside = item.kind === 'term' && site.prefix ? site.inside(item, onlyAdds) : null;
       if (item.kind !== 'term' || !site.prefix || !inside) {
         parts.push(printed(item));
         continue;
@@ -184,7 +204,7 @@ export function render(node: Node, target: Target): string {
   function print(item: Node): Inside {
     if (item.kind === 'mark') return one(markOf(item.original));
     if (item.kind === 'term') {
-      const inside = site.inside(item);
+      const inside = site.inside(item, false);
       if (!inside) return one(markOf(item.original));
       return one(site.prefix ? inField(site.prefix(item), [inside]) : parenthesised(inside) + (site.suffix?.(item) ?? ''));
     }

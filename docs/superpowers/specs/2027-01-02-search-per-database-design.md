@@ -109,13 +109,17 @@ its 4,000 characters and says where the rest is.
 `fingerprint` is a synchronous hash of the query found in the text, spaces collapsed: a changed note is not a changed query.
 
 **Finding the query.** The field may hold notes. Lines are kept from the first to the last one that has a field tag, a
-quoted phrase beside an operator, or an operator alone; a leading "PubMed:" or "PubMed strategy:" is dropped. The rest are
+quoted phrase beside an operator, or an operator alone; a leading "PubMed:" or "PubMed strategy:" (or either alone on its line) is dropped. The rest are
 notes: they stay in PubMed, and the toast says so. Numbered lines (`#1 ...`, `#3 #1 AND #2`) are resolved into one query
 (the last line). With no line kept it is an error near the first line.
+Also of the query, and an error when nothing joins it: a line in parentheses that holds an operator, in any case; a line of a few
+words without sentence punctuation that starts with "not"; the words alone on the line beside a phrase that a line break may have cut.
 
 **Reading.** `AND`, `OR`, `NOT` in capitals or small letters between terms. PubMed reads from left to right, other sites
 do not, so every mix of operators is printed with parentheses. An unbalanced parenthesis, an unknown tag or a term
-after a term with no operator is an error near that place, except that words before one tag are one phrase.
+after a term with no operator is an error near that place, except that words before one tag, on one line, are one phrase. Unquoted
+words never join across a line break, so a label line ("Intervention") is an error, never part of a phrase. A word with no letter
+or digit (a bullet, a dash) is not part of a phrase; a `*` glued to a word or to its quotes is truncation.
 
 **Printing**, by kind of term:
 
@@ -138,8 +142,8 @@ after a term with no operator is an error near that place, except that words bef
 - **LILACS** has no proximity and no truncation in quotes, so those become `AND` (wider, nothing lost). Its headings do not bring
   the narrower ones, which PubMed does: its tab says "N headings search without their narrower terms: add them".
 - An apostrophe is an error in Embase: the word is cut there and truncated (`Crohn's` is `crohn*`). Curly quotes are read as
-  straight ones.
-- Words before one tag without quotes (`heart attack[tiab]`) are read as a phrase.
+  straight ones. With fewer than 3 characters before the apostrophe (`O'Brien`) the whole term is a mark, and so on any site that truncates there.
+- Words before one tag without quotes, on one line (`heart attack[tiab]`), are read as a phrase.
 - Sources, read 2027-01-02: Elsevier's Embase help and Scopus search tips, the Cochrane Handbook, the PubMed help, and guides
   of UW, UConn, Utrecht, UCL, DCU, APU and RefHunter. Not seen in an official page: `W/n` inside `TITLE-ABS-KEY`, `/mj` alone,
   the field after a `NEAR` in parentheses. The help of Cochrane, BVS and Web of Science refuses automated reading.
@@ -147,7 +151,10 @@ after a term with no operator is an error near that place, except that words bef
 - `[tiab]`, `[tw]`, `[all]` and no tag are searched in title, abstract and keywords. `[ti]` and `[ab]` keep their field.
 - A heading turned to words is put in reading order: "Arthroplasty, Replacement" is "replacement arthroplasty".
 - With three or more parts it is its parts joined by `AND`: `("health knowledge" AND attitudes AND practice)`; reversed, it would be a phrase nobody writes.
-- `"Humans"[mh]` and `"Animals"[mh]`, in any form, are never words on Scopus and Web of Science: a mark wherever they stand, as the word would narrow the search.
+- As words, a heading loses a trailing "as topic": "Randomized Controlled Trials as Topic" is "randomized controlled trials".
+- `"Humans"[mh]` and `"Animals"[mh]` (Human and Animal too) and "Aged, 80 and over", in any form, are never words on Scopus and Web of Science: a mark wherever they stand, as the word would narrow the search.
+- The other check tags there (Adult, Aged, Middle Aged, Young Adult, Adolescent, Child, "Child, Preschool", Infant, "Infant, Newborn", Male, Female, Pregnancy)
+  are a mark too, unless they stand in an `OR` with at least one term that is not a check tag: there, as words, they only add records.
 - `"Animals"[mh]` and `"Humans"[mh]` in Embase are `'animal'` and `'human'`.
 - **Not converted**, printed `⟦not converted: original⟧` in its place: dates, languages, publication types, subheadings,
   any other tag, proximity of more than two words, and, on a site without headings, headings inside what `NOT` removes
