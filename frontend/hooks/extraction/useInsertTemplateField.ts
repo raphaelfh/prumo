@@ -31,7 +31,7 @@
 import {useState} from 'react';
 import {toast} from 'sonner';
 
-import {dropRewritten, keepRefusedEdit} from '@/hooks/extraction/useFieldSaves';
+import {dropRewritten, keepRefusedEdit, savesSent} from '@/hooks/extraction/useFieldSaves';
 import {
   useTemplateConfigCaches,
   type TemplateConfigCaches,
@@ -42,7 +42,13 @@ import {isNoConnection} from '@/lib/error-utils';
 import {uniqueKey} from '@/lib/extraction/slug';
 import {withNewFields} from '@/lib/extraction/structureRows';
 import {insertField, updateField} from '@/services/extractionFieldService';
-import {keepRefusedQuestion, savesAccount, trackTemplateWrite} from '@/stores/templateSaves';
+import {
+  changeRefusedQuestion,
+  keepRefusedQuestion,
+  savesAccount,
+  trackTemplateWrite,
+  withChanges,
+} from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
   type ExtractionField,
@@ -115,6 +121,8 @@ interface QueueSession {
   sectionByClientKey: Map<string, string>;
   /** What each queued question was called: names it if an edit is refused. */
   labelByClientKey: Map<string, string>;
+  /** What was changed in it since: it waits with the question if that is refused. */
+  changesByClientKey: Map<string, ExtractionFieldUpdate>;
   /** Committed max sort_order per section, frozen at first enqueue. */
   sortBase: Map<string, number>;
   /** Inserts committed this session, per section (rule 3). */
@@ -141,6 +149,7 @@ function ensureSession(deps: SessionDeps): QueueSession {
     takenNames: new Map(),
     sectionByClientKey: new Map(),
     labelByClientKey: new Map(),
+    changesByClientKey: new Map(),
     sortBase: new Map(),
     committedCount: new Map(),
     rowByClientKey: new Map(),
@@ -175,7 +184,8 @@ function refuseInsert(s: QueueSession, clientKey: string, reason: string): void 
   const label = s.labelByClientKey.get(clientKey);
   const {templateId, account, onFailed} = s.deps;
   if (sectionId && label && account === savesAccount()) {
-    keepRefusedQuestion(templateId, {clientKey, sectionId, label, reason});
+    const question = {clientKey, sectionId, label, changes: {}, reason};
+    keepRefusedQuestion(templateId, withChanges(question, s.changesByClientKey.get(clientKey) ?? {}));
   }
   onFailed(clientKey);
 }
@@ -283,8 +293,10 @@ async function runUpdate(
   updates: ExtractionFieldUpdate,
 ): Promise<void> {
   const row = s.rowByClientKey.get(clientKey);
-  if (!row) return; // its insert failed — the pending row is gone
+  if (!row) return; // its insert was refused: the edit waits with the question
   const {projectId, templateId, account} = s.deps;
+  // The other half of the same choice may be on its way for a question that is there already.
+  await savesSent();
   if (account !== savesAccount()) return;
   const result = await updateField(projectId, templateId, row.id, updates);
   if (result.ok) {
@@ -325,11 +337,13 @@ function enqueueUpdateTask(
   updates: ExtractionFieldUpdate,
   deps: SessionDeps,
 ): void {
+  changeRefusedQuestion(deps.templateId, clientKey, updates);
   // No session ⇒ the chain drained and the panel pruned its pending rows;
   // the row now lives under its server id and takes the normal mutation.
   if (!session) return;
   const s = session;
   s.deps = deps;
+  s.changesByClientKey.set(clientKey, {...s.changesByClientKey.get(clientKey), ...updates});
   // A key EDIT on the still-pending row renames it: later ghost inserts
   // must suffix against the NEW name too (rule 4). The old name stays
   // taken — reusing it mid-session risks a silent duplicate.

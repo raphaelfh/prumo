@@ -52,6 +52,7 @@ const asksBeforeLeaving = () => vi.mocked(useLeaveGuard).mock.lastCall?.[0];
 
 const save = (status: FieldSave['status']): FieldSave => ({
   id: 1,
+  choice: 1,
   kind: 'question',
   rowId: 'f1',
   label: 'Design',

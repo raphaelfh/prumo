@@ -24,6 +24,7 @@ import {ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
 import {SectionRenameEditor} from './TemplateGridCellEditors';
 import {DescriptionDot, NotSavedMark} from './templateConfigAtoms';
 import type {GridSection} from './templateTree';
+import type {CommitVia} from './useTypedCell';
 import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 
 /** What the editor does for a section of the grid. */
@@ -97,7 +98,7 @@ export function SectionHeaderRow({
     queueMicrotask(() => labelButtonRef.current?.focus());
   };
 
-  const commitRename = (draft: string, via: 'enter' | 'blur') => {
+  const commitRename = (draft: string, via: CommitVia) => {
     setRenaming(false);
     const value = draft.trim();
     // An unchanged (or emptied) draft is a revert, never a write.

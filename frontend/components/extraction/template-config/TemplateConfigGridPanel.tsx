@@ -23,6 +23,7 @@ import {
   useSessionReturns,
   waitsForSession,
   withFieldSaves,
+  type RefusedQuestion,
 } from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
@@ -47,11 +48,12 @@ import {MoveToSectionDialog} from './MoveToSectionDialog';
 import {applyRetentionToFilter} from './filterRetention';
 import {typeChangeUpdates} from './fieldEdits';
 import {GridDndContext} from './gridDrag';
+import {clientKeyOf} from './gridDomFocus';
 import {useMoveFieldTo} from './useMoveFieldTo';
 import {usePendingInserts} from './usePendingInserts';
 import type {StructuralHistory} from './useStructuralHistory';
 import {useInspectorHost} from './useInspectorHost';
-import {useStructuralUndo} from './useStructuralUndo';
+import {useStructuralUndo, type FieldWrite} from './useStructuralUndo';
 import {useTemplateFocus, type TemplateFocusRequest} from './useTemplateFocus';
 import {
   buildTemplateTree,
@@ -132,12 +134,6 @@ function leaveDetailsPane(): boolean {
   if (!(active instanceof HTMLElement) || !active.closest('[data-details-pane]')) return false;
   active.blur();
   return true;
-}
-
-/** The key a question was first shown under, kept after it got its real id. */
-function clientKeyOf(remaps: ReadonlyMap<string, string>, fieldId: string | undefined): string {
-  for (const [clientKey, serverId] of remaps) if (serverId === fieldId) return clientKey;
-  return fieldId ?? '';
 }
 
 function firstField(sections: GridSection[]): GridField | null {
@@ -225,14 +221,17 @@ export function TemplateConfigGridPanel({
       },
     });
 
+  /** A question that was not added goes again, with what was changed in it. */
+  const addAgain = ({clientKey, sectionId, label, changes}: RefusedQuestion) => {
+    dropRefusedQuestion(templateId, clientKey);
+    insertField(sectionId, label.trim(), changes);
+  };
+
   const sessionReturns = useSessionReturns();
   const returnsSeen = useRef(sessionReturns);
   const sendAgain = useEffectEvent(() => {
     saves.filter(waitsForSession).forEach(retry);
-    for (const question of refusedQuestions.filter(waitsForSession)) {
-      dropRefusedQuestion(templateId, question.clientKey);
-      insertField(question.sectionId, question.label);
-    }
+    refusedQuestions.filter(waitsForSession).forEach(addAgain);
   });
   useEffect(() => {
     if (returnsSeen.current === sessionReturns) return;
@@ -258,7 +257,7 @@ export function TemplateConfigGridPanel({
   const {moveFieldWithUndo, deleteFieldWithUndo, editFieldsWithUndo} = useStructuralUndo({
     tree,
     moveFieldTo,
-    saveField: (field, updates) => sendFieldUpdates(field, updates),
+    saveFields: (edits) => sendFieldEdits(edits),
     deleteField: onDeleteField,
     restoreField: onRestoreField,
     history,
@@ -408,17 +407,18 @@ export function TemplateConfigGridPanel({
     focusGridCellSoon();
   };
 
-  /** One write, to where the question lives: a new one's waits behind its
-   * insert, every other goes to the server now. True once it is held. */
-  const sendFieldUpdates = (
-    field: GridField,
-    updates: ExtractionFieldUpdate,
-  ): Promise<boolean> => {
-    if (pendingRowIds.has(field.id)) {
-      updatePending(field.id, updates);
-      return Promise.resolve(true);
+  /** One choice, each of its edits to where its question lives: a new one's
+   * waits behind its insert, every other goes to the server now, in order.
+   * True once the server holds those. */
+  const sendFieldEdits = (edits: readonly FieldWrite[]): Promise<boolean> => {
+    const held = edits.filter(({field}) => !pendingRowIds.has(field.id));
+    const sent = held.length === 0
+      ? Promise.resolve(true)
+      : save(held.map(({field, updates}) => ({rowId: field.id, label: field.label, updates})));
+    for (const {field, updates} of edits) {
+      if (pendingRowIds.has(field.id)) updatePending(field.id, updates);
     }
-    return save({rowId: field.id, label: field.label}, updates);
+    return sent;
   };
 
   /**
@@ -430,7 +430,7 @@ export function TemplateConfigGridPanel({
    * `test_field_type_change_is_acked_not_blocked.py`).
    */
   const saveFieldUpdates = (field: GridField, updates: ExtractionFieldUpdate) => {
-    if (pendingRowIds.has(field.id)) void sendFieldUpdates(field, updates);
+    if (pendingRowIds.has(field.id)) void sendFieldEdits([{field, updates}]);
     else void editFieldsWithUndo([{fieldId: field.id, updates}], field.label);
   };
 
@@ -664,6 +664,7 @@ export function TemplateConfigGridPanel({
                 refused={{
                   questions: refusedQuestions,
                   onChange: (question) => keepRefusedQuestion(templateId, question),
+                  onRetry: addAgain,
                   onDrop: ({clientKey}) => dropRefusedQuestion(templateId, clientKey),
                 }}
                 unsavedRowIds={unsavedRowIds}

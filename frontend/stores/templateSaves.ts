@@ -23,6 +23,8 @@ export type RowEdit = {
 
 export type FieldSave = RowEdit & {
   id: number;
+  /** The edits of one choice share it: they go, go again and are given up together. */
+  choice: number;
   /** `saved`: the server holds it, the list on screen does not show it yet. */
   status: 'saving' | 'saved' | 'failed';
   /** Why it was refused; null unless `failed`. */
@@ -34,6 +36,8 @@ export interface RefusedQuestion {
   clientKey: string;
   sectionId: string;
   label: string;
+  /** What was changed in it since it was named. */
+  changes: ExtractionFieldUpdate;
   reason: string;
 }
 
@@ -93,6 +97,19 @@ export function keepRefusedQuestion(templateId: string, question: RefusedQuestio
       ? questions.map((other) => (other.clientKey === question.clientKey ? question : other))
       : [...questions, question],
   });
+}
+
+/** Lays `updates` over the question. */
+export const withChanges = (question: RefusedQuestion, {label, ...updates}: ExtractionFieldUpdate): RefusedQuestion => ({
+  ...question,
+  label: label ?? question.label,
+  changes: {...question.changes, ...updates},
+});
+
+/** What was typed in a question while it was refused goes to where it waits. */
+export function changeRefusedQuestion(templateId: string, clientKey: string, updates: ExtractionFieldUpdate): void {
+  const question = savesOf(templateId).questions.find((other) => other.clientKey === clientKey);
+  if (question) keepRefusedQuestion(templateId, withChanges(question, updates));
 }
 
 export const dropRefusedQuestion = (templateId: string, clientKey: string): void =>

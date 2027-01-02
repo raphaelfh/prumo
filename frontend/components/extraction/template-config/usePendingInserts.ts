@@ -114,8 +114,9 @@ export function usePendingInserts({
 
   /** Ghost-row commit: the queue resolves the collision-suffixed key
    * synchronously so the optimistic row can render at once; sort_order is
-   * provisional for display — the DB value is computed at dequeue time. */
-  const insertField = (sectionId: string, label: string) => {
+   * provisional for display — the DB value is computed at dequeue time.
+   * `changes` follow it: what was changed in a question that is added again. */
+  const insertField = (sectionId: string, label: string, changes: ExtractionFieldUpdate = {}) => {
     const committed = entityTypes.find((et) => et.id === sectionId)?.fields ?? [];
     const baseSortOrder = committed.reduce((max, f) => Math.max(max, f.sort_order), 0);
     const sortOrder =
@@ -140,6 +141,7 @@ export function usePendingInserts({
         overrides: {},
       },
     ]);
+    if (Object.keys(changes).length > 0) updatePending(clientKey, changes);
   };
 
   return {pendingRowIds, rowIdRemaps, withPending, pendingNames, updatePending, insertField};

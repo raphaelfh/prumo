@@ -439,6 +439,7 @@ describe('TemplateInspector question form', () => {
     const user = userEvent.setup();
     const refused: FieldSave = {
       id: 1,
+      choice: 1,
       kind: 'question',
       rowId: 'f1',
       label: 'Study design',
@@ -538,6 +539,7 @@ describe('TemplateInspector section pane — group (B-8 T6, D10)', () => {
     const user = userEvent.setup();
     const refused: FieldSave = {
       id: 1,
+      choice: 1,
       kind: 'section',
       rowId: 'grp',
       label: 'Prediction models',

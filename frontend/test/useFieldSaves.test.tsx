@@ -53,7 +53,7 @@ describe('useFieldSaves', () => {
     const {result} = mount();
     let landed: unknown;
     await act(async () => {
-      landed = await result.current.save(AGE, {label: 'Age at entry'});
+      landed = await result.current.save([{...AGE, updates: {label: 'Age at entry'}}]);
     });
 
     expect(landed).toBe(true);
@@ -70,7 +70,7 @@ describe('useFieldSaves', () => {
     invalidateStructure.mockReturnValue(read.promise);
     const {result} = mount();
 
-    act(() => void result.current.save(AGE, {label: 'Age at entry'}));
+    act(() => void result.current.save([{...AGE, updates: {label: 'Age at entry'}}]));
     expect(result.current.saving).toBe(true);
     expect(withFieldSaves(ROWS, result.current.saves)[0].label).toBe('Age at entry');
 
@@ -88,8 +88,8 @@ describe('useFieldSaves', () => {
     const {result} = mount();
 
     act(() => {
-      void result.current.save(AGE, {label: 'One'});
-      void result.current.save(AGE, {label: 'Two'});
+      void result.current.save([{...AGE, updates: {label: 'One'}}]);
+      void result.current.save([{...AGE, updates: {label: 'Two'}}]);
     });
     await act(async () => {});
     expect(updateField).toHaveBeenCalledTimes(1);
@@ -103,7 +103,7 @@ describe('useFieldSaves', () => {
     updateField.mockResolvedValueOnce(refused('No connection.'));
     const {result} = mount();
     await act(async () => {
-      expect(await result.current.save(AGE, {description: 'In years'})).toBe(false);
+      expect(await result.current.save([{...AGE, updates: {description: 'In years'}}])).toBe(false);
     });
 
     expect(result.current.saves).toMatchObject([{status: 'failed', reason: 'No connection.'}]);
@@ -118,7 +118,7 @@ describe('useFieldSaves', () => {
   it('gives a refused edit up on request', async () => {
     updateField.mockResolvedValueOnce(refused('No connection.'));
     const {result} = mount();
-    await act(async () => void (await result.current.save(AGE, {description: 'In years'})));
+    await act(async () => void (await result.current.save([{...AGE, updates: {description: 'In years'}}])));
     act(() => result.current.undo(result.current.saves[0]));
     expect(result.current.saves).toEqual([]);
   });
@@ -127,9 +127,9 @@ describe('useFieldSaves', () => {
     updateField.mockResolvedValueOnce(refused('No connection.'));
     const {result} = mount();
     await act(
-      async () => void (await result.current.save(AGE, {description: 'In years', is_required: true})),
+      async () => void (await result.current.save([{...AGE, updates: {description: 'In years', is_required: true}}])),
     );
-    await act(async () => void (await result.current.save(AGE, {description: 'In months'})));
+    await act(async () => void (await result.current.save([{...AGE, updates: {description: 'In months'}}])));
 
     await waitFor(() => expect(result.current.saves).toHaveLength(1));
     expect(result.current.saves[0]).toMatchObject({status: 'failed', updates: {is_required: true}});
@@ -140,9 +140,9 @@ describe('useFieldSaves', () => {
     const {result} = mount();
     await act(
       async () =>
-        void (await result.current.save(AGE, {field_type: 'text', allowed_values: null})),
+        void (await result.current.save([{...AGE, updates: {field_type: 'text', allowed_values: null}}])),
     );
-    await act(async () => void (await result.current.save(AGE, {field_type: 'select'})));
+    await act(async () => void (await result.current.save([{...AGE, updates: {field_type: 'select'}}])));
     await waitFor(() => expect(result.current.saves).toEqual([]));
   });
 });

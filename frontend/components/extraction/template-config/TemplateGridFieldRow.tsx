@@ -36,6 +36,7 @@ import {
   type GridField,
   type TemplateMatchHint,
 } from './templateTree';
+import type {CommitVia} from './useTypedCell';
 
 /** Columns that edit inline as free text. */
 export type TextCellColumn = 'label' | 'key';
@@ -151,7 +152,7 @@ export function FieldRow({
   dragLocked: DragLockReason | null;
   /** The ⋯ menu's Move up/down/to-section items (B-6 T7). */
   move: FieldRowMoveActions;
-  onEditorCommit: (column: TextCellColumn, draft: string, via: 'enter' | 'blur') => void;
+  onEditorCommit: (column: TextCellColumn, draft: string, via: CommitVia) => void;
   onEditorCancel: () => void;
   onToggleRequired: (isRequired: boolean) => void;
   onChangeType: (fieldType: string) => void;
@@ -224,8 +225,8 @@ export function FieldRow({
             would also hit whatever the row bound behind it. */}
         {editing?.column === 'label' ? (
           <TextCellEditor
-            initialValue={editing.seed ?? field.label}
-            selectOnFocus={editing.seed === null}
+            value={field.label}
+            seed={editing.seed}
             ariaLabel={t('extraction', 'gridEditLabelAria')}
             onCommit={(draft, via) => onEditorCommit('label', draft, via)}
             onCancel={onEditorCancel}
@@ -284,8 +285,8 @@ export function FieldRow({
         >
           {editing?.column === 'key' ? (
             <TextCellEditor
-              initialValue={editing.seed ?? field.key}
-              selectOnFocus={editing.seed === null}
+              value={field.key}
+              seed={editing.seed}
               ariaLabel={t('extraction', 'gridEditKeyAria')}
               onCommit={(draft, via) => onEditorCommit('key', draft, via)}
               onCancel={onEditorCancel}

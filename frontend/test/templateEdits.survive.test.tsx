@@ -114,7 +114,7 @@ describe('a read that fails after the save', () => {
     const add = (value: string) =>
       act(async () => {
         const options = result.current.shown[0].allowed_values ?? [];
-        await result.current.save(AGE, {allowed_values: [...options, ...choices(value)]});
+        await result.current.save([{...AGE, updates: {allowed_values: [...options, ...choices(value)]}}]);
       });
     readFails();
     await add('B');
@@ -154,7 +154,7 @@ describe('a refused edit with a newer one behind it', () => {
     const {result} = await mounted();
     vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
     await act(async () => {
-      await Promise.all([result.current.save(AGE, {label: 'Old'}), result.current.save(AGE, {label: 'New'})]);
+      await Promise.all([result.current.save([{...AGE, updates: {label: 'Old'}}]), result.current.save([{...AGE, updates: {label: 'New'}}])]);
     });
     await waitFor(() => expect(result.current.saves).toEqual([]));
     expect(result.current.shown[0].label).toBe('New');
@@ -166,8 +166,8 @@ describe('a refused edit with a newer one behind it', () => {
     vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
     await act(async () => {
       await Promise.all([
-        result.current.save(AGE, {label: 'Old', description: 'In years'}),
-        result.current.save(AGE, {label: 'New'}),
+        result.current.save([{...AGE, updates: {label: 'Old', description: 'In years'}}]),
+        result.current.save([{...AGE, updates: {label: 'New'}}]),
       ]);
     });
     await waitFor(() => expect(result.current.saves).toHaveLength(1));
@@ -191,7 +191,7 @@ describe('a refused edit with a newer one behind it', () => {
 it('deleting a question takes its refused edit with it', async () => {
   const {result} = await mounted();
   vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
-  await act(async () => void (await result.current.save(AGE, {label: 'Old'})));
+  await act(async () => void (await result.current.save([{...AGE, updates: {label: 'Old'}}])));
   expect(result.current.saves).toHaveLength(1);
   await act(() => result.current.remove.mutateAsync({fieldId: 'f1'}));
   expect(result.current.saves).toEqual([]);
@@ -202,7 +202,7 @@ it('deleting a section takes what waits in it with it, and nothing else', async 
   const {result} = await mounted();
   vi.mocked(updateField).mockResolvedValueOnce(REFUSED);
   await act(async () => {
-    await result.current.save(AGE, {label: 'Old'});
+    await result.current.save([{...AGE, updates: {label: 'Old'}}]);
     await result.current.saveSection({rowId: 's1', label: 'People'}, {label: 'Participants'});
   });
   act(() => forgetSavesOf('t1', new Set(['s1'])));
@@ -213,7 +213,7 @@ describe('another account', () => {
   it('text half typed is neither sent nor kept for the next person', async () => {
     function Pane() {
       const {save} = useFieldSaves('p1', 't1');
-      const control = useCommitText('Age', (label) => void save(AGE, {label}));
+      const control = useCommitText('Age', (label) => void save([{...AGE, updates: {label}}]));
       return <input aria-label="Question" {...control} />;
     }
     const {unmount} = render(
@@ -235,7 +235,7 @@ describe('another account', () => {
     vi.mocked(updateField).mockReturnValueOnce(new Promise((done) => (refuse = () => done(REFUSED))));
     let ended!: Promise<unknown>;
     act(() => {
-      ended = Promise.all([result.current.save(AGE, {label: 'One'}), result.current.save(AGE, {unit: 'y'})]);
+      ended = Promise.all([result.current.save([{...AGE, updates: {label: 'One'}}]), result.current.save([{...AGE, updates: {unit: 'y'}}])]);
     });
     await waitFor(() => expect(updateField).toHaveBeenCalledTimes(1));
     act(() => clearAllTemplateSaves());

@@ -43,6 +43,8 @@ interface SaveContext extends Pick<TemplateConfigCaches, 'confirmStructure' | 'i
 export type EditedRow = Pick<RowEdit, 'rowId' | 'label'>;
 
 let queue: Promise<unknown> = Promise.resolve();
+/** Resolves once every save made so far has its answer. */
+export const savesSent = (): Promise<unknown> => queue;
 let lastId = 0;
 
 /** What is left of a refused edit once `updates` writes over part of it. */
@@ -69,9 +71,9 @@ export function dropRewritten(
   );
 }
 
-function addSave(templateId: string, edit: RowEdit): FieldSave {
+function addSave(templateId: string, edit: RowEdit, choice = lastId + 1): FieldSave {
   lastId += 1;
-  const save: FieldSave = {id: lastId, ...edit, status: 'saving', reason: null};
+  const save: FieldSave = {id: lastId, choice, ...edit, status: 'saving', reason: null};
   dropRewritten(templateId, edit.rowId, edit.updates);
   setFieldSaves(templateId, [...fieldSaves(templateId), save]);
   return save;
@@ -105,6 +107,8 @@ function send(context: SaveContext, save: FieldSave): Promise<boolean> {
   const sent = trackTemplateWrite(templateId, async () => {
     await queue;
     if (account !== savesAccount()) return false;
+    // An earlier edit of the same choice was refused, and this one with it.
+    if (fieldSaves(templateId).some(({id, status}) => id === save.id && status === 'failed')) return false;
     const result = await write(context, save);
     if (result.ok) {
       await confirmStructure((rows) =>
@@ -123,24 +127,33 @@ function send(context: SaveContext, save: FieldSave): Promise<boolean> {
   return sent;
 }
 
-function refuse(templateId: string, {id}: FieldSave, reason: string): void {
+const sendAll = async (context: SaveContext, saves: readonly FieldSave[]): Promise<boolean> =>
+  (await Promise.all(saves.map((save) => send(context, save)))).every(Boolean);
+
+const refusedOf = (templateId: string, choice: number): FieldSave[] =>
+  fieldSaves(templateId).filter((save) => save.choice === choice && save.status === 'failed');
+
+/** Keeps the edit with the reason, and what was to follow it in the same choice. */
+function refuse(templateId: string, {id, choice}: FieldSave, reason: string): void {
   const saves = fieldSaves(templateId);
-  const at = saves.findIndex((save) => save.id === id);
-  // Forgotten meanwhile: its row was deleted, or its account left.
-  if (at < 0) return;
-  // What a newer edit already on its way writes over is not worth keeping, nor saying.
-  const save = saves
-    .slice(at + 1)
-    .filter((newer) => newer.rowId === saves[at].rowId)
-    .reduce<FieldSave | null>((left, newer) => left && withoutRewritten(left, newer.updates), saves[at]);
-  setFieldSaves(
-    templateId,
-    saves.flatMap((other) => (other.id === id ? (save ? {...save, status: 'failed', reason} : []) : other)),
-  );
-  if (save === null) return;
+  const kept: FieldSave[] = [];
+  const next = saves.flatMap((save, at) => {
+    if (save.id !== id && !(save.choice === choice && save.status === 'saving')) return save;
+    // What a newer edit already on its way writes over is not worth keeping, nor saying.
+    const left = saves
+      .slice(at + 1)
+      .filter((newer) => newer.rowId === save.rowId)
+      .reduce<FieldSave | null>((rest, newer) => rest && withoutRewritten(rest, newer.updates), save);
+    if (left === null) return [];
+    kept.push({...left, status: 'failed', reason});
+    return kept.slice(-1);
+  });
+  setFieldSaves(templateId, next);
+  // None: written over, or forgotten meanwhile, with its row or its account.
+  if (kept.length === 0) return;
   toast.error(
     t('templateConfig', 'changeNotSaved')
-      .replace('{{field}}', save.label)
+      .replace('{{field}}', kept[0].label)
       .replace('{{reason}}', reason),
   );
 }
@@ -159,10 +172,11 @@ export function keepRefusedEdit(
 
 export interface FieldSaves {
   saves: readonly FieldSave[];
-  save: (question: EditedRow, updates: ExtractionFieldUpdate) => Promise<boolean>;
+  /** The edits of one choice, in order; the first one refused stops the rest. True once all are held. */
+  save: (edits: readonly (EditedRow & {updates: ExtractionFieldUpdate})[]) => Promise<boolean>;
   saveSection: (section: EditedRow, updates: UpdateSectionChanges) => Promise<boolean>;
   retry: (save: FieldSave) => void;
-  /** Gives up a refused edit: the row shows what the server holds. */
+  /** Gives up a refused edit, with what was refused in the same choice: the rows show what the server holds. */
   undo: (save: FieldSave) => void;
 }
 
@@ -171,18 +185,25 @@ export function useFieldSaves(projectId: string, templateId: string): FieldSaves
   const saves = useFieldSaveList(templateId);
   const [account] = useState(savesAccount);
   const context = {projectId, templateId, account, confirmStructure, invalidateStructure};
-  const keepAndSend = async (edit: RowEdit) => account === savesAccount() && send(context, addSave(templateId, edit));
+  const keepAndSend = async (edits: readonly RowEdit[]) => {
+    if (account !== savesAccount()) return false;
+    const choice = lastId + 1;
+    return sendAll(context, edits.map((edit) => addSave(templateId, edit, choice)));
+  };
   return {
     saves,
-    save: (question, updates) => keepAndSend({kind: 'question', ...question, updates}),
-    saveSection: (section, updates) => keepAndSend({kind: 'section', ...section, updates}),
-    retry: (save) => {
+    save: (edits) => keepAndSend(edits.map((edit) => ({kind: 'question' as const, ...edit}))),
+    saveSection: (section, updates) => keepAndSend([{kind: 'section', ...section, updates}]),
+    retry: ({choice}) => {
       // The newest again: it goes behind what was typed since.
-      const others = fieldSaves(templateId).filter((other) => other.id !== save.id);
-      setFieldSaves(templateId, [...others, {...save, status: 'saving', reason: null}]);
-      void send(context, save);
+      const again = refusedOf(templateId, choice).map((save): FieldSave => ({...save, status: 'saving', reason: null}));
+      const ids = new Set(again.map(({id}) => id));
+      setFieldSaves(templateId, [...fieldSaves(templateId).filter(({id}) => !ids.has(id)), ...again]);
+      void sendAll(context, again);
     },
-    undo: (save) =>
-      setFieldSaves(templateId, fieldSaves(templateId).filter((other) => other.id !== save.id)),
+    undo: ({choice}) => {
+      const refused = refusedOf(templateId, choice);
+      setFieldSaves(templateId, fieldSaves(templateId).filter((save) => !refused.includes(save)));
+    },
   };
 }

@@ -15,6 +15,7 @@ import {
 import {
   cellKindAt,
   coordFromTarget,
+  clientKeyOf,
   findFocusTarget,
   interpretsActivation,
   isPrintableKey,
@@ -28,6 +29,7 @@ import {
   type GridSectionActions,
 } from './TemplateGridSectionHeaderRow';
 import {findField, type GridField, type GridSection} from './templateTree';
+import type {CommitVia} from './useTypedCell';
 
 // Re-exported (B-6 T0 split) so existing import sites keep working.
 export type {TextCellColumn} from './TemplateGridFieldRow';
@@ -107,6 +109,7 @@ interface TemplateGridProps {
   refused?: {
     questions: readonly RefusedQuestion[];
     onChange: (question: RefusedQuestion) => void;
+    onRetry: (question: RefusedQuestion) => void;
     onDrop: (question: RefusedQuestion) => void;
   };
   /** Required-cell toggle (Task 5): the panel routes the write (update
@@ -461,7 +464,7 @@ export function TemplateGrid({
   const handleEditorCommit = (
     target: CommitTarget,
     draft: string,
-    via: 'enter' | 'blur',
+    via: CommitVia,
   ) => {
     const next =
       via === 'enter'
@@ -495,6 +498,8 @@ export function TemplateGrid({
       // the mounted editor keeps the draft for an in-place fix.
       return;
     }
+    // The editor is gone because the grid moved on: where it is now stands.
+    if (via === 'gone') return;
     setGridState(next);
     // On Enter the commit owns where focus goes (down — or back onto the
     // reopened ghost editor); on blur the world already moved it —
@@ -546,7 +551,7 @@ export function TemplateGrid({
         gridState.mode === 'edit' && focus.coord?.rowId === rowId
           ? {seed: gridState.editSeed}
           : null,
-      onCommit: (draft: string, via: 'enter' | 'blur') =>
+      onCommit: (draft: string, via: CommitVia) =>
         handleEditorCommit({kind: 'ghost', sectionId}, draft, via),
       onCancel: handleEditorCancel,
       onDraftEmptyChange: handleGhostDraftEmpty,
@@ -568,7 +573,8 @@ export function TemplateGrid({
             : null;
         return (
           <FieldRow
-            key={field.id}
+            // The same row once it has its real id: a text typed in it meanwhile stays.
+            key={rowIdRemaps ? clientKeyOf(rowIdRemaps, field.id) : field.id}
             field={field}
             indent={indent}
             selected={isSelected('field', field.id)}
@@ -647,10 +653,7 @@ export function TemplateGrid({
                     columnCount={columnCount}
                     indent={fieldIndent}
                     onChange={(label) => refused.onChange({...question, label})}
-                    onRetry={() => {
-                      refused.onDrop(question);
-                      onInsertField(question.sectionId, question.label.trim());
-                    }}
+                    onRetry={() => refused.onRetry(question)}
                     onDrop={() => refused.onDrop(question)}
                   />
                 ))}

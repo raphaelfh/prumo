@@ -1,22 +1,52 @@
 /**
  * A text control of the form setup while somebody types in it: a cell of the grid, a control of the details
- * pane, the box of a list of options. Leaving the control saves what it holds. What would take the text
- * away meanwhile asks first: a reload, the end of the session and, unless the control saves as it goes
- * (`savedOnExit`), another page. A question on screen is not a way of leaving the control.
+ * pane, the box of a list of options. Leaving the control saves what it holds, and so does taking it off the
+ * page: then no blur comes. What would take the text away meanwhile asks first: a reload, the end of the
+ * session and, unless the control saves as it goes (`savedOnExit`), another page. A question on screen is not
+ * a way of leaving the control.
  */
-import type {FocusEvent} from 'react';
+import {useEffect, useRef, type FocusEvent} from 'react';
 
 import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 
+/** How a text leaves its control: `gone` when the control was taken off the page with the text in it. */
+export type CommitVia = 'enter' | 'blur' | 'gone';
+
 export function useTypedCell(
   typed: boolean,
-  commit: () => void,
+  commit: (via: 'blur' | 'gone') => void,
   {savedOnExit = false}: {savedOnExit?: boolean} = {},
-): {onBlur: (event: FocusEvent) => void} {
-  useLeaveGuard(typed, () => savedOnExit);
+): {
+  onBlur: (event: FocusEvent) => void;
+  /** Call it before the control enters or gives up its text by itself: nothing is left to save. */
+  settle: () => void;
+} {
+  const waits = useRef<typeof commit | null>(null);
+  const given = useRef(false);
+  useEffect(() => {
+    waits.current = typed ? commit : null;
+  });
+  useEffect(
+    () => () => {
+      if (!given.current) waits.current?.('gone');
+    },
+    [],
+  );
+  useLeaveGuard(typed, () => savedOnExit, {
+    // *Leave without saving*: the page goes, and the text with it.
+    confirmed: () => {
+      given.current = true;
+    },
+  });
+  const settle = () => {
+    waits.current = null;
+  };
   return {
+    settle,
     onBlur: ({relatedTarget}) => {
-      if (!relatedTarget?.closest('[role="alertdialog"]')) commit();
+      if (relatedTarget?.closest('[role="alertdialog"]')) return;
+      settle();
+      commit('blur');
     },
   };
 }

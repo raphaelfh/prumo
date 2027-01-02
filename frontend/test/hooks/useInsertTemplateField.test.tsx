@@ -333,7 +333,7 @@ describe('useInsertTemplateField — updates behind inserts (rule 5)', () => {
     );
   });
 
-  it('drops the queued update silently when its insert failed (the row is gone)', async () => {
+  it('keeps the queued update with the question when its insert was refused', async () => {
     insertMock.mockResolvedValueOnce({ok: false, error: {message: 'boom'}});
     const {result, onFailed, onDrained} = setup();
 
@@ -343,11 +343,13 @@ describe('useInsertTemplateField — updates behind inserts (rule 5)', () => {
       existingNames: [],
       baseSortOrder: 0,
     });
-    result.current.enqueueUpdate(enqueued.clientKey, {label: 'Peso corporal'});
+    result.current.enqueueUpdate(enqueued.clientKey, {label: 'Peso corporal', description: 'Em kg'});
 
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
     expect(onFailed).toHaveBeenCalledWith(enqueued.clientKey);
     expect(updateMock).not.toHaveBeenCalled();
+    const refused = renderHook(() => useRefusedQuestions('t1'));
+    expect(refused.result.current).toMatchObject([{label: 'Peso corporal', changes: {description: 'Em kg'}}]);
   });
 });
 
@@ -390,7 +392,7 @@ describe('useInsertTemplateField — failure paths', () => {
       baseSortOrder: 0,
     });
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
-    expect(refused.result.current).toEqual([{clientKey, sectionId: 'sec', label: 'Peso', reason: 'boom'}]);
+    expect(refused.result.current).toEqual([{clientKey, sectionId: 'sec', label: 'Peso', changes: {}, reason: 'boom'}]);
   });
 
   it('without a connection it says only that: nobody knows whether the question was added', async () => {

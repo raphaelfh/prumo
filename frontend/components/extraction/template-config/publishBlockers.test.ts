@@ -25,6 +25,7 @@ const entityTypes = (fields: object[]) =>
 
 const save = (overrides: Partial<FieldSave>): FieldSave => ({
   id: 1,
+  choice: 1,
   kind: 'question',
   rowId: 'f1',
   label: 'Design',
@@ -86,7 +87,7 @@ describe('publishBlockersOf', () => {
   it('a refused change of a section names the section, and leads to it', () => {
     const blockers = publishBlockersOf({
       entityTypes: entityTypes([field('f1', 'Design', 'text')]),
-      saves: [{id: 1, kind: 'section', rowId: 'sec', label: 'Study', updates: {label: 'Studies'}, status: 'failed', reason: 'offline'}],
+      saves: [{id: 1, choice: 1, kind: 'section', rowId: 'sec', label: 'Study', updates: {label: 'Studies'}, status: 'failed', reason: 'offline'}],
       instructionUnsaved: false,
     });
     expect(blockers).toEqual([
