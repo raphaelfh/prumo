@@ -23,9 +23,11 @@ import {
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
+import {COARSE_LINK_HIT} from '@/components/ui/touch';
 import {useAuth} from '@/contexts/AuthContext';
 import {authErrorMessage} from '@/lib/auth/authError';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import {signInWithPassword} from '@/services/authService';
 
 function SignInAgainForm({email, onOther}: {email: string; onOther: () => void}) {
@@ -64,7 +66,7 @@ function SignInAgainForm({email, onOther}: {email: string; onOther: () => void})
               href="/auth?view=forgotPassword"
               target="_blank"
               rel="noreferrer"
-              className="text-xs text-primary hover:underline"
+              className={cn('text-xs text-primary hover:underline', COARSE_LINK_HIT)}
             >
               {t('auth', 'forgotPassword')}
             </a>
