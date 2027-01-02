@@ -223,7 +223,7 @@ describe('the session ends while something is typed', () => {
 });
 
 describe('the session ends while a write is on its way', () => {
-  it('a refused new question waits, and is added once when it is tried again', async () => {
+  it('a refused new question waits, and is added once when the person is back', async () => {
     const user = await open();
     const write = held<Awaited<ReturnType<typeof insertField>>>();
     vi.mocked(insertField).mockReturnValueOnce(write.promise);
@@ -233,16 +233,15 @@ describe('the session ends while a write is on its way', () => {
     await end();
     expect(locked()).toBeInTheDocument();
     await write.answer(REFUSED);
+    expect(screen.getByDisplayValue('Weight')).toBeInTheDocument();
     await back();
 
-    expect(screen.getByDisplayValue('Weight')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: t('templateConfig', 'changeTryAgain')}));
-    await waitFor(() => expect(insertField).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('button', {name: 'Weight'})).toBeInTheDocument();
+    expect(insertField).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('button', {name: t('templateConfig', 'changeTryAgain')})).toBeNull();
   });
 
-  it('a refused text waits in its control, and is saved when it is tried again', async () => {
+  it('a refused text waits in its control, and is saved once when the person is back', async () => {
     const user = await open();
     const write = held<Awaited<ReturnType<typeof updateField>>>();
     vi.mocked(updateField).mockReturnValueOnce(write.promise);
@@ -252,16 +251,29 @@ describe('the session ends while a write is on its way', () => {
     await end();
     expect(locked()).toBeInTheDocument();
     await write.answer(REFUSED);
+    expect(screen.getByDisplayValue('In full years')).toBeInTheDocument();
     await back();
 
-    expect(screen.getByDisplayValue('In full years')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: t('templateConfig', 'changeTryAgain')}));
     await waitFor(() => expect(updateField).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText(t('templateConfig', 'changeNotSavedMark'))).toBeNull());
     expect(screen.getByDisplayValue('In full years')).toBeInTheDocument();
+    expect(updateField).toHaveBeenCalledTimes(2);
   });
 
-  it('a refused name of a section stays in the grid, marked', async () => {
+  it('what was refused for another reason waits for the person, not for the session', async () => {
+    const user = await open();
+    vi.mocked(updateField).mockResolvedValueOnce({ok: false, error: new Error('Too long')});
+    await user.type(await openQuestion(user), 'In full years');
+    await user.tab();
+    expect(await screen.findByText(t('templateConfig', 'changeNotSavedMark'))).toBeInTheDocument();
+    await end();
+    await back();
+    expect(updateField).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', {name: t('templateConfig', 'changeTryAgain')}));
+    await waitFor(() => expect(screen.queryByText(t('templateConfig', 'changeNotSavedMark'))).toBeNull());
+  });
+
+  it('a refused name of a section stays in the grid, marked, until the person is back', async () => {
     const user = await open();
     vi.mocked(updateSection).mockResolvedValueOnce(REFUSED);
     await openSection(user);
@@ -273,6 +285,8 @@ describe('the session ends while a write is on its way', () => {
     await end();
     expect(locked()).toBeInTheDocument();
     await back();
+    await waitFor(() => expect(updateSection).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(t('templateConfig', 'changeNotSavedMark'))).toBeNull());
     expect(box).toHaveValue('cohort');
   });
 });

@@ -15,7 +15,7 @@ import {clearAnswerQueues} from "@/lib/screening/answerQueues";
 import {usePubmedImportRuns} from "@/stores/pubmedImportRuns";
 import {useSectionExtractionJobs} from "@/stores/sectionExtractionJobs";
 import {clearAllStrategyDrafts} from "@/stores/strategyDrafts";
-import {clearAllTemplateSaves} from "@/stores/templateSaves";
+import {clearAllTemplateSaves, noteSessionReturn} from "@/stores/templateSaves";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 
 const ALLOWED_ALGS = IS_LOCAL_SUPABASE
@@ -205,8 +205,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next);
       setUser(next?.user ?? null);
       setLoading(false);
+      if (!isBack) return;
+      noteSessionReturn();
       // What was read meanwhile was refused.
-      if (isBack) void queryClient.refetchQueries({type: "active", predicate: ({state}) => state.status === "error"});
+      void queryClient.refetchQueries({type: "active", predicate: ({state}) => state.status === "error"});
     };
     const giveUp = () => {
       if (!isLocked) return;

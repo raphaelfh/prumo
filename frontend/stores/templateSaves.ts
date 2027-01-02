@@ -10,6 +10,7 @@
  */
 import {create} from 'zustand';
 
+import {t} from '@/lib/copy';
 import type {UpdateSectionChanges} from '@/services/templateService';
 import type {ExtractionFieldUpdate} from '@/types/extraction';
 
@@ -136,6 +137,15 @@ export function forgetSavesOf(templateId: string, rowIds: ReadonlySet<string>): 
     questions: questions.filter((question) => !rowIds.has(question.sectionId)),
   });
 }
+
+/** One more each time a person signs in again on the page they left open. */
+const useReturns = create<number>(() => 0);
+export const useSessionReturns = (): number => useReturns();
+export const noteSessionReturn = (): void => useReturns.setState((count) => count + 1, true);
+
+/** Refused for want of a session alone: it goes again by itself once there is one. */
+export const waitsForSession = ({reason}: {reason: string | null}): boolean =>
+  reason === t('common', 'errors_authRequired');
 
 export function clearAllTemplateSaves(): void {
   account += 1;

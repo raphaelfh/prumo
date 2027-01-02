@@ -1,4 +1,4 @@
-import {useMemo, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 import {
@@ -20,6 +20,8 @@ import {
   forgetRefused,
   keepRefusedQuestion,
   useRefusedQuestions,
+  useSessionReturns,
+  waitsForSession,
   withFieldSaves,
 } from '@/stores/templateSaves';
 import {
@@ -222,6 +224,21 @@ export function TemplateConfigGridPanel({
         });
       },
     });
+
+  const sessionReturns = useSessionReturns();
+  const returnsSeen = useRef(sessionReturns);
+  const sendAgain = useEffectEvent(() => {
+    saves.filter(waitsForSession).forEach(retry);
+    for (const question of refusedQuestions.filter(waitsForSession)) {
+      dropRefusedQuestion(templateId, question.clientKey);
+      insertField(question.sectionId, question.label);
+    }
+  });
+  useEffect(() => {
+    if (returnsSeen.current === sessionReturns) return;
+    returnsSeen.current = sessionReturns;
+    sendAgain();
+  }, [sessionReturns]);
 
   // What was typed lies over what was read, until the list shows it; rows on
   // their way are merged BEFORE buildTemplateTree (concurrency rule 1).
