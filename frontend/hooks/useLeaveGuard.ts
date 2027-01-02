@@ -171,13 +171,16 @@ export function useGuardedNavigate(): (to: string, options?: NavigateOptions, on
   );
 }
 
+/** For a part of a page that Escape closes before the page itself, as `BACK_CLOSES`, where it is no dialog. */
+export const BACK_CLOSES = {'data-back-closes': ''};
+
 /**
- * Gives Escape to what lies over the page: a dialog, a sheet, a menu, or the side panel where it covers
- * everything. True when it was taken, also by a dialog that has to stay.
+ * Gives Escape to what lies over the page: a dialog, a sheet, a menu, a part marked with `BACK_CLOSES`,
+ * or the side panel where it covers everything. True when it was taken, also by a dialog that has to stay.
  */
 function closeWhatCovers(): boolean {
-  if (!isDialogOpen() && document.querySelector('main[inert]') === null) return false;
-  return !document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+  if (!isDialogOpen() && document.querySelector('main[inert], [data-back-closes]') === null) return false;
+  return !document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
 }
 
 /**
