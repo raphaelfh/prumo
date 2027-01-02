@@ -14,6 +14,7 @@ import { ALERT, PAGE, setTheme, violations } from "../_fixtures/draft-route";
 import { removeMade } from "../_fixtures/new-project";
 import { expectFitsPhone, pastTheEdges } from "../_fixtures/phone";
 import { saveOnPage, savedProject, stored, touchProject, type Seat } from "../_fixtures/protocol-final";
+import { escapeRegex } from "../_fixtures/regex";
 
 const PUBMED = "MEDLINE (via PubMed)";
 const CENTRAL = "Cochrane Central Register of Controlled Trials (CENTRAL)";
@@ -46,7 +47,7 @@ test.beforeEach(() => test.slow());
 test.afterEach(removeMade);
 
 const tab = (page: Page, name: string): Locator =>
-  page.getByRole("tablist", { name: "Search strategy of each database" }).getByRole("tab", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) });
+  page.getByRole("tablist", { name: "Search strategy of each database" }).getByRole("tab", { name: new RegExp(`^${escapeRegex(name)}`) });
 const pubmedBox = (page: Page): Locator => page.getByRole("textbox", { name: "Search strategy", exact: true });
 const queryBox = (page: Page, name: string): Locator => page.getByRole("textbox", { name: `Search strategy for ${name}`, exact: true });
 const button = (at: Page | Locator, name: string): Locator => at.getByRole("button", { name, exact: true });
