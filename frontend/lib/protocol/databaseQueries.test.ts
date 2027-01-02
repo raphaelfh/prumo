@@ -239,7 +239,7 @@ describe('noticesOf', () => {
   const words = (pubmed: string, query = 'x', target: 'scopus' | 'wos' | 'embase' = 'scopus') =>
     noticesOf(entry(query, 'converted', BASE), target, BASE, pubmed).words;
 
-  it.each(['"Asthma"[mh]', 'asthma [MeSH Terms]', '“Asthma”[Mesh:noexp]', 'a[tiab] OR Asthma[majr]', '"Asthma"[MeSH Major Topic]', 'humans and asthma[mh]'])(
+  it.each(['"Asthma"[mh]', 'asthma [MeSH Terms]', '“Asthma”[Mesh:noexp]', 'a[tiab] OR Asthma[majr]', '"Asthma"[MeSH Major Topic]', 'humans and asthma[mh]', '"Asthma"[mesh term]', 'asthma[ MH : noexp ]'])(
     'Scopus and Web of Science: headings became words (%s)',
     (pubmed) => {
       expect(words(pubmed)).toBe(true);

@@ -131,7 +131,7 @@ export function DatabaseQueryPanel({
           {t('protocolSearch', 'keepText')}
         </Button>
       )}
-      {!listed && (
+      {!listed && entry && (
         <Button type="button" variant="ghost" aria-disabled={waits} onClick={(event) => !waits && onRemove(event.currentTarget)}>
           {t('common', 'remove')}
         </Button>

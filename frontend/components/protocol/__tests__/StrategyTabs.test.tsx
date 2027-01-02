@@ -288,25 +288,73 @@ describe('a query whose database is not in the list', () => {
     noButton('Remove');
   });
 
-  it('clearing its box closes the tab; what is typed next does not reach the PubMed text', async () => {
-    const {queries} = mountStrategy({values: values(stored)});
+  it('clearing its box leaves it there, empty, with the cursor; typing goes on in it', async () => {
+    const {queries} = mountStrategy({values: values({...stored, WHO: entry('w')})});
+    await open(/^LILACS/);
+    const box = queryBox();
+    const names = screen.getAllByRole('tab').map((one) => one.textContent?.split(/\s/)[0]);
+    await userEvent.clear(box);
+    expect(queries()).toEqual({WHO: entry('w')});
+    expect(tab(/^LILACS\sNo strategy yet/)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab').map((one) => one.textContent?.split(/\s/)[0])).toEqual(names);
+    expect(queryBox()).toBe(box);
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue('');
+    // Nothing is left to take out.
+    noButton('Remove');
+    await userEvent.keyboard('abc');
+    expect(queries()).toEqual({LILACS: entry('abc', 'edited', stored.LILACS.base), WHO: entry('w')});
+    expect(box).toHaveFocus();
+    expect(button('Remove')).toBeInTheDocument();
+  });
+
+  it('a text written by hand is cleared the same way, and stays written', async () => {
+    const {queries} = mountStrategy({values: values({LILACS: entry('mine', 'written')})});
     await open(/^LILACS/);
     await userEvent.clear(queryBox());
+    await userEvent.keyboard('abc');
+    expect(queries()).toEqual({LILACS: entry('abc', 'written')});
+  });
+
+  it('the tab left empty goes when the person opens another', async () => {
+    mountStrategy({values: values(stored)});
+    await open(/^LILACS/);
+    await userEvent.clear(queryBox());
+    await open(/^Embase/);
+    expect(screen.queryByRole('tab', {name: /^LILACS/})).toBeNull();
+  });
+
+  it('the tab left empty goes with a save; what is typed next does not reach the PubMed text', async () => {
+    const {queries, save} = mountStrategy({values: values(stored)});
+    await open(/^LILACS/);
+    await userEvent.clear(queryBox());
+    expect(await save()).toBe('saved');
+    expect(screen.queryByRole('tab', {name: /^LILACS/})).toBeNull();
     expect(tab(/^PubMed/)).toHaveFocus();
     await userEvent.keyboard('abc');
     expect(queries()).toEqual({});
     expect(pubmedBox()).toHaveValue(PUBMED);
   });
 
-  it('the last one cleared: the field is alone again, and the focus is on it but in no box', async () => {
+  it('a database that leaves the list takes its empty tab with it', async () => {
+    const {doc} = mountStrategy({values: values({Embase: entry('a')})});
+    await open(/^Embase/);
+    await userEvent.clear(queryBox());
+    act(() => doc().form.setValue(DATABASES as never, ['Scopus'] as never, {shouldDirty: true}));
+    expect(screen.queryByRole('tab', {name: /^Embase/})).toBeNull();
+  });
+
+  it('the last one removed: the field is alone again, and the focus is on it but in no box', async () => {
     mountStrategy({values: values(stored, {[DATABASES]: ['PubMed']})});
     await open(/^LILACS/);
-    await userEvent.clear(queryBox());
+    await userEvent.click(button('Remove'));
+    await answer('Remove');
     expect(screen.queryByRole('tab')).toBeNull();
-    expect(block()).toHaveFocus();
+    await waitFor(() => expect(block()).toHaveFocus());
     expect(block()).toContainElement(pubmedBox());
-    // Seen as well as held, whatever brought the focus.
-    expect(block()).toHaveClass('focus:ring-2', 'focus:ring-ring');
+    // Seen as well as held, but not for a click on an empty part of it.
+    expect(block()).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring');
+    expect(block()).not.toHaveClass('focus:ring-2');
     await userEvent.keyboard('abc');
     expect(pubmedBox()).toHaveValue(PUBMED);
   });
@@ -578,14 +626,167 @@ describe('a read that comes in the background', () => {
     expect(elsewhere).toHaveFocus();
   });
 
+  it('a click away from the box is a choice too: a read that takes the tab gives the focus to nothing', async () => {
+    const {colleagueSaves} = mountStrategy({values: values({LILACS: entry('a')})});
+    await open(/^LILACS/);
+    await userEvent.click(queryBox());
+    await userEvent.click(document.body);
+    expect(document.body).toHaveFocus();
+    await colleagueSaves({[DATABASE_QUERIES]: {}} as never);
+    expect(screen.queryByRole('tab', {name: /^LILACS/})).toBeNull();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('a field that takes the focus in the update that took the tab keeps it', async () => {
+    const {colleagueSaves} = mountStrategy({values: values({LILACS: entry('a')})});
+    await open(/^LILACS/);
+    const box = queryBox();
+    act(() => box.focus());
+    const elsewhere = document.getElementById(fieldId(DATABASES)) as HTMLElement;
+    const remove = Node.prototype.removeChild;
+    const spy = vi.spyOn(Node.prototype, 'removeChild').mockImplementation(function (this: Node, child) {
+      const gone = remove.call(this, child);
+      if (gone.contains(box)) elsewhere.focus();
+      return gone as never;
+    });
+    await colleagueSaves({[DATABASE_QUERIES]: {}} as never);
+    spy.mockRestore();
+    expect(box.isConnected).toBe(false);
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it('the window that loses the focus does not count as leaving the box; the page does not scroll', async () => {
+    const {colleagueSaves} = mountStrategy({values: values({LILACS: entry('a')})});
+    await open(/^LILACS/);
+    act(() => queryBox().focus());
+    fireEvent.blur(queryBox());
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await colleagueSaves({[DATABASE_QUERIES]: {}} as never);
+    expect(tab(/^PubMed/)).toHaveFocus();
+    expect(focus).toHaveBeenCalledWith({preventScroll: true});
+    focus.mockRestore();
+  });
+
+  it('the focus on the field alone stays when tabs appear', async () => {
+    const {colleagueSaves} = mountStrategy({values: values({}, {[DATABASES]: ['PubMed']})});
+    const field = block() as HTMLElement;
+    act(() => field.focus());
+    expect(field).toHaveFocus();
+    await colleagueSaves({[DATABASES]: ['PubMed', 'Embase']});
+    expect(tab(/^Embase/)).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute('tabindex', '-1');
+  });
+
   it('a tab that is gone is forgotten: a Discard brings it back closed', async () => {
     const {doc} = mountStrategy({values: values({LILACS: entry('a')})});
     await open(/^LILACS/);
-    await userEvent.clear(queryBox());
+    await userEvent.click(button('Remove'));
+    await answer('Remove');
     act(() => doc().discard());
     expect(tab(/^LILACS/)).toHaveAttribute('aria-selected', 'false');
     expect(tab(/^PubMed/)).toHaveAttribute('aria-selected', 'true');
   });
+});
+
+describe('a text cut from a tab', () => {
+  const old = entry('old text', 'converted', 'f0');
+  const cut = () => userEvent.clear(queryBox());
+  const paste = async (text = old.query) => {
+    await userEvent.click(queryBox());
+    await userEvent.paste(text);
+  };
+
+  it.each(['converted', 'edited'])('pasted back it is edited, from the same PubMed query, with its notices (%s)', async (state) => {
+    const {queries} = mountStrategy({values: values({Embase: {...old, state}})});
+    await open(/^Embase/);
+    await cut();
+    expect(queries()).toEqual({});
+    await paste();
+    expect(queries()).toEqual({Embase: {...old, state: 'edited'}});
+    for (const line of [EDITED, CHANGED]) expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('in its own tab only, also after another was opened, and under the name it was stored with', async () => {
+    const {queries} = mountStrategy({values: values({'embase.com': old})});
+    await open(/^Embase/);
+    await cut();
+    await open(/^Scopus/);
+    await paste('by hand');
+    await open(/^Embase/);
+    await paste();
+    expect(queries()).toEqual({Scopus: entry('by hand', 'written'), 'embase.com': {...old, state: 'edited'}});
+  });
+
+  it('a text written by hand stays written', async () => {
+    const {queries} = mountStrategy({values: values({Embase: entry('mine', 'written')})});
+    await open(/^Embase/);
+    await cut();
+    await paste('mine');
+    expect(queries()).toEqual({Embase: entry('mine', 'written')});
+  });
+
+  it('a save forgets it', async () => {
+    const {queries, save} = mountStrategy({values: values({Embase: old})});
+    await open(/^Embase/);
+    await cut();
+    expect(await save()).toBe('saved');
+    await paste();
+    expect(queries()).toEqual({Embase: entry(old.query, 'written')});
+  });
+
+  it('a text cut while a save runs was not in it, and is remembered', async () => {
+    const {queries, doc} = mountStrategy({values: values({Embase: old})});
+    await open(/^Embase/);
+    fireEvent.change(queryBox(), {target: {value: 'more'}});
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = doc().save('');
+    });
+    fireEvent.change(queryBox(), {target: {value: ''}});
+    await act(async () => void (await saving));
+    expect(queries()).toEqual({});
+    await paste();
+    expect(queries()).toEqual({Embase: {...old, state: 'edited'}});
+  });
+
+  it('a discard forgets it', async () => {
+    const {queries, doc} = mountStrategy({values: values()});
+    await open(/^Embase/);
+    await userEvent.click(button('Convert from PubMed'));
+    await cut();
+    act(() => doc().discard());
+    await paste();
+    expect(queries()).toEqual({Embase: entry(old.query, 'written')});
+  });
+
+  it('a read that brings a query to the tab forgets it', async () => {
+    const {queries, colleagueSaves} = mountStrategy({values: values()});
+    await open(/^Embase/);
+    await userEvent.click(button('Convert from PubMed'));
+    await cut();
+    await colleagueSaves({[DATABASE_QUERIES]: {Embase: entry('theirs', 'written')}} as never);
+    expect(queryBox()).toHaveValue('theirs');
+    await colleagueSaves({[DATABASE_QUERIES]: {}} as never);
+    await paste();
+    expect(queries()).toEqual({Embase: entry(old.query, 'written')});
+  });
+
+  it('a read that brings none does not', async () => {
+    const {queries, colleagueSaves} = mountStrategy({values: values()});
+    await open(/^Embase/);
+    await userEvent.click(button('Convert from PubMed'));
+    await cut();
+    await colleagueSaves({[DATABASES]: [...LIST, 'LILACS']});
+    await paste();
+    expect(queries()).toEqual({Embase: entry(old.query, 'edited')});
+  });
+});
+
+it('without another database there is no panel: no role, no name, no tab stop', () => {
+  mountStrategy({values: values({}, {[DATABASES]: ['PubMed']})});
+  expect(within(block() as HTMLElement).queryByRole('tabpanel')).toBeNull();
+  expect(block()?.querySelector('[tabindex="0"], [aria-labelledby]')).toBeNull();
 });
 
 describe('an error is of one database', () => {

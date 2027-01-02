@@ -28,7 +28,7 @@ import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {useWriteWait} from '@/hooks/protocol/useWriteWait';
 import {writeFields} from '@/hooks/protocol/writeFields';
 import {t} from '@/lib/copy';
-import {converted, entryOf, kept, queriesIn, tabsOf, typed, type DatabaseQueries, type DatabaseQuery, type QueryTab} from '@/lib/protocol/databaseQueries';
+import {converted, entryOf, kept, queriesIn, tabsOf, typed, withCleared, type DatabaseQueries, type DatabaseQuery, type QueryTab} from '@/lib/protocol/databaseQueries';
 import {DATABASE_QUERIES, fieldId, fieldLabel, readValue, sameValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {queryError, queryTabToOpen} from '@/lib/protocol/queryTabToOpen';
@@ -96,17 +96,24 @@ export function StrategyTabs({doc, children}: StrategyTabsProps) {
   const field = useProtocolField<FieldValue>(doc, DATABASE_QUERIES);
   const pubmed = strategy.value;
   const queries = queriesIn(field.value);
-  const tabs = tabsOf(databases, queries);
+  const {cleared, setCleared} = doc;
 
   const [asked, setAsked] = useState(PUBMED);
+  const tabs = withCleared(tabsOf(databases, queries), cleared.get(asked));
   const tab = tabs.find(({id}) => id === asked);
   // A tab can go while it is open: its query was removed, or its database left the list. It is forgotten,
   // so that it does not open by itself when it comes back.
   if (!tab && asked !== PUBMED) setAsked(PUBMED);
   const open = tab?.id ?? PUBMED;
+  // A query is in the tab again: the one cleared before it is past.
+  useEffect(() => {
+    const past = tabs.filter(({id, entryKey}) => entryKey !== null && cleared.has(id));
+    if (past.length > 0) setCleared((now) => new Map([...now].filter(([id]) => !past.some((one) => one.id === id))));
+  });
   const block = useRef<HTMLDivElement>(null);
   /** Never a text box: a key still held down would write in the PubMed text. */
-  const focusTab = () => (block.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]') ?? block.current)?.focus();
+  const focusTab = (how?: FocusOptions) =>
+    (block.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]') ?? block.current)?.focus(how);
   // What holds the focus here. An element taken off the page tells nobody that it lost it.
   const held = useRef<HTMLElement | null>(null);
   const hold = (event: FocusEvent<HTMLElement>) => {
@@ -119,7 +126,8 @@ export function StrategyTabs({doc, children}: StrategyTabsProps) {
   useEffect(() => {
     if (!held.current || held.current.isConnected) return;
     held.current = null;
-    if (document.activeElement === document.body) focusTab();
+    // Nobody asked for it: the page stays where it was scrolled to.
+    if (document.activeElement === document.body) focusTab({preventScroll: true});
   });
 
   // "Go to field": the element of the field may be that of another tab.
@@ -189,8 +197,9 @@ export function StrategyTabs({doc, children}: StrategyTabsProps) {
     else fail(result.reason);
   };
   const type = (one: QueryTab, text: string) => {
-    const next = typed(queries, one, text);
+    const next = typed(queries, one, text, cleared.get(one.id));
     write(next);
+    if (!text.trim() && entry) setCleared((now) => new Map(now).set(one.id, {tab: one, entry}));
     // A second spelling of the database comes into the box just cleared: the cursor leaves it.
     const still = tabsOf(databases, next).find(({id}) => id === one.id);
     if (!text.trim() && still && still.entryKey !== null) focusTab();
@@ -211,8 +220,8 @@ export function StrategyTabs({doc, children}: StrategyTabsProps) {
     <div
       ref={block}
       id={alone ? QUERIES_ID : undefined}
-      tabIndex={alone ? -1 : undefined}
-      className="space-y-1.5 rounded-lg outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
+      tabIndex={-1}
+      className="space-y-1.5 rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       <div className="flex flex-wrap items-baseline gap-2">
         <Label htmlFor={currentId}>{fieldLabel('search_strategy', labels)}</Label>

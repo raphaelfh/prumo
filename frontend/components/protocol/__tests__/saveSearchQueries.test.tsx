@@ -112,6 +112,18 @@ describe('a clash on the queries by database', () => {
   });
 });
 
+it('a save from Search forgets the text cleared before it, as the page’s own save does', async () => {
+  const old = entry('old text', 'converted', 'f1');
+  await open({Embase: old});
+  const doc = () => page.doc as ProtocolDocumentApi;
+  const tab = {id: 'embase', name: 'Embase', entryKey: 'Embase', listed: false, target: 'embase'} as const;
+  act(() => doc().setCleared(new Map([['embase', {tab, entry: old}]])));
+  await edit({});
+  await save();
+  await screen.findByText(SAVED);
+  expect(doc().cleared.size).toBe(0);
+});
+
 describe('the length of a query, in characters as the server counts them', () => {
   // Two units of a JavaScript string each.
   const wide = (n: number) => ({Embase: entry('\u{1D538}'.repeat(n))});

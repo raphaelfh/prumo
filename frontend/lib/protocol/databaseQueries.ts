@@ -10,6 +10,7 @@ import {DATABASE_QUERIES, type FieldValue} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {PROTOCOL_RULES} from '@/lib/protocol/rules';
 import {convertFromPubmed, fingerprint, isTarget, MARK, type Target} from '@/lib/search/convert/convert';
+import {readTag} from '@/lib/search/convert/tags';
 import {databaseId} from '@/lib/search/databaseId';
 import {sourceOfName} from '@/lib/search/sourceNames';
 import type {components} from '@/types/api/schema';
@@ -60,14 +61,30 @@ export function tabsOf(databases: string[], queries: DatabaseQueries): QueryTab[
   return [...listed, ...unlisted];
 }
 
+/** The query a person cleared from a tab, by the id of the tab: a text pasted back still comes from PubMed. */
+export type ClearedQueries = ReadonlyMap<string, ClearedQuery>;
+interface ClearedQuery {
+  tab: QueryTab;
+  entry: DatabaseQuery;
+}
+
+/** The tabs, with the open one of an unlisted database that was just cleared still in its place. */
+export function withCleared(tabs: QueryTab[], cleared: ClearedQuery | undefined): QueryTab[] {
+  if (!cleared || cleared.tab.listed || tabs.some(({id}) => id === cleared.tab.id)) return tabs;
+  const {name} = cleared.tab;
+  const isAfter = (tab: QueryTab) => !tab.listed && tab.name > name;
+  return [...tabs.filter((tab) => !isAfter(tab)), {...cleared.tab, entryKey: null}, ...tabs.filter(isAfter)];
+}
+
 const keyOf = (tab: QueryTab): string => tab.entryKey ?? tab.name;
 
-/** What a person typed in a tab. A blank text removes the entry. */
-export function typed(queries: DatabaseQueries, tab: QueryTab, text: string): DatabaseQueries {
-  const key = keyOf(tab);
-  const before = entryOf(queries, key);
+/** What a person typed in a tab. A blank text removes the entry; `cleared` is what one removed before. */
+export function typed(queries: DatabaseQueries, tab: QueryTab, text: string, cleared?: ClearedQuery): DatabaseQueries {
+  const key = tab.entryKey ?? cleared?.tab.entryKey ?? tab.name;
+  const stored = entryOf(queries, key);
   if (!text.trim()) return Object.fromEntries(Object.entries(queries).filter(([name]) => name !== key));
-  if (before?.query === text) return queries;
+  if (stored?.query === text) return queries;
+  const before = stored ?? cleared?.entry;
   const entry: DatabaseQuery =
     !before || before.state === 'written'
       ? {query: text, state: 'written', base: ''}
@@ -136,13 +153,16 @@ const HEADINGS: Partial<Record<Target, (text: string) => number>> = {
       .reduce((sum, part) => sum + countOf(part, /"[^"]*"/g), 0),
 };
 
-const HEADING_TAG = /\[\s*(?:mh|mesh(?: terms| major topic)?|majr)\s*(?::\s*noexp\s*)?\]/gi;
+const isHeading = (tag: string): boolean => {
+  const read = readTag(tag);
+  return read !== null && read !== 'marked' && read.field === 'mh';
+};
 
 /** The headings of a PubMed text that could have become words. Humans and Animals never do: they are marks. */
 function headingNames(pubmed: string): string[] {
   const text = pubmed.replace(/[“”]/g, '"');
   let from = 0;
-  return [...text.matchAll(HEADING_TAG)].flatMap((tag) => {
+  return [...text.matchAll(/\[([^[\]]*)\]/g)].filter(([, tag]) => isHeading(tag)).flatMap((tag) => {
     const before = text.slice(from, tag.index).trimEnd();
     from = tag.index + tag[0].length;
     // Without quotes the name is what stands after the last operator.
