@@ -36,12 +36,14 @@ export function FilterButtonWithPopover({open, onOpenChange, activeCount, label,
                 />
             </PopoverTrigger>
             <PopoverContent
-                className="p-0 border-border/50 shadow-elev-popover max-h-[min(85vh,28rem)] overflow-y-auto overflow-x-hidden"
+                className="flex max-h-(--radix-popover-content-available-height) flex-col overflow-hidden border-border/50 p-0 shadow-elev-popover"
                 align="end"
                 sideOffset={6}
                 onOpenAutoFocus={(e) => e.preventDefault()}
             >
-                {children}
+                <div className="scroll-shadow min-h-0 overflow-y-auto overflow-x-hidden [--scroll-surface:var(--popover)]">
+                    {children}
+                </div>
             </PopoverContent>
         </Popover>
     );

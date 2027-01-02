@@ -26,6 +26,7 @@ export interface MarkReadyRequest {
 
 export interface RunReadyStateResponse {
   ready_count: number;
+  answered_count: number | null;
   reviewer_count: number;
   /** Blind-gated (ADR-0012): only the caller's own entry unless unblinded —
    * enough for the self-check; the counts stay aggregate. */
@@ -194,6 +195,8 @@ export interface RunViewResponse extends RunDetailResponse {
    * caller may know it (ADR-0012; advisory). Optional in the type only so
    * fixtures need not construct it; the backend always sends it. */
   ready_count?: number;
+  /** How many of them answered. Null: not for the caller to know. */
+  answered_count?: number | null;
   reviewer_count?: number;
   reviewers_ready?: string[];
   /** Whether others work, or worked, on this article. Null: not for the caller to know. */

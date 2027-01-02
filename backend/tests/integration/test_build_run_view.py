@@ -89,6 +89,37 @@ async def test_build_run_view_waits_for_the_reviewers_not_for_an_idle_manager(
 
 
 @pytest.mark.asyncio
+async def test_build_run_view_counts_who_answered_among_those_it_waits_for(
+    db_session: AsyncSession,
+) -> None:
+    """Somebody who answered and left is not one of them; a blind caller gets no figure."""
+    built = await _build_two_reviewer_review_run(db_session)
+    assert built is not None
+    run_id, reviewer_a, reviewer_b = built
+    member = {"project": SEED.primary_project, "left": reviewer_a, "joined": SEED.outsider_profile}
+    await db_session.execute(
+        text("DELETE FROM public.project_members WHERE project_id = :project AND user_id = :left"),
+        member,
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO public.project_members (project_id, user_id, role) "
+            "VALUES (:project, :joined, 'reviewer')"
+        ),
+        member,
+    )
+
+    seen = await build_run_view(
+        db_session, run_id, caller_id=SEED.primary_profile, can_see_peers=True
+    )
+    assert {d.reviewer_id for d in seen.decisions} == {reviewer_a, reviewer_b}
+    assert (seen.answered_count, seen.reviewer_count) == (1, 2)
+
+    blind = await build_run_view(db_session, run_id, caller_id=reviewer_b, can_see_peers=False)
+    assert (blind.answered_count, blind.reviewer_count) == (None, 2)
+
+
+@pytest.mark.asyncio
 async def test_build_run_view_current_values_empty_in_extract(
     db_session: AsyncSession,
 ) -> None:

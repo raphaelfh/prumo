@@ -57,6 +57,7 @@ export function signalingAnswerWords(answer: string): string {
  * The options as a reader sees them: an unlabeled signaling scale (it offers
  * both Y and N) is spelled out. Display only: `value` is what gets stored, and
  * the questionnaire editor keeps reading the stored labels (`normalizeOptions`).
+ * Mirrors backend `readable_options`, which the exports read.
  */
 export function readableOptions(allowedValues: unknown): OptionItem[] {
   const options = normalizeOptions(allowedValues);

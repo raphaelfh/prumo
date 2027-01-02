@@ -103,11 +103,12 @@ export function finishQuestion({ unkept, unkeptCount, required, empty, nothing }
 
 /** Null when every expected reviewer is ready. The count is all it says about them (blind review).
  * `othersLeft`: whoever else worked here can no longer answer, which is why this person compares. */
-export function startConsensusQuestion(p: { ready: number; expected: number; othersLeft: boolean }): QuestionText | null {
+export function startConsensusQuestion(kind: RunScreenKind, p: { ready: number; expected: number; othersLeft: boolean }): QuestionText | null {
+  const effect = kind === 'qa' ? t('qa', 'startConsensusEffect') : t('runs', 'startConsensusEffect');
   if (p.othersLeft) {
     return {
       title: t('runs', 'othersLeftTitle'),
-      lines: [t('runs', 'othersLeftEffect'), t('runs', 'startConsensusEffect')],
+      lines: [t('runs', 'othersLeftEffect'), effect],
       confirmLabel: t('extraction', 'runHeaderStartConsensus'),
     };
   }
@@ -116,7 +117,7 @@ export function startConsensusQuestion(p: { ready: number; expected: number; oth
     title: t('runs', 'startConsensusTitle'),
     lines: [
       t('runs', 'startConsensusReady').replace('{{ready}}', String(p.ready)).replace('{{total}}', String(p.expected)),
-      t('runs', 'startConsensusEffect'),
+      effect,
     ],
     confirmLabel: t('extraction', 'runHeaderStartConsensus'),
   };
@@ -124,7 +125,8 @@ export function startConsensusQuestion(p: { ready: number; expected: number; oth
 
 /** Null when nothing is missing. */
 export function finalizeQuestion(p: {
-  participants: number;
+  /** Of the people the run waits for, how many answered. Null: not known, or nobody else to wait for. */
+  answered: number | null;
   expected: number;
   singleFiller: number;
   /** Required questions nobody answered (quality assessment has no gate on them). */
@@ -138,9 +140,9 @@ export function finalizeQuestion(p: {
   if (p.unused > 0) lines.push(counted(p.unused, t('runs', 'finalizeUnusedOne'), t('runs', 'finalizeUnused')));
   if (p.dropped > 0) lines.push(counted(p.dropped, t('runs', 'finalizeDroppedOne'), t('runs', 'finalizeDropped')));
   if (p.unanswered > 0) lines.push(t('runs', 'finalizeUnanswered').replace('{{count}}', String(p.unanswered)));
-  if (p.participants < p.expected) {
+  if (p.answered !== null && p.answered < p.expected) {
     lines.push(t('runs', 'finalizeMissingReviewers')
-      .replace('{{count}}', String(p.participants)).replace('{{total}}', String(p.expected)));
+      .replace('{{count}}', String(p.answered)).replace('{{total}}', String(p.expected)));
   }
   if (p.singleFiller > 0) lines.push(t('runs', 'finalizeSingleFiller').replace('{{count}}', String(p.singleFiller)));
   if (lines.length === 0) return null;

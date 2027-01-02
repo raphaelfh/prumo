@@ -89,9 +89,7 @@ export type ProjectListItem = Pick<
  *
  * `useProjectMemberRole` derived the same `role === 'manager'` inline; both
  * now call this, so the hub and a project route cannot disagree within one
- * session. (`extractionFieldService.checkProjectPermissions` is a separate
- * *read* of `project_members`, not a second role predicate — consolidating
- * that read belongs to the ADR-0011 data-path work, not here.)
+ * session.
  */
 export function isManagerRole(role: MemberRole | null | undefined): boolean {
     return role === 'manager';

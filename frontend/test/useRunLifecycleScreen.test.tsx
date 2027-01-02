@@ -275,6 +275,38 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       expect(refresh).toHaveBeenCalledOnce();
     });
 
+    describe("an answer whose reply is lost", () => {
+      const choose = async (standing: Parameters<typeof makeConsensusDecision>[0] | null) => {
+        const now = { ...consensusView(), consensus_decisions: standing ? [makeConsensusDecision(standing)] : [] };
+        api.mockImplementation(async (url: string) => {
+          if (url.endsWith("/consensus")) throw new Error("Failed to fetch");
+          return url.endsWith("/reviewers") ? { reviewers: [] } : now;
+        });
+        const { result } = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
+        const stored = vi.fn();
+        await act(async () =>
+          result.current.consensus.onManualOverride(coord("f1"), "cons-1", { value: "Maybe", rationale: "why" }, stored),
+        );
+        return stored;
+      };
+
+      it("is stored when the person's own new choice stands for the question", async () => {
+        const stored = await choose({ id: "cons-2" });
+        expect(stored).toHaveBeenCalledOnce();
+        expect(toast.error).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["nothing stands", null],
+        ["the one they saw stands", { id: "cons-1" }],
+        ["somebody else's stands", { id: "cons-2", consensus_user_id: "other" }],
+      ])("is not called unsaved, and the editor stays, when %s", async (_when, standing) => {
+        const stored = await choose(standing);
+        expect(stored).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith("answerMaybeSaved", { description: "errors_connectionError" });
+      });
+    });
+
     describe("a question somebody else settled since the page read it", () => {
       const meanwhile = new ApiError("CONSENSUS_SETTLED_MEANWHILE", "Somebody settled it", 409);
       const pick = async () => {
@@ -330,7 +362,7 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
     });
 
     it("asks before publishing when a reviewer is missing, and a no sends nothing", async () => {
-      const { result } = renderLifecycle(kind, { view: { ...consensusView(), reviewer_count: 3 }, permissions: ARBITRATOR });
+      const { result } = renderLifecycle(kind, { view: { ...consensusView(), answered_count: 1, reviewer_count: 3 }, permissions: ARBITRATOR });
       await act(() => result.current.transition!.onAdvance());
       expect(result.current.question?.title).toBe("finalizeTitle");
       act(() => result.current.dismissQuestion());
@@ -519,14 +551,37 @@ describe("useRunLifecycleScreen — the kind-specific terms", () => {
 
   it.each(["extraction", "qa"] as const)("%s shows the N/M ready hint during extract", (kind) => {
     const view = makeRunView({ ready_count: 1 });
-    expect(renderLifecycle(kind, { view }).result.current.reviewers.header).toMatchObject({ ready: 1, readyTotal: 1 });
+    expect(renderLifecycle(kind, { view }).result.current.reviewers.header).toMatchObject({ ready: 1, expected: 1 });
   });
 
-  it("waits only for whom the server names, and never counts fewer than took part", () => {
-    const answered = ["peer-a", "peer-b"].map((id) => makeDecision({ id: `dec-${id}`, reviewer_id: id }));
-    const view = makeRunView({ ready_count: 1, reviewer_count: 1, decisions: answered });
-    expect(renderLifecycle("extraction", { view }).result.current.reviewers.header).toMatchObject({
-      count: 2, required: 2, ready: 1, readyTotal: 1,
+  describe("when somebody who answered left, and one who is waited for did not answer", () => {
+    const view = makeRunView({
+      run: { stage: "consensus" },
+      decisions: ["peer-a", "peer-who-left"].map((id) => makeDecision({ id: `dec-${id}`, reviewer_id: id })),
+      answered_count: 1,
+      reviewer_count: 2,
+    });
+
+    it("counts only those the run waits for", () => {
+      expect(renderLifecycle("extraction", { view }).result.current.reviewers.header).toMatchObject({
+        count: 2, expected: 2, answered: 1,
+      });
+    });
+
+    it("says before publishing that one of them did not answer", async () => {
+      const { result } = renderLifecycle("extraction", { view, permissions: ARBITRATOR });
+      await act(() => result.current.transition!.onAdvance());
+      expect(result.current.question).toMatchObject({ title: "finalizeTitle", lines: ["finalizeMissingReviewers"] });
+      expect(posted("approve-finalize")).toBeUndefined();
+    });
+
+    it("counts nobody where nobody else can answer any more", async () => {
+      const left = { ...view, others: "left" as const, answered_count: 0, reviewer_count: 1 };
+      const { result } = renderLifecycle("extraction", { view: left, permissions: ARBITRATOR });
+      expect(result.current.reviewers.header.answered).toBeNull();
+      await act(() => result.current.transition!.onAdvance());
+      expect(result.current.question).toBeNull();
+      expect(posted("approve-finalize")).toBeDefined();
     });
   });
 

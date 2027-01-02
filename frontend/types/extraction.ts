@@ -266,15 +266,3 @@ export interface ExtractionFieldInsert extends Omit<ExtractionFieldInput, 'sort_
  */
 export type ProjectMemberRole = 'manager' | 'reviewer' | 'viewer' | 'consensus';
 
-/**
- * Result of permission check
- */
-export interface PermissionCheckResult {
-  canView: boolean;
-  canEdit: boolean;
-  canDelete: boolean;
-  canCreate: boolean;
-  role: ProjectMemberRole | null;
-  message?: string;
-}
-

@@ -6,7 +6,8 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
 import {TooltipProvider} from '@/components/ui/tooltip';
 
-import {TemplateGrid, type TemplateSectionActions} from './TemplateGrid';
+import {TemplateGrid} from './TemplateGrid';
+import type {GridSectionActions} from './TemplateGridSectionHeaderRow';
 import {buildTemplateTree} from './templateTree';
 
 const tree = buildTemplateTree(
@@ -40,7 +41,7 @@ const tree = buildTemplateTree(
 function renderGrid(over: Partial<Parameters<typeof TemplateGrid>[0]> = {}) {
   // Task 6: the row owns the rename draft — the parent only gets the
   // single commit (plus delete).
-  const sectionActions: TemplateSectionActions = {
+  const sectionActions: GridSectionActions = {
     onCommitRename: vi.fn(),
     onDelete: vi.fn(),
     onAddPerGroupSection: vi.fn(),
@@ -130,6 +131,16 @@ describe('TemplateGrid accessibility', () => {
     const field = screen.getByRole('button', {name: 'Study design'});
     await userEvent.click(field);
     expect(field.closest('td')?.className).toContain('outline-ring');
+  });
+
+  it('leaves the ring to the input while a cell is edited', async () => {
+    renderGrid();
+    focusEl(screen.getByRole('button', {name: 'Study design'}));
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('textbox', {name: 'gridEditLabelAria'}).closest('td')?.className).not.toContain('outline-ring');
+    // Committing opens the editor of the row below, the one of a new question.
+    await userEvent.keyboard('Renamed{Enter}');
+    expect(screen.getByRole('textbox', {name: 'gridNewFieldAria'}).closest('td')?.className).not.toContain('outline-ring');
   });
 
   it('syncs the roving coordinate when focus arrives by other means', async () => {
@@ -735,7 +746,7 @@ describe('TemplateGrid section rename (B-5 Task 6)', () => {
     await userEvent.type(renameEditor(), 'Data Sources');
     await userEvent.keyboard('{Enter}');
     expect(sectionActions.onCommitRename).toHaveBeenCalledTimes(1);
-    expect(sectionActions.onCommitRename).toHaveBeenCalledWith('sec', 'Data Sources');
+    expect(sectionActions.onCommitRename).toHaveBeenCalledWith(expect.objectContaining({id: 'sec'}), 'Data Sources');
     // The editor unmounts while focused (no blur-commit can double-fire)
     // and focus lands back on the section label control.
     expect(queryRenameEditor()).toBeNull();
@@ -765,7 +776,7 @@ describe('TemplateGrid section rename (B-5 Task 6)', () => {
     await userEvent.type(renameEditor(), 'Data Sources');
     await userEvent.tab();
     expect(sectionActions.onCommitRename).toHaveBeenCalledTimes(1);
-    expect(sectionActions.onCommitRename).toHaveBeenCalledWith('sec', 'Data Sources');
+    expect(sectionActions.onCommitRename).toHaveBeenCalledWith(expect.objectContaining({id: 'sec'}), 'Data Sources');
     expect(queryRenameEditor()).toBeNull();
   });
 

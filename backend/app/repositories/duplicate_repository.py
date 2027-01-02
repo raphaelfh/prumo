@@ -245,6 +245,7 @@ class StoredPair:
 class Removal:
     """Where a removed article goes on: the one that stays, past any that was removed in turn."""
 
+    title: str | None
     kept_article_id: UUID
     kept_title: str | None
     worked: bool
@@ -626,11 +627,12 @@ class DuplicateRepository:
         if len(passed) == 1:
             return None
         kept = passed[-1]
-        shown = await self.group_fields(project_id=project_id, article_ids=[kept])
+        shown = await self.group_fields(project_id=project_id, article_ids=[article_id, kept])
         untouched = await self.removed_without_extraction_work(
             project_id=project_id, article_ids=[article_id]
         )
         return Removal(
+            title=shown[article_id]["title"] if article_id in shown else None,
             kept_article_id=kept,
             kept_title=shown[kept]["title"] if kept in shown else None,
             worked=not untouched,

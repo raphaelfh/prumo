@@ -14,7 +14,7 @@ function Tip() {
 }
 
 describe('Tooltip', () => {
-  it('renders without an app-level provider (a component rendered alone in a test)', async () => {
+  it('opens for a keyboard focus, without an app-level provider too (a component rendered alone in a test)', async () => {
     render(<Tip />);
     await userEvent.tab();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Add author');
@@ -40,6 +40,21 @@ describe('Tooltip', () => {
     await userEvent.hover(screen.getByText('trigger'));
     expect(screen.queryByRole('tooltip')).toBeNull();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Add author');
+  });
+
+  it('stays closed for a focus given back after a mouse click', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider delayDuration={0}>
+        <button type="button" onClick={() => screen.getByText('trigger').focus()}>
+          Close
+        </button>
+        <Tip />
+      </TooltipProvider>,
+    );
+    await user.click(screen.getByText('Close'));
+    expect(screen.getByText('trigger')).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('draws a small raised surface with a hairline border, a plain fade, and never shows on touch', async () => {

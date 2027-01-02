@@ -149,6 +149,8 @@ const OPAQUE_STATE_COPY = {
 interface TemplateConfigDiffSheetProps {
   projectId: string;
   templateId: string;
+  /** The version in use: null before the first, undefined while it is not known. */
+  version: number | null | undefined;
   onClose: () => void;
   blockers: readonly PublishBlocker[];
   /** Shows a blocker's question, once the sheet is out of the way. */
@@ -157,6 +159,13 @@ interface TemplateConfigDiffSheetProps {
 
 function rowsOf(diff: TemplateConfigDiff, tier: ChangeTier): TemplateChangeRow[] {
   return diff.changes?.[tier] ?? [];
+}
+
+/** Publishing this row asks for an answer that published articles may lack. An added
+ * question or section is `semantic` exactly when it brings a required question. */
+function requiresAnswer(row: TemplateChangeRow): boolean {
+  if (row.variant === 'field_modified') return row.attribute === 'is_required' && row.after === true;
+  return row.tier === 'semantic' && (row.variant === 'field_added' || row.variant === 'entity_type_added');
 }
 
 /**
@@ -324,51 +333,56 @@ function DiffBody({
   if (populated.length === 0) return <DiffNotice copyKey="diffEmpty" />;
 
   return (
-    <Accordion type="multiple" defaultValue={DEFAULT_OPEN}>
-      {populated.map((tier) => {
-        const rows = rowsOf(diff, tier);
-        return (
-          <AccordionItem
-            key={tier}
-            value={tier}
-            data-testid={`template-diff-group-${tier}`}
-          >
-            <AccordionTrigger className="px-5 py-3 text-sm hover:no-underline">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate">
-                  {t('templateConfig', TIER_COPY[tier])}
+    <>
+      {rowsOf(diff, 'semantic').some(requiresAnswer) && (
+        <p className="border-b px-5 py-3 text-[13px] leading-5">{t('templateConfig', 'diffPublishedStay')}</p>
+      )}
+      <Accordion type="multiple" defaultValue={DEFAULT_OPEN}>
+        {populated.map((tier) => {
+          const rows = rowsOf(diff, tier);
+          return (
+            <AccordionItem
+              key={tier}
+              value={tier}
+              data-testid={`template-diff-group-${tier}`}
+            >
+              <AccordionTrigger className="px-5 py-3 text-sm hover:no-underline">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate">
+                    {t('templateConfig', TIER_COPY[tier])}
+                  </span>
+                  <Badge variant="secondary" className="text-[0.6875rem]">
+                    {rows.length}
+                  </Badge>
                 </span>
-                <Badge variant="secondary" className="text-[0.6875rem]">
-                  {rows.length}
-                </Badge>
-              </span>
-            </AccordionTrigger>
-            <AccordionContent className="p-0">
-              <ul>
-                {rows.map((row) => (
-                  <DiffRow
-                    key={row.id}
-                    row={row}
-                    tier={tier}
-                    // Spec §1: additive/cosmetic are pre-approved and
-                    // semantic is expand-to-view. Only destructive is
-                    // gated, so only destructive gets a checkbox.
-                    ack={
-                      tier === 'destructive'
-                        ? {
-                            checked: acked.has(row.id),
-                            onToggle: () => onToggleAck(row.id),
-                          }
-                        : undefined
-                    }
-                  />
-                ))}
-              </ul>
-            </AccordionContent>
-          </AccordionItem>
-        );
-      })}
-    </Accordion>
+              </AccordionTrigger>
+              <AccordionContent className="p-0">
+                <ul>
+                  {rows.map((row) => (
+                    <DiffRow
+                      key={row.id}
+                      row={row}
+                      tier={tier}
+                      // Spec §1: additive/cosmetic are pre-approved and
+                      // semantic is expand-to-view. Only destructive is
+                      // gated, so only destructive gets a checkbox.
+                      ack={
+                        tier === 'destructive'
+                          ? {
+                              checked: acked.has(row.id),
+                              onToggle: () => onToggleAck(row.id),
+                            }
+                          : undefined
+                      }
+                    />
+                  ))}
+                </ul>
+              </AccordionContent>
+            </AccordionItem>
+          );
+        })}
+      </Accordion>
+    </>
   );
 }
 
@@ -413,6 +427,7 @@ const NO_ACKS: ReadonlySet<string> = new Set();
 export function TemplateConfigDiffSheet({
   projectId,
   templateId,
+  version,
   blockers,
   onShowInGrid,
   onClose,
@@ -426,6 +441,8 @@ export function TemplateConfigDiffSheet({
     refetch,
   } = useTemplateConfigDiff(projectId, templateId, !saving);
   const {republish} = useTemplateRepublish(projectId, templateId);
+  // What a publish from here starts from, however often it is pressed.
+  const [openedOn] = useState(version);
   const [publishing, setPublishing] = useState(false);
   const [note, setNote] = useState('');
   // The drift phase (B-9b2b). Acknowledgements are stored WITH the
@@ -470,15 +487,17 @@ export function TemplateConfigDiffSheet({
 
   const handlePublish = () => {
     setPublishing(true);
+    toast.dismiss();
     // Promise .finally, not try/finally — the React Compiler bans the
     // latter in component bodies.
-    void republish({
+    const contract = {
       expected_fingerprint: fingerprint,
       acknowledged: destructive
         .filter((row) => acked.has(row.id))
         .map((row) => ({id: row.id, tier: row.tier})),
       note: note.trim() === '' ? null : note.trim(),
-    })
+    };
+    void republish(contract, openedOn)
       .then((result) => {
         if (result) {
           toast.success(
@@ -487,9 +506,9 @@ export function TemplateConfigDiffSheet({
               String(result.version),
             ),
           );
-          if (!result.changed && note.trim() !== '') {
-            // The no-op branch has no version row for the note to land on.
-            // Say so rather than swallowing what they typed.
+          if (!result.changed && result.version === openedOn && contract.note !== null) {
+            // No version came of it, so the note has no row to land on. A later
+            // version is one that an earlier press stored, with the note.
             toast.info(t('templateConfig', 'publishNoteNotRecorded'));
           }
           onClose();

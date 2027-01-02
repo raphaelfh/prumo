@@ -11031,6 +11031,11 @@ export interface components {
              * @enum {string}
              */
             label_key: "import_references" | "plan_eligibility" | "compare_duplicates" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "publish_form" | "extract_reports" | "publish_extraction" | "choose_quality_tool" | "assess_reports" | "publish_quality" | "open_reporting";
+            /**
+             * Outside
+             * @description The action is about the articles selected outside prumo that screening did not include.
+             */
+            outside?: boolean;
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
@@ -14429,8 +14434,12 @@ export interface components {
          *     ``ready_count`` counts those of them who finished. That a manager did is told
          *     only to themselves and to a caller who sees the others' work (ADR-0012), and
          *     ``reviewers_ready`` holds only the caller's own entry for everybody else.
+         *     ``answered_count`` counts those of them who answered, null for a caller who does
+         *     not see the others' work.
          */
         RunReadyStateResponse: {
+            /** Answered Count */
+            answered_count: number | null;
             /** Ready Count */
             ready_count: number;
             /** Reviewer Count */
@@ -14789,7 +14798,7 @@ export interface components {
          * @description The article was removed as a duplicate: the review goes on in the article that stays.
          *
          *     `takes_answers` is false when nobody had worked on it: every write is then refused with 409
-         *     `ARTICLE_REMOVED_DUPLICATE`.
+         *     `ARTICLE_REMOVED_DUPLICATE`. Finishing, starting consensus and publishing always are.
          */
         RunViewRemovedDuplicate: {
             /**
@@ -14801,6 +14810,11 @@ export interface components {
             kept_title: string | null;
             /** Takes Answers */
             takes_answers: boolean;
+            /**
+             * Title
+             * @description The title of this article, which no list shows any more.
+             */
+            title: string | null;
         };
         /**
          * RunViewResponse
@@ -14810,6 +14824,8 @@ export interface components {
          *     (article_id, template_id) scope.
          */
         RunViewResponse: {
+            /** Answered Count */
+            answered_count?: number | null;
             /** Consensus Decisions */
             consensus_decisions: components["schemas"]["ConsensusDecisionResponse"][];
             /** Current Values */
@@ -16455,6 +16471,11 @@ export interface components {
              * @description 0 for zero results; beside a reason, null or at least 1.
              */
             reported_count?: number | null;
+            /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
             /**
              * Searched On
              * Format: date

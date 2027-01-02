@@ -72,7 +72,6 @@ import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 
 import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
-import type {ExtractionFieldUpdate} from '@/types/extraction';
 
 import type {TemplateSectionActions} from './TemplateGrid';
 import {buildTemplateTree, findField, type GridField, type GridSection} from './templateTree';
@@ -81,7 +80,7 @@ import {
   STRUCTURAL_UNDO_TOAST_ID,
   useStructuralHistory,
 } from './useStructuralHistory';
-import {useStructuralUndo} from './useStructuralUndo';
+import {useStructuralUndo, type FieldWrite} from './useStructuralUndo';
 import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 const field = (
@@ -156,8 +155,8 @@ const record = (ok: boolean, from = {sectionId: 'sec1', index: 1}): FieldMoveRec
   settled: Promise.resolve(ok),
 });
 
-/** Writes one question's details; the tests of an edit read its calls. */
-const saveField = vi.fn(async (_field: GridField, _updates: ExtractionFieldUpdate) => true);
+/** Writes the edits of one choice; the tests of an edit read its calls. */
+const saveFields = vi.fn(async (_edits: readonly FieldWrite[]) => true);
 
 function renderUndo(dispatcher: (
   field: ReturnType<typeof mustField>,
@@ -170,7 +169,7 @@ function renderUndo(dispatcher: (
   return renderHook(
     ({tree}: {tree: GridSection[]}) => {
       const history = useStructuralHistory();
-      return {...useStructuralUndo({tree, moveFieldTo: dispatcher, saveField, history}), history};
+      return {...useStructuralUndo({tree, moveFieldTo: dispatcher, saveFields, history}), history};
     },
     {initialProps: {tree: treeOf(baseFields)}},
   );
@@ -269,7 +268,6 @@ const entityTypesOf = (fields: ReturnType<typeof field>[]) =>
   }));
 
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn(),
 };
@@ -315,6 +313,7 @@ beforeEach(() => {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });
@@ -476,7 +475,7 @@ describe('useStructuralUndo — details', () => {
 
     act(() => result.current.history.undo());
     await flush();
-    expect(saveField.mock.calls.map(([, updates]) => updates)).toEqual([
+    expect(saveFields.mock.calls.map(([[{updates}]]) => updates)).toEqual([
       {label: 'Beta 2'},
       {label: 'Beta'},
     ]);
@@ -493,7 +492,7 @@ describe('useStructuralUndo — details', () => {
   });
 
   it('a refused change offers no Undo', async () => {
-    saveField.mockResolvedValueOnce(false);
+    saveFields.mockResolvedValueOnce(false);
     const {result} = renderUndo(dispatcher);
     void result.current.editFieldsWithUndo([{fieldId: 'f2', updates: {label: 'X'}}], 'Beta');
     await flush();
@@ -513,7 +512,7 @@ describe('useStructuralUndo — details', () => {
 
     act(() => result.current.history.undo());
     await flush();
-    expect(saveField.mock.calls.slice(2).map(([field, updates]) => [field.id, updates])).toEqual([
+    expect(saveFields.mock.calls[1][0].map(({field, updates}) => [field.id, updates])).toEqual([
       ['f2', {is_entity_key: false}],
       ['f1', {is_entity_key: false}],
     ]);
@@ -536,7 +535,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
           ...useStructuralUndo({
             tree,
             moveFieldTo: vi.fn(() => record(true)),
-            saveField,
+            saveFields,
             deleteField,
             restoreField,
             history,
@@ -624,7 +623,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
         return useStructuralUndo({
           tree: t,
           moveFieldTo: vi.fn(() => record(true)),
-          saveField,
+          saveFields,
           deleteField,
           restoreField,
           history,
@@ -651,7 +650,7 @@ describe('useStructuralUndo — delete (B-9d)', () => {
       ({tree}: {tree: GridSection[]}) => {
         const history = useStructuralHistory();
         return {
-          ...useStructuralUndo({tree, moveFieldTo: dispatcher, saveField, deleteField, restoreField, history}),
+          ...useStructuralUndo({tree, moveFieldTo: dispatcher, saveFields, deleteField, restoreField, history}),
           history,
         };
       },

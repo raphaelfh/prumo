@@ -1,11 +1,6 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FocusEvent,
-  type KeyboardEvent,
-} from 'react';
+import {useState, type ChangeEvent, type KeyboardEvent} from 'react';
+
+import {useTypedCell} from './useTypedCell';
 
 type TextElement = HTMLInputElement | HTMLTextAreaElement;
 
@@ -31,17 +26,12 @@ export function useCommitText(
     if (next !== value.trim() && !(required && next === '')) onCommit(next);
   };
 
-  const latest = useRef(commit);
-  useEffect(() => {
-    latest.current = commit;
-  });
-  // A control taken off the page while focused gets no blur event.
-  useEffect(() => () => latest.current(), []);
+  const {onBlur} = useTypedCell(draft !== null && draft.trim() !== value.trim(), commit, {savedOnExit: true});
 
   return {
     value: draft ?? value,
     onChange: (event: ChangeEvent<TextElement>) => setDraft(event.target.value),
-    onBlur: (_event: FocusEvent<TextElement>) => commit(),
+    onBlur,
     onKeyDown: (event: KeyboardEvent<TextElement>) => {
       if (
         event.key === 'Enter' &&

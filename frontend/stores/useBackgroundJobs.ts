@@ -13,9 +13,9 @@ interface BackgroundJobsState {
   jobs: BackgroundJob[];
   /**
    * Timestamp the user last opened the notification bell. A finished job is
-   * "unread" until then (see countUnreadJobs). Initialised to now so jobs that
-   * finished in a previous session (rehydrated from storage) don't show as
-   * unread on load. Persisted, so unread survives across reloads.
+   * "unread" until then, or until it is `read` by itself (see
+   * countUnreadJobs). Initialised to now so jobs that finished in a previous
+   * session (rehydrated from storage) don't show as unread on load. Persisted, so unread survives across reloads.
    */
   lastReadAt: number;
   /**
@@ -53,13 +53,14 @@ const MAX_COMPLETED_JOBS = 10; // Keep only last 10 completed jobs
 
 /**
  * Count finished (completed/failed/cancelled) jobs that finished AFTER the user
- * last opened the bell — i.e. genuinely unread. Pure selector so the React
- * Compiler tracks deps from the callback body (mirrors selectRecentJobs).
+ * last opened the bell and were not read by themselves — i.e. genuinely unread.
+ * Pure selector so the React Compiler tracks deps from the callback body (mirrors selectRecentJobs).
  */
 export function countUnreadJobs(jobs: BackgroundJob[], lastReadAt: number): number {
   return jobs.filter(
     (job) =>
       (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') &&
+      !job.read &&
       (job.completedAt ?? 0) > lastReadAt,
   ).length;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { finishQuestion, type FinishGaps } from '@/lib/runs/runQuestions';
+import { finishQuestion, startConsensusQuestion, type FinishGaps } from '@/lib/runs/runQuestions';
 
 const q = (label: string, place = 'Study') => ({ label, place });
 const gaps = (over: Partial<FinishGaps>): FinishGaps =>
@@ -40,4 +40,10 @@ describe('finishQuestion', () => {
   it('asks nothing when nothing is open', () => {
     expect(finishQuestion(gaps({}), true)).toBeNull();
   });
+});
+
+it.each([['extraction', 'form'], ['qa', 'assessment']] as const)('starting consensus in %s names the %s that can be reopened', (kind, name) => {
+  for (const othersLeft of [true, false]) {
+    expect(startConsensusQuestion(kind, {ready: 1, expected: 2, othersLeft})?.lines.at(-1)).toMatch(new RegExp(`unless you reopen the ${name}\\.$`));
+  }
 });

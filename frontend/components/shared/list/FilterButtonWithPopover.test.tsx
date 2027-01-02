@@ -6,10 +6,10 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 
 import {FilterButtonWithPopover} from './FilterButtonWithPopover';
 
-function renderButton(activeCount: number) {
+function renderButton(activeCount: number, open = false) {
   return render(
     <TooltipProvider delayDuration={0}>
-      <FilterButtonWithPopover open={false} onOpenChange={vi.fn()} activeCount={activeCount} label="Filter">
+      <FilterButtonWithPopover open={open} onOpenChange={vi.fn()} activeCount={activeCount} label="Filter">
         <div>panel</div>
       </FilterButtonWithPopover>
     </TooltipProvider>,
@@ -29,5 +29,12 @@ describe('FilterButtonWithPopover', () => {
   it('shows the active filter count on the button', () => {
     renderButton(2);
     expect(screen.getByRole('button', {name: 'Filter'})).toHaveTextContent('2');
+  });
+
+  it('lets the panel take the free height, and shows where more follows', () => {
+    renderButton(0, true);
+    const scroller = screen.getByText('panel').parentElement;
+    expect(scroller).toHaveClass('scroll-shadow', 'overflow-y-auto', 'min-h-0');
+    expect(screen.getByRole('dialog')).toHaveClass('max-h-(--radix-popover-content-available-height)', 'flex-col');
   });
 });

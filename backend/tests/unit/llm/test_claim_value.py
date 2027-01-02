@@ -8,10 +8,32 @@ through unchanged so the deterministic numeric check still works.
 
 import pytest
 
-from app.llm.claim_value import normalize_options, option_label_map, value_str_for_claim
+from app.llm.claim_value import (
+    normalize_options,
+    option_label_map,
+    readable_options,
+    value_str_for_claim,
+)
 from app.schemas.template_structure import OptionItem
+from app.seed_answers import PROBAST_AI_SIGNALING
 
 CANONICAL = [{"value": "Y", "label": "Yes"}, {"value": "N", "label": "No"}]
+
+
+class TestReadableOptions:
+    def test_an_unlabeled_signaling_scale_reads_in_the_words_of_the_instrument(self) -> None:
+        codes = ["Y", "PY", "PN", "N", "NI"]
+        assert readable_options(codes) == normalize_options(PROBAST_AI_SIGNALING)
+        assert [o["label"] for o in readable_options(["Y", "N", "Unclear"])] == [
+            "Yes",
+            "No",
+            "Unclear",
+        ]
+
+    def test_a_label_the_team_wrote_and_any_other_set_stay(self) -> None:
+        own = [{"value": "Y", "label": "Ja"}, {"value": "N", "label": "Nein"}]
+        assert readable_options(own) == own
+        assert readable_options(["N", "S", "E", "W"]) == normalize_options(["N", "S", "E", "W"])
 
 
 class TestNormalizeOptions:

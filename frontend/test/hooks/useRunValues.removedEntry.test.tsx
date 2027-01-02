@@ -192,6 +192,19 @@ describe('an entry removed from the run', () => {
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
     });
 
+    it('says so when the person comes back from another article, once', () => {
+      const view = render(viewOf('i', 'kept'));
+      act(() => view.result.current.updateValue('i', 'a', 'one'));
+      const other = makeRunView({run: {id: 'other'}, instances: [{id: 'o', label: 'Model Z'}] as unknown as RunViewResponse['instances']});
+      gone(view, other);
+      expect(toast.error).not.toHaveBeenCalled();
+      gone(view);
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(...SAID);
+      gone(view, other);
+      gone(view);
+      expect(toast.error).toHaveBeenCalledOnce();
+    });
+
     it('says nothing of an entry without an answer of theirs', () => {
       const view = render(viewOf('empty', 'kept'));
       act(() => view.result.current.updateValue('empty', 'a', 'typed'));

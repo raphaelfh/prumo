@@ -35,20 +35,26 @@ def kind_of(source: str | None) -> str:
     return "register" if source in _REGISTERS else "database"
 
 
-async def owned_search_run(
+async def find_search_run(
     db: AsyncSession, project_id: UUID, search_run_id: UUID, *, for_update: bool = False
-) -> SearchRun:
-    """The search run, only when it belongs to ``project_id``; the one guard of that pair.
+) -> SearchRun | None:
+    """The search run, only when it belongs to ``project_id``; the one predicate of that pair.
 
-    Missing and foreign ones raise the same ``NotFoundError``. ``for_update`` locks the row
-    and refreshes any stale copy.
+    ``for_update`` locks the row and refreshes any stale copy.
     """
     query = select(SearchRun).where(
         SearchRun.id == search_run_id, SearchRun.project_id == project_id
     )
     if for_update:
         query = query.with_for_update().execution_options(populate_existing=True)
-    search = (await db.execute(query)).scalar_one_or_none()
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def owned_search_run(
+    db: AsyncSession, project_id: UUID, search_run_id: UUID, *, for_update: bool = False
+) -> SearchRun:
+    """The same, where missing and foreign ones raise one ``NotFoundError``."""
+    search = await find_search_run(db, project_id, search_run_id, for_update=for_update)
     if search is None:
         raise NotFoundError(resource="search_run")
     return search

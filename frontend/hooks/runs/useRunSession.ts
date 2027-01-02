@@ -72,7 +72,6 @@ export function useRunSession({ kind, projectId, articleId, projectTemplateId, g
     if (mine !== generationRef.current) return;
     setLoading(false);
     if (!result.ok) {
-      console.error('[useRunSession] open failed:', result.error);
       setFailure({ message: result.error.message || t('extraction', 'errors_loadExtractionData'), noForm: noFormReason(result.error) });
       return;
     }

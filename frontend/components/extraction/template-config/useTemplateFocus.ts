@@ -8,6 +8,8 @@ export type TemplateFocusTarget =
   | {kind: 'template'}
   /** One question's details, with the cursor on `group` when given. */
   | {kind: 'field'; fieldId: string; group?: InspectorFocusTarget}
+  /** One section's details. */
+  | {kind: 'section'; sectionId: string}
   /** The number questions alone, ready to be given a place in the analysis. */
   | {kind: 'numbers'};
 

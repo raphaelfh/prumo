@@ -1,4 +1,4 @@
-import {useMemo, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 import {
@@ -20,7 +20,10 @@ import {
   forgetRefused,
   keepRefusedQuestion,
   useRefusedQuestions,
+  useSessionReturns,
+  waitsForSession,
   withFieldSaves,
+  type RefusedQuestion,
 } from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
@@ -36,6 +39,7 @@ import {
 import {TemplateConfigToolbar} from './TemplateConfigToolbar';
 import {TemplateInspector, type InspectorFocusGroup, type TemplateInstructionSlot} from './TemplateInspector';
 import type {InspectorFocusTarget} from './TemplateInspectorFieldPane';
+import type {SectionPaneActions} from './TemplateInspectorSectionPane';
 import {PaneResizer} from './PaneResizer';
 import {INSPECTOR_PANE, RAIL_PANE, usePaneWidths} from './paneLayout';
 import {revealSection} from './revealSectionRow';
@@ -44,11 +48,12 @@ import {MoveToSectionDialog} from './MoveToSectionDialog';
 import {applyRetentionToFilter} from './filterRetention';
 import {typeChangeUpdates} from './fieldEdits';
 import {GridDndContext} from './gridDrag';
+import {clientKeyOf} from './gridDomFocus';
 import {useMoveFieldTo} from './useMoveFieldTo';
 import {usePendingInserts} from './usePendingInserts';
 import type {StructuralHistory} from './useStructuralHistory';
 import {useInspectorHost} from './useInspectorHost';
-import {useStructuralUndo} from './useStructuralUndo';
+import {useStructuralUndo, type FieldWrite} from './useStructuralUndo';
 import {useTemplateFocus, type TemplateFocusRequest} from './useTemplateFocus';
 import {
   buildTemplateTree,
@@ -131,12 +136,6 @@ function leaveDetailsPane(): boolean {
   return true;
 }
 
-/** The key a question was first shown under, kept after it got its real id. */
-function clientKeyOf(remaps: ReadonlyMap<string, string>, fieldId: string | undefined): string {
-  for (const [clientKey, serverId] of remaps) if (serverId === fieldId) return clientKey;
-  return fieldId ?? '';
-}
-
 function firstField(sections: GridSection[]): GridField | null {
   for (const section of sections) {
     const field = section.fields[0] ?? firstField(section.children);
@@ -168,14 +167,14 @@ export function TemplateConfigGridPanel({
   // `isLoading` is first-load-only, which keeps the rows (and the user's
   // selection, search and collapse state) on screen during a refetch.
   const {entityTypes, isLoading} = useTemplateEntityTypes(templateId);
-  const {saves, save, retry, undo} = useFieldSaves(projectId, templateId);
-  const unsavedFieldIds = new Set(
-    saves.filter((waiting) => waiting.status === 'failed').map((waiting) => waiting.fieldId),
+  const {saves, save, saveSection, retry, undo} = useFieldSaves(projectId, templateId);
+  const unsavedRowIds = new Set(
+    saves.filter((waiting) => waiting.status === 'failed').map((waiting) => waiting.rowId),
   );
   const refusedQuestions = useRefusedQuestions(templateId);
   // A refused edit or question waits in memory: leaving the form asks first. It was tried
   // and refused, so the question offers no save; the AI instruction has its own.
-  useLeaveGuard(unsavedFieldIds.size > 0 || refusedQuestions.length > 0, () => false, {
+  useLeaveGuard(unsavedRowIds.size > 0 || refusedQuestions.length > 0, () => false, {
     confirmed: () => forgetRefused(templateId),
   });
   const [selection, setSelection] = useState<TemplateGridSelection | null>(null);
@@ -222,10 +221,28 @@ export function TemplateConfigGridPanel({
       },
     });
 
+  /** A question that was not added goes again, with what was changed in it. */
+  const addAgain = ({clientKey, sectionId, label, changes}: RefusedQuestion) => {
+    dropRefusedQuestion(templateId, clientKey);
+    insertField(sectionId, label.trim(), changes);
+  };
+
+  const sessionReturns = useSessionReturns();
+  const returnsSeen = useRef(sessionReturns);
+  const sendAgain = useEffectEvent(() => {
+    saves.filter(waitsForSession).forEach(retry);
+    refusedQuestions.filter(waitsForSession).forEach(addAgain);
+  });
+  useEffect(() => {
+    if (returnsSeen.current === sessionReturns) return;
+    returnsSeen.current = sessionReturns;
+    sendAgain();
+  }, [sessionReturns]);
+
   // What was typed lies over what was read, until the list shows it; rows on
   // their way are merged BEFORE buildTemplateTree (concurrency rule 1).
   const tree = buildTemplateTree(
-    entityTypes,
+    withFieldSaves(entityTypes, saves),
     withPending(withFieldSaves(entityTypes.flatMap((et) => et.fields), saves)),
   );
   // B-6 T3: the serialized move/reorder dispatcher — the single chokepoint
@@ -240,7 +257,7 @@ export function TemplateConfigGridPanel({
   const {moveFieldWithUndo, deleteFieldWithUndo, editFieldsWithUndo} = useStructuralUndo({
     tree,
     moveFieldTo,
-    saveField: (field, updates) => sendFieldUpdates(field, updates),
+    saveFields: (edits) => sendFieldEdits(edits),
     deleteField: onDeleteField,
     restoreField: onRestoreField,
     history,
@@ -280,6 +297,11 @@ export function TemplateConfigGridPanel({
     setOnlyNumbers(target.kind === 'numbers');
     if (target.kind === 'field') {
       openDetails(target.fieldId, target.group);
+      return;
+    }
+    if (target.kind === 'section') {
+      setSelection({kind: 'section', id: target.sectionId});
+      inspector.open();
       return;
     }
     const first = firstField(filterTemplateTree(tree, '', {onlyNumbers: true}).sections);
@@ -385,17 +407,18 @@ export function TemplateConfigGridPanel({
     focusGridCellSoon();
   };
 
-  /** One write, to where the question lives: a new one's waits behind its
-   * insert, every other goes to the server now. True once it is held. */
-  const sendFieldUpdates = (
-    field: GridField,
-    updates: ExtractionFieldUpdate,
-  ): Promise<boolean> => {
-    if (pendingRowIds.has(field.id)) {
-      updatePending(field.id, updates);
-      return Promise.resolve(true);
+  /** One choice, each of its edits to where its question lives: a new one's
+   * waits behind its insert, every other goes to the server now, in order.
+   * True once the server holds those. */
+  const sendFieldEdits = (edits: readonly FieldWrite[]): Promise<boolean> => {
+    const held = edits.filter(({field}) => !pendingRowIds.has(field.id));
+    const sent = held.length === 0
+      ? Promise.resolve(true)
+      : save(held.map(({field, updates}) => ({rowId: field.id, label: field.label, updates})));
+    for (const {field, updates} of edits) {
+      if (pendingRowIds.has(field.id)) updatePending(field.id, updates);
     }
-    return save({fieldId: field.id, label: field.label}, updates);
+    return sent;
   };
 
   /**
@@ -407,9 +430,12 @@ export function TemplateConfigGridPanel({
    * `test_field_type_change_is_acked_not_blocked.py`).
    */
   const saveFieldUpdates = (field: GridField, updates: ExtractionFieldUpdate) => {
-    if (pendingRowIds.has(field.id)) void sendFieldUpdates(field, updates);
+    if (pendingRowIds.has(field.id)) void sendFieldEdits([{field, updates}]);
     else void editFieldsWithUndo([{fieldId: field.id, updates}], field.label);
   };
+
+  const saveSectionUpdates: SectionPaneActions['onSaveSection'] = ({id, label}, changes) =>
+    void saveSection({rowId: id, label}, changes);
 
   /** The API allows one per section: the old holder gives it up first. */
   const changeEntryKey = (section: GridSection, fieldId: string | null) => {
@@ -502,10 +528,11 @@ export function TemplateConfigGridPanel({
       onSaveField: saveFieldUpdates,
       onRenameKey: (field: GridField, key: string) => void handleCommitField(field, 'key', key),
       onMoveField: moveFieldToSectionEnd,
+      onSaveSection: saveSectionUpdates,
+      onChangeEntryKey: changeEntryKey,
       onRetrySave: retry,
       onUndoSave: undo,
     },
-    onChangeEntryKey: changeEntryKey,
     sections: moveTargets,
     moveDisabled: movePending,
     focusGroup: inspectorFocusGroup,
@@ -637,9 +664,10 @@ export function TemplateConfigGridPanel({
                 refused={{
                   questions: refusedQuestions,
                   onChange: (question) => keepRefusedQuestion(templateId, question),
+                  onRetry: addAgain,
                   onDrop: ({clientKey}) => dropRefusedQuestion(templateId, clientKey),
                 }}
-                unsavedFieldIds={unsavedFieldIds}
+                unsavedRowIds={unsavedRowIds}
                 onToggleRequired={(field, isRequired) =>
                   saveFieldUpdates(field, {is_required: isRequired})
                 }
@@ -649,7 +677,10 @@ export function TemplateConfigGridPanel({
                 onOpenMoveDialog={setMoveDialogField}
                 rowIdRemaps={rowIdRemaps}
                 pendingRowIds={pendingRowIds}
-                sectionActions={sectionActions}
+                sectionActions={{
+                  ...sectionActions,
+                  onCommitRename: (section, label) => saveSectionUpdates(section, {label}),
+                }}
                 onAddSection={onAddSection}
                 onAddGroup={onAddGroup}
                 // Esc ladder rungs 2-3: the grid escalates here once
@@ -675,7 +706,7 @@ export function TemplateConfigGridPanel({
             every capability stays editable on narrow containers. */}
         {isNarrow ? (
           <Sheet open={inspector.sheetOpen && !diffSheetOpen} onOpenChange={inspector.setSheetOpen}>
-            <SheetContent side="right" size="narrow">
+            <SheetContent side="right" size="narrow" keepsText>
               <SheetHeader className="sr-only">
                 <SheetTitle>{t('extraction', 'inspectorSheetTitle')}</SheetTitle>
                 <SheetDescription>

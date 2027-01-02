@@ -14,15 +14,21 @@ from app.models.search_run import SearchRun
 from app.schemas.search_run import SearchLog, SearchRunRead
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.queued_import_service import IMPORT_LOCK
-from app.services.search.runs import kind_of
+from app.services.repeated_create import hold_new_id
+from app.services.search.runs import find_search_run, kind_of
 
 
 async def log_search(
     db: AsyncSession, *, project_id: UUID, user_id: UUID, body: SearchLog
 ) -> SearchRunRead:
-    """Store the search and commit."""
+    """Store the search and commit. One sent again with its ``request_id`` is the one stored."""
+    search_id = await hold_new_id(db, body.request_id, project_id, user_id)
+    stored = await find_search_run(db, project_id, search_id)
+    if stored is not None:
+        return SearchRunRead.model_validate(stored, from_attributes=True)
     await take_advisory_xact_lock(db, project_id, IMPORT_LOCK)
     search = SearchRun(
+        id=search_id,
         project_id=project_id,
         created_by=user_id,
         source=body.source,

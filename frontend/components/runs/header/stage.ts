@@ -86,8 +86,8 @@ export function chipFigure({
       : null;
   }
   if (role !== 'manager' && role !== 'consensus') return null;
-  if (stage === 'extract' && reviewers.ready != null && reviewers.readyTotal) {
-    return { kind: 'ready', done: reviewers.ready, total: reviewers.readyTotal };
+  if (stage === 'extract' && reviewers.ready != null && reviewers.expected > 0) {
+    return { kind: 'ready', done: reviewers.ready, total: reviewers.expected };
   }
   if (stage === 'consensus' && reviewers.toResolve > 0) {
     return { kind: 'toResolve', count: reviewers.toResolve };

@@ -16,7 +16,7 @@ import type {RefusedQuestion} from '@/stores/templateSaves';
 
 import {ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
 import {ADD_SECTION_ROW_ID} from './gridRowShapes';
-import {useTypedCell} from './useTypedCell';
+import {useTypedCell, type CommitVia} from './useTypedCell';
 
 /**
  * Inline editor for a ghost row — the Enter-chain's input. Unlike
@@ -36,12 +36,12 @@ function GhostCellEditor({
 }: {
   rowId: string;
   seed: string | null;
-  onCommit: (draft: string, via: 'enter' | 'blur') => void;
+  onCommit: (draft: string, via: CommitVia) => void;
   onCancel: () => void;
   onDraftEmptyChange: (empty: boolean) => void;
 }) {
   const [draft, setDraft] = useState(seed ?? '');
-  const {onBlur} = useTypedCell(draft.trim() !== '', () => onCommit(draft, 'blur'));
+  const {onBlur, settle} = useTypedCell(draft.trim() !== '', (via) => onCommit(draft, via));
   return (
     <Input
       value={draft}
@@ -60,6 +60,7 @@ function GhostCellEditor({
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
           event.preventDefault();
+          settle();
           onCommit(draft, 'enter');
           // The chain reopens this SAME editor — start the next field
           // empty. (On an exit the editor unmounts; the set is inert.)
@@ -69,6 +70,7 @@ function GhostCellEditor({
           // Rung 1 belongs to the editor (see TextCellEditor).
           event.preventDefault();
           event.stopPropagation();
+          settle();
           onCancel();
         }
       }}
@@ -100,7 +102,7 @@ export function GhostRow({
    * sections (inline section creation was dropped in the B-8 plan). */
   editor?: {
     editing: {seed: string | null} | null;
-    onCommit: (draft: string, via: 'enter' | 'blur') => void;
+    onCommit: (draft: string, via: CommitVia) => void;
     onCancel: () => void;
     onDraftEmptyChange: (empty: boolean) => void;
   };
@@ -112,7 +114,7 @@ export function GhostRow({
       <td
         role="gridcell"
         colSpan={columnCount - 1}
-        className={cn('px-2', indent, ringClass(focus, rowId, '*'))}
+        className={cn('px-2', indent, !editor?.editing && ringClass(focus, rowId, '*'))}
       >
         {editor?.editing ? (
           <GhostCellEditor

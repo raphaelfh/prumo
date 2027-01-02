@@ -11,11 +11,12 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
 import {TooltipProvider} from '@/components/ui/tooltip';
 
-import {TemplateGrid, type TemplateSectionActions} from './TemplateGrid';
+import {TemplateGrid} from './TemplateGrid';
+import type {GridSectionActions} from './TemplateGridSectionHeaderRow';
 import {buildTemplateTree} from './templateTree';
 
 function renderGrid(over: Partial<Parameters<typeof TemplateGrid>[0]> = {}) {
-  const sectionActions: TemplateSectionActions = {
+  const sectionActions: GridSectionActions = {
     onCommitRename: vi.fn(),
     onDelete: vi.fn(),
     onAddPerGroupSection: vi.fn(),

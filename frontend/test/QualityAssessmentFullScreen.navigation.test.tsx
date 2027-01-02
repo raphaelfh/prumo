@@ -66,6 +66,7 @@ import { useComparisonPermissions } from "@/hooks/shared/useComparisonPermission
 import { apiClient } from "@/integrations/api";
 
 import {
+  ARBITRATOR,
   BLIND_PERMISSIONS,
   makeQaRunView,
   qaApi,
@@ -353,11 +354,11 @@ describe("QualityAssessmentFullScreen — run-switch hydration (in-place article
   });
 });
 describe("QualityAssessmentFullScreen — status popover reviewer denominator", () => {
-  // Regression (2026-08-22): the QA header derived "N of M reviewers" from
+  // Regression (2026-08-22): the QA header derived "N of M reviewers answered" from
   // run.hitl_config_snapshot.reviewer_count, an inert knob whose default is 1.
-  // M is whom the server says the run waits for.
+  // Both figures are the server's: whom the run waits for, and who of them answered.
   beforeEach(() => {
-    mockedPermissions.mockReturnValue(BLIND_PERMISSIONS);
+    mockedPermissions.mockReturnValue(ARBITRATOR);
     vi.mocked(apiClient).mockImplementation(async (url: string) => {
       if (url === "/api/v1/hitl/sessions") {
         return {
@@ -371,7 +372,8 @@ describe("QualityAssessmentFullScreen — status popover reviewer denominator", 
         return makeQaRunView({
           run: { hitl_config_snapshot: { reviewer_count: 1 } },
           reviewer_count: 4,
-          // Two distinct reviewers have submitted → participant count 2.
+          answered_count: 1,
+          // Two people answered, one of whom the run no longer waits for.
           decisions: ["peer-a", "peer-b"].map((reviewer, i) => ({
             id: `dec-${i}`,
             run_id: "run-1",
@@ -404,6 +406,6 @@ describe("QualityAssessmentFullScreen — status popover reviewer denominator", 
     renderQaPage();
     await userEvent.click(await screen.findByTestId("run-stage-current"));
     const popover = await screen.findByTestId("run-status-popover");
-    await waitFor(() => expect(popover).toHaveTextContent("2 of 4 reviewers · 0/4 finished"));
+    await waitFor(() => expect(popover).toHaveTextContent("1 of 4 reviewers answered · 0/4 finished"));
   });
 });

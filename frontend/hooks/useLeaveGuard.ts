@@ -22,6 +22,7 @@ import {anyUnsavedAnswer, anyUnsavedNote} from '@/lib/screening/answerQueues';
 import {anyTypedText, useLeaveGuardStore, type GuardedPage, type SaveOutcome, type WaitingExit} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 import {anyUnsavedStrategy} from '@/stores/strategyDrafts';
+import {anyUnsavedTemplate} from '@/stores/templateSaves';
 
 interface LeaveGuardOptions {
   /** Hears *Leave without saving*, for a page that would otherwise save as it unmounts. */
@@ -87,8 +88,9 @@ export function useLeaveGuard(
   }, []);
 }
 
-/** What only the end of the session loses: start-box text, screening answers, their notes and search strategies not stored yet. */
-const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedNote() || anyUnsavedStrategy();
+/** What only the end of the session loses: start-box text, screening answers, their notes, search strategies and changes of a form not stored yet. */
+const sessionHoldsWork = (): boolean =>
+  anyStartText() || anyUnsavedAnswer() || anyUnsavedNote() || anyUnsavedStrategy() || anyUnsavedTemplate();
 
 /** Whether the end of the session would lose something that the person typed or chose. */
 export const holdsUnsavedWork = (): boolean => useLeaveGuardStore.getState().pages.length > 0 || anyTypedText() || sessionHoldsWork();

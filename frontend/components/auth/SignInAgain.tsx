@@ -6,7 +6,7 @@
  * the sign-in service, and the answer comes back through `AuthContext`, which also hears of a sign-in in
  * another tab. Mounted once, above every route.
  */
-import {useState, type FormEvent} from 'react';
+import {useRef, useState, type FormEvent} from 'react';
 import {Loader2} from 'lucide-react';
 
 import {AuthAlert} from '@/components/auth/AuthAlert';
@@ -88,6 +88,7 @@ function SignInAgainForm({email, onOther}: {email: string; onOther: () => void})
 
 export function SignInAgain() {
   const {user, locked, endLocked} = useAuth();
+  const wasIn = useRef<Element | null>(null);
   return (
     <AlertDialog open={locked}>
       <AlertDialogContent
@@ -97,7 +98,14 @@ export function SignInAgain() {
         onKeyDown={(event) => event.stopPropagation()}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
+          wasIn.current = document.activeElement;
           document.getElementById('again-password')?.focus();
+        }}
+        // The person goes on in the control they were in.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (wasIn.current instanceof HTMLElement) wasIn.current.focus();
+          wasIn.current = null;
         }}
       >
         <AlertDialogHeader>

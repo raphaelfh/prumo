@@ -29,6 +29,7 @@ import {answerText} from '@/lib/runs/answerText';
 import {coordKey} from '@/lib/runs/coord';
 import {questionRowId} from '@/lib/runs/questionRow';
 import {PublishedBefore} from '@/components/runs/PublishedBefore';
+import {RefusedAnswer} from '@/components/runs/RefusedAnswer';
 
 // =================== INTERFACES ===================
 
@@ -280,6 +281,7 @@ export function FieldInput(props: FieldInputProps) {
           disabled={disabled}
           readOnly={readOnly}
         />
+        <RefusedAnswer instanceId={instanceId} field={field} />
         <PublishedBefore instanceId={instanceId} field={field} />
 
                   {/* Suggested value + accept/reject buttons below input — only

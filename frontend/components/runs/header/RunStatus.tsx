@@ -127,24 +127,30 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
   // Alone there is nothing to compare; a consensus begun before that is still told.
   const nodes = stageNodeStates(stage).filter((node) => node.key !== 'consensus' || !alone || stage === 'consensus');
   const hasReviewers = reviewers.count > 0 && !alone;
+  // A viewer waits for the published answers, whoever gave them.
+  const tellsBlind = !!role && role !== 'viewer' && isBlind && !alone;
   const showDivergent = isArbiter && reviewers.unresolved > 0;
   const figure = chipFigure({ stage, role, progress, reviewers });
   const explainFor = (key: StageKey): string => {
     if (key === 'finalized') return t('runs', role === 'viewer' ? 'stageExplainFinalizedViewer' : 'stageExplainFinalized');
     if (key === 'consensus') return t('runs', isArbiter ? 'stageExplainConsensusArbiter' : 'stageExplainConsensus');
+    if (role === 'viewer') return t('runs', 'stageExplainExtractViewer');
     if (alone) return t('runs', 'stageExplainExtractAlone');
     return t('runs', isArbiter ? 'stageExplainExtractArbiter' : 'stageExplainExtract');
   };
-  const reviewersLabel = t('runs', 'reviewersOfExpected')
-    .replace('{{count}}', String(reviewers.count))
-    .replace('{{required}}', String(reviewers.required));
+  const answered = hasReviewers && reviewers.answered !== null && fill(t('runs', 'reviewersAnswered'), reviewers.answered, reviewers.expected);
+  const finished = (copy: 'reviewersReadyHint' | 'chipReadyLabel') =>
+    hasReviewers && reviewers.ready != null && fill(t('runs', copy), reviewers.ready, reviewers.expected);
+  const reviewersLine = answered
+    ? [answered, finished('reviewersReadyHint')].filter(Boolean).join(' · ')
+    : finished('chipReadyLabel');
 
   const differLabel = t('runs', 'reviewersDiffer').replace('{{count}}', String(reviewers.unresolved));
   const chipName = [
     t('runs', 'runStatusChipLabel').replace('{{stage}}', chipLabel),
     figure && figureLabel(figure),
     showDivergent && figure?.kind !== 'toResolve' && differLabel,
-    hasReviewers && figure?.kind !== 'ready' && reviewersLabel,
+    figure?.kind !== 'ready' && answered,
   ]
     .filter(Boolean)
     .join(', ');
@@ -229,18 +235,10 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
               {fill(t('runs', 'statusRequiredFields'), progress.completed, progress.total)}
             </div>
           )}
-          {hasReviewers && (
+          {reviewersLine && (
             <div className="flex items-center gap-2">
               <ReviewerDots count={reviewers.count} className="border-popover" />
-              <span>
-                {reviewersLabel}
-                {reviewers.ready != null && reviewers.readyTotal != null && (
-                  <>
-                    {' · '}
-                    {fill(t('runs', 'reviewersReadyHint'), reviewers.ready, reviewers.readyTotal)}
-                  </>
-                )}
-              </span>
+              <span>{reviewersLine}</span>
             </div>
           )}
           {showDivergent && (
@@ -258,8 +256,8 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
             <div className="flex items-center gap-2">
               <UserRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
               <span>
-                {t('runs', 'statusYouReviewAs').replace('{{role}}', t('common', ROLE_COPY[role]))}
-                {isBlind && !alone && ` · ${t('runs', 'blindSuffix')}`}
+                {t('runs', 'statusYourRole').replace('{{role}}', t('common', ROLE_COPY[role]))}
+                {tellsBlind && ` · ${t('runs', 'blindSuffix')}`}
               </span>
               {canReveal && onReveal && (
                 <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setOpen(false); onReveal(); }}>
@@ -268,7 +266,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
               )}
             </div>
           )}
-          {role && isBlind && !alone && (
+          {tellsBlind && (
             <div className="text-xs">{t('runs', 'blindExplainer')}</div>
           )}
           {isRevision && (
